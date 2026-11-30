@@ -1,0 +1,63 @@
+# Retail Entry; existing HPConsole exec bindings only, no actor/property injection.
+# F5..F12: Beans7, Potions2, FMucus3, WBark4, Bicorn5, Boomslang6, Lock1=1, Lock2=2.
+# V/B/N/H: Lock3=3, Lock4=4, Nimbus1, QArmor1. C/Z/G: card IDs1/25/50.
+# R/E/Q/P: Gryffindor10, Hufflepuff20, Slytherin30, Ravenclaw40 house points.
+# Observe actual icons/counts/effects, then pause, Wizard cards, Back, House points, Back, resume.
+# Does not qualify Stars, all spacing/effect states, purchases, or physical collection.
+# Capture/frame budgets and all bindings are retained with each native request.
+tick 0.033333335
+idle 20
+press F5
+idle 15
+press F6
+idle 15
+press F7
+idle 15
+press F8
+idle 15
+press F9
+idle 15
+press F10
+idle 15
+press F11
+idle 15
+press F12
+idle 15
+press V
+idle 15
+press B
+idle 15
+press N
+idle 15
+press H
+idle 15
+press C
+idle 15
+press Z
+idle 15
+press G
+idle 15
+press R
+idle 15
+press E
+idle 15
+press Q
+idle 15
+press P
+idle 25
+press Escape
+idle 30
+mouse 145 251.25
+press LeftMouse
+idle 35
+mouse 145 491.25
+press LeftMouse
+idle 30
+mouse 522.5 211.25
+press LeftMouse
+idle 35
+mouse 145 491.25
+press LeftMouse
+idle 30
+press Escape
+idle 40

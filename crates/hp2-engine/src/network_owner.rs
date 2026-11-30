@@ -222,7 +222,7 @@ impl crate::net_driver::DriverLifetimeOps for DriverOps<'_> {
         Ok(unsafe { self.0.construct_object(class, self.0.transient_package(), 0, 0, ptr::null_mut())?.cast() })
     }
     fn profile_stats(&mut self) -> i32 {
-        const PARAM: [i32; 13] = [112,114,111,102,105,108,101,115,116,97,116,115,0];
+        const PARAM: [hp2_core::ansi::Tchar; 13] = [112,114,111,102,105,108,101,115,116,97,116,115,0];
         // CoreOwner::empty terminates the owned appCmdLine buffer before publication.
         i32::from(unsafe { hp2_core::search::parse_param(self.0.command_line().as_ptr().cast(), PARAM.as_ptr()) })
     }
@@ -509,7 +509,7 @@ impl crate::net_driver::SocketExecOps for CoreSocketOps<'_, '_, '_> {
     type Error = RuntimeError;
     unsafe fn matches(&mut self, command: *const u32) -> RuntimeResult<bool> {
         let mut cursor = command.cast::<hp2_core::ansi::Tchar>();
-        let word = b"SOCKETS\0".map(i32::from);
+        let word = b"SOCKETS\0".map(hp2_core::ansi::Tchar::from);
         Ok(unsafe { hp2_core::command::parse_command(&mut cursor, word.as_ptr()) != 0 })
     }
     fn log_heading(&mut self) -> RuntimeResult<()> {

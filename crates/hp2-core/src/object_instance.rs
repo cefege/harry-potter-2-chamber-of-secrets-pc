@@ -1,7 +1,8 @@
 //! Instance reflection, console invocation, property export and execution policy.
 //! Handles are copied values; native iterators and scratch buffers are stack-owned.
 //! No Rust reference to an SDK object spans virtual dispatch or script reentry.
-use crate::vm_frame;
+use crate::ansi::Tchar;
+use crate::script_state;
 use std::{ffi::c_void, ptr};
 
 type Result<T, E = i32> = std::result::Result<T, E>;
@@ -153,7 +154,7 @@ impl Native<'_> {
         }
         let class = self.get(Class, 0)?;
         let object_class = self.get(StaticObjectClass, 0)?;
-        let mut matcher = std::mem::MaybeUninit::<[i32; crate::name::NAME_SIZE + 1]>::uninit();
+        let mut matcher = std::mem::MaybeUninit::<[Tchar; crate::name::NAME_SIZE + 1]>::uninit();
         // SAFETY: the bridge supplies live, compiler-probed reflection objects.
         // Keep native virtual superclass dispatch, but own field traversal here.
         let mut fields = unsafe {
@@ -172,15 +173,15 @@ impl Native<'_> {
         while !fields.field().is_null() {
             let property = fields.field() as usize;
             if self.get(PropertyOwner, property)? != object_class {
-                let name = self.get(PropertyName, property)? as *const i32;
+                let name = self.get(PropertyName, property)? as *const Tchar;
                 let matched = {
                     // SAFETY: native FName text is live, NUL-terminated, and
                     // shorter than NAME_SIZE. Copy before callbacks can reenter.
                     unsafe {
                         let length = libc::wcslen(name);
-                        let text = matcher.as_mut_ptr().cast::<i32>();
+                        let text = matcher.as_mut_ptr().cast::<Tchar>();
                         std::ptr::copy_nonoverlapping(name, text, length);
-                        *text.add(length) = i32::from(b'=');
+                        *text.add(length) = Tchar::from(b'=');
                         *text.add(length + 1) = 0;
                         self.call(ParsePropertyValue, property, text as usize, 0)?
                     }
@@ -414,9 +415,9 @@ pub(crate) unsafe fn initialize_state_frame<E>(
     set_has_stack: impl FnOnce() -> Result<(), E>,
 ) -> Result<(), E> {
     if !previous.is_null() {
-        unsafe { vm_frame::free_state(previous) };
+        unsafe { script_state::release(previous) };
     }
-    let frame = vm_frame::allocate_state(object, class);
+    let frame = script_state::allocate(object, class);
     publish(frame)?;
     set_has_stack()
 }
@@ -426,15 +427,15 @@ pub(crate) unsafe fn initialize_state_frame<E>(
 /// Property names and source text are copied snapshots, so import hooks may
 /// reenter Core without retaining a metadata or object-body borrow.
 pub(crate) fn parse_property_assignments<E>(
-    source: &[i32],
-    properties: impl IntoIterator<Item = (usize, Vec<i32>)>,
-    mut import: impl FnMut(usize, &[i32]) -> Result<(), E>,
+    source: &[Tchar],
+    properties: impl IntoIterator<Item = (usize, Vec<Tchar>)>,
+    mut import: impl FnMut(usize, &[Tchar]) -> Result<(), E>,
 ) -> Result<(), E> {
     for (property, mut key) in properties {
         if key.last() == Some(&0) { key.pop(); }
-        key.push(i32::from(b'='));
+        key.push(Tchar::from(b'='));
         key.push(0);
-        let mut value = [0i32; 1024];
+        let mut value = [0 as Tchar; 1024];
         // SAFETY: source and key are NUL-terminated TCHAR strings and value is writable.
         let matched = unsafe {
             crate::text_parse::parse_string(
@@ -459,7 +460,7 @@ pub(crate) fn parse_property_assignments<E>(
 /// Native context, callbacks and their handles stay live through synchronous
 /// reentry. Every callback captures C++ exceptions and returns their status.
 /// Initialize's existing persistent frame is null or uniquely owned by
-/// vm_frame::allocate_state; publication transfers that ownership to the object.
+/// script_state::allocate; publication transfers that ownership to the object.
 /// ParseParms property names are live NUL-terminated native FName strings,
 /// shorter than name::NAME_SIZE; parser callbacks do not retain matcher pointers.
 pub unsafe fn execute(

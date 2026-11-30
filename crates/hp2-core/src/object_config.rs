@@ -2,6 +2,7 @@
 //! Native callbacks own property values, config sections and scratch text. In
 //! particular, section names are not copied: the legacy circular scratch aliasing
 //! remains observable when an ImportText callback synchronously reenters Core.
+use crate::ansi::Tchar;
 use crate::object_collections::PendingLocalized;
 use std::ffi::c_void;
 use std::ptr;
@@ -314,21 +315,21 @@ impl Native<'_> {
         // Retain the historical key-only admission limit, but never let an
         // admitted oversized value overflow the original inline buffer.
         const SECTION_CAPACITY: usize = 32767;
-        let mut buffer = std::mem::MaybeUninit::<[i32; SECTION_CAPACITY]>::uninit();
-        let inline = buffer.as_mut_ptr().cast::<i32>();
-        let mut spill: Option<Vec<i32>> = None;
+        let mut buffer = std::mem::MaybeUninit::<[Tchar; SECTION_CAPACITY]>::uninit();
+        let inline = buffer.as_mut_ptr().cast::<Tchar>();
+        let mut spill: Option<Vec<Tchar>> = None;
         let mut length = 0;
         if self.call(ResetReadSection, 0, 0)? != 0 {
             // SAFETY: typed native entries supply live NUL-terminated strings.
             // Snapshot everything before SetString can mutate native maps.
             unsafe {
                 for index in 0..self.call(ResetSectionCount, 0, 0)? {
-                    let key = self.call(ResetEntryKey, index, 0)? as *const i32;
+                    let key = self.call(ResetEntryKey, index, 0)? as *const Tchar;
                     let key_len = libc::wcslen(key);
                     if length + key_len + 1 >= SECTION_CAPACITY {
                         break;
                     }
-                    let value = self.call(ResetEntryValue, index, 0)? as *const i32;
+                    let value = self.call(ResetEntryValue, index, 0)? as *const Tchar;
                     let value_len = libc::wcslen(value);
                     let needed = length + key_len + value_len + 2;
                     if needed + 1 > SECTION_CAPACITY {
@@ -338,13 +339,13 @@ impl Native<'_> {
                         let mut owned = Vec::with_capacity(needed + 1);
                         owned.extend_from_slice(std::slice::from_raw_parts(inline, length));
                         owned.extend_from_slice(std::slice::from_raw_parts(key, key_len));
-                        owned.push(i32::from(b'='));
+                        owned.push(Tchar::from(b'='));
                         owned.extend_from_slice(std::slice::from_raw_parts(value, value_len));
                         owned.push(0);
                         spill = Some(owned);
                     } else {
                         std::ptr::copy_nonoverlapping(key, inline.add(length), key_len);
-                        *inline.add(length + key_len) = i32::from(b'=');
+                        *inline.add(length + key_len) = Tchar::from(b'=');
                         std::ptr::copy_nonoverlapping(
                             value, inline.add(length + key_len + 1), value_len,
                         );
@@ -362,9 +363,9 @@ impl Native<'_> {
                 let mut key = start;
                 while *key != 0 {
                     let mut end = key;
-                    let mut separator: *mut i32 = std::ptr::null_mut();
+                    let mut separator: *mut Tchar = std::ptr::null_mut();
                     while *end != 0 {
-                        if *end == i32::from(b'=') && separator.is_null() {
+                        if *end == Tchar::from(b'=') && separator.is_null() {
                             separator = end;
                         }
                         end = end.add(1);

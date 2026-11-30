@@ -154,7 +154,7 @@ fn statement_guard_matches_stock_branches_nested_reentry_and_failure() {
     assert!(!root.exists()); fs::create_dir_all(root.join("System")).unwrap();
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../HarryPotter2/Unreal/System");
     for (from, to) in [("Core.u", "Core.u"), ("Default.ini", "System.ini"), ("DefUser.ini", "User.ini")] { fs::copy(source.join(from), root.join("System").join(to)).unwrap(); }
-    let owner = CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"), command_line: Vec::new(), output: output_guard, log_file: None }).unwrap();
+    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"), command_line: Vec::new(), output: output_guard, log_file: None }).unwrap();
     let a = owner.access();
     a.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
     let name: Vec<u32> = "Core.SimpleCommandlet".chars().map(u32::from).chain([0]).collect();

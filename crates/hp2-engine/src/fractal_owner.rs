@@ -1858,6 +1858,7 @@ mod tests {
             .unwrap();
         }
         let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(),
             system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"),
@@ -2012,6 +2013,7 @@ mod tests {
             .unwrap();
         }
         let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(),
             system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"),
@@ -2066,6 +2068,7 @@ mod tests {
         owner.shutdown().unwrap();
 
         let restored_owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(),
             system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"),

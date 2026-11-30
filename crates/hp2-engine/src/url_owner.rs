@@ -591,6 +591,8 @@ impl<'a> CoreUrlOps<'a> {
 }
 
 impl UrlOps for CoreUrlOps<'_> {
+    const ROOTED_FILENAMES: bool = true;
+
     unsafe fn call(&self, code: u32, a: usize, b: usize, c: usize, d: usize) -> Result<usize, i32> {
         match unsafe { self.op(code, a, b, c, d) } {
             Ok(value) => Ok(value),

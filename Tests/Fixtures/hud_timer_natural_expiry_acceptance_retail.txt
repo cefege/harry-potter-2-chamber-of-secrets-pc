@@ -1,0 +1,12 @@
+# Retail BeanRewardRoom complete ordinary start-to-expiry candidate, no state writes.
+# Map BeanRoomTimerManager0 starts on load and dispatches EndLevel on expiry.
+# Initial all-zero house-point profile selects the retail10-second duration tier;
+# inspect actual bar progress and runtime event/travel, never assume the branch ran.
+# idle380 gives381 replay frames; run400ticks at.033333335,180-second native cap.
+# Capture10,60,120,180,240,275,295,310,340,375, including after expected expiry.
+# HP2_CAPTURE_MAP labels frame metadata, not a map-identity witness: correlate actual
+# load/travel logs and pictures. Retain all frames/errors even if travel is broken.
+# Require actual timer disappearance/EndLevel effect, full replay consumption,
+# strict raw-log cleanliness and complete stock-presence-zero comparison to qualify.
+tick 0.033333335
+idle 380

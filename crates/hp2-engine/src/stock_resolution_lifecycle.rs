@@ -101,7 +101,9 @@ mod tests {
             let window = crate::render_owner::render_test_support::construct(a, "HGame.HPMessageBox");
             WINDOW.with(|slot| slot.set(window));
             let page_class = class(a).unwrap().unwrap();
-            let caller = a.construct_object(a.native_class("Core.Function").unwrap(), a.native_class("Core.Object").unwrap().cast(), 0, 0, ptr::null_mut()).unwrap().cast();
+            // Native-host argument thunk; both loaded stock functions retain
+            // their original frozen-export authority before hook admission.
+            let caller = a.native_class("Core.Object").unwrap();
             let guard = install(a, callback).unwrap().expect("hook installed");
             let nested = install(a, callback).unwrap().expect("nested hook installed");
             for (name, parameter) in [("SettingsChanged", false), ("WindowDone", true)] {
@@ -113,14 +115,14 @@ mod tests {
                     bytecode.extend((*window).index.to_le_bytes());
                 }
                 bytecode.push(hp2_abi::engine::generated::EX_EndFunctionParms as u8);
-                let mut frame = FFrame { node: caller, object: page.cast(), code: bytecode.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
-                a.execute_state_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
+                let mut frame = FFrame { node: caller.cast(), object: page.cast(), code: bytecode.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
+                a.execute_script_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
             }
             assert_eq!(SEEN.with(Cell::get), 15);
             assert_eq!(CALLS.with(Cell::get), 4, "nested scopes do not duplicate callbacks");
             drop(nested);
             drop(guard);
-            #[cfg(feature = "sdl")]
+            #[cfg(feature = "native-window")]
             {
                 // The production callback must leave an uninitialized page
                 // and an unrelated message box entirely to stock script.
@@ -131,8 +133,8 @@ mod tests {
                     code.extend((*f.cast::<UObject>()).index.to_le_bytes());
                     if parameter { code.push(hp2_abi::engine::generated::EX_ObjectConst as u8); code.extend((*window).index.to_le_bytes()); }
                     code.push(hp2_abi::engine::generated::EX_EndFunctionParms as u8);
-                    let mut frame = FFrame { node: caller, object: page.cast(), code: code.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
-                    a.execute_state_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
+                    let mut frame = FFrame { node: caller.cast(), object: page.cast(), code: code.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
+                    a.execute_script_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
                 }
                 drop(guard);
             }

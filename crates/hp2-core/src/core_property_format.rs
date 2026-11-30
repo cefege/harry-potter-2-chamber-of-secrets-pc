@@ -136,7 +136,7 @@ fn append_ascii(output: &mut Vec<u32>, text: &str) {
 
 unsafe fn format_float(value: f64) -> RuntimeResult<String> {
     const CAPACITY: usize = 128;
-    let mut buffer = [0_i8; CAPACITY];
+    let mut buffer = [0 as libc::c_char; CAPACITY];
     // SAFETY: format is NUL terminated and buffer is writable for CAPACITY bytes.
     let count = unsafe { libc::snprintf(buffer.as_mut_ptr(), CAPACITY, c"%.7g".as_ptr(), value) };
     if count < 0 || count as usize >= CAPACITY {

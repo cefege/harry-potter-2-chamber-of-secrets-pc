@@ -71,6 +71,7 @@ pub fn exercise_inherited_startup_defaults() {
     // SAFETY: every declaration uses a complete, correctly aligned UObject prefix
     // and offsets into its live record. The ordinary Object operations suffice.
     let owner = unsafe { CoreOwner::with_native_classes(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
     }, CLASSES) }.expect("initialize real canonical Core with native declarations");

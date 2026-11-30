@@ -2,7 +2,7 @@
 
 use crate::{actor, prim};
 use hp2_abi::engine::generated::{
-    self, AActor, ALevelInfo, FFrame, FStateFrame, UBoxPrim, UEngine, UFunction, ULevel, UModel, UObject,
+    self, AActor, ALevelInfo, FStateFrame, UBoxPrim, UEngine, UFunction, ULevel, UModel, UObject,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{
@@ -124,9 +124,8 @@ unsafe fn process_remote_function_actor(
     object: *mut UObject,
     function: *mut UFunction,
     parameters: *mut c_void,
-    stack: *mut FFrame,
 ) -> RuntimeResult<bool> {
-    unsafe { crate::actor_rpc_owner::process_remote(access, object.cast(), function, parameters, stack) }
+    unsafe { crate::actor_rpc_owner::process_remote(access, object.cast(), function, parameters) }
 }
 
 /// Tears down Actor-owned resources in native order, then delegates to UObject.

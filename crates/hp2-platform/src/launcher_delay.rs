@@ -1,15 +1,6 @@
-//! Replaces `Hp2LauncherPresentationLeaf_RunDelay`'s `SDL_Delay(8)` body
-//! (`HP2Launcher.cpp:630`), the launcher UI's per-frame throttle.
+//! Launcher presentation throttling.
 
-#[cfg(feature = "sdl")]
-mod ffi {
-    unsafe extern "C" {
-        pub fn SDL_Delay(ms: u32);
-    }
-}
-
-/// Replaces `SDL_Delay(8)` (`HP2Launcher.cpp:630`).
-#[cfg(feature = "sdl")]
+/// Suspends the current thread for at least the requested duration.
 pub fn delay_ms(ms: u32) {
-    unsafe { ffi::SDL_Delay(ms) }
+    std::thread::sleep(std::time::Duration::from_millis(u64::from(ms)));
 }

@@ -166,6 +166,7 @@ pub(crate) struct AudioBinding {
 /// A present identity must be a live canonical client in this owner, never a
 /// shipping C++ client. Client initialization/destruction publish and clear it.
 pub(crate) struct EngineState {
+    pub(crate) flipendo_tuning: crate::gameplay::flipendo::FlipendoTuning,
     pub(crate) bitmap_client: Cell<Option<NonNull<UClient>>>,
     pub(crate) texture_lod_cache: Cell<Option<[i32; 8]>>,
     pub(crate) stock_fps_menu: RefCell<crate::stock_fps_menu::State>,
@@ -193,12 +194,17 @@ pub(crate) struct EngineState {
     /// Per actor class: byte offsets of every object-reference slot, in the order
     /// `level_lifecycle_owner` visits them when it clears references to deleted actors.
     pub(crate) cleanup_slots: RefCell<std::collections::HashMap<usize, std::rc::Rc<[usize]>>>,
+    pub(crate) cleanup_slots_epoch: Cell<u64>,
+    pub(crate) mirror_input_selection: RefCell<Option<std::rc::Rc<crate::ui_mirror::InputSelection>>>,
+    pub(crate) mirror_control_selection: RefCell<Option<std::rc::Rc<crate::ui_mirror::ControlSelection>>>,
+    pub(crate) resolution_pages: RefCell<Option<std::rc::Rc<crate::stock_resolution_display::PageSelection>>>,
     pub(crate) memory: hp2_core::mem_owner::MemStackOwner,
 }
 
 impl EngineState {
-    fn new(fire_trace_observer: Option<FireTraceObserver>) -> RuntimeResult<Self> {
+    fn new(fire_trace_observer: Option<FireTraceObserver>, flipendo_tuning: crate::gameplay::flipendo::FlipendoTuning) -> RuntimeResult<Self> {
         Ok(Self {
+            flipendo_tuning,
             actor_lifecycle_observer: Cell::new(None),
             actor_all_actors_observer: Cell::new(None),
             actor_movement_observer: Cell::new(None),
@@ -224,6 +230,10 @@ impl EngineState {
             cache: std::cell::RefCell::new(Some(hp2_core::cache_owner::CacheOwner::uninitialized()?)),
             particle_lists: RefCell::new(std::collections::HashMap::new()),
             cleanup_slots: RefCell::new(std::collections::HashMap::new()),
+            cleanup_slots_epoch: Cell::new(0),
+            mirror_input_selection: RefCell::new(None),
+            mirror_control_selection: RefCell::new(None),
+            resolution_pages: RefCell::new(None),
             memory: hp2_core::mem_owner::MemStackOwner::new(
                 crate::uengine::ENGINE_MEM_BYTES, &[71, 69, 110, 103, 105, 110, 101, 77, 101, 109, 0],
             ),
@@ -343,32 +353,116 @@ pub struct EngineOwner {
     core: CoreOwner,
 }
 
+#[derive(Clone, Copy)]
+enum ScriptMode {
+    Production,
+    #[cfg(any(test, feature = "script-reference"))]
+    Reference,
+    MetadataOnly,
+    #[cfg(any(test, feature = "script-reference"))]
+    SyntheticFixtures,
+}
+
+/// The complete compiled function catalog, including authored gameplay.
+/// Public so differential qualification enumerates exactly what `EngineOwner::new` installs.
+pub fn production_script_bindings() -> &'static [hp2_core::script_binding::ScriptBindingDescriptor] {
+    &PRODUCTION_SCRIPT_BINDINGS
+}
+
+const AUTHORED_FLIPENDO: hp2_core::script_binding::ScriptBindingDescriptor =
+    hp2_script_aot::registry::hgame_hchar_handle_spell_flipendo(
+        crate::gameplay::retail::flipendo::entry,
+    );
+const PRODUCTION_BINDING_COUNT: usize = hp2_script_aot::SCRIPT_BINDINGS.len() + 1;
+static PRODUCTION_SCRIPT_BINDINGS: [hp2_core::script_binding::ScriptBindingDescriptor; PRODUCTION_BINDING_COUNT] = {
+    let mut bindings = [AUTHORED_FLIPENDO; PRODUCTION_BINDING_COUNT];
+    let mut index = 0;
+    while index < hp2_script_aot::SCRIPT_BINDINGS.len() {
+        bindings[index + 1] = hp2_script_aot::SCRIPT_BINDINGS[index];
+        index += 1;
+    }
+    bindings
+};
+
+#[cfg(test)]
+#[path = "gameplay/flipendo_contracts.rs"]
+mod flipendo_contracts;
+
 impl EngineOwner {
     /// Initializes Core and publishes the implemented Rust Engine classes.
     ///
     /// # Errors
     /// Returns initialization or class-registration failures.
     pub fn new(options: CoreOptions) -> RuntimeResult<Self> {
-        Self::initialize(options, None)
+        Self::initialize(options, None, ScriptMode::Production, Default::default())
     }
 
-    /// Installs source Fire observation before native class-default constructors.
-    pub fn new_with_fire_trace_observer(
-        options: CoreOptions,
-        observer: FireTraceObserver,
+    /// Initializes canonical metadata with script execution forbidden through teardown.
+    ///
+    /// # Errors
+    /// Returns bootstrap, class-registration, or attempted script-execution errors.
+    pub fn new_metadata_only(options: CoreOptions) -> RuntimeResult<Self> {
+        Self::initialize(options, None, ScriptMode::MetadataOnly, Default::default())
+    }
+
+    /// Installs admitted content and Fire observation before native class defaults.
+    pub fn new_with_content(
+        mut options: CoreOptions,
+        content: crate::content_profile::LoadedContent,
+        observer: Option<FireTraceObserver>,
     ) -> RuntimeResult<Self> {
-        Self::initialize(options, Some(observer))
+        let tuning = content.install(&mut options)?;
+        Self::initialize(options, observer, ScriptMode::Production, tuning)
     }
 
-    fn initialize(options: CoreOptions, observer: Option<FireTraceObserver>) -> RuntimeResult<Self> {
+    #[cfg(any(test, feature = "script-reference"))]
+    /// Creates a frozen-profile Engine VM reference for differential fixtures.
+    /// Production constructors always install Engine's compiled catalog.
+    ///
+    /// # Safety
+    /// Use only in controlled differential tests, never for game/user launches.
+    /// This does not disable frozen executable-package or node authentication.
+    pub unsafe fn new_for_script_reference(options: CoreOptions) -> RuntimeResult<Self> {
+        Self::initialize(options, None, ScriptMode::Reference, Default::default())
+    }
+
+    #[cfg(any(test, feature = "script-reference"))]
+    /// Creates a non-production owner for trusted constructed-script fixtures.
+    ///
+    /// # Safety
+    /// All script records and input bytes must be trusted fixture data satisfying
+    /// the Core ABI, storage and callback contracts. Never use for game/user input.
+    pub unsafe fn new_for_script_fixtures(options: CoreOptions) -> RuntimeResult<Self> {
+        Self::initialize(options, None, ScriptMode::SyntheticFixtures, Default::default())
+    }
+
+    fn initialize(options: CoreOptions, observer: Option<FireTraceObserver>, mode: ScriptMode, tuning: crate::gameplay::flipendo::FlipendoTuning) -> RuntimeResult<Self> {
         // SAFETY: static declarations use compiler-probed layouts and complete
         // Rust ClassOps. Every object/reference belongs to the same CoreOwner.
         let core = unsafe {
-            CoreOwner::with_native_classes_and_context(options, NATIVE_CLASSES, EngineState::new(observer)?)?
+            let context = EngineState::new(observer, tuning)?;
+            match mode {
+                ScriptMode::Production => CoreOwner::with_native_classes_context_and_scripts(
+                    options, NATIVE_CLASSES, context,
+                    production_script_bindings(),
+                    hp2_script_aot::STATE_BINDINGS,
+                )?,
+                #[cfg(any(test, feature = "script-reference"))]
+                ScriptMode::Reference => CoreOwner::new_for_script_reference(options, NATIVE_CLASSES, Some(Box::new(context)))?,
+                ScriptMode::MetadataOnly => CoreOwner::with_native_classes_and_context_for_metadata(options, NATIVE_CLASSES, context)?,
+                #[cfg(any(test, feature = "script-reference"))]
+                ScriptMode::SyntheticFixtures => CoreOwner::new_for_script_fixtures(options, NATIVE_CLASSES, Some(Box::new(context)))?,
+            }
         };
         let access = core.access();
+        if matches!(mode, ScriptMode::Production) {
+            access.install_compiled_replication(crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS)?;
+        }
         access.set_cache_command_handler(crate::engine_exec_owner::execute_cache_command_actual);
-        access.register_vm_natives(crate::engine_vm_native::ENGINE_VM_NATIVES)?;
+        for catalog in crate::engine_vm_native::ENGINE_FRAME_FREE_CATALOGS {
+            access.register_frame_free_natives(catalog)?;
+        }
+        access.register_frame_free_references(&crate::engine_vm_native::ENGINE_FRAME_FREE_REFERENCES)?;
         access.system()?;
         Ok(Self { core })
     }
@@ -595,6 +689,7 @@ impl EngineOwner {
     pub fn shutdown(self) -> RuntimeResult<()> {
         // Let a background save finish before the process (and its parent) goes away.
         let waited = crate::game_save_owner::finish_pending_save(self.core.access());
+        crate::save_notification::clear(self.core.access());
         let result = self.core.shutdown();
         waited.and(result)
     }

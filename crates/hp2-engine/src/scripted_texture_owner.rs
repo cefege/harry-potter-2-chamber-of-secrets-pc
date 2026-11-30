@@ -1,22 +1,23 @@
 //! Canonical Engine.ScriptedTexture object layout and Rust-owned native members.
 
 use hp2_abi::engine::generated::{
-    self, FFontCharacter, FFontPage, FFrame, FTextureInfo, FMipmap, TMapCharChar,
+    self, FFontCharacter, FFontPage, FTextureInfo, FMipmap, TMapCharChar,
     TMapCharCharPair, UFont, UObject, UPalette, UScriptedTexture, UTexture,
 };
 use hp2_abi::FColor;
 use hp2_core::{
-    canonical_vm_native::log_frame,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind},
     object_archive::ObjectArchive,
     object_owner::ClassOps,
+    script_call::NativeCall,
 };
 use std::{alloc::Layout, cell::RefCell, ffi::c_void, mem::size_of, ptr};
 struct CanonicalHost<'a> {
     access: CoreAccess<'a>,
     object: *mut UScriptedTexture,
-    stack: *mut FFrame,
+    /// The native call whose caller scopes script log lines; absent for host-driven paths.
+    call: Option<&'a NativeCall<'a>>,
     info: RefCell<FTextureInfo>,
     palettes: *mut crate::scr_tex::PaletteCache,
     failure: RefCell<Option<RuntimeError>>,
@@ -77,7 +78,11 @@ impl CanonicalHost<'_> {
             crate::scr_tex::LOG_TEXT_SIZE_NO_FONT => &[84,101,120,116,83,105,122,101,58,32,78,111,32,102,111,110,116],
             _ => { self.fail(RuntimeError::new("Unknown ScriptedTexture log operation")); return; }
         };
-        if let Err(error) = unsafe { log_frame(self.access, self.stack, text) } { self.fail(error); }
+        let Some(call) = self.call else {
+            self.fail(RuntimeError::new("native call has no caller context for script logging"));
+            return;
+        };
+        if let Err(error) = self.access.log_native_call(call, "Log", text) { self.fail(error); }
     }
     fn result(&self) -> RuntimeResult<()> { self.failure.borrow_mut().take().map_or(Ok(()), Err) }
     fn page(&self, font: crate::scr_tex::ObjPtr, page: i32) -> *mut FFontPage {
@@ -210,7 +215,7 @@ impl crate::scr_tex::ScrTexHost for CanonicalHost<'_> {
 
 pub(crate) unsafe fn post_load(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe { (crate::texture_owner::TEXTURE.post_load)(access, object)?; }
-    let mut host = host(access, object, ptr::null_mut(), 0)?;
+    let mut host = host(access, object, None, 0)?;
     crate::scr_tex::post_load(&mut host);
     host.result()
 }
@@ -229,58 +234,58 @@ pub(crate) unsafe fn begin_tick(object: *mut UObject) -> RuntimeResult<()> {
 }
 
 pub(crate) unsafe fn tick(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    let mut host = host(access, object, ptr::null_mut(), 0)?;
+    let mut host = host(access, object, None, 0)?;
     crate::scr_tex::tick(&mut host);
     host.result()
 }
 fn glyph_zero() -> crate::canvas_text::Hp2FontChar { crate::canvas_text::Hp2FontChar { start_u: 0, start_v: 0, u_size: 0, v_size: 0 } }
-fn host<'a>(access: CoreAccess<'a>, object: *mut UObject, frame: *mut FFrame, text_len: usize) -> RuntimeResult<CanonicalHost<'a>> {
+fn host<'a>(access: CoreAccess<'a>, object: *mut UObject, call: Option<&'a NativeCall<'a>>, text_len: usize) -> RuntimeResult<CanonicalHost<'a>> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical ScriptedTexture")); }
     let object = object.cast::<UScriptedTexture>();
     let palettes = unsafe { ptr::addr_of!((*object).palette_map).read_unaligned().cast::<crate::scr_tex::PaletteCache>() };
     if palettes.is_null() { return Err(RuntimeError::new("Canonical ScriptedTexture has no PaletteCache")); }
-    Ok(CanonicalHost { access, object, stack: frame, info: RefCell::new(unsafe { std::mem::zeroed() }), palettes, failure: RefCell::new(None), text_len })
+    Ok(CanonicalHost { access, object, call, info: RefCell::new(unsafe { std::mem::zeroed() }), palettes, failure: RefCell::new(None), text_len })
 }
 pub(crate) unsafe fn draw_text(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame,
+    access: CoreAccess<'_>, object: *mut UObject, call: Option<&NativeCall<'_>>,
     x: f32, y: f32, text: *mut c_void, text_len: usize, font: *mut UFont,
 ) -> RuntimeResult<()> {
-    let mut host = host(access, object, frame, text_len)?;
+    let mut host = host(access, object, call, text_len)?;
     crate::scr_tex::exec_draw_text(&mut host, x, y, crate::scr_tex::ObjPtr(text), crate::scr_tex::ObjPtr(font.cast()));
     host.result()
 }
 
 pub(crate) unsafe fn draw_colored_text(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame,
+    access: CoreAccess<'_>, object: *mut UObject, call: Option<&NativeCall<'_>>,
     x: f32, y: f32, text: *mut c_void, text_len: usize, font: *mut UFont, color: u32,
 ) -> RuntimeResult<()> {
-    let mut host = host(access, object, frame, text_len)?;
+    let mut host = host(access, object, call, text_len)?;
     crate::scr_tex::exec_draw_colored_text(&mut host, x, y, crate::scr_tex::ObjPtr(text), crate::scr_tex::ObjPtr(font.cast()), color);
     host.result()
 }
 
 pub(crate) unsafe fn draw_tile(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame,
+    access: CoreAccess<'_>, object: *mut UObject, call: Option<&NativeCall<'_>>,
     rect: crate::scr_tex::TileRect, texture: *mut UTexture, masked: bool,
 ) -> RuntimeResult<()> {
-    let mut host = host(access, object, frame, 0)?;
+    let mut host = host(access, object, call, 0)?;
     crate::scr_tex::exec_draw_tile(&mut host, rect, crate::scr_tex::ObjPtr(texture.cast()), masked);
     host.result()
 }
 
 pub(crate) unsafe fn replace_texture(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, texture: *mut UTexture,
+    access: CoreAccess<'_>, object: *mut UObject, call: Option<&NativeCall<'_>>, texture: *mut UTexture,
 ) -> RuntimeResult<()> {
-    let mut host = host(access, object, frame, 0)?;
+    let mut host = host(access, object, call, 0)?;
     crate::scr_tex::exec_replace_texture(&mut host, crate::scr_tex::ObjPtr(texture.cast()));
     host.result()
 }
 
 pub(crate) unsafe fn text_size(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame,
+    access: CoreAccess<'_>, object: *mut UObject, call: Option<&NativeCall<'_>>,
     text: *mut c_void, text_len: usize, font: *mut UFont,
 ) -> RuntimeResult<Option<(f32, f32)>> {
-    let mut host = host(access, object, frame, text_len)?;
+    let mut host = host(access, object, call, text_len)?;
     let size = crate::scr_tex::exec_text_size(&mut host, crate::scr_tex::ObjPtr(text), crate::scr_tex::ObjPtr(font.cast()));
     host.result().map(|()| size)
 }

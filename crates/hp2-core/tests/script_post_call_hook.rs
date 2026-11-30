@@ -193,7 +193,7 @@ fn real_vm_post_call_is_filtered_reentrant_and_scoped() {
     fs::copy(source.join("Core.u"), root.join("System/Core.u")).unwrap();
     fs::copy(source.join("Default.ini"), root.join("System/System.ini")).unwrap();
     fs::copy(source.join("DefUser.ini"), root.join("System/User.ini")).unwrap();
-    let owner = CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
+    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
     let class = access.native_class("Object").unwrap();
@@ -510,6 +510,7 @@ fn replacement_preserves_null_context_positions_and_strict_failure() {
             fs::copy(source.join(from), root.join("System").join(to)).unwrap();
         }
         let owner = CoreOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/System.ini"),
             user_ini: root.join("System/User.ini"),
             command_line: if strict { "-STRICT".chars().map(u32::from).collect() } else { Vec::new() },

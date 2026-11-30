@@ -3,19 +3,26 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::object_archive::{ArchiveFlags, ArchiveMapping, ObjectArchive};
 use crate::package_archive::{OwnedPackage, PackageParts};
+use crate::script_profile::{FrozenPackageId, PackageAuthentication};
 use crate::package_flow::{self, LoadObjectsOps};
 use hp2_abi::engine::generated::{FLazyLoader, FGenerationInfo, FName, FObjectExport, FObjectImport, TArrayRaw, UClass, ULinkerLoad, UObject};
 use std::alloc::Layout;
 use std::ffi::c_void;
+use std::cell::OnceCell;
 use std::mem::MaybeUninit;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::ptr;
 
+#[path = "saved_package_admission.rs"]
+mod saved_package_admission;
+
 /// Rust ownership for the canonical linker prefix's raw arrays and source bytes.
 /// The vectors below are the sole storage behind `ULinkerLoad`'s actual arrays.
 pub(crate) struct LoaderTail {
     bytes: Rc<Vec<u8>>,
+    sha256: OnceCell<[u8; 32]>,
+    frozen_package: Option<FrozenPackageId>,
     names: Vec<FName>,
     imports: Vec<FObjectImport>,
     exports: Vec<FObjectExport>,
@@ -62,7 +69,7 @@ fn local_name(names: &[FName], index: i32) -> RuntimeResult<i32> {
         .ok_or_else(|| RuntimeError::new("Package name index out of range"))
 }
 
-fn make_tail(access: CoreAccess<'_>, parts: PackageParts) -> RuntimeResult<LoaderTail> {
+fn make_tail(access: CoreAccess<'_>, parts: PackageParts, authentication: PackageAuthentication) -> RuntimeResult<LoaderTail> {
     let mut names = Vec::with_capacity(parts.names.len());
     for entry in &parts.names {
         let index = access.intern(&entry.text, crate::name_owner::FindName::Add)?;
@@ -112,8 +119,11 @@ fn make_tail(access: CoreAccess<'_>, parts: PackageParts) -> RuntimeResult<Loade
     filename.push(0);
     let import_loading = vec![0; imports.len()];
     let export_loading = vec![0; exports.len()];
+    let sha256 = OnceCell::new();
+    if let Some(digest) = authentication.sha256 { let _ = sha256.set(digest); }
     Ok(LoaderTail {
         bytes: parts.bytes, names, imports, exports, import_loading, export_loading,
+        sha256, frozen_package: authentication.frozen_package,
         generations, filename, path: parts.path, loading: false, verified: false,
         archive_position: 0, lazy_loaders: Vec::new(), lazy_entries: Vec::new(),
     })
@@ -133,6 +143,7 @@ pub(crate) unsafe fn initialize_tail(
     access: CoreAccess<'_>,
     linker: *mut UObject,
     parts: PackageParts,
+    authentication: PackageAuthentication,
 ) -> RuntimeResult<()> {
     if linker.is_null() { return Err(RuntimeError::new("Null LinkerLoad allocation")); }
     let owner = linker.cast::<OwnedLinkerLoad>();
@@ -147,7 +158,7 @@ pub(crate) unsafe fn initialize_tail(
     let import_count = summary.import_count as i32;
     let import_offset = summary.import_offset as i32;
     let guid = summary.guid;
-    let tail = make_tail(access, parts)?;
+    let tail = make_tail(access, parts, authentication)?;
     let name_map = array_header(tail.names.as_ptr(), tail.names.len())?;
     let import_map = array_header(tail.imports.as_ptr(), tail.imports.len())?;
     let export_map = array_header(tail.exports.as_ptr(), tail.exports.len())?;
@@ -204,8 +215,16 @@ pub(crate) unsafe fn destroy_tail(linker: *mut UObject) -> RuntimeResult<()> {
 }
 
 
+#[derive(Clone, Copy)]
+struct FrozenLinker {
+    linker: *mut UObject,
+    exports: *const FObjectExport,
+    count: usize,
+}
+
 pub(crate) struct LoaderState {
     pub(crate) linkers: Vec<*mut UObject>,
+    frozen_linkers: [Option<FrozenLinker>; 11],
     pub(crate) begin_load_count: u32,
     loaded_objects: Vec<*mut UObject>,
     current_loaded: *mut UObject,
@@ -240,9 +259,42 @@ impl LoaderState {
     pub(crate) fn new() -> Self {
         Self {
             linkers: Vec::new(), begin_load_count: 0,
+            frozen_linkers: [None; 11],
             loaded_objects: Vec::new(), current_loaded: ptr::null_mut(), pending_imports: false,
         }
     }
+
+    fn forget_frozen_linker(&mut self, linker: *mut UObject) {
+        for slot in &mut self.frozen_linkers {
+            if slot.is_some_and(|entry| entry.linker == linker) {
+                *slot = None;
+            }
+        }
+    }
+}
+
+/// Validates an attached frozen export against the authenticated live table.
+///
+/// # Safety
+/// `object` is a live canonical object with the supplied immutable origin.
+pub(crate) unsafe fn verify_frozen_export_profile(
+    access: CoreAccess<'_>, object: *mut UObject, package: FrozenPackageId, index: i32,
+) -> RuntimeResult<()> {
+    let linker = unsafe { (*object)._linker }.cast::<UObject>();
+    if linker.is_null() { return Ok(()); }
+    let cached = unsafe { (*access.loader_state()).frozen_linkers[package.index()] }
+        .ok_or_else(|| RuntimeError::new("Frozen export linker is not active"))?;
+    let row = usize::try_from(index).map_err(|_| RuntimeError::new("Invalid frozen export index"))?;
+    if linker != cached.linker || row >= cached.count || cached.exports.is_null()
+        || unsafe { (*object)._linker_index } != index
+    {
+        return Err(RuntimeError::new("Frozen export linker identity mismatch"));
+    }
+    let export = unsafe { cached.exports.add(row) };
+    if unsafe { ptr::read_unaligned(ptr::addr_of!((*export)._object)) }.cast::<UObject>() != object {
+        return Err(RuntimeError::new("Frozen export row does not own object"));
+    }
+    Ok(())
 }
 
 pub(crate) fn linker_file_size(linker: *mut UObject) -> RuntimeResult<i32> {
@@ -417,6 +469,9 @@ impl LoadObjectsOps for DirectLoadObjects<'_> {
 fn finish_loading(access: CoreAccess<'_>) -> RuntimeResult<()> {
     let ops = DirectLoadObjects(access);
     package_flow::preload_loaded_with(&ops)?;
+    if access.has_compiled_scripts() {
+        visit_loaded_linkers(access, |linker, root| access.verify_compiled_catalog_package(linker, root))?;
+    }
     package_flow::postload_loaded_with(&ops)?;
     access.flush_localized()?;
     let state = access.loader_state();
@@ -443,21 +498,81 @@ fn finish_loading(access: CoreAccess<'_>) -> RuntimeResult<()> {
 }
 
 /// Opens and parses a package into an owned package value without translating its format.
-pub(crate) fn open_package(path: &Path) -> RuntimeResult<PackageParts> {
-    OwnedPackage::open(path).map(OwnedPackage::into_parts)
+pub(crate) fn open_package(access: CoreAccess<'_>, path: &Path) -> RuntimeResult<PackageParts> {
+    let Some(package) = access.content_profile().and_then(|profile| profile.package_override(path)) else {
+        return OwnedPackage::open(path).map(OwnedPackage::into_parts);
+    };
+    if let Some(parts) = package.prepared.borrow_mut().take() {
+        return Ok(parts);
+    }
+    let canonical = std::fs::canonicalize(&package.path).map_err(|error| {
+        RuntimeError::new("Admitted package could not be reopened")
+            .with_context(&format!("{}: {error}", package.path.display()))
+    })?;
+    if canonical != package.path {
+        return Err(RuntimeError::new("Admitted package path changed").with_context(&package.path.display().to_string()));
+    }
+    let parts = OwnedPackage::open(&package.path)?.into_parts();
+    let mut context = unsafe { MaybeUninit::<crate::sha256::Sha256Context>::zeroed().assume_init() };
+    let mut digest = [0u8; 32];
+    // SAFETY: the context and digest are writable, and each byte chunk is live.
+    unsafe {
+        crate::sha256::init(&mut context);
+        for chunk in parts.bytes.chunks(65536) {
+            crate::sha256::update(&mut context, chunk.as_ptr(), chunk.len() as u32);
+        }
+        crate::sha256::final_digest(digest.as_mut_ptr(), &mut context);
+    }
+    if digest != package.sha256 {
+        return Err(RuntimeError::new("Admitted package bytes changed").with_context(&package.path.display().to_string()));
+    }
+    Ok(parts)
 }
 
 pub(crate) fn package_path(access: CoreAccess<'_>, path: &Path) -> RuntimeResult<Option<PathBuf>> {
+    let normalized;
+    let path = match path.to_str().filter(|text| text.contains('\\')) {
+        Some(text) => {
+            normalized = PathBuf::from(text.replace('\\', "/"));
+            &normalized
+        }
+        None => path,
+    };
+    if saved_package_admission::is_saved(path) && path.components().count() > 1 {
+        let requested = crate::package_file_owner::system_path(access, path);
+        let canonical = std::fs::canonicalize(&requested)
+            .map_err(|_| saved_package_admission::unresolved_error(access, &requested))?;
+        saved_package_admission::admit_saved(access, &canonical)?;
+        return Ok(Some(canonical));
+    }
+    let requested_save = saved_package_admission::is_saved(path);
+    let requested = path;
     let input = crate::native_path::path_to_units(path)?;
+    let admitted = access.content_profile().and_then(|profile| profile.package_override(path)).is_some();
     let Some(path) = crate::package_file_owner::find_package_path(access, &input)? else {
         return Ok(None);
     };
+    if admitted { return Ok(Some(path)); }
     // One physical package must not acquire two linkers through System/../System
     // search prefixes or an explicitly supplied filename.
-    std::fs::canonicalize(&path).map(Some).map_err(|error| {
+    let path = std::fs::canonicalize(&path).map_err(|error| {
         RuntimeError::new("Package filename could not be resolved")
             .with_context(&format!("{}: {error}", path.display()))
-    })
+    })?;
+    if requested_save {
+        saved_package_admission::admit_saved(access, &path)?;
+    } else {
+        saved_package_admission::admit(access, &path)?;
+    }
+    if saved_package_admission::is_saved(&path) && requested.components().count() > 1 {
+        let parent = requested.parent().ok_or_else(|| saved_package_admission::unresolved_error(access, requested))?;
+        let parent = std::fs::canonicalize(crate::package_file_owner::system_path(access, parent))
+            .map_err(|_| saved_package_admission::unresolved_error(access, requested))?;
+        if path.parent() != Some(parent.as_path()) {
+            return Err(saved_package_admission::unresolved_error(access, requested));
+        }
+    }
+    Ok(Some(path))
 }
 
 /// Native and file-backed packages share the source top-level package namespace.
@@ -516,8 +631,28 @@ unsafe fn get_package_linker_body(
     access: CoreAccess<'_>, path: &Path, flags: u32, parent: *mut UObject,
     expected_guid: Option<&[u32; 4]>,
 ) -> RuntimeResult<*mut UObject> {
+    // Resolve saved requests before either existing-linker shortcut can return.
+    // Extensionless requests may resolve to a saved package through search paths.
+    let save_candidate = saved_package_admission::is_saved(path) || path.extension().is_none()
+        || path.as_os_str().as_encoded_bytes().contains(&b'\\');
+    let resolved = if save_candidate { package_path(access, path)? } else { None };
+    if saved_package_admission::is_saved(path) && resolved.is_none() {
+        // Even an absent explicit saved path must not bypass admission through a parent.
+        return Err(saved_package_admission::unresolved_error(access, path));
+    }
+    if let Some(package) = access.content_profile().and_then(|profile| profile.package_override(path)) {
+        if expected_guid.is_some_and(|guid| *guid != package.guid) {
+            return Err(RuntimeError::new("Package GUID does not match admitted replacement")
+                .with_context(&path.display().to_string()));
+        }
+    }
     if !parent.is_null() {
         if let Some(linker) = linker_for_root(access, parent) {
+            if save_candidate && resolved.is_none()
+                && unsafe { (*tail_ptr(linker)?).path.as_deref().is_some_and(saved_package_admission::is_saved) }
+            {
+                return Err(saved_package_admission::unresolved_error(access, path));
+            }
             let guid = unsafe { ptr::addr_of!((*linker.cast::<OwnedLinkerLoad>()).raw.base.summary.guid).read_unaligned() };
             if expected_guid.is_some_and(|expected| guid != *expected) {
                 return Err(RuntimeError::new("Package GUID does not match the expected linker GUID")
@@ -535,12 +670,26 @@ unsafe fn get_package_linker_body(
         }
         crate::native_path::path_from_units(&resolved)?
     } else {
-        package_path(access, path)?.ok_or_else(|| {
-            RuntimeError::new("Package file was not found").with_context(&path.display().to_string())
-        })?
+        match resolved {
+            Some(path) => path,
+            None => package_path(access, path)?.ok_or_else(|| {
+                RuntimeError::new("Package file was not found").with_context(&path.display().to_string())
+            })?,
+        }
     };
-    let package_name = path.file_name().and_then(|value| value.to_str())
-        .and_then(|value| value.split('.').next())
+    let path = if expected_guid.is_some() && saved_package_admission::is_saved(&path) {
+        let canonical = std::fs::canonicalize(crate::package_file_owner::system_path(access, &path))
+            .map_err(|error| RuntimeError::new("Package filename could not be resolved")
+                .with_context(&format!("{}: {error}", path.display())))?;
+        saved_package_admission::admit(access, &canonical)?;
+        canonical
+    } else {
+        path
+    };
+    let override_name = access.content_profile().and_then(|profile| profile.package_override(&path))
+        .map(|package| package.logical_name.as_str());
+    let package_name = override_name.or_else(|| path.file_name().and_then(|value| value.to_str())
+        .and_then(|value| value.split('.').next()))
         .ok_or_else(|| RuntimeError::new("Filename has no package name"))?;
     let package_name_index = access.intern_str(package_name, crate::name_owner::FindName::Add)?;
     let package_class = access.native_class("Package")?;
@@ -549,18 +698,8 @@ unsafe fn get_package_linker_body(
     } else {
         parent
     };
-    let root = if existing.is_null() {
-        unsafe {
-            access.construct_object(
-                package_class, ptr::null_mut(), package_name_index,
-                hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag, ptr::null_mut(),
-            )?
-        }
-    } else {
-        existing
-    };
-    if root.is_null() { return Err(RuntimeError::new("Package root is not initialized")); }
-    if let Some(cached) = linker_for_root(access, root) {
+    let root = existing;
+    if let Some(cached) = (!root.is_null()).then(|| linker_for_root(access, root)).flatten() {
         let tail = unsafe { &*tail_ptr(cached)? };
         if tail.loading || unsafe { (*cached.cast::<OwnedLinkerLoad>()).raw.base.success != 0 } {
             let guid = unsafe { ptr::addr_of!((*cached.cast::<OwnedLinkerLoad>()).raw.base.summary.guid).read_unaligned() };
@@ -573,8 +712,17 @@ unsafe fn get_package_linker_body(
         return Err(RuntimeError::new("Package load previously failed")
             .with_context(&path.display().to_string()));
     }
-    let parts = open_package(&path)
+    let parts = open_package(access, &path)
         .map_err(|error| error.with_context("ULinkerLoad::ULinkerLoad"))?;
+    let authentication = crate::script_profile::authenticate_package(access, package_name, &parts)?;
+    if let Some(package) = authentication.frozen_package {
+        if !root.is_null() && find_package_root(access, package_name_index)? != root {
+            return Err(RuntimeError::new("Frozen package root is not the canonical package"));
+        }
+        if unsafe { (*access.loader_state()).frozen_linkers[package.index()].is_some() } {
+            return Err(RuntimeError::new("Frozen package already has an active linker"));
+        }
+    }
     if expected_guid.is_some_and(|guid| parts.summary.guid != *guid) {
         return Err(RuntimeError::new("Package GUID does not match the expected linker GUID")
             .with_context(&path.display().to_string()));
@@ -584,11 +732,22 @@ unsafe fn get_package_linker_body(
         return Err(RuntimeError::new("Package version is too old")
             .with_context(&format!("{}: {} < {minimum}", path.display(), parts.summary.version)));
     }
+    let root = if root.is_null() {
+        unsafe {
+            access.construct_object(
+                package_class, ptr::null_mut(), package_name_index,
+                hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag, ptr::null_mut(),
+            )?
+        }
+    } else {
+        root
+    };
+    if root.is_null() { return Err(RuntimeError::new("Package root is not initialized")); }
     let package_flags = parts.summary.package_flags;
     let linker_class = access.native_class("LinkerLoad")?;
     let linker_name = access.intern_str(&format!("Linker_{package_name}"), crate::name_owner::FindName::Add)?;
     let linker = unsafe { access.construct_object(linker_class, root, linker_name, flags, ptr::null_mut())? };
-    if let Err(error) = unsafe { initialize_tail(access, linker, parts) } {
+    if let Err(error) = unsafe { initialize_tail(access, linker, parts, authentication) } {
         return Err(unsafe { discard_failed_linker(access, linker, error) });
     }
     let owner = linker.cast::<OwnedLinkerLoad>();
@@ -614,7 +773,25 @@ unsafe fn get_package_linker_body(
         Ok(tail) => unsafe { (*tail).loading = true; },
         Err(error) => return Err(unsafe { discard_failed_linker(access, linker, error) }),
     }
+    if authentication.frozen_package.is_some_and(|package| unsafe {
+        (*access.loader_state()).frozen_linkers[package.index()].is_some()
+    }) {
+        return Err(unsafe {
+            discard_failed_linker(access, linker, RuntimeError::new("Frozen package already has an active linker"))
+        });
+    }
     unsafe { (&mut *access.loader_state()).linkers.push(linker); }
+    if let Some(package) = authentication.frozen_package {
+        let map = unsafe { (*owner).raw.base.export_map };
+        let entry = FrozenLinker {
+            linker, exports: map.data.cast::<FObjectExport>(), count: map.num as usize,
+        };
+        unsafe { (*access.loader_state()).frozen_linkers[package.index()] = Some(entry); }
+    }
+    if let Err(error) = access.verify_compiled_catalog_package(linker, root) {
+        if let Ok(tail) = unsafe { tail_mut_ptr(linker) } { unsafe { (*tail).loading = false; } }
+        return Err(unsafe { discard_failed_linker(access, linker, error) });
+    }
     if flags & hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.no_verify == 0 {
         if let Err(error) = verify_linker_imports(access, linker) {
             if let Ok(tail) = unsafe { tail_mut_ptr(linker) } {
@@ -640,6 +817,7 @@ unsafe fn discard_failed_linker(
     linker: *mut UObject,
     error: RuntimeError,
 ) -> RuntimeError {
+    unsafe { (*access.loader_state()).forget_frozen_linker(linker); }
     let index = unsafe { ptr::read_unaligned(ptr::addr_of!((*linker).index)) };
     if index < 0 || access.object_at(index) != linker {
         return error.with_context("failed linker cleanup: canonical object slot is unavailable");
@@ -747,6 +925,44 @@ fn export_class_key(linker: *mut UObject, export: FObjectExport) -> RuntimeResul
         i32::from_ne_bytes(unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(package_row)) }.object_name)
     };
     Ok((i32::from_ne_bytes(class.object_name), package))
+}
+
+/// `ULinkerLoad::Create` searches the export hash with INDEX_NONE, so groups
+/// are wildcards but the class/package pair is exact. Hash-chain order matters
+/// when several groups export the same name.
+///
+/// # Safety
+/// `linker` is a live initialized owned linker for the duration of the lookup.
+pub(crate) unsafe fn find_export_index(
+    linker: *mut UObject, class_name: i32, class_package: i32, object_name: i32,
+) -> RuntimeResult<Option<usize>> {
+    if linker.is_null() { return Err(RuntimeError::new("Null LinkerLoad")); }
+    let owner = linker.cast::<OwnedLinkerLoad>();
+    // SAFETY: callers pass a live initialized owned linker; the hash and table
+    // were built together before it became available to object loads.
+    let (exports, mut row) = unsafe {
+        let constants = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS;
+        let hash = crate::linker_runtime::hash_names(
+            object_name, class_name, class_package, constants.unreal_i, constants.unreal_share,
+        ) as usize & 255;
+        ((*owner).raw.base.export_map, (*owner).raw.export_hash[hash])
+    };
+    for _ in 0..exports.num.max(0) {
+        if row == -1 { return Ok(None); }
+        if row < 0 || row >= exports.num || exports.data.is_null() {
+            return Err(RuntimeError::new("Export hash index out of range"));
+        }
+        // SAFETY: the row and backing storage were checked above.
+        let export = unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(row as usize)) };
+        if i32::from_ne_bytes(export.object_name) == object_name
+            && export_class_key(linker, export)? == (class_name, class_package)
+        {
+            return Ok(Some(row as usize));
+        }
+        row = export._i_hash_next;
+    }
+    if row != -1 { return Err(RuntimeError::new("Cyclic export hash")); }
+    Ok(None)
 }
 
 fn build_export_hash(linker: *mut UObject) -> RuntimeResult<()> {
@@ -1534,27 +1750,32 @@ unsafe fn create_export_body(
     let load = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS;
     let flags = (export.object_flags & load.load_mask) | load.need_load | load.need_post_load;
     let published = unsafe { access.find_object(class.cast(), outer, name_index, true) };
-    // Source CreateExport reuses a by-name hit only for class exports whose
-    // found object is a registered native class (stock: the export's class
-    // is `Class` and the hit carries CLASS_Native). Every other unbound hit
-    // is stale state from a prior load of this package — ResetLoaders
-    // unlinks exports when it destroys a linker, so a stale actor reads
-    // `_linker == null` exactly like an unbound native class — and must be
-    // re-created, not reused.
-    let published_reusable = !published.is_null() && {
-        let published_linker = unsafe { (*published)._linker }.cast::<UObject>();
-        if published_linker.is_null() {
-            class == access.native_class("Class")?.cast::<UObject>()
-                && unsafe { (*published).object_flags } & crate::object_lifecycle::RF_NATIVE != 0
-        } else {
-            registered_linker(access, published_linker).is_ok()
-        }
+    // Only a published NativeSpec class or the canonical owner of this exact
+    // export may be reused; flags and a merely registered linker prove neither.
+    let published_reusable = if published.is_null() {
+        false
+    } else {
+        let attached = unsafe { (*published)._linker }.cast::<UObject>();
+        let canonical_export = unsafe { owner_export_identity(access, published) }
+            .is_ok_and(|(owner, original_row)| owner == linker && original_row == row);
+        let native_class = class == access.native_class("Class")?.cast::<UObject>()
+            && (attached.is_null() || canonical_export)
+            && access.script_object_origin(published).is_ok_and(|origin| origin.is_native_class());
+        native_class || canonical_export
     };
     let object = if published_reusable {
+        if let Some(package) = unsafe { (*tail_ptr(linker)?).frozen_package } {
+            access.attach_frozen_script_export(published, package, linker_index)?;
+        }
         unsafe { (*published).object_flags |= flags; }
         published
     } else {
-        unsafe { access.construct_object(class.cast(), outer, name_index, flags, ptr::null_mut())? }
+        unsafe {
+            access.construct_package_export(
+                class.cast(), outer, name_index, flags,
+                (*tail_ptr(linker)?).frozen_package, linker_index,
+            )?
+        }
     };
     unsafe {
         (*object)._linker = linker.cast();
@@ -1647,6 +1868,14 @@ fn registered_linker(access: CoreAccess<'_>, linker: *mut UObject) -> RuntimeRes
     Ok(())
 }
 
+pub(crate) fn linker_frozen_package(
+    access: CoreAccess<'_>, linker: *mut UObject,
+) -> RuntimeResult<Option<FrozenPackageId>> {
+    registered_linker(access, linker)?;
+    // SAFETY: registration establishes the live owned linker on the engine thread.
+    Ok(unsafe { (*tail_ptr(linker)?).frozen_package })
+}
+
 fn linker_for_archive(access: CoreAccess<'_>, archive: *mut c_void) -> RuntimeResult<*mut UObject> {
     if archive.is_null() {
         return Err(RuntimeError::new("Lazy array has no saved archive"));
@@ -1681,7 +1910,7 @@ fn export_payload(
     Ok((tail.bytes.clone(), start, end, version, licensee))
 }
 
-unsafe fn owner_export_identity(
+pub(crate) unsafe fn owner_export_identity(
     access: CoreAccess<'_>,
     object: *mut UObject,
 ) -> RuntimeResult<(*mut UObject, usize)> {
@@ -2394,8 +2623,9 @@ impl crate::linker_runtime::DestroyLoadOps for CoreDestroyLoadOps<'_> {
     }
 
     fn unregister(&mut self, linker: usize) -> RuntimeResult<()> {
-        let linkers = unsafe { &mut (*self.access.loader_state()).linkers };
-        linkers.retain(|entry| *entry != linker as *mut UObject);
+        let state = unsafe { &mut *self.access.loader_state() };
+        state.forget_frozen_linker(linker as *mut UObject);
+        state.linkers.retain(|entry| *entry != linker as *mut UObject);
         Ok(())
     }
 
@@ -2530,6 +2760,44 @@ impl crate::linker_runtime::SetLinkerOps for CoreSetLinkerOps {
 }
 
 impl CoreAccess<'_> {
+    /// Returns the cached digest of the exact bytes retained by a live linker.
+    ///
+    /// No disk read occurs; a replaced file cannot change this loaded identity.
+    ///
+    /// # Errors
+    /// Rejects null, foreign, detached, or uninitialized linkers.
+    pub fn linker_package_sha256(self, linker: *mut UObject) -> RuntimeResult<[u8; 32]> {
+        registered_linker(self, linker)?;
+        // SAFETY: membership establishes an engine-thread-confined owned linker.
+        // No callback or mutation occurs while its tail is borrowed.
+        let tail = unsafe { &*tail_ptr(linker)? };
+        Ok(*tail.sha256.get_or_init(|| {
+            let mut digest = [0u8; 32];
+            // SAFETY: the hash context has only integer fields, all-zero is a
+            // valid initial value, and init establishes the SHA-256 state.
+            unsafe {
+                let mut context = MaybeUninit::<crate::sha256::Sha256Context>::zeroed().assume_init();
+                crate::sha256::init(&raw mut context);
+                for chunk in tail.bytes.chunks(u32::MAX as usize) {
+                    crate::sha256::update(&raw mut context, chunk.as_ptr(), chunk.len() as u32);
+                }
+                crate::sha256::final_digest(digest.as_mut_ptr(), &raw mut context);
+            }
+            digest
+        }))
+    }
+
+    /// Copies the original source path retained by a live canonical linker.
+    ///
+    /// # Errors
+    /// Rejects foreign/uninitialized linkers or packages without a disk source.
+    pub fn linker_package_path(self, linker: *mut UObject) -> RuntimeResult<PathBuf> {
+        registered_linker(self, linker)?;
+        // SAFETY: the validated tail is borrowed without loading or callbacks.
+        let tail = unsafe { &*tail_ptr(linker)? };
+        tail.path.clone().ok_or_else(|| RuntimeError::new("Loaded package has no source path"))
+    }
+
     /// Loads every context-eligible export in a package, retaining its cached linker.
     ///
     /// `verify` suppresses the explicit LoadAllObjects phase, as in native
@@ -2610,3 +2878,20 @@ impl CoreAccess<'_> {
 }
 
 
+
+/// Copies each identity before callbacks; no borrow of the growable linker table escapes.
+pub(crate) fn visit_loaded_linkers(
+    access: CoreAccess<'_>, mut visit: impl FnMut(*mut UObject, *mut UObject) -> RuntimeResult<()>,
+) -> RuntimeResult<()> {
+    let mut index = 0;
+    loop {
+        let linker = unsafe { (&(*access.loader_state()).linkers).get(index).copied() };
+        let Some(linker) = linker else { break; };
+        index += 1;
+        if linker.is_null() { continue; }
+        registered_linker(access, linker)?;
+        let root = unsafe { (*linker.cast::<OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>() };
+        visit(linker, root)?;
+    }
+    Ok(())
+}

@@ -106,7 +106,11 @@ fn grade(c: vec3f) -> vec3f {
         color = color * ambient_occlusion(in.uv);
     }
     if BLOOM {
-        color = color + bloom(in.uv, px, dims);
+        if BLOOM_FULL {
+            color = color + bloom(in.uv, px, dims);
+        } else {
+            color = color + bloom(in.uv, px, dims) * BLOOM_STRENGTH;
+        }
     }
     if COLOR_GRADING {
         color = grade(color);

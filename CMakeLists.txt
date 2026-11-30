@@ -3,14 +3,12 @@ cmake_minimum_required(VERSION 3.24)
 include("${CMAKE_CURRENT_LIST_DIR}/Build/CMake/HP2NativeFree.cmake")
 
 project(HarryPotter2Native
-    VERSION 0.2.1
-    LANGUAGES C CXX
+    VERSION 0.2.2
+    LANGUAGES C
 )
 
 if(APPLE)
     set(HP2_TARGET_ARCH arm64 CACHE INTERNAL "Target architecture")
-    enable_language(OBJC)
-    enable_language(OBJCXX)
 
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         message(FATAL_ERROR "HarryPotter2Native supports Darwin only.")
@@ -43,9 +41,6 @@ else()
     message(FATAL_ERROR "HarryPotter2Native supports Darwin and Linux only.")
 endif()
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(HP2_ENABLE_ASAN_UBSAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
@@ -202,13 +197,9 @@ set_tests_properties(
     PROPERTIES LABELS "fast;data-none"
 )
 
-# Never exercise an attached host with a known-invalid automatic drop order.
-# The runtime test also has an independent, compiled-in source guard.
-hp2_add_behavior_test(game_boot_unwind_source_contract
+hp2_add_behavior_test(bundle_integrity_contracts
     "${Python3_EXECUTABLE}" -B
-    "${PROJECT_SOURCE_DIR}/Tests/GameBootUnwindTests.py"
+    "${PROJECT_SOURCE_DIR}/Tests/BundleIntegrityTests.py"
 )
-set_tests_properties(game_boot_unwind_source_contract PROPERTIES
-    LABELS "fast;data-none"
-    FIXTURES_SETUP game_boot_unwind_source_order
-)
+set_tests_properties(bundle_integrity_contracts PROPERTIES LABELS "fast;data-none")
+

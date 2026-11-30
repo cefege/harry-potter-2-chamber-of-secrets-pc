@@ -722,10 +722,6 @@ pub fn coords_div_assign(c: FCoords, t: &FCoords) -> FCoords {
 /// with a fixed `Rn`. LLVM refolds that per build, so the whole body is pinned in one `asm!` block.
 /// `buf[0..12]` = origin, X, Y, Z; `buf[12..18]` = `CosTab(Roll)`, `SinTab(Roll)`, `CosTab(Pitch)`,
 /// `SinTab(Pitch)`, `CosTab(Yaw)`, `SinTab(Yaw)`.
-#[cfg(not(target_arch = "aarch64"))]
-compile_error!(
-    "hp2-core: coords_div_rotator is a verbatim aarch64 asm transcription; no other target is supported"
-);
 #[cfg(target_arch = "aarch64")]
 pub fn coords_div_rotator(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES]) -> FCoords {
     let mut buf = [
@@ -898,6 +894,87 @@ pub fn coords_div_rotator(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES]) 
         x_axis: v3(buf[3], buf[4], buf[5]),
         y_axis: v3(buf[6], buf[7], buf[8]),
         z_axis: v3(buf[9], buf[10], buf[11]),
+    }
+}
+
+/// Scalar port of the inverse Roll/Pitch/Yaw instruction sequence above.
+#[cfg(not(target_arch = "aarch64"))]
+pub fn coords_div_rotator(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES]) -> FCoords {
+    coords_div_rotator_scalar(c, rot, trig)
+}
+
+#[cfg(any(not(target_arch = "aarch64"), test))]
+fn coords_div_rotator_scalar(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES]) -> FCoords {
+    // Frozen arithmetic uses Arm's default FPCR (DN=AH=0). x86 produces a
+    // negative default NaN and has different NaN operand priority. Preserve
+    // the architectural results, not just finite rounding, in this port.
+    #[cold]
+    fn nan<const N: usize>(operands: [f32; N]) -> f32 {
+        for operand in operands {
+            let bits = operand.to_bits();
+            if bits & 0x7fff_ffff > 0x7f80_0000 && bits & 0x0040_0000 == 0 {
+                return f32::from_bits(bits | 0x0040_0000);
+            }
+        }
+        for operand in operands {
+            if operand.is_nan() { return f32::from_bits(operand.to_bits() | 0x0040_0000); }
+        }
+        f32::from_bits(0x7fc0_0000)
+    }
+    #[inline]
+    fn mul_rn(a: f32, b: f32) -> f32 {
+        let result = crate::math::mul_rn(a, b);
+        if result.is_nan() { nan([a, b]) } else { result }
+    }
+    #[inline]
+    fn add_rn(a: f32, b: f32) -> f32 {
+        let result = crate::math::add_rn(a, b);
+        if result.is_nan() { nan([a, b]) } else { result }
+    }
+    #[inline]
+    fn fmadd_rn(a: f32, b: f32, c: f32) -> f32 {
+        let result = crate::math::fmadd_rn(a, b, c);
+        if !result.is_nan() { return result; }
+        // FPMulAdd gives an invalid 0*infinity priority over a quiet addend.
+        if c.is_nan() && c.to_bits() & 0x0040_0000 != 0
+            && ((a.is_infinite() && b == 0.0) || (a == 0.0 && b.is_infinite()))
+        {
+            return f32::from_bits(0x7fc0_0000);
+        }
+        nan([c, a, b])
+    }
+    #[inline]
+    fn fmsub_rn(a: f32, b: f32, c: f32) -> f32 { fmadd_rn(-a, b, c) }
+    #[inline]
+    fn fnmul_rn(a: f32, b: f32) -> f32 { -mul_rn(a, b) }
+
+    let (cr, sr) = (cos_tab(trig, rot.roll), sin_tab(trig, rot.roll));
+    let (cp, sp) = (cos_tab(trig, rot.pitch), sin_tab(trig, rot.pitch));
+    let (cy, sy) = (cos_tab(trig, rot.yaw), sin_tab(trig, rot.yaw));
+    let transform = |v: FVector| {
+        // Keep the zero products: signed zero, infinities and NaNs observe them.
+        let roll = v3(
+            fmadd_rn(v.z, 0.0, add_rn(v.x, mul_rn(v.y, -0.0))),
+            fmadd_rn(v.z, sr, fmadd_rn(v.x, -0.0, mul_rn(cr, v.y))),
+            fmadd_rn(v.z, cr, fmadd_rn(v.x, 0.0, fnmul_rn(sr, v.y))),
+        );
+        let pitch_seed = mul_rn(roll.y, 0.0);
+        let pitch = v3(
+            fmsub_rn(roll.z, sp, fmadd_rn(roll.x, cp, pitch_seed)),
+            fmadd_rn(roll.z, -0.0, fmadd_rn(roll.x, 0.0, roll.y)),
+            fmadd_rn(roll.z, cp, fmadd_rn(roll.x, sp, pitch_seed)),
+        );
+        v3(
+            fmadd_rn(pitch.z, -0.0, fmadd_rn(pitch.x, cy, fnmul_rn(sy, pitch.y))),
+            fmadd_rn(pitch.z, 0.0, fmadd_rn(pitch.x, sy, mul_rn(pitch.y, cy))),
+            add_rn(pitch.z, fmadd_rn(pitch.x, -0.0, mul_rn(pitch.y, 0.0))),
+        )
+    };
+    FCoords {
+        origin: transform(c.origin),
+        x_axis: transform(c.x_axis),
+        y_axis: transform(c.y_axis),
+        z_axis: transform(c.z_axis),
     }
 }
 
@@ -2218,6 +2295,55 @@ pub unsafe fn intersect_planes2_inline(
 #[cfg(test)]
 mod inline_contract_tests {
     use super::*;
+
+    #[test]
+    fn scalar_inverse_rotation_matches_frozen_coordinates() {
+        let mut cases = include_str!("../tests/fixtures/math_ops.txt").lines()
+            .filter_map(|line| line.strip_prefix("case coords_div_rotator ")).peekable();
+        assert!(cases.peek().is_some(), "frozen coordinate cases are missing");
+        for case in cases {
+            let (input, expected) = case.split_once(" -> ").expect("coordinate fixture separator");
+            let mut input = input.split_whitespace();
+            let words: [u32; 15] = std::array::from_fn(|_| {
+                u32::from_str_radix(input.next().expect("coordinate input"), 16).unwrap()
+            });
+            let vector = |i| v3(f32::from_bits(words[i]), f32::from_bits(words[i + 1]), f32::from_bits(words[i + 2]));
+            let coords = FCoords { origin: vector(0), x_axis: vector(3), y_axis: vector(6), z_axis: vector(9) };
+            let rotation = FRotator { pitch: words[12] as i32, yaw: words[13] as i32, roll: words[14] as i32 };
+            let result = coords_div_rotator_scalar(&coords, rotation, trig_table());
+            let mut expected = expected.split_whitespace();
+            for vector in [result.origin, result.x_axis, result.y_axis, result.z_axis] {
+                for value in [vector.x, vector.y, vector.z] {
+                    let bits = u32::from_str_radix(expected.next().expect("coordinate output"), 16).unwrap();
+                    assert_eq!(value.to_bits(), bits, "{case}");
+                }
+            }
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn scalar_inverse_rotation_preserves_native_nonfinite_axes() {
+        let values = [0.0, -0.0, 1.0, f32::from_bits(1), f32::MAX,
+            f32::INFINITY, f32::NEG_INFINITY, f32::from_bits(0x7fc1_2345),
+            f32::from_bits(0xffc2_3456), f32::from_bits(0x7f80_0001)];
+        for x in values { for y in values { for z in values {
+            let coords = FCoords { origin: v3(x, y, z), x_axis: v3(y, z, x),
+                y_axis: v3(z, x, y), z_axis: v3(-x, -y, -z) };
+            for rotation in [FRotator::default(), FRotator { pitch: 0x4000, yaw: -1, roll: 0x8000 },
+                FRotator { pitch: 29984, yaw: 24945, roll: -25210 }]
+            {
+                let scalar = coords_div_rotator_scalar(&coords, rotation, trig_table());
+                let native = coords_div_rotator(&coords, rotation, trig_table());
+                for (a, b) in [(scalar.origin, native.origin), (scalar.x_axis, native.x_axis),
+                    (scalar.y_axis, native.y_axis), (scalar.z_axis, native.z_axis)]
+                {
+                    assert_eq!([a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
+                        [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()], "{x:?} {y:?} {z:?} {rotation:?}");
+                }
+            }
+        } } }
+    }
 
     #[cfg(target_arch = "aarch64")]
     #[test]

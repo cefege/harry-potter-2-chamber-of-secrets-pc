@@ -555,6 +555,7 @@ mod tests {
         std::fs::write(root.join("System/Default.ini"),"").unwrap();
         std::fs::write(root.join("System/DefUser.ini"),"").unwrap();
         let owner=crate::core_access::CoreOwner::new(CoreOptions{
+            content_profile: None,
             data_root:root.clone(),system_ini:root.join("System/Default.ini"),
             user_ini:root.join("System/DefUser.ini"),command_line:Vec::new(),
             output:|_,_,_|Ok(()),log_file:None,

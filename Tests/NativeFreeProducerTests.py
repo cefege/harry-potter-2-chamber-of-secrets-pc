@@ -192,7 +192,7 @@ class FinalBinaryEvidenceUnitTests(unittest.TestCase):
 
     def test_direct_sysroot_cargo_required_and_shim_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory).resolve()
             sysroot = root / "sysroot"
             (sysroot / "bin").mkdir(parents=True)
             cargo = sysroot / "bin" / "cargo"
@@ -212,7 +212,7 @@ class FinalBinaryEvidenceUnitTests(unittest.TestCase):
     def test_extensionless_and_archive_inputs_captured_and_originals_rechecked(self):
         for mutation in ("none", "source", "retained"):
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve()
                 run = root / "run"
                 run.mkdir()
                 obj, archive, linker, ld, output = [root / name for name in ("extensionless", "library", "clang", "ld", "exe")]

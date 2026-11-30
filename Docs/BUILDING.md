@@ -7,15 +7,22 @@ play. This page is for building, testing, and hacking on the engine.
 
 The current desktop application is a Rust workspace for a UE1-derived engine.
 Supported targets are **macOS 15+ on Apple silicon (arm64)** and **Linux arm64/x64**.
-CMake imports the Rust executables through Corrosion and builds their native SDK
-dependencies. The former first-party C++ engine and `hp2-ffi` static library are
-not the current build graph. See [ARCHITECTURE.md](ARCHITECTURE.md) for crate owners.
+CMake imports the Rust executables through Corrosion. Native archive/compression
+libraries are built only for the separate `hp2_import` helper, not the game.
+The former first-party C++ engine and `hp2-ffi` static library are not the current
+build graph. See [ARCHITECTURE.md](ARCHITECTURE.md) for crate owners.
 
 - **wgpu** (`crates/hp2-wgpu`) supplies the GPU backend. The Engine runtime owner
   is `crates/hp2-engine/src/render_device_owner.rs`; the older
   `HarryPotter2/Unreal/WgpuDrv/` tree is reference material, not this Rust source root.
-- **SDL2** supplies native window and input services through `crates/hp2-platform`.
-- **Text providers** include SDK-linked CoreText and FreeType configurations.
+- **Window/input** uses Rust winit, gilrs and native clipboard/pointer integration
+  through `crates/hp2-platform`. SDL-compatible retail class names and controller
+  mapping data do not imply an SDL library dependency.
+- **Audio** uses the Rust mixer, oddio and HRTF convolution, with CoreAudio output
+  on macOS and system PulseAudio/ALSA output on Linux. Positional audio, surround
+  and measured headphone responses remain supported; mixed samples differ from
+  the retired OpenAL backend.
+- **Text providers** include OS-linked CoreText and optional FreeType configurations.
   Provider compilation does not establish activation or qualification. Historical
   native-text default claims disagree with `Build/feature-gates.json`; this page
   does not resolve that disagreement or change defaults. The bitmap/page-backed
@@ -35,16 +42,19 @@ not the current build graph. See [ARCHITECTURE.md](ARCHITECTURE.md) for crate ow
 - arm64 (including Raspberry Pi 4/5 with 64-bit Raspberry Pi OS) and x86_64
 - CMake 3.24+, Git, `pkg-config`, and Clang
 - `make` for the Linux presets
-- OpenGL development files and the SDL2-probed X11, Wayland, ALSA, and
-  PulseAudio development headers
-- GTK3 development files for the native launcher file picker
-- FreeType, HarfBuzz, and Fontconfig development files for the Linux native
-  text provider. Missing provider dependencies leave the intentional bitmap
-  compatibility path available.
+- OpenGL development files (existing graphics policy), X11, Wayland and
+  libxkbcommon libraries
+- system `libudev` development files for controller enumeration
+- PulseAudio and ALSA development/runtime libraries for native audio output
+- GTK3 development/runtime files for system message boxes, not a launcher
+- FreeType, HarfBuzz and Fontconfig development files for the optional Linux native
+  text provider. Missing provider dependencies leave bitmap compatibility available.
 
-SDL2, OpenAL Soft, Ogg, Vorbis, Squish, the importer codecs, Dear ImGui, and
-nativefiledialog-extended are fetched at pinned commits and built in-tree.
-Linux nativefiledialog-extended uses GTK3 (`pkg-config gtk+-3.0`).
+SDL2, OpenAL Soft, Ogg, Vorbis, Squish, Dear ImGui and nativefiledialog are no longer
+fetched or compiled for the desktop products. The importer still builds pinned
+libarchive, zlib, bzip2 and xz. OS frameworks/libraries are not rewritten in Rust.
+Python remains a developer helper: regenerating the checked-in SADIE H14 response
+asset requires NumPy/SciPy/h5py, but normal Cargo/CMake builds do not.
 
 Omarchy / Arch (Hyprland or X11):
 
@@ -52,7 +62,7 @@ Omarchy / Arch (Hyprland or X11):
 sudo pacman -S --needed base-devel clang make cmake pkgconf git python libarchive
 sudo pacman -S --needed libglvnd mesa libx11 libxext libxrandr libxcursor \
   libxfixes libxi libxss wayland libxkbcommon alsa-lib libpulse \
-  freetype harfbuzz fontconfig gtk3
+  freetype harfbuzz fontconfig gtk3 systemd-libs
 ```
 
 Debian / Ubuntu:
@@ -62,7 +72,7 @@ sudo apt install build-essential clang make cmake ninja-build pkg-config \
   git python3 libarchive-tools libgtk-3-dev libgl1-mesa-dev libegl1-mesa-dev \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
   libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
-  libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
+  libpulse-dev libudev-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
 ```
 
 Fedora:
@@ -73,7 +83,7 @@ sudo dnf install clang make cmake ninja-build pkgconf-pkg-config git \
   libXrandr-devel libXcursor-devel libXfixes-devel libXi-devel \
   libXScrnSaver-devel wayland-devel wayland-protocols-devel \
   libxkbcommon-devel alsa-lib-devel pulseaudio-libs-devel freetype-devel \
-  harfbuzz-devel fontconfig-devel
+  harfbuzz-devel fontconfig-devel systemd-devel
 ```
 
 `bsdtar` is not used by the runtime importer: the Rust `hp2-import` crate's
@@ -116,8 +126,8 @@ cmake --build --preset linux-x64
 Packaged builds:
 ```
 dist/macos-arm64/HarryPotter2.app   # macOS
-dist/linux-arm64/                   # Linux arm64 (bin/, lib/, share/)
-dist/linux-x64/                     # Linux x86_64 (bin/, lib/, share/)
+dist/linux-arm64/                   # Linux arm64 (Rust game/import helper and fonts)
+dist/linux-x64/                     # Linux x86_64 (Rust game/import helper and fonts)
 ```
 
 ## Import game data from a checkout
@@ -151,8 +161,8 @@ Open the packaged build:
 open dist/macos-arm64/HarryPotter2.app
 
 # Linux
-./dist/linux-arm64/bin/hp2_game
-./dist/linux-x64/bin/hp2_game
+./dist/linux-arm64/bin/hp2_game_rust
+./dist/linux-x64/bin/hp2_game_rust
 ```
 
 The game starts directly in the stock menus (`Startup.unr`). If data is missing it

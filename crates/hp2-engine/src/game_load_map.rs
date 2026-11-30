@@ -7,6 +7,11 @@ pub fn fade_fog(current: i64, previous: i64, duration: f32, fog: f32) -> f32 {
     fog - hp2_core::time::subtract(current, previous) / duration
 }
 
+/// `ULevel` stores native fixed-point `FTime` bytes, not an IEEE-754 double.
+pub(crate) fn level_time_bytes(seconds: f32) -> [u8; 8] {
+    hp2_core::time::from_float(seconds).to_ne_bytes()
+}
+
 #[repr(C)]
 pub struct Hp2GameLoadMapServices {
     pub call: unsafe extern "C" fn(*mut c_void, u32, usize, usize, *mut usize) -> i32,
@@ -938,7 +943,7 @@ pub unsafe fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::fade_fog;
+    use super::{fade_fog, level_time_bytes};
 
     #[test]
     fn fade_keeps_tick_precision_and_unclamped_overshoot() {
@@ -946,5 +951,17 @@ mod tests {
         let one_tick = 1.0 / 4_294_967_296.0;
         assert_eq!(fade_fog(previous + 1, previous, one_tick, 1.0).to_bits(), 0);
         assert_eq!(fade_fog(1_i64 << 32, 0, 0.25, 0.75), -3.25);
+    }
+
+    #[test]
+    fn restored_save_clock_advances_past_mouse_smoothing_window() {
+        let restored = i64::from_ne_bytes(level_time_bytes(26.5));
+        assert_eq!(restored, 113_816_633_344);
+        let mut current = restored;
+        for _ in 0..3 {
+            current = hp2_core::time::add(current, 1.0 / 30.0);
+        }
+        let elapsed = hp2_core::time::get_float(current) - 26.5;
+        assert!(elapsed > 0.07 && elapsed < 0.11, "elapsed={elapsed}");
     }
 }

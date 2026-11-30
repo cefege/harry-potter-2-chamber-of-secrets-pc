@@ -7,6 +7,9 @@ use hp2_core::{
 use hp2_engine::{ActorAllActorsEvent, EngineOwner};
 use std::{cell::{Cell, RefCell}, ffi::c_void, path::PathBuf, ptr};
 
+#[path = "s3_declared_natives/mod.rs"]
+mod declared;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Seen { observer: u8, yielded: Option<usize>, slot: i32, exhausted: bool }
 thread_local! {
@@ -91,11 +94,14 @@ pub fn exercise_all_actors() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }).unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }) }.unwrap();
     OWNER.with(|slot| slot.set(&raw const owner));
     let access = owner.access();
     unsafe {
         let actor_class = access.native_class("Engine.Actor").unwrap();
+        // The frame-free native is reached through its retail declaration, which the data-none owner authors.
+        declared::declared(access, "Engine.Actor", "AllActors");
         let tag_name = access.intern_str("Tag", FindName::Add).unwrap();
         if access.find_field(actor_class.cast(), tag_name, access.native_class("Core.Property").unwrap()).is_null() {
             access.add_cpp_property(actor_class.cast(), "NameProperty", tag_name, 0,

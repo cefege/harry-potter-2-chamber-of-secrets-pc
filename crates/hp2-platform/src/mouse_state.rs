@@ -1,19 +1,4 @@
-//! Replaces `USDLViewport::GetMouseState`/`GetViewportButtonFlags`/
-//! `UpdateMouseGrabState` (`SDLViewport.cpp:544-579`) and the file's
-//! own `ButtonsFromSdlState` helper (`:46-53`).
-//!
-//! `SDL_GetMouseState`, `SDL_SetRelativeMouseMode`, and
-//! `SDL_ShowCursor` are all process-global SDL calls with no window
-//! parameter at all -- only `SDL_SetWindowGrab` needs a specific
-//! `SDL_Window*`, which the real C++ already owns
-//! (`USDLViewport::SdlWindow`) and passes in here as an opaque
-//! pointer; this module never creates, destroys, or otherwise owns
-//! that pointer, matching the "C++ owns objects, Rust operates on
-//! them given a pointer" rule for everything short of full Phase 5.
-//!
-//! Deterministic verification keeps the logical grab result but skips every
-//! OS capture call, so the user's cursor is never trapped and relative mouse
-//! sampling is never armed; see [`update_mouse_grab_state_with`].
+//! Mouse state and capture driven by native winit events.
 
 /// `SDL_BUTTON_LMASK`/`MMASK`/`RMASK` (`SDL_mouse.h`:
 /// `SDL_BUTTON(X) = 1 << (X-1)`, `SDL_BUTTON_LEFT=1`, `_MIDDLE=2`,
@@ -47,196 +32,260 @@ pub fn buttons_from_sdl_state(state: u32) -> u32 {
     buttons
 }
 
-#[cfg(feature = "sdl")]
-mod ffi {
-    use std::os::raw::c_int;
+#[cfg(feature = "native-window")]
+#[derive(Default)]
+struct MouseState {
+    x: f64, y: f64, buttons: u32,
+    raw_x: f64, raw_y: f64, accelerated_x: f64, accelerated_y: f64,
+    captured: usize, focused: bool, error: Option<String>,
+}
+#[cfg(feature = "native-window")]
+thread_local! { static STATE: std::cell::RefCell<MouseState> = std::cell::RefCell::new(MouseState::default()); }
 
-    /// Opaque; every caller (including the real C++) only ever holds
-    /// a pointer to this, never reads its layout.
-    #[repr(C)]
-    pub struct SdlWindow {
-        _private: [u8; 0],
+#[cfg(all(feature = "native-window", target_os = "linux"))]
+enum RelativeBackend {
+    X11(crate::native_mouse_x11::Mouse),
+    Wayland(crate::native_mouse_wayland::Mouse),
+}
+#[cfg(all(feature = "native-window", target_os = "linux"))]
+thread_local! { static RELATIVE: std::cell::RefCell<Option<RelativeBackend>> = const { std::cell::RefCell::new(None) }; }
+
+#[cfg(feature = "native-window")]
+fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+        let backend = match window.display_handle().map_err(|e| e.to_string())?.as_raw() {
+            RawDisplayHandle::Xlib(display) => {
+                let display = display.display.ok_or("X11 display unavailable")?;
+                RelativeBackend::X11(crate::native_mouse_x11::Mouse::new(display.as_ptr())?)
+            }
+            RawDisplayHandle::Wayland(_) => RelativeBackend::Wayland(crate::native_mouse_wayland::Mouse::new(window)?),
+            _ => return Err("unsupported display for relative mouse".into()),
+        };
+        RELATIVE.with(|slot| *slot.borrow_mut() = Some(backend));
+        Ok(())
     }
+    #[cfg(target_os = "macos")]
+    { let _ = window; crate::native_mouse_macos::start() }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    { let _ = window; Err("relative mouse input is unsupported on this platform".into()) }
+}
 
-    unsafe extern "C" {
-        pub fn SDL_PumpEvents();
-        pub fn SDL_GetMouseState(x: *mut c_int, y: *mut c_int) -> u32;
-        pub fn SDL_GetRelativeMouseState(x: *mut c_int, y: *mut c_int) -> u32;
-        pub fn SDL_SetWindowGrab(window: *mut SdlWindow, grabbed: i32);
-        pub fn SDL_SetRelativeMouseMode(enabled: i32) -> c_int;
-        pub fn SDL_ShowCursor(toggle: i32) -> i32;
+#[cfg(feature = "native-window")]
+fn sample_relative() -> Result<((f64, f64), (f64, f64)), String> {
+    #[cfg(target_os = "linux")]
+    {
+        RELATIVE.with(|slot| match slot.borrow_mut().as_mut() {
+            Some(RelativeBackend::X11(mouse)) => Ok(mouse.sample()),
+            Some(RelativeBackend::Wayland(mouse)) => mouse.sample(),
+            None => Ok(((0.0, 0.0), (0.0, 0.0))),
+        })
+    }
+    #[cfg(target_os = "macos")]
+    { Ok((crate::native_mouse_macos::sample()?, (0.0, 0.0))) }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    { Ok(((0.0, 0.0), (0.0, 0.0))) }
+}
+
+#[cfg(feature = "native-window")]
+fn stop_relative() {
+    #[cfg(target_os = "linux")]
+    RELATIVE.with(|slot| { slot.borrow_mut().take(); });
+    #[cfg(target_os = "macos")]
+    crate::native_mouse_macos::stop();
+}
+/// Release native input resources before the captured window is destroyed.
+#[cfg(feature = "native-window")]
+pub(crate) fn window_removed(handle: *mut std::ffi::c_void) {
+    let captured = STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if handle.is_null() || state.captured == handle as usize {
+            let captured = state.captured;
+            *state = MouseState::default();
+            captured
+        } else {
+            0
+        }
+    });
+    if captured == 0 { return; }
+    if let Some(window) = crate::native_window::window(captured as *mut _) {
+        if let Err(error) = window.set_cursor_grab(winit::window::CursorGrabMode::None) {
+            crate::native_window::set_error(&error.to_string());
+        }
+        window.set_cursor_visible(true);
+    }
+    stop_relative();
+}
+
+/// Clear both streams at the exact point the user's raw-input preference changes.
+#[cfg(feature = "native-window")]
+pub fn raw_mouse_changed() {
+    let active = STATE.with(|state| state.borrow().captured != 0);
+    let result = if active { sample_relative() } else { Ok(((0.0, 0.0), (0.0, 0.0))) };
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        state.raw_x = 0.0; state.raw_y = 0.0;
+        state.accelerated_x = 0.0; state.accelerated_y = 0.0;
+        if let Err(error) = result { state.error = Some(error); }
+    });
+}
+
+#[cfg(feature = "native-window")]
+pub fn note_event(event: &winit::event::Event<()>) {
+    use winit::event::{DeviceEvent, ElementState, Event, MouseButton, WindowEvent};
+    match event {
+        #[cfg(target_os = "macos")]
+        Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            if state.captured != 0 && state.focused {
+                state.accelerated_x += delta.0; state.accelerated_y += delta.1;
+            }
+        }),
+        Event::WindowEvent { window_id, event: WindowEvent::CursorMoved { position, .. } } => {
+            let handle = crate::native_window::handle_for_id(*window_id);
+            let scale = crate::native_window::window(handle).map_or(1.0, |window| window.scale_factor());
+            STATE.with(|state| { let mut state = state.borrow_mut(); state.x = position.x / scale; state.y = position.y / scale; });
+        }
+        Event::WindowEvent { event: WindowEvent::MouseInput { state, button, .. }, .. } => {
+            let mask = match button { MouseButton::Left => 1, MouseButton::Middle => 2, MouseButton::Right => 4, _ => 0 };
+            STATE.with(|mouse| { let mut mouse = mouse.borrow_mut(); if *state == ElementState::Pressed { mouse.buttons |= mask; } else { mouse.buttons &= !mask; } });
+        }
+        Event::WindowEvent { window_id, event: WindowEvent::CursorEntered { .. } } => {
+            let handle = crate::native_window::handle_for_id(*window_id);
+            crate::native_window::update_flags(handle, 0, 0x400);
+        }
+        Event::WindowEvent { window_id, event: WindowEvent::CursorLeft { .. } } => {
+            let handle = crate::native_window::handle_for_id(*window_id);
+            crate::native_window::update_flags(handle, 0x400, 0);
+        }
+        Event::WindowEvent { window_id, event: WindowEvent::Focused(focused) } => {
+            let handle = crate::native_window::handle_for_id(*window_id) as usize;
+            let captured = STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                if !focused { state.buttons = 0; }
+                if state.captured == handle && handle != 0 { state.focused = *focused; true } else { false }
+            });
+            if captured {
+                #[cfg(target_os = "macos")]
+                if !*focused { crate::native_mouse_macos::set_focused(false); }
+                raw_mouse_changed();
+                #[cfg(target_os = "macos")]
+                if *focused { crate::native_mouse_macos::set_focused(true); }
+            }
+        }
+        _ => {}
     }
 }
 
-#[cfg(feature = "sdl")]
-pub use ffi::SdlWindow;
-
-#[cfg(feature = "sdl")]
-const SDL_DISABLE: i32 = 0;
-#[cfg(feature = "sdl")]
-const SDL_ENABLE: i32 = 1;
-#[cfg(feature = "sdl")]
-const SDL_FALSE: i32 = 0;
-#[cfg(feature = "sdl")]
-const SDL_TRUE: i32 = 1;
-
-/// Replaces `USDLViewport::GetViewportButtonFlags` (`SDLViewport.cpp:544-548`).
-///
-/// Deterministic verification reports no held buttons instead of reading the
-/// physical device, so a caller polling button state cannot observe hardware.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 pub fn get_viewport_button_flags() -> u32 {
-    if crate::input_pump::deterministic_verification() {
-        return 0;
-    }
-    let mut x: std::os::raw::c_int = 0;
-    let mut y: std::os::raw::c_int = 0;
-    // SAFETY: SDL_GetMouseState is safe to call once SDL's video
-    // subsystem is initialized (true by construction: C++ owns that
-    // init and only calls into this crate afterward); `x`/`y` are
-    // valid local out-params for the duration of the call.
-    let state = unsafe { ffi::SDL_GetMouseState(&mut x, &mut y) };
-    buttons_from_sdl_state(state)
+    if crate::input_pump::deterministic_verification() { return 0; }
+    STATE.with(|state| buttons_from_sdl_state(state.borrow().buttons))
+}
+#[cfg(feature = "native-window")]
+pub fn get_relative_mouse_state() -> Result<(i32, i32), String> {
+    let active = STATE.with(|state| { let state = state.borrow(); state.captured != 0 && state.focused });
+    let (raw, accelerated) = if active { sample_relative()? } else { ((0.0, 0.0), (0.0, 0.0)) };
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        if let Some(error) = state.error.take() { return Err(error); }
+        state.raw_x += raw.0; state.raw_y += raw.1;
+        state.accelerated_x += accelerated.0; state.accelerated_y += accelerated.1;
+        let MouseState { raw_x, raw_y, accelerated_x, accelerated_y, .. } = &mut *state;
+        let (x, y) = if crate::input_options::raw_mouse() {
+            (raw_x, raw_y)
+        } else {
+            (accelerated_x, accelerated_y)
+        };
+        let result = (*x as i32, *y as i32);
+        *x -= result.0 as f64; *y -= result.1 as f64;
+        Ok(result)
+    })
+}
+#[cfg(feature = "native-window")]
+pub fn get_mouse_state(scale_x: f32, scale_y: f32) -> (f32, f32, u32) {
+    if crate::input_pump::deterministic_verification() { return (0.0, 0.0, 0); }
+    STATE.with(|state| { let state = state.borrow(); (state.x as f32 * scale_x, state.y as f32 * scale_y, buttons_from_sdl_state(state.buttons)) })
 }
 
-/// Replaces `Hp2PlatformViewportLeaf_RelativeMouse` (`SDLViewport.cpp:
-/// 317-320`). Returns `(x, y)`, initialized to `(0, 0)` as the original
-/// was before the call.
-#[cfg(feature = "sdl")]
-pub fn get_relative_mouse_state() -> (i32, i32) {
-    let mut x: std::os::raw::c_int = 0;
-    let mut y: std::os::raw::c_int = 0;
-    // SAFETY: see get_viewport_button_flags.
-    unsafe { ffi::SDL_GetRelativeMouseState(&mut x, &mut y) };
-    (x, y)
-}
-
-/// Replaces `USDLViewport::GetMouseState` (`SDLViewport.cpp:550-556`).
-/// Returns `(x, y, buttons)` in viewport pixels (scaled by
-/// `mouse_scale_x`/`mouse_scale_y`, mirroring
-/// `USDLViewport::MouseScaleX`/`Y`).
-///
-/// Deterministic verification reports the fixed neutral position with no
-/// buttons rather than the physical pointer, matching the input pump's
-/// isolation of hardware-derived state.
-#[cfg(feature = "sdl")]
-pub fn get_mouse_state(mouse_scale_x: f32, mouse_scale_y: f32) -> (f32, f32, u32) {
-    if crate::input_pump::deterministic_verification() {
-        return (0.0, 0.0, 0);
-    }
-    let mut pixel_x: std::os::raw::c_int = 0;
-    let mut pixel_y: std::os::raw::c_int = 0;
-    // SAFETY: see get_viewport_button_flags.
-    let state = unsafe { ffi::SDL_GetMouseState(&mut pixel_x, &mut pixel_y) };
-    let buttons = buttons_from_sdl_state(state);
-    (
-        pixel_x as f32 * mouse_scale_x,
-        pixel_y as f32 * mouse_scale_y,
-        buttons,
-    )
-}
-
-// Keep the transition policy testable without a linked SDL library. Pumping
-// before capture incorporates pending menu-era native motion; SDL's relative
-// mode change flushes motion events but does not clear its delta accumulator.
-#[cfg(any(test, feature = "sdl"))]
+#[cfg(any(test, feature = "native-window"))]
 trait CaptureBackend {
     fn pump_events(&mut self);
-    fn set_grab(&mut self, capture: bool);
-    fn set_relative(&mut self, capture: bool);
-    fn discard_relative(&mut self);
+    fn set_grab(&mut self, capture: bool) -> Result<(), String>;
+    fn discard_relative(&mut self) -> Result<(), String>;
     fn set_cursor(&mut self, capture: bool);
 }
 
-#[cfg(any(test, feature = "sdl"))]
+#[cfg(any(test, feature = "native-window"))]
 fn capture_transition<B: CaptureBackend>(
     backend: &mut B, capture: bool, grabbed: bool, verification: bool, replay: bool,
-) -> (bool, bool) {
+) -> Result<(bool, bool), String> {
     if verification || capture == grabbed {
-        return (if verification { capture } else { grabbed }, !capture);
+        return Ok((if verification { capture } else { grabbed }, !capture));
     }
     if capture && !replay {
         backend.pump_events();
     }
-    backend.set_grab(capture);
-    backend.set_relative(capture);
+    backend.set_grab(capture)?;
     if capture && !replay {
-        backend.discard_relative();
+        if let Err(error) = backend.discard_relative() {
+            let _ = backend.set_grab(false);
+            return Err(error);
+        }
     }
     backend.set_cursor(capture);
-    (capture, !capture)
+    Ok((capture, !capture))
 }
 
-/// Replaces `USDLViewport::UpdateMouseGrabState` (`SDLViewport.cpp:558-579`).
-/// `sdl_window` may be null (matches the real C++'s `if (SdlWindow)`
-/// guard around `SDL_SetWindowGrab` specifically -- the other two SDL
-/// calls run unconditionally either way, same as the real C++).
-/// Returns the new `(mouse_is_grabbed, windows_mouse_available)` pair
-/// for the caller to store back into its own UObject fields (Rust
-/// does not own them).
-///
-/// Under deterministic verification this keeps the logical result but
-/// performs no SDL capture, relative-mode, or cursor calls; see
-/// [`update_mouse_grab_state_with`].
-///
-/// # Safety
-/// `sdl_window`, if non-null, must be a valid `SDL_Window*` for the
-/// duration of this call.
-#[cfg(feature = "sdl")]
-pub unsafe fn update_mouse_grab_state(
-    sdl_window: *mut SdlWindow,
-    capture: bool,
-    mouse_is_grabbed: bool,
-) -> (bool, bool) {
-    // SAFETY: the arguments carry this function's own contract.
-    unsafe {
-        update_mouse_grab_state_with(
-            sdl_window,
-            capture,
-            mouse_is_grabbed,
-            crate::input_pump::deterministic_verification(),
-        )
-    }
+#[cfg(feature = "native-window")]
+pub unsafe fn update_mouse_grab_state(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool) -> Result<(bool, bool), String> {
+    unsafe { update_mouse_grab_state_with(window, capture, grabbed, crate::input_pump::deterministic_verification()) }
 }
 
-/// [`update_mouse_grab_state`] with the verification policy supplied
-/// explicitly. Deterministic verification returns the same logical
-/// `(grabbed, windows_mouse_available)` pair the capture request implies, but
-/// never calls `SDL_SetWindowGrab`, `SDL_SetRelativeMouseMode`, or
-/// `SDL_ShowCursor`: the user's cursor is not trapped, and the relative-mouse
-/// hardware producer is never armed.
-///
-/// # Safety
-/// `sdl_window`, if non-null, must be a valid `SDL_Window*` for the duration
-/// of this call.
-#[cfg(feature = "sdl")]
-pub unsafe fn update_mouse_grab_state_with(
-    sdl_window: *mut SdlWindow,
-    capture: bool,
-    mouse_is_grabbed: bool,
-    verification: bool,
-) -> (bool, bool) {
-    struct SdlCapture(*mut SdlWindow);
-    impl CaptureBackend for SdlCapture {
-        fn pump_events(&mut self) { unsafe { ffi::SDL_PumpEvents() } }
-        fn set_grab(&mut self, capture: bool) {
-            if !self.0.is_null() {
-                unsafe { ffi::SDL_SetWindowGrab(self.0, if capture { SDL_TRUE } else { SDL_FALSE }) };
+#[cfg(feature = "native-window")]
+pub unsafe fn update_mouse_grab_state_with(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool, verification: bool) -> Result<(bool, bool), String> {
+    struct NativeCapture(*mut crate::window_lifecycle::NativeWindow);
+    impl CaptureBackend for NativeCapture {
+        fn pump_events(&mut self) { crate::native_window::pump_events(); }
+        fn set_grab(&mut self, capture: bool) -> Result<(), String> {
+            use winit::window::CursorGrabMode;
+            let window = crate::native_window::window(self.0.cast()).ok_or("native window is unavailable")?;
+            if capture {
+                start_relative(window.clone())?;
+                if let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked) {
+                    if let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined) {
+                        stop_relative();
+                        return Err(format!("could not capture mouse: {locked}; {confined}"));
+                    }
+                }
+                let focused = window.has_focus();
+                STATE.with(|state| { let mut state = state.borrow_mut(); state.captured = self.0 as usize; state.focused = focused; });
+                #[cfg(target_os = "macos")]
+                crate::native_mouse_macos::set_focused(focused);
+            } else {
+                window.set_cursor_grab(CursorGrabMode::None).map_err(|e| e.to_string())?;
+                STATE.with(|state| {
+                    let mut state = state.borrow_mut();
+                    state.captured = 0; state.focused = false;
+                    state.raw_x = 0.0; state.raw_y = 0.0;
+                    state.accelerated_x = 0.0; state.accelerated_y = 0.0;
+                });
+                stop_relative();
             }
+            Ok(())
         }
-        fn set_relative(&mut self, capture: bool) {
-            unsafe { ffi::SDL_SetRelativeMouseMode(if capture { SDL_TRUE } else { SDL_FALSE }) };
+        fn discard_relative(&mut self) -> Result<(), String> {
+            raw_mouse_changed();
+            STATE.with(|state| match state.borrow_mut().error.take() { Some(error) => Err(error), None => Ok(()) })
         }
-        fn discard_relative(&mut self) { let _ = get_relative_mouse_state(); }
         fn set_cursor(&mut self, capture: bool) {
-            unsafe { ffi::SDL_ShowCursor(if capture { SDL_DISABLE } else { SDL_ENABLE }) };
+            if let Some(window) = crate::native_window::window(self.0.cast()) { window.set_cursor_visible(!capture); }
         }
     }
-    // Background runs never take the user's cursor.
     let verification = verification || crate::background_mode();
-    // Do not initialize replay mode or sample hardware in verification mode.
     let replay = !verification && crate::input_pump::input_replaying();
-    capture_transition(&mut SdlCapture(sdl_window), capture, mouse_is_grabbed, verification, replay)
+    capture_transition(&mut NativeCapture(window), capture, grabbed, verification, replay)
 }
 
 #[cfg(test)]
@@ -248,6 +297,7 @@ mod tests {
         calls: Vec<&'static str>,
         accumulated: (i32, i32),
         pending: (i32, i32),
+        fail_discard: bool,
     }
     impl CaptureBackend for MockCapture {
         fn pump_events(&mut self) {
@@ -256,22 +306,26 @@ mod tests {
             self.accumulated.1 += self.pending.1;
             self.pending = (0, 0);
         }
-        fn set_grab(&mut self, capture: bool) { self.calls.push(if capture { "grab" } else { "ungrab" }); }
-        fn set_relative(&mut self, capture: bool) { self.calls.push(if capture { "relative" } else { "absolute" }); }
-        fn discard_relative(&mut self) { self.calls.push("discard"); self.accumulated = (0, 0); }
+        fn set_grab(&mut self, capture: bool) -> Result<(), String> { self.calls.push(if capture { "grab" } else { "ungrab" }); Ok(()) }
+        fn discard_relative(&mut self) -> Result<(), String> {
+            self.calls.push("discard");
+            if self.fail_discard { return Err("relative input failed".into()); }
+            self.accumulated = (0, 0);
+            Ok(())
+        }
         fn set_cursor(&mut self, capture: bool) { self.calls.push(if capture { "hide" } else { "show" }); }
     }
 
     #[test]
     fn mouse_state_recapture_discards_menu_and_pending_motion_only() {
         let mut host = MockCapture { accumulated: (17, -4), pending: (9, 2), ..Default::default() };
-        assert_eq!(capture_transition(&mut host, true, false, false, false), (true, false));
-        assert_eq!(host.calls, ["pump", "grab", "relative", "discard", "hide"]);
+        assert_eq!(capture_transition(&mut host, true, false, false, false), Ok((true, false)));
+        assert_eq!(host.calls, ["pump", "grab", "discard", "hide"]);
         assert_eq!(host.accumulated, (0, 0));
         // The next real movement is retained, including across a repeated request.
         host.accumulated = (3, -2);
         host.calls.clear();
-        assert_eq!(capture_transition(&mut host, true, true, false, false), (true, false));
+        assert_eq!(capture_transition(&mut host, true, true, false, false), Ok((true, false)));
         assert_eq!(host.accumulated, (3, -2));
         assert!(host.calls.is_empty());
     }
@@ -279,40 +333,24 @@ mod tests {
     #[test]
     fn mouse_state_release_replay_and_verification_do_not_sample() {
         let mut host = MockCapture { accumulated: (7, 8), ..Default::default() };
-        assert_eq!(capture_transition(&mut host, false, true, false, false), (false, true));
-        assert_eq!(host.calls, ["ungrab", "absolute", "show"]);
+        assert_eq!(capture_transition(&mut host, false, true, false, false), Ok((false, true)));
+        assert_eq!(host.calls, ["ungrab", "show"]);
         host.calls.clear();
-        assert_eq!(capture_transition(&mut host, true, false, false, true), (true, false));
-        assert_eq!(host.calls, ["grab", "relative", "hide"]);
+        assert_eq!(capture_transition(&mut host, true, false, false, true), Ok((true, false)));
+        assert_eq!(host.calls, ["grab", "hide"]);
         assert_eq!(host.accumulated, (7, 8));
         host.calls.clear();
-        assert_eq!(capture_transition(&mut host, true, false, true, false), (true, false));
+        assert_eq!(capture_transition(&mut host, true, false, true, false), Ok((true, false)));
         assert!(host.calls.is_empty());
     }
 
-    // Requires the pinned static SDL2 library and its internal event injection
-    // symbol. Run alone with SDL_VIDEODRIVER=dummy and one test thread.
-    #[cfg(feature = "sdl-internal-tests")]
     #[test]
-    fn mouse_state_sdl_recapture_clears_accumulator_not_later_motion() {
-        unsafe extern "C" {
-            fn SDL_Init(flags: u32) -> i32;
-            fn SDL_Quit();
-            fn SDL_SendMouseMotion(window: *mut SdlWindow, mouse_id: u32, relative: i32, x: i32, y: i32) -> i32;
-        }
-        unsafe {
-            assert_eq!(SDL_Init(0x20), 0); // SDL_INIT_VIDEO, dummy driver
-            let _ = get_relative_mouse_state();
-            SDL_SendMouseMotion(std::ptr::null_mut(), 0, 1, 17, -4);
-            assert_eq!(get_relative_mouse_state(), (17, -4));
-            SDL_SendMouseMotion(std::ptr::null_mut(), 0, 1, 17, -4);
-            assert_eq!(update_mouse_grab_state_with(std::ptr::null_mut(), true, false, false), (true, false));
-            assert_eq!(get_relative_mouse_state(), (0, 0));
-            SDL_SendMouseMotion(std::ptr::null_mut(), 0, 1, 3, -2);
-            assert_eq!(get_relative_mouse_state(), (3, -2));
-            SDL_Quit();
-        }
+    fn mouse_capture_rolls_back_on_relative_input_failure() {
+        let mut host = MockCapture { fail_discard: true, ..Default::default() };
+        assert_eq!(capture_transition(&mut host, true, false, false, false), Err("relative input failed".into()));
+        assert_eq!(host.calls, ["pump", "grab", "discard", "ungrab"]);
     }
+
 
     /// Mirrors the real `ButtonsFromSdlState`'s three `if` checks.
     #[test]

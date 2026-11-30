@@ -56,7 +56,7 @@ LOAD = re.compile(r"Load time (\S+): ([\d.]+) seconds total, ([\d.]+) app")
 PRESENTED = re.compile(r"WgpuDrv: frames presented=(\d+) occluded=(\d+) outdated=(\d+) other_failure=(\d+)")
 PRESENTATION_KEYS = ("presented", "occluded", "outdated", "other_failure")
 VERIFY = re.compile(r"<HP2_VERIFY>\s+(input|audio|visuals)=(\S+)")
-EXPECTED_VERIFY = {"input": "isolated", "audio": "loopback", "visuals": "tick"}
+EXPECTED_VERIFY = {"input": "isolated", "audio": "rust-mixer", "visuals": "tick"}
 
 
 def sha256(path: Path) -> str:
@@ -221,7 +221,7 @@ def main() -> int:
     parser.add_argument("--target-fps", type=float, default=TARGET_FPS)
     parser.add_argument("--evaluate", type=Path, help="print the target table for an existing report and exit")
     parser.add_argument("--deterministic-clock", action="store_true",
-                        help="require isolated input, loopback audio and tick-driven visuals")
+                        help="require isolated input, offline Rust mixer audio and tick-driven visuals")
     parser.add_argument("--one")
     parser.add_argument("--log")
     args = parser.parse_args()
@@ -292,7 +292,7 @@ def main() -> int:
         "caps": "FrameRateLimit=1000 and UseVSync=Off forced via the engine ini; idle-fraction detector enforced",
         "limits": ["single machine and data root", "tick cost includes any GPU/present waits inside the engine tick",
                    "no physical display or input latency",
-                   "loopback audio only" if args.deterministic_clock else "no audio"],
+                   "offline Rust mixer audio only" if args.deterministic_clock else "no audio"],
     }
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print_table(report["target"], args.target_fps)

@@ -1,0 +1,18 @@
+# Retail WindowConsole key opens the real UWindow console; no text injection.
+# Private Game.ini: [HGame.baseConsole] bDebugMode=True; 240 tick budget.
+# Backquote is the retail ConsoleKey byte 192. Actual typing/history remains
+# a separate physical-input qualification, not something this replay proves.
+# Open/close the ordinary pause menu first so the real root exists.
+# Capture complete frames 10,40,90,130,190 in toolkit and stock-presence modes.
+tick 0.033333335
+idle 20
+press Escape
+idle 20
+press Escape
+idle 20
+press Backquote
+idle 65
+press Escape
+idle 80
+press K
+idle 15

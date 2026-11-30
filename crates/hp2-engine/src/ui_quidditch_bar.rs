@@ -336,4 +336,15 @@ pub(super) fn assert_view() {
     let mut ui = Ui::new(Store::new(), move || view(&model), HostMetrics::default());
     ui.resize(800., 600.);
     assert!(ui.draw().iter().any(|cmd| matches!(cmd, hp2_ui::DrawCmd::Image { fit: Fit::Region(5., 6., 7., 8.), color: Color(1, 2, 3, 4), blend: BlendMode::Inherit, .. })));
+    for (percent, expected_width) in [(0, 0.), (50, 58.5), (100, 117.)] {
+        let (mut dest, source_width) = bar_geometry(640, 480, 1., percent);
+        dest.h = 8.;
+        let model = View { art: vec![Art { texture: TextureRef("fill".into()), dest, source: Rect::new(0., 0., source_width, 8.), color: [10, 20, 30, 40] }], text: Vec::new() };
+        let mut ui = Ui::new(Store::new(), move || view(&model), HostMetrics::default());
+        ui.resize(640., 480.);
+        assert!(ui.draw().iter().any(|cmd| matches!(cmd,
+            hp2_ui::DrawCmd::Image { rect, fit: Fit::Region(0., 0., w, 8.), color: Color(10, 20, 30, 40), blend: BlendMode::Inherit, .. }
+                if *rect == Rect::new(512., 452., expected_width, 8.) && *w == expected_width
+        )), "incorrect fill image for {percent}%");
+    }
 }

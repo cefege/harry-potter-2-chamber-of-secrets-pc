@@ -14,14 +14,6 @@
 //! Linux falls into the real C++'s own catch-all `#else (void)Path;`
 //! branch, i.e. a no-op, same as the original on any such platform.
 
-#[cfg(all(target_os = "linux", feature = "sdl"))]
-unsafe extern "C" {
-    // SDL2 `SDL_log.h`; same hand-written binding `picker.rs` declares,
-    // behind the same `sdl` feature. Variadic, called with one
-    // NUL-terminated `*const c_char` for `%s` and one `i32` for `%d`,
-    // matching the original's own `SDL_Log(fmt, Path.c_str(), status)`.
-    fn SDL_Log(fmt: *const std::os::raw::c_char, ...);
-}
 
 /// `RevealPath`'s `if (Path.empty()) return;` early return, shared by the
 /// Linux spawn path (`HP2LauncherPlatform.cpp:87`) and the macOS Cocoa path
@@ -82,22 +74,8 @@ pub fn reveal_path(path: &[u8]) {
             libc::environ,
         )
     };
-    // `if (status != 0) SDL_Log("HP2Launcher: could not start xdg-open for
-    // %s (error %d)", Path.c_str(), status);` (`HP2LauncherPlatform.cpp:94`).
-    // `status` here is `posix_spawnp`'s own return value (0 or an errno
-    // number), not an `errno` read after the fact.
     if status != 0 {
-        #[cfg(feature = "sdl")]
-        // SAFETY: `fmt` is a NUL-terminated string literal matching the
-        // original's format exactly; `argument` is a valid NUL-terminated
-        // C string for the duration of this call.
-        unsafe {
-            SDL_Log(
-                c"HP2Launcher: could not start xdg-open for %s (error %d)".as_ptr(),
-                argument.as_ptr(),
-                status,
-            );
-        }
+        eprintln!("HP2Launcher: could not start xdg-open for {} (error {status})", argument.to_string_lossy());
     }
 }
 /// `RevealPath`'s Apple body (`HP2LauncherPlatformMac.mm:7-18`, deleted).

@@ -106,7 +106,7 @@ pub struct Hp2DemoPendingServices {
         unsafe extern "C" fn(driver: *mut c_void, result: *mut *mut c_void) -> i32,
     pub driver_tick_dispatch: unsafe extern "C" fn(driver: *mut c_void, delta: f32) -> i32,
     pub driver_tick_flush: unsafe extern "C" fn(driver: *mut c_void) -> i32,
-    pub check_failed: unsafe extern "C" fn(expr: *const i8, file: *const i8, line: i32) -> i32,
+    pub check_failed: unsafe extern "C" fn(expr: *const libc::c_char, file: *const libc::c_char, line: i32) -> i32,
 }
 
 macro_rules! value {

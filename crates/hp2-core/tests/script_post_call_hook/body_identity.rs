@@ -28,7 +28,7 @@ unsafe fn inert(_: CoreAccess<'_>, _: *mut UObject, _: *mut FFrame, _: *mut c_vo
     Ok(())
 }
 const fn spec(name: &'static str, index: u16) -> VmNativeSpec {
-    VmNativeSpec { class_name: "IdentityFixture", function_name: name, native_index: Some(index), handler: inert }
+    VmNativeSpec { class_name: "IdentityFixture", function_name: name, native_index: Some(index), handler: inert, result: hp2_core::canonical_vm_native::VmNativeResult::Void }
 }
 // Both duplicate groups have an earlier and a later entry. The second group
 // reverses the distinguishing names, so winning is about position, not name.
@@ -140,7 +140,7 @@ fn active_identity_and_external_descriptor_identity_are_owner_local() {
         let dir = root.join(name).join("System"); fs::create_dir_all(&dir).unwrap();
         for (from, to) in [("Core.u", "Core.u"), ("Default.ini", "System.ini"), ("DefUser.ini", "User.ini")] { fs::copy(source.join(from), dir.join(to)).unwrap(); }
     }
-    let options = |name: &str| { let data = root.join(name); CoreOptions { data_root: data.clone(), system_ini: data.join("System/System.ini"), user_ini: data.join("System/User.ini"), command_line: Vec::new(), output, log_file: None } };
+    let options = |name: &str| { let data = root.join(name); CoreOptions { content_profile: None, data_root: data.clone(), system_ini: data.join("System/System.ini"), user_ini: data.join("System/User.ini"), command_line: Vec::new(), output, log_file: None } };
     let owner = CoreOwner::new(options("first")).unwrap();
     let other_owner = CoreOwner::new(options("second")).unwrap();
     let access = owner.access(); let other = other_owner.access();
@@ -160,10 +160,11 @@ fn active_identity_and_external_descriptor_identity_are_owner_local() {
     assert!(!hp2_core::core_native_catalog::iter().any(|s| s.opcode == Some(i32::from(FIRST_INDEX)) || s.opcode == Some(i32::from(SECOND_INDEX))), "fixture native indices must not collide with Core");
     assert!(!access.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[0]));
     assert!(!other.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[0]));
-    access.register_vm_natives(&CATALOG).unwrap();
+    // SAFETY: these inert handlers have void results and never write a result.
+    unsafe { access.register_vm_natives(&CATALOG) }.unwrap();
     assert!(access.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[0]));
     assert!(!other.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[0]), "an unregistered owner remains absent");
-    other.register_vm_natives(&CATALOG).unwrap();
+    unsafe { other.register_vm_natives(&CATALOG) }.unwrap();
     assert!(other.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[0]), "same installed descriptor can match in both owners");
     for a in [access, other] {
         assert!(!a.effective_external_vm_native_is(FIRST_INDEX, &CATALOG[1]));
@@ -173,7 +174,7 @@ fn active_identity_and_external_descriptor_identity_are_owner_local() {
         assert!(!a.effective_external_vm_native_is(SECOND_INDEX, &CATALOG[3]));
         assert!(!a.effective_external_vm_native_is(SECOND_INDEX, &CATALOG[0]));
         assert!(!a.effective_external_vm_native_is(15, &CATALOG[4]), "Core Let takes precedence over an external entry");
-        assert!(a.register_vm_natives(&CATALOG).is_err(), "registry installation is one-shot");
+        assert!(unsafe { a.register_vm_natives(&CATALOG) }.is_err(), "registry installation is one-shot");
     }
     assert_eq!(INVOKED.with(Cell::get), 0, "a query never invokes a handler");
     access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });

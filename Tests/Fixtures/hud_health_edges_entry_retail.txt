@@ -1,0 +1,22 @@
+# Entry only; private profile and NativeText=False. No actor-state injection.
+# Bind F5=AddHealthPotential 600, F6=AddHealth -100, F7=AddHealth -50,
+# F8=AddHealth 50, F9=AddHealth -500, F10=AddHealth 100.
+# Expected after observing actual state: full row; exact 500 boundary; 450
+# partial; heal back to 500; zero; then 100. Confirm effects, do not assume
+# the initial profile or that every exec succeeded. Hold/Fade are script-owned.
+# Suggested captures: 10,40,70,200,230,290,380,440,510,595,625,700.
+# 760 ticks; captures are candidate timing, not prequalified screenshots.
+tick 0.033333335
+idle 20
+press F5
+idle 40
+press F6
+idle 220
+press F7
+idle 150
+press F8
+idle 150
+press F9
+idle 30
+press F10
+idle 130

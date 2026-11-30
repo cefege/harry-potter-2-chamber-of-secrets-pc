@@ -80,6 +80,7 @@ fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_o
     fs::write(root.join("System/Default.ini"), "").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),

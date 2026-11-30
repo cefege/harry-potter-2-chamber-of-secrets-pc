@@ -18,13 +18,91 @@ pub mod capture;
 pub mod draw;
 pub mod driver_policy;
 pub mod native_text;
-#[cfg(feature = "sdl")]
-pub mod sdl_surface;
 pub mod text_atlas;
 pub mod texture;
 pub mod world_scale;
 pub mod msaa;
 pub mod mipmaps;
+mod gpu_timing;
+
+mod cold_trace {
+    use std::{cell::RefCell, time::{Duration, Instant}};
+
+    #[derive(Default)]
+    struct Stats {
+        frame: u32,
+        start_ns: u64,
+        uploads: u32,
+        upload_bytes: usize,
+        upload: Duration,
+        mipmaps: Duration,
+        pipelines: Duration,
+        pipeline_count: usize,
+    }
+
+    thread_local! {
+        static STATS: RefCell<Stats> = RefCell::new(Stats::default());
+    }
+    static ENABLED: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var_os("HP2_COLD_RENDER_TRACE").is_some());
+
+    pub(super) fn begin_frame() {
+        if !*ENABLED { return; }
+        let now = super::native_pacing_now_ns();
+        STATS.with_borrow_mut(|s| {
+            if (1..=128).contains(&s.frame) {
+                eprintln!("<HP2_COLD_RENDER> frame={} start_ns={} next_start_ns={} uploads={} upload_bytes={} upload_us={} mip_us={} pipeline_us={} pipelines={}",
+                    s.frame - 1, s.start_ns, now, s.uploads, s.upload_bytes, s.upload.as_micros(),
+                    s.mipmaps.as_micros(), s.pipelines.as_micros(), s.pipeline_count);
+            }
+            let frame = s.frame.saturating_add(1);
+            *s = Stats { frame, start_ns: now, ..Stats::default() };
+        });
+    }
+
+    pub(super) fn start() -> Option<Instant> {
+        if !*ENABLED { return None; }
+        STATS.with_borrow(|s| (1..=128).contains(&s.frame).then(Instant::now))
+    }
+
+    pub(super) fn upload(start: Option<Instant>, bytes: usize) {
+        if let Some(start) = start {
+            STATS.with_borrow_mut(|s| {
+                s.uploads += 1;
+                s.upload_bytes += bytes;
+                s.upload += start.elapsed();
+            });
+        }
+    }
+
+    pub(super) fn mipmaps(start: Option<Instant>) {
+        if let Some(start) = start { STATS.with_borrow_mut(|s| s.mipmaps += start.elapsed()); }
+    }
+
+    pub(super) fn pipelines(start: Option<Instant>, count: usize) {
+        if let Some(start) = start {
+            STATS.with_borrow_mut(|s| {
+                s.pipelines += start.elapsed();
+                s.pipeline_count += count;
+            });
+        }
+    }
+}
+
+fn texture_input_fingerprint<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> u64 {
+    parts.into_iter().flatten().fold(0xcbf29ce484222325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
+fn texture_input_hex<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
+    use std::fmt::Write;
+    let mut hex = String::new();
+    for byte in parts.into_iter().flatten() {
+        write!(&mut hex, "{byte:02x}").expect("writing to a string cannot fail");
+    }
+    hex
+}
 
 /// Backend selection, matching the plan's `[WgpuDrv.WgpuRenderDevice]
 /// Backend=Auto|Metal|Vulkan|Dx12|Gl` ini key -- `from_ffi_discriminant`
@@ -270,6 +348,14 @@ pub fn create_device_sync(
     try_create_device_once(BackendChoice::Gl, create_surface.as_ref())
 }
 
+/// Creates a surface that retains its native window until the surface is dropped.
+pub fn create_window_surface(
+    instance: &wgpu::Instance,
+    window: impl wgpu::DisplayAndWindowHandle + 'static,
+) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
+    instance.create_surface(window)
+}
+
 fn try_create_device_once(
     choice: BackendChoice,
     create_surface: Option<
@@ -310,9 +396,16 @@ fn try_create_device_once(
     // actually granted, not just requested) -- `texture::texture_bytes`'s
     // own doc already has the real per-format byte-size formula this
     // compressed-format path depends on.
-    let required_features = adapter
+    let mut required_features = adapter
         .features()
         .intersection(wgpu::Features::TEXTURE_COMPRESSION_BC);
+    if std::env::var_os("HP2_GPU_TIMING").is_some() {
+        if adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        } else {
+            eprintln!("<HP2_GPU> unavailable=timestamp-query-unsupported adapter={}", info.name);
+        }
+    }
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
         label: Some("hp2-wgpu device"),
         required_limits: adapter_limits.clone(),
@@ -377,6 +470,8 @@ pub enum FrameOutcome {
     /// from a plain null-handle call in the returned code itself, not
     /// only in a log that might not be visible.
     Panicked = 9,
+    /// A real offscreen frame was started without acquiring a surface.
+    CaptureOnly = 10,
 }
 /// Failure to configure a real surface for a requested viewport size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -416,9 +511,8 @@ enum FramePresentable {
 /// only transitively, via the encoder already holding everything it
 /// needs -- kept here anyway so this struct, not a borrow of it, is
 /// what crosses the `lock_frame`/`unlock_frame` boundary;
-/// `SurfaceTexture`'s own `Drop` impl discards it safely if
-/// `unlock_frame` is never actually called with `present: true`,
-/// matching wgpu's own documented behavior).
+/// Unpresented surface frames require reconfiguration: dropping their
+/// textures alone does not return Vulkan swapchain images.
 struct InProgressFrame {
     size: (u32, u32),
     /// At least one color-writing batch has been dispatched this frame.
@@ -435,6 +529,7 @@ struct InProgressFrame {
     /// `begin_offscreen_frame`, which draws straight into its target.
     output: Option<wgpu::TextureView>,
     encoder: wgpu::CommandEncoder,
+    gpu_sample: Option<gpu_timing::Sample>,
     /// The real color target format, needed to lazily build/reuse a
     /// `draw::SimpleLinePipeline` matching it when flushing queued
     /// line draws in `unlock_frame` -- read directly from the real
@@ -642,6 +737,27 @@ enum BatchPayload {
     },
 }
 
+impl BatchPayload {
+    // Bits distinguish tile/triangle, diffuse, light and fog readers.
+    fn texture_reads(&self) -> [(Option<u64>, u8); 3] {
+        match self {
+            Self::Tiles { cache_id, .. } | Self::Triangles { cache_id, .. } =>
+                [(Some(*cache_id), 1), (None, 0), (None, 0)],
+            Self::Complex { diffuse_cache_id, light_map_cache_id, fog_map_cache_id, .. } =>
+                [(Some(*diffuse_cache_id), 2), (*light_map_cache_id, 4), (*fog_map_cache_id, 8)],
+            Self::Lines(_) | Self::Points(_) => [(None, 0); 3],
+        }
+    }
+}
+
+struct TextureTrace {
+    frame: u64,
+    start_frame: u64,
+    input_frame: Option<u64>,
+    updates: u64,
+    emitted: u32,
+}
+
 struct Batch {
     segment: usize,
     /// Blend/color-mask/depth state every draw in this batch shares
@@ -674,6 +790,10 @@ pub struct RenderLoop {
     /// call instead of being silently ignored until the next resize.
     configured_present_mode: Option<wgpu::PresentMode>,
     in_progress: Option<InProgressFrame>,
+    // Readers encoded in the current frame; allocation is retained across frames.
+    encoded_texture_reads: std::collections::HashMap<u64, u8>,
+    gpu_timing: Option<gpu_timing::GpuTiming>,
+    texture_trace: Option<TextureTrace>,
     counts: FrameCounts,
     /// One real GPU buffer per `set_scene_node` call since the last
     /// `lock_frame`/`begin_offscreen_frame` -- the real per-segment
@@ -969,6 +1089,17 @@ impl RenderLoop {
             configured_size: None,
             configured_present_mode: None,
             in_progress: None,
+            encoded_texture_reads: std::collections::HashMap::new(),
+            gpu_timing: None,
+            texture_trace: std::env::var_os("HP2_TEXTURE_TRACE").map(|_| TextureTrace {
+                frame: 0,
+                start_frame: std::env::var("HP2_TEXTURE_TRACE_START")
+                    .ok().and_then(|value| value.parse().ok()).unwrap_or(120),
+                input_frame: std::env::var("HP2_TEXTURE_TRACE_INPUT_FRAME")
+                    .ok().and_then(|value| value.parse().ok()),
+                updates: 0,
+                emitted: 0,
+            }),
             counts: FrameCounts::default(),
             frame_uniforms_segments: Vec::new(),
             batches: Vec::new(),
@@ -1079,6 +1210,8 @@ impl RenderLoop {
         if self.texture_cache.generate_mips != quality.mipmaps {
             self.texture_cache.generate_mips = quality.mipmaps;
             self.texture_cache.clear();
+            // Atlas hits skip uploads: invalidate their slots along with the GPU pages.
+            self.text_atlas.reset();
         }
         if self.hdr != quality.hdr {
             self.hdr = quality.hdr;
@@ -1145,7 +1278,7 @@ impl RenderLoop {
         if let Some(e) = memory_error.or(internal_error).or(validation_error) { return Err(format!("anisotropy sampler preparation failed: {e}")); }
         if let Some(mut frame) = self.in_progress.take() {
             let batches = std::mem::take(&mut self.batches);
-            dispatch_batches(created, self, &mut frame, batches);
+            dispatch_batches(created, self, &mut frame, batches, true);
             self.in_progress = Some(frame);
         }
         self.samplers = staged;
@@ -1326,6 +1459,7 @@ impl RenderLoop {
             &frame.view,
             output,
             self.present_viewport,
+            self.gpu_timing.as_ref().zip(frame.gpu_sample.as_ref()).map(|(timing, sample)| timing.end_writes(sample)),
         );
     }
 
@@ -1340,7 +1474,7 @@ impl RenderLoop {
             return;
         };
         let batches = std::mem::take(&mut self.batches);
-        dispatch_batches(created, self, &mut frame, batches);
+        dispatch_batches(created, self, &mut frame, batches, true);
         if let Some((_, depth_view)) = &self.depth_target {
             let _clear_z_pass = frame
                 .encoder
@@ -1356,6 +1490,15 @@ impl RenderLoop {
 
     pub fn counts(&self) -> FrameCounts {
         self.counts
+    }
+
+    fn discard_in_progress_frame(&mut self) {
+        if let Some(frame) = self.in_progress.take() {
+            if matches!(&frame.presentable, FramePresentable::Surface(_)) {
+                self.configured_size = None;
+            }
+        }
+        self.encoded_texture_reads.clear();
     }
     /// Reads the last completed scene target as tightly packed top-to-bottom RGBA8.
     /// The target is renderer-owned and has COPY_SRC usage; absent output or an
@@ -2036,48 +2179,17 @@ impl RenderLoop {
         }
     }
 
-    /// Real `SetTexture.cpp:508-515`'s own forced flush, read
-    /// directly before writing this (`Shaders[ActiveProgram]->
-    /// Flush(false);`, issued whenever a real `SetTexture` call is
-    /// about to rebind or re-upload a texture, specifically *because*
-    /// "any draw calls we've already batched up but not yet issued
-    /// were built expecting the OLD binding/contents" -- that
-    /// function's own comment, quoted exactly). This crate's own
-    /// `BatchPayload` stores a `cache_id`, resolved against `self.
-    /// texture_cache` only later, at actual dispatch time inside
-    /// `dispatch_batches` (`unlock_frame`'s own doc has the full real
-    /// reasoning for why that deferred-resolution design exists at
-    /// all: real call-order compositing across primitive kinds).
-    /// Without this function, a real texture re-upload mid-frame
-    /// (`Info.bRealtimeChanged`, `upload_texture`/`upload_compressed_
-    /// texture`'s own call sites below) would silently let an
-    /// EARLIER-queued batch retroactively pick up the LATER re-
-    /// upload's new content merely because both share a `cache_id` --
-    /// caught on review before `Info.bRealtimeChanged`-triggered re-
-    /// upload was ever wired through any real caller, not discovered
-    /// after it shipped. Dispatches (and submits) every currently-
-    /// queued batch using whatever `self.texture_cache` holds *right
-    /// now*, using the SAME real call-order-preserving `dispatch_
-    /// batches` every other real flush point uses, then replaces
-    /// `self.in_progress`'s own `CommandEncoder` with a fresh one so
-    /// the frame stays open for more draws after -- unlike `unlock_
-    /// frame`, never finishes/presents the frame itself, and never
-    /// touches `self.in_progress` at all beyond that swap (still
-    /// `Some` afterward, exactly as it was before this call, matching
-    /// the real engine's own `Flush` not ending the real frame
-    /// either). A no-op when no frame is currently in progress
-    /// (nothing could have been queued without one -- every real
-    /// `queue_*` method already bails on `self.in_progress.is_none()`)
-    /// or nothing is actually queued (`self.batches.is_empty()`).
-    fn flush_pending_batches(&mut self, created: &CreatedDevice) {
-        if self.batches.is_empty() {
+    /// Submit before writes that could change pixels read by pending or
+    /// already encoded draws. Queue writes precede commands in the next submit.
+    fn flush_pending_batches(&mut self, created: &CreatedDevice, reason: &str) {
+        if self.batches.is_empty() && self.encoded_texture_reads.is_empty() {
             return;
         }
         let Some(mut frame) = self.in_progress.take() else {
             return;
         };
         let batches = std::mem::take(&mut self.batches);
-        dispatch_batches(created, self, &mut frame, batches);
+        dispatch_batches(created, self, &mut frame, batches, false);
         let fresh_encoder =
             created
                 .device
@@ -2085,9 +2197,17 @@ impl RenderLoop {
                     label: Some("hp2-wgpu mid-frame flush encoder"),
                 });
         let finished_encoder = std::mem::replace(&mut frame.encoder, fresh_encoder);
+        if let Some(sample) = frame.gpu_sample.as_mut() { sample.flushes += 1; }
         created
             .queue
             .submit(std::iter::once(finished_encoder.finish()));
+        if let Some(trace) = self.texture_trace.as_mut()
+            && trace.frame >= trace.start_frame && trace.emitted < 4096
+        {
+            eprintln!("<HP2_TEXTURE> frame={} submit_reason={}", trace.frame, reason);
+            trace.emitted += 1;
+        }
+        self.encoded_texture_reads.clear();
         self.in_progress = Some(frame);
     }
 
@@ -2095,24 +2215,56 @@ impl RenderLoop {
     /// boundary. Drain batches first because they resolve cache IDs at dispatch;
     /// reset the text atlas too because its page pixels were resident in the cache.
     pub fn clear_texture_cache(&mut self, created: &CreatedDevice) {
-        self.flush_pending_batches(created);
+        self.flush_pending_batches(created, "cache-clear");
         self.texture_cache.clear();
         self.text_atlas.reset();
     }
 
-    /// Uploads `rgba8_bytes` into `self.texture_cache` under
-    /// `cache_id` -- thin passthrough to `texture::TextureCache::
-    /// upload_rgba8` (that method's own doc has the full real
-    /// contract and panics). A real future `SetTexture`-equivalent
-    /// FFI wrapper calls this before any `queue_tile` call that
-    /// references the same `cache_id` can find it. Flushes `self.
-    /// batches` first (`flush_pending_batches`'s own doc has the full
-    /// real reasoning) whenever `cache_id` is already resident -- a
-    /// real re-upload (`Info.bRealtimeChanged`), not a first-ever
-    /// upload, the one real case that actually needs it: a brand-new
-    /// `cache_id` cannot retroactively affect any earlier-queued
-    /// batch, since no earlier batch could possibly already reference
-    /// a `cache_id` that did not exist in `self.texture_cache` yet.
+    fn prepare_texture_overwrite(
+        &mut self,
+        created: &CreatedDevice,
+        cache_id: u64,
+        width: u32,
+        height: u32,
+        bytes: usize,
+        format: &str,
+        fingerprint: impl FnOnce() -> u64,
+        input_hex: impl FnOnce() -> String,
+    ) {
+        let resident = self.texture_cache.get(cache_id).is_some();
+        let encoded = self.encoded_texture_reads.get(&cache_id).copied().unwrap_or(0);
+        let pending = if resident {
+            self.batches.iter().flat_map(|batch| batch.payload.texture_reads())
+                .filter_map(|(id, role)| (id == Some(cache_id)).then_some(role))
+                .fold(0, |roles, role| roles | role)
+        } else {
+            0
+        };
+        let flush = resident && (pending != 0 || encoded != 0);
+        if let Some(trace) = self.texture_trace.as_mut() {
+            trace.updates += 1;
+            // Bound output for long-running games; each event has its frame-local
+            // sequence and reader roles, so resource/update counts can be grouped.
+            if trace.frame >= trace.start_frame && trace.emitted < 4096 {
+                eprintln!("<HP2_TEXTURE> frame={} update={} cache_id={:#x} resident={} format={} size={}x{} bytes={} input_fnv64={:016x} pending_roles={:#x} encoded_roles={:#x} dirty_reason=not_exposed reason={}",
+                    trace.frame, trace.updates, cache_id, resident, format, width, height, bytes,
+                    fingerprint(), pending, encoded, if flush { "prior-reader" } else { "no-prior-reader" });
+                if trace.input_frame == Some(trace.frame) {
+                    eprintln!("<HP2_TEXTURE_INPUT> frame={} update={} cache_id={:#x} format={} size={}x{} bytes={} hex={}",
+                        trace.frame, trace.updates, cache_id, format, width, height, bytes, input_hex());
+                }
+                trace.emitted += 1;
+                if trace.emitted == 4096 {
+                    eprintln!("<HP2_TEXTURE> trace_limit=4096");
+                }
+            }
+        }
+        if flush {
+            self.flush_pending_batches(created, "texture-overwrite");
+        }
+    }
+
+    /// Uploads RGBA8 pixels, submitting prior readers before an overwrite.
     pub fn upload_texture(
         &mut self,
         created: &CreatedDevice,
@@ -2122,11 +2274,12 @@ impl RenderLoop {
         rgba8_bytes: &[u8],
         options: texture::TextureOptions,
     ) {
-        if self.texture_cache.get(cache_id).is_some() {
-            self.flush_pending_batches(created);
-        }
+        self.prepare_texture_overwrite(created, cache_id, width, height, rgba8_bytes.len(), "rgba8",
+            || texture_input_fingerprint([rgba8_bytes]), || texture_input_hex([rgba8_bytes]));
+        let started = cold_trace::start();
         self.texture_cache
             .upload_rgba8(created, cache_id, width, height, rgba8_bytes, options);
+        cold_trace::upload(started, rgba8_bytes.len());
     }
 
     /// Uploads `mips` (a real full `Info.Mips[0..NumMips)` chain) into
@@ -2138,9 +2291,7 @@ impl RenderLoop {
     /// this before any `queue_tile`/`queue_complex_surface` call that
     /// references the same `cache_id` can find it, same real ordering
     /// requirement `upload_texture`'s own doc already establishes.
-    /// Flushes `self.batches` first under the same real condition
-    /// `upload_texture`'s own doc already establishes (`cache_id`
-    /// already resident). Returns whether the upload actually
+    /// Prior readers are submitted before the update. Returns whether the upload actually
     /// happened -- unlike `upload_texture`, this one has a real
     /// failure mode (`upload_compressed` can return `None`), so unlike
     /// that method this one does not discard its own callee's result
@@ -2158,12 +2309,22 @@ impl RenderLoop {
         mips: &[texture::CompressedMipLevel<'_>],
         options: texture::TextureOptions,
     ) -> bool {
-        if self.texture_cache.get(cache_id).is_some() {
-            self.flush_pending_batches(created);
-        }
-        self.texture_cache
+        let bytes = if self.texture_trace.is_some() {
+            mips.iter().map(|mip| mip.data.len()).sum()
+        } else {
+            0
+        };
+        self.prepare_texture_overwrite(created, cache_id, width, height, bytes, "bc1",
+            || texture_input_fingerprint(mips.iter().map(|mip| mip.data)),
+            || texture_input_hex(mips.iter().map(|mip| mip.data)));
+        let started = cold_trace::start();
+        let uploaded = self.texture_cache
             .upload_compressed(created, cache_id, width, height, mips, options)
-            .is_some()
+            .is_some();
+        if started.is_some() {
+            cold_trace::upload(started, mips.iter().map(|mip| mip.data.len()).sum());
+        }
+        uploaded
     }
 
     /// Real `SetTexture.cpp:502`'s own fast-path bailout check, the
@@ -2686,6 +2847,62 @@ pub fn aspect_fit(width: u32, height: u32, logical_width: u32, logical_height: u
     ((width as f32 - w) * 0.5, (height as f32 - h) * 0.5, w, h)
 }
 
+enum NativePacingRecord {
+    Acquire {
+        flush_start: u64, flush_end: u64, acquire_end: u64,
+        requested: wgpu::PresentMode, configured: Option<wgpu::PresentMode>,
+        display_sync: Option<bool>, outcome: &'static str,
+    },
+    Submit { start: u64, end: u64 },
+    Present { start: u64, end: u64 },
+}
+
+thread_local! {
+    static NATIVE_PACING_RECORDS: std::cell::RefCell<Vec<NativePacingRecord>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn native_pacing_enabled() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os("HP2_NATIVE_PACING").as_deref() == Some(std::ffi::OsStr::new("1"))
+    });
+    *ENABLED
+}
+
+#[cfg(unix)]
+fn native_pacing_now_ns() -> u64 {
+    #[repr(C)]
+    struct Timespec { seconds: std::ffi::c_long, nanos: std::ffi::c_long }
+    unsafe extern "C" { fn clock_gettime(clock: std::ffi::c_int, time: *mut Timespec) -> std::ffi::c_int; }
+    #[cfg(target_os = "macos")]
+    const CLOCK_MONOTONIC: std::ffi::c_int = 6;
+    #[cfg(not(target_os = "macos"))]
+    const CLOCK_MONOTONIC: std::ffi::c_int = 1;
+    let mut time = Timespec { seconds: 0, nanos: 0 };
+    // SAFETY: the supported Unix hosts use this timespec layout and the pointer
+    // remains writable throughout the system call.
+    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) } != 0 { return 0; }
+    (time.seconds as u64) * 1_000_000_000 + time.nanos as u64
+}
+
+#[cfg(not(unix))]
+fn native_pacing_now_ns() -> u64 { 0 }
+
+/// Flushes opt-in native pacing records after the game loop, outside timed frames.
+pub fn flush_native_pacing_records() {
+    NATIVE_PACING_RECORDS.with(|records| {
+        for record in records.borrow_mut().drain(..) {
+            match record {
+                NativePacingRecord::Acquire { flush_start, flush_end, acquire_end, requested, configured, display_sync, outcome } =>
+                    eprintln!("<HP2_NATIVE_PACING_GPU> kind=acquire flush_start_ns={flush_start} flush_end_ns={flush_end} acquire_end_ns={acquire_end} requested={requested:?} configured={configured:?} display_sync={display_sync:?} outcome={outcome}"),
+                NativePacingRecord::Submit { start, end } =>
+                    eprintln!("<HP2_NATIVE_PACING_GPU> kind=submit start_ns={start} end_ns={end}"),
+                NativePacingRecord::Present { start, end } =>
+                    eprintln!("<HP2_NATIVE_PACING_GPU> kind=present start_ns={start} end_ns={end}"),
+            }
+        }
+    });
+}
+
 pub fn lock_frame(
     created: &CreatedDevice,
     loop_state: &mut RenderLoop,
@@ -2694,6 +2911,7 @@ pub fn lock_frame(
     clear_color: wgpu::Color,
     present_mode: wgpu::PresentMode,
 ) -> FrameOutcome {
+    loop_state.discard_in_progress_frame();
     // Cleared here, regardless of this call's own outcome below --
     // segments/queued draws are strictly per-frame (RenderLoop::
     // frame_uniforms_segments's own doc has the full real reasoning),
@@ -2720,9 +2938,33 @@ pub fn lock_frame(
             SurfaceConfigureError::NoDefaultConfig => FrameOutcome::NoDefaultConfig,
         };
     }
+    let pacing = native_pacing_enabled();
+    #[cfg(target_os = "macos")]
+    let display_sync = if pacing { macos::display_sync_enabled(surface) } else { None };
+    #[cfg(not(target_os = "macos"))]
+    let display_sync = None;
+    let flush_start = if pacing { native_pacing_now_ns() } else { 0 };
     #[cfg(target_os = "macos")]
     macos::flush_pending_layer_changes();
-    let (texture, is_suboptimal) = match surface.get_current_texture() {
+    let flush_end = if pacing { native_pacing_now_ns() } else { 0 };
+    let acquired = surface.get_current_texture();
+    if pacing {
+        let acquire_end = native_pacing_now_ns();
+        let outcome = match &acquired {
+            wgpu::CurrentSurfaceTexture::Success(_) => "success",
+            wgpu::CurrentSurfaceTexture::Suboptimal(_) => "suboptimal",
+            wgpu::CurrentSurfaceTexture::Timeout => "timeout",
+            wgpu::CurrentSurfaceTexture::Occluded => "occluded",
+            wgpu::CurrentSurfaceTexture::Outdated => "outdated",
+            wgpu::CurrentSurfaceTexture::Lost => "lost",
+            wgpu::CurrentSurfaceTexture::Validation => "validation",
+        };
+        NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Acquire {
+            flush_start, flush_end, acquire_end, requested: present_mode,
+            configured: loop_state.configured_present_mode, display_sync, outcome,
+        }));
+    }
+    let (texture, is_suboptimal) = match acquired {
         wgpu::CurrentSurfaceTexture::Success(texture) => (texture, false),
         wgpu::CurrentSurfaceTexture::Suboptimal(texture) => (texture, true),
         wgpu::CurrentSurfaceTexture::Timeout => {
@@ -2826,6 +3068,32 @@ pub fn lock_frame_rgba(
         },
         present_mode,
     )
+}
+
+/// Begin a capture/readback frame on a headless device, without creating or
+/// pretending to present a window surface.
+pub fn lock_capture_only_frame_rgba(
+    created: &CreatedDevice,
+    loop_state: &mut RenderLoop,
+    width: u32,
+    height: u32,
+    clear_color: [f32; 4],
+) -> FrameOutcome {
+    loop_state.ensure_capture_initialized();
+    // Share the non-presented-frame counter with occluded surface frames.
+    loop_state.counts.occluded += 1;
+    let format = if loop_state.srgb_framebuffer {
+        wgpu::TextureFormat::Bgra8UnormSrgb
+    } else {
+        wgpu::TextureFormat::Bgra8Unorm
+    };
+    begin_capture_only_frame(created, loop_state, width, height, format, wgpu::Color {
+        r: f64::from(clear_color[0]),
+        g: f64::from(clear_color[1]),
+        b: f64::from(clear_color[2]),
+        a: f64::from(clear_color[3]),
+    });
+    FrameOutcome::CaptureOnly
 }
 
 /// Real `UseVSync` ini key support (`lock_frame`'s own real caller).
@@ -2933,6 +3201,8 @@ pub fn begin_offscreen_frame(
             .contains(wgpu::TextureUsages::RENDER_ATTACHMENT),
         "begin_offscreen_frame's target must be created with TextureUsages::RENDER_ATTACHMENT"
     );
+    loop_state.discard_in_progress_frame();
+    cold_trace::begin_frame();
     // Same real per-frame reset lock_frame itself does -- see its own
     // comment at the equivalent point for the full reasoning.
     loop_state.world_scale_state.begin_frame();
@@ -2950,6 +3220,10 @@ pub fn begin_offscreen_frame(
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("hp2-wgpu offscreen frame encoder"),
         });
+    if loop_state.gpu_timing.is_none() && created.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        loop_state.gpu_timing = Some(gpu_timing::GpuTiming::new(&created.device, &created.queue));
+    }
+    let gpu_sample = loop_state.gpu_timing.as_mut().and_then(|timing| timing.begin(&created.device));
     let depth_view = loop_state
         .ensure_depth_target(&created.device, target.width(), target.height())
         .clone();
@@ -2966,8 +3240,13 @@ pub fn begin_offscreen_frame(
                 },
             })],
             depth_stencil_attachment: Some(depth_clear_attachment(&depth_view)),
+            timestamp_writes: loop_state.gpu_timing.as_ref().zip(gpu_sample.as_ref()).map(|(timing, sample)| timing.start_writes(sample)),
             ..Default::default()
         });
+    }
+    if let Some(trace) = loop_state.texture_trace.as_mut() {
+        trace.frame += 1;
+        trace.updates = 0;
     }
     loop_state.in_progress = Some(InProgressFrame {
         size: (target.width(), target.height()),
@@ -2976,6 +3255,7 @@ pub fn begin_offscreen_frame(
         view,
         output: None,
         encoder,
+        gpu_sample,
         color_format: target.format(),
         color_sampleable: target.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING),
         samples: 1,
@@ -3066,9 +3346,18 @@ fn dispatch_batches(
     loop_state: &mut RenderLoop,
     frame: &mut InProgressFrame,
     batches: Vec<Batch>,
+    retain_reads: bool,
 ) {
-    // Track even mid-frame flushes (for example, texture reuploads). The
-    // world-scale fallback must see earlier UI after its batches are gone.
+    // Only retain readers if this encoder will remain open after dispatch.
+    if retain_reads {
+        for batch in &batches {
+            for (id, role) in batch.payload.texture_reads() {
+                if let Some(id) = id {
+                    *loop_state.encoded_texture_reads.entry(id).or_insert(0) |= role;
+                }
+            }
+        }
+    }
     frame.color_drawn |= batches.iter().any(|batch| batch.state.color_write);
     // Every (kind, format, RenderState) a batch uses needs its own
     // pipeline (RenderLoop::line_pipelines' own doc).
@@ -3076,6 +3365,10 @@ fn dispatch_batches(
     let device = &created.device;
     // All draws of this flush replay in one render pass (`draw::DrawArena`).
     let mut arena = draw::DrawArena::default();
+    let pipeline_started = cold_trace::start();
+    let pipeline_count = |state: &RenderLoop| state.line_pipelines.len() + state.tile_pipelines.len()
+        + state.point_pipelines.len() + state.gouraud_pipelines.len() + state.complex_pipelines.len();
+    let before = pipeline_started.map(|_| pipeline_count(loop_state)).unwrap_or(0);
     for batch in &batches {
         let key = (format, batch.state, frame.samples);
         match &batch.payload {
@@ -3109,6 +3402,9 @@ fn dispatch_batches(
                     .or_insert_with(|| draw::ComplexPipeline::new_with_samples(device, format, batch.state, frame.samples));
             }
         }
+    }
+    if pipeline_started.is_some() {
+        cold_trace::pipelines(pipeline_started, pipeline_count(loop_state) - before);
     }
     // Every resident texture a batch will bind needs its own key's
     // sampler (RenderLoop::samplers' own doc).
@@ -3453,11 +3749,10 @@ fn dispatch_batches(
 /// (`ThirdParty/XOpenGLDrv/Src/XOpenGL.cpp`'s own `Unlock` only blits
 /// when `Blit` is set -- used for render passes that should not
 /// actually reach the screen, e.g. hit-testing passes): `true` submits
-/// and presents the frame `lock_frame` began; `false` submits (so the
-/// GPU work still completes, matching XOpenGL's own real behavior of
-/// still finishing the frame) but never calls `queue.present`, letting
-/// `SurfaceTexture::drop` discard it instead (wgpu's own documented,
-/// safe behavior for an un-presented texture). Never calls
+/// and presents the frame `lock_frame` began; `false` submits without
+/// presenting and invalidates the surface configuration. Vulkan does not
+/// release discarded swapchain images, so the next lock must recreate the
+/// swapchain. Never calls
 /// `queue.present` at all for a `FramePresentable::Offscreen` frame
 /// (`begin_offscreen_frame`'s own doc), regardless of `present` --
 /// there is no real surface to present to.
@@ -3516,23 +3811,43 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
     // already empty in loop_state.batches after this, equivalent to
     // the explicit clear() a lone-queue design would still need.
     let batches = std::mem::take(&mut loop_state.batches);
-    dispatch_batches(created, loop_state, &mut frame, batches);
+    dispatch_batches(created, loop_state, &mut frame, batches, false);
     // Blit only, like XOpenGL's `if (Blit)` around PostProcess_Prog
     // (XOpenGL.cpp:2802-2825): a Blit=0 frame never reaches the output.
+    let timed = present && frame.output.is_some();
     if present && let Some(output) = frame.output.take() {
         loop_state.record_post_process(created, &mut frame, &output);
     }
-    created
-        .queue
-        .submit(std::iter::once(frame.encoder.finish()));
+    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_ref(), frame.gpu_sample.as_ref()) {
+        timing.finish(&mut frame.encoder, sample);
+    }
+    let pacing = native_pacing_enabled();
+    let submit_start = if pacing { native_pacing_now_ns() } else { 0 };
+    created.queue.submit(std::iter::once(frame.encoder.finish()));
+    loop_state.encoded_texture_reads.clear();
+    if pacing {
+        let end = native_pacing_now_ns();
+        NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Submit { start: submit_start, end }));
+    }
+    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_mut(), frame.gpu_sample.as_ref()) {
+        timing.submitted(sample);
+    }
     match frame.presentable {
         FramePresentable::Surface(texture) if present => {
             // XOpenGL.cpp:2829-2831: capture runs after the frame is fully
             // rendered and immediately before the swap -- here, after the
             // submit above and before present.
             capture_presented_frame(created, loop_state, &texture.texture);
+            let start = if pacing { native_pacing_now_ns() } else { 0 };
             created.queue.present(texture);
+            if pacing {
+                let end = native_pacing_now_ns();
+                NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Present { start, end }));
+            }
             loop_state.counts.presented += 1;
+        }
+        FramePresentable::Surface(_) => {
+            loop_state.configured_size = None;
         }
         // Same Blit-only capture point, minus the present (`CaptureOnly`'s
         // own doc); not counted as presented.
@@ -3638,6 +3953,14 @@ pub mod macos {
     use std::ffi::c_void;
     use std::ptr::NonNull;
 
+    pub(super) fn display_sync_enabled(surface: &wgpu::Surface<'_>) -> Option<bool> {
+        // SAFETY: the guard keeps the backend surface alive; this only reads
+        // the actual retained CAMetalLayer and never destroys or mutates it.
+        let metal = unsafe { surface.as_hal::<wgpu::hal::api::Metal>() }?;
+        let layer = metal.render_layer().lock();
+        Some(layer.displaySyncEnabled())
+    }
+
     /// Commit layer-tree changes before Metal asks the window server for a drawable.
     ///
     /// SDL drives AppKit with a nonblocking event pump rather than NSApplication's
@@ -3726,6 +4049,26 @@ pub mod macos {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn discarded_frame_clears_readers_but_retains_capacity() {
+        let mut state = super::RenderLoop::new();
+        state.encoded_texture_reads.insert(42, 2);
+        let capacity = state.encoded_texture_reads.capacity();
+        state.discard_in_progress_frame();
+        assert!(state.encoded_texture_reads.is_empty());
+        assert_eq!(state.encoded_texture_reads.capacity(), capacity);
+    }
+
+    #[test]
+    fn texture_input_fingerprint_covers_all_parts() {
+        assert_eq!(super::texture_input_fingerprint([b"hello".as_slice()]), 0xa430d84680aabd0b);
+        assert_eq!(
+            super::texture_input_fingerprint([b"he".as_slice(), b"llo".as_slice()]),
+            super::texture_input_fingerprint([b"hello".as_slice()])
+        );
+        assert_ne!(super::texture_input_fingerprint([b"hello".as_slice()]), super::texture_input_fingerprint([b"hellp".as_slice()]));
+    }
+
+    #[test]
     #[ignore = "requires a real GPU adapter"]
     fn fullscreen_target_preflight_applies_rejects_and_restores_on_real_gpu() {
         let created = super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>).expect("GPU adapter");
@@ -3792,7 +4135,7 @@ mod tests {
                 });
             }
             pipeline.record_with_viewport(device, &mut encoder, &buffer, &source_view, &output_view,
-                fullscreen.then(|| super::aspect_fit(8, 4, 4, 4)));
+                fullscreen.then(|| super::aspect_fit(8, 4, 4, 4)), None);
             encoder.copy_texture_to_buffer(wgpu::TexelCopyTextureInfo { texture: &output, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
                 wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(4) } },
                 wgpu::Extent3d { width: 8, height: 4, depth_or_array_layers: 1 });
@@ -6524,7 +6867,7 @@ mod tests {
                 // Fragments composed by draw::world_post_source (feature consts
                 // prepended, the AO helper appended); validated as composed. Every
                 // feature combination is covered in world_scale's tests.
-                let all = draw::WorldPost { bloom: true, ambient_occlusion: true, color_grading: true, sharpen: true, fxaa: true };
+                let all = draw::WorldPost { bloom: true, bloom_strength: 100, ambient_occlusion: true, color_grading: true, sharpen: true, fxaa: true };
                 validate(&format!("{stem}.wgsl (composed)"), &draw::world_post_source(all, 1));
             } else {
                 // Every other shader is validated the same way real
@@ -7719,6 +8062,58 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     }
 
     #[test]
+    #[ignore = "needs a real GPU adapter; run explicitly"]
+    fn capture_only_frame_initializes_png_capture_without_a_surface() {
+        const CHILD: &str = "HP2_CAPTURE_ONLY_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
+                .expect("expected a real device");
+            let mut renderer = RenderLoop::new();
+            assert_eq!(
+                lock_capture_only_frame_rgba(&created, &mut renderer, 4, 2, [1.0, 0.0, 0.0, 1.0]),
+                FrameOutcome::CaptureOnly,
+            );
+            assert!(unlock_frame(&created, &mut renderer, true));
+            assert_eq!(renderer.counts().presented, 0);
+            assert_eq!(renderer.counts().occluded, 1);
+            return;
+        }
+        // Environment configuration belongs to a child, not parallel libtests.
+        let directory = std::env::var_os("HP2_ARTIFACT_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join(format!(
+                "headless-capture-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+            ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::capture_only_frame_initializes_png_capture_without_a_surface", "--ignored", "--nocapture"])
+            .env(CHILD, "1")
+            .env("HP2_CAPTURE_FRAMES", &directory)
+            .env_remove("HP2_CAPTURE_FRAME_INDICES")
+            .output()
+            .expect("launching isolated capture test");
+        assert!(
+            output.status.success(),
+            "capture child failed: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        let mut reader = png::Decoder::new(std::io::BufReader::new(
+            std::fs::File::open(directory.join("frame_000000.png")).expect("headless frame capture"),
+        )).read_info().unwrap();
+        assert_eq!((reader.info().width, reader.info().height), (4, 2));
+        assert_eq!(reader.info().color_type, png::ColorType::Rgb);
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let frame = reader.next_frame(&mut pixels).unwrap();
+        for pixel in pixels[..frame.buffer_size()].chunks_exact(3) {
+            assert_eq!(pixel, [255, 0, 0]);
+        }
+    }
+
+    #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn capture_only_frame_is_captured_but_never_presented() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
@@ -8011,6 +8406,48 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             256,
             &identity_diagonal,
         );
+    }
+
+    #[test]
+    #[ignore = "requires a real GPU adapter"]
+    fn draw_arena_texture_overwrite_preserves_encoded_and_unrelated_pending_draws() {
+        let gpu = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
+            .expect("real GPU adapter");
+        let options = texture::TextureOptions::default();
+        for encode_first in [false, true] {
+            let mut renderer = RenderLoop::new();
+            let target = new_64px_target(&gpu);
+            begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
+            renderer.upload_texture(&gpu, 1, 1, 1, &[255, 0, 0, 255], options);
+            renderer.upload_texture(&gpu, 2, 1, 1, &[0, 255, 0, 255], options);
+            let mut left = full_row_tile(1, 1.0, 0);
+            left.xl = 50.0;
+            renderer.queue_tile(left);
+            if encode_first {
+                renderer.clear_z(&gpu);
+                assert!(renderer.batches.is_empty());
+            }
+            // Updating a different resource must not force a submission.
+            renderer.upload_texture(&gpu, 2, 1, 1, &[0, 0, 255, 255], options);
+            if encode_first {
+                assert!(renderer.encoded_texture_reads.contains_key(&1));
+            } else {
+                assert!(!renderer.batches.is_empty());
+            }
+            // The earlier red reader, whether pending or encoded, must submit
+            // before the same texture's blue queue write.
+            renderer.upload_texture(&gpu, 1, 1, 1, &[0, 0, 255, 255], options);
+            assert!(renderer.batches.is_empty());
+            assert!(renderer.encoded_texture_reads.is_empty());
+            let mut right = full_row_tile(1, 1.0, 0);
+            right.x = 50.0;
+            right.xl = 50.0;
+            renderer.queue_tile(right);
+            assert!(unlock_frame(&gpu, &mut renderer, false));
+            let row = read_64px_row(&gpu, &target);
+            assert_eq!(&row[16 * 4..16 * 4 + 4], &[255, 0, 0, 255], "encoded={encode_first}");
+            assert_eq!(&row[48 * 4..48 * 4 + 4], &[0, 0, 255, 255], "encoded={encode_first}");
+        }
     }
 
     /// Tile over the whole 64-column row (`fx2=50`, `xl=100`, `y=49.5`,
@@ -8490,6 +8927,65 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     }
 
     #[test]
+    #[ignore = "requires a real GPU adapter"]
+    fn draw_arena_complex_light_and_fog_overwrites_preserve_prior_pixels() {
+        let gpu = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
+            .expect("real GPU adapter");
+        let options = texture::TextureOptions::default();
+        let layer = |cache_id| ComplexTextureLayer {
+            cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0,
+        };
+        let request = |id, light| ComplexSurfaceDrawRequest {
+            diffuse: layer(1),
+            light_map: if light { Some(layer(id)) } else { None },
+            fog_map: if light { None } else { Some(layer(id)) },
+            poly_flags: 0,
+            texture_fields: Some((1.0, 0.0, 1.0)),
+            c_alpha: 255,
+            x_axis: [1.0, 0.0, 0.0, 0.0],
+            y_axis: [0.0, 1.0, 0.0, 0.0],
+        };
+        let vertices = |left, right| [
+            draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
+            draw::ComplexVertexInput { coords: [right, -1.0, 0.5] },
+            draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
+            draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
+            draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
+            draw::ComplexVertexInput { coords: [left, 1.0, 0.5] },
+        ];
+        for light in [true, false] {
+            for encoded in [false, true] {
+                let render = |overwrite| {
+                    let mut renderer = RenderLoop::new();
+                    let target = new_64px_target(&gpu);
+                    begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
+                    let diffuse = if light { [255, 255, 255, 255] } else { [0, 0, 0, 255] };
+                    renderer.upload_texture(&gpu, 1, 1, 1, &diffuse, options);
+                    renderer.upload_texture(&gpu, 2, 1, 1, &[127, 0, 0, 0], options);
+                    renderer.upload_texture(&gpu, 3, 1, 1, &[0, 127, 0, 0], options);
+                    renderer.queue_complex_surface(request(2, light), &vertices(-1.0, 0.0));
+                    if encoded {
+                        renderer.clear_z(&gpu);
+                    }
+                    if overwrite {
+                        renderer.upload_texture(&gpu, 2, 1, 1, &[0, 127, 0, 0], options);
+                    }
+                    renderer.queue_complex_surface(request(if overwrite { 2 } else { 3 }, light), &vertices(0.0, 1.0));
+                    assert!(unlock_frame(&gpu, &mut renderer, false));
+                    read_64px_row(&gpu, &target)
+                };
+                let reference = render(false);
+                let updated = render(true);
+                let left = &reference[16 * 4..16 * 4 + 4];
+                let right = &reference[48 * 4..48 * 4 + 4];
+                assert_ne!(left, right, "light={light} encoded={encoded}");
+                assert_eq!(&updated[16 * 4..16 * 4 + 4], left, "old light={light} encoded={encoded}");
+                assert_eq!(&updated[48 * 4..48 * 4 + 4], right, "new light={light} encoded={encoded}");
+            }
+        }
+    }
+
+    #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn lumos_appear_untriggered_complex_surface_readback() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
@@ -8933,6 +9429,33 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             row[2 * 4] > 200,
             "cached glyph column 2 should still be lit"
         );
+    }
+
+    #[test]
+    #[ignore = "needs a real GPU adapter"]
+    fn native_text_survives_live_mipmap_changes() {
+        let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
+            .expect("expected a real device to be created");
+        let mut loop_state = RenderLoop::new();
+        let target = new_64px_target(&created);
+        let glyphs = [native_text_test_glyph(0.0)];
+        let layout = native_text_test_layout(false, 100.0);
+        // Reuse the same glyph across both transitions: stale atlas hits must not hide it.
+        for mipmaps in [true, false, true] {
+            loop_state.set_quality(Quality {
+                mipmaps, alpha_to_coverage: true, smooth_lightmaps: true,
+                post: draw::WorldPost::default(), hdr: false,
+            });
+            begin_identity_frame(&created, &mut loop_state, &target, wgpu::Color::BLACK);
+            assert!(loop_state.draw_native_text(
+                &created, &layout, &glyphs, &[], 50.0, 50.0,
+                &mut |_| Some(vec![255u8; 8]),
+            ), "glyph submission after mipmaps={mipmaps}");
+            assert!(unlock_frame(&created, &mut loop_state, false));
+            let row = read_64px_row(&created, &target);
+            assert!(row[2 * 4] > 200, "glyph disappeared after mipmaps={mipmaps}");
+            assert_eq!(row[60 * 4], 0, "background must remain clear");
+        }
     }
 
     #[test]

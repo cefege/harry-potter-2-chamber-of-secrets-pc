@@ -9,23 +9,27 @@ publish.workspace = true
 name = "hp2_platform"
 
 [features]
-# Links against the pinned `SDL2::SDL2-static` (built by CMake's
-# FetchContent) for `clipboard`'s real SDL2 FFI calls. Off by default so
-# `cargo build`/`cargo test` work standalone with no SDL2 binary to find
-# -- only CMake's build (which already builds SDL2::SDL2-static and
-# links it on every other SDL2 consumer in this project) enables this
-# feature. See `src/clipboard.rs`'s own doc comment for the full design
-# and why it has no `sdl2`/`sdl2-sys` crate dependency at all.
-sdl = []
-# Opt-in tests using private symbols from the pinned static SDL2 library.
-sdl-internal-tests = ["sdl"]
-# Links against the pinned `nfd::nfd` (NativeFileDialog, built by CMake's
-# FetchContent) for `picker`'s real NFD FFI calls. Off by default for the
-# same reason as `sdl` above -- see `src/picker.rs`'s own doc comment.
-# Depends on `sdl`: the real `HP2LauncherPlatform.cpp` TU this replaces
-# always included `<SDL.h>` alongside `<nfd.h>` for its `SDL_Log` calls,
-# so NFD and the real `SDL_Log` binding always compile together here too.
-nfd = ["sdl"]
+native-window = ["dep:winit", "dep:raw-window-handle", "dep:softbuffer", "dep:image", "dep:gilrs", "dep:gilrs-core", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11-dl", "dep:objc2-game-controller", "dep:block2", "dep:objc2"]
+
+[dependencies]
+arboard.workspace = true
+winit = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+softbuffer = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+gilrs = { workspace = true, optional = true }
+gilrs-core = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = { workspace = true, optional = true }
+wayland-backend = { workspace = true, optional = true }
+wayland-protocols = { workspace = true, optional = true }
+x11-dl = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-game-controller = { workspace = true, optional = true }
+block2 = { workspace = true, optional = true }
+objc2 = { workspace = true, optional = true }

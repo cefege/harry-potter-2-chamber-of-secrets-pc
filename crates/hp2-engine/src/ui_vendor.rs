@@ -117,7 +117,17 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
     // propagate; replaying stock would duplicate lookup/callback effects and previously drawn phases.
     unsafe {
         prop(a,receiver,"VendorCanvas","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(canvas);
-        let saved_font=object(a,canvas,"Font")?;
+        let mut saved_font=object(a,canvas,"Font")?;
+        let mut yes_texture=ptr::null_mut::<UObject>();let mut no_texture=ptr::null_mut::<UObject>();
+        let saved_font_slot=&raw mut saved_font;
+        let yes_texture_slot=&raw mut yes_texture;let no_texture_slot=&raw mut no_texture;
+        // Callbacks may replace every reflected reference to these script-equivalent
+        // locals. All slots stay initialized and live through restoration or errors.
+        a.with_script_roots(&[
+            hp2_core::script_runtime::ScriptRootRegion::Object {slot:saved_font_slot},
+            hp2_core::script_runtime::ScriptRootRegion::Object {slot:yes_texture_slot},
+            hp2_core::script_runtime::ScriptRootRegion::Object {slot:no_texture_slot},
+        ],||{
         let mut scale=0f32;invoke_virtual(a,canvas,"GetHudScaleFactor",&[],&[],(&raw mut scale).cast())?;scale*=crate::display_options::hud_scale(a);
         if !live(a,receiver)||!live(a,canvas){return Err(RuntimeError::new("Vendor destroyed during scale callback"));}
         let mut yes=0u32;invoke_virtual(a,receiver,"IsMouseOverVendorYes",&[],&[],(&raw mut yes).cast())?;
@@ -126,7 +136,7 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
         if !live(a,receiver)||!live(a,canvas){return Err(RuntimeError::new("Vendor destroyed during hover callback"));}
         // These two are locals chosen before position callbacks; retain their identities across them.
         let normal=object(a,receiver,"textureVendorButtonNormal")?;let over=object(a,receiver,"textureVendorButtonOver")?;
-        let yes_texture=if yes!=0{over}else{normal};let no_texture=if yes==0&&no!=0{over}else{normal};
+        yes_texture_slot.write(if yes!=0{over}else{normal});no_texture_slot.write(if yes==0&&no!=0{over}else{normal});
         let mut x=0f32;invoke_virtual(a,receiver,"GetVendorBarX",&[("Canvas",V::Obj(canvas))],&[],(&raw mut x).cast())?;
         if !live(a,receiver)||!live(a,canvas){return Err(RuntimeError::new("Vendor destroyed during X callback"));}
         let mut y=0f32;invoke_virtual(a,receiver,"GetVendorBarY",&[("Canvas",V::Obj(canvas))],&[],(&raw mut y).cast())?;
@@ -142,8 +152,8 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
                 0=>object(a,receiver,"textureVendorBarLeft")?,
                 1=>object(a,receiver,"textureVendorBarRight")?,
                 2=>object(a,receiver,"textureItemToSell")?,
-                3=>yes_texture,
-                _=>no_texture,
+                3=>yes_texture_slot.read(),
+                _=>no_texture_slot.read(),
             };
             if texture.is_null(){continue;}if !live(a,texture){return Err(RuntimeError::new("Vendor artwork destroyed during callback"));}
             let w=int_of(a,texture,"USize")? as f32;let h=int_of(a,texture,"VSize")? as f32;
@@ -180,7 +190,8 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
             paint(a,receiver,&target,Vendor{size:viewport,icons:Vec::new(),text:Some(Text{text,at,size,color:foreground,shadow}),tint:saved_color})?;
             target.0.set_color(a,saved_color)?;
         }
-        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(saved_font);Ok(())
+        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(saved_font_slot.read());Ok(())
+        })
     }
 }
 unsafe fn callback(a:CoreAccess<'_>,receiver:*mut UObject,function:*mut UFunction,params:*const u8,size:usize)->RuntimeResult<ScriptPreCallDecision> {
@@ -202,4 +213,240 @@ pub(super) fn assert_view(){
     assert_eq!(text_position(10.,20.,1.25,2,(40.,10.)),(85.,107.5));
     let model=Vendor{size:(800,600),icons:Vec::new(),text:Some(Text{text:"Yes".into(),at:(4.,8.),size:(24.,12.),color:[1,2,3,4],shadow:[5,6,7,8]}),tint:[255;4]};
     let mut ui=Ui::new(Store::new(),move||view(&model),HostMetrics::default());ui.resize(800.,600.);ui.relayout();assert_eq!(ui.draw().iter().filter(|c|matches!(c,hp2_ui::DrawCmd::Text{..})).count(),2);
+    let positions=icon_positions(10.,20.,1.25);
+    let icons=positions.into_iter().enumerate().map(|(i,(x,y))|Icon{texture:TextureRef(format!("vendor{i}")),rect:Rect::new(x,y,40.,20.),source:Rect::new(0.,0.,32.,16.)}).collect();
+    let bar=Vendor{size:(800,600),icons,text:None,tint:[19,23,29,31]};
+    let mut ui=Ui::new(Store::new(),move||view(&bar),HostMetrics::default());ui.resize(800.,600.);ui.relayout();
+    let images:Vec<_>=ui.draw().into_iter().filter_map(|c|match c {
+        hp2_ui::DrawCmd::Image{texture,rect,fit,color,..}=>Some((texture.0,rect,fit,color)),
+        _=>None,
+    }).collect();
+    let expected:Vec<_>=positions.into_iter().enumerate().map(|(i,(x,y))|(format!("vendor{i}"),Rect::new(x,y,40.,20.),Fit::Region(0.,0.,32.,16.),Color(19,23,29,31))).collect();
+    assert_eq!(images,expected,"bar, item and buttons retain source regions, tint and paint order");
+}
+
+#[cfg(test)]
+mod gc_witness {
+    use super::*;
+    use hp2_abi::engine::generated::{AActor, ALevelInfo};
+    use hp2_core::core_access::{CoreOptions, CoreProcessMode, VmObservation};
+    use std::{cell::Cell, fs, path::Path};
+
+    #[derive(Clone, Copy)]
+    struct CollectingCall {
+        parent: *mut UFunction,
+        position: *mut UFunction,
+        vendor: *mut UObject,
+        canvas: *mut UObject,
+        saved: [*mut UObject; 3],
+        indices: [i32; 3],
+        sentinel_index: i32,
+        body_entries: usize,
+        position_entries: usize,
+        survived: [bool; 3],
+        sentinel_collected: bool,
+    }
+
+    thread_local! {
+        static CALL: Cell<Option<CollectingCall>> = const { Cell::new(None) };
+    }
+
+    unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            CALL.with(|state| {
+                if let Some(mut call) = state.get() {
+                    if function == call.parent {
+                        call.body_entries += 1;
+                        state.set(Some(call));
+                    }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn collect_at_position(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else { return Ok(()); };
+        let Some(mut call) = CALL.with(Cell::get) else { return Ok(()); };
+        if function != call.position || receiver != call.vendor { return Ok(()); }
+        call.position_entries += 1;
+        if call.position_entries == 1 {
+            // The first X query is nested inside the Yes hover test. The next
+            // one occurs after both button locals have been selected.
+            CALL.with(|state| state.set(Some(call)));
+            return Ok(());
+        }
+        // SAFETY: these are the live fixture's real reflected object fields.
+        unsafe {
+            for name in ["textureVendorButtonNormal", "textureVendorButtonOver"] {
+                prop(a, call.vendor, name, "Core.ObjectProperty", size_of::<*mut UObject>())?
+                    .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+            }
+            prop(a, call.canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?
+                .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+        }
+        a.collect_garbage(0, 0, &|_| Ok(()))?;
+        for index in 0..call.saved.len() {
+            call.survived[index] = a.object_at(call.indices[index]) == call.saved[index];
+        }
+        call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+        CALL.with(|state| state.set(Some(call)));
+        Err(RuntimeError::new("vendor position collecting callback failure"))
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_vendor_selected_buttons_and_saved_font_survive_collecting_position_error() {
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("vendor-gc-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        // SAFETY: the constructed objects and loaded metadata belong to this
+        // owner. Explicit roots exclude the three identities under test.
+        unsafe {
+            for package in ["Engine.u", "UWindow.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let load = |name: &str, base: &str| {
+                let class = a.static_load_class(a.native_class(base).unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+                assert!(!class.is_null(), "missing class {name}");
+                class
+            };
+            let vendor_class = load("HGame.VendorManager", "Engine.Actor");
+            let harry_class = load("HGame.harry", "Engine.Actor");
+            let manager_class = load("HGame.StatusManager", "Engine.Actor");
+            let console_class = load("HGame.HPConsole", "Engine.Console");
+            let root_class = load("UWindow.UWindowRootWindow", "Core.Object");
+            load("HGame.StatusGroupStars", "Engine.Actor");
+            load("HGame.StatusItemStars", "Engine.Actor");
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let vendor = construct(vendor_class);
+            let harry = construct(harry_class);
+            let manager = construct(manager_class);
+            let console = construct(console_class);
+            let gui_root = construct(root_class);
+            let player = construct(a.native_class("Engine.Player").unwrap());
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            let console_font = construct(a.native_class("Engine.Font").unwrap());
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            let set_object = |owner, name, value| {
+                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            let set_float = |owner, name, value| {
+                prop(a, owner, name, "Core.FloatProperty", 4).unwrap().cast::<f32>().write_unaligned(value);
+            };
+            for actor in [vendor, harry, manager] {
+                (*actor.cast::<AActor>()).x_level = world.cast();
+                set_object(actor, "Level", level);
+            }
+            for object in [vendor, harry, manager, console, gui_root, player, level, world, canvas, console_font] {
+                a.add_root(object);
+            }
+            set_object(level, "PlayerHarryActor", harry);
+            set_object(harry, "managerStatus", manager);
+            set_object(harry, "Player", player);
+            set_object(player, "Actor", harry);
+            set_object(player, "Console", console);
+            set_object(console, "Root", gui_root);
+            set_object(gui_root, "Console", console);
+            for name in ["LocalBigFont", "LocalMedFont", "LocalSmallFont", "LocalTinyFont"] {
+                set_object(console, name, console_font);
+            }
+            set_float(gui_root, "GUIScale", 1.0);
+            // For a 640-wide Canvas the stock Yes button spans x=383..475,
+            // y=40..65. This selects both distinct button identities.
+            set_float(console, "MouseX", 400.0);
+            set_float(console, "MouseY", 50.0);
+            for (name, value) in [("SizeX", 640), ("SizeY", 480)] {
+                prop(a, canvas, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+            }
+            set_object(vendor, "VendorCanvas", canvas);
+            let mut yes = 0u32;
+            invoke_virtual(a, vendor, "IsMouseOverVendorYes", &[], &[], (&raw mut yes).cast()).unwrap();
+            assert_ne!(yes, 0, "fixture must select the highlighted Yes and normal No textures");
+            let parent = find_function(a, "HGame.VendorManager", "Core.Class", "DrawVendorBar").unwrap();
+            let position = resolved(a, vendor, "GetVendorBarX").unwrap();
+            assert!(!parent.is_null());
+            assert_eq!(resolved(a, vendor, "DrawVendorBar").unwrap(), parent);
+            a.add_root(parent.cast());
+            a.add_root(position.cast());
+            let scope = a.install_script_scope_observer("vendor-gc-witness-scope", &[parent], body_scope).unwrap();
+            for modern in [false, true] {
+                let normal = construct(a.native_class("Engine.Texture").unwrap());
+                let over = construct(a.native_class("Engine.Texture").unwrap());
+                let saved_font = construct(a.native_class("Engine.Font").unwrap());
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                set_object(vendor, "textureVendorButtonNormal", normal);
+                set_object(vendor, "textureVendorButtonOver", over);
+                set_object(canvas, "Font", saved_font);
+                set_object(vendor, "VendorCanvas", ptr::null_mut());
+                preflight(a, vendor, canvas).expect("real vendor fixture must enter the installed path");
+                let saved = [normal, over, saved_font];
+                let call = CollectingCall {
+                    parent, position, vendor, canvas, saved,
+                    indices: [(*normal).index, (*over).index, (*saved_font).index],
+                    sentinel_index: (*sentinel).index, body_entries: 0, position_entries: 0,
+                    survived: [false; 3], sentinel_collected: false,
+                };
+                CALL.with(|state| state.set(Some(call)));
+                let guard = if modern { install(a).unwrap() } else { None };
+                assert!(!modern || guard.is_some());
+                a.set_vm_observer(Some(collect_at_position));
+                let error = crate::ui_vm::invoke_resolved(a, vendor, parent,
+                    &[("Canvas", V::Obj(canvas))], &[], ptr::null_mut()).unwrap_err();
+                a.clear_vm_observer(collect_at_position);
+                let observed = CALL.with(|state| state.replace(None)).unwrap();
+                assert!(error.to_string().contains("vendor position collecting callback failure"), "{error}");
+                assert_eq!(observed.body_entries, usize::from(!modern), "stock body execution, not admission");
+                assert_eq!(observed.position_entries, 2, "no stock replay after the nested error");
+                assert!(observed.sentinel_collected, "nested collection must collect an unrooted sentinel");
+                assert_eq!(observed.survived, [true; 3], "selected normal/over buttons and saved font must survive the active caller; modern={modern}");
+                for name in ["textureVendorButtonNormal", "textureVendorButtonOver"] {
+                    assert!(object(a, vendor, name).unwrap().is_null(), "callback's {name} mutation survives error");
+                }
+                assert!(object(a, canvas, "Font").unwrap().is_null(), "callback's font mutation survives error");
+                assert_eq!(object(a, vendor, "VendorCanvas").unwrap(), canvas, "earlier vendor assignment survives error");
+                drop(guard);
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                for index in call.indices {
+                    assert!(a.object_at(index).is_null(), "saved identity must be collectible after error cleanup");
+                }
+            }
+            drop(scope);
+        }
+        owner.shutdown().unwrap();
+    }
 }

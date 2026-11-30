@@ -1,5 +1,4 @@
-use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FFrame, UFunction, ULevel, UObject, UProperty, URender, UStruct, UViewport};
-use hp2_core::array_storage::{self, Hp2ArraySlots};
+use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FFrame, UFunction, ULevel, UObject, UProperty, URender, UViewport};
 use hp2_core::name_owner::FindName;
 use std::ptr;
 
@@ -40,15 +39,13 @@ fn retail_stock_handler_changes_reflected_player_and_renderer() {
         let detail = field(pawn.cast(), "ObjectDetail", "Core.ByteProperty").cast::<u8>();
         let id = access.intern_str("ObjectDetailChanged", FindName::Find).unwrap();
         let function = access.find_field((*page).class.cast(), id, access.native_class("Core.Function").unwrap()).cast::<UFunction>(); assert!(!function.is_null());
-        let caller = access.construct_object(access.native_class("Core.Function").unwrap(), access.native_class("Core.Object").unwrap().cast(), 0, 0, ptr::null_mut()).unwrap().cast::<UStruct>();
+        let caller = access.native_class("Core.Object").unwrap();
         let mut code = vec![0x1c]; code.extend((*function.cast::<UObject>()).index.to_le_bytes()); code.push(0x16);
-        let slot = &raw mut (*caller).script;
-        array_storage::set(Hp2ArraySlots { data: &raw mut (*slot).data, num: &raw mut (*slot).num, max: &raw mut (*slot).max }, code.len() as i32, 1, ptr::null(), array_storage::system_allocator()).unwrap();
-        ptr::copy_nonoverlapping(code.as_ptr(), (*slot).data.cast(), code.len());
         for (position, expected_detail, expected_lod) in [(0., 4, 1.0_f32), (1., 3, 0.8), (2., 2, 0.5), (3., 1, 0.2), (4., 0, 0.1)] {
             value.write_unaligned(position);
-            let mut frame = FFrame { node: caller.cast(), object: page.cast(), code: (*slot).data.cast(), locals: ptr::null_mut(), parent: ptr::null_mut() };
-            access.execute_state_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
+            // The native-host thunk still authenticates the loaded stock callee.
+            let mut frame = FFrame { node: caller.cast(), object: page.cast(), code: code.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
+            access.execute_script_frame_step(&raw mut frame, ptr::null_mut()).unwrap();
             assert_eq!(detail.read(), expected_detail, "slider {position}");
             assert_eq!((*render).global_shape_lod, expected_lod, "slider {position}");
         }

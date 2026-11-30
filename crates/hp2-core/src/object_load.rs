@@ -3,10 +3,9 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::name_owner::FindName;
 use crate::core_loader::{
-    self, OwnedLinkerLoad, export_outer_name, linker_for_root, native_name_for,
-    find_package_root, package_path, preload, resolve_index,
+    self, linker_for_root, native_name_for, package_path, preload,
 };
-use hp2_abi::engine::generated::{FObjectExport, FPackageInfo, UObject, UClass, UPackageMap};
+use hp2_abi::engine::generated::{FPackageInfo, UObject, UClass, UPackageMap};
 use std::ffi::c_void;
 use std::path::Path;
 use std::ptr;
@@ -51,21 +50,8 @@ fn sandbox_supports_package(access:CoreAccess<'_>,map:*mut UPackageMap,outer:*mu
         .map(|result|result!=0)
         .map_err(|code|RuntimeError::new(&format!("Unable to check PackageMap sandbox ({code})")))?;
     if !supported {
-        let format=access.localize_text(crate::lit!("Errors"),crate::lit!("Sandbox"),Some(crate::lit!("Core")),None,false)?;
-        let name_index=i32::from_ne_bytes(unsafe{(*outer).name});
-        let package_name=access.name_text(name_index)?;
-        let mut message=Vec::new();
-        let mut index=0;
-        let format=format.iter().copied().take_while(|unit|*unit!=0).collect::<Vec<_>>();
-        while index<format.len() {
-            if format.get(index..index+2)==Some(&[u32::from(b'%'),u32::from(b's')]) {
-                message.extend(package_name.iter().copied().take_while(|unit|*unit!=0));
-                index+=2;
-            } else {
-                message.push(format[index]);
-                index+=1;
-            }
-        }
+        let package_name=access.name_text(i32::from_ne_bytes(unsafe{(*outer).name}))?;
+        let message=core_error(access,crate::lit!("Sandbox"),&[&package_name])?;
         let category=access.intern_str("Log",crate::name_owner::FindName::Add)?;
         access.emit_log(category,&message)?;
     }
@@ -76,6 +62,8 @@ fn sandbox_supports_package(access:CoreAccess<'_>,map:*mut UPackageMap,outer:*mu
 ///
 /// # Safety
 /// `class` and `outer` are null or live canonical objects in the same Core owner.
+/// With `LOAD_Verify`, a linker hit returns the non-dereferenceable all-ones
+/// existence sentinel instead of an object, matching `ULinkerLoad::Create`.
 pub(crate) unsafe fn static_load_object(
     access: CoreAccess<'_>,
     class: *mut UClass,
@@ -83,9 +71,12 @@ pub(crate) unsafe fn static_load_object(
     name: &[u32],
     flags: u32,
 ) -> RuntimeResult<*mut UObject> {
-    unsafe { static_load_object_with_sandbox(access,class,outer,name,flags,None,ptr::null_mut()) }
+    uncaught(unsafe { static_load_object_with_sandbox(access,class,outer,name,flags,None,ptr::null_mut())? })
 }
 
+/// `UObject::StaticLoadObject`: the load runs in its own load scope, then the `catch`
+/// reports a thrown failure after `EndLoad`. `Err` in the inner result is the error
+/// rethrown under `LOAD_Throw`.
 unsafe fn static_load_object_with_sandbox(
     access: CoreAccess<'_>,
     class: *mut UClass,
@@ -94,181 +85,127 @@ unsafe fn static_load_object_with_sandbox(
     flags: u32,
     filename: Option<&[u32]>,
     sandbox: *mut UPackageMap,
-) -> RuntimeResult<*mut UObject> {
-    const LOAD_DISALLOW_FILES: u32 = 0x0040;
+) -> RuntimeResult<Result<*mut UObject, Vec<u32>>> {
+    let loaded = unsafe {
+        core_loader::with_load_scope(access, || load_object(access, class, outer, name, flags, filename, sandbox))?
+    };
+    let failure = match loaded {
+        Ok(object) => return Ok(Ok(object)),
+        Err(failure) => failure,
+    };
+    let mut failure = failure;
+    // Core initializes GObjPackageRemap with this single mapping. Retry after
+    // EndLoad, with NoRemap set, before reporting the original caught error.
+    if !failure.outer.is_null() && flags & LOAD_NO_REMAP == 0 && filename.is_none()
+        && i32::from_ne_bytes(unsafe { (*failure.outer).name })
+            == access.intern(crate::lit!("UnrealI"), FindName::Find)?
+    {
+        failure.outer = create_package(access, ptr::null_mut(), &crate::lit!("UnrealShare")[..11])?;
+        match unsafe { static_load_object_with_sandbox(access, class, failure.outer, &failure.name, flags | LOAD_NO_REMAP, None, sandbox)? } {
+            Ok(object) if !object.is_null() => return Ok(Ok(object)),
+            Err(error) => return Ok(Err(error)),
+            Ok(_) => {}
+        }
+    }
+    let class_name = object_name(access, class.cast())?;
+    let outer_name = object_name(access, failure.outer)?;
+    let message = core_error(access, crate::lit!("FailedLoadObject"),
+        &[&class_name, &outer_name, &failure.name, &failure.error])?;
+    Ok(if safe_load_error(access, flags, &message)? { Err(failure.error) } else { Ok(ptr::null_mut()) })
+}
+
+/// The `try` body of `StaticLoadObject`; `Err` in the inner result is a thrown load failure.
+unsafe fn load_object(
+    access: CoreAccess<'_>,
+    class: *mut UClass,
+    outer: *mut UObject,
+    name: &[u32],
+    flags: u32,
+    filename: Option<&[u32]>,
+    sandbox: *mut UPackageMap,
+) -> RuntimeResult<Result<*mut UObject, LoadFailure>> {
     let Some(resolved) = crate::core_reflection::resolve_configured_load_name(access, name)? else {
-        return missing_load(flags, name, "Configured object name was not found");
+        // ResolveName throws before it changes InOuter or InName.
+        let original = name.split(|unit| *unit == 0).next().unwrap_or_default();
+        let error = core_error(access, crate::lit!("ConfigNotFound"), &[original])?;
+        return Ok(Err(LoadFailure { error, outer, name: original.to_vec() }));
     };
     let text = resolved.as_ref();
-    if text.is_empty() { return Err(RuntimeError::new("Object name is empty")); }
-    let separator = text.iter().position(|unit| *unit == u32::from('.'));
-    let (mut target_outer, linker) = if let Some(filename) = filename.filter(|_| flags & LOAD_DISALLOW_FILES == 0) {
-        let mut root = outer;
-        if let Some(dot) = separator {
-            let package_name = &text[..dot];
-            let index = access.intern(package_name, FindName::Add)?;
-            root = find_package_root(access, index)?;
-            if root.is_null() {
-                let package_flags = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag;
-                root = unsafe {
-                    access.construct_object(access.native_class("Core.Package")?, ptr::null_mut(), index, package_flags, ptr::null_mut())?
-                };
-            }
+    let target_outer = top_level(create_name_packages(access, outer, text)?);
+    let segment = last_segment(text);
+    let mut linker = ptr::null_mut();
+    if flags & LOAD_DISALLOW_FILES == 0 {
+        if let Some(found) = linker_for_root(access, target_outer) {
+            linker = found;
+        } else if let Some(filename) = filename {
+            let path = crate::native_path::path_from_units(filename)?;
+            linker = unsafe { core_loader::get_package_linker(access, &path, flags, target_outer, None)? };
+        } else if target_outer.is_null() {
+            let error = core_error(access, crate::lit!("PackageResolveFailed"), &[])?;
+            return package_linker_failure(access, flags, crate::lit!("NULL"), error, target_outer, segment);
         } else {
-            while !root.is_null() {
-                let parent = unsafe { (*root).outer.cast::<UObject>() };
-                if parent.is_null() { break; }
-                root = parent;
-            }
-        }
-        let path = crate::native_path::path_from_units(filename)?;
-        let linker = unsafe { core_loader::get_package_linker(access, &path, flags, root, None)? };
-        let package = unsafe { (*linker.cast::<OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>() };
-        (if separator.is_none() && !outer.is_null() { outer } else { package }, linker)
-    } else if let Some(separator) = separator {
-        let package_name = &text[..separator];
-        if package_name.is_empty() { return Err(RuntimeError::new("Package name is empty")); }
-        let package_name_index = access.intern(package_name, FindName::Add)?;
-        let root = find_package_root(access, package_name_index)?;
-        if !root.is_null() {
-            if let Some(linker) = linker_for_root(access, root) {
-                (root, linker)
-            } else if flags & LOAD_DISALLOW_FILES != 0 {
-                (root, ptr::null_mut())
-            } else {
-                let linker = match get_package_linker_file(access, package_name, flags)? {
-                    Some(linker) => linker,
-                    // GetPackageLinker's LOAD_AllowDll path returns no linker
-                    // when the module is loaded but its package file is absent.
-                    // Never take this branch for an existing or broken file.
-                    None if access.has_loaded_native_module(root) => ptr::null_mut(),
-                    None => return missing_load(flags, text, "Package was not found"),
-                };
-                (root, linker)
-            }
-        } else if flags & LOAD_DISALLOW_FILES != 0 {
-            return missing_load(flags, text, "Package was not found");
-        } else {
-            let Some(linker) = get_package_linker_file(access, package_name, flags)? else {
-                return missing_load(flags, text, "Package was not found");
-            };
-            let root = unsafe { (*linker.cast::<OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>() };
-            if root.is_null() { return Err(RuntimeError::new("Package linker has no root")); }
-            (root, linker)
-        }
-    } else if !outer.is_null() {
-        let mut root = outer;
-        let mut linker = None;
-        while !root.is_null() {
-            if let Some(found) = linker_for_root(access, root) {
-                linker = Some(found);
-                break;
-            }
-            root = unsafe { (*root).outer.cast::<UObject>() };
-        }
-        (outer, linker.unwrap_or(ptr::null_mut()))
-    } else {
-        (access.transient_package(), ptr::null_mut())
-    };
-    if !sandbox.is_null() && separator.is_some() && !sandbox_supports_package(access,sandbox,target_outer)? {
-        return missing_load(flags,text,"Package is not supported by the PackageMap sandbox");
-    }
-
-    let object_path = separator.map_or(text, |dot| &text[dot + 1..]);
-    let mut segments = object_path.split(|unit| *unit == u32::from('.')).filter(|part| !part.is_empty()).peekable();
-    let mut segment = segments.next().ok_or_else(|| RuntimeError::new("Object name is empty"))?;
-    while segments.peek().is_some() {
-        let name_index = access.intern(segment, FindName::Add)?;
-        let mut found = unsafe { access.find_object(ptr::null_mut(), target_outer, name_index, true) };
-        if found.is_null() && !linker.is_null() {
-            let exports = unsafe { (*linker.cast::<OwnedLinkerLoad>()).raw.base.export_map };
-            if exports.num > 0 && exports.data.is_null() {
-                return Err(RuntimeError::new("Export table has no backing storage"));
-            }
-            let outer_name = i32::from_ne_bytes(unsafe { (*target_outer).name });
-            for row in 0..exports.num.max(0) as usize {
-                let export = unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(row)) };
-                if i32::from_ne_bytes(export.object_name) == name_index
-                    && export_outer_name(linker, export.package_index)? == outer_name
-                {
-                    found = unsafe { core_loader::create_export(access, linker, row)? };
-                    if !found.is_null() { break; }
-                }
-            }
-        }
-        if found.is_null() {
-            // ResolveName(Create=1) creates intermediate package groups even
-            // when no such group is present in the file. Linker::Create then
-            // searches the package's exports by class/name across groups.
-            let package_class = access.native_class("Core.Package")?;
-            found = unsafe {
-                access.construct_object(package_class, target_outer, name_index,
-                    hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag, ptr::null_mut())?
+            let package_name = object_name(access, target_outer)?;
+            linker = match get_package_linker_file(access, &package_name, flags, target_outer)? {
+                Some(linker) => linker,
+                // LOAD_AllowDll permits a native package with no package file.
+                None if access.has_loaded_native_module(target_outer) => ptr::null_mut(),
+                None => return package_not_found(access, flags, target_outer, segment),
             };
         }
-        target_outer = found;
-        segment = segments.next().ok_or_else(|| RuntimeError::new("Object name is empty"))?;
+        if !sandbox.is_null() && !target_outer.is_null()
+            && !sandbox_supports_package(access, sandbox, target_outer)?
+        {
+            // GetPackageLinker rejects the file, not an already existing object.
+            linker = ptr::null_mut();
+        }
     }
 
     let name_index = access.intern(segment, FindName::Add)?;
-    let found = unsafe { access.find_object(class, target_outer, name_index, true) };
-    // Source order: `Linker->Create` precedes `FindObject` in StaticLoadObject.
-    // CreateExport reuses only the current linker's own export object, so a
-    // by-name hit is the cached result only when it belongs to this linker
-    // (or no file is involved); an object whose linker is a different, reset
-    // linker is stale and must be re-created from the export table. A
-    // registered native class found before its export is bound keeps falling
-    // through so LinkerCreate applies its reflected properties and defaults.
-    let found_linker = if found.is_null() { ptr::null_mut() } else { unsafe { (*found)._linker }.cast::<UObject>() };
-    if !found.is_null()
-        && (linker.is_null()
-            || flags & LOAD_DISALLOW_FILES != 0
-            || found_linker == linker)
-    {
-        if !found_linker.is_null() { unsafe { preload(access, found)?; } }
-        return Ok(found);
-    }
-    if linker.is_null() { return missing_load(flags, text, "Object was not found"); }
-    let owner = linker.cast::<OwnedLinkerLoad>();
-    let exports = unsafe { (*owner).raw.base.export_map };
-    if exports.num > 0 && exports.data.is_null() {
-        return Err(RuntimeError::new("Export table has no backing storage"));
-    }
-    // ULinkerLoad::Create uses INDEX_NONE: match class/name across package groups.
-    for row in 0..exports.num.max(0) as usize {
-        let export = unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(row)) };
-        if i32::from_ne_bytes(export.object_name) != name_index {
-            continue;
-        }
-        let export_class = if export.class_index == 0 {
-            access.native_class("Class")?.cast()
-        } else {
-            unsafe { resolve_index(access, linker, export.class_index)? }
+    if !linker.is_null() && !class.is_null() {
+        // SAFETY: the class and its package are canonical records, as required
+        // by the load entry point. Match metadata without loading other classes.
+        let (class_name, class_package) = unsafe {
+            let object = class.cast::<UObject>();
+            let package = (*object).outer.cast::<UObject>();
+            if package.is_null() { return Err(RuntimeError::new("Object class has no package")); }
+            (i32::from_ne_bytes((*object).name), i32::from_ne_bytes((*package).name))
         };
-        if export_class.is_null() || (!class.is_null()
-            && !unsafe { crate::object_model::is_child_of(export_class.cast(), class.cast()) })
-        {
-            continue;
+        // SAFETY: this is the live initialized linker selected above.
+        let mut row = unsafe { core_loader::find_export_index(linker, class_name, class_package, name_index)? };
+        if row.is_none() && class_name == access.intern(crate::lit!("Mesh"), FindName::Find)? {
+            let lod_mesh = access.intern(crate::lit!("LodMesh"), FindName::Add)?;
+            // SAFETY: the alias uses the same live initialized linker.
+            row = unsafe { core_loader::find_export_index(linker, lod_mesh, class_package, name_index)? };
         }
-        let object = unsafe { core_loader::create_export(access, linker, row)? };
-        unsafe { preload(access, object)?; }
-        return Ok(object);
+        if let Some(row) = row {
+            if flags & LOAD_VERIFY != 0 {
+                return Ok(Ok(usize::MAX as *mut UObject));
+            }
+            // SAFETY: the row came from this initialized linker's export hash.
+            let object = unsafe { core_loader::create_export(access, linker, row)? };
+            unsafe { preload(access, object)?; }
+            return Ok(Ok(object));
+        }
     }
+    // StaticFindObject's default is IsA, not ExactClass. A rejected sandbox
+    // linker still permits this lookup, without preloading through that file.
+    let found = unsafe { access.find_object(class, target_outer, name_index, false) };
     if !found.is_null() {
-        return Ok(found);
+        return Ok(Ok(found));
     }
-    missing_load(flags, text, "Object was not found")
+    not_found(access, class, target_outer, segment)
 }
 
 fn get_package_linker_file(
     access: CoreAccess<'_>,
     name: &[u32],
     flags: u32,
+    outer: *mut UObject,
 ) -> RuntimeResult<Option<*mut UObject>> {
     let Some(path) = package_path(access, Path::new(&native_name_for(name)))? else {
         return Ok(None);
     };
-    let linker = unsafe { core_loader::get_package_linker(access, &path, flags, ptr::null_mut(), None) }
+    let linker = unsafe { core_loader::get_package_linker(access, &path, flags, outer, None) }
         .map_err(|error| error.with_context("UObject::GetPackageLinker"))?;
     if linker.is_null() { return Err(RuntimeError::new("Package loader returned a null linker")); }
     Ok(Some(linker))
@@ -278,6 +215,8 @@ fn get_package_linker_file(
 ///
 /// # Safety
 /// `base` and `outer` are null or live canonical objects in the same Core owner.
+/// `flags` must not contain `LOAD_Verify`: its existence sentinel is not a
+/// class object on which an ancestry check can be performed.
 pub(crate) unsafe fn static_load_class(
     access: CoreAccess<'_>,
     base: *mut UClass,
@@ -285,9 +224,11 @@ pub(crate) unsafe fn static_load_class(
     name: &[u32],
     flags: u32,
 ) -> RuntimeResult<*mut UClass> {
-    unsafe { static_load_class_with_sandbox(access,base,outer,name,flags,ptr::null_mut()) }
+    uncaught(unsafe { static_load_class_with_sandbox(access,base,outer,name,flags,ptr::null_mut())? })
 }
 
+/// `UObject::StaticLoadClass`: loads with `LOAD_Throw`, so a failure is reported once by
+/// the object load and again, as the bare error, by this function's own `catch`.
 unsafe fn static_load_class_with_sandbox(
     access: CoreAccess<'_>,
     base: *mut UClass,
@@ -295,16 +236,30 @@ unsafe fn static_load_class_with_sandbox(
     name: &[u32],
     flags: u32,
     sandbox: *mut UPackageMap,
-) -> RuntimeResult<*mut UClass> {
+) -> RuntimeResult<Result<*mut UClass, Vec<u32>>> {
     let class_meta = access.native_class("Class")?;
     let class_context = static_class_context(access, class_meta.cast(), outer, name)?;
-    let object = unsafe { static_load_object_with_sandbox(access, class_meta.cast(), outer, name, flags, None, sandbox) }
+    let loaded = unsafe { static_load_object_with_sandbox(access, class_meta.cast(), outer, name, flags | LOAD_THROW, None, sandbox) }
         .map_err(|error| error.with_context("UObject::StaticLoadObject").with_context(&class_context).with_context("UObject::StaticLoadClass"))?;
-    let class = object.cast::<UClass>();
+    let class = match loaded {
+        Ok(object) => object.cast::<UClass>(),
+        Err(error) => {
+            return Ok(if safe_load_error(access, flags, &error)? { Err(error) } else { Ok(ptr::null_mut()) });
+        }
+    };
     if !base.is_null() && !class.is_null() && !unsafe { crate::object_model::is_child_of(class.cast(), base.cast()) } {
-        return Err(RuntimeError::new("Loaded class is not a child of the requested base").with_context(&native_name_for(name)));
+        let full_name = |class: *mut UClass| -> RuntimeResult<Vec<u32>> {
+            let mut name = object_name(access, class_meta.cast())?;
+            name.push(u32::from(' '));
+            name.extend(object_path_name(access, class.cast())?);
+            Ok(name)
+        };
+        // Retail Core.int has three placeholders, but the original passes two
+        // arguments. Keep the defined arguments; never read an absent vararg.
+        let error = core_error(access, crate::lit!("LoadClassMismatch"), &[&full_name(class)?, &full_name(base)?, &[]])?;
+        return Ok(if safe_load_error(access, flags, &error)? { Err(error) } else { Ok(ptr::null_mut()) });
     }
-    Ok(class)
+    Ok(Ok(class))
 }
 
 fn static_class_context(
@@ -337,13 +292,170 @@ fn static_class_context(
     Ok(format!("({class_name} {object_name} {outer_name})"))
 }
 
-fn missing_load(flags: u32, name: &[u32], diagnostic: &str) -> RuntimeResult<*mut UObject> {
-    const LOAD_NO_FAIL: u32 = 0x0001;
-    if flags & LOAD_NO_FAIL != 0 {
-        Err(RuntimeError::new(diagnostic).with_context(&native_name_for(name)))
-    } else {
-        Ok(ptr::null_mut())
+const LOAD_NO_FAIL: u32 = 0x0001;
+const LOAD_NO_WARN: u32 = 0x0002;
+const LOAD_THROW: u32 = 0x0008;
+const LOAD_VERIFY: u32 = 0x0010;
+const LOAD_DISALLOW_FILES: u32 = 0x0040;
+const LOAD_QUIET: u32 = 0x2000;
+const LOAD_NO_REMAP: u32 = 0x4000;
+
+/// An error `StaticLoadObject`'s `try` threw, with the outer and object name its `catch` reports.
+struct LoadFailure {
+    error: Vec<u32>,
+    outer: *mut UObject,
+    name: Vec<u32>,
+}
+
+/// `UObject::SafeLoadError`, run by a loader `catch`. Strict mode makes every load failure
+/// fatal. Returns whether `LOAD_Throw` rethrows the caught error to an enclosing loader.
+fn safe_load_error(access: CoreAccess<'_>, flags: u32, message: &[u32]) -> RuntimeResult<bool> {
+    let flags = if access.is_strict() { LOAD_NO_FAIL } else { flags };
+    if flags & LOAD_QUIET == 0 {
+        access.emit_warning(message)?;
     }
+    if flags & LOAD_THROW != 0 {
+        return Ok(true);
+    }
+    if flags & LOAD_NO_FAIL != 0 {
+        return Err(RuntimeError::from_utf32(message.to_vec()));
+    }
+    if flags & LOAD_NO_WARN == 0 {
+        // GWarn->Logf: the game's feedback context echoes the text as a Log line.
+        let category = access.intern_str("Log", FindName::Add)?;
+        access.emit_log(category, message)?;
+    }
+    Ok(false)
+}
+
+/// An error rethrown under the caller's own `LOAD_Throw` with no enclosing loader `catch`.
+fn uncaught<T>(result: Result<T, Vec<u32>>) -> RuntimeResult<T> {
+    result.map_err(RuntimeError::from_utf32)
+}
+
+/// Formats a `Core.int` `[Errors]` entry, substituting `args` for its `%s` markers in order.
+fn core_error(access: CoreAccess<'_>, key: &[u32], args: &[&[u32]]) -> RuntimeResult<Vec<u32>> {
+    let format = access.localize_text(crate::lit!("Errors"), key, Some(crate::lit!("Core")), None, false)?;
+    let format = &format[..format.iter().position(|&unit| unit == 0).unwrap_or(format.len())];
+    let mut args = args.iter();
+    let mut message = Vec::with_capacity(format.len());
+    let mut index = 0;
+    while index < format.len() {
+        if format.get(index..index + 2) == Some(&[u32::from(b'%'), u32::from(b's')]) {
+            if let Some(arg) = args.next() {
+                message.extend(arg.iter().copied().take_while(|&unit| unit != 0));
+            }
+            index += 2;
+        } else {
+            message.push(format[index]);
+            index += 1;
+        }
+    }
+    Ok(message)
+}
+
+/// `GetName()`, or `None` for a null object, as the loader messages print it.
+fn object_name(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<Vec<u32>> {
+    if object.is_null() {
+        return Ok(crate::lit!("None")[..4].to_vec());
+    }
+    let mut name = access.name_text(i32::from_ne_bytes(unsafe { (*object).name }))?;
+    name.truncate(name.iter().position(|&unit| unit == 0).unwrap_or(name.len()));
+    Ok(name)
+}
+
+/// `GetPathName()`: outer names joined by dots, or `None` for a null object.
+fn object_path_name(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<Vec<u32>> {
+    let mut path = object_name(access, object)?;
+    let mut cursor = if object.is_null() { object } else { unsafe { (*object).outer.cast::<UObject>() } };
+    while !cursor.is_null() {
+        let mut outer = object_name(access, cursor)?;
+        outer.push(u32::from('.'));
+        outer.append(&mut path);
+        path = outer;
+        cursor = unsafe { (*cursor).outer.cast::<UObject>() };
+    }
+    Ok(path)
+}
+
+
+/// `CreatePackage`: package-class lookup, so a class with the same name is not
+/// mistaken for a package group.
+fn create_package(access: CoreAccess<'_>, outer: *mut UObject, segment: &[u32]) -> RuntimeResult<*mut UObject> {
+    let package_class = access.native_class("Core.Package")?;
+    let name = access.intern(segment, FindName::Add)?;
+    let package = unsafe { access.find_object(package_class, outer, name, false) };
+    if !package.is_null() { return Ok(package); }
+    unsafe {
+        access.construct_object(package_class, outer, name,
+            hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag, ptr::null_mut())
+    }
+}
+
+/// Resolve every dotted prefix before opening the file. StaticLoadObject then
+/// normalizes this result to its top-level package, even for DisallowFiles.
+fn create_name_packages(access: CoreAccess<'_>, mut outer: *mut UObject, text: &[u32]) -> RuntimeResult<*mut UObject> {
+    if let Some(dot) = text.iter().rposition(|unit| *unit == u32::from('.')) {
+        for segment in text[..dot].split(|unit| *unit == u32::from('.')) {
+            if segment.is_empty() { return Err(RuntimeError::new("Package name is empty")); }
+            outer = create_package(access, outer, segment)?;
+        }
+    }
+    Ok(outer)
+}
+
+fn top_level(mut object: *mut UObject) -> *mut UObject {
+    while !object.is_null() {
+        let parent = unsafe { (*object).outer.cast::<UObject>() };
+        if parent.is_null() { break; }
+        object = parent;
+    }
+    object
+}
+
+/// ResolveName leaves only the text after the last dot as InName.
+fn last_segment(text: &[u32]) -> &[u32] {
+    text.rsplit(|unit| *unit == u32::from('.')).next().unwrap_or(text)
+}
+
+/// `GetPackageLinker`'s `catch`: reports the failure, then rethrows it under the
+/// `LOAD_Throw` that `StaticLoadObject` always adds.
+fn package_linker_failure(
+    access: CoreAccess<'_>,
+    flags: u32,
+    linker_name: &[u32],
+    error: Vec<u32>,
+    outer: *mut UObject,
+    text: &[u32],
+) -> RuntimeResult<Result<*mut UObject, LoadFailure>> {
+    let message = core_error(access, crate::lit!("FailedLoad"), &[linker_name, &error])?;
+    safe_load_error(access, flags | LOAD_THROW, &message)?;
+    Ok(Err(LoadFailure { error, outer, name: last_segment(text).to_vec() }))
+}
+
+fn package_not_found(
+    access: CoreAccess<'_>,
+    flags: u32,
+    outer: *mut UObject,
+    text: &[u32],
+) -> RuntimeResult<Result<*mut UObject, LoadFailure>> {
+    let package = object_name(access, outer)?;
+    let error = core_error(access, crate::lit!("PackageNotFound"), &[&package])?;
+    package_linker_failure(access, flags, &package, error, outer, text)
+}
+
+/// The failure `StaticLoadObject` throws when neither its linker nor the object table has
+/// `text`, reported against the outer ResolveName produced.
+fn not_found(
+    access: CoreAccess<'_>,
+    class: *mut UClass,
+    outer: *mut UObject,
+    text: &[u32],
+) -> RuntimeResult<Result<*mut UObject, LoadFailure>> {
+    let outer_name = object_path_name(access, outer)?;
+    let class_name = object_name(access, class.cast())?;
+    let error = core_error(access, crate::lit!("ObjectNotFound"), &[&class_name, &outer_name, last_segment(text)])?;
+    Ok(Err(LoadFailure { error, outer, name: text.to_vec() }))
 }
 
 impl CoreAccess<'_> {
@@ -358,7 +470,7 @@ impl CoreAccess<'_> {
         name: &[u32],
         flags: u32,
     ) -> RuntimeResult<*mut UObject> {
-        unsafe { core_loader::with_load_scope(self, || static_load_object(self, class, outer, name, flags)) }
+        unsafe { static_load_object(self, class, outer, name, flags) }
             .map_err(|error| error.with_context("UObject::StaticLoadObject"))
     }
 
@@ -374,11 +486,9 @@ impl CoreAccess<'_> {
         filename: &[u32],
         flags: u32,
     ) -> RuntimeResult<*mut UObject> {
-        unsafe {
-            core_loader::with_load_scope(self, || {
-                static_load_object_with_sandbox(self, class, outer, name, flags, Some(filename), ptr::null_mut())
-            })
-        }.map_err(|error| error.with_context("UObject::StaticLoadObject"))
+        unsafe { static_load_object_with_sandbox(self, class, outer, name, flags, Some(filename), ptr::null_mut()) }
+            .and_then(uncaught)
+            .map_err(|error| error.with_context("UObject::StaticLoadObject"))
     }
 
     /// Loads a class export and verifies that it derives from the requested base.
@@ -392,7 +502,7 @@ impl CoreAccess<'_> {
         name: &[u32],
         flags: u32,
     ) -> RuntimeResult<*mut UClass> {
-        unsafe { core_loader::with_load_scope(self, || static_load_class(self, base, outer, name, flags)) }
+        unsafe { static_load_class(self, base, outer, name, flags) }
     }
     /// Loads a reflected class through a canonical UPackageMap sandbox.
     ///
@@ -406,6 +516,6 @@ impl CoreAccess<'_> {
         flags: u32,
         sandbox: *mut UPackageMap,
     ) -> RuntimeResult<*mut UClass> {
-        unsafe { core_loader::with_load_scope(self, || static_load_class_with_sandbox(self,base,outer,name,flags,sandbox)) }
+        uncaught(unsafe { static_load_class_with_sandbox(self,base,outer,name,flags,sandbox)? })
     }
 }

@@ -3,8 +3,10 @@
 This is a Rust application workspace for a UE1-derived engine (Harry Potter and the
 Chamber of Secrets, PC). **All first-party code is Rust**: the former C++ engine, its
 `hp2-ffi` static library and the egui launcher are gone; do not recreate them from
-historical guidance. CMake imports the shipping Rust executables through Corrosion; C/C++
-remain only in pinned third-party dependencies (SDL2, OpenAL Soft, libarchive, fonts).
+historical guidance. CMake imports the shipping Rust executables through Corrosion.
+The game's window/input/audio middleware is Rust; native archive/compression code
+belongs only to the separate `hp2_import` helper. OS GUI, audio and text APIs remain
+system dependencies.
 
 ## Start with the smallest relevant context
 
@@ -35,7 +37,7 @@ Repository compatibility rules take precedence over generic style guidance.
 | Reactive UI toolkit (signals, flex layout, widgets, draw list) | `crates/hp2-ui/` |
 | Menus and HUD on the toolkit (`ui_pages`, `ui_mirror`, `ui_hud`, `ui_host`) | `crates/hp2-engine/src/ui_*.rs` |
 | GPU device, renderer, uploads, mipmaps, quality features | `crates/hp2-wgpu/` |
-| SDL window/input and native file dialogs | `crates/hp2-platform/` |
+| Rust window/input and system message boxes | `crates/hp2-platform/` |
 | Audio and codecs | `crates/hp2-audio/`, `crates/hp2-codecs/` |
 | Boot sequence policy / game process (no launcher UI) | `crates/hp2-launcher/`, `crates/hp2-game/` |
 | Data import and generated INI policy | `crates/hp2-import/`, `crates/hp2-ini/` |
@@ -45,28 +47,49 @@ Repository compatibility rules take precedence over generic style guidance.
 
 Shipping binaries are `hp2_game_rust`, `hp2_ucc_rust`, and `hp2_import`.
 
+**Retail only — user requirement.** Always install, launch, demonstrate and qualify the
+retail game. Never show the user prototype/beta content or silently fall back to
+`HarryPotter2/Unreal`, `Data/Prototype`, or another non-retail root. Prototype fixtures
+are not the default even for testing; use them only when the user explicitly requests
+that profile. Verify the selected retail root and package/index identity before launching.
+If retail data is missing or invalid, stop with retail import guidance; never substitute
+prototype data. The Applications app must be the latest built game, opening directly into
+retail `Startup.unr`, with settings inside the game and no launcher. A manifest's
+`retail-only` label alone is not visual acceptance: never expose the leftover
+`FEMainPage` development level selector or the red-grid staging room.
+
 **Product direction.** No external/startup launcher: the game boots straight into the
-stock `Startup.unr` menus. Missing data exits 1 with `hp2_import` guidance; from the
+in-game retail main menu (`retail_frontend`, over `Startup.unr`). Missing data exits 1 with `hp2_import` guidance; from the
 macOS app bundle the game instead welcomes the player, lets them pick their game folder
 or archive (Finder chooser) and runs the bundled `hp2_import` (`Contents/MacOS`;
 `--profile retail-only --output <data dir>`; its CLI is a pinned contract) before
 continuing (`crates/hp2-game/src/first_run.rs`, `HP2_FIRST_RUN_SOURCE` for automated
 checks). Settings belong in the in-game Options pages. Every menu page and the message
-box are drawn and driven by `hp2-ui`: Sound/Video has a hand-written view (`ui_pages`);
-every other page is mirrored (`ui_mirror`: stock controls stay alive and in place, their
+box are drawn and driven by `hp2-ui`: Display, Graphics, Audio and Input have a
+hand-written view on the existing Sound/Video page (`ui_pages`);
+the main menu replaces the legacy development selector (`retail_frontend`), and the
+remaining pages are mirrored (`ui_mirror`: stock controls stay alive and in place, their
 own `Paint`/pointer handlers are swallowed by script pre-call hooks, actions run through
 the controls' own script functions). Every HUD view is drawn by Rust `hp2-ui` components
 installed by `ui_hud::install` (health, enemy health, magic, spell selector, timers, status
 counters, vendor, pickups, popups, Quidditch, challenge/lesson scores, cutscene text, console
 and loading screens); scripts keep gameplay state, dispatch and order.
-Extra settings live on the Video page's **More options** panel (draw distance, voice volume,
-mouse axes, raw mouse, gamepad, HUD size, fullscreen style, monitor, subtitle size, always
-subtitles, colour-blind HUD). In menus a gamepad drives the pointer (stick/D-pad), A clicks,
-B is Escape; the Controls page shows pad button names when a controller is active.
+Options is split into **Display / Graphics / Audio / Input** in the title and pause
+menus. Render scale and the persistent **Cinematic black bars** toggle belong to
+Display; disabling the bars must preserve subtitles and loading fades. Extra settings
+stay with their category (draw distance in Graphics, voice/background audio in Audio,
+mouse axes/raw mouse/gamepad in Input, display/subtitle accessibility in Display).
+Input's **Key bindings** opens the stock binding page and returns to Input. A gamepad
+drives the menu pointer (stick/D-pad), A clicks and B is Escape; the binding page shows
+pad button names when a controller is active.
 `HP2_STOCK_MENUS=1` / `HP2_STOCK_HUD=1` restore the stock drawing. See
 [Docs/UI_REWRITE.md](Docs/UI_REWRITE.md) and
 [Docs/STOCK_MENU_LAYOUT.md](Docs/STOCK_MENU_LAYOUT.md). Do not restore the launcher
 window; preserve reusable boot/settings/import policy.
+
+Completed successful saves show a non-modal top-right **Game Saved** notification.
+Background saves notify only after the parent reaps success; failed saves never
+show success. Preserve asynchronous saving and the existing canvas font compatibility.
 
 **Runtime behaviour to preserve.** Saving forks a copy-on-write child that writes the slot
 while the game keeps running (`game_save_owner`; `HP2_SYNC_SAVE=1` forces the blocking path;
@@ -84,7 +107,7 @@ production cutover.
 ## Platforms and data profiles
 
 - macOS 15+ on arm64; Linux on arm64 and x64. Use the existing matching preset.
-- Cargo features that expose SDL, OpenAL, native dialogs, text providers, or
+- Cargo features that expose native windows/audio, system text providers, or
   libarchive need the relevant SDK and linked build. Do not use unrestricted
   `--all-features` as proof of a supported configuration.
 - `data-none` has no game data. `data-prototype` uses the configured prototype

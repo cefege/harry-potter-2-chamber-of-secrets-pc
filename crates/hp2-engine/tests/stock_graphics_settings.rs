@@ -17,7 +17,7 @@ fn real_cache_save_live_apply_and_reload() {
         .join(format!("stock-graphics-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     std::fs::write(root.join("Game.ini"), b"[SDLDrv.SDLClient]\nOther=keep\n").unwrap();
-    let owner = || CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("Game.ini"),
+    let owner = || CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("Game.ini"),
         user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let runtime = owner();
     let mut engine: UGameEngine = unsafe { std::mem::zeroed() };
@@ -49,7 +49,7 @@ fn real_cache_conflict_does_not_apply_live_value() {
     std::fs::create_dir(&root).unwrap();
     let ini = root.join("Game.ini");
     std::fs::write(&ini, b"[Engine.GameEngine]\nFrameRateLimit=60\n").unwrap();
-    let runtime = CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: ini.clone(),
+    let runtime = CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: ini.clone(),
         user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
     settings_config::read(runtime.access()).unwrap();
     let external = b"[Engine.GameEngine]\nFrameRateLimit=30\n";

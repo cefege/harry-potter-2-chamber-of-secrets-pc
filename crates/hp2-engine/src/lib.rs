@@ -39,7 +39,10 @@ mod font_owner;
 pub mod fpoly;
 pub mod game_engine;
 pub mod engine_vm_native;
+pub mod compiled_script;
+pub mod script_layout;
 pub mod game_exec;
+pub mod gameplay;
 pub mod game_info;
 pub mod game_init;
 pub mod game_load_map;
@@ -128,14 +131,17 @@ mod ui_host;
 mod ui_hud;
 mod ui_console_views;
 mod ui_mirror;
+mod retail_frontend;
+mod retail_frontend_actions;
 mod ui_pages;
 mod ui_vm;
+mod ui_theme;
 mod stock_graphics_dispatch;
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 mod stock_display_transition;
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 mod stock_display_menu;
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 mod stock_display_control;
 #[cfg(feature = "renderer-wgpu")]
 mod stock_render_scale_transaction;
@@ -147,7 +153,9 @@ mod stock_resolution_deferred;
 mod stock_resolution_display;
 mod stock_resolution_menu;
 mod stock_resolution_lifecycle;
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window-test-support")]
+pub mod stock_resolution_transaction;
+#[cfg(all(feature = "native-window", not(feature = "native-window-test-support")))]
 mod stock_resolution_transaction;
 mod stock_resolution_popup;
 pub mod services;
@@ -196,6 +204,7 @@ pub mod file_cache_owner;
 mod game_init_owner;
 mod game_exec_owner;
 mod game_save_owner;
+mod save_notification;
 mod save_slot_recovery;
 mod game_draw_owner;
 mod game_tick_owner;
@@ -249,6 +258,7 @@ pub mod level_net_owner;
 mod pawn_owner;
 pub mod live_trace_owner;
 mod core_owner;
+pub mod content_profile;
 mod mesh_owner;
 mod model_owner;
 mod palette_owner;
@@ -261,9 +271,27 @@ mod fractal_owner;
 mod fractal_water_owner;
 pub use core_owner::EngineOwner;
 pub use core_owner::{
-    actor_slot_dump_available, observe_actor_slot_dump, ActorAllActorsEvent, ActorAllActorsObserver,
+    actor_slot_dump_available, observe_actor_slot_dump, production_script_bindings, ActorAllActorsEvent, ActorAllActorsObserver,
     ActorLifecycleEvent, ActorLifecycleObserver, ActorMovementEvent, ActorMovementObserver,
     ActorSlotDumpEvent, ActorSlotDumpObserver, ActorSpawnedObserver, FireTraceEvent,
     FireTraceObserver, SpawnInstrumentation, SpawnInstrumentationEvent,
 };
 pub use fractal_owner::{fire_texture_probe_step, FireTextureProbeStep};
+
+#[cfg(test)]
+mod core_script_object_profile_tests;
+#[cfg(test)]
+mod core_script_commandlet_profile_tests;
+#[cfg(test)]
+mod authored_empty_profile_tests;
+#[cfg(test)]
+mod local_message_profile_tests;
+#[cfg(test)]
+mod replication_contract_tests;
+
+#[cfg(test)]
+mod source_ambiguity_profile_tests;
+#[cfg(test)]
+mod native_registry_reconciliation_tests;
+
+pub mod latent_poll;

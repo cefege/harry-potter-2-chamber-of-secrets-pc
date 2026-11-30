@@ -4,13 +4,10 @@
 //! Registry allocation/lifetime remains in the native `TArray`; all policy uses
 //! live leaf reads. Permutation storage is raw across reentrant RNG callbacks.
 
-use std::ffi::c_void;
 use std::ptr;
 
 use hp2_abi::FVector;
-use hp2_abi::engine::generated::{AWind, FFrame, FRotator, ULevel};
-use hp2_core::vm_frame;
-use hp2_core::vm_registry::Hp2VmNativeHandler;
+use hp2_abi::engine::generated::{AWind, FRotator, ULevel};
 
 use crate::math::{app_exp, app_floor, app_sqrt};
 use crate::services::{EngineThrown, Hp2EngineServices, checked};
@@ -366,34 +363,3 @@ pub unsafe fn get_wind_shared(
     unsafe { get_wind(svc, (svc.wind_random)().cast(), wind, loc) }
 }
 
-/// `AWind::execGetWind` body (`UnWind.cpp:46`): `*(FVector*)Result =
-/// GetWind(Loc)`. The original has no `guard`/`unguard`: nothing to unwind
-/// on error.
-///
-/// # Safety
-/// Frame/result/native_table satisfy vm_frame::step_argument/finish_arguments.
-/// `wind` must point to a live `AWind`. `svc` must be valid.
-pub unsafe fn exec_get_wind(
-    wind: *mut AWind,
-    frame: *mut FFrame,
-    result: *mut c_void,
-    native_table: *const Hp2VmNativeHandler,
-    svc: &Hp2EngineServices,
-) -> Result<(), i32> {
-    unsafe {
-        let mut loc = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        vm_frame::step_argument(frame, (&raw mut loc).cast(), native_table)?;
-        vm_frame::finish_arguments(frame, native_table)?;
-        match get_wind_shared(svc, wind, &raw const loc) {
-            Ok(v) => {
-                result.cast::<FVector>().write(v);
-                Ok(())
-            }
-            Err(e) => Err(e.0),
-        }
-    }
-}

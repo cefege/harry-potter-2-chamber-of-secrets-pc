@@ -258,3 +258,148 @@ pub(super) fn assert_view() {
     assert_eq!(anchor((255, 3), (32, 65), 641_f32 / 640., (13., 17.)), (280.55, 59.601562));
     assert_eq!(anchor((-20, 3), (-10, 0), 1.25, (15., 17.)), (-40., -5.5));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hp2_core::core_access::{CoreOptions, CoreProcessMode, VmObservation};
+    use std::{cell::Cell, fs, path::Path};
+
+    thread_local! {
+        static FONT: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
+        static PARENT_ENTERS: Cell<usize> = const { Cell::new(0) };
+        static FONT_ENTERS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    fn observe(_: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        if let VmObservation::FunctionEnter { function, .. } = event {
+            // FunctionEnter is admission, before pre-call consumption; a body
+            // scope below distinguishes stock execution from the installed view.
+            if FONT.with(|f| f.get() == function) {
+                FONT_ENTERS.with(|n| n.set(n.get() + 1));
+                return Err(RuntimeError::new("challenge nested font failure"));
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            PARENT_ENTERS.with(|entries| entries.set(entries.get() + 1));
+        }
+        Ok(())
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_points_callback_preserves_partial_effect_and_releases_stock() {
+        use crate::stock_graphics_menu::prop;
+
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("challenge-points-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        // SAFETY: all reflected objects belong to this owner and remain live until shutdown.
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let load = |name: &str| {
+                a.static_load_class(a.native_class("Engine.Actor").unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap()
+            };
+            let manager_class = load("HGame.ChallengeScoreManager");
+            assert!(!manager_class.is_null());
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let manager = construct(manager_class);
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            (*level.cast::<hp2_abi::engine::generated::ALevelInfo>()).set_b_begun_play(true);
+            let attach = |actor: *mut UObject| {
+                prop(a, actor, "Level", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(level);
+                (*actor.cast::<hp2_abi::engine::generated::AActor>()).x_level = world.cast();
+            };
+            attach(manager);
+            for (name, class_name) in [
+                ("siGryffPts", "HGame.StatusItemGryffindorPts"),
+                ("siJellybeans", "HGame.StatusItemJellybeans"),
+                ("siStars", "HGame.StatusItemStars"),
+            ] {
+                let item_class = load(class_name);
+                assert!(!item_class.is_null());
+                let item = construct(item_class);
+                attach(item);
+                prop(a, item, "nActualIconW", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(80);
+                prop(a, item, "nActualIconH", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(40);
+                prop(a, item, "textureHudIcon", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+                prop(a, manager, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(item);
+            }
+            prop(a, canvas, "SizeX", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(640);
+            prop(a, canvas, "SizeY", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(480);
+            let function = find_function(a, "HGame.ChallengeScoreManager.PostTallyHoldPoints", "Core.State", "RenderHudItemManager").unwrap();
+            let font = find_function(a, "HGame.StatusItem", "Core.Class", "GetCountFont").unwrap();
+            assert!(!function.is_null() && !font.is_null());
+            FONT.with(|f| f.set(font));
+            PARENT_ENTERS.with(|n| n.set(0));
+            FONT_ENTERS.with(|n| n.set(0));
+            a.set_vm_observer(Some(observe));
+            let guard = install(a).unwrap().expect("retail challenge observer");
+            let scope = a.install_script_scope_observer("challenge-witness-scope", &[function], body_scope).unwrap();
+            let call = |menu| invoke_resolved(a, manager, function, &[
+                ("Canvas", V::Obj(canvas)), ("bMenuMode", V::Bool(menu)),
+                ("bFullCutMode", V::Bool(true)), ("bHalfCutMode", V::Bool(true)),
+            ], &[], ptr::null_mut());
+            paint::set_pos(a, canvas, 17., 19.).unwrap();
+            call(true).unwrap();
+            assert_eq!((super::super::f32_of(a, canvas, "CurX").unwrap(), super::super::f32_of(a, canvas, "CurY").unwrap()), (17., 19.));
+            assert_eq!(PARENT_ENTERS.with(Cell::get), 0);
+            assert_eq!(FONT_ENTERS.with(Cell::get), 0);
+            let error = call(false).unwrap_err();
+            assert!(error.to_string().contains("challenge nested font failure"), "{error}");
+            assert_eq!(FONT_ENTERS.with(Cell::get), 1);
+            assert_eq!(PARENT_ENTERS.with(Cell::get), 0, "failed hook must not replay stock");
+            assert_eq!((super::super::f32_of(a, canvas, "CurX").unwrap(), super::super::f32_of(a, canvas, "CurY").unwrap()), (280., 2.));
+            drop(guard);
+            call(true).unwrap();
+            assert_eq!(PARENT_ENTERS.with(Cell::get), 1, "guard drop restores stock event");
+            assert_eq!(FONT_ENTERS.with(Cell::get), 1);
+            a.clear_vm_observer(observe);
+            FONT.with(|f| f.set(ptr::null_mut()));
+            drop(scope);
+        }
+        owner.shutdown().unwrap();
+    }
+}

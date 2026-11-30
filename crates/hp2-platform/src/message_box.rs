@@ -1,164 +1,116 @@
-//! `SDL_ShowSimpleMessageBox`/`SDL_ShowMessageBox` leaves shared by the free
-//! function `ShowLauncherError` (`SDLLaunch.cpp`), `FFeedbackContextSDL`'s
-//! `ShowErrorBox`/`YesNof`, and `FOutputDeviceSDLError`'s
-//! `Hp2LauncherErrorLeaf_ShowMessageBox`. Plain SDL2 C API, no engine or
-//! reflection dependency; the classes themselves stay C++ virtual-override
-//! shells (they subclass `FFeedbackContext`/`FOutputDeviceError`), but the
-//! message-box calls inside their method bodies move here like any other
-//! plain SDL2 leaf.
+//! Synchronous system message dialogs used by the launcher and error paths.
 
-#[cfg(feature = "sdl")]
-mod ffi {
-    use std::ffi::c_void;
-    use std::os::raw::{c_char, c_int};
-
-    #[repr(C)]
-    pub struct SdlMessageBoxButtonData {
-        pub flags: u32,
-        pub buttonid: c_int,
-        pub text: *const c_char,
-    }
-
-    #[repr(C)]
-    pub struct SdlMessageBoxData {
-        pub flags: u32,
-        pub window: *mut c_void,
-        pub title: *const c_char,
-        pub message: *const c_char,
-        pub numbuttons: c_int,
-        pub buttons: *const SdlMessageBoxButtonData,
-        pub color_scheme: *const c_void,
-    }
-
-    unsafe extern "C" {
-        pub fn SDL_ShowSimpleMessageBox(
-            flags: u32,
-            title: *const c_char,
-            message: *const c_char,
-            window: *mut c_void,
-        ) -> c_int;
-        pub fn SDL_ShowMessageBox(data: *const SdlMessageBoxData, buttonid: *mut c_int) -> c_int;
-    }
-}
-
-/// `SDL_MESSAGEBOX_ERROR` (`SDL_messagebox.h`).
-#[cfg(feature = "sdl")]
-const SDL_MESSAGEBOX_ERROR: u32 = 0x0000_0010;
-
-/// `SDL_MESSAGEBOX_INFORMATION` (`SDL_messagebox.h`).
-#[cfg(feature = "sdl")]
-const SDL_MESSAGEBOX_INFORMATION: u32 = 0x0000_0040;
-
-/// `SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT` (`SDL_messagebox.h`).
-#[cfg(feature = "sdl")]
-const SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT: u32 = 0x0000_0001;
-
-/// `SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT` (`SDL_messagebox.h`).
-#[cfg(feature = "sdl")]
-const SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT: u32 = 0x0000_0002;
-
-/// Replaces `SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message,
-/// NULL)` (`SDLLaunch.cpp:83`). `title`/`message` are raw bytes, not `&str`:
-/// the original's `std::string`/`const char*` were never validated as UTF-8
-/// either. Must not contain an interior NUL byte (the caller truncates at
-/// the first one first, matching the original's `c_str()` C-string
-/// semantics). Ignores the result, matching the original.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 pub fn show_simple_error(title: &[u8], message: &[u8]) {
-    use std::ffi::CString;
-    let Ok(title) = CString::new(title) else {
-        return;
-    };
-    let Ok(message) = CString::new(message) else {
-        return;
-    };
-    unsafe {
-        ffi::SDL_ShowSimpleMessageBox(
-            SDL_MESSAGEBOX_ERROR,
-            title.as_ptr(),
-            message.as_ptr(),
-            std::ptr::null_mut(),
-        );
-    }
+    let _ = show_error(title, message);
 }
 
-/// Replaces `YesNof`'s `SDL_ShowMessageBox` call (`FFeedbackContextSDL.h`):
-/// an INFORMATION dialog titled "Confirmation" with Yes (id 1, both default
-/// keys) / No (id 0) buttons. `message` must not contain an interior NUL
-/// byte (the caller truncates at the first one first, matching the
-/// original's `c_str()` C-string semantics). Returns whether Yes was
-/// pressed; on an (unexpected) interior-NUL message or an
-/// `SDL_ShowMessageBox` failure, returns `true`, matching the original's
-/// `if (SDL_ShowMessageBox(...) < 0) return 1;`.
-#[cfg(feature = "sdl")]
+/// Shows an error and reports whether the system dialog was actually shown.
+#[cfg(feature = "native-window")]
+pub fn show_error(title: &[u8], message: &[u8]) -> bool {
+    let (Ok(title), Ok(message)) = (std::str::from_utf8(title), std::str::from_utf8(message)) else {
+        return false;
+    };
+    dialog(title, message, &["OK"], 0, true).is_some()
+}
+
+/// On dialog failure the original confirmation path answers Yes.
+#[cfg(feature = "native-window")]
 pub fn confirm_yes_no(message: &[u8]) -> bool {
-    use std::ffi::CString;
-    let Ok(message) = CString::new(message) else {
-        return true;
-    };
-    let title = c"Confirmation";
-    let yes = c"Yes";
-    let no = c"No";
-    let buttons = [
-        ffi::SdlMessageBoxButtonData {
-            flags: SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,
-            buttonid: 1,
-            text: yes.as_ptr(),
-        },
-        ffi::SdlMessageBoxButtonData {
-            flags: 0,
-            buttonid: 0,
-            text: no.as_ptr(),
-        },
-    ];
-    let data = ffi::SdlMessageBoxData {
-        flags: SDL_MESSAGEBOX_INFORMATION,
-        window: std::ptr::null_mut(),
-        title: title.as_ptr(),
-        message: message.as_ptr(),
-        numbuttons: buttons.len() as std::os::raw::c_int,
-        buttons: buttons.as_ptr(),
-        color_scheme: std::ptr::null(),
-    };
-    let mut pressed: std::os::raw::c_int = 0;
-    unsafe {
-        if ffi::SDL_ShowMessageBox(&data, &mut pressed) < 0 {
-            return true;
-        }
-    }
-    pressed != 0
+    let Ok(message) = std::str::from_utf8(message) else { return true };
+    dialog("Confirmation", message, &["Yes", "No"], 0, false).unwrap_or(0) == 0
 }
 
-/// An information dialog with several buttons. `buttons[0]` is the default (Return) button and
-/// `buttons[cancel]` answers Escape. Returns the index of the pressed button, or `None` when the
-/// dialog could not be shown.
-#[cfg(feature = "sdl")]
+/// Return the selected button, or None when the dialog cannot be shown.
+#[cfg(feature = "native-window")]
 pub fn choose(title: &str, message: &str, buttons: &[&str], cancel: usize) -> Option<usize> {
-    use std::ffi::CString;
+    dialog(title, message, buttons, cancel, false)
+}
+
+#[cfg(all(feature = "native-window", target_os = "macos"))]
+fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bool) -> Option<usize> {
+    use std::ffi::{CString, c_void};
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {}
+    #[link(name = "objc")]
+    unsafe extern "C" {
+        fn objc_getClass(name: *const libc::c_char) -> *mut c_void;
+        fn sel_registerName(name: *const libc::c_char) -> *const c_void;
+        #[link_name = "objc_msgSend"]
+        fn send0(object: *mut c_void, selector: *const c_void) -> *mut c_void;
+        #[link_name = "objc_msgSend"]
+        fn send_void0(object: *mut c_void, selector: *const c_void);
+        #[link_name = "objc_msgSend"]
+        fn send1(object: *mut c_void, selector: *const c_void, value: *mut c_void) -> *mut c_void;
+        #[link_name = "objc_msgSend"]
+        fn send_void1(object: *mut c_void, selector: *const c_void, value: *mut c_void);
+        #[link_name = "objc_msgSend"]
+        fn send_integer(object: *mut c_void, selector: *const c_void) -> isize;
+        #[link_name = "objc_msgSend"]
+        fn send_set_integer(object: *mut c_void, selector: *const c_void, value: isize);
+        #[link_name = "objc_msgSend"]
+        fn send_cstr(object: *mut c_void, selector: *const c_void, value: *const libc::c_char) -> *mut c_void;
+    }
+    if buttons.is_empty() || cancel >= buttons.len() { return None; }
     let title = CString::new(title).ok()?;
     let message = CString::new(message).ok()?;
-    let texts = buttons.iter().map(|b| CString::new(*b)).collect::<Result<Vec<_>, _>>().ok()?;
-    let data_buttons: Vec<ffi::SdlMessageBoxButtonData> = texts
-        .iter()
-        .enumerate()
-        .map(|(i, text)| ffi::SdlMessageBoxButtonData {
-            flags: if i == 0 { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT } else { 0 } | if i == cancel { SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT } else { 0 },
-            buttonid: i as std::os::raw::c_int,
-            text: text.as_ptr(),
-        })
-        .collect();
-    let data = ffi::SdlMessageBoxData {
-        flags: SDL_MESSAGEBOX_INFORMATION,
-        window: std::ptr::null_mut(),
-        title: title.as_ptr(),
-        message: message.as_ptr(),
-        numbuttons: data_buttons.len() as std::os::raw::c_int,
-        buttons: data_buttons.as_ptr(),
-        color_scheme: std::ptr::null(),
-    };
-    let mut pressed: std::os::raw::c_int = -1;
-    if unsafe { ffi::SDL_ShowMessageBox(&data, &mut pressed) } < 0 || pressed < 0 {
-        return None;
+    let buttons = buttons.iter().map(|s| CString::new(*s)).collect::<Result<Vec<_>, _>>().ok()?;
+    // SAFETY: AppKit is called on the window thread; selectors match these
+    // Objective-C signatures. The alert retains each autoreleased string.
+    unsafe {
+        let selector = |name: &std::ffi::CStr| sel_registerName(name.as_ptr());
+        let string_class = objc_getClass(c"NSString".as_ptr());
+        let string = |text: &std::ffi::CStr| send_cstr(string_class, selector(c"stringWithUTF8String:"), text.as_ptr());
+        let class = objc_getClass(c"NSAlert".as_ptr());
+        if class.is_null() || string_class.is_null() { return None; }
+        let alert = send0(class, selector(c"new"));
+        if alert.is_null() { return None; }
+        send_void1(alert, selector(c"setMessageText:"), string(&title));
+        send_void1(alert, selector(c"setInformativeText:"), string(&message));
+        send_set_integer(alert, selector(c"setAlertStyle:"), if error { 2 } else { 1 });
+        for (index, text) in buttons.iter().enumerate() {
+            let button = send1(alert, selector(c"addButtonWithTitle:"), string(text));
+            if index == cancel && index != 0 && !button.is_null() {
+                send_void1(button, selector(c"setKeyEquivalent:"), string(c"\x1b"));
+            }
+        }
+        let response = send_integer(alert, selector(c"runModal"));
+        send_void0(alert, selector(c"release"));
+        usize::try_from(response - 1000).ok().filter(|index| *index < buttons.len())
     }
-    usize::try_from(pressed).ok()
+}
+
+#[cfg(all(feature = "native-window", target_os = "linux"))]
+fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bool) -> Option<usize> {
+    use std::ffi::{CString, c_char, c_int, c_void};
+    #[link(name = "gtk-3")]
+    unsafe extern "C" {
+        fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
+        fn gtk_message_dialog_new(parent: *mut c_void, flags: c_int, kind: c_int, buttons: c_int, format: *const c_char, ...) -> *mut c_void;
+        fn gtk_window_set_title(window: *mut c_void, title: *const c_char);
+        fn gtk_dialog_add_button(dialog: *mut c_void, text: *const c_char, response: c_int) -> *mut c_void;
+        fn gtk_dialog_set_default_response(dialog: *mut c_void, response: c_int);
+        fn gtk_dialog_run(dialog: *mut c_void) -> c_int;
+        fn gtk_widget_destroy(widget: *mut c_void);
+    }
+    if buttons.is_empty() || cancel >= buttons.len() || buttons.len() > c_int::MAX as usize { return None; }
+    let title = CString::new(title).ok()?;
+    let message = CString::new(message).ok()?;
+    let buttons = buttons.iter().map(|s| CString::new(*s)).collect::<Result<Vec<_>, _>>().ok()?;
+    // SAFETY: GTK runs on the window thread, each string remains live for the
+    // call, and the dialog is destroyed after its nested modal loop returns.
+    unsafe {
+        if gtk_init_check(std::ptr::null_mut(), std::ptr::null_mut()) == 0 { return None; }
+        let dialog = gtk_message_dialog_new(std::ptr::null_mut(), 0, if error { 3 } else { 0 }, 0, c"%s".as_ptr(), message.as_ptr());
+        if dialog.is_null() { return None; }
+        gtk_window_set_title(dialog, title.as_ptr());
+        for (index, button) in buttons.iter().enumerate() {
+            gtk_dialog_add_button(dialog, button.as_ptr(), index as c_int);
+        }
+        gtk_dialog_set_default_response(dialog, 0);
+        let response = gtk_dialog_run(dialog);
+        gtk_widget_destroy(dialog);
+        if response == -4 || response == -6 { return Some(cancel); }
+        usize::try_from(response).ok().filter(|index| *index < buttons.len())
+    }
 }

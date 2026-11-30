@@ -66,7 +66,7 @@ pub struct Ui {
     focus: Option<String>,
     /// Like CSS `:focus-visible`: the focus ring shows only after keyboard navigation.
     focus_visible: bool,
-    open: Option<(String, usize)>,
+    open: Option<(String, usize, usize)>,
     edit: Option<Edit>,
 }
 
@@ -199,7 +199,7 @@ impl Ui {
         if self
             .open
             .as_ref()
-            .is_some_and(|(k, _)| find(&self.root, k).is_none())
+            .is_some_and(|(k, _, _)| find(&self.root, k).is_none())
         {
             self.open = None;
         }
@@ -226,7 +226,7 @@ impl Ui {
     }
 
     pub fn open_select(&self) -> Option<&str> {
-        self.open.as_ref().map(|(k, _)| k.as_str())
+        self.open.as_ref().map(|(k, _, _)| k.as_str())
     }
 
     /// Every string (with its font) the current tree draws, so a host can measure them first.
@@ -258,7 +258,8 @@ impl Ui {
             hover: self.hover.as_deref(),
             active: self.active.as_deref(),
             focus: self.focus.as_deref().filter(|_| self.focus_visible),
-            open: self.open.as_ref().map(|(k, i)| (k.as_str(), *i)),
+            open: self.open.as_ref().map(|(k, i, scroll)| (k.as_str(), *i, *scroll)),
+            viewport_height: self.size.1,
             edit: self
                 .edit
                 .as_ref()
@@ -299,7 +300,7 @@ impl Ui {
                 enter(true);
             }
         }
-        if let Some((key, _)) = self.open.clone()
+        if let Some((key, _, scroll)) = self.open.clone()
             && let Some((anchor, count)) = find(&self.root, &key).and_then(|n| {
                 if let Kind::Select { options, .. } = &n.kind {
                     Some((n.rect, options.len()))
@@ -307,10 +308,13 @@ impl Ui {
                     None
                 }
             })
-            && let Some(index) =
-                (0..count).find(|&i| popup_row(anchor, i, &self.skin).contains(x, y))
         {
-            self.open = Some((key, index));
+            let (popup, visible) = popup_rect(anchor, count, &self.skin, self.size.1);
+            if let Some(index) =
+                (0..visible).find(|&i| popup_row(popup, i, &self.skin).contains(x, y))
+            {
+                self.open = Some((key, scroll.min(count.saturating_sub(visible)) + index, scroll));
+            }
         }
         if let Some(key) = self.active.clone() {
             self.drag_slider(&key, x);
@@ -324,7 +328,7 @@ impl Ui {
             return;
         }
         // An open drop-down owns the next click: it picks a row or closes.
-        if let Some((key, _)) = self.open.clone() {
+        if let Some((key, _, scroll)) = self.open.clone() {
             let anchor = find(&self.root, &key).and_then(|n| {
                 if let Kind::Select {
                     options,
@@ -339,11 +343,13 @@ impl Ui {
             });
             if let Some((rect, count, _, on_select)) = anchor {
                 self.open = None;
-                if popup_rect(rect, count, &self.skin).contains(x, y) {
+                let (popup, visible) = popup_rect(rect, count, &self.skin, self.size.1);
+                let scroll = scroll.min(count.saturating_sub(visible));
+                if popup.contains(x, y) {
                     if let Some(index) =
-                        (0..count).find(|&i| popup_row(rect, i, &self.skin).contains(x, y))
+                        (0..visible).find(|&i| popup_row(popup, i, &self.skin).contains(x, y))
                     {
-                        on_select(index);
+                        on_select(scroll + index);
                     }
                     self.update();
                     return;
@@ -431,11 +437,13 @@ impl Ui {
                 let (on_toggle, next) = (on_toggle.clone(), !*checked);
                 on_toggle(next);
             }
-            Kind::Select { selected, .. } => {
-                self.open = if self.open.as_ref().is_some_and(|(k, _)| k == key) {
+            Kind::Select { selected, options, .. } => {
+                self.open = if self.open.as_ref().is_some_and(|(k, _, _)| k == key) {
                     None
                 } else {
-                    Some((key.to_owned(), *selected))
+                    let (_, visible) = popup_rect(node.rect, options.len(), &self.skin, self.size.1);
+                    let selected = (*selected).min(options.len().saturating_sub(1));
+                    Some((key.to_owned(), selected, (selected + 1).saturating_sub(visible)))
                 };
             }
             Kind::Slider { .. }
@@ -448,9 +456,19 @@ impl Ui {
 
     // ---- keyboard --------------------------------------------------------------------------
 
+    /// Whether Escape or wheel navigation belongs to a select popup rather than its page.
+    pub fn is_popup_open(&self) -> bool {
+        self.open.is_some()
+    }
+
     pub fn key(&mut self, key: Key) {
         match key {
             Key::Tab | Key::BackTab => self.move_focus(key == Key::Tab),
+            Key::Up | Key::Down if self.open.is_none() && self.edit.is_none()
+                && self.focus.as_ref().and_then(|focus| find(&self.root, focus))
+                    .is_none_or(|node| matches!(node.kind, Kind::Button(_) | Kind::ImageButton(_) | Kind::Checkbox { .. })) => {
+                self.move_focus(key == Key::Down);
+            }
             Key::Escape => {
                 if self.open.take().is_none() {
                     self.edit = None;
@@ -541,13 +559,21 @@ impl Ui {
                     return;
                 }
                 let backwards = matches!(key, Key::Up | Key::Left);
-                if let Some((_, highlight)) = self.open.clone() {
+                if let Some((_, highlight, scroll)) = self.open.clone() {
                     let next = if backwards {
                         highlight.saturating_sub(1)
                     } else {
                         (highlight + 1).min(count - 1)
                     };
-                    self.open = Some((focus, next));
+                    let (_, visible) = popup_rect(node.rect, count, &self.skin, self.size.1);
+                    let scroll = if next < scroll {
+                        next
+                    } else if next >= scroll + visible {
+                        (next + 1).saturating_sub(visible)
+                    } else {
+                        scroll
+                    };
+                    self.open = Some((focus, next, scroll));
                 } else {
                     let next = if backwards {
                         (selected + count - 1) % count
@@ -559,7 +585,7 @@ impl Ui {
                 }
             }
             (Kind::Select { on_select, .. }, Key::Enter | Key::Space) => {
-                if let Some((_, highlight)) = self.open.take() {
+                if let Some((_, highlight, _)) = self.open.take() {
                     let on_select = on_select.clone();
                     on_select(highlight);
                 } else {

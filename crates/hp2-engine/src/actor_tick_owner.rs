@@ -787,6 +787,10 @@ unsafe fn process_state(
         );
         return Ok(());
     }
+    let frame_lifetime = unsafe { access.retain_script_state_frame(frame) };
+    // Reject unproven code/state owners before trace admission, latent native
+    // polling or timing state; a valid frozen/native latent bypass is unchanged.
+    unsafe { access.verify_state_frame_execution(frame)?; }
     let state_node = unsafe { ptr::addr_of!((*frame).state_node).read_unaligned() };
     let has_code = !unsafe { ptr::addr_of!((*frame).code).read_unaligned() }.is_null();
     if !has_code {
@@ -821,15 +825,15 @@ unsafe fn process_state(
     let mut state = snapshot(frame, actor);
     if state.latent_action != 0 {
         poll_latent(access, actor, frame, delta)?;
+        if !frame_lifetime.is_attached() { return Ok(()); }
         state = snapshot(frame, actor);
     }
     let mut transitions = 0;
     let mut old_state = state.state_node;
     while !state.delete_me && state.has_code && state.latent_action == 0 {
-        // ProcessStateStep supplies MAX_CONST_SIZE bytes even for discarded
-        // statement results; assignment natives write their expression result.
-        let mut scratch = std::mem::MaybeUninit::<[u128; std::mem::size_of::<hp2_core::ansi::Tchar>()]>::uninit();
-        unsafe { access.execute_state_frame_step(frame.cast::<FFrame>(), scratch.as_mut_ptr().cast())?; }
+        if !unsafe { access.execute_discarded_script_state_step(frame)? } {
+            return Ok(());
+        }
         state = snapshot(frame, actor);
         if state.state_node != old_state {
             old_state = state.state_node;
@@ -866,15 +870,7 @@ unsafe fn poll_latent(
     delta: f32,
 ) -> RuntimeResult<()> {
     let latent = unsafe { ptr::addr_of!((*frame).latent_action).read_unaligned() };
-    let mut step = delta;
-    unsafe {
-        access.execute_vm_native_index(
-            actor.cast(),
-            latent as u32,
-            frame.cast::<FFrame>(),
-            (&mut step as *mut f32).cast(),
-        )
-    }
+    unsafe { crate::latent_poll::poll(access, actor, latent, delta) }
 }
 
 /// Canonical `APawn::ShowSelf` policy.
@@ -1677,3 +1673,15 @@ static CANONICAL_INPUT_SERVICES: crate::pawn_native_input::Hp2PawnNativeInputSer
         sin_tab: input_sin_tab,
         cos_tab: input_cos_tab,
     };
+
+#[cfg(test)]
+#[path = "actor_tick_profile_tests.rs"]
+mod actor_tick_profile_tests;
+
+#[cfg(test)]
+#[path = "script_state_profile_tests.rs"]
+mod script_state_profile_tests;
+
+#[cfg(test)]
+#[path = "script_state_save_profile_tests.rs"]
+mod script_state_save_profile_tests;

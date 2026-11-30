@@ -10,7 +10,7 @@ fn player_console_routes_ini_audio_and_viewport_properties() {
     let system = root.join("System/Default.ini");
     std::fs::write(&system, "[Engine.Engine]\nCanvas=Engine.Canvas\nInput=Engine.Input\nAudioDevice=ALAudio.ALAudioSubsystem\nViewportManager=SDLDrv.SDLClient\n").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: system.clone(),
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: system.clone(),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_scriptable: true, ..access.process_mode() });

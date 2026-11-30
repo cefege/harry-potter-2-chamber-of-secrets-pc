@@ -19,6 +19,7 @@ fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
 }
 fn owner(root: &PathBuf) -> CoreOwner {
     CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("Game.ini"),
         user_ini: root.join("User.ini"),

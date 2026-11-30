@@ -123,8 +123,9 @@ pub(crate) unsafe fn publish_native_classes(
         unsafe { object_storage::add_owned(access.storage(), package, -1)?; }
         access.register_loaded_native_module(pointer);
     }
-    for record in staged {
+    for mut record in staged {
         let class = record.as_ptr();
+        record.script_origin = crate::script_profile::ScriptObjectOrigin::native_class();
         unsafe {
             object_storage::add_owned(access.storage(), record, -1)?;
             // Native classes are owner-lifetime records. Trace their packages,

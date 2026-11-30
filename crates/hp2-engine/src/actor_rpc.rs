@@ -1,7 +1,6 @@
-//! Actor RPC routing and demo-recording policy. C++ owns engine metadata,
-//! script bytecode evaluation and the single packet-serialization operation.
-//! Failures stop immediately: legacy code does not unwind demo flags, roles or
-//! Stack->Code after a throwing script/serializer call.
+//! Actor RPC routing and demo-recording policy over prepared reflected parameters.
+//! Core owns argument evaluation; the channel owner serializes the same parameter
+//! buffer for demo and network sends. Errors preserve prior role/flag side effects.
 
 use core::ffi::c_void;
 
@@ -48,8 +47,6 @@ pub struct Hp2ActorRpcServices {
     pub exchange_roles: unsafe extern "C" fn(*mut c_void) -> i32,
     pub demo_flags: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
     pub reset_client_demo_net_func: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub stack_code: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
-    pub restore_stack_code: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
 }
 
 fn status(value: i32) -> Result<(), i32> {
@@ -57,7 +54,7 @@ fn status(value: i32) -> Result<(), i32> {
 }
 
 /// Update the caller's function slot as traversal progresses, preserving the
-/// function named by the C++ guard if a later operation throws.
+/// resolved function if a later operation fails.
 unsafe fn resolve(s: &Hp2ActorRpcServices, function: &mut *mut c_void) -> Result<(), i32> {
     loop {
         let mut parent = core::ptr::null_mut();
@@ -71,7 +68,7 @@ unsafe fn resolve(s: &Hp2ActorRpcServices, function: &mut *mut c_void) -> Result
 
 /// # Safety
 /// Services and engine handles must remain valid for the synchronous call.
-/// `function` is also the C++ diagnostic guard's current function slot.
+/// `function` is the caller's current resolved function slot.
 pub unsafe fn process_remote(
     s: &Hp2ActorRpcServices,
     function: &mut *mut c_void,
@@ -139,7 +136,7 @@ pub unsafe fn process_remote(
 }
 
 /// # Safety
-/// Same contract as `process_remote`. Stack access services handle a null stack.
+/// Same contract as `process_remote`; parameters have already been evaluated.
 pub unsafe fn process_demo(s: &Hp2ActorRpcServices, function: &mut *mut c_void) -> Result<(), i32> {
     unsafe {
         let mut state = Hp2ActorRpcSnapshot::default();
@@ -170,10 +167,7 @@ pub unsafe fn process_demo(s: &Hp2ActorRpcServices, function: &mut *mut c_void) 
         let mut connection = core::ptr::null_mut();
         status((s.demo_connection)(s.context, &mut connection))?;
         status((s.check_connection)(s.context, connection))?;
-        let mut saved_code = core::ptr::null_mut();
-        status((s.stack_code)(s.context, &mut saved_code))?;
         status((s.send)(s.context, connection, *function, 1))?;
-        status((s.restore_stack_code)(s.context, saved_code))?;
         Ok(())
     }
 }

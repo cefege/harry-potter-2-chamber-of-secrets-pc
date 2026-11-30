@@ -1,28 +1,11 @@
 include(GNUInstallDirs)
 
 if(APPLE)
-# OpenAL Soft is the sole replaceable runtime dependency in this phase. Give
-# the build dylib its eventual bundle-relative identity so every executable
-# records @rpath/libopenal.1.dylib rather than an absolute build-tree path.
-set_target_properties(OpenAL PROPERTIES
-    BUILD_WITH_INSTALL_NAME_DIR TRUE
-    INSTALL_NAME_DIR "@rpath"
-    MACOSX_RPATH TRUE
-)
 
 install(IMPORTED_RUNTIME_ARTIFACTS hp2_import
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
 )
 
-install(TARGETS OpenAL
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-    RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-)
-
-find_program(HP2_INSTALL_NAME_TOOL
-    NAMES install_name_tool
-    REQUIRED
-)
 find_program(HP2_CODESIGN
     NAMES codesign
     REQUIRED
@@ -32,7 +15,6 @@ set(HP2_MACOS_DIST_DIR "${PROJECT_SOURCE_DIR}/dist/macos-arm64")
 set(HP2_MACOS_APP_DIR "${HP2_MACOS_DIST_DIR}/HarryPotter2.app")
 set(HP2_MACOS_CONTENTS_DIR "${HP2_MACOS_APP_DIR}/Contents")
 set(HP2_MACOS_EXECUTABLE_DIR "${HP2_MACOS_CONTENTS_DIR}/MacOS")
-set(HP2_MACOS_FRAMEWORKS_DIR "${HP2_MACOS_CONTENTS_DIR}/Frameworks")
 set(HP2_MACOS_EXECUTABLE "${HP2_MACOS_EXECUTABLE_DIR}/HarryPotter2")
 set(HP2_MACOS_INFO_PLIST "${HP2_MACOS_CONTENTS_DIR}/Info.plist")
 set(HP2_MACOS_RESOURCES_DIR "${HP2_MACOS_CONTENTS_DIR}/Resources")
@@ -57,8 +39,6 @@ if(NOT "${HP2_CPP_ORACLE_APP}" STREQUAL "")
     unset(_hp2_oracle_path_error)
 endif()
 
-set(HP2_MACOS_OPENAL_DYLIB
-    "${HP2_MACOS_FRAMEWORKS_DIR}/$<TARGET_SONAME_FILE_NAME:OpenAL>")
 
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Packaging")
 set(HP2_MACOS_CONFIGURED_PLIST
@@ -88,42 +68,33 @@ add_custom_target(hp2_macos_app ${_hp2_bundle_in_all}
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${HP2_MACOS_APP_DIR}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory
         "${HP2_MACOS_EXECUTABLE_DIR}"
-        "${HP2_MACOS_FRAMEWORKS_DIR}"
         "${HP2_MACOS_RESOURCES_DIR}"
     COMMAND "${CMAKE_COMMAND}" -E copy
         "$<TARGET_FILE:hp2_game_rust>"
         "${HP2_MACOS_EXECUTABLE}"
-    # Ship the dylib under the soname the executable actually resolves
-    # (@rpath/libopenal.1.dylib) instead of its versioned build-tree name plus
-    # two symlinks. A quarantine flag propagates onto symlinks when a DMG is
-    # downloaded or a cask is installed, which breaks the code seal and makes
-    # codesign --verify fail on the *installed* app even though the source
-    # bundle is clean. One real file, no symlinks, nothing to propagate onto.
     # The importer ships beside the game: without the launcher it is how a new
     # player imports their own copy of the game (the game shows the command).
     COMMAND "${CMAKE_COMMAND}" -E copy
         "$<TARGET_FILE:hp2_import>"
         "${HP2_MACOS_EXECUTABLE_DIR}/hp2_import"
     COMMAND "${CMAKE_COMMAND}" -E copy
-        "$<TARGET_FILE:OpenAL>"
-        "${HP2_MACOS_OPENAL_DYLIB}"
-    COMMAND "${CMAKE_COMMAND}" -E copy
         "${HP2_MACOS_CONFIGURED_PLIST}"
         "${HP2_MACOS_INFO_PLIST}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory
         "${PROJECT_SOURCE_DIR}/ThirdParty/fonts"
         "${HP2_MACOS_RESOURCES_DIR}/fonts"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+        "${HP2_MACOS_RESOURCES_DIR}/licenses"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${PROJECT_SOURCE_DIR}/NOTICE.md"
+        "${PROJECT_SOURCE_DIR}/ThirdParty/rust/RUNTIME-LICENSES.txt"
+        "${PROJECT_SOURCE_DIR}/crates/hp2-audio/src/sadie_h14_LICENSE.txt"
+        "${PROJECT_SOURCE_DIR}/crates/hp2-audio/src/sadie_h14_provenance.txt"
+        "${HP2_MACOS_RESOURCES_DIR}/licenses"
     # Original app icon artwork (Build/make_app_icon.py), referenced by CFBundleIconFile.
     COMMAND "${CMAKE_COMMAND}" -E copy
         "${PROJECT_SOURCE_DIR}/Build/macos/AppIcon.icns"
         "${HP2_MACOS_RESOURCES_DIR}/AppIcon.icns"
-    COMMAND "${HP2_INSTALL_NAME_TOOL}"
-        -id "@rpath/$<TARGET_SONAME_FILE_NAME:OpenAL>"
-        "${HP2_MACOS_OPENAL_DYLIB}"
-    COMMAND "${HP2_INSTALL_NAME_TOOL}"
-        -rpath "$<TARGET_FILE_DIR:OpenAL>"
-        "@executable_path/../Frameworks"
-        "${HP2_MACOS_EXECUTABLE}"
     COMMAND "${HP2_CODESIGN}"
         --force
         --deep
@@ -133,7 +104,6 @@ add_custom_target(hp2_macos_app ${_hp2_bundle_in_all}
     DEPENDS
         hp2_game_rust
         hp2_import
-        OpenAL
     COMMENT "Recreating signed dist/macos-arm64/HarryPotter2.app"
     VERBATIM
 )
@@ -181,34 +151,28 @@ add_custom_target(hp2_macos_dmg
 
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 
-# Linux build and install: install the OpenAL dependency and assemble a flat
-# dist tree with the shared launcher fonts beside the installed data.
+# Linux ships the Rust game and the separate importer helper, plus fonts.
 install(IMPORTED_RUNTIME_ARTIFACTS hp2_import
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    COMPONENT hp2_dist
 )
 
-install(TARGETS OpenAL
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-)
-
-corrosion_add_target_local_rustflags(hp2_game_rust
-    "-Clink-arg=-Wl,-rpath,\$ORIGIN/../${CMAKE_INSTALL_LIBDIR}")
 
 set(HP2_LINUX_DIST_DIR "${PROJECT_SOURCE_DIR}/dist/linux-${HP2_TARGET_ARCH}")
 
-# A separate "hp2_dist" component scopes cmake --install to exactly the
-# runtime pieces the dist tree ships (the game binary and its OpenAL
-# dependency). The Rust binary records its $ORIGIN-relative rpath via the
-# rustflags above so it stays runnable after the build tree is removed.
+# Keep the distribution component limited to the game and importer.
 install(IMPORTED_RUNTIME_ARTIFACTS hp2_game_rust
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     COMPONENT hp2_dist
     EXCLUDE_FROM_ALL
 )
-install(TARGETS OpenAL
-    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+install(FILES
+    "${PROJECT_SOURCE_DIR}/NOTICE.md"
+    "${PROJECT_SOURCE_DIR}/ThirdParty/rust/RUNTIME-LICENSES.txt"
+    "${PROJECT_SOURCE_DIR}/crates/hp2-audio/src/sadie_h14_LICENSE.txt"
+    "${PROJECT_SOURCE_DIR}/crates/hp2-audio/src/sadie_h14_provenance.txt"
+    DESTINATION "share/harry-potter-2/licenses"
     COMPONENT hp2_dist
-    EXCLUDE_FROM_ALL
 )
 
 # Always recreate the distribution: stale binaries and libraries must never
@@ -225,7 +189,7 @@ add_custom_target(hp2_linux_dist ALL
         "${HP2_LINUX_DIST_DIR}/share/harry-potter-2/fonts"
     DEPENDS
         hp2_game_rust
-        OpenAL
+        hp2_import
     COMMENT "Recreating dist/linux-${HP2_TARGET_ARCH}/"
     VERBATIM
 )

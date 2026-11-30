@@ -54,10 +54,10 @@ pub struct Hp2LevelNetServices {
     pub output_device_log: unsafe extern "C" fn(ar: *mut c_void, text: *const u32) -> i32,
     pub output_device_logf: unsafe extern "C" fn(ar: *mut c_void, text: *const u32) -> i32,
     pub connection_log: unsafe extern "C" fn(conn: *mut c_void, text: *const u32) -> i32,
-    pub check_failed: unsafe extern "C" fn(expr: *const i8, file: *const i8, line: i32) -> i32,
+    pub check_failed: unsafe extern "C" fn(expr: *const libc::c_char, file: *const libc::c_char, line: i32) -> i32,
     pub app_errorf: unsafe extern "C" fn(text: *const u32) -> i32,
     pub localize_error_assign:
-        unsafe extern "C" fn(level: *mut c_void, error: *mut c_void, key: *const i8) -> i32,
+        unsafe extern "C" fn(level: *mut c_void, error: *mut c_void, key: *const libc::c_char) -> i32,
     pub uobject_get_name: unsafe extern "C" fn(obj: *mut c_void, result: *mut *const u32) -> i32,
     pub uobject_get_full_name:
         unsafe extern "C" fn(obj: *mut c_void, result: *mut *const u32) -> i32,
@@ -1487,7 +1487,7 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
                 NotifyTextOp::NetDriverServerConnection => { out.write((*p(a).cast::<UNetDriver>()).server_connection as usize); 0 },
                 NotifyTextOp::CheckFailed => {
                     out.write(
-                        ((s.check_failed)(a as *const i8, FILE_NAME.as_ptr(), b as i32) != 0)
+                        ((s.check_failed)(a as *const libc::c_char, FILE_NAME.as_ptr(), b as i32) != 0)
                             as usize,
                     );
                     0

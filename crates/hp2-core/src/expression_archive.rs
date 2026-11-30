@@ -111,6 +111,7 @@ pub(crate) trait ExpressionOps {
     fn seek(&self, position: i32) -> std::result::Result<(), Self::Error>;
     fn teleporter(&self) -> std::result::Result<bool, Self::Error>;
     fn scope<F: FnMut() -> std::result::Result<u8, Self::Error>>(&self, body: F) -> std::result::Result<u8, Self::Error>;
+    fn expression_entry(&self, _offset: i32, _token: u8) -> std::result::Result<(), Self::Error> { Ok(()) }
     /// Only the optional token/version probe may use initialized storage after
     /// the logical script end; ordinary expression operands remain bounded.
     fn debug_lookahead<F: FnOnce() -> std::result::Result<i32, Self::Error>>(
@@ -177,6 +178,7 @@ impl ExpressionOps for LegacyExpressionOps<'_> {
 struct Walk<'a, O: ExpressionOps> {
     code: *mut i32,
     ops: &'a O,
+    runtime_operands: bool,
 }
 
 impl<O: ExpressionOps> Walk<'_, O> {
@@ -240,6 +242,7 @@ impl<O: ExpressionOps> Walk<'_, O> {
         unsafe {
             self.transfer(ExprByte)?;
             let mut expr = self.preceding(1)? as u8;
+            self.ops.expression_entry(self.code.read() - 1, expr)?;
             result.write(expr);
             if self.ops.version() <= 76 && (0x38..0x5b).contains(&expr) {
                 // Original code adjusts dispatch/return only, NOT Script bytes.
@@ -250,7 +253,7 @@ impl<O: ExpressionOps> Walk<'_, O> {
                 self.expression()?;
             } else if expr >= FIRST_NATIVE {
                 self.parameters()?;
-                if expr != 130 || !self.ops.teleporter()? {
+                if self.runtime_operands || expr != 130 || !self.ops.teleporter()? {
                     self.optional_debug()?;
                 }
             } else if expr >= EXTENDED_NATIVE {
@@ -274,6 +277,9 @@ impl<O: ExpressionOps> Walk<'_, O> {
                         self.transfer(ExprInt)?;
                         self.transfer(ExprInt)?;
                         self.string(ExprByte)?;
+                    }
+                    BOOL_VARIABLE if self.runtime_operands => {
+                        self.expression()?;
                     }
                     BOOL_VARIABLE | NOTHING | END_FUNCTION_PARMS | INT_ZERO | INT_ONE | TRUE
                     | FALSE | NO_OBJECT | SELF | ITERATOR_POP | STOP | ITERATOR_NEXT => {}
@@ -399,5 +405,110 @@ pub unsafe fn serialize(
 /// # Safety
 /// Cursor and operand storage remain live through recursive owner operations.
 pub(crate) unsafe fn serialize_with<O: ExpressionOps>(code: *mut i32, ops: &O) -> std::result::Result<u8, O::Error> {
-    unsafe { Walk { code, ops }.expression() }
+    unsafe { Walk { code, ops, runtime_operands: false }.expression() }
+}
+
+/// Walk one complete runtime value operand without executing it. Unlike archive
+/// reference traversal, the BoolVariable marker and its property form one value.
+///
+/// # Safety
+/// The adapter bounds live script operands and owns the local writable cursor.
+pub(crate) unsafe fn scan_runtime_with<O: ExpressionOps>(code: *mut i32, ops: &O) -> std::result::Result<u8, O::Error> {
+    unsafe { Walk { code, ops, runtime_operands: true }.expression() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ExpressionOps, Hp2ExprOperand, scan_runtime_with, token::*};
+    use std::cell::{Cell, RefCell};
+
+    struct Scan<'a> {
+        bytes: &'a [u8],
+        position: Cell<i32>,
+        transfers: RefCell<Vec<Hp2ExprOperand>>,
+    }
+
+    impl ExpressionOps for Scan<'_> {
+        type Error = &'static str;
+
+        unsafe fn transfer(&self, code: *mut i32, kind: Hp2ExprOperand) -> Result<bool, Self::Error> {
+            use Hp2ExprOperand::*;
+            let start = unsafe { code.read() } as usize;
+            let width = match kind { ExprByte => 1, ExprWord => 2, _ => 4 };
+            let bytes = self.bytes.get(start..start + width).ok_or("bounds")?;
+            self.transfers.borrow_mut().push(kind);
+            let end = (start + width) as i32;
+            unsafe { code.write(end); }
+            self.position.set(end);
+            Ok(kind == ExprName && bytes == [0, 0, 0, 0])
+        }
+        unsafe fn read_script(&self, offset: i32, width: i32) -> Result<u32, Self::Error> {
+            let start = offset as usize;
+            let bytes = self.bytes.get(start..start + width as usize).ok_or("bounds")?;
+            let mut value = [0; 4];
+            value[..bytes.len()].copy_from_slice(bytes);
+            Ok(u32::from_ne_bytes(value))
+        }
+        fn version(&self) -> i32 { i32::MAX }
+        fn tell(&self) -> Result<i32, Self::Error> { Ok(self.position.get()) }
+        fn seek(&self, position: i32) -> Result<(), Self::Error> { self.position.set(position); Ok(()) }
+        fn teleporter(&self) -> Result<bool, Self::Error> { Ok(true) }
+        fn scope<F: FnMut() -> Result<u8, Self::Error>>(&self, mut body: F) -> Result<u8, Self::Error> { body() }
+        fn debug_lookahead<F: FnOnce() -> Result<i32, Self::Error>>(&self, body: F) -> Result<i32, Self::Error> {
+            if self.position.get() as usize == self.bytes.len() { Ok(-1) } else { body() }
+        }
+        fn check_alignment(&self, code: i32) -> Result<(), Self::Error> {
+            if code & 3 == 0 { Ok(()) } else { Err("alignment") }
+        }
+        fn bad_token(&self, _: u8) -> Result<(), Self::Error> { Err("token") }
+    }
+
+    fn scan(bytes: &[u8]) -> (Result<u8, &'static str>, i32, Vec<Hp2ExprOperand>) {
+        let ops = Scan { bytes, position: Cell::new(0), transfers: RefCell::new(Vec::new()) };
+        let mut code = 0;
+        let result = unsafe { scan_runtime_with(&mut code, &ops) };
+        (result, code, ops.transfers.into_inner())
+    }
+
+    #[test]
+    fn runtime_nested_native_bool_receiver_and_context_boundaries() {
+        use Hp2ExprOperand::*;
+        for context in [CONTEXT, CLASS_CONTEXT] {
+            let bytes = [
+                context, EXTENDED_NATIVE, 0x82, BOOL_VARIABLE, INSTANCE_VARIABLE, 1, 2, 3, 4,
+                END_FUNCTION_PARMS, 7, 0, 8, OBJECT_CONST, 5, 6, 7, 8, TRUE,
+            ];
+            let (result, end, transfers) = scan(&bytes);
+            assert_eq!(result, Ok(context));
+            assert_eq!(end, 18);
+            assert_eq!(bytes[end as usize], TRUE);
+            assert_eq!(transfers, [
+                ExprByte, ExprByte, ExprByte, ExprByte, ExprByte, ExprProperty, ExprByte,
+                ExprByte, ExprWord, ExprByte, ExprByte, ExprObject,
+            ]);
+            for len in 0..18 {
+                assert_eq!(scan(&bytes[..len]).0, Err("bounds"), "context {context:#x}, length {len}");
+            }
+        }
+    }
+
+    #[test]
+    fn runtime_native_debug_boundary_and_truncation() {
+        let bytes = [
+            130, BOOL_VARIABLE, LOCAL_VARIABLE, 1, 2, 3, 4, END_FUNCTION_PARMS,
+            DEBUG_INFO, 100, 0, 0, 0, 7, 0, 0, 0, 9, 0, 0, 0, b'x', 0, FALSE,
+        ];
+        let (result, end, _) = scan(&bytes);
+        assert_eq!(result, Ok(130));
+        assert_eq!(end, 23);
+        assert_eq!(bytes[end as usize], FALSE);
+        for len in 9..23 {
+            assert_eq!(scan(&bytes[..len]).0, Err("bounds"), "debug length {len}");
+        }
+        let no_debug = [FIRST_NATIVE, END_FUNCTION_PARMS];
+        assert_eq!(scan(&no_debug).0, Ok(FIRST_NATIVE));
+        let unrecognized = [FIRST_NATIVE, END_FUNCTION_PARMS, DEBUG_INFO, 99, 0, 0, 0];
+        let (result, end, _) = scan(&unrecognized);
+        assert_eq!((result, end), (Ok(FIRST_NATIVE), 2));
+    }
 }

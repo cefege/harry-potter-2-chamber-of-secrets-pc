@@ -46,6 +46,7 @@ fn prototype_owner(label: &str) -> (EngineOwner, PathBuf) {
     let mut log = fs::File::create(root.join("runtime.log")).unwrap();
     log.write_all(&[0xff, 0xfe]).unwrap();
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
@@ -300,4 +301,54 @@ fn browse_keeps_caller_urls_owned_and_applies_restart_link_and_invalid_url_polic
         UrlOwner::destroy(access, &mut url).unwrap();
     }
     owner.shutdown().expect("shutdown canonical Browse graph without double-freeing caller URL members");
+}
+
+#[test]
+fn rooted_filenames_keep_dotted_directories_local_and_preserve_options() {
+    use hp2_abi::engine::generated::FURL;
+    use hp2_engine::url_owner::UrlOwner;
+    use std::mem::MaybeUninit;
+
+    let (owner, root) = prototype_owner("rooted-url");
+    let access = owner.access();
+    // SAFETY: the owner and constructed URL storage remain live until explicit destruction.
+    unsafe {
+        access.load_package(&root.join("System/Engine.u"), 1).unwrap();
+        UrlOwner::static_init(access).unwrap();
+        let defaults = UrlOwner::current_defaults(access).unwrap();
+        let mut base = MaybeUninit::<FURL>::uninit();
+        let mut parsed = MaybeUninit::<FURL>::uninit();
+        UrlOwner::construct_default(access, &defaults, base.as_mut_ptr()).unwrap();
+        UrlOwner::construct_default(access, &defaults, parsed.as_mut_ptr()).unwrap();
+        let mut base = base.assume_init();
+        let mut parsed = parsed.assume_init();
+        UrlOwner::parse_update(access, &defaults, &mut base, ptr::null_mut(),
+            utf32("unreal://example.invalid/Map.unr?Name=Player?load?keep").as_ptr(), 0).unwrap();
+        for path in [
+            r"\home\player\.local\share\game\User\Save\Save9.usa",
+            "/home/player/.local/share/game/User/Save/Save9.usa",
+            r"\var\tmp\campaign.v1\Map.unr",
+            "/var/tmp/campaign.v1/Map.unr",
+        ] {
+            let text = utf32(&format!("{path}?Name=Creator?Difficulty=2"));
+            assert_eq!(UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base,
+                text.as_ptr(), 1).unwrap(), 1, "{path}");
+            assert!(UrlOwner::is_local_internal(access, &defaults, &parsed).unwrap(), "{path}");
+            assert!(hp2_core::native_text::fstring_units(&parsed.map).iter()
+                .map(|&unit| unit as u32).eq(path.chars().map(u32::from)), "{path}");
+            let value = UrlOwner::get_option(access, &defaults, &parsed,
+                utf32("Name=").as_ptr(), ptr::null()).unwrap();
+            assert_eq!(std::slice::from_raw_parts(value, 8), &utf32("Creator"), "{path}");
+            assert!(UrlOwner::has_option(access, &defaults, &parsed, utf32("keep").as_ptr()).unwrap());
+            assert!(!UrlOwner::has_option(access, &defaults, &parsed, utf32("load").as_ptr()).unwrap());
+        }
+        for text in ["unreal://example.invalid/Map.unr", "//example.invalid/Map.unr"] {
+            assert_eq!(UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base,
+                utf32(text).as_ptr(), 1).unwrap(), 1, "{text}");
+            assert!(!UrlOwner::is_local_internal(access, &defaults, &parsed).unwrap(), "{text}");
+        }
+        UrlOwner::destroy(access, &mut parsed).unwrap();
+        UrlOwner::destroy(access, &mut base).unwrap();
+    }
+    owner.shutdown().expect("shutdown rooted filename URL graph");
 }

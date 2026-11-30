@@ -36,7 +36,7 @@ fn stock_hgame_globalconfig_live_defaults_disk_and_failure() {
     text.push_str("\n[HGame]\nHarry=HGame.Harry\n[Engine]\nPlayerPawn=Engine.PlayerPawn\n");
     fs::write(&system, text).unwrap();
     let user = root.join("System/DefUser.ini");
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: system, user_ini: user.clone(), command_line: Vec::new(), output, log_file: None }).unwrap();
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: system, user_ini: user.clone(), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
     for package in ["Engine.u", "HGame.u"] { unsafe { access.load_package(&root.join("System").join(package), 1) }.unwrap(); }

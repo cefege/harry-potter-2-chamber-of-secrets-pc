@@ -42,8 +42,42 @@ impl CoreSkelHost<'_, '_> {
         }
     }
 }
+// FNV-1a over explicitly ordered little-endian float bits, never object addresses.
+fn trace_float(hash: &mut u64, value: f32) {
+    for byte in value.to_bits().to_le_bytes() {
+        *hash = (*hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+    }
+}
+
+fn trace_vector(hash: &mut u64, value: FVector) {
+    trace_float(hash, value.x);
+    trace_float(hash, value.y);
+    trace_float(hash, value.z);
+}
+
+fn trace_coords(hash: &mut u64, value: &FCoords) {
+    trace_vector(hash, value.origin);
+    trace_vector(hash, value.x_axis);
+    trace_vector(hash, value.y_axis);
+    trace_vector(hash, value.z_axis);
+}
+
+const TRACE_HASH_INIT: u64 = 0xcbf29ce484222325;
+
 
 impl crate::skeletal::SkelHost for CoreSkelHost<'_, '_> {
+    fn trace_bases_enabled(&self) -> bool {
+        crate::render_owner::lighting::ron_trace_active().is_some()
+    }
+
+    fn trace_bases(&self, bases: &[FCoords]) {
+        let mut hash = TRACE_HASH_INIT;
+        for base in bases { trace_coords(&mut hash, base); }
+        if let Some(trace) = crate::render_owner::lighting::ron_trace_active() {
+            eprintln!("ron_render stage=skeletal_bases trace={trace:?} count={} fnv1a64={hash:016x}", bases.len());
+        }
+    }
+
     fn sin_tab(&self, index: i32) -> f32 {
         hp2_core::math::sin_tab_inline(index, hp2_core::math::trig_table())
     }
@@ -454,6 +488,8 @@ struct CoreLodDrawOps<'a> {
     state: *mut LodDrawState,
     error: RefCell<Option<RuntimeError>>,
     light_setup: RefCell<Option<crate::render_owner::lighting::ActorSetup<'a>>>,
+    trace: Option<crate::render_owner::lighting::RonTrace>,
+    trace_vertex: u32,
     texture_started: RefCell<Option<u32>>,
     mesh_started: RefCell<Option<u32>>,
     draw_started: RefCell<Option<u32>>,
@@ -670,7 +706,15 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
                 debug_original: &self.debug_original,
             };
             let mut requested = allocation.count;
-            let result = unsafe {
+            if let Some(trace) = self.trace {
+                let mut hash = TRACE_HASH_INIT;
+                trace_coords(&mut hash, &coords);
+                // SAFETY: the draw owns a live actor.
+                let actor = unsafe { &*self.actor };
+                eprintln!("ron_render stage=skeletal_pre trace={trace:?} requested={requested} coords_fnv1a64={hash:016x} anim_sequence={:02x?} anim_frame_bits={:08x} tween_alpha_bits={:08x}",
+                    actor.anim_sequence, actor.anim_frame.to_bits(), actor.tween_alpha.to_bits());
+            }
+            let mut get_frame = || unsafe {
                 crate::skeletal::get_frame(
                     &host,
                     self.mesh.cast::<USkeletalMesh>(),
@@ -681,6 +725,11 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
                     &mut requested,
                 )
             };
+            let result = if let Some(trace) = self.trace {
+                crate::render_owner::lighting::with_ron_trace(trace, get_frame)
+            } else {
+                get_frame()
+            };
             allocation.count = requested;
             if let Err(error) = result {
                 if self.error.borrow().is_none() {
@@ -688,6 +737,14 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
                 }
                 self.stat_finish(stat_get_frame(), &self.frame_started);
                 return Err(());
+            }
+            if let Some(trace) = self.trace {
+                let mut hash = TRACE_HASH_INIT;
+                for index in 0..requested.max(0) as usize {
+                    // SAFETY: GetFrame wrote the vertices in this draw allocation.
+                    trace_vector(&mut hash, unsafe { (*allocation.data.add(index)).transform.point });
+                }
+                eprintln!("ron_render stage=skeletal_post trace={trace:?} vertices={requested} point_fnv1a64={hash:016x}");
             }
             self.stat_finish(stat_get_frame(), &self.frame_started);
             return Ok(());
@@ -779,7 +836,15 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
     fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), ()> {
         *self.light_setup_started.borrow_mut() = self.stat_start(stat_light_setup());
         let lighting_actor = unsafe { (*self.sprite).actor.cast::<AActor>() };
-        let (setup_flags, setup) = match unsafe { crate::render_owner::lighting::setup_actor(self.access, self.frame, lighting_actor, unsafe { (*self.sprite).leaf_lights.cast() }, unsafe { (*self.sprite).volumetrics.cast() }) } {
+        let setup_actor = || unsafe { crate::render_owner::lighting::setup_actor(self.access, self.frame, lighting_actor, (*self.sprite).leaf_lights.cast(), (*self.sprite).volumetrics.cast()) };
+        let result = if let Some(trace) = self.trace {
+            let lighting_actor_index = unsafe { lighting_actor.as_ref().map(|actor| actor.index) };
+            eprintln!("ron_render stage=light_setup trace={trace:?} lighting_actor_index={lighting_actor_index:?}");
+            crate::render_owner::lighting::with_ron_trace(trace, setup_actor)
+        } else {
+            setup_actor()
+        };
+        let (setup_flags, setup) = match result {
             Ok(value) => value, Err(error) => { self.record(error); return Err(()); }
         };
         *flags |= setup_flags;
@@ -799,7 +864,21 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         Ok(())
     }
     fn light_and_fog_rust(&mut self, vertex: &mut hp2_render::light::FogVertex, flags: u32) -> Result<bool, ()> {
-        self.stat_result(crate::render_owner::lighting::light_and_fog(self.access, vertex, flags))
+        let trace = self.trace;
+        let vertex_index = self.trace_vertex;
+        if let Some(trace) = trace {
+            self.trace_vertex = self.trace_vertex.wrapping_add(1);
+            eprintln!("ron_render stage=vertex_pre trace={trace:?} vertex={vertex_index} flags={flags:08x} point_bits={:08x?} normal_bits={:08x?} light_bits={:08x?} fog_bits={:08x?}",
+                [vertex.point.x.to_bits(), vertex.point.y.to_bits(), vertex.point.z.to_bits()],
+                [vertex.normal.x.to_bits(), vertex.normal.y.to_bits(), vertex.normal.z.to_bits()],
+                vertex.light.map(f32::to_bits), vertex.fog.map(f32::to_bits));
+        }
+        let result = self.stat_result(crate::render_owner::lighting::light_and_fog(self.access, vertex, flags));
+        if let (Some(trace), Ok(lit)) = (trace, &result) {
+            eprintln!("ron_render stage=vertex_post trace={trace:?} vertex={vertex_index} lit={lit} light_bits={:08x?} fog_bits={:08x?}",
+                vertex.light.map(f32::to_bits), vertex.fog.map(f32::to_bits));
+        }
+        result
     }
     fn record_visible_faces(&mut self, count: i32) -> Result<(), ()> { self.stat_add(|s| unsafe { ptr::addr_of_mut!((*s).mesh_poly_count) }, count); Ok(()) }
     fn finish_actor_lighting(&mut self) -> Result<(), ()> {
@@ -1134,9 +1213,30 @@ unsafe fn draw_actor_mesh(
     let graph = super::super::super::state(access)?;
     state.randoms = graph.random_values_ptr();
     state.owner = actor;
+    let trace = if crate::render_owner::lighting::ron_trace_enabled() {
+        let replay_frame = if !engine_object.is_null()
+            && access.native_class("Engine.GameEngine").ok().is_some_and(|class| {
+                hp2_core::object_model::is_a(engine_object.cast(), class.cast())
+            })
+        {
+            // SAFETY: the runtime class check above establishes the UGameEngine layout.
+            let replay = unsafe { &(*engine_object.cast::<generated::UGameEngine>()).replay };
+            (!replay.file_ar.is_null() && replay.b_recording == 0).then_some(replay.frame_num)
+        } else { None };
+        crate::render_owner::lighting::ron_trace_draw(access, actor, unsafe { (*viewport).frame_count }, replay_frame)
+    } else { None };
+    if let Some(trace) = trace {
+        // Record the inputs, not a second LOD calculation, before any draw callback.
+        eprintln!("ron_render stage=lod_inputs trace={trace:?} model_verts={} collapse_count={} lod_min={} lod_strength_bits={:08x} lod_bias_bits={:08x} global_lod_bits={:08x} global_adjust_bits={:08x} rect={:?} fx_bits={:08x} mode={} fix_bits={:08x}",
+            state.model_verts, state.collapse_count, state.lod_min,
+            state.lod_strength.to_bits(), state.lod_bias.to_bits(),
+            state.global_lod.to_bits(), state.global_adjust.to_bits(), state.rect,
+            state.fx.to_bits(), unsafe { *state.mode }, state.fix.to_bits());
+    }
     let mut ops = CoreLodDrawOps {
         access, render, frame, sprite, actor, mesh, viewport, device, client, state: &mut state,
         error: RefCell::new(None), light_setup: RefCell::new(None), texture_started: RefCell::new(None),
+        trace, trace_vertex: 0,
         mesh_started: RefCell::new(None), frame_started: RefCell::new(None), light_started: RefCell::new(None),
         light_setup_started: RefCell::new(None),
         draw_started: RefCell::new(None),
@@ -1146,6 +1246,9 @@ unsafe fn draw_actor_mesh(
         debug_influences: RefCell::new(Vec::new()), debug_original: RefCell::new(None),
     };
     let result = unsafe { mesh_lod_pipeline::draw_with_ops(&mut state, &mut ops) };
+    if let Some(trace) = ops.trace {
+        eprintln!("ron_render stage=draw_end trace={trace:?} result={}", if result.is_ok() { "ok" } else { "error" });
+    }
     if let Some(error) = ops.take_error() { return Err(error); }
     result.map_err(|_| RuntimeError::new("Canonical typed LOD mesh draw failed"))
 }

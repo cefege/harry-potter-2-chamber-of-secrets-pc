@@ -1007,6 +1007,82 @@ pub unsafe fn network(
         Ok(())
     }
 }
+
+/// Completes UClass::Link after the owned UStruct layout/chain pass.
+/// The pinned native engine is version 433: inherit ClassReps, index only this
+/// class's declared net fields, then sort by linker export index (not names).
+unsafe fn network_owned(
+    access: crate::core_access::CoreAccess<'_>,
+    class: *mut UClass,
+) -> crate::core_access::RuntimeResult<()> {
+    use crate::core_access::RuntimeError;
+    use crate::core_class_specs::NativeRecordKind as K;
+    use hp2_abi::engine::generated::{UFunction, UObject};
+
+    let arrays = array_storage::system_allocator();
+    let allocation_error = |code| RuntimeError::new(&format!("Class network array operation failed: {code}"));
+    // SAFETY: the completed link owns these canonical arrays and all declared
+    // fields are preloaded. These array operations invoke no script callbacks.
+    unsafe {
+        let fields = network_slots(ptr::addr_of_mut!((*class).net_fields));
+        let reps = network_slots(ptr::addr_of_mut!((*class).class_reps));
+        array_storage::empty(fields, 0, size_of::<Object>() as i32, NETWORK_TAG.as_ptr().cast(), arrays)
+            .map_err(allocation_error)?;
+        copy_network_reps(class, (*class).super_field.cast(), arrays).map_err(allocation_error)?;
+        let mut field = (*class.cast::<UStruct>()).children.cast::<UField>();
+        while !field.is_null() && (*field.cast::<UObject>()).outer == class.cast() {
+            let kind = access.record_kind(field.cast())?;
+            if matches!(kind,
+                K::Property | K::IntProperty | K::FloatProperty | K::BoolProperty
+                    | K::ByteProperty | K::ObjectProperty | K::ClassProperty
+                    | K::NameProperty | K::StringProperty | K::FixedArrayProperty
+                    | K::ArrayProperty | K::MapProperty | K::StructProperty
+            ) {
+                let property = field.cast::<UProperty>();
+                if (*property).property_flags & NET as u32 != 0 {
+                    add_network_field(fields, field.cast(), arrays).map_err(allocation_error)?;
+                    (*property).rep_index = reps.num.read() as u16;
+                    for element in 0..(*property).array_dim {
+                        let index = array_storage::add(reps, 1, size_of::<FRepRecord>() as i32,
+                            NETWORK_TAG.as_ptr().cast(), arrays).map_err(allocation_error)?;
+                        let record = reps.data.read_unaligned().cast::<FRepRecord>().add(index as usize);
+                        ptr::addr_of_mut!((*record).property).write_unaligned(property.cast());
+                        ptr::addr_of_mut!((*record).index).write_unaligned(element);
+                    }
+                }
+            } else if kind == K::Function {
+                let function = field.cast::<UFunction>();
+                if (*function).function_flags & 0x40 != 0 && (*field).super_field.is_null() {
+                    add_network_field(fields, field.cast(), arrays).map_err(allocation_error)?;
+                }
+            }
+            field = (*field).next.cast();
+        }
+        array_storage::shrink(fields, size_of::<Object>() as i32, NETWORK_TAG.as_ptr().cast(), arrays)
+            .map_err(allocation_error)?;
+        if fields.num.read() > 1 {
+            crate::sort::quicksort(
+                fields.num.read() as isize,
+                |_| Ok::<(), RuntimeError>(()),
+                |i, j| {
+                    let data = fields.data.read_unaligned().cast::<*mut UObject>();
+                    let a = data.add(i as usize).read_unaligned();
+                    let b = data.add(j as usize).read_unaligned();
+                    Ok(if (*a)._linker.is_null() || (*b)._linker.is_null() {
+                        0
+                    } else {
+                        (*a)._linker_index.wrapping_sub((*b)._linker_index)
+                    })
+                },
+                |i, j| {
+                    let data = fields.data.read_unaligned().cast::<Object>();
+                    ptr::swap(data.add(i as usize), data.add(j as usize));
+                },
+            )?;
+        }
+    }
+    Ok(())
+}
 /// Direct layout and link-chain construction for one Rust-owned UStruct.
 ///
 /// # Safety
@@ -1241,6 +1317,8 @@ pub(crate) unsafe fn link_struct_owned(
             && structure.cast::<UClass>() == access.native_class("Object")?;
         let layout_ops = OwnedTypeLayoutOps { access, archive };
 
+        let runtime_replication = !access.process_mode().is_editor;
+        let mut net_property_count = 0;
         let mut property_head: *mut UProperty = ptr::null_mut();
         let mut previous_property: *mut UProperty = ptr::null_mut();
         let mut field = ptr::addr_of!((*structure).children).read_unaligned().cast::<UField>();
@@ -1265,6 +1343,9 @@ pub(crate) unsafe fn link_struct_owned(
                     | K::ArrayProperty | K::MapProperty | K::StructProperty
             ) {
                 let property = field.cast::<UProperty>();
+                if runtime_replication && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0 {
+                    net_property_count += 1;
+                }
                 let dim = ptr::addr_of!((*property).array_dim).read_unaligned();
                 let saved_offset = ptr::addr_of!((*property).offset).read_unaligned();
                 let layout_kind = owned_layout_kind(access, property.cast())?;
@@ -1335,6 +1416,9 @@ pub(crate) unsafe fn link_struct_owned(
                         | K::ArrayProperty | K::MapProperty | K::StructProperty
                 ) {
                     let property = inherited.cast::<UProperty>();
+                    if runtime_replication && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0 {
+                        net_property_count += 1;
+                    }
                     if !previous_property.is_null() {
                         ptr::addr_of_mut!((*previous_property).property_link_next)
                             .write_unaligned(property.cast());
@@ -1375,6 +1459,7 @@ pub(crate) unsafe fn link_struct_owned(
         let mut struct_tail: *mut c_void = ptr::null_mut();
         let mut config_tail: *mut UProperty = ptr::null_mut();
         let mut constructor_tail: *mut UProperty = ptr::null_mut();
+        let mut conditions: Vec<(*mut UProperty, &[u8])> = Vec::with_capacity(net_property_count);
         let mut owner = structure;
         loop {
             let mut child = ptr::addr_of!((*owner).children).read_unaligned().cast::<UField>();
@@ -1410,6 +1495,27 @@ pub(crate) unsafe fn link_struct_owned(
                 ) {
                     let property = child.cast::<UProperty>();
                     let flags = ptr::addr_of!((*property).property_flags).read_unaligned();
+                    if runtime_replication && flags & NET as u32 != 0 {
+                        // Match cleanup_chains' field order and last equivalent
+                        // condition owner, including inherited declaring-class code.
+                        ptr::addr_of_mut!((*property).rep_owner).write_unaligned(property.cast());
+                        let declaring = ptr::addr_of!((*property.cast::<UObject>()).outer).read_unaligned().cast::<UStruct>();
+                        let script = ptr::addr_of!((*declaring).script).read_unaligned();
+                        if script.num < 0 || script.data.is_null() {
+                            return Err(RuntimeError::new("Missing replication condition script"));
+                        }
+                        let bytes = std::slice::from_raw_parts(script.data.cast::<u8>(), script.num as usize);
+                        let offset = i32::from(ptr::addr_of!((*property).rep_offset).read_unaligned());
+                        let end = access.runtime_expression_end(bytes, offset)?;
+                        let condition = bytes.get(offset as usize..end as usize)
+                            .ok_or_else(|| RuntimeError::new("Replication condition outside declaring script"))?;
+                        for &(earlier, previous) in &conditions {
+                            if previous == condition {
+                                ptr::addr_of_mut!((*earlier).rep_owner).write_unaligned(property.cast());
+                            }
+                        }
+                        conditions.push((property, condition));
+                    }
                     if flags & CONFIG as u32 != 0 {
                         if config_tail.is_null() {
                             ptr::addr_of_mut!((*structure).config_link).write_unaligned(property.cast());
@@ -1507,6 +1613,9 @@ pub(crate) unsafe fn link_struct_owned(
                 }
                 child = ptr::addr_of!((*child).next).read_unaligned().cast();
             }
+        }
+        if runtime_replication && owner_class.cast::<UStruct>() == structure {
+            network_owned(access, structure.cast())?;
         }
     }
     Ok(())

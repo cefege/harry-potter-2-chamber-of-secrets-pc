@@ -29,7 +29,7 @@ fn real_hgame_globalconfig_fields_and_selector_route() {
     let mut text = fs::read_to_string(&system).unwrap();
     text.push_str("\n[HGame]\nHarry=HGame.Harry\n[Engine]\nPlayerPawn=Engine.PlayerPawn\n");
     fs::write(&system, text).unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: system,
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: system,
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });

@@ -548,7 +548,7 @@ impl LoadMapOps for CoreOps<'_> {
                     self.log_format(&format!("Bringing {full_name} up for play ({rate})..."))?;
                     Ok(0)
                 }
-                ClearTime => { ptr::addr_of_mut!((*level).time_seconds).cast::<f64>().write_unaligned(0.0); Ok(0) }
+                ClearTime => { (*level).time_seconds = game_load_map::level_time_bytes(0.0); Ok(0) }
                 ClearInfoTime => {
                     let info = crate::package_map_level_owner::level_info(level)?;
                     (*info).time_seconds = 0.0;
@@ -556,7 +556,7 @@ impl LoadMapOps for CoreOps<'_> {
                 }
                 SyncTime => {
                     let info = crate::package_map_level_owner::level_info(level)?;
-                    ptr::addr_of_mut!((*level).time_seconds).cast::<f64>().write_unaligned(f64::from((*info).time_seconds));
+                    (*level).time_seconds = game_load_map::level_time_bytes((*info).time_seconds);
                     Ok(0)
                 }
                 FirstDynamic => { (*level).i_first_dynamic_actor = a as i32; Ok(0) }
@@ -574,9 +574,9 @@ impl LoadMapOps for CoreOps<'_> {
                     let console = (*viewport).console.cast::<hp2_abi::engine::generated::UConsole>();
                     let actor = (*viewport).actor.cast::<hp2_abi::engine::generated::APlayerPawn>();
                     if console.is_null() || actor.is_null() { return Err(RuntimeError::new("LoadMap fade requires viewport console and actor")); }
-                    let current = hp2_core::unix_clock::seconds();
                     let previous = self.context.previous_tick.get()
                         .ok_or_else(|| RuntimeError::new("LoadMap fade-time scope is absent"))?;
+                    let current = fade_clock(previous);
                     (*actor).flash_fog.w = game_load_map::fade_fog(current, previous, (*console).fadeout_time * load_fade_scale(), (*actor).flash_fog.w);
                     self.context.previous_tick.set(Some(current));
                     Ok(0)
@@ -998,7 +998,9 @@ impl LoadMapOps for CoreOps<'_> {
                 Progress => {
                     let section = [69,114,114,111,114,115,0];
                     let key = [85,114,108,70,97,105,108,101,100,0];
-                    let msg = self.access.localize_text(&section, &key, Some(&[67,111,114,101,0]), None, false)?;
+                    // Localization returns counted units; SetProgress consumes a NUL-terminated TCHAR string.
+                    let mut msg = self.access.localize_text(&section, &key, Some(&[67,111,114,101,0]), None, false)?;
+                    msg.push(0);
                     let error = string_units(unsafe { &*self.context.error });
                     let empty = [0u32];
                     crate::game_engine_owner::set_progress(self.access, engine, msg.as_ptr(), if error.is_empty() { empty.as_ptr() } else { error.as_ptr() }, 6.0)?;
@@ -1197,8 +1199,10 @@ impl LoadMapOps for CoreOps<'_> {
                     if name.is_null() { return Err(RuntimeError::new("LoadMap game-class-name scope is absent")); }
                     let mut parsed = [0u32; 256];
                     let keyword = [71,65,77,69,61,0];
-                    unsafe { hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32); }
-                    (*name).clear(); (*name).extend(parsed.into_iter().take_while(|&u| u != 0)); (*name).push(0);
+                    // Parse leaves the previous GAME value intact when this option does not match.
+                    if unsafe { hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32) } {
+                        (*name).clear(); (*name).extend(parsed.into_iter().take_while(|&u| u != 0)); (*name).push(0);
+                    }
                     Ok(0)
                 }
                 IsServer => {
@@ -1430,7 +1434,13 @@ impl LoadMapOps for CoreOps<'_> {
                 match game_load_map::run_with(CoreOpsRef(self), entry, arg) {
                     Ok(value) => Ok(value),
                     Err(error) => {
-                        let mut caught = error.diagnostic().to_vec();
+                        let mut caught = Vec::with_capacity(error.diagnostic().len() + 1
+                            + error.context().iter().map(|detail| detail.len() + 1).sum::<usize>());
+                        caught.extend_from_slice(error.diagnostic());
+                        for detail in error.context() {
+                            caught.push(u32::from('\n'));
+                            caught.extend_from_slice(detail);
+                        }
                         caught.push(0);
                         self.context.catch_error.set(&mut caught);
                         let recovered = game_load_map::run_with(CoreOpsRef(self), 29, 0);
@@ -1731,6 +1741,158 @@ mod render_host_contracts {
     }
 }
 
+#[cfg(all(test, feature = "renderer-wgpu"))]
+mod progress_contracts {
+    use super::*;
+    use hp2_abi::engine::generated::{APlayerPawn, UClient};
+    use hp2_core::array_storage::{self, Hp2ArraySlots};
+
+    #[test]
+    fn load_failure_progress_copies_only_localized_title_and_error() {
+        let owner = crate::render_owner::render_test_support::owner("load-failure-progress");
+        let access = owner.access();
+        let make = |name, outer| unsafe {
+            access.construct_object(access.native_class(name).expect("native class"), outer, 0, 0x4000, ptr::null_mut())
+                .expect("construct canonical progress graph")
+        };
+        let engine = make("Engine.GameEngine", access.transient_package()).cast::<UGameEngine>();
+        let client = make("SDLDrv.SDLClient", engine.cast()).cast::<UClient>();
+        let viewport = make("SDLDrv.SDLViewport", client.cast()).cast::<UViewport>();
+        let pawn = crate::render_owner::render_test_support::construct(access, "HGame.harry").cast::<APlayerPawn>();
+        let info = make("Engine.LevelInfo", access.transient_package()).cast::<ALevelInfo>();
+        // SAFETY: these are live, canonical, correctly sized Engine records owned by this fixture.
+        unsafe {
+            (*engine).client = client.cast();
+            (*viewport).actor = pawn.cast();
+            (*pawn.cast::<AActor>()).level = info.cast();
+            (*info).time_seconds = 17.0;
+            let views = ptr::addr_of_mut!((*client).viewports).cast::<TArrayRaw>();
+            let slots = Hp2ArraySlots {
+                data: ptr::addr_of_mut!((*views).data), num: ptr::addr_of_mut!((*views).num),
+                max: ptr::addr_of_mut!((*views).max),
+            };
+            array_storage::add_zeroed(slots, 1, std::mem::size_of::<*mut UViewport>() as i32, ptr::null(), array_storage::system_allocator())
+                .expect("allocate real viewport array");
+            (*views).data.cast::<*mut UViewport>().write(viewport);
+        }
+        let mut expected_title = access.localize_text(
+            hp2_core::lit!("Errors"), hp2_core::lit!("UrlFailed"), Some(hp2_core::lit!("Core")), None, false,
+        ).expect("localize real load failure title");
+        expected_title.push(0);
+        let mut error = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
+        for message in ["Package name index out of range", "déchargement \u{1d11e}"] {
+            let expected_error: Vec<u32> = message.chars().map(u32::from).chain([0]).collect();
+            // SAFETY: error is an initialized, separately owned FString, never a destination message.
+            unsafe { access.assign_fstring(&mut error, &expected_error) }.expect("assign load failure");
+            let ops = CoreOps {
+                access,
+                context: LoadMapContext {
+                    engine, url: ptr::null(), pending: Cell::new(ptr::null_mut()), travel_info: ptr::null(), error: &mut error,
+                    package_map: Cell::new(ptr::null_mut()), map_parent: Cell::new(ptr::null_mut()),
+                    info: Cell::new(ptr::null_mut()), saved_hub: Cell::new(0),
+                    previous_tick: Cell::new(None), load_started: Cell::new(0), load_process_start: Cell::new(0),
+                    options: Cell::new(ptr::null_mut()), game_class_name: Cell::new(ptr::null_mut()),
+                    init_error: Cell::new(ptr::null_mut()), listen_error: Cell::new(ptr::null_mut()),
+                    reordered_actors: Cell::new(ptr::null_mut()), actor_iterator: Cell::new(ptr::null_mut()),
+                    function_iterator: Cell::new(ptr::null_mut()), demo_file: Cell::new(ptr::null_mut()),
+                    demo_size: Cell::new(0), catch_error: Cell::new(ptr::null_mut()), filename: Cell::new(ptr::null_mut()),
+                },
+            };
+            ops.call(Op::Progress, 0, 0).expect("publish real load failure progress");
+            // SAFETY: Progress assigns both canonical FString fields and the pawn's deadline.
+            unsafe {
+                let messages = ptr::addr_of!((*pawn).progress_message).cast::<TArrayRaw>();
+                assert_eq!(string_units(&messages.read_unaligned()), expected_title, "title must not contain adjacent heap data");
+                assert_eq!(string_units(&messages.add(1).read_unaligned()), expected_error, "preserve exact UTF-32 failure text");
+                assert_eq!(ptr::addr_of!((*pawn).progress_time_out).read_unaligned(), 23.0);
+                assert_eq!((*viewport).actor, pawn.cast(), "failure progress must preserve the current receiver");
+            }
+        }
+        let mut cancelled_title = access.localize_text(
+            hp2_core::lit!("Progress"), hp2_core::lit!("CancelledConnect"), Some(hp2_core::lit!("Engine")), None, false,
+        ).expect("localize real cancellation title");
+        cancelled_title.push(0);
+        let mut output_messages = Vec::new();
+        let mut output = |message: &[u32]| {
+            output_messages.push(message.to_vec());
+            Ok(())
+        };
+        // SAFETY: the pending object and engine are canonical; CANCEL owns pending destruction.
+        unsafe {
+            (*engine).g_pending_level = make("Engine.NetPendingLevel", engine.cast()).cast();
+            assert!(crate::game_exec_owner::exec(access, engine, hp2_core::lit!("CANCEL").as_ptr(), &mut output)
+                .expect("cancel actual pending connection"));
+            let messages = ptr::addr_of!((*pawn).progress_message).cast::<TArrayRaw>();
+            assert_eq!(string_units(&messages.read_unaligned()), cancelled_title, "cancellation title must not read adjacent heap data");
+            assert!(string_units(&messages.add(1).read_unaligned()).is_empty(), "CANCEL must clear the previous load error");
+            assert_eq!(ptr::addr_of!((*pawn).progress_time_out).read_unaligned(), 19.0);
+            assert!((*engine).g_pending_level.is_null(), "CANCEL must release the pending connection");
+            assert_eq!((*viewport).actor, pawn.cast(), "cancellation must preserve the current receiver");
+        }
+        // SAFETY: error remains independently owned; the pawn messages are distinct copies.
+        unsafe { access.destroy_owned_fstring(&mut error) }.expect("destroy local error");
+        owner.shutdown().expect("shut down progress owner");
+    }
+}
+
+#[cfg(all(test, feature = "renderer-wgpu"))]
+mod game_options_contracts {
+    use super::*;
+    use crate::url_owner::UrlOwner;
+
+    #[test]
+    fn game_override_survives_unrelated_options_and_preserves_class_validation() {
+        let owner = crate::render_owner::render_test_support::owner("load-game-options");
+        let access = owner.access();
+        let engine = crate::render_owner::render_test_support::construct(access, "Engine.GameEngine").cast::<UGameEngine>();
+        let defaults = UrlOwner::current_defaults(access).expect("canonical URL defaults");
+        for (text, reject) in [
+            ("Adv11aCorridor?game=Core.Object", true),
+            ("Adv11aCorridor?game=Core.Object?foo=bar", true),
+            ("Adv11aCorridor?foo=bar?GaMe=Core.Object?Name=Player", true),
+            ("Adv11aCorridor?game=Engine.GameInfo?foo=bar", false),
+        ] {
+            let text: Vec<u32> = text.chars().map(u32::from).chain([0]).collect();
+            let mut url = std::mem::MaybeUninit::<FURL>::uninit();
+            // SAFETY: URL construction initializes every owned field before parsing.
+            unsafe { UrlOwner::construct_default(access, &defaults, url.as_mut_ptr()) }.expect("construct URL");
+            let mut url = unsafe { url.assume_init() };
+            assert_eq!(unsafe { UrlOwner::parse_update(access, &defaults, &mut url, ptr::null_mut(), text.as_ptr(), 0) }
+                .expect("parse ordinary travel URL"), 1);
+            let mut game_name = Vec::new();
+            let ops = CoreOps {
+                access,
+                context: LoadMapContext {
+                    engine, url: &url, pending: Cell::new(ptr::null_mut()), travel_info: ptr::null(), error: ptr::null_mut(),
+                    package_map: Cell::new(ptr::null_mut()), map_parent: Cell::new(ptr::null_mut()),
+                    info: Cell::new(ptr::null_mut()), saved_hub: Cell::new(0),
+                    previous_tick: Cell::new(None), load_started: Cell::new(0), load_process_start: Cell::new(0),
+                    options: Cell::new(ptr::null_mut()), game_class_name: Cell::new(&mut game_name),
+                    init_error: Cell::new(ptr::null_mut()), listen_error: Cell::new(ptr::null_mut()),
+                    reordered_actors: Cell::new(ptr::null_mut()), actor_iterator: Cell::new(ptr::null_mut()),
+                    function_iterator: Cell::new(ptr::null_mut()), demo_file: Cell::new(ptr::null_mut()),
+                    demo_size: Cell::new(0), catch_error: Cell::new(ptr::null_mut()), filename: Cell::new(ptr::null_mut()),
+                },
+            };
+            for index in 0..url.op.num as usize {
+                ops.call(Op::ParseGame, index, 0).expect("parse GAME without erasing earlier options");
+            }
+            assert_ne!(ops.call(Op::GameName, 0, 0).expect("selected game"), 0, "an unrelated option must not discard GAME");
+            let name = ops.call(Op::GameNamePointer, 0, 0).expect("selected class name");
+            let class = ops.call(Op::LoadDefaultGame, name, 0);
+            if reject {
+                let error = class.expect_err("incompatible GAME class must still be rejected");
+                assert!(error.to_string().starts_with("Loaded class is not a child of the requested base"), "{error}");
+            } else {
+                assert_eq!(class.expect("valid explicit GAME class"), access.native_class("Engine.GameInfo").expect("GameInfo") as usize);
+            }
+            // SAFETY: no owner operation uses URL after all its paired allocations are destroyed.
+            unsafe { UrlOwner::destroy(access, &mut url) }.expect("destroy URL");
+        }
+        owner.shutdown().expect("shut down game-options owner");
+    }
+}
+
 /// Opt-in (`HP2_FRAME_TIMING=1`) per-operation timing of one `LoadMap`: inclusive wall time and
 /// call counts of every policy operation (kind 0, `Op` number) and scope (kind 1, entry number).
 mod load_profile {
@@ -1772,6 +1934,23 @@ mod load_profile {
         for line in lines {
             let _ = access.emit_log(category, &line.chars().map(u32::from).collect::<Vec<_>>());
         }
+    }
+}
+
+/// Simulated seconds one drawn fade frame advances under deterministic verification.
+const VERIFICATION_FADE_FRAME_SECONDS: f32 = 1.0 / 30.0;
+
+/// The clock the level-replacing fade measures its progress against. Normal play uses the wall
+/// clock (`appSeconds`), as the original does, so the number of fade frames -- and therefore the
+/// rendering work and `appRand` calls in them -- depends on how fast the machine draws. Under
+/// `HP2_DETERMINISTIC_VERIFICATION=1` every drawn fade frame instead advances the fade by a fixed
+/// simulated step, so the same load always draws the same number of frames and consumes the same
+/// random stream.
+fn fade_clock(previous: i64) -> i64 {
+    if hp2_audio::verification::enabled() {
+        hp2_core::time::add(previous, VERIFICATION_FADE_FRAME_SECONDS)
+    } else {
+        hp2_core::unix_clock::seconds()
     }
 }
 

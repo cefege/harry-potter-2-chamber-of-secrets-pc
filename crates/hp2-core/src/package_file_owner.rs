@@ -68,6 +68,24 @@ fn find_package_file_impl(
     guid: Option<&[u32; 4]>,
     output: &mut [u32; 256],
 ) -> RuntimeResult<(bool, Option<std::path::PathBuf>)> {
+    if let Some(profile) = access.content_profile().filter(|profile| !profile.packages.is_empty()) {
+        let requested = native_path::path_from_units(name)?;
+        if let Some(package) = profile.package_override(&requested) {
+            if guid.is_some_and(|expected| *expected != package.guid) {
+                return Err(RuntimeError::new("Package GUID does not match admitted replacement")
+                    .with_context(&requested.display().to_string()));
+            }
+            let units = native_path::path_to_units(&package.path)?;
+            let length = units.iter().position(|&unit| unit == 0).unwrap_or(units.len());
+            if length >= output.len() {
+                return Err(RuntimeError::new("Admitted package path exceeds output capacity")
+                    .with_context(&package.path.display().to_string()));
+            }
+            output.fill(0);
+            output[..length].copy_from_slice(&units[..length]);
+            return Ok((true, Some(package.path.clone())));
+        }
+    }
     let input = if name.last() == Some(&0) {
         Cow::Borrowed(name)
     } else {
@@ -339,6 +357,7 @@ mod tests {
         }
         relative_root.push(root.strip_prefix("/").unwrap());
         let owner = CoreOwner::new(CoreOptions {
+            content_profile: None,
             data_root: relative_root,
             system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"),

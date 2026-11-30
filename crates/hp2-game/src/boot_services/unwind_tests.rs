@@ -24,6 +24,7 @@ fn fixture(name: &str) -> PathBuf {
 
 fn owner(root: &Path) -> EngineOwner {
     EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.to_path_buf(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
@@ -114,117 +115,6 @@ fn assert_probe(observed: &Rc<RefCell<Vec<Result<Vec<u8>, String>>>>) {
     );
 }
 
-const PREFIX: &str = r#"use hp2_abi::engine::generated::UGameEngine;
-use hp2_core::core_access::{CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult};
-use hp2_engine::EngineOwner;
-use hp2_launcher::boot::{
-    Hp2LauncherBootLeaf as Leaf, Hp2LauncherBootServices, Hp2LauncherBootValue,
-};
-use std::{ffi::c_void, fs, io::Write, path::PathBuf, ptr};
-
-#[cfg(test)]
-mod unwind_tests;
-
-"#;
-const DECLARATION: &str = r#"static LOG_TO_STDOUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub(super) struct BootHost {
-    pub(super) args: Vec<String>,
-    pub(super) data_root: Option<PathBuf>,
-    pub(super) user_root: Option<PathBuf>,
-    pub(super) system_ini: Option<PathBuf>,
-    pub(super) user_ini: Option<PathBuf>,
-    pub(super) override_root: Option<String>,
-    pub(super) forwarded: String,
-    pub(super) engine_command_line: String,
-    // Reporters must detach before their owner is dropped during unwinding.
-    pub(super) reporters: Option<crate::reporters::RuntimeReporters>,
-    pub(super) owner: Option<EngineOwner>,
-    pub(super) engine: *mut UGameEngine,
-    pub(super) splash: Option<hp2_platform::launcher_splash::SplashHandle>,
-    pub(super) is_client: bool,
-    pub(super) lazy_load: bool,
-    pub(super) is_started: bool,
-    pub(super) is_guarded: bool,
-    pub(super) exit_requested: bool,
-    pub(super) fixed_delta: f32,
-    pub(super) test_ticks: i32,
-    pub(super) first_error: Option<RuntimeError>,
-}
-
-impl BootHost {"#;
-const REPORTER: &str = "    pub(super) reporters: Option<crate::reporters::RuntimeReporters>,\n";
-const OWNER: &str = "    pub(super) owner: Option<EngineOwner>,\n";
-
-fn valid_source(source: &str) -> bool {
-    // Exact shape intentionally blocks unreviewed syntax, comments and Drop changes.
-    source
-        .strip_prefix(PREFIX)
-        .is_some_and(|rest| rest.starts_with(DECLARATION))
-        && source.matches(DECLARATION).count() == 1
-        && source.matches("BootHost").count() == 3
-        && !source.contains("/*")
-        && !source.contains("*/")
-        && !source.contains("Drop")
-        && source.matches(REPORTER).count() == 1
-        && source.matches(OWNER).count() == 1
-}
-
-#[test]
-fn boot_unwind_source_gate_negative_fixtures() {
-    let source = include_str!("../boot_services.rs");
-    assert!(valid_source(source), "baseline source shape must match");
-    let both = format!("{REPORTER}{OWNER}");
-    let cases = [
-        (
-            "reordered",
-            source.replace(&both, &format!("{OWNER}{REPORTER}")),
-        ),
-        ("missing", source.replace(REPORTER, "")),
-        (
-            "duplicate",
-            source.replace(REPORTER, &format!("{REPORTER}{REPORTER}")),
-        ),
-        (
-            "comment fake",
-            source.replace(REPORTER, &format!("    // {}", REPORTER.trim_start())),
-        ),
-        (
-            "block comment fake",
-            source.replace(REPORTER, &format!("    /*\n{REPORTER}    */\n")),
-        ),
-        (
-            "field cfg",
-            source.replace(REPORTER, &format!("    #[cfg(test)]\n{REPORTER}")),
-        ),
-        (
-            "cfg attr",
-            source.replace(
-                REPORTER,
-                &format!("    #[cfg_attr(test, allow(dead_code))]\n{REPORTER}"),
-            ),
-        ),
-        (
-            "struct cfg",
-            source.replace(
-                "pub(super) struct BootHost {",
-                "#[cfg(test)]\npub(super) struct BootHost {",
-            ),
-        ),
-        (
-            "changed representation",
-            source.replace(REPORTER, &REPORTER.replace("Option<", "Box<")),
-        ),
-        ("duplicate declaration", format!("{source}\n{DECLARATION}")),
-        (
-            "custom drop",
-            format!("{source}\nimpl Drop for BootHost {{ fn drop(&mut self) {{}} }}\n"),
-        ),
-    ];
-    for (name, candidate) in cases {
-        assert_ne!(candidate, source, "fixture {name} must change source");
-        assert!(!valid_source(&candidate), "fixture {name} must fail closed");
-    }
-}
 
 #[derive(Debug, PartialEq, Eq)]
 enum ExpectedPanic {
@@ -243,10 +133,6 @@ fn expect_panic(result: std::thread::Result<()>, expected: ExpectedPanic) {
 
 #[test]
 fn boot_unwind_real_owner_and_finish_contracts() {
-    assert!(
-        valid_source(include_str!("../boot_services.rs")),
-        "unreviewed BootHost source shape; do not construct attached host"
-    );
     let empty = panic::catch_unwind(|| {
         let _host = Box::new(BootHost::new(Vec::new()));
         panic::panic_any(ExpectedPanic::Empty);

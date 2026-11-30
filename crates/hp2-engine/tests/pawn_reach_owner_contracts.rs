@@ -1,7 +1,10 @@
-use hp2_abi::{FVector, engine::generated::{AActor, ALevelInfo, APawn, FFrame, TArrayRaw, UEngine, UFunction, ULevel, UModel, UObject, UStruct}, render_scene::FBspNode};
+use hp2_abi::{FVector, engine::generated::{AActor, ALevelInfo, APawn, TArrayRaw, UEngine, ULevel, UModel, UObject}, render_scene::FBspNode};
 use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, CoreOptions, RuntimeResult}};
 use hp2_engine::EngineOwner;
 use std::{path::PathBuf, ptr};
+
+#[path = "s3_declared_natives/mod.rs"]
+mod declared;
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
     unsafe { access.construct_object(access.native_class(class).unwrap(), outer, 0, 0, ptr::null_mut()) }.unwrap()
@@ -12,31 +15,26 @@ unsafe fn set_array<T: Copy>(raw: *mut TArrayRaw, values: &[T]) {
         ptr::copy_nonoverlapping(values.as_ptr(), (*raw).data.cast(), values.len());
     }
 }
+/// Interpreted-bridge `Pawn.pointReachable(vector)`: the Core VM evaluates the vector constant and runs the
+/// frame-free handler (formerly the frame adapter reached through `execute_vm_native_index`).
 unsafe fn point_call(access: CoreAccess<'_>, pawn: *mut APawn, point: FVector) -> i32 {
     unsafe {
-        let function = construct(access, "Core.Function", (*pawn.cast::<UObject>()).class.cast()).cast::<UFunction>();
+        let function = declared::new_caller(access, pawn.cast());
         let mut code = vec![0x23];
         for value in [point.x, point.y, point.z] { code.extend(value.to_le_bytes()); }
-        code.push(0x16);
-        set_array(ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast(), &code);
-        let script = (*function.cast::<UStruct>()).script.data.cast::<u8>();
-        let mut frame = FFrame { node: function.cast(), object: pawn.cast(), code: script, locals: ptr::null_mut(), parent: ptr::null_mut() };
         let mut result = -1_i32;
-        access.execute_vm_native_index(pawn.cast(), 521, &raw mut frame, (&raw mut result).cast()).unwrap();
-        assert_eq!(frame.code, script.add(code.len()));
+        declared::step_native(access, function, pawn.cast(), "Engine.Pawn", "pointReachable", &code,
+            ptr::null_mut(), (&raw mut result).cast()).unwrap();
         result
     }
 }
 
 unsafe fn jump_call(access: CoreAccess<'_>, pawn: *mut APawn) -> FVector {
     unsafe {
-        let function = construct(access, "Core.Function", (*pawn.cast::<UObject>()).class.cast()).cast::<UFunction>();
-        set_array(ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast(), &[0x16_u8]);
-        let script = (*function.cast::<UStruct>()).script.data.cast::<u8>();
-        let mut frame = FFrame { node: function.cast(), object: pawn.cast(), code: script, locals: ptr::null_mut(), parent: ptr::null_mut() };
+        let function = declared::new_caller(access, pawn.cast());
         let mut result = FVector { x: -1., y: -1., z: -1. };
-        access.execute_vm_native_index(pawn.cast(), 523, &raw mut frame, (&raw mut result).cast()).unwrap();
-        assert_eq!(frame.code, script.add(1));
+        declared::step_native(access, function, pawn.cast(), "Engine.Pawn", "EAdjustJump", &[],
+            ptr::null_mut(), (&raw mut result).cast()).unwrap();
         result
     }
 }
@@ -46,7 +44,7 @@ pub fn exercise_reach() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }).unwrap();
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }) }.unwrap();
     let access = owner.access();
     unsafe {
         let engine = construct(access, "Engine.GameEngine", access.transient_package()).cast::<UEngine>();

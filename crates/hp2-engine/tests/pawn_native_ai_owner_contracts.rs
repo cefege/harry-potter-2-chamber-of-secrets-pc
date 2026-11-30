@@ -1,7 +1,10 @@
-use hp2_abi::{FVector, engine::generated::{AActor, AGameInfo, ALevelInfo, APawn, APlayerReplicationInfo, FFrame, TArrayRaw, UFunction, ULevel, UObject, UProperty, UStruct}};
+use hp2_abi::{FVector, engine::generated::{AActor, AGameInfo, ALevelInfo, APawn, APlayerReplicationInfo, TArrayRaw, ULevel, UObject, UProperty}};
 use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, CoreOptions, RuntimeResult}, name_owner::FindName};
 use hp2_engine::EngineOwner;
 use std::{path::PathBuf, ptr};
+
+#[path = "s3_declared_natives/mod.rs"]
+mod declared;
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
     unsafe { access.construct_object(access.native_class(class).unwrap(), outer, 0, 0, ptr::null_mut()) }.unwrap()
@@ -12,9 +15,20 @@ unsafe fn set_array<T: Copy>(raw: *mut TArrayRaw, values: &[T]) {
         ptr::copy_nonoverlapping(values.as_ptr(), (*raw).data.cast(), values.len());
     }
 }
+/// The retail Pawn native declaration (data-none owners author it) the interpreted bridge calls.
+fn pawn_native_name(native: u16) -> &'static str {
+    match native {
+        529 => "AddPawn", 530 => "RemovePawn", 531 => "PickTarget", 534 => "PickAnyTarget", 527 => "WaitForLanding",
+        526 => "PickWallAdjust", 514 => "LineOfSightTo", 533 => "CanSee",
+        _ => panic!("native {native} is not a Pawn native of this fixture"),
+    }
+}
+
+/// Interpreted-bridge caller: the Core VM evaluates the native's bytecode call, marshals its arguments
+/// (out locals included) and runs the frame-free handler; the former frame adapter assertions are unchanged.
 unsafe fn call(access: CoreAccess<'_>, pawn: *mut APawn, native: u16, aim: f32, distance: f32) -> (*mut AActor, [f32; 2]) {
     unsafe {
-        let function = construct(access, "Core.Function", (*pawn.cast::<UObject>()).class.cast()).cast::<UFunction>();
+        let function = declared::new_caller(access, pawn.cast());
         let mut code = Vec::new();
         if native == 531 || native == 534 {
             for (name, offset) in [("Aim", 0), ("Distance", 4)] {
@@ -26,32 +40,24 @@ unsafe fn call(access: CoreAccess<'_>, pawn: *mut APawn, native: u16, aim: f32, 
                 code.push(0x23); for value in vector { code.extend(value.to_le_bytes()); }
             }
         }
-        code.push(0x16);
-        set_array(ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast(), &code);
-        let script = (*function.cast::<UStruct>()).script.data.cast::<u8>();
         let mut locals = [aim, distance];
         let mut result = pawn.cast::<AActor>();
-        let mut frame = FFrame { node: function.cast(), object: pawn.cast(), code: script, locals: locals.as_mut_ptr().cast(), parent: ptr::null_mut() };
-        access.execute_vm_native_index(pawn.cast(), native.into(), &raw mut frame, (&raw mut result).cast()).unwrap();
-        assert_eq!(frame.code, script.add(code.len()));
+        declared::step_native(access, function, pawn.cast(), "Engine.Pawn", pawn_native_name(native), &code,
+            locals.as_mut_ptr().cast(), (&raw mut result).cast()).unwrap();
         (result, locals)
     }
 }
 
 unsafe fn boolean_call(access: CoreAccess<'_>, pawn: *mut APawn, native: u16, other: *mut AActor) -> u32 {
     unsafe {
-        let function = construct(access, "Core.Function", (*pawn.cast::<UObject>()).class.cast()).cast::<UFunction>();
+        let function = declared::new_caller(access, pawn.cast());
         let mut code = Vec::new();
         if native != 526 {
             if other.is_null() { code.push(0x2a); } else { code.push(0x20); code.extend((*other.cast::<UObject>()).index.to_le_bytes()); }
         }
-        code.push(0x16);
-        set_array(ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast(), &code);
-        let script = (*function.cast::<UStruct>()).script.data.cast::<u8>();
         let mut result = u32::MAX;
-        let mut frame = FFrame { node: function.cast(), object: pawn.cast(), code: script, locals: ptr::null_mut(), parent: ptr::null_mut() };
-        access.execute_vm_native_index(pawn.cast(), native.into(), &raw mut frame, (&raw mut result).cast()).unwrap();
-        assert_eq!(frame.code, script.add(code.len()));
+        declared::step_native(access, function, pawn.cast(), "Engine.Pawn", pawn_native_name(native), &code,
+            ptr::null_mut(), (&raw mut result).cast()).unwrap();
         result
     }
 }
@@ -61,7 +67,7 @@ pub fn exercise_target_selection() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }).unwrap();
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }) }.unwrap();
     let access = owner.access();
     unsafe {
         let level = construct(access, "Engine.Level", access.transient_package()).cast::<ULevel>();
@@ -158,10 +164,11 @@ pub fn exercise_landing() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions {
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"),
         command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()),
-    }).unwrap();
+    }) }.unwrap();
     let access = owner.access();
     unsafe {
         let level = construct(access, "Engine.Level", access.transient_package()).cast::<ULevel>();
@@ -189,18 +196,18 @@ pub fn exercise_landing() {
         call(access, pawn, 527, 0., 0.);
         assert_eq!((*frame).latent_action, 528);
         let mut delta = 1_f32;
-        access.execute_vm_native_index(pawn.cast(), 528, frame.cast(), (&raw mut delta).cast()).unwrap();
+        hp2_engine::latent_poll::poll(access, pawn.cast(), 528, delta).unwrap();
         assert_eq!((*pawn).base.latent_float, 1.5);
         delta = 1.5;
-        access.execute_vm_native_index(pawn.cast(), 528, frame.cast(), (&raw mut delta).cast()).unwrap();
+        hp2_engine::latent_poll::poll(access, pawn.cast(), 528, delta).unwrap();
         assert_eq!((*pawn).base.latent_float, 0., "zero timer does not invoke LongFall");
         delta = 0.25;
-        let error = access.execute_vm_native_index(pawn.cast(), 528, frame.cast(), (&raw mut delta).cast()).unwrap_err();
+        let error = hp2_engine::latent_poll::poll(access, pawn.cast(), 528, delta).unwrap_err();
         assert!(error.to_string().contains("LongFall event metadata is unavailable"), "missing event cannot become a fake successful producer: {error}");
         assert_eq!((*pawn).base.latent_float, -0.25, "timer write precedes the checked event failure");
         assert_eq!((*frame).latent_action, 528);
         (*pawn).base.physics = 0;
-        access.execute_vm_native_index(pawn.cast(), 528, frame.cast(), ptr::null_mut()).unwrap();
+        hp2_engine::latent_poll::poll(access, pawn.cast(), 528, 0.).unwrap();
         assert_eq!((*frame).latent_action, 0, "grounded poll clears without reading a delta");
     }
     owner.shutdown().unwrap();

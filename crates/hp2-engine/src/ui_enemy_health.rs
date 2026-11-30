@@ -161,3 +161,151 @@ pub(super) fn assert_view() {
     let (negative, _) = fill_rect(-4., -110., -1., 1., 128.);
     assert_eq!(negative.w, -116., "native signed geometry is preserved");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hp2_abi::engine::generated::{AActor, ALevelInfo, FStateFrame, TArrayRaw, UCanvas, ULevel};
+    use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreOptions, CoreProcessMode, VmObservation}};
+    use std::{cell::RefCell, fs, path::Path};
+
+    thread_local! {
+        static OBSERVED: RefCell<Vec<(*mut UObject, *mut UFunction)>> = const { RefCell::new(Vec::new()) };
+        static FAIL_SCALE: std::cell::Cell<*mut UFunction> = const { std::cell::Cell::new(ptr::null_mut()) };
+        static BODY_ENTERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    fn fail_scale(_: CoreAccess<'_>, observation: VmObservation) -> RuntimeResult<()> {
+        if let VmObservation::FunctionEnter { object, function, .. } = observation {
+            if FAIL_SCALE.with(|target| target.get() == function) {
+                OBSERVED.with(|events| events.borrow_mut().push((object, function)));
+                return Err(RuntimeError::new("enemy health scale observer failure"));
+            }
+        }
+        Ok(())
+    }
+
+    unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            BODY_ENTERS.with(|entries| entries.set(entries.get() + 1));
+        }
+        Ok(())
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_enemy_health_installed_scale_error_and_guard_restoration() {
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("enemy-health-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        // SAFETY: all objects, reflected fields and function metadata belong to this
+        // owner and remain live until the observer and installation guard are removed.
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let load_actor = |name: &str| {
+                a.static_load_class(a.native_class("Engine.Actor").unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap()
+            };
+            let manager_class = load_actor("HGame.EnemyHealthManager");
+            let enemy_class = load_actor("HGame.HChar");
+            assert!(!manager_class.is_null() && !enemy_class.is_null());
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let manager = construct(manager_class);
+            let enemy = construct(enemy_class);
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            let full = construct(a.native_class("Engine.Texture").unwrap());
+            let actors = ptr::addr_of_mut!((*world.cast::<ULevel>()).base.actors).cast::<TArrayRaw>();
+            let first = array_storage::add(Hp2ArraySlots {
+                data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max,
+            }, 3, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap();
+            assert_eq!(first, 0);
+            for (index, actor) in [level, manager, enemy].into_iter().enumerate() {
+                (*actors).data.cast::<*mut AActor>().add(index).write(actor.cast());
+            }
+            let empty = construct(a.native_class("Engine.Texture").unwrap());
+            assert_ne!(manager, enemy);
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            for actor in [level, manager, enemy] {
+                (*actor.cast::<AActor>()).x_level = world.cast();
+                super::super::prop(a, actor, "Level", "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap().cast::<*mut UObject>().write_unaligned(level);
+            }
+            for (name, value) in [("Enemy", enemy), ("textureBarFull", full), ("textureBarEmpty", empty)] {
+                super::super::prop(a, manager, name, "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap().cast::<*mut UObject>().write_unaligned(value);
+            }
+            super::super::prop(a, canvas, "SizeX", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(640);
+            super::super::prop(a, canvas, "SizeY", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(480);
+            (*canvas.cast::<UCanvas>()).cur_x = 17.;
+            (*canvas.cast::<UCanvas>()).cur_y = 29.;
+            a.initialize_execution(manager).unwrap();
+            let state = a.find_object_by_name(a.native_class("Core.State").unwrap(),
+                &"HGame.EnemyHealthManager.DisplayEnemyHealth".chars().map(u32::from).collect::<Vec<_>>()).unwrap().unwrap();
+            (*(*manager).state_frame.cast::<FStateFrame>()).state_node = state.cast();
+            let render = find_function(a, "HGame.EnemyHealthManager.DisplayEnemyHealth", "Core.State", "RenderHudItemManager").unwrap();
+            let scale = find_function(a, "HGame.HudItemManager", "Core.Class", "GetScaleFactor").unwrap();
+            assert!(!render.is_null() && !scale.is_null());
+            assert_eq!(virtual_function(a, manager, "RenderHudItemManager").unwrap(), render);
+            assert!(supported_health(a, virtual_function(a, enemy, "GetHealth").unwrap()).unwrap());
+            assert!(preflight(a, manager, canvas).unwrap(), "real state, enemy and Canvas must be admitted");
+
+            let guard = install(a).unwrap().expect("enemy health observer");
+            let scope = a.install_script_scope_observer("enemy-health-witness-scope", &[render], body_scope).unwrap();
+            BODY_ENTERS.with(|entries| entries.set(0));
+            FAIL_SCALE.with(|target| target.set(scale));
+            a.set_vm_observer(Some(fail_scale));
+            let invoke = || crate::ui_vm::invoke_resolved(a, manager, render,
+                &[("Canvas", V::Obj(canvas))], &[], ptr::null_mut());
+            let error = invoke().unwrap_err();
+            assert!(error.to_string().contains("enemy health scale observer failure"), "{error}");
+            assert_eq!(OBSERVED.with(|events| events.replace(Vec::new())), vec![(manager, scale)],
+                "nested scale error must propagate exactly once on the real manager");
+            assert_eq!(((*canvas.cast::<UCanvas>()).cur_x, (*canvas.cast::<UCanvas>()).cur_y), (17., 29.));
+            assert_eq!(BODY_ENTERS.with(std::cell::Cell::get), 0, "the installed callback must not enter or replay the stock body scope");
+
+            drop(guard);
+            let error = invoke().unwrap_err();
+            assert!(error.to_string().contains("enemy health scale observer failure"), "{error}");
+            assert_eq!(OBSERVED.with(|events| events.replace(Vec::new())), vec![(manager, scale)]);
+            assert_eq!(BODY_ENTERS.with(std::cell::Cell::get), 1, "guard removal restores stock body execution, not merely its admission notification");
+            a.clear_vm_observer(fail_scale);
+            FAIL_SCALE.with(|target| target.set(ptr::null_mut()));
+            drop(scope);
+        }
+        owner.shutdown().unwrap();
+    }
+}

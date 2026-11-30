@@ -263,6 +263,7 @@ fn run_one(selected: bool, expected_script: Option<&[u8]>) -> (Vec<u8>, Outcome)
     let a = owner.fixture().a();
     let function_class = unsafe { class(a, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>()) };
     unsafe { vacant(a, function_class, cls.cast(), "TileCanonicalBody"); }
+    unsafe { declare_core_float_operators(a, function_class, object, &[("Multiply_FloatFloat", 171), ("Divide_FloatFloat", 172), ("Subtract_FloatFloat", 175)]); }
     let f = unsafe { body(a, cls) };
     owner.root(f.cast());
     let props = unsafe { parameters(&mut owner, f) };

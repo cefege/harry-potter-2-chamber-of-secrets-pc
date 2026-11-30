@@ -95,6 +95,7 @@ fn isolated_root() -> PathBuf {
 fn prototype_owner() -> (EngineOwner, PathBuf) {
     let root = isolated_root();
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),

@@ -18,7 +18,7 @@ fn retail_display_control_metadata() {
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap()).join(format!("display-retail-{}", std::process::id()));
     assert!(!root.exists()); copy_tree(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] { let src = data.join(dir); if src.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(src).unwrap(), root.join(dir)).unwrap(); } }
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let a = owner.access(); a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
     unsafe { a.load_package(&root.join("System/Engine.u"), 1).unwrap(); a.load_package(&root.join("System/HGame.u"), 1).unwrap(); }
     let class = |path: &str| -> *mut UClass { let s: Vec<u32> = path.chars().map(u32::from).chain([0]).collect(); let p = unsafe { a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &s, 2) }.unwrap(); assert!(!p.is_null(), "{path}"); p };

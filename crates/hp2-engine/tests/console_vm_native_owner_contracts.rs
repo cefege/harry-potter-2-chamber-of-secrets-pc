@@ -2,6 +2,8 @@ use hp2_abi::engine::generated::{AActor, ALevelInfo, APawn, APlayerPawn, FFrame,
 use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult}, name_owner::FindName};
 use hp2_engine::EngineOwner;
 use std::{ffi::c_void, path::PathBuf, ptr};
+#[path = "s5b_declared_natives/mod.rs"]
+mod declared;
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
     unsafe { access.construct_object(access.native_class(class).unwrap(), outer, 0, 0, ptr::null_mut()) }
@@ -20,11 +22,16 @@ unsafe fn call(access: CoreAccess<'_>, object: *mut UObject, class_name: &str, n
 unsafe fn call_with_locals(access: CoreAccess<'_>, object: *mut UObject, class_name: &str, name: &str, index: Option<u32>, args: &[u8], result: *mut c_void, locals: *mut u8) -> RuntimeResult<()> {
     unsafe {
         let class = access.native_class(class_name)?;
-        let function = access.construct_object(access.native_class("Core.Function")?, class.cast(), access.intern_str(name, FindName::Add)?, 0, ptr::null_mut())?.cast::<UFunction>();
-        (*function).i_native = index.unwrap_or(0) as u16; (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX; (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast())?;
+        // Frame-free natives are called through their retail-shaped declaration (the bridge marshals
+        // by the reflected layout); natives still on the frame ABI keep the layout-free fixture.
+        let function = if declared::find_decl(class_name, name).is_some() { declared::declared(access, class_name, name) } else {
+            let function = access.construct_object(access.native_class("Core.Function")?, class.cast(), access.intern_str(name, FindName::Add)?, 0, ptr::null_mut())?.cast::<UFunction>();
+            (*function).i_native = index.unwrap_or(0) as u16; (*function).function_flags = 0x400;
+            (*function).return_value_offset = u16::MAX; (*function.cast::<UStruct>()).properties_align = 1;
+            (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
+            access.conditional_post_load(function.cast())?;
+            function
+        };
         let caller = construct(access, "Core.Function", class.cast()).cast::<UStruct>();
         let mut code = Vec::new();
         if index.is_none() { code.push(0x1c); code.extend((*function.cast::<UObject>()).index.to_le_bytes()); }
@@ -42,6 +49,18 @@ fn wide(value: &str) -> Vec<u32> { value.chars().map(u32::from).chain([0]).colle
 fn byte_arg(value: u8) -> Vec<u8> { vec![0x24, value] }
 fn float_arg(value: f32) -> Vec<u8> { let mut code=vec![0x1e];code.extend(value.to_le_bytes());code }
 fn vector_arg(value: [f32;3]) -> Vec<u8> { let mut code=vec![0x23];for component in value {code.extend(component.to_le_bytes());}code }
+unsafe fn string_error(access: CoreAccess<'_>, object: *mut UObject, text: &str) -> Vec<u32> {
+    unsafe {
+        let source=construct(access,"Core.Function",(*object).class.cast()).cast::<UStruct>();
+        let message=property(access,source,"Core.StrProperty","Message",0,size_of::<TArrayRaw>() as i32,0);
+        let mut local=TArrayRaw{data:ptr::null_mut(),num:0,max:0};
+        access.assign_fstring(&raw mut local,&wide(text)).unwrap();
+        let mut args=vec![0x00];args.extend((*message.cast::<UObject>()).index.to_le_bytes());
+        let operation=call_with_locals(access,object,"Engine.Actor","Error",Some(233),&args,ptr::null_mut(),(&raw mut local).cast());
+        access.destroy_owned_fstring(&raw mut local).unwrap();
+        operation.unwrap_err().diagnostic().to_vec()
+    }
+}
 unsafe fn string_result(
     access: CoreAccess<'_>, object: *mut UObject, class: &str, name: &str, args: &[u8],
 ) -> String {
@@ -87,7 +106,8 @@ fn console_platform_and_misc_natives_preserve_real_world_state_and_files() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "[Engine.Engine]\nCanvas=Engine.Canvas\nInput=Engine.Input\n").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: wide("-STRICT"), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }).unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: wide("-STRICT"), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }) }.unwrap();
     let access = owner.access(); access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_scriptable: true, ..access.process_mode() });
     unsafe {
         let engine = construct(access, "Engine.GameEngine", access.transient_package()).cast::<UGameEngine>();
@@ -115,6 +135,15 @@ fn console_platform_and_misc_natives_preserve_real_world_state_and_files() {
         assert_eq!(handled, 1, "CANCEL is handled by UGameEngine, not qualified UEngine::Exec");
         assert!((*engine).g_pending_level.is_null(), "CANCEL clears the live pending travel");
         assert!(access.object_at(pending_index).is_null(), "cancelled pending level is destroyed");
+        // The compiled caller reaches the same frame-free handler through execute_script_function.
+        let pending = construct(access, "Engine.NetPendingLevel", engine.cast()); (*engine).g_pending_level = pending.cast();
+        let pending_index = (*pending).index;
+        let handled = declared::compiled(access, console.cast(), "Engine.Console", "ConsoleCommand", &[true], &[],
+            |call| call.set_string(hp2_core::script_call::CallValue::Argument(0), 0, &"CANCEL".chars().map(u32::from).collect::<Vec<_>>()).unwrap(),
+            |call| call.boolean(hp2_core::script_call::CallValue::Return, 0).unwrap()).unwrap();
+        assert!(handled, "compiled caller: CANCEL is handled by UGameEngine, not qualified UEngine::Exec");
+        assert!((*engine).g_pending_level.is_null(), "compiled caller: CANCEL clears the live pending travel");
+        assert!(access.object_at(pending_index).is_null(), "compiled caller: cancelled pending level is destroyed");
 
         let input=(*viewport).input.cast::<hp2_abi::engine::generated::UInput>();
         (*input).key_down_table[17]=7;
@@ -186,6 +215,24 @@ fn console_platform_and_misc_natives_preserve_real_world_state_and_files() {
         assert_eq!((*pawn.cast::<APawn>()).desired_speed,0.625,"PlayerPawn.ConsoleCommand imports each parameter once and executes the real script exec after BeginPlay");
         string_result(access,pawn.cast(),"Engine.Actor","ConsoleCommand",&string_arg("SetB4Speed 0.875"));
         assert_eq!((*pawn.cast::<APawn>()).desired_speed,0.625,"Actor's qualified ConsoleCommand uses the engine, not PlayerPawn's exec override");
+        // Both callers of each ConsoleCommand override: the compiled caller returns the same strings
+        // and has the same effects as the interpreted bridge above.
+        let text_of = |units: Vec<u32>| units.iter().map(|&unit| char::from_u32(unit).unwrap()).collect::<String>();
+        let bridged_player = string_result(access,pawn.cast(),"Engine.PlayerPawn","ConsoleCommand",&string_arg("SetB4Speed 0.5"));
+        assert_eq!((*pawn.cast::<APawn>()).desired_speed,0.5);
+        (*pawn.cast::<APawn>()).desired_speed=0.0;
+        let compiled_player = declared::compiled(access, pawn.cast(), "Engine.PlayerPawn", "ConsoleCommand", &[true], &[],
+            |call| call.set_string(hp2_core::script_call::CallValue::Argument(0), 0, &"SetB4Speed 0.5".chars().map(u32::from).collect::<Vec<_>>()).unwrap(),
+            |call| text_of(call.string(hp2_core::script_call::CallValue::Return, 0).unwrap())).unwrap();
+        assert_eq!((*pawn.cast::<APawn>()).desired_speed,0.5,"compiled caller: PlayerPawn.ConsoleCommand executes the real script exec after BeginPlay");
+        assert_eq!(compiled_player,bridged_player,"both callers return the same PlayerPawn.ConsoleCommand string");
+        let bridged_actor = string_result(access,pawn.cast(),"Engine.Actor","ConsoleCommand",&string_arg("SetB4Speed 0.875"));
+        let compiled_actor = declared::compiled(access, pawn.cast(), "Engine.Actor", "ConsoleCommand", &[true], &[],
+            |call| call.set_string(hp2_core::script_call::CallValue::Argument(0), 0, &"SetB4Speed 0.875".chars().map(u32::from).collect::<Vec<_>>()).unwrap(),
+            |call| text_of(call.string(hp2_core::script_call::CallValue::Return, 0).unwrap())).unwrap();
+        assert_eq!((*pawn.cast::<APawn>()).desired_speed,0.5,"compiled caller: Actor's qualified ConsoleCommand uses the engine, not PlayerPawn's exec override");
+        assert_eq!(compiled_actor,bridged_actor,"both callers return the same Actor.ConsoleCommand string");
+        (*pawn.cast::<APawn>()).desired_speed=0.625;
 
         let player=property(access,pawn_class,"Core.ObjectProperty","Player",std::mem::offset_of!(APlayerPawn,player) as i32,8,0);
         let pre_travel=script_function(access,pawn_class,"PreClientTravel",0,0,0x800);
@@ -340,6 +387,18 @@ fn console_platform_and_misc_natives_preserve_real_world_state_and_files() {
         let error=operation.unwrap_err();
         assert_eq!(error.diagnostic(),&[],"unformatted FFrame::Log clears the overflowing final diagnostic, not just its input");
         assert_eq!(access.object_at(actor_index),pawn.cast(),"strict script logging fails before DestroyActor");
+        // Actor.Error through both callers: the message text reaches the diagnostic in the caller's own
+        // context and strict logging still fails before DestroyActor; an overflowing message clears it.
+        let bridged_error=string_error(access,pawn.cast(),"boom");
+        let compiled_error=|text:&str|declared::compiled(access, pawn.cast(), "Engine.Actor", "Error", &[true], &[],
+            |call| call.set_string(hp2_core::script_call::CallValue::Argument(0), 0, &text.chars().map(u32::from).collect::<Vec<_>>()).unwrap(),
+            |_| ()).unwrap_err();
+        let compiled_short=compiled_error("boom");
+        let suffix=|diagnostic:&[u32]|diagnostic.iter().map(|&unit|char::from_u32(unit).unwrap()).collect::<String>();
+        assert!(suffix(&bridged_error).ends_with(") boom"),"interpreted caller diagnostic: {}",suffix(&bridged_error));
+        assert!(suffix(compiled_short.diagnostic()).ends_with(") boom"),"compiled caller diagnostic: {}",suffix(compiled_short.diagnostic()));
+        assert_eq!(compiled_error(&"x".repeat(4096)).diagnostic(),&[],"compiled caller: unformatted FFrame::Log clears the overflowing final diagnostic");
+        assert_eq!(access.object_at(actor_index),pawn.cast(),"compiled caller: strict script logging fails before DestroyActor");
 
         // MoveCacheEntry above selected this live System.Paths search root.
         std::fs::write(destination.join("Engine.u"),b"deliberately invalid package fixture").unwrap();

@@ -2,7 +2,7 @@
 
 use crate::actor_anim;
 use hp2_abi::engine::generated::{AActor, FMeshAnimSeq, FName, UAnimation, UClass, UObject, USkeletalMesh, ULevel};
-use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
+use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, script_call::NativeCall};
 use std::{ffi::c_void, mem::size_of, ptr};
 
 const ARRAY_TAG: &[u8] = b"AActor.AuxAnims\0";
@@ -299,13 +299,17 @@ unsafe extern "C" fn bone_rotation(ctx: *mut c_void, actor: *mut c_void, mesh: *
         unsafe { out.cast::<[i32; 3]>().write_unaligned([rotation.pitch, rotation.yaw, rotation.roll]); }
     }))
 }
-unsafe extern "C" fn script_no_mesh(ctx: *mut c_void, frame: *mut c_void, which: i32) -> i32 {
+/// Logs through the calling script position recorded on the borrowed `NativeCall` behind `call`.
+unsafe fn log_call(access: CoreAccess<'_>, call: *mut c_void, text: &[u32]) -> RuntimeResult<()> {
+    access.log_native_call(unsafe { &*call.cast::<NativeCall<'_>>() }, "Log", text)
+}
+unsafe extern "C" fn script_no_mesh(ctx: *mut c_void, call: *mut c_void, which: i32) -> i32 {
     let context = unsafe { &mut *ctx.cast::<AnimContext<'_>>() };
     let text = if which == 0 { "GetAnimGroup: No mesh" } else { "HasAnim: No mesh" };
     let text: Vec<u32> = text.chars().map(u32::from).collect();
-    context.remember(unsafe { hp2_core::canonical_vm_native::log_frame(context.access, frame.cast(), &text) })
+    context.remember(unsafe { log_call(context.access, call, &text) })
 }
-unsafe extern "C" fn script_sequence_missing(ctx: *mut c_void, frame: *mut c_void, mesh: *mut c_void, name: *const c_void) -> i32 {
+unsafe extern "C" fn script_sequence_missing(ctx: *mut c_void, call: *mut c_void, mesh: *mut c_void, name: *const c_void) -> i32 {
     let context = unsafe { &mut *ctx.cast::<AnimContext<'_>>() };
     let result = (|| {
         let name = unsafe { name.cast::<FName>().read_unaligned() };
@@ -314,7 +318,7 @@ unsafe extern "C" fn script_sequence_missing(ctx: *mut c_void, frame: *mut c_voi
         text.extend("' not found in Mesh '".chars().map(u32::from));
         text.extend(context.access.name_text(i32::from_ne_bytes(unsafe { (*mesh.cast::<UObject>()).name }))?);
         text.push(u32::from('\''));
-        unsafe { hp2_core::canonical_vm_native::log_frame(context.access, frame.cast(), &text) }
+        unsafe { log_call(context.access, call, &text) }
     })();
     context.remember(result)
 }
@@ -348,24 +352,31 @@ pub(crate) unsafe fn is_animating(access: CoreAccess<'_>, actor: *mut AActor, bo
     take_error(&mut context, status)?;
     Ok(out)
 }
-pub(crate) unsafe fn get_anim_group(access: CoreAccess<'_>, actor: *mut AActor, name: FName, frame: *mut hp2_abi::engine::generated::FFrame, out: *mut c_void) -> RuntimeResult<()> {
+/// GetAnimGroup's group name; a missing mesh or sequence logs through `call`'s caller and still succeeds.
+pub(crate) unsafe fn get_anim_group(access: CoreAccess<'_>, actor: *mut AActor, name: FName, call: &NativeCall<'_>) -> RuntimeResult<FName> {
     let mut context = AnimContext { access, channel_class: ptr::null_mut(), error: None };
     let ctx = (&raw mut context).cast();
+    let mut group = FName { index: 0 };
     let status = unsafe { actor_anim::exec_get_anim_group(
-        actor.cast(), (&name as *const FName).cast_mut().cast(), frame.cast(), out,
+        actor.cast(), (&name as *const FName).cast_mut().cast(), ptr::from_ref(call).cast_mut().cast(), (&raw mut group).cast(),
         || Ok(animation_services(ctx)), || Ok(actor_anim::Hp2ActorAnimGroupServices { context: ctx, sequence_group }),
         || Ok(script_log_services(ctx)),
     ) };
-    take_error(&mut context, status)
+    take_error(&mut context, status)?;
+    Ok(group)
 }
-pub(crate) unsafe fn has_anim(access: CoreAccess<'_>, actor: *mut AActor, name: FName, frame: *mut hp2_abi::engine::generated::FFrame, out: *mut c_void) -> RuntimeResult<()> {
+/// HasAnim's answer, or `None` when the actor has no mesh: that path only logs and leaves the result untouched.
+pub(crate) unsafe fn has_anim(access: CoreAccess<'_>, actor: *mut AActor, name: FName, call: &NativeCall<'_>) -> RuntimeResult<Option<bool>> {
     let mut context = AnimContext { access, channel_class: ptr::null_mut(), error: None };
     let ctx = (&raw mut context).cast();
+    // The kernel writes only 0 or 1; any other pattern means it never wrote.
+    let mut found = u32::MAX;
     let status = unsafe { actor_anim::exec_has_anim(
-        actor.cast(), (&name as *const FName).cast_mut().cast(), frame.cast(), out,
+        actor.cast(), (&name as *const FName).cast_mut().cast(), ptr::from_ref(call).cast_mut().cast(), (&raw mut found).cast(),
         || Ok(animation_services(ctx)), || Ok(script_log_services(ctx)),
     ) };
-    take_error(&mut context, status)
+    take_error(&mut context, status)?;
+    Ok((found != u32::MAX).then_some(found != 0))
 }
 pub(crate) unsafe fn bone_number(access: CoreAccess<'_>, actor: *mut AActor, bone: FName) -> RuntimeResult<i32> {
     let mut context = AnimContext { access, channel_class: ptr::null_mut(), error: None };

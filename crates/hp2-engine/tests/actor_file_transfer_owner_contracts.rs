@@ -2,6 +2,8 @@ use hp2_abi::engine::generated::{AActor, FFrame, UFunction, UGameSaveInfo, UObje
 use hp2_core::core_access::{CoreAccess, CoreOptions, RuntimeResult};
 use hp2_engine::EngineOwner;
 use std::{fs, path::PathBuf, ptr};
+#[path = "s5b_declared_natives/mod.rs"]
+mod declared;
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
     Ok(())
@@ -56,6 +58,15 @@ unsafe fn call_file(
     object: *mut UObject,
 ) -> RuntimeResult<bool> {
     unsafe {
+        // The frame-free file natives are called through their retail-shaped declarations.
+        let name = match native {
+            323 => "SaveObjectAsFile",
+            324 => "LoadObjectAsFile",
+            325 => "SaveGameSaveInfo",
+            326 => "LoadGameSaveInfo",
+            other => panic!("no actor file native {other}"),
+        };
+        declared::declared(access, "Engine.Actor", name);
         let function = construct(
             access,
             "Core.Function",
@@ -114,14 +125,16 @@ fn actor_file_natives_roundtrip_real_reflected_objects_and_save_info() {
     fs::create_dir_all(root.join("Slots")).unwrap();
     fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions {
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
         command_line: Vec::new(),
         output,
         log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
-    })
+    }) }
     .expect("construct canonical Engine graph");
     let access = owner.access();
     unsafe {
@@ -347,5 +360,79 @@ fn actor_file_natives_roundtrip_real_reflected_objects_and_save_info() {
                 .is_err(),
             "an actual name-table failure still throws after an earlier GNull I/O flag"
         );
+    }
+}
+
+/// Both callers of the frame-free file transfer natives: the interpreted bridge (`call_file`) and
+/// a compiled caller through `execute_script_function` produce the same wire and restore state.
+#[test]
+fn file_transfer_natives_match_through_interpreted_and_compiled_callers() {
+    use hp2_core::script_call::CallValue;
+    let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact directory"))
+        .join(format!("actor-file-transfer-both-{}", std::process::id()));
+    fs::create_dir_all(root.join("System")).unwrap();
+    fs::create_dir_all(root.join("Slots")).unwrap();
+    fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
+    fs::write(root.join("System/DefUser.ini"), "").unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(),
+        system_ini: root.join("System/Default.ini"),
+        user_ini: root.join("System/DefUser.ini"),
+        command_line: Vec::new(),
+        output,
+        log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
+    }) }
+    .expect("construct canonical Engine graph");
+    let access = owner.access();
+    let units = |text: &str| text.chars().map(u32::from).collect::<Vec<_>>();
+    unsafe {
+        let actor = construct(access, "Engine.Actor", access.transient_package()).cast::<AActor>();
+        let info = construct(access, "Engine.GameSaveInfo", access.transient_package()).cast::<UGameSaveInfo>();
+        let system = access.system().unwrap();
+        access
+            .assign_fstring(ptr::addr_of_mut!((*system).save_slot_path), &wide(root.join("Slots").to_str().unwrap()))
+            .unwrap();
+        (*info).num_beans = 21;
+        (*info).num_stars = 22;
+        (*info).num_points = 23;
+        (*info).save_point_id = 24;
+        access.assign_fstring(ptr::addr_of_mut!((*info).current_level_string), &wide("Ch2Skurge_Ω")).unwrap();
+        let compiled = |name: &str, path: &str, object: *mut UObject| {
+            declared::compiled(
+                access, actor.cast(), "Engine.Actor", name, &[true, true], &[],
+                |call| {
+                    call.set_string(CallValue::Argument(0), 0, &units(path)).unwrap();
+                    call.set_object(CallValue::Argument(1), 0, object).unwrap();
+                },
+                |call| call.boolean(CallValue::Return, 0).unwrap(),
+            )
+        };
+        assert!(call_file(access, actor, 325, "bridged.sav", info.cast()).unwrap());
+        assert!(compiled("SaveGameSaveInfo", "compiled.sav", info.cast()).unwrap());
+        let wire = fs::read(root.join("Slots/bridged.sav")).unwrap();
+        assert_eq!(fs::read(root.join("Slots/compiled.sav")).unwrap(), wire, "both callers write the same GameSaveInfo wire");
+        for (restore, label) in [(0, "bridge"), (1, "compiled")] {
+            (*info).num_beans = 0;
+            (*info).num_stars = 0;
+            (*info).num_points = 0;
+            (*info).save_point_id = 0;
+            access.assign_fstring(ptr::addr_of_mut!((*info).current_level_string), &wide("changed")).unwrap();
+            let loaded = if restore == 0 { call_file(access, actor, 326, "compiled.sav", info.cast()).unwrap() }
+                else { compiled("LoadGameSaveInfo", "bridged.sav", info.cast()).unwrap() };
+            assert!(loaded, "{label} load of the other caller's file");
+            assert_eq!(((*info).num_beans, (*info).num_stars, (*info).num_points, (*info).save_point_id), (21, 22, 23, 24), "{label}");
+            assert_eq!(
+                hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(ptr::addr_of!((*info).current_level_string))),
+                units("Ch2Skurge_Ω"),
+                "{label}"
+            );
+        }
+        assert!(!compiled("LoadObjectAsFile", root.join("missing.usa").to_str().unwrap(), info.cast()).unwrap(),
+            "missing reader returns false through the compiled caller as through the bridge");
+        assert!(!compiled("SaveObjectAsFile", root.join("object.usa").to_str().unwrap(), ptr::null_mut()).unwrap(),
+            "null UObject returns false without opening a file through the compiled caller");
+        assert!(!root.join("object.usa").exists());
     }
 }

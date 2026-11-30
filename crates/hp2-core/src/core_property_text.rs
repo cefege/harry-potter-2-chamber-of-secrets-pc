@@ -699,6 +699,7 @@ mod tests {
         std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
         fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
         let owner = CoreOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
         }).unwrap();

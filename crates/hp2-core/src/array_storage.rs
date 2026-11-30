@@ -71,19 +71,96 @@ pub const fn system_allocator() -> Hp2ArrayServices {
     }
 }
 
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AllocationEvent {
+    Realloc { old: usize, new: usize, bytes: usize, succeeded: bool },
+    Free { pointer: usize },
+}
+
+#[cfg(test)]
+pub(crate) struct AllocationEvents {
+    entries: [AllocationEvent; 128],
+    len: usize,
+    overflow: bool,
+}
+
+#[cfg(test)]
+impl AllocationEvents {
+    pub(crate) fn entries(&self) -> &[AllocationEvent] {
+        assert!(!self.overflow, "allocation observation buffer overflowed");
+        &self.entries[..self.len]
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ALLOCATION_OBSERVER: std::cell::Cell<*mut AllocationEvents> = const { std::cell::Cell::new(ptr::null_mut()) };
+}
+
+#[cfg(test)]
+fn observe_allocation(event: AllocationEvent) {
+    let _ = ALLOCATION_OBSERVER.try_with(|slot| {
+        let events = slot.get();
+        if !events.is_null() {
+            // SAFETY: the scope installs a live stack buffer and restores the
+            // previous pointer before it leaves, including during unwinding.
+            unsafe {
+                if (*events).len < 128 {
+                    ptr::addr_of_mut!((*events).entries).cast::<AllocationEvent>().add((*events).len).write(event);
+                    (*events).len += 1;
+                } else {
+                    (*events).overflow = true;
+                }
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn with_allocation_events<R>(run: impl FnOnce() -> R) -> (R, AllocationEvents) {
+    struct Restore(*mut AllocationEvents);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let _ = ALLOCATION_OBSERVER.try_with(|slot| slot.set(self.0));
+        }
+    }
+    let mut events = AllocationEvents {
+        entries: [AllocationEvent::Free { pointer: 0 }; 128], len: 0, overflow: false,
+    };
+    let previous = ALLOCATION_OBSERVER.with(|slot| slot.replace(&raw mut events));
+    let restore = Restore(previous);
+    let result = run();
+    drop(restore);
+    (result, events)
+}
+
+
 unsafe extern "C" fn system_realloc(
     _context: *mut c_void, data: *mut c_void, bytes: usize,
     _max: *const i32, _width: i32, _tag: *const c_void, out: *mut *mut c_void,
 ) -> i32 {
-    if u32::try_from(bytes).is_err() { return 1; }
+    #[cfg(test)]
+    let old = data as usize;
+    if u32::try_from(bytes).is_err() {
+        #[cfg(test)]
+        observe_allocation(AllocationEvent::Realloc { old, new: 0, bytes, succeeded: false });
+        return 1;
+    }
     let result = if bytes == 0 {
         unsafe { libc::free(data); }
         ptr::null_mut()
     } else {
         let result = unsafe { libc::realloc(data, bytes) };
-        if result.is_null() { return 1; }
+        if result.is_null() {
+            #[cfg(test)]
+            observe_allocation(AllocationEvent::Realloc { old, new: 0, bytes, succeeded: false });
+            return 1;
+        }
         result
     };
+    #[cfg(test)]
+    observe_allocation(AllocationEvent::Realloc { old, new: result as usize, bytes, succeeded: true });
     unsafe { out.write(result); }
     0
 }
@@ -97,7 +174,11 @@ unsafe extern "C" fn system_checked_int_size(
 }
 
 unsafe extern "C" fn system_free(_context: *mut c_void, data: *mut c_void) -> i32 {
+    #[cfg(test)]
+    let pointer = data as usize;
     unsafe { libc::free(data); }
+    #[cfg(test)]
+    observe_allocation(AllocationEvent::Free { pointer });
     0
 }
 

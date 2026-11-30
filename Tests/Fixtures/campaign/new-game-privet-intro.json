@@ -1,0 +1,187 @@
+{
+  "schema": "hp2.retail_script_campaign.checkpoint/1",
+  "id": "new-game-privet-intro",
+  "route": "campaign",
+  "description": "Retail main menu New Game, slot 0, then Enter-skipped Privet Drive intro cutscenes, script-driven reload and FlyingFordCutScene to the first Whomping Willow (Adv1Willow) controllable checkpoint, with one gameplay save. No direct map open.",
+  "start_map": "Startup",
+  "input_script": "new-game-privet-intro.txt",
+  "ticks": 1500,
+  "timeout_seconds": 600,
+  "bindings": [
+    "F5=SAVEGAME 1"
+  ],
+  "expect_map_loads": [
+    "PrivetDr.unr",
+    "FlyingFordCutScene",
+    "Adv1Willow"
+  ],
+  "capture_frames": [
+    400,
+    600,
+    800,
+    1000,
+    1200,
+    1300,
+    1450
+  ],
+  "campaign_maps": [
+    "PrivetDr",
+    "FlyingFordCutScene",
+    "Adv1Willow"
+  ],
+  "objective_maps": [],
+  "witnesses": [
+    {
+      "id": "fastforward-returns-control",
+      "kind": "sequence",
+      "steps": [
+        {
+          "type": "log",
+          "regex": "STARING FASTFORWARD"
+        },
+        {
+          "type": "state",
+          "class": "CutScene",
+          "object": "PrivetDr\\.CutScene3",
+          "old": "Running",
+          "new": "FastForwarding"
+        },
+        {
+          "type": "state",
+          "class": "harry",
+          "object": "PrivetDr\\.Harry1",
+          "old": "stateCutIdle",
+          "new": "PlayerWalking"
+        },
+        {
+          "type": "log",
+          "regex": "FINISHED FASTFORWARD"
+        }
+      ]
+    },
+    {
+      "id": "campaign-map-chain",
+      "kind": "sequence",
+      "steps": [
+        {
+          "type": "load_map",
+          "map": "PrivetDr"
+        },
+        {
+          "type": "map_load",
+          "map": "PrivetDr"
+        },
+        {
+          "type": "load_map",
+          "map": "PrivetDr"
+        },
+        {
+          "type": "map_load",
+          "map": "PrivetDr"
+        },
+        {
+          "type": "load_map",
+          "map": "FlyingFordCutScene"
+        },
+        {
+          "type": "map_load",
+          "map": "FlyingFordCutScene"
+        },
+        {
+          "type": "load_map",
+          "map": "Adv1Willow"
+        },
+        {
+          "type": "map_load",
+          "map": "Adv1Willow"
+        }
+      ]
+    },
+    {
+      "id": "willow-control-returned",
+      "kind": "sequence",
+      "steps": [
+        {
+          "type": "load_map",
+          "map": "Adv1Willow"
+        },
+        {
+          "type": "state",
+          "class": "harry",
+          "object": "Adv1Willow\\.Harry0",
+          "old": "InvalidState",
+          "new": "PlayerWalking"
+        },
+        {
+          "type": "state",
+          "class": "harry",
+          "object": "Adv1Willow\\.Harry0",
+          "old": "PlayerWalking",
+          "new": "stateCutIdle"
+        },
+        {
+          "type": "log",
+          "regex": "STARING FASTFORWARD"
+        },
+        {
+          "type": "state",
+          "class": "harry",
+          "object": "Adv1Willow\\.Harry0",
+          "old": "stateCutIdle",
+          "new": "PlayerWalking"
+        },
+        {
+          "type": "log",
+          "regex": "FINISHED FASTFORWARD"
+        }
+      ]
+    },
+    {
+      "id": "gameplay-save-written",
+      "kind": "sequence",
+      "steps": [
+        {
+          "type": "map_load",
+          "map": "Adv1Willow"
+        },
+        {
+          "type": "log",
+          "regex": "Saving game\\.\\.\\. filename: .*Slot0/Save1\\.usa"
+        }
+      ]
+    },
+    {
+      "id": "save-file-present",
+      "kind": "file_exists",
+      "regex": "Slot0/Save1\\.usa$"
+    },
+    {
+      "id": "willow-frame-rendered",
+      "kind": "frame_not_black",
+      "frame": 1200
+    },
+    {
+      "id": "intro-to-willow-changes",
+      "kind": "frame_changes",
+      "frames": [
+        600,
+        1200
+      ]
+    }
+  ],
+  "gating_surfaces": [
+    "captures",
+    "map_loads",
+    "key_actor_states"
+  ],
+  "gating_capture_frames": [
+    400
+  ],
+  "surface_notes": {
+    "captures": "only frame 400 is gated: frame 400 hashes identically in 5 baseline runs; frames 600-1450 (and 200, 500) differ run-to-run on the unmodified baseline (same baseline binary run twice: G10-campaign-01/pair-selfbase-05-allsurfaces and probe-selfbase-02); all frames are still compared and reported",
+    "rng": "ungated: baseline self-comparison DIFFERENT (tick alignment/attribution shifts from ~tick 70, call_count differs); same baseline binary run twice: G10-campaign-01/pair-selfbase-05-allsurfaces and probe-selfbase-02",
+    "actor_transitions": "ungated: ambient/crowd actors enter Auto in a different order or tick run to run on the same baseline; same baseline binary run twice: G10-campaign-01/pair-selfbase-05-allsurfaces and probe-selfbase-02; the harry/CutScene subsequence is gated as key_actor_states",
+    "actor_lifecycle_ledger": "ungated: Build/actor_transition_ledger.validate_trace rejects the real file ($.owners[100].identity must be unique, duplicate <map>.LevelInfo0#0)",
+    "saves": "ungated: Slot0/Save0.usa bytes differ between two runs of the same baseline; same baseline binary run twice: G10-campaign-01/pair-selfbase-05-allsurfaces and probe-selfbase-02"
+  }
+}

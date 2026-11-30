@@ -50,13 +50,12 @@ impl CoreAccess<'_> {
     /// Calls the registered native `UObject::ProcessRemoteFunction` operation.
     ///
     /// # Safety
-    /// Object, function, parameters and optional stack remain valid for the synchronous callback.
+    /// Object, function and initialized reflected parameters remain valid through reentry.
     pub unsafe fn process_remote_function(
         self, object: *mut UObject, function: *mut UFunction, parameters: *mut c_void,
-        stack: *mut hp2_abi::engine::generated::FFrame,
     ) -> RuntimeResult<bool> {
         let ops = unsafe { self.class_ops(object)? };
-        unsafe { (ops.process_remote_function)(self, object, function, parameters, stack) }
+        unsafe { (ops.process_remote_function)(self, object, function, parameters) }
     }
 
 
@@ -212,7 +211,8 @@ impl CoreAccess<'_> {
 
     /// # Safety
     /// The object and function are live records; parameters/results cover their
-    /// reflected layout and do not alias a borrowed class or store view.
+    /// reflected layout and do not alias a borrowed class or store view. A
+    /// non-null result contains a constructed value, including managed headers.
     pub unsafe fn execute_event(
         self,
         object: *mut UObject,
@@ -220,8 +220,13 @@ impl CoreAccess<'_> {
         parameters: *mut c_void,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
+        unsafe { self.verify_script_node_profile(function.cast())?; }
+        unsafe { crate::core_vm::redirect_script_function(self, object, function)?; }
         let ops = unsafe { self.class_ops(object)? };
-        unsafe { (ops.execute_event)(self, object, function, parameters, result) }
+        unsafe { self.with_initialized_script_argument_roots(object, function, parameters.cast(), result, || {
+            (ops.execute_event)(self, object, function, parameters, result)
+        }) }
     }
 
     /// Executes a reflected event by name through the object's canonical class operation.
@@ -382,6 +387,7 @@ impl CoreAccess<'_> {
 
     /// The object and its class remain live through post-load callbacks.
     pub unsafe fn conditional_post_load(self, object: *mut UObject) -> RuntimeResult<()> {
+        unsafe { self.verify_script_object_profile(object)?; }
         object_lifecycle::conditional_post_load_with(object.cast(), &DirectLifecycle(self))
     }
 

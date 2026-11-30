@@ -12,6 +12,7 @@ fn engine_p8_upload_policy_cache_and_errors() {
         .join("engine-p8-upload-policy");
     std::fs::create_dir_all(&root).unwrap();
     let owner = crate::EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("Game.ini"),
         user_ini: root.join("User.ini"),

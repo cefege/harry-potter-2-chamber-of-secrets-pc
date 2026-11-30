@@ -3,6 +3,80 @@
 **Status: startup window retired and verified at test level (macOS arm64);
 functional migration gaps remain.** See "Cutover and retirement record" below.
 
+## Retail-only Applications startup
+
+Normal startup prefers the checksum-verified `retail-only` overlay at
+`~/Library/Application Support/Harry Potter 2/Data/Retail`. A verified
+`out/retail-data` is the only automatic checkout fallback. Prototype roots, legacy
+unmanifested roots and mixed `safe`/`full` overlays are never automatic choices.
+Explicit `-datadir` remains available for deliberately requested development work;
+never use it to demonstrate non-retail content to the user.
+
+The Applications bundle contains the latest built game and bundled importer,
+not the retired launcher. Retail `Startup.unr` is a staging map, not a playable
+starting level. Its leftover `FEMainPage` constructor is a development level
+selector, so opening that stock page is not frontend acceptance.
+
+`retail_frontend` replaces that constructor and its actions with the in-game
+New Game, Load Game, Options, Credits and Quit menu. The console owner requests
+the Main book after the startup pawn exists. The book owns an opaque retail-art
+backdrop beneath the title and Credits; frontend subpage returns cannot expose
+the staging world or enter the in-game pause hub. Options is split into Display,
+Graphics, Audio and Input, retaining the existing settings owners and key-binding
+handlers. `-NOFRONTEND` and explicit playable-map launches retain their non-menu flow.
+
+New Game confirms occupied profiles, clears only engine-owned save artifacts
+in the selected `Slot0`–`Slot5`, selects that profile's canonical search/cache
+context and travels to retail `PrivetDr.unr`. The first save is queued only once
+the destination world and player are live. Load Game uses the real `LoadGame 0`
+path; an explicit Existing saved game entry preserves the original unnumbered
+`Save/Save0.usa` without moving it. The book stays opaque until travel completes.
+
+`Tests/RetailAutomaticStartupSmoke.py` checks automatic retail discovery with an
+isolated HOME, no map/datadir/replay/input arguments, normal audio and hidden
+captures. `Tests/RetailMainMenuSmoke.py` checks replayed pointer/keyboard navigation
+through Credits and the five Options sections, their title returns and Quit cancel;
+`--scenario pause` covers gameplay Options and resume. It compares the Credits/title
+background margin to catch exposed staging pixels. Images still need review.
+Selection regressions are in `paths_bootstrap_contracts`; isolated profile/reset
+contracts are in `retail_frontend_contracts`.
+Native Cocoa/winit dispatch between game ticks is covered separately by
+`Tests/RetailNativeMenuSmoke.py`; see `Docs/UI_REWRITE.md` for its input-source,
+desktop-permission and presentation-evidence contracts.
+
+Observed macOS arm64 evidence is under
+`out/task-20261113/Artifacts/retail-only/`: `retail-book-automatic-startup`,
+`retail-book-navigation`, `retail-book-new-game`, `retail-final-actions-numbered`
+and `retail-actions-legacy`. New Game completed `PrivetDr.unr` and saved Slot0;
+numbered and legacy loads completed their actual saved packages while preserving
+the other profile. Earlier failures and visually rejected captures are retained.
+This verifies prepared-overlay consistency and these runtime paths, not original
+media authenticity, original-native frontend pixel parity or every retail map.
+
+### Retail travel and dialogue corrections
+
+The normal application later crashed after `FlyingFordCutScene` → `Adv1Willow`.
+Live LLDB inspection found a cached object-reference offset of 3092 on a class
+whose current reflected size was only 2444 bytes: class addresses had outlived
+their cached layouts across travel. Core now invalidates reflection caches when
+classes are finalized or layouts relinked; actor cleanup uses that metadata epoch.
+`Tests/RetailTravelSmoke.py` replays the actual retail map chain and requires
+Willow's fallen-bean cleanup, not just successful compilation or a cold save load.
+The corrected run completed 456 ticks and all map loads with exit 0. The original
+fault and live cached-versus-fresh offsets remain in `crash-investigation/`.
+
+Dialogue inherited low-nibble-first EA-XA decoding. The Rust decoder and Python
+package-audit reference now read the high nibble first, following
+[@metalnakls's submitted fix](https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/pull/1)
+and [vgmstream's independent frame-order implementation](https://github.com/vgmstream/vgmstream/blob/master/src/coding/ea_xa_decoder.c).
+Predictor arithmetic, clipping and streaming ownership are unchanged. A retail
+`AllDialog.USA_uax` speech export decoded through Rust in partial requests matches
+the corrected reference byte-for-byte; saturated samples changed from 3 to 0 for
+that sample. This is not a listening assessment or a guarantee for every sound.
+Explicit output-contract acceptance is in `dialogue-eaxa-fix/contract-acceptance.json`;
+historical low-first JSON fixtures and independent native evidence were not refreshed.
+
+
 ## Cutover and retirement record
 
 - `boot::run_main` no longer asks for or runs a launcher round. Missing data or an
@@ -198,3 +272,35 @@ authenticity) was used; the personal install was only read and still verifies. E
   `PrivetIntro` cutscene logs four `CutError` lines in both phases; that criterion was
   not weakened and is not evidence about the slider. PNG checkpoints still need a
   human look.
+
+## Follow-up installed retail acceptance — 2026-11-13
+
+The current `/Applications/HarryPotter2.app` is a clean whole-bundle replacement,
+not a merged update. Its executable SHA-256 is
+`1519fe85adfb2f76f43f6a186ba60b11b1851a33acbbc8d13803affa2eb65bc2`;
+all 28 file-backed Mach-O sections match the qualified release build. Bundle
+validation and signing checks passed. The previous launchable staged bundle was
+removed after replacement.
+
+The installed executable passed automatic retail startup and all four settings
+sections, including nested key bindings and Back/Escape returns. Actual cinematic
+frames confirm that disabling bars reveals more scene, retains subtitles and
+survives restart through the normal `HP.ini` lookup. A prior fixture incorrectly
+measured its inactive `Game.ini` on restart; its visually rejected evidence remains.
+Real asynchronous and synchronous saves show and refresh the Game Saved panel;
+an actual private save-path failure produces no notification and does not stop
+the process.
+
+An ordinary `open /Applications/HarryPotter2.app` with no test or data arguments
+produced an active visible game window, completed `Startup.unr`, and reached
+`FEMainPage`; no launcher was involved. Screen-recording permission is unavailable,
+so the normal desktop observation records window/process/log state rather than a
+desktop screenshot; installed engine captures were reviewed separately.
+
+Exact commands, platform/features/profile, first failures and bounded results are
+under `out/task-20261113/Artifacts/retail-only/verification-commands.txt` and
+`followup-acceptance.json`. This supersedes earlier broad stability wording, not
+the retained historical evidence. Existing PrivetIntro CutError diagnostics,
+subjective audio audition, other platforms and the 42-map release sweep are not
+qualified by these checks.
+

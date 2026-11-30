@@ -1,4 +1,4 @@
-//! Canonical Rust ownership for UAudioSubsystem/ALAudioSubsystem and OpenAL resources.
+//! Canonical Rust ownership for UAudioSubsystem/ALAudioSubsystem and mixer resources.
 
 use hp2_abi::engine::generated::{self, UObject, UEngine, UViewport, UALAudioSubsystem};
 use hp2_audio::console::{Hp2AudioConsoleLeaf, Hp2AudioConsoleServices};
@@ -338,12 +338,12 @@ fn background_suspended(access: CoreAccess<'_>) -> bool {
     !owner.play_in_background.get() && window_unfocused()
 }
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn window_unfocused() -> bool {
     !hp2_platform::input_pump::deterministic_verification() && hp2_platform::keyboard_focus::keyboard_focus_absent()
 }
 
-#[cfg(not(feature = "sdl"))]
+#[cfg(not(feature = "native-window"))]
 fn window_unfocused() -> bool {
     false
 }
@@ -545,17 +545,11 @@ pub(crate) fn stop_all_music(
 }
 
 pub(crate) fn pause_sounds(access: CoreAccess<'_>, audio: *mut UALAudioSubsystem) -> RuntimeResult<()> {
-    with_audio(access, audio, |subsystem, host| {
-        subsystem.pause_sounds(host);
-        Ok(())
-    })
+    with_audio(access, audio, |subsystem, host| subsystem.pause_sounds(host))
 }
 
 pub(crate) fn unpause_sounds(access: CoreAccess<'_>, audio: *mut UALAudioSubsystem) -> RuntimeResult<()> {
-    with_audio(access, audio, |subsystem, host| {
-        subsystem.unpause_sounds(host);
-        Ok(())
-    })
+    with_audio(access, audio, |subsystem, host| subsystem.unpause_sounds(host))
 }
 
 struct AudioExecContext<'a> {
@@ -824,6 +818,62 @@ impl Drop for AudioRuntimeLease {
 #[cfg(test)]
 mod audio_tests {
     use super::{parse_play_in_background, parse_voice_volume};
+
+    #[test]
+    fn pause_and_resume_propagate_mixer_backpressure() {
+        const CHILD: &str = "HP2_AUDIO_PAUSE_BACKPRESSURE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "audio_owner::audio_tests::pause_and_resume_propagate_mixer_backpressure", "--nocapture"])
+                .env(CHILD, "1")
+                .env(hp2_audio::verification::ENV, "1")
+                .status().unwrap();
+            assert!(status.success(), "isolated audio backpressure test failed: {status}");
+            return;
+        }
+        use hp2_core::core_access::{CoreAccess, CoreOptions, RuntimeResult};
+        fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap())
+            .join(format!("audio-pause-backpressure-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("System")).unwrap();
+        std::fs::write(root.join("System/Default.ini"), "").unwrap();
+        std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
+        // SAFETY: the child executes only its own constructed script fixtures.
+        let owner = unsafe { crate::EngineOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None, data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(), output, log_file: None,
+        }) }.unwrap();
+        let access = owner.access();
+        // SAFETY: the canonical native class supplies the audio record layout.
+        let audio = unsafe { access.construct_object(
+            access.native_class("ALAudio.ALAudioSubsystem").unwrap(),
+            access.transient_package(), 0, 0, std::ptr::null_mut(),
+        ) }.unwrap().cast();
+        super::with_audio(access, audio, |subsystem, host| {
+            let mut cfg = super::config(access, audio, 1.0);
+            cfg.max_channels = 1;
+            assert!(subsystem.init(host, &mut cfg)?);
+            subsystem.sources[0].id = 1;
+            subsystem.sources[0].started = true;
+            Ok(())
+        }).unwrap();
+        // No verification ticks consume commands: a stalled output must report
+        // backpressure, not claim that pause/resume reached the audio device.
+        let error = (0..8192).find_map(|_| super::pause_sounds(access, audio).err())
+            .expect("pause must report the bounded mixer queue becoming full");
+        assert!(error.to_string().contains("audio command queue full"), "{error}");
+        let error = super::unpause_sounds(access, audio).unwrap_err();
+        assert!(error.to_string().contains("audio command queue full"), "{error}");
+        super::state(access).unwrap().with_subsystem(audio as usize, |subsystem| {
+            assert!(subsystem.sources[0].paused, "failed resume must preserve paused state");
+            subsystem.sources[0].id = 0;
+            subsystem.sources[0].started = false;
+            Ok(())
+        }).unwrap();
+        hp2_audio::verification::advance(0.01).unwrap();
+        owner.shutdown().unwrap();
+    }
 
     #[test]
     fn voice_volume_is_rounded_clamped_and_rejects_garbage() {

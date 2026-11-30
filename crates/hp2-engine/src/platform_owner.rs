@@ -45,6 +45,7 @@ const SDL_VIEWPORT_OPERATIONS: ClassOps = {
 const CLASS_ABSTRACT: u32 = 1;
 const CLASS_CONFIG: u32 = 4;
 const CLASS_TRANSIENT: u32 = 8;
+const RF_TRANSIENT: u32 = 0x0000_4000;
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 
 const CPF_CONFIG: u32 = 0x0000_4000;
@@ -155,7 +156,8 @@ unsafe fn construct_viewport_parts(access: CoreAccess<'_>, viewport: *mut UViewp
     let canvas_base = access.native_class("Engine.Canvas")?;
     let canvas_name: Vec<u32> = "ini:Engine.Engine.Canvas\0".chars().map(u32::from).collect();
     let canvas_class = unsafe { access.static_load_class(canvas_base, ptr::null_mut(), &canvas_name, 0x0002)? };
-    let canvas = unsafe { access.construct_object(canvas_class, viewport.cast(), 0, 0, ptr::null_mut())? };
+    // Retail class metadata omits CLASS_Transient; this viewport resource must never enter a save.
+    let canvas = unsafe { access.construct_object(canvas_class, viewport.cast(), 0, RF_TRANSIENT, ptr::null_mut())? };
     unsafe {
         ptr::addr_of_mut!((*viewport).canvas).write(canvas.cast());
         ptr::addr_of_mut!((*canvas.cast::<UCanvas>()).viewport).write(viewport.cast());
@@ -276,7 +278,7 @@ unsafe fn destroy_sdl_client(access: CoreAccess<'_>, object: *mut UObject) -> Ru
         }
         if !viewport.is_null() { unsafe { access.conditional_destroy(viewport.cast())?; } }
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     unsafe {
         hp2_platform::game_controller::close();
         let joystick = (*client).joystick;
@@ -287,7 +289,7 @@ unsafe fn destroy_sdl_client(access: CoreAccess<'_>, object: *mut UObject) -> Ru
         (*client).joy_axes = 0;
         (*client).joy_hat_folds_to_buttons = 0;
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     unsafe { hp2_platform::launcher_boot_video::quit(); }
     unsafe { (CLIENT_OPERATIONS.destroy)(access, object) }
 }
@@ -441,9 +443,9 @@ pub unsafe fn init_client(
             (*client).base.windowed_viewport_y = 480;
         }
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     crate::input_options::apply_persisted(access, unsafe { (*client).use_joystick != 0 });
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if unsafe { (*client).use_joystick != 0 } {
         let opened = unsafe {
             hp2_platform::joystick::open_joystick(
@@ -492,7 +494,7 @@ pub(crate) unsafe fn exec(
                 let mut stream = command;
                 Ok(unsafe {
                     hp2_core::command::parse_command(
-                        (&mut stream as *mut *const hp2_core::ansi::Tchar).cast(),
+                        &mut stream,
                         BRIGHTNESS.as_ptr(),
                     ) != 0
                 })
@@ -611,18 +613,20 @@ impl PlatformOwnerState {
     /// The live viewport that owns an SDL window (the game has exactly one).
     pub(crate) fn primary_viewport(&self) -> Option<*mut USDLViewport> {
         self.viewports.borrow().iter().copied().map(|v| v as *mut USDLViewport)
-            .filter(|v| unsafe { !ptr::addr_of!((**v).sdl_window).read_unaligned().is_null() }).min()
+            .filter(|v| hp2_platform::background_mode() || unsafe { !ptr::addr_of!((**v).sdl_window).read_unaligned().is_null() }).min()
     }
     pub(crate) unsafe fn destroy_viewport(&self, viewport: *mut USDLViewport) -> RuntimeResult<()> {
         if viewport.is_null() { return Err(RuntimeError::new("Null canonical SDL viewport")); }
         self.unregister(viewport);
-        #[cfg(feature = "sdl")]
+        #[cfg(feature = "native-window")]
         {
+            crate::camera_owner::sdl_display_exec::cancel_resize(viewport);
             let grabbed = unsafe { (*viewport).mouse_is_grabbed() };
             let window = unsafe { ptr::addr_of!((*viewport).sdl_window).read_unaligned() };
-            unsafe { hp2_platform::mouse_state::update_mouse_grab_state(window.cast(), false, grabbed); }
+            let release = unsafe { hp2_platform::mouse_state::update_mouse_grab_state(window.cast(), false, grabbed) };
             unsafe { (*viewport).set_mouse_is_grabbed(false); }
             if !window.is_null() {
+                hp2_platform::native_window::set_frame_window(ptr::null_mut());
                 unsafe { hp2_platform::window_lifecycle::destroy_window(window.cast()); }
                 unsafe { ptr::addr_of_mut!((*viewport).sdl_window).write_unaligned(ptr::null_mut()); }
             }
@@ -634,6 +638,7 @@ impl PlatformOwnerState {
                     unsafe { cursors.add(index).write_unaligned(ptr::null_mut()); }
                 }
             }
+            release.map_err(|error| RuntimeError::new(&error))?;
         }
         Ok(())
     }
@@ -641,7 +646,7 @@ impl PlatformOwnerState {
         self.viewports.borrow_mut().remove(&(viewport as usize));
     }
 }
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 pub(crate) fn sdl_window(access: CoreAccess<'_>, viewport: *mut USDLViewport) -> RuntimeResult<std::ptr::NonNull<c_void>> {
     let state = crate::engine_owner::platform_state(access)?;
     if !state.owns(viewport) { return Err(RuntimeError::new("SDL viewport is not owned by the canonical platform runtime")); }
@@ -711,6 +716,13 @@ pub unsafe fn unlock_viewport(
     if device.is_null() { return Err(RuntimeError::new("UViewport::Unlock requires a RenderDevice")); }
     let hit_sizes = unsafe { (*viewport).hit_sizes };
     if hit_sizes.num != 0 { return Err(RuntimeError::new("UViewport::Unlock requires an empty hit-size array")); }
+    #[cfg(feature = "native-window")]
+    if blit && crate::engine_owner::platform_state(access)?.owns(viewport.cast()) {
+        let native = unsafe { (*viewport.cast::<USDLViewport>()).sdl_window };
+        if let Some(window) = hp2_platform::native_window::window(native.cast()) {
+            window.pre_present_notify();
+        }
+    }
     unsafe {
         crate::camera_exec::unlock_with(viewport, i32::from(blit), |device, blit| {
             crate::render_device_owner::unlock(access, device.cast(), blit != 0)
@@ -781,7 +793,7 @@ pub(crate) unsafe fn pop_hit(
 pub(crate) unsafe fn update_input(access: CoreAccess<'_>, viewport: *mut USDLViewport, reset: bool) -> RuntimeResult<()> {
     let state = crate::engine_owner::platform_state(access)?;
     if !state.owns(viewport) { return Err(RuntimeError::new("SDL viewport is not owned by the canonical platform runtime")); }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     {
         let mut backend = CoreInputBackend { access, viewport };
         // SAFETY: This call is synchronous; the registered viewport and SDL
@@ -789,11 +801,36 @@ pub(crate) unsafe fn update_input(access: CoreAccess<'_>, viewport: *mut USDLVie
         unsafe { hp2_platform::input_pump::update_input_with(&mut backend, reset) }
             .map_err(|error| error)
     }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     {
         let _ = reset;
         Err(RuntimeError::new("SDL input update requested without the SDL platform feature"))
     }
+}
+
+/// Dispatches a native window event synchronously to the owning viewport.
+///
+/// # Safety
+/// The engine owner and its registered viewport must remain live during dispatch.
+#[cfg(feature = "native-window")]
+pub unsafe fn dispatch_native_event(
+    access: CoreAccess<'_>,
+    event: &hp2_platform::native_window::NativeEvent<()>,
+) -> RuntimeResult<()> {
+    let Some(viewport) = crate::engine_owner::platform_state(access)?.primary_viewport() else {
+        return Ok(());
+    };
+    let mut backend = CoreInputBackend { access, viewport };
+    hp2_platform::input_pump::dispatch_event_with(&mut backend, event)
+}
+
+#[cfg(feature = "native-window")]
+pub(crate) fn release_controller_inputs(access: CoreAccess<'_>) -> RuntimeResult<()> {
+    let Some(viewport) = crate::engine_owner::platform_state(access)?.primary_viewport() else {
+        return Ok(());
+    };
+    let mut backend = CoreInputBackend { access, viewport };
+    hp2_platform::input_pump::release_controller_inputs(&mut backend)
 }
 
 /// Applies source mouse capture to a canonical SDL viewport.
@@ -807,7 +844,7 @@ pub(crate) unsafe fn set_mouse_capture(
     if !crate::engine_owner::platform_state(access)?.owns(viewport) {
         return Err(RuntimeError::new("Mouse capture viewport is not owned by this platform"));
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     {
         hp2_platform::viewport_policy::set_mouse_capture_with(
             capture, focus_only,
@@ -823,7 +860,7 @@ pub(crate) unsafe fn set_mouse_capture(
                     hp2_platform::mouse_state::update_mouse_grab_state(
                         (*viewport).sdl_window.cast(), capture != 0, (*viewport).mouse_is_grabbed(),
                     )
-                };
+                }.map_err(|error| RuntimeError::new(&error))?;
                 unsafe {
                     (*viewport.cast::<UViewport>()).set_b_windows_mouse_available(available);
                     (*viewport).set_mouse_is_grabbed(grabbed);
@@ -832,7 +869,7 @@ pub(crate) unsafe fn set_mouse_capture(
             },
         )
     }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     {
         let _ = (capture, focus_only);
         Err(RuntimeError::new("Mouse capture requested without the SDL platform feature"))
@@ -919,10 +956,10 @@ pub(crate) unsafe fn client_tick(
 /// `SDL_WINDOW_ALLOW_HIGHDPI` (`SDL_video.h`): lets Retina/HiDPI displays back the window with
 /// a native-resolution drawable so the renderer, bitmap menus and text are not upscaled.
 /// `HP2_HIGHDPI=0` restores the old 1x backing store.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 const SDL_WINDOW_ALLOW_HIGHDPI: u32 = 0x0000_2000;
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn high_dpi_flags(flags: u32) -> u32 {
     let flags = if hp2_platform::background_mode() { flags | hp2_platform::viewport::SDL_WINDOW_HIDDEN } else { flags };
     if std::env::var_os("HP2_HIGHDPI").as_deref() == Some(std::ffi::OsStr::new("0")) { flags } else { flags | SDL_WINDOW_ALLOW_HIGHDPI }
@@ -942,12 +979,38 @@ pub unsafe fn open_viewport_window(
     open_y: i32,
 ) -> RuntimeResult<()> {
     if viewport.is_null() { return Err(RuntimeError::new("Null canonical SDL viewport")); }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     {
         let owner = crate::engine_owner::platform_state(access)?;
         if !owner.owns(viewport) { return Err(RuntimeError::new("SDL viewport is not registered")); }
         let client = unsafe { ptr::addr_of!((*viewport).base.outer).read_unaligned().cast::<USDLClient>() };
         if client.is_null() { return Err(RuntimeError::new("SDL viewport has no client")); }
+        if hp2_platform::background_mode() {
+            let width = unsafe { ptr::addr_of!((*client).base.windowed_viewport_x).read_unaligned() };
+            let height = unsafe { ptr::addr_of!((*client).base.windowed_viewport_y).read_unaligned() };
+            let (width, height) = hp2_platform::viewport::open_window_size(new_x, new_y, open_x, open_y, width, height);
+            if width <= 0 || height <= 0 {
+                return Err(RuntimeError::new("Invalid offscreen viewport dimensions"));
+            }
+            unsafe {
+                (*viewport).base.size_x = width;
+                (*viewport).base.size_y = height;
+                (*viewport).base.color_bytes = hp2_platform::viewport::window_color_bytes(
+                    ptr::addr_of!((*client).base.windowed_color_bits).read_unaligned(),
+                );
+                (*viewport).blit_flags &= !hp2_platform::viewport::BLIT_FULLSCREEN;
+                (*viewport).set_lost_fullscreen(false);
+                (*viewport).mouse_scale_x = 1.0;
+                (*viewport).mouse_scale_y = 1.0;
+            }
+            let initialized = unsafe {
+                crate::render_device_owner::create_for_viewport(
+                    access, viewport, width, height, (*viewport).base.color_bytes, false,
+                )?
+            };
+            if !initialized { return Err(RuntimeError::new("Offscreen viewport renderer initialization failed")); }
+            return Ok(());
+        }
         let cursors = unsafe { ptr::addr_of_mut!((*viewport).system_cursors).cast::<*mut c_void>() };
         for slot in 0..hp2_platform::viewport::NUM_SYSTEM_CURSORS {
             if unsafe { cursors.add(slot as usize).read_unaligned() }.is_null() {
@@ -987,13 +1050,6 @@ pub unsafe fn open_viewport_window(
         let existing = unsafe { ptr::addr_of!((*viewport).sdl_window).read_unaligned() };
         if existing.is_null() {
             use hp2_platform::window_lifecycle as windows;
-            for (attribute, value) in [
-                (windows::SDL_GL_DOUBLEBUFFER, 1),
-                (windows::SDL_GL_DEPTH_SIZE, 24),
-                (windows::SDL_GL_RED_SIZE, 8),
-                (windows::SDL_GL_GREEN_SIZE, 8),
-                (windows::SDL_GL_BLUE_SIZE, 8),
-            ] { windows::set_gl_attribute(attribute, value); }
             let borderless = unsafe { ptr::addr_of!((*client).borderless_window).read_unaligned() != 0 };
             let window = windows::create_window_on_display(
                 width, height,
@@ -1004,6 +1060,7 @@ pub unsafe fn open_viewport_window(
                 return Err(RuntimeError::new("SDL_CreateWindow failed"));
             }
             unsafe { ptr::addr_of_mut!((*viewport).sdl_window).write_unaligned(window.cast()); }
+            hp2_platform::native_window::set_frame_window(window.cast());
         }
         unsafe {
             (*viewport).base.size_x = width;
@@ -1017,9 +1074,9 @@ pub unsafe fn open_viewport_window(
         // Use the explicit selector directly. Never briefly enter fullscreen
         // before honoring Windowed, even if older INI values disagree.
         // UseDesktopResolution selects dimensions, not startup fullscreen.
-        use hp2_platform::live_display_mode::{DisplayMode, set_sdl_mode};
-        if let Err(error) = unsafe { set_sdl_mode(window, requested) } {
-            if unsafe { set_sdl_mode(window, DisplayMode::Windowed) }.is_err() { return Err(RuntimeError::new("Startup display mode failed and windowed fallback failed")); }
+        use hp2_platform::live_display_mode::{DisplayMode, set_mode};
+        if let Err(error) = unsafe { set_mode(window, requested) } {
+            if unsafe { set_mode(window, DisplayMode::Windowed) }.is_err() { return Err(RuntimeError::new("Startup display mode failed and windowed fallback failed")); }
             let category = access.intern_str("Warning", hp2_core::name_owner::FindName::Add)?;
             access.emit_log(category, &format!("Startup display mode {requested:?} failed: {error}; restored Windowed").chars().map(u32::from).collect::<Vec<_>>())?;
         }
@@ -1055,17 +1112,17 @@ pub unsafe fn open_viewport_window(
         if !initialized { return Err(RuntimeError::new("SDL viewport renderer initialization failed")); }
         Ok(())
     }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     {
         let _ = (temporary, new_x, new_y, open_x, open_y);
         Err(RuntimeError::new("SDL viewport requested without the SDL platform feature"))
     }
 }
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 struct CoreInputBackend<'a> { access: CoreAccess<'a>, viewport: *mut USDLViewport }
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 impl CoreInputBackend<'_> {
     fn dispatch_event(&mut self, object: *mut UObject, event: &str, params: *mut c_void) -> RuntimeResult<()> {
         if object.is_null() { return Err(RuntimeError::new("Cannot dispatch SDL input to a null object")); }
@@ -1139,9 +1196,20 @@ impl CoreInputBackend<'_> {
     }
     fn resize(&mut self, width: i32, height: i32) -> RuntimeResult<()> {
         let viewport = unsafe { &mut *self.viewport };
-        // SDL reports the desktop drawable's size on fullscreen transitions.
-        // It must not replace the selected logical resolution.
-        if hp2_platform::viewport::is_fullscreen(viewport.blit_flags) { return Ok(()); }
+        // Fullscreen resize events describe the desktop, not the scene.
+        if hp2_platform::viewport::is_fullscreen(viewport.blit_flags) {
+            if crate::camera_owner::sdl_display_exec::resize_pending(self.viewport) {
+                return unsafe { crate::camera_owner::sdl_display_exec::resized(self.access, self.viewport, width, height, false) };
+            }
+            return Ok(());
+        }
+        if viewport.sdl_window.is_null() { return Err(RuntimeError::new("SDL window unavailable")); }
+        let window = viewport.sdl_window.cast();
+        if unsafe { hp2_platform::window_lifecycle::get_window_size(window) } != (width, height) {
+            return Ok(());
+        }
+        let changed = (viewport.base.size_x, viewport.base.size_y) != (width, height);
+        let previous = (viewport.blit_flags, viewport.base.size_x, viewport.base.size_y, viewport.base.color_bytes, viewport.mouse_scale_x, viewport.mouse_scale_y);
         let state = hp2_platform::viewport::resize_viewport(
             hp2_platform::viewport::ViewportSize { blit_flags: viewport.blit_flags, size_x: viewport.base.size_x, size_y: viewport.base.size_y, color_bytes: viewport.base.color_bytes },
             hp2_platform::viewport::BLIT_NO_WINDOW_CHANGE, width, height, hp2_platform::viewport::INDEX_NONE,
@@ -1150,40 +1218,42 @@ impl CoreInputBackend<'_> {
         viewport.base.size_x = state.size_x;
         viewport.base.size_y = state.size_y;
         viewport.base.color_bytes = state.color_bytes;
-        if !viewport.sdl_window.is_null() {
-            let window = viewport.sdl_window.cast();
-            unsafe {
-                hp2_platform::window_lifecycle::set_window_size(window, state.size_x, state.size_y);
-                hp2_platform::window_lifecycle::set_window_fullscreen(
-                    window,
-                    hp2_platform::viewport::is_fullscreen(state.blit_flags),
-                );
-            }
-            let (window_x, window_y) = unsafe { hp2_platform::window_lifecycle::get_window_size(window) };
-            (viewport.mouse_scale_x, viewport.mouse_scale_y) =
-                hp2_platform::viewport::mouse_scale(window_x, window_y, state.size_x, state.size_y);
-        }
+        (viewport.mouse_scale_x, viewport.mouse_scale_y) =
+            hp2_platform::viewport::mouse_scale(width, height, state.size_x, state.size_y);
         let render_device = unsafe { ptr::addr_of!((*viewport).base.ren_dev).read_unaligned() };
-        if !render_device.is_null() {
-            let resized = unsafe {
+        let result = if render_device.is_null() && crate::camera_owner::sdl_display_exec::resize_pending(self.viewport) {
+            Err(RuntimeError::new("SDL viewport renderer unavailable"))
+        } else if render_device.is_null() {
+            Ok(())
+        } else if changed || crate::camera_owner::sdl_display_exec::resize_pending(self.viewport) {
+            match unsafe {
                 crate::render_device_owner::set_res(
-                    self.access,
-                    render_device.cast(),
-                    ptr::addr_of_mut!((*viewport).base),
-                    state.size_x,
-                    state.size_y,
-                    state.color_bytes,
-                    hp2_platform::viewport::is_fullscreen(state.blit_flags),
-                )?
-            };
-            if !resized { return Err(RuntimeError::new("SDL viewport renderer resize failed")); }
+                    self.access, render_device.cast(), ptr::addr_of_mut!((*viewport).base),
+                    state.size_x, state.size_y, state.color_bytes, false,
+                )
+            } {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(RuntimeError::new("SDL viewport renderer resize failed")),
+                Err(error) => Err(error),
+            }
+        } else { Ok(()) };
+        if result.is_err() {
+            (viewport.blit_flags, viewport.base.size_x, viewport.base.size_y, viewport.base.color_bytes, viewport.mouse_scale_x, viewport.mouse_scale_y) = previous;
         }
-        Ok(())
+        let reconciled = unsafe {
+            crate::camera_owner::sdl_display_exec::resized(self.access, self.viewport, width, height, result.is_ok())
+        };
+        match (result, reconciled) {
+            (Err(error), Err(rollback)) => Err(RuntimeError::new(&format!("{error}; resize reconciliation: {rollback}"))),
+            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+            (Ok(()), Ok(())) => Ok(()),
+        }
     }
 }
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 impl hp2_platform::input_pump::UpdateInputBackend for CoreInputBackend<'_> {
     type Error = RuntimeError;
+    fn native_error(&mut self, message: String) -> RuntimeError { RuntimeError::new(&message) }
     fn bind_client(&mut self) -> RuntimeResult<()> {
         if unsafe { (*self.viewport).base.outer }.is_null() { return Err(RuntimeError::new("SDL viewport has no client")); }
         Ok(())
@@ -1239,9 +1309,13 @@ impl hp2_platform::input_pump::UpdateInputBackend for CoreInputBackend<'_> {
         }
         let console = unsafe { (*self.viewport).base.console.cast::<UObject>() };
         if !console.is_null() {
+            if unsafe { crate::ui_mirror::key_event(access, console, key, action)? } { return Ok(()); }
             #[repr(C)] struct Params { key: u8, state: u8, delta: f32, result: u32 }
             let mut params = Params { key: key as u8, state: action as u8, delta, result: 0 };
-            self.dispatch_event(console, "KeyEvent", (&mut params as *mut Params).cast())?;
+            {
+                let _frontend_escape = unsafe { crate::retail_frontend::install_escape_input(access, console, key, action)? };
+                self.dispatch_event(console, "KeyEvent", (&mut params as *mut Params).cast())?;
+            }
             if params.result != 0 {
                 if action == crate::input::IST_RELEASE
                     && unsafe { crate::input::pre_process(input, key, action) != 0 }
@@ -1270,7 +1344,7 @@ impl hp2_platform::input_pump::UpdateInputBackend for CoreInputBackend<'_> {
                         capture,
                         (*viewport).mouse_is_grabbed(),
                     )
-                };
+                }.map_err(|error| RuntimeError::new(&error))?;
                 unsafe {
                     (*viewport.cast::<UViewport>()).set_b_windows_mouse_available(available);
                     (*viewport).set_mouse_is_grabbed(grabbed);

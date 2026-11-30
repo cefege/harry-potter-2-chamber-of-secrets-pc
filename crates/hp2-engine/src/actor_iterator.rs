@@ -7,6 +7,8 @@ use hp2_abi::engine::generated::AActor;
 use crate::actor;
 use hp2_abi::engine::generated::FCheckResult;
 
+pub use crate::actor_iterator_vm_native::{ActorCursor, AllActorsCursor, TraceActorsCursor, VisibleCollidingCursor};
+
 const TOUCHING_SLOT_COUNT: i32 = 4;
 
 #[repr(C)]
@@ -60,13 +62,13 @@ unsafe fn resolve_class(
     if base_class.is_null() {
         return Err(1);
     }
-    let mut class = unsafe { *base_class };
+    let mut class = unsafe { base_class.read_unaligned() };
     if class.is_null() {
         let status = unsafe { (services.default_actor_class)(services.context, &mut class) };
         if status != 0 {
             return Err(status);
         }
-        unsafe { *base_class = class };
+        unsafe { base_class.write_unaligned(class) };
     }
     Ok(class)
 }
@@ -86,8 +88,8 @@ unsafe fn next_matching(
         return Err(1);
     }
     unsafe {
-        *out_actor = std::ptr::null_mut();
-        *out_index = -1;
+        out_actor.write_unaligned(std::ptr::null_mut());
+        out_index.write_unaligned(-1);
     }
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let tag = if let Some(tag) = tag {
@@ -153,8 +155,8 @@ unsafe fn next_matching(
             continue;
         }
         unsafe {
-            *out_actor = candidate;
-            *out_index = candidate_index;
+            out_actor.write_unaligned(candidate);
+            out_index.write_unaligned(candidate_index);
         }
         return Ok(());
     }
@@ -241,7 +243,7 @@ pub unsafe fn touching_actors_next(
     if actor_ptr.is_null() || cursor.is_null() || out_actor.is_null() {
         return Err(1);
     }
-    unsafe { *out_actor = std::ptr::null_mut() };
+    unsafe { out_actor.write_unaligned(std::ptr::null_mut()) };
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let actor = actor_ptr.cast::<AActor>();
     while unsafe { *cursor } < TOUCHING_SLOT_COUNT {
@@ -264,7 +266,7 @@ pub unsafe fn touching_actors_next(
             return Err(status);
         }
         if matches_class != 0 {
-            unsafe { *out_actor = candidate };
+            unsafe { out_actor.write_unaligned(candidate) };
             break;
         }
     }
@@ -323,8 +325,8 @@ pub unsafe fn radius_actors_next(
         return Err(1);
     }
     unsafe {
-        *out_actor = std::ptr::null_mut();
-        *out_index = -1;
+        out_actor.write_unaligned(std::ptr::null_mut());
+        out_index.write_unaligned(-1);
     }
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let center = unsafe { trace_location.read_unaligned() };
@@ -362,8 +364,8 @@ pub unsafe fn radius_actors_next(
             continue;
         }
         unsafe {
-            *out_actor = candidate;
-            *out_index = candidate_index;
+            out_actor.write_unaligned(candidate);
+            out_index.write_unaligned(candidate_index);
         }
         return Ok(());
     }
@@ -393,8 +395,8 @@ pub unsafe fn visible_actors_next(
         return Err(1);
     }
     unsafe {
-        *out_actor = std::ptr::null_mut();
-        *out_index = -1;
+        out_actor.write_unaligned(std::ptr::null_mut());
+        out_index.write_unaligned(-1);
     }
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let center = unsafe { trace_location.read_unaligned() };
@@ -459,8 +461,8 @@ pub unsafe fn visible_actors_next(
             continue;
         }
         unsafe {
-            *out_actor = candidate;
-            *out_index = candidate_index;
+            out_actor.write_unaligned(candidate);
+            out_index.write_unaligned(candidate_index);
         }
         return Ok(());
     }
@@ -482,7 +484,8 @@ pub unsafe fn trace_actors_next(
     }
     let current = unsafe { *hit };
     if current.is_null() {
-        unsafe { *out_actor = std::ptr::null_mut() };
+        // The out parameter is script frame storage: only 4-byte aligned.
+        unsafe { out_actor.write_unaligned(std::ptr::null_mut()) };
         return Ok(());
     }
     let result = current.cast::<FCheckResult>();
@@ -492,7 +495,7 @@ pub unsafe fn trace_actors_next(
     let normal = unsafe { std::ptr::addr_of!((*result).normal).read_unaligned() };
     unsafe {
         *hit = next;
-        *out_actor = actor;
+        out_actor.write_unaligned(actor);
         std::ptr::write(out_location, location);
         std::ptr::write(out_normal, normal);
     }
@@ -515,7 +518,7 @@ pub unsafe fn visible_colliding_actors_next(
     if link.is_null() || actor_ptr.is_null() || trace_location.is_null() || out_actor.is_null() {
         return Err(1);
     }
-    unsafe { *out_actor = std::ptr::null_mut() };
+    unsafe { out_actor.write_unaligned(std::ptr::null_mut()) };
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let trace_location = trace_location.cast::<c_void>();
     loop {
@@ -565,7 +568,7 @@ pub unsafe fn visible_colliding_actors_next(
             return Err(status);
         }
         if is_visible != 0 {
-            unsafe { *out_actor = candidate };
+            unsafe { out_actor.write_unaligned(candidate) };
             return Ok(());
         }
     }
@@ -585,7 +588,7 @@ pub unsafe fn zone_actors_next(
     if zone.is_null() || cursor.is_null() || out_actor.is_null() {
         return Err(1);
     }
-    unsafe { *out_actor = std::ptr::null_mut() };
+    unsafe { out_actor.write_unaligned(std::ptr::null_mut()) };
     let base_class = unsafe { resolve_class(base_class, services) }?;
     let mut index = unsafe { *cursor };
     loop {
@@ -625,7 +628,7 @@ pub unsafe fn zone_actors_next(
             return Err(status);
         }
         if is_in_zone != 0 {
-            unsafe { *out_actor = candidate };
+            unsafe { out_actor.write_unaligned(candidate) };
             return Ok(());
         }
     }

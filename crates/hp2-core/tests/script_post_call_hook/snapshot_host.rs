@@ -1,7 +1,7 @@
 //! Default snapshot forwarding for legacy and result-aware VmHost implementations.
 use hp2_abi::engine::generated::{FFrame, TArrayRaw, UFunction};
 use hp2_core::{
-    canonical_vm_native::CanonicalVmNative,
+    canonical_vm_native::{CanonicalVmNative, VmNativeSpec},
     core_access::{RuntimeError, RuntimeResult},
     object_owner::CanonicalNativeBinding,
     vm_owner::{EventBoundary, StepControl, VmCallOp, VmExecutor, VmFlowOp, VmHost, VmPropertyOp, VmStringOp, VmSystemOp},
@@ -27,7 +27,7 @@ macro_rules! unused_host_leaves {
     () => {
         fn object_at(&self, _: i32) -> RuntimeResult<*mut c_void> { panic!("unexpected object_at") }
         fn native_binding(&self, _: *mut UFunction) -> RuntimeResult<CanonicalNativeBinding> { panic!("unexpected native_binding") }
-        fn external_native(&self, _: u32) -> RuntimeResult<Option<CanonicalVmNative>> { panic!("unexpected external_native") }
+        fn external_native(&self, _: u32) -> RuntimeResult<Option<&'static VmNativeSpec>> { panic!("unexpected external_native") }
         unsafe fn execute_external_native(&self, _: CanonicalVmNative, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> { panic!("unexpected execute_external_native") }
         fn name_text(&self, _: i32) -> RuntimeResult<Vec<u32>> { panic!("unexpected name_text") }
         fn find_name(&self, _: &[u32]) -> RuntimeResult<i32> { panic!("unexpected find_name") }

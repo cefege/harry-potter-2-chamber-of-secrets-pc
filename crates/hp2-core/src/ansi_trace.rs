@@ -150,6 +150,10 @@ pub const RAND_MAX: i32 = 0x7fff_ffff;
 pub const PATH_MAX: usize = 1024;
 pub const DEFAULT_LIMIT: usize = 16384;
 pub const MAX_LIMIT: usize = 262144;
+/// Explicit verification-only extended trace limit; ordinary traces retain the oracle cap.
+pub const EXTENDED_MAX_LIMIT: usize = 1_048_576;
+const EXTENDED_CONTEXT_BYTES: usize = 128 * 1024 * 1024;
+const EXTENDED_GROW_CHUNK: usize = 4096;
 pub const MAX_CONTEXT_BYTES: usize = 32 * 1024 * 1024;
 pub const PHASE_CAPACITY: usize = 48;
 pub const MAP_CAPACITY: usize = 256;
@@ -373,6 +377,7 @@ pub struct TraceState {
     pub ordinal_enabled: bool,
     pub storage_available: bool,
     pub truncated: bool,
+    pub extended: bool,
     pub flushed: bool,
     pub replay_seeded: bool,
     pub diagnostic_seeded: bool,
@@ -383,6 +388,7 @@ pub struct TraceState {
     pub count: usize,
     pub tick_boundary_count: usize,
     pub context_bytes: usize,
+    pub peak_context_bytes: usize,
     pub call_count: u64,
     pub tick_index: u64,
     pub phase: Vec<u8>,
@@ -508,11 +514,24 @@ fn map_token(src: Option<&[u8]>) -> Vec<u8> {
 fn dup(st: &mut TraceState, value: Option<&[u8]>) -> Option<Vec<u8>> {
     let value = value.unwrap_or(b"None");
     let len = value.len() + 1;
-    if len > MAX_CONTEXT_BYTES - st.context_bytes {
+    let cap = if st.extended { EXTENDED_CONTEXT_BYTES } else { MAX_CONTEXT_BYTES };
+    if len > cap.saturating_sub(st.context_bytes) {
         return None;
     }
+    let result = if st.extended {
+        let mut result = Vec::new();
+        if result.try_reserve_exact(value.len()).is_err() {
+            st.storage_available = false;
+            return None;
+        }
+        result.extend_from_slice(value);
+        result
+    } else {
+        value.to_vec()
+    };
     st.context_bytes += len;
-    Some(value.to_vec())
+    st.peak_context_bytes = st.peak_context_bytes.max(st.context_bytes);
+    Some(result)
 }
 
 /// Oracle `appDuplicateRandTraceObjectPath`.
@@ -585,47 +604,86 @@ fn alloc_array<T: Default>(n: usize) -> Vec<T> {
         Vec::new()
     }
 }
+/// Grow one bounded trace array only as needed; keep its indices stable.
+fn ensure_trace_slot<T: Default>(array: &mut Vec<T>, index: usize, limit: usize) -> bool {
+    if index >= limit {
+        return false;
+    }
+    if index < array.len() {
+        return true;
+    }
+    let new_len = array.len().saturating_mul(2).max(index + 1).max(EXTENDED_GROW_CHUNK).min(limit);
+    if array.try_reserve_exact(new_len - array.len()).is_err() {
+        return false;
+    }
+    array.resize_with(new_len, T::default);
+    true
+}
 
-/// Oracle `appRandTraceLimit`.
-fn rand_trace_limit() -> usize {
-    let Some(value) = env_nonempty(c"HP2_RNG_TRACE_LIMIT") else {
-        return DEFAULT_LIMIT;
-    };
+fn copy_phase(st: &mut TraceState) -> Option<Vec<u8>> {
+    if !st.extended {
+        return Some(st.phase.clone());
+    }
+    let mut phase = Vec::new();
+    if phase.try_reserve_exact(st.phase.len()).is_err() {
+        st.storage_available = false;
+        st.truncated = true;
+        return None;
+    }
+    phase.extend_from_slice(&st.phase);
+    Some(phase)
+}
+
+fn extended_requested() -> bool {
+    extended_flags(
+        env_nonempty(c"HP2_DETERMINISTIC_VERIFICATION").as_deref(),
+        env_nonempty(c"HP2_RNG_TRACE_EXTENDED").as_deref(),
+    )
+}
+
+fn extended_flags(verification: Option<&[u8]>, extension: Option<&[u8]>) -> bool {
+    verification == Some(b"1") && extension == Some(b"1")
+}
+
+fn effective_limit(value: Option<&[u8]>, extended: bool) -> usize {
+    let max = if extended { EXTENDED_MAX_LIMIT } else { MAX_LIMIT };
+    let Some(value) = value else { return DEFAULT_LIMIT; };
     if !value.iter().all(u8::is_ascii_digit) {
         return DEFAULT_LIMIT;
     }
     let mut parsed: u64 = 0;
-    for &d in &value {
-        parsed = match parsed
-            .checked_mul(10)
-            .and_then(|p| p.checked_add(u64::from(d - b'0')))
-        {
+    for &d in value {
+        parsed = match parsed.checked_mul(10).and_then(|p| p.checked_add(u64::from(d - b'0'))) {
             Some(p) => p,
-            None => return MAX_LIMIT,
+            None => return max,
         };
     }
-    if parsed > MAX_LIMIT as u64 {
-        MAX_LIMIT
-    } else {
-        parsed as usize
-    }
+    parsed.min(max as u64) as usize
+}
+
+/// Oracle `appRandTraceLimit`.
+fn rand_trace_limit(extended: bool) -> usize {
+    effective_limit(env_nonempty(c"HP2_RNG_TRACE_LIMIT").as_deref(), extended)
 }
 
 // ---- tick and init ----
 
 fn append_tick_boundary(st: &mut TraceState) {
+    if st.extended && !ensure_trace_slot(&mut st.tick_boundaries, st.tick_boundary_count, st.limit) {
+        st.truncated = true;
+        st.storage_available = false;
+        return;
+    }
     if st.tick_boundary_count >= st.limit || st.tick_boundaries.is_empty() {
         if st.limit > 0 {
             st.truncated = true;
         }
         return;
     }
+    let Some(phase) = copy_phase(st) else { return; };
     let i = st.tick_boundary_count;
     st.tick_boundary_count += 1;
-    st.tick_boundaries[i] = TickBoundary {
-        index: st.tick_index,
-        phase: st.phase.clone(),
-    };
+    st.tick_boundaries[i] = TickBoundary { index: st.tick_index, phase };
 }
 
 fn reset_tick_state(st: &mut TraceState) {
@@ -661,11 +719,12 @@ pub fn initialize(st: &mut TraceState) {
         && path.len() < PATH_MAX
     {
         st.path = path;
-        st.limit = rand_trace_limit();
+        st.extended = extended_requested();
+        st.limit = rand_trace_limit(st.extended);
         st.enabled = true;
         st.ordinal_enabled = true;
         if st.limit > 0 {
-            let n = st.limit;
+            let n = if st.extended { st.limit.min(EXTENDED_GROW_CHUNK) } else { st.limit };
             st.samples = alloc_array(n);
             st.tick_boundaries = alloc_array(n);
             st.function_events = alloc_array(n);
@@ -813,19 +872,35 @@ fn record_sample<E>(
     capture: impl FnOnce(&mut TraceState, &mut Sample) -> Result<bool, E>,
 ) -> Result<(), E> {
     let ordinal = st.call_count;
-    st.call_count += 1;
+    let Some(next) = ordinal.checked_add(1) else {
+        st.truncated = true;
+        return Ok(());
+    };
+    st.call_count = next;
+    if st.extended && st.truncated {
+        return Ok(());
+    }
+    if st.extended && !ensure_trace_slot(&mut st.samples, st.count, st.limit) {
+        if st.count < st.limit {
+            st.storage_available = false;
+        }
+        st.truncated = true;
+        return Ok(());
+    }
     if st.count >= st.limit || st.samples.is_empty() {
         st.truncated = true;
         return Ok(());
     }
+    let Some(phase) = copy_phase(st) else { return Ok(()); };
     let mut sample = Sample {
         ordinal,
         value,
         tick_index: st.tick_index,
-        phase: st.phase.clone(),
+        phase,
         ..Sample::default()
     };
     if !capture(st, &mut sample)? {
+        release_sample(st, &mut sample);
         st.truncated = true;
         return Ok(());
     }
@@ -989,6 +1064,11 @@ fn begin_actor_prebegin_trace(
     function: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_actor_prebegin_play(svc, function);
+    if relevant && st.extended && !ensure_trace_slot(&mut st.prebegin_events, st.prebegin_event_count, st.limit) {
+        st.truncated = true;
+        st.storage_available = false;
+        return Ok(None);
+    }
     if !relevant || st.prebegin_event_count >= st.limit || st.prebegin_events.is_empty() {
         if relevant && st.limit > 0 {
             st.truncated = true;
@@ -1054,6 +1134,11 @@ fn begin_game_info_is_relevant_trace(
     frame: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_game_info_is_relevant(svc, function);
+    if relevant && st.extended && !ensure_trace_slot(&mut st.function_events, st.function_event_count, st.limit) {
+        st.truncated = true;
+        st.storage_available = false;
+        return Ok(None);
+    }
     if !relevant || st.function_event_count >= st.limit || st.function_events.is_empty() {
         if relevant && st.limit > 0 {
             st.truncated = true;
@@ -1106,6 +1191,11 @@ fn begin_game_info_relevance_trace(
     frame: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_game_info_is_relevant(svc, function);
+    if relevant && st.extended && !ensure_trace_slot(&mut st.relevance_events, st.relevance_event_count, st.limit) {
+        st.truncated = true;
+        st.storage_available = false;
+        return Ok(None);
+    }
     if !relevant || st.relevance_event_count >= st.limit || st.relevance_events.is_empty() {
         if relevant && st.limit > 0 {
             st.truncated = true;
@@ -2059,5 +2149,57 @@ mod rng_trace_metadata_tests {
             !trace.contains("\"requested_seed\""),
             "replay retained diagnostic requested seed: {trace}"
         );
+    }
+}
+
+#[cfg(test)]
+mod extended_trace_tests {
+    use super::*;
+
+    #[test]
+    fn extended_mode_requires_both_explicit_flags() {
+        assert!(extended_flags(Some(b"1"), Some(b"1")));
+        assert!(!extended_flags(None, Some(b"1")));
+        assert!(!extended_flags(Some(b"1"), None));
+        assert!(!extended_flags(Some(b"true"), Some(b"1")));
+    }
+
+    #[test]
+    fn extended_limit_preserves_ordinary_clamp_and_bounds() {
+        assert_eq!(effective_limit(Some(b"1048576"), false), MAX_LIMIT);
+        assert_eq!(effective_limit(Some(b"1048576"), true), EXTENDED_MAX_LIMIT);
+        assert_eq!(effective_limit(Some(b"999999999999999999999999"), true), EXTENDED_MAX_LIMIT);
+        assert_eq!(effective_limit(Some(b"+1"), true), DEFAULT_LIMIT);
+    }
+
+    #[test]
+    fn extended_storage_grows_fallibly_and_stops_at_limit() {
+        let mut slots = Vec::<u64>::new();
+        assert!(ensure_trace_slot(&mut slots, 0, EXTENDED_GROW_CHUNK + 1));
+        assert_eq!(slots.len(), EXTENDED_GROW_CHUNK);
+        assert!(ensure_trace_slot(&mut slots, EXTENDED_GROW_CHUNK, EXTENDED_GROW_CHUNK + 1));
+        assert_eq!(slots.len(), EXTENDED_GROW_CHUNK + 1);
+        assert!(!ensure_trace_slot(&mut slots, EXTENDED_GROW_CHUNK + 1, EXTENDED_GROW_CHUNK + 1));
+        let mut impossible = Vec::<u128>::new();
+        assert!(!ensure_trace_slot(&mut impossible, usize::MAX - 1, usize::MAX));
+    }
+
+    #[test]
+    fn extended_context_and_ordinal_exhaustion_fail_closed() {
+        let mut st = TraceState {
+            extended: true, storage_available: true, limit: 4,
+            context_bytes: EXTENDED_CONTEXT_BYTES, ..TraceState::default()
+        };
+        record_sample(&mut st, 1, |st, sample| {
+            sample.actor = dup(st, Some(b"x"));
+            Ok::<_, std::convert::Infallible>(sample.actor.is_some())
+        }).unwrap();
+        assert!(st.truncated);
+        assert_eq!((st.count, st.call_count), (0, 1));
+        st.truncated = false;
+        st.call_count = u64::MAX;
+        record_sample(&mut st, 1, |_, _| Ok::<_, std::convert::Infallible>(true)).unwrap();
+        assert!(st.truncated);
+        assert_eq!(st.call_count, u64::MAX);
     }
 }

@@ -6,9 +6,9 @@
 
 use crate::core_access::{RuntimeError, RuntimeResult};
 use crate::core_native_catalog::{self, CoreNative};
-use crate::canonical_vm_native::CanonicalVmNative;
+use crate::canonical_vm_native::{CanonicalVmNative, FrameFreeNativeSpec, VmNativeSpec};
 use crate::object_owner::CanonicalNativeBinding;
-use crate::{math, vm_convert, vm_flow, vm_frame, vm_scalar, vm_string, vm_vector};
+use crate::{math, vm_convert, vm_flow, vm_frame, vm_scalar, vm_vector};
 use hp2_abi::engine::generated::{FFrame, TArrayRaw, UFunction, UStruct};
 use crate::math::FRotator;
 use hp2_abi::FVector;
@@ -16,14 +16,7 @@ use std::alloc::Layout;
 use std::ffi::c_void;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
-
-const fn zero_vector() -> FVector {
-    FVector { x: 0.0, y: 0.0, z: 0.0 }
-}
-
-const fn zero_rotator() -> FRotator {
-    FRotator { pitch: 0, yaw: 0, roll: 0 }
-}
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Result of one bytecode step or script event.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,6 +25,45 @@ pub enum StepControl {
     Continue,
     /// The current script event has returned or executed `EX_Stop`.
     Return,
+}
+
+/// Receives every root statement the function interpreter finishes: the function, the
+/// statement's script offset and the offset of the next statement (`None` after a return, error
+/// or the end of the script). Offsets are the script-relative positions of the token audit.
+pub type StatementObserver = fn(function: *mut UFunction, offset: usize, next: Option<usize>);
+
+static STATEMENT_OBSERVER: AtomicUsize = AtomicUsize::new(0);
+
+/// Installs (`Some`) or removes (`None`) the process-wide statement observer used by the
+/// script-coverage differential. While none is installed the interpreter pays one relaxed load
+/// per statement and nothing else.
+pub fn set_statement_observer(observer: Option<StatementObserver>) {
+    STATEMENT_OBSERVER.store(observer.map_or(0, |observer| observer as usize), Ordering::Release);
+}
+
+fn observe_statement(function: *mut UFunction, offset: usize, next: Option<usize>) {
+    let raw = STATEMENT_OBSERVER.load(Ordering::Acquire);
+    if raw != 0 {
+        // SAFETY: the only non-zero values stored are `StatementObserver` function pointers.
+        let observer = unsafe { std::mem::transmute::<usize, StatementObserver>(raw) };
+        observer(function, offset, next);
+    }
+}
+
+/// Reports one statement the native-iterator driver finishes inside a `foreach` body (the body
+/// runs inside the iterator native's own step, never through `run_script`): `from` is the
+/// statement's code pointer, `next` the code pointer after it (`None` for a return/error).
+///
+/// # Safety
+/// `frame` is the live frame of the running iterator, `from`/`next` point into its function script.
+pub(crate) unsafe fn observe_frame_statement(frame: *mut FFrame, from: *mut u8, next: Option<*mut u8>) {
+    if STATEMENT_OBSERVER.load(Ordering::Relaxed) == 0 { return; }
+    let node = unsafe { (*frame).node }.cast::<hp2_abi::engine::generated::UStruct>();
+    if node.is_null() { return; }
+    let script = unsafe { std::ptr::addr_of!((*node).script).read_unaligned() };
+    if script.data.is_null() { return; }
+    let base = script.data.cast::<u8>() as usize;
+    observe_statement(node.cast(), (from as usize).wrapping_sub(base), next.filter(|n| !n.is_null()).map(|n| (n as usize).wrapping_sub(base)));
 }
 
 /// Boundary callback kind for direct event tracing and explicit local cleanup.
@@ -119,56 +151,10 @@ pub enum VmSystemOp {
     DynamicCast,
     /// Metaclass cast.
     MetaCast,
-    /// Class ancestry query.
-    ClassIsChildOf,
-    /// Object ancestry query.
-    IsA,
     /// Canonical object construction.
     NewObject,
-    /// Engine random operation.
-    Rand,
-    /// Engine random operation.
-    FRand,
-    /// Engine random operation.
-    VRand,
-    /// Engine random operation.
-    RotRand,
-    /// Engine random operation.
-    RandRange,
-    /// State transition.
-    GotoState,
-    /// State control.
-    Enable,
-    /// State control.
-    Disable,
-    /// State query.
-    IsInState,
-    /// State query.
-    GetStateName,
-    /// Engine logging.
-    Log,
-    /// Engine warning.
-    Warn,
-    /// Configuration persistence.
-    SaveConfig,
     /// Configuration reset.
     ResetConfig,
-    /// Localization lookup.
-    Localize,
-    /// Property text retrieval.
-    GetPropertyText,
-    /// Property text update.
-    SetPropertyText,
-    /// Static configuration persistence.
-    StaticSaveConfig,
-    /// Enum lookup.
-    GetEnum,
-    /// Language lookup.
-    GetLanguage,
-    /// Dynamic object loading.
-    DynamicLoadObject,
-    /// Native Commandlet.Main wrapper dispatching the receiver's Main event.
-    CommandletMain,
     /// Explicit catalog slots represented by the high-native adapters.
     NativeTableSlot(u32),
 }
@@ -178,32 +164,31 @@ pub enum VmSystemOp {
 pub enum VmStringOp {
     /// Discard an FString expression.
     Eat,
-    /// Concatenate strings.
-    Concat,
-    /// Append strings with a space.
-    At,
-    /// Lexical string comparison.
-    Compare,
-    /// Case-insensitive equality.
-    CaseInsensitiveEqual,
-    /// String length.
-    Len,
-    /// Substring search.
-    InStr,
-    /// Substring extraction.
-    Mid,
-    /// Prefix extraction.
-    Left,
-    /// Suffix extraction.
-    Right,
-    /// ASCII uppercase.
-    Caps,
-    /// TCHAR construction.
-    Chr,
-    /// First TCHAR value.
-    Asc,
     /// String conversion.
     Convert,
+}
+
+/// The ordered diagnostic wrapper for an error raised by one native binding.
+pub(crate) fn native_error_context(native: CanonicalNativeBinding, opcode: u32) -> String {
+    // A Core frame-free native keeps the diagnostic its frame arm produced.
+    if let CanonicalNativeBinding::FrameFree(spec) = native {
+        let owned = crate::core_frame_free_natives::CORE_FRAME_FREE_NATIVES
+            .as_ptr_range()
+            .contains(&std::ptr::from_ref(spec));
+        if owned {
+            let token = match spec.native_index {
+                Some(index) => core_native_catalog::by_opcode(i32::from(index)).map(|catalog| catalog.token_name),
+                None => {
+                    let name = format!("intU{}exec{}", spec.class_name, spec.function_name);
+                    core_native_catalog::iter().find(|catalog| catalog.token_name == name).map(|catalog| catalog.token_name)
+                }
+            };
+            if let Some(token) = token {
+                return format!("Core native Core({token}) ({opcode})");
+            }
+        }
+    }
+    format!("Core native {native:?} ({opcode})")
 }
 
 /// Engine-thread operations required by the direct Core VM.
@@ -218,7 +203,7 @@ pub trait VmHost: Sized {
     fn native_binding(&self, function: *mut UFunction) -> RuntimeResult<CanonicalNativeBinding>;
 
     /// Resolve an external numeric native after the Core catalog has no match.
-    fn external_native(&self, opcode: u32) -> RuntimeResult<Option<CanonicalVmNative>>;
+    fn external_native(&self, opcode: u32) -> RuntimeResult<Option<&'static VmNativeSpec>>;
 
     /// Executes an external native against this host's canonical owner.
     ///
@@ -228,6 +213,43 @@ pub trait VmHost: Sized {
         &self, native: CanonicalVmNative, object: *mut c_void,
         frame: *mut FFrame, result: *mut c_void,
     ) -> RuntimeResult<()>;
+
+    /// Resolve the numeric external native binding after the Core catalog has no match.
+    ///
+    /// Hosts with frame-free registrations return those first. The default exposes only
+    /// the frame backend.
+    fn external_native_binding(&self, opcode: u32) -> RuntimeResult<Option<CanonicalNativeBinding>> {
+        Ok(self.external_native(opcode)?.map(CanonicalNativeBinding::External))
+    }
+
+    /// Publish an authenticated state parser's current cursor before reentry.
+    /// Other frames have no persistent state cursor to update.
+    fn publish_frame_cursor(&self, _frame: *mut FFrame) {}
+
+    /// Lets the Core state owner replace its discarded-result marker at the
+    /// actual writer. Ordinary VM hosts retain their original destination.
+    fn with_native_result(
+        &self, _vm: &VmExecutor<'_, Self>, _native: CanonicalNativeBinding, _opcode: u32,
+        _object: *mut c_void, _frame: *mut FFrame, result: *mut c_void,
+        run: impl FnOnce(*mut c_void) -> RuntimeResult<StepControl>,
+    ) -> RuntimeResult<StepControl> { run(result) }
+
+    /// Marshals bytecode arguments into a typed call for a frame-free native.
+    ///
+    /// `function` is the declared native being called, or null for a bare numeric opcode; a
+    /// name-bound spec has no numeric declaration and requires it.
+    ///
+    /// # Safety
+    /// The receiver, frame and result satisfy the registered native's contract.
+    unsafe fn execute_frame_free_native(
+        &self, _vm: &VmExecutor<'_, Self>, _native: &'static FrameFreeNativeSpec, _function: *mut UFunction,
+        _object: *mut c_void, _frame: *mut FFrame, _result: *mut c_void,
+    ) -> RuntimeResult<()> {
+        Err(RuntimeError::new("Host cannot execute frame-free natives"))
+    }
+
+    /// Core-owned frame-free native for this numeric index; it outranks the Core catalog.
+    fn core_frame_free_native(&self, _opcode: u32) -> Option<&'static FrameFreeNativeSpec> { None }
 
     /// Resolve a name index to its exact UTF-32 spelling.
     fn name_text(&self, index: i32) -> RuntimeResult<Vec<u32>>;
@@ -355,6 +377,26 @@ pub trait VmHost: Sized {
     /// A scoped, owner-validated per-object function substitution.
     fn redirect_function(&self, _object: *mut c_void, function: *mut UFunction) -> RuntimeResult<*mut UFunction> { Ok(function) }
 
+    /// Temporary mixed dispatch: a selected compiled body never falls back on error.
+    fn execute_compiled_call(
+        &self, _object: *mut c_void, _function: *mut UFunction, _parameters: *mut u8,
+        _result: *mut c_void, _from_script: bool, _presence: Option<&[bool]>,
+    ) -> RuntimeResult<bool> { Ok(false) }
+
+    /// Canonical Core roots initialized values across mixed execution/reentry.
+    fn with_function_roots<R>(
+        &self, _object: *mut c_void, _function: *mut UFunction, _parameters: *mut u8,
+        _locals: *mut u8, _size: usize, _result: *mut c_void,
+        execute: impl FnOnce() -> RuntimeResult<R>,
+    ) -> RuntimeResult<R> { execute() }
+
+    fn parameters_copied(&self, _function: *mut UFunction, _locals: *mut u8, _parameters: *mut u8) -> RuntimeResult<()> { Ok(()) }
+
+    /// Publish a completed value write to matching live result roots.
+    fn result_written(&self, _result: *mut c_void) {}
+    /// Keep an already-constructed expression destination visible during evaluation.
+    fn with_constructed_result<R>(&self, _result: *mut c_void, _extent: usize, body: impl FnOnce() -> R) -> R { body() }
+
     /// Notify the object owner at event entry/exit; the executor owns frame/local allocation.
     fn event_boundary(
         &self,
@@ -430,6 +472,7 @@ pub struct VmExecutor<'host, H: VmHost> {
     host: &'host H,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl<'host, H: VmHost> VmExecutor<'host, H> {
     /// Create an executor borrowing the canonical host without taking mutable access.
     #[must_use]
@@ -489,8 +532,30 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         parameters: *mut u8,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
+        unsafe { self.execute_event_with_presence(object, function, parent, parameters, result, None) }
+    }
+
+    /// # Safety
+    /// Same live-record and storage contract as `execute_event`; presence records
+    /// the original ordered argument evaluation, not the values in the buffer.
+    pub(crate) unsafe fn execute_event_with_presence(
+        &self, object: *mut c_void, function: *mut UFunction, parent: *mut FFrame,
+        parameters: *mut u8, result: *mut c_void, presence: Option<&[bool]>,
+    ) -> RuntimeResult<()> {
         let function = self.host.redirect_function(object, function)?;
         if function.is_null() { return Err(RuntimeError::new("Null redirected script function")); }
+        if self.host.execute_compiled_call(object, function, parameters, result, !parent.is_null(), presence)? { return Ok(()); }
+        unsafe { self.execute_interpreted_event(object, function, parent, parameters, result, !parent.is_null()) }
+    }
+
+    /// Migration-only path for a resolved, genuinely unconverted callee.
+    ///
+    /// # Safety
+    /// Same canonical function/storage contract as `execute_event`.
+    pub(crate) unsafe fn execute_interpreted_event(
+        &self, object: *mut c_void, function: *mut UFunction, parent: *mut FFrame,
+        parameters: *mut u8, result: *mut c_void, from_script: bool,
+    ) -> RuntimeResult<()> {
         let structure = function.cast::<UStruct>();
         let script = unsafe { std::ptr::addr_of!((*structure).script).read() };
         let base = script.data.cast::<u8>();
@@ -525,6 +590,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
             .map_err(|error| error.with_context("allocating Core VM locals"))?;
         let locals_ptr = locals.as_ptr();
 
+        let outcome = self.host.with_function_roots(object, function, parameters, locals_ptr, size, result, || {
         let mut raw_frame = MaybeUninit::<FFrame>::uninit();
         let frame = raw_frame.as_mut_ptr();
         unsafe {
@@ -548,6 +614,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
             if parameter_size != 0 {
                 unsafe { std::ptr::copy_nonoverlapping(parameters, locals_ptr, parameter_size) };
             }
+            self.host.parameters_copied(function, locals_ptr, parameters)?;
             let observed_result = result;
             let return_offset = unsafe { (*function).return_value_offset };
             let result = if result.is_null() && return_offset != u16::MAX {
@@ -558,10 +625,10 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
             } else { result };
             if unsafe { (*function).function_flags } & crate::vm_dispatch::FUNC_NATIVE != 0 {
                 let native = self.host.native_binding(function)?;
-                unsafe { self.execute_native(native, u32::from((*function).i_native), object, frame, result)?; }
+                unsafe { self.execute_native_function(native, u32::from((*function).i_native), function, object, frame, result)?; }
             } else {
                 self.host.interpreted_call_with_locals_snapshot(
-                    object, function, frame, observed_result, result, !parent.is_null(), base, script_length,
+                    object, function, frame, observed_result, result, from_script, base, script_length,
                     locals_ptr, size, parameter_size,
                     || unsafe { self.run_script(object, function, frame, result, base, script_length) },
                 )?;
@@ -592,6 +659,8 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                     .map_err(|error| error.with_context("leaving Core VM event")),
             );
         }
+        outcome
+        });
         self.host.free_locals(locals, layout);
         outcome.map_err(|error| {
             error.with_context(&format!("Core event {:#x}", function as usize))
@@ -640,6 +709,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 .map_err(|error| error.with_context("checking Core VM runaway guard"))?;
             steps = steps.wrapping_add(1);
             if unsafe { code.read() } == 4 {
+                observe_statement(function, offset, None);
                 unsafe {
                     std::ptr::addr_of_mut!((*frame).code).write(code.add(1));
                     self.step(frame, result)?;
@@ -653,7 +723,14 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 }
                 return Ok(());
             }
-            if unsafe { self.step(frame, statement_result)? } == StepControl::Return {
+            let control = self.host.with_constructed_result(statement_result, std::mem::size_of::<TArrayRaw>(), || unsafe { self.step(frame, statement_result) });
+            if STATEMENT_OBSERVER.load(Ordering::Relaxed) != 0 {
+                let after = unsafe { std::ptr::addr_of!((*frame).code).read() };
+                let next = (matches!(control, Ok(StepControl::Continue)) && !after.is_null())
+                    .then(|| (after as usize).wrapping_sub(base as usize));
+                observe_statement(function, offset, next);
+            }
+            if control? == StepControl::Return {
                 return Ok(());
             }
         }
@@ -672,11 +749,19 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
-        unsafe {
+        let outcome = unsafe {
             vm_frame::step_argument_with(frame, result, |opcode, object, frame, result| {
                 self.dispatch_operand(opcode, object, frame, result)
             })
-        }
+        };
+        self.host.publish_frame_cursor(frame);
+        outcome
+    }
+
+    /// Evaluate into an already-constructed temporary without publishing a write.
+    pub(crate) unsafe fn step_constructed_argument<T>(&self, frame: *mut FFrame, result: *mut T) -> RuntimeResult<()> {
+        self.host.with_constructed_result(result.cast(), std::mem::size_of::<T>(),
+            || unsafe { self.step_argument(frame, result.cast()) })
     }
 
     /// Finish argument parsing, preserving the optional live debug expression behavior.
@@ -685,24 +770,29 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
     /// Returns the first debug-expression error.
     ///
     /// # Safety
-    /// The frame cursor points to a valid function-parameter terminator and readable next opcode.
+    /// The frame is live; its cursor is null for a native call without bytecode
+    /// arguments, or points to a valid terminator and readable next opcode.
     pub unsafe fn finish_arguments(&self, frame: *mut FFrame) -> RuntimeResult<()> {
-        unsafe {
+        let outcome = unsafe {
             vm_frame::finish_arguments_with(frame, |opcode, object, frame, result| {
                 self.dispatch_operand(opcode, object, frame, result)
             })
-        }
+        };
+        self.host.publish_frame_cursor(frame);
+        outcome
     }
 
 
     unsafe fn read_argument<T: Copy>(&self, frame: *mut FFrame) -> RuntimeResult<T> {
         let mut value = MaybeUninit::<T>::uninit();
-        unsafe { self.step_argument(frame, value.as_mut_ptr().cast())? };
+        unsafe { self.step_into(frame, value.as_mut_ptr())? };
         Ok(unsafe { value.assume_init() })
     }
 
     unsafe fn step_into<T>(&self, frame: *mut FFrame, output: *mut T) -> RuntimeResult<()> {
-        unsafe { self.step_argument(frame, output.cast()) }
+        // These private callers use only scalar, vector and rotator POD storage.
+        unsafe { output.cast::<u8>().write_bytes(0, std::mem::size_of::<T>()); }
+        self.host.with_constructed_result(output.cast(), std::mem::size_of::<T>(), || unsafe { self.step_argument(frame, output.cast()) })
     }
 
     unsafe fn finish(&self, frame: *mut FFrame) -> RuntimeResult<()> {
@@ -726,17 +816,37 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<StepControl> {
+        // SAFETY: forwarded from this method's contract; a bare opcode has no function.
+        unsafe { self.execute_native_function(native, opcode, std::ptr::null_mut(), object, frame, result) }
+    }
+
+    /// `execute_native` for a call that resolved a declared native function.
+    ///
+    /// # Safety
+    /// As `execute_native`; `function` is null or the live declaration being called.
+    pub(crate) unsafe fn execute_native_function(
+        &self,
+        native: CanonicalNativeBinding,
+        opcode: u32,
+        function: *mut UFunction,
+        object: *mut c_void,
+        frame: *mut FFrame,
+        result: *mut c_void,
+    ) -> RuntimeResult<StepControl> {
         // SAFETY: forwarded from this public method's pointer contract.
-        let result = match native {
+        self.host.publish_frame_cursor(frame);
+        let result = self.host.with_native_result(self, native, opcode, object, frame, result, |result| match native {
             CanonicalNativeBinding::Core(native) =>
                 unsafe { self.dispatch_native(native, opcode, object, frame, result) },
-            CanonicalNativeBinding::External(native) =>
-                unsafe { self.host.execute_external_native(native, object, frame, result) }
+            CanonicalNativeBinding::External(spec) =>
+                unsafe { self.host.execute_external_native(spec.handler, object, frame, result) }
                     .map(|()| StepControl::Continue),
-        };
-        result.map_err(|error| {
-            error.with_context(&format!("Core native {native:?} ({opcode})"))
-        })
+            CanonicalNativeBinding::FrameFree(spec) =>
+                unsafe { self.host.execute_frame_free_native(self, spec, function, object, frame, result) }
+                    .map(|()| StepControl::Continue),
+        });
+        self.host.publish_frame_cursor(frame);
+        result.map_err(|error| error.with_context(&native_error_context(native, opcode)))
     }
 
     pub(crate) fn dispatch(
@@ -746,6 +856,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<StepControl> {
+        self.host.publish_frame_cursor(frame);
         if encoded_opcode == 4 {
             return Ok(StepControl::Return);
         }
@@ -757,10 +868,16 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         } else {
             u32::from(encoded_opcode)
         };
-        let native = if let Some(spec) = core_native_catalog::by_opcode(opcode as i32) {
+        self.host.publish_frame_cursor(frame);
+        // AndAnd/OrOr evaluate their right operand lazily from bytecode; only declared-function
+        // callers reach their eager frame-free entries.
+        let lazy_short_circuit = matches!(opcode, 130 | 132);
+        let native = if let Some(spec) = self.host.core_frame_free_native(opcode).filter(|_| !lazy_short_circuit) {
+            CanonicalNativeBinding::FrameFree(spec)
+        } else if let Some(spec) = core_native_catalog::by_opcode(opcode as i32) {
             CanonicalNativeBinding::Core(spec.native)
-        } else if let Some(handler) = self.host.external_native(opcode)? {
-            CanonicalNativeBinding::External(handler)
+        } else if let Some(binding) = self.host.external_native_binding(opcode)? {
+            binding
         } else {
             return Err(RuntimeError::new("No direct Core VM operation for bytecode opcode")
                 .with_context(&format!("opcode {opcode:#06x}")));
@@ -812,14 +929,17 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 };
                 let value = self.host.object_at(index)?;
                 unsafe { result.cast::<*mut c_void>().write_unaligned(value) };
+                self.host.result_written(result);
                 StepControl::Continue
             }
             N::intUObjectexecStringConst => {
                 self.host.assign_string_constant(self, false, frame, result)?;
+                self.host.result_written(result);
                 StepControl::Continue
             }
             N::intUObjectexecUnicodeStringConst => {
                 self.host.assign_string_constant(self, true, frame, result)?;
+                self.host.result_written(result);
                 StepControl::Continue
             }
             N::intUObjectexecNameConst => self.plain(frame, result, Flow::VmFlowNameConst),
@@ -841,10 +961,12 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         frame,
                         result.cast(),
                         |opcode, object, frame, result| {
-                            self.dispatch_operand(opcode, object, frame, result)
+                            self.host.with_constructed_result(result, std::mem::size_of::<u32>(),
+                                || self.dispatch_operand(opcode, object, frame, result))
                         },
                     )?;
                 }
+                self.host.result_written(result);
                 StepControl::Continue
             }
             N::intUObjectexecOrOr_BoolBool => {
@@ -853,65 +975,21 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         frame,
                         result.cast(),
                         |opcode, object, frame, result| {
-                            self.dispatch_operand(opcode, object, frame, result)
+                            self.host.with_constructed_result(result, std::mem::size_of::<u32>(),
+                                || self.dispatch_operand(opcode, object, frame, result))
                         },
                     )?;
                 }
+                self.host.result_written(result);
                 StepControl::Continue
             }
             _ => {
-                if let Some(control) = unsafe { self.execute_math(opcode, frame, result)? } {
-                    control
-                } else if let Some(control) =
-                    unsafe { self.execute_assignment(opcode, frame, result)? }
-                {
-                    control
-                } else if let Some(control) =
+                if let Some(control) =
                     unsafe { self.execute_conversion(native, frame, result)? }
                 {
                     control
-                } else if matches!(
-                    native,
-                    N::intUObjectexecEqualEqual_ObjectObject
-                        | N::intUObjectexecNotEqual_ObjectObject
-                        | N::intUObjectexecEqualEqual_NameName
-                        | N::intUObjectexecNotEqual_NameName
-                ) {
-                    unsafe { self.execute_identity(opcode, frame, result)? };
-                    StepControl::Continue
-                } else if native == N::intUObjectexecGetAxes {
-                    unsafe { self.execute_axes(frame, result, false)? };
-                    StepControl::Continue
-                } else if native == N::intUObjectexecGetUnAxes {
-                    unsafe { self.execute_axes(frame, result, true)? };
-                    StepControl::Continue
-                } else if native == N::intUObjectexecLessLess_VectorRotator
-                    || native == N::intUObjectexecGreaterGreater_VectorRotator
-                {
-                    unsafe {
-                        self.execute_rotate(
-                            frame,
-                            result,
-                            native == N::intUObjectexecGreaterGreater_VectorRotator,
-                        )?
-                    }
-                } else if native == N::intUObjectexecNormalize {
-                    let mut rotation = MaybeUninit::<FRotator>::uninit();
-                    unsafe { self.step_into(frame, rotation.as_mut_ptr())? };
-                    unsafe { self.finish(frame)? };
-                    let rotation = unsafe { rotation.assume_init() };
-                    let normalized = FRotator {
-                        pitch: rotation.pitch as i16 as i32,
-                        yaw: rotation.yaw as i16 as i32,
-                        roll: rotation.roll as i16 as i32,
-                    };
-                    unsafe { result.cast::<FRotator>().write_unaligned(normalized) };
-                    StepControl::Continue
                 } else if native == N::intUObjectexecOrthoRotation {
                     unsafe { self.execute_ortho_rotation(frame, result)? };
-                    StepControl::Continue
-                } else if native == N::intUObjectexecInvert {
-                    unsafe { self.execute_invert(frame)? };
                     StepControl::Continue
                 } else if let Some(operation) = property_operation(native) {
                     self.host.execute_property(self, operation, object, frame, result)?
@@ -935,39 +1013,6 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         Ok(control)
     }
 
-    unsafe fn execute_identity(
-        &self,
-        opcode: u32,
-        frame: *mut FFrame,
-        result: *mut c_void,
-    ) -> RuntimeResult<()> {
-        let value = if matches!(opcode, 254 | 255) {
-            let mut a = MaybeUninit::<i32>::zeroed();
-            let mut b = MaybeUninit::<i32>::zeroed();
-            unsafe { self.step_into(frame, a.as_mut_ptr())? };
-            unsafe { self.step_into(frame, b.as_mut_ptr())? };
-            unsafe { self.finish(frame)? };
-            vm_string::identity(
-                opcode,
-                unsafe { a.assume_init() } as usize,
-                unsafe { b.assume_init() } as usize,
-            )
-        } else {
-            let mut a = MaybeUninit::<*mut c_void>::zeroed();
-            let mut b = MaybeUninit::<*mut c_void>::zeroed();
-            unsafe { self.step_into(frame, a.as_mut_ptr())? };
-            unsafe { self.step_into(frame, b.as_mut_ptr())? };
-            unsafe { self.finish(frame)? };
-            vm_string::identity(
-                opcode,
-                unsafe { a.assume_init() } as usize,
-                unsafe { b.assume_init() } as usize,
-            )
-        };
-        unsafe { result.cast::<u32>().write_unaligned(value) };
-        Ok(())
-    }
-
     unsafe fn execute_conversion(
         &self,
         native: CoreNative,
@@ -981,6 +1026,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 let input = unsafe { self.read_argument::<$input>(frame)? };
                 let output: $output = $body(input);
                 unsafe { result.cast::<$output>().write_unaligned(output) };
+                self.host.result_written(result);
                 return Ok(Some(StepControl::Continue));
             }};
         }
@@ -1007,6 +1053,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 unsafe { self.step_into(frame, index.as_mut_ptr())? };
                 let value = vm_convert::name_to_bool(unsafe { index.assume_init() }, none);
                 unsafe { result.cast::<u32>().write_unaligned(value) };
+                self.host.result_written(result);
                 return Ok(Some(StepControl::Continue));
             }
             N::intUObjectexecVectorToRotator => {
@@ -1016,6 +1063,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         .cast::<FRotator>()
                         .write_unaligned(math::vector_rotation(input))
                 };
+                self.host.result_written(result);
                 return Ok(Some(StepControl::Continue));
             }
             N::intUObjectexecRotatorToVector => {
@@ -1025,221 +1073,11 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         .cast::<FVector>()
                         .write_unaligned(math::rotator_vector(input, math::trig_table()))
                 };
+                self.host.result_written(result);
                 return Ok(Some(StepControl::Continue));
             }
             _ => return Ok(None),
         }
-    }
-
-    unsafe fn execute_assignment(
-        &self,
-        opcode: u32,
-        frame: *mut FFrame,
-        result: *mut c_void,
-    ) -> RuntimeResult<Option<StepControl>> {
-        if (133..=140).contains(&opcode) {
-            let mut scratch = MaybeUninit::<u8>::zeroed();
-            let target = self.host.reference_argument(
-                self,
-                frame,
-                scratch.as_mut_ptr().cast(),
-                std::mem::size_of::<u8>(),
-            )?;
-            if target.is_null() {
-                return Err(RuntimeError::new("Core VM byte assignment has no lvalue"));
-            }
-            let mut rhs = MaybeUninit::<u8>::zeroed();
-            if opcode <= 136 {
-                unsafe { self.step_into(frame, rhs.as_mut_ptr())? };
-            }
-            unsafe { self.finish(frame)? };
-            unsafe {
-                vm_scalar::byte_assign(
-                    opcode,
-                    target.cast(),
-                    rhs.assume_init(),
-                    result.cast(),
-                )
-            };
-            return Ok(Some(StepControl::Continue));
-        }
-        if (159..=166).contains(&opcode) {
-            let mut scratch = MaybeUninit::<i32>::zeroed();
-            let target = self.host.reference_argument(
-                self,
-                frame,
-                scratch.as_mut_ptr().cast(),
-                std::mem::size_of::<i32>(),
-            )?;
-            if target.is_null() {
-                return Err(RuntimeError::new("Core VM integer assignment has no lvalue"));
-            }
-            let mut integer_rhs = MaybeUninit::<i32>::zeroed();
-            let mut float_rhs = MaybeUninit::<f32>::zeroed();
-            if opcode <= 160 {
-                unsafe { self.step_into(frame, float_rhs.as_mut_ptr())? };
-            } else if opcode <= 162 {
-                unsafe { self.step_into(frame, integer_rhs.as_mut_ptr())? };
-            }
-            unsafe { self.finish(frame)? };
-            unsafe {
-                vm_scalar::integer_assign(
-                    opcode,
-                    target.cast(),
-                    integer_rhs.assume_init(),
-                    float_rhs.assume_init(),
-                    result.cast(),
-                )
-            };
-            return Ok(Some(StepControl::Continue));
-        }
-        if (182..=185).contains(&opcode) {
-            let mut scratch = MaybeUninit::<f32>::zeroed();
-            let target = self.host.reference_argument(
-                self,
-                frame,
-                scratch.as_mut_ptr().cast(),
-                std::mem::size_of::<f32>(),
-            )?;
-            if target.is_null() {
-                return Err(RuntimeError::new("Core VM float assignment has no lvalue"));
-            }
-            let mut rhs = MaybeUninit::<f32>::zeroed();
-            unsafe { self.step_into(frame, rhs.as_mut_ptr())? };
-            unsafe { self.finish(frame)? };
-            unsafe { vm_scalar::float_assign(opcode, target.cast(), rhs.assume_init(), result.cast()) };
-            return Ok(Some(StepControl::Continue));
-        }
-        if matches!(opcode, 221..=224 | 297) {
-            let mut scratch = MaybeUninit::<FVector>::zeroed();
-            let target = self.host.reference_argument(
-                self,
-                frame,
-                scratch.as_mut_ptr().cast(),
-                std::mem::size_of::<FVector>(),
-            )?;
-            if target.is_null() {
-                return Err(RuntimeError::new("Core VM vector assignment has no lvalue"));
-            }
-            let mut rhs = MaybeUninit::<FVector>::zeroed();
-            let mut scalar = MaybeUninit::<f32>::zeroed();
-            let rhs_ptr = if matches!(opcode, 221 | 222) {
-                unsafe { self.step_into(frame, scalar.as_mut_ptr())? };
-                std::ptr::null()
-            } else {
-                unsafe { self.step_into(frame, rhs.as_mut_ptr())? };
-                rhs.as_ptr()
-            };
-            unsafe { self.finish(frame)? };
-            unsafe {
-                vm_vector::vector_assign(
-                    opcode,
-                    target.cast(),
-                    rhs_ptr,
-                    unsafe { scalar.assume_init() },
-                    result.cast(),
-                )
-            };
-            return Ok(Some(StepControl::Continue));
-        }
-        if matches!(opcode, 290 | 291 | 318 | 319) {
-            let mut scratch = MaybeUninit::<FRotator>::zeroed();
-            let target = self.host.reference_argument(
-                self,
-                frame,
-                scratch.as_mut_ptr().cast(),
-                std::mem::size_of::<FRotator>(),
-            )?;
-            if target.is_null() {
-                return Err(RuntimeError::new("Core VM rotator assignment has no lvalue"));
-            }
-            let mut rhs = MaybeUninit::<FRotator>::zeroed();
-            let mut scalar = MaybeUninit::<f32>::zeroed();
-            let rhs_ptr = if matches!(opcode, 290 | 291) {
-                unsafe { self.step_into(frame, scalar.as_mut_ptr())? };
-                std::ptr::null()
-            } else {
-                unsafe { self.step_into(frame, rhs.as_mut_ptr())? };
-                rhs.as_ptr()
-            };
-            unsafe { self.finish(frame)? };
-            unsafe {
-                vm_vector::rotator_assign(
-                    opcode,
-                    target.cast(),
-                    rhs_ptr,
-                    unsafe { scalar.assume_init() },
-                    result.cast(),
-                )
-            };
-            return Ok(Some(StepControl::Continue));
-        }
-        Ok(None)
-    }
-
-    unsafe fn execute_axes(
-        &self,
-        frame: *mut FFrame,
-        _result: *mut c_void,
-        unaxes: bool,
-    ) -> RuntimeResult<()> {
-        let mut rotation = MaybeUninit::<FRotator>::uninit();
-        unsafe { self.step_into(frame, rotation.as_mut_ptr())? };
-        let mut x_temp = MaybeUninit::<FVector>::zeroed();
-        let mut y_temp = MaybeUninit::<FVector>::zeroed();
-        let mut z_temp = MaybeUninit::<FVector>::zeroed();
-        let x = self.host.reference_argument(
-            self,
-            frame,
-            x_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        let y = self.host.reference_argument(
-            self,
-            frame,
-            y_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        let z = self.host.reference_argument(
-            self,
-            frame,
-            z_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        if x.is_null() || y.is_null() || z.is_null() {
-            return Err(RuntimeError::new("Core VM GetAxes has a missing output reference"));
-        }
-        unsafe { self.finish(frame)? };
-        let coordinates = vm_vector::axes(
-            unsafe { rotation.assume_init() },
-            unaxes,
-            math::trig_table(),
-        );
-        unsafe {
-            vm_vector::write_axes(coordinates, x.cast(), y.cast(), z.cast());
-        }
-        Ok(())
-    }
-
-    unsafe fn execute_rotate(
-        &self,
-        frame: *mut FFrame,
-        result: *mut c_void,
-        unrotate: bool,
-    ) -> RuntimeResult<StepControl> {
-        let mut vector = MaybeUninit::<FVector>::uninit();
-        let mut rotation = MaybeUninit::<FRotator>::uninit();
-        unsafe { self.step_into(frame, vector.as_mut_ptr())? };
-        unsafe { self.step_into(frame, rotation.as_mut_ptr())? };
-        unsafe { self.finish(frame)? };
-        let value = vm_vector::rotate(
-            unsafe { vector.assume_init() },
-            unsafe { rotation.assume_init() },
-            unrotate,
-            math::trig_table(),
-        );
-        unsafe { result.cast::<FVector>().write_unaligned(value) };
-        Ok(StepControl::Continue)
     }
 
     unsafe fn execute_ortho_rotation(
@@ -1261,36 +1099,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
             math::trig_table(),
         );
         unsafe { result.cast::<FRotator>().write_unaligned(value) };
-        Ok(())
-    }
-
-    unsafe fn execute_invert(&self, frame: *mut FFrame) -> RuntimeResult<()> {
-        let mut x_temp = MaybeUninit::<FVector>::zeroed();
-        let mut y_temp = MaybeUninit::<FVector>::zeroed();
-        let mut z_temp = MaybeUninit::<FVector>::zeroed();
-        let x = self.host.reference_argument(
-            self,
-            frame,
-            x_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        let y = self.host.reference_argument(
-            self,
-            frame,
-            y_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        let z = self.host.reference_argument(
-            self,
-            frame,
-            z_temp.as_mut_ptr().cast(),
-            std::mem::size_of::<FVector>(),
-        )?;
-        if x.is_null() || y.is_null() || z.is_null() {
-            return Err(RuntimeError::new("Core VM Invert has a missing vector reference"));
-        }
-        unsafe { self.finish(frame)? };
-        unsafe { vm_vector::invert(x.cast(), y.cast(), z.cast()) };
+        self.host.result_written(result);
         Ok(())
     }
 
@@ -1298,113 +1107,17 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
         // SAFETY: the direct executor is called only with a live frame and the selected opcode's
         // serialized operand/result widths. execute_plain does not call an external operation.
         unsafe { vm_flow::execute_plain(op, std::ptr::addr_of_mut!((*frame).code), result) };
+        if !matches!(op, vm_flow::Hp2VmFlowOp::VmFlowStop | vm_flow::Hp2VmFlowOp::VmFlowEndFunctionParms) {
+            self.host.result_written(result);
+        }
         StepControl::Continue
     }
 
     fn vector_constant(&self, frame: *mut FFrame, result: *mut c_void) -> StepControl {
         unsafe { vm_vector::execute_constant(frame, result.cast()) };
+        self.host.result_written(result);
         StepControl::Continue
     }
-
-    unsafe fn execute_math(
-        &self,
-        opcode: u32,
-        frame: *mut FFrame,
-        result: *mut c_void,
-    ) -> RuntimeResult<Option<StepControl>> {
-        let mut execute = |encoded_opcode, object, frame, result| {
-            self.dispatch_operand(encoded_opcode, object, frame, result)
-        };
-        if matches!(opcode, 129 | 242 | 243 | 131) {
-            let count = if opcode == 129 { 1 } else { 2 };
-            unsafe {
-                vm_scalar::execute_boolean_opcode_with(
-                    opcode,
-                    count,
-                    frame,
-                    result.cast(),
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-        if matches!(opcode, 141 | 143 | 144..=158 | 196 | 249..=251) {
-            let count = match opcode {
-                141 | 143 => 1,
-                251 => 3,
-                _ => 2,
-            };
-            unsafe {
-                vm_scalar::execute_integer_opcode_with(
-                    opcode,
-                    count,
-                    frame,
-                    result.cast(),
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-        if matches!(opcode, 176..=181 | 210) {
-            unsafe {
-                vm_scalar::execute_float_compare_opcode_with(
-                    opcode,
-                    frame,
-                    result.cast(),
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-        if matches!(opcode, 169..=175 | 186..=194 | 244..=248) {
-            let count = match opcode {
-                169 | 186..=194 => 1,
-                246..=248 => 3,
-                _ => 2,
-            };
-            unsafe {
-                vm_scalar::execute_float_opcode_with(
-                    opcode,
-                    count,
-                    frame,
-                    result.cast(),
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-
-        if matches!(opcode, 211..=220 | 225 | 226 | 296 | 300) {
-            unsafe {
-                vm_vector::execute_vector_opcode_with(
-                    opcode,
-                    frame,
-                    result,
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-        if matches!(opcode, 142 | 203 | 287..=289 | 316..=317 | 1031) {
-            unsafe {
-                vm_vector::execute_rotator_opcode_with(
-                    opcode,
-                    frame,
-                    result,
-                    &mut execute,
-                )?;
-            }
-            return Ok(Some(StepControl::Continue));
-        }
-
-        Ok(None)
-    }
-
 
 }
 
@@ -1460,23 +1173,6 @@ fn string_operation(native: CoreNative) -> Option<VmStringOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
         N::intUObjectexecEatString => VmStringOp::Eat,
-        N::intUObjectexecConcat_StringString => VmStringOp::Concat,
-        N::intUObjectexecAt_StringString => VmStringOp::At,
-        N::intUObjectexecLess_StringString
-        | N::intUObjectexecGreater_StringString
-        | N::intUObjectexecLessEqual_StringString
-        | N::intUObjectexecGreaterEqual_StringString
-        | N::intUObjectexecEqualEqual_StringString
-        | N::intUObjectexecNotEqual_StringString => VmStringOp::Compare,
-        N::intUObjectexecComplementEqual_StringString => VmStringOp::CaseInsensitiveEqual,
-        N::intUObjectexecLen => VmStringOp::Len,
-        N::intUObjectexecInStr => VmStringOp::InStr,
-        N::intUObjectexecMid => VmStringOp::Mid,
-        N::intUObjectexecLeft => VmStringOp::Left,
-        N::intUObjectexecRight => VmStringOp::Right,
-        N::intUObjectexecCaps => VmStringOp::Caps,
-        N::intUObjectexecChr => VmStringOp::Chr,
-        N::intUObjectexecAsc => VmStringOp::Asc,
         N::intUObjectexecByteToString
         | N::intUObjectexecIntToString
         | N::intUObjectexecBoolToString
@@ -1503,31 +1199,8 @@ fn system_operation(native: CoreNative, opcode: u32) -> Option<VmSystemOp> {
     Some(match native {
         N::intUObjectexecDynamicCast => VmSystemOp::DynamicCast,
         N::intUObjectexecMetaCast => VmSystemOp::MetaCast,
-        N::intUObjectexecClassIsChildOf => VmSystemOp::ClassIsChildOf,
-        N::intUObjectexecIsA => VmSystemOp::IsA,
         N::intUObjectexecNew => VmSystemOp::NewObject,
-        N::intUObjectexecRand => VmSystemOp::Rand,
-        N::intUObjectexecFRand => VmSystemOp::FRand,
-        N::intUObjectexecVRand => VmSystemOp::VRand,
-        N::intUObjectexecRotRand => VmSystemOp::RotRand,
-        N::intUObjectexecRandRange => VmSystemOp::RandRange,
-        N::intUObjectexecGotoState => VmSystemOp::GotoState,
-        N::intUObjectexecEnable => VmSystemOp::Enable,
-        N::intUObjectexecDisable => VmSystemOp::Disable,
-        N::intUObjectexecIsInState => VmSystemOp::IsInState,
-        N::intUObjectexecGetStateName => VmSystemOp::GetStateName,
-        N::intUObjectexecLog => VmSystemOp::Log,
-        N::intUObjectexecWarn => VmSystemOp::Warn,
-        N::intUObjectexecSaveConfig => VmSystemOp::SaveConfig,
         N::intUObjectexecResetConfig => VmSystemOp::ResetConfig,
-        N::intUObjectexecLocalize => VmSystemOp::Localize,
-        N::intUObjectexecGetPropertyText => VmSystemOp::GetPropertyText,
-        N::intUObjectexecSetPropertyText => VmSystemOp::SetPropertyText,
-        N::intUObjectexecStaticSaveConfig => VmSystemOp::StaticSaveConfig,
-        N::intUObjectexecGetEnum => VmSystemOp::GetEnum,
-        N::intUObjectexecGetLanguage => VmSystemOp::GetLanguage,
-        N::intUObjectexecDynamicLoadObject => VmSystemOp::DynamicLoadObject,
-        N::intUCommandletexecMain => VmSystemOp::CommandletMain,
         N::intUObjectexecHighNative0
         | N::intUObjectexecHighNative1
         | N::intUObjectexecHighNative2

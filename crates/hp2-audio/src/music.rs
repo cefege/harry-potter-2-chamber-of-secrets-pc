@@ -1,9 +1,9 @@
 //! Music entry points ported from `ALAudioSubsystem.cpp:1161-1268`:
 //! `PlayMusic`, `StopMusic`, `StopAllMusic`, `PauseSounds`, `UnpauseSounds`.
 //!
-//! Music is a streamed voice in the normal source table. The USound object is
-//! created by the C++ shell through `Host::music_sound_new`, which applies the
-//! original `new USound(name, SF_Streaming | SF_Music)` and `FileType = "ogg"`.
+//! Music is a streamed voice in the normal source table. The Rust engine host
+//! creates the USound through `Host::music_sound_new`, preserving the original
+//! streaming/music flags and `FileType = "ogg"`.
 
 use crate::fade::FadeMode;
 use crate::host::{Host, HostResult, LogKind};
@@ -129,25 +129,29 @@ impl Subsystem {
     }
 
     /// `UALAudioSubsystem::PauseSounds`.
-    pub fn pause_sounds<H: Host + ?Sized>(&mut self, host: &mut H) {
-        for source in self.sources.iter_mut() {
+    pub fn pause_sounds<H: Host + ?Sized>(&mut self, host: &mut H) -> HostResult<()> {
+        for source in &mut self.sources {
             if source.id != 0 {
+                let result = self.mixer.as_mut().expect("mixer initialized").pause(source.source);
+                crate::playback::mixer_result(host, result)?;
                 source.paused = true;
-                host.al_source_pause(source.source);
             }
         }
+        Ok(())
     }
 
     /// `UALAudioSubsystem::UnpauseSounds`.
-    pub fn unpause_sounds<H: Host + ?Sized>(&mut self, host: &mut H) {
-        for source in self.sources.iter_mut() {
+    pub fn unpause_sounds<H: Host + ?Sized>(&mut self, host: &mut H) -> HostResult<()> {
+        for source in &mut self.sources {
             if source.id != 0 {
-                source.paused = false;
                 if source.started {
-                    host.al_source_play(source.source);
+                    let result = self.mixer.as_mut().expect("mixer initialized").play(source.source);
+                    crate::playback::mixer_result(host, result)?;
                 }
+                source.paused = false;
             }
         }
+        Ok(())
     }
 }
 

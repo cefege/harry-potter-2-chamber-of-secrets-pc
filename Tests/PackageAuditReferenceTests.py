@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import struct
 import sys
 import tempfile
 import unittest
@@ -30,6 +31,11 @@ class _Resolver:
 
 
 class PackageAuditReferenceContracts(unittest.TestCase):
+    def test_eaxa_signed_order_and_predictor_history(self) -> None:
+        block = bytes([0x1C, 0x81, 0x70] + [0] * 12)
+        samples = struct.unpack("<28h", p79._decode_eaxa(block))
+        self.assertEqual(samples[:3], (-8, -7, 0))
+
     def test_schema_and_known_payload_projection(self) -> None:
         payload = bytes(range(16))
         reader = p79.PackageReader("Synthetic.u", payload)

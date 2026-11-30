@@ -44,6 +44,22 @@ pub struct Document {
     lines: Vec<Line>,
 }
 
+/// A section and its entries as they appeared in a strictly validated document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StrictSection {
+    pub name: String,
+    pub line: usize,
+    pub entries: Vec<StrictEntry>,
+}
+
+/// A key/value entry and its one-based source line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StrictEntry {
+    pub key: String,
+    pub value: String,
+    pub line: usize,
+}
+
 struct ParsedKey {
     key: String,
     value: String,
@@ -76,6 +92,60 @@ impl Document {
     /// Port of `Encode`.
     pub fn encode(&self) -> Result<Vec<u8>, String> {
         encode(self)
+    }
+
+    /// Enumerates sections using the launcher lexer with strict structural validation.
+    ///
+    /// # Errors
+    /// Returns a line-specific error for malformed input, invalid names or duplicate names.
+    pub fn strict_sections(&self) -> Result<Vec<StrictSection>, String> {
+        let mut sections: Vec<StrictSection> = Vec::new();
+        for (index, line) in self.lines.iter().enumerate() {
+            let number = index + 1;
+            if line.text.chars().any(|c| c.is_control() && c != '\t') {
+                return Err(format!("line {number}: control character"));
+            }
+            let text = trim(&line.text);
+            if text.is_empty() || text.starts_with(';') || text.starts_with('#') {
+                continue;
+            }
+            if text.starts_with('[') {
+                let name = parse_section(&line.text)
+                    .ok_or_else(|| format!("line {number}: malformed section"))?;
+                if !name.is_ascii() || name.chars().any(char::is_control) {
+                    return Err(format!("line {number}: invalid section name {name:?}"));
+                }
+                if sections.iter().any(|section| same(&section.name, &name)) {
+                    return Err(format!("line {number}: duplicate section {name:?}"));
+                }
+                sections.push(StrictSection {
+                    name,
+                    line: number,
+                    entries: Vec::new(),
+                });
+                continue;
+            }
+            let parsed = parse_key(&line.text)
+                .ok_or_else(|| format!("line {number}: malformed entry"))?;
+            if !parsed.key.is_ascii() || parsed.key.chars().any(char::is_control) {
+                return Err(format!("line {number}: invalid key name {:?}", parsed.key));
+            }
+            if parsed.value.chars().any(char::is_control) {
+                return Err(format!("line {number}: control character in value"));
+            }
+            let section = sections
+                .last_mut()
+                .ok_or_else(|| format!("line {number}: entry before section"))?;
+            if section.entries.iter().any(|entry| same(&entry.key, &parsed.key)) {
+                return Err(format!("line {number}: duplicate key {:?}", parsed.key));
+            }
+            section.entries.push(StrictEntry {
+                key: parsed.key,
+                value: parsed.value,
+                line: number,
+            });
+        }
+        Ok(sections)
     }
 
     /// Port of `Get`. `None` matches `Get` returning `false`.
@@ -564,5 +634,65 @@ mod tests {
         let roundtrip = Document::decode(&bytes).unwrap();
         assert_eq!(roundtrip.get("S", "K").as_deref(), Some("v"));
         assert_eq!(&bytes[0..2], &[0xff, 0xfe]);
+    }
+
+    #[test]
+    fn strict_sections_enumerate_decoded_encodings_and_comments() {
+        let text = "; comment\r\n[Mod]\r\nname=café ; comment\r\nliteral=a#b\r\n[Empty]\n";
+        let expected = vec![
+            StrictSection {
+                name: "Mod".into(),
+                line: 2,
+                entries: vec![
+                    StrictEntry { key: "name".into(), value: "café".into(), line: 3 },
+                    StrictEntry { key: "literal".into(), value: "a#b".into(), line: 4 },
+                ],
+            },
+            StrictSection { name: "Empty".into(), line: 5, entries: vec![] },
+        ];
+        let mut utf8_bom = vec![0xef, 0xbb, 0xbf];
+        utf8_bom.extend_from_slice(text.as_bytes());
+        let mut utf16_le = vec![0xff, 0xfe];
+        let mut utf16_be = vec![0xfe, 0xff];
+        for unit in text.encode_utf16() {
+            utf16_le.extend_from_slice(&unit.to_le_bytes());
+            utf16_be.extend_from_slice(&unit.to_be_bytes());
+        }
+        for bytes in [text.as_bytes(), &utf8_bom, &utf16_le, &utf16_be] {
+            let doc = Document::decode(bytes).unwrap();
+            assert_eq!(doc.strict_sections().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn strict_sections_reject_invalid_documents() {
+        for (text, reason) in [
+            ("key=value", "before section"),
+            ("[S]\nbad", "malformed entry"),
+            ("[S]\n[broken=key", "malformed section"),
+            ("[S]\n[]=x", "malformed section"),
+            ("[S]\n[s]", "duplicate section"),
+            ("[S]\nKey=1\nkEY=2", "duplicate key"),
+            ("[é]", "invalid section name"),
+            ("[S]\ncafé=1", "invalid key name"),
+            ("[S\tX]", "invalid section name"),
+            ("[S]\na\tb=1", "invalid key name"),
+            ("[S]\na=hello\tworld", "control character"),
+            ("\u{b}[S]", "control character"),
+            ("[S]\na=1\u{c}", "control character"),
+            ("[S]\na=1\0", "control character"),
+            ("[S]\n# comment\u{b}", "control character"),
+        ] {
+            let doc = Document::decode(text.as_bytes()).unwrap();
+            let error = doc.strict_sections().unwrap_err();
+            assert!(error.contains(reason), "{text:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn strict_duplicates_do_not_change_permissive_get() {
+        let doc = Document::decode(b"[S]\nK=1\nk=2\n[s]\nK=3\n").unwrap();
+        assert!(doc.strict_sections().is_err());
+        assert_eq!(doc.get("s", "k").as_deref(), Some("3"));
     }
 }

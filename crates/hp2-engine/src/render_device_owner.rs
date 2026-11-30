@@ -36,6 +36,128 @@ static TEXT_DRAW_LOGGED: AtomicBool = AtomicBool::new(false);
 const NATIVE_TEXT_PAGE_SIZE: i32 = 1024;
 const NATIVE_TEXT_LAYOUT_MAGIC: u32 = 0x4E54_5854;
 
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+mod coretext_font_epoch {
+    use std::{ffi::c_void, ptr, sync::{Once, atomic::{AtomicU64, Ordering}}};
+
+    static REGISTER: Once = Once::new();
+    static EPOCH: AtomicU64 = AtomicU64::new(0);
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFNotificationCenterGetLocalCenter() -> *const c_void;
+        fn CFNotificationCenterGetDistributedCenter() -> *const c_void;
+        fn CFNotificationCenterAddObserver(
+            center: *const c_void, observer: *const c_void,
+            callback: unsafe extern "C" fn(*const c_void, *mut c_void, *const c_void, *const c_void, *const c_void),
+            name: *const c_void, object: *const c_void, suspension: isize,
+        );
+    }
+    #[link(name = "CoreText", kind = "framework")]
+    unsafe extern "C" {
+        static kCTFontManagerRegisteredFontsChangedNotification: *const c_void;
+    }
+
+    unsafe extern "C" fn changed(
+        _: *const c_void, _: *mut c_void, _: *const c_void, _: *const c_void, _: *const c_void,
+    ) {
+        EPOCH.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn current() -> u64 {
+        REGISTER.call_once(|| unsafe {
+            // The observer token and callback are process-lifetime statics. CoreText
+            // posts process registrations locally and session changes distributed.
+            let observer = (&raw const EPOCH).cast();
+            let name = kCTFontManagerRegisteredFontsChangedNotification;
+            for center in [CFNotificationCenterGetLocalCenter(), CFNotificationCenterGetDistributedCenter()] {
+                CFNotificationCenterAddObserver(center, observer, changed, name, ptr::null(), 4);
+            }
+        });
+        EPOCH.load(Ordering::Relaxed)
+    }
+}
+
+#[cfg(feature = "renderer-wgpu")]
+mod cold_texture_trace {
+    use std::{cell::RefCell, time::{Duration, Instant}};
+
+    #[derive(Default)]
+    struct Stats { frame: u32, conversions: u32, bytes: usize, elapsed: Duration }
+    thread_local! { static STATS: RefCell<Stats> = RefCell::new(Stats::default()); }
+    static ENABLED: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var_os("HP2_COLD_RENDER_TRACE").is_some());
+    static INPUT_FRAME: std::sync::LazyLock<Option<u32>> = std::sync::LazyLock::new(|| {
+        std::env::var_os("HP2_TEXTURE_TRACE")?;
+        std::env::var("HP2_TEXTURE_TRACE_INPUT_FRAME").ok()?.parse().ok()
+    });
+
+    pub(super) fn input_metadata(cache_id: u64, width: i32, height: i32, u_clamp: i32, v_clamp: i32, bytes_per_pixel: usize) {
+        if INPUT_FRAME.is_none() { return; }
+        STATS.with_borrow(|s| {
+            if s.frame.checked_sub(1) == *INPUT_FRAME {
+                eprintln!("<HP2_TEXTURE_SOURCE> frame={} cache_id={:#x} size={}x{} clamp={}x{} stride_bytes={}",
+                    s.frame - 1, cache_id, width, height, u_clamp, v_clamp, width as usize * bytes_per_pixel);
+            }
+        });
+    }
+
+    pub(super) fn begin_frame() {
+        if !*ENABLED && INPUT_FRAME.is_none() { return; }
+        STATS.with_borrow_mut(|s| {
+            if *ENABLED && (1..=128).contains(&s.frame) {
+                eprintln!("<HP2_COLD_TEXTURE> frame={} conversions={} source_bytes={} conversion_us={}",
+                    s.frame - 1, s.conversions, s.bytes, s.elapsed.as_micros());
+            }
+            let frame = s.frame.saturating_add(1);
+            *s = Stats { frame, ..Stats::default() };
+        });
+    }
+    pub(super) fn start() -> Option<Instant> {
+        if !*ENABLED { return None; }
+        STATS.with_borrow(|s| (1..=128).contains(&s.frame).then(Instant::now))
+    }
+    pub(super) fn record(start: Option<Instant>, bytes: usize) {
+        if let Some(start) = start {
+            STATS.with_borrow_mut(|s| {
+                s.conversions += 1;
+                s.bytes += bytes;
+                s.elapsed += start.elapsed();
+            });
+        }
+    }
+}
+
+/// Copies initialized lightmap texels and extends their edges across the GPU
+/// texture. Unused columns are not initialized and bottom rows may not exist.
+///
+/// # Safety
+/// The first `v_clamp` rows must contain `u_clamp` initialized RGBA texels
+/// at stride `width * 4`. Dimensions and clamps must be nonzero and bounded,
+/// with size arithmetic fitting isize.
+#[cfg(feature = "renderer-wgpu")]
+unsafe fn expand_clamped_rgba7(
+    out: &mut Vec<u8>, source: *const u8,
+    width: usize, height: usize, u_clamp: usize, v_clamp: usize,
+) {
+    let stride = width * 4;
+    let row_bytes = u_clamp * 4;
+    out.clear();
+    out.reserve(stride * height);
+    for row in 0..v_clamp {
+        let valid = unsafe { std::slice::from_raw_parts(source.add(row * stride), row_bytes) };
+        out.extend_from_slice(valid);
+        let edge = &valid[row_bytes - 4..];
+        for _ in u_clamp..width {
+            out.extend_from_slice(edge);
+        }
+    }
+    let last_row = (v_clamp - 1) * stride;
+    for _ in v_clamp..height {
+        out.extend_from_within(last_row..last_row + stride);
+    }
+}
+
 fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid canonical font FString"));
@@ -233,9 +355,10 @@ struct RenderResources {
     startup_warnings: StartupWarnings,
     persisted_graphics_loaded: bool,
     created: Option<hp2_wgpu::CreatedDevice>,
+    rgba7_scratch: Vec<u8>,
     text: TextResources,
-    #[cfg(all(feature = "sdl", target_os = "macos"))]
-    metal_view: Option<OwnedMetalView>,
+    #[cfg(all(feature = "native-window", target_os = "macos"))]
+    metal_view: Option<NonNull<c_void>>,
 }
 
 #[cfg(not(feature = "renderer-wgpu"))]
@@ -256,13 +379,130 @@ struct CoreTextState {
     status: i32,
     ready: bool,
     layouts: HashMap<usize, OwnedCanvasTextLayout>,
+    measure_cache: Vec<(CoreTextMeasureKey, OwnedCanvasTextLayout)>,
 }
 
 #[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
 struct OwnedCanvasTextLayout {
     record: Box<FCanvasTextLayout>,
     layout: Box<hp2_render::native_text_layout_coretext::Layout>,
+    measure_key: Option<CoreTextMeasureKey>,
     draw_cache: Option<Box<NativeTextDrawCache>>,
+}
+
+// Only invisible measurement layouts are retained. All request fields that can
+// influence provider output are included, rather than keying by a UFont address.
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[derive(PartialEq, Eq)]
+struct CoreTextMeasureKey<T = Vec<u32>> {
+    text: T,
+    name: T,
+    family: T,
+    values: CoreTextMeasureValues,
+}
+
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CoreTextMeasureValues {
+    font: usize,
+    provider_epoch: u64,
+    font_height: i32,
+    page_count: i32,
+    bitmap_size: i32,
+    floats: [u32; 9],
+    integers: [i32; 3],
+    flags: [u32; 5],
+}
+
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+impl<'a> CoreTextMeasureKey<&'a [u32]> {
+    unsafe fn new(
+        request: &hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest,
+        name: &'a [u32],
+        family: &'a [u32],
+    ) -> Option<Self> {
+        if request.poly_flags & crate::canvas_text::PF_INVISIBLE == 0 || request.unit_bytes != 4 {
+            return None;
+        }
+        let length = usize::try_from(request.length).ok()?;
+        // Keep the idle cache bounded even for untrusted script text and font names.
+        if length > 512 || name.len() > 512 || family.len() > 512 || request.text.is_null() {
+            return None;
+        }
+        // SAFETY: the caller keeps the projected UFont and its pages live.
+        let bitmap_size = if family.is_empty() && !hp2_render::native_text_layout::known_package(name) {
+            unsafe { hp2_render::native_text_layout::legacy_bitmap_size(request.font, request.page_count, font_page_height) }
+        } else { 0 };
+        // SAFETY: the projected request points to `length` aligned TCHAR units.
+        let text = unsafe { std::slice::from_raw_parts(request.text.cast::<u32>(), length) };
+        Some(Self {
+            text, name, family,
+            values: CoreTextMeasureValues {
+                font: request.font as usize, provider_epoch: coretext_font_epoch::current(), font_height: request.font_height,
+                page_count: request.page_count, bitmap_size,
+                floats: [
+                    request.scale.to_bits(), request.space_x.to_bits(), request.space_y.to_bits(),
+                    request.clip_x.to_bits(), request.clip_y.to_bits(),
+                    request.color[0].to_bits(), request.color[1].to_bits(),
+                    request.color[2].to_bits(), request.color[3].to_bits(),
+                ],
+                integers: [request.start_x, request.start_y, request.visible],
+                flags: [request.ampersand.into(), request.center.into(), request.wrapped.into(), request.poly_flags, request.clip.into()],
+            },
+        })
+    }
+
+    fn to_owned_key(&self) -> CoreTextMeasureKey {
+        CoreTextMeasureKey {
+            text: self.text.to_vec(), name: self.name.to_vec(), family: self.family.to_vec(),
+            values: self.values,
+        }
+    }
+}
+
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+impl CoreTextMeasureKey {
+    fn matches(&self, key: &CoreTextMeasureKey<&[u32]>) -> bool {
+        self.values == key.values && self.text == key.text && self.name == key.name && self.family == key.family
+    }
+}
+
+#[cfg(all(test, feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[test]
+fn coretext_measure_key_tracks_font_and_layout_inputs() {
+    use hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest;
+    let text = [b'A' as u32, b'B' as u32];
+    let name: Vec<u32> = "medinkfont".chars().map(u32::from).collect();
+    let family: Vec<u32> = "Helvetica".chars().map(u32::from).collect();
+    let mut request = Hp2TextLayoutCoreTextRequest {
+        text: text.as_ptr().cast(), length: 2, unit_bytes: 4,
+        name: name.as_ptr().cast(), name_length: name.len(),
+        family: family.as_ptr().cast(), family_length: family.len(),
+        font: std::ptr::dangling::<u8>().cast(), font_height: 14, page_count: 0,
+        scale: 1., space_x: 0., space_y: 0., clip_x: 100., clip_y: 100.,
+        color: [1.; 4], start_x: 0, start_y: 0, visible: 2, ampersand: 0,
+        center: 0, wrapped: 0, poly_flags: crate::canvas_text::PF_INVISIBLE, clip: 0,
+    };
+    // SAFETY: the text is live and an explicit family avoids reading font pages.
+    unsafe {
+        let original = CoreTextMeasureKey::new(&request, &name, &family).unwrap();
+        let owned = original.to_owned_key();
+        assert!(owned.matches(&original));
+        let mut different_epoch = original.values;
+        different_epoch.provider_epoch = different_epoch.provider_epoch.wrapping_add(1);
+        let expired = CoreTextMeasureKey { text: original.text, name: original.name, family: original.family, values: different_epoch };
+        assert!(!owned.matches(&expired), "font registry changes invalidate cached measurements");
+        assert!(CoreTextMeasureKey::new(&request, &name, &family).unwrap() == original);
+        request.scale = 1.5;
+        assert!(CoreTextMeasureKey::new(&request, &name, &family).unwrap() != original);
+        request.scale = 1.;
+        request.font_height = 18;
+        assert!(CoreTextMeasureKey::new(&request, &name, &family).unwrap() != original);
+        request.font_height = 14;
+        assert!(CoreTextMeasureKey::new(&request, &name, &[b'X' as u32]).unwrap() != original);
+        request.poly_flags = 0;
+        assert!(CoreTextMeasureKey::new(&request, &name, &family).is_none());
+    }
 }
 
 #[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
@@ -333,7 +573,7 @@ impl CoreTextState {
                 std::ptr::from_mut(&mut scratch).cast(),
             )
         };
-        Self { scratch, status, ready: status == 0, layouts: HashMap::new() }
+        Self { scratch, status, ready: status == 0, layouts: HashMap::new(), measure_cache: Vec::new() }
     }
 }
 
@@ -495,8 +735,9 @@ impl RenderResources {
             startup_warnings: StartupWarnings::default(),
             persisted_graphics_loaded: false,
             created: None,
+            rgba7_scratch: Vec::new(),
             text: TextResources::default(),
-            #[cfg(all(feature = "sdl", target_os = "macos"))]
+            #[cfg(all(feature = "native-window", target_os = "macos"))]
             metal_view: None,
         }
     }
@@ -916,6 +1157,7 @@ pub unsafe fn lock(
     }
     #[cfg(feature = "renderer-wgpu")]
     {
+        cold_texture_trace::begin_frame();
         let concrete = device.cast::<UWgpuRenderDevice>();
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
         let scale = unsafe { flash_scale.read_unaligned() };
@@ -971,6 +1213,52 @@ pub(crate) unsafe fn destroy(access: CoreAccess<'_>, device: *mut URenderDevice)
     }
     #[cfg(not(feature = "renderer-wgpu"))]
     { let _ = (access, device); Ok(()) }
+}
+
+#[cfg(all(test, feature = "renderer-wgpu"))]
+/// # Safety
+/// The caller retains a canonical device, its viewport with the given dimensions,
+/// and every frame/object used by `body` until the real frame readback completes.
+pub(crate) unsafe fn contract_offscreen_frame(
+    access: CoreAccess<'_>, device: *mut URenderDevice, width: u32, height: u32,
+    body: impl FnOnce() -> RuntimeResult<()>,
+) -> RuntimeResult<Vec<u8>> {
+    // The caller retains the canonical device/viewport/frame. Release the
+    // resource lease before body: bitmap texture callbacks can reenter it.
+    let runtime = state(access)?.runtime(device as usize)?;
+    let gpu = hp2_wgpu::create_device_sync(
+        hp2_wgpu::BackendChoice::Auto, None::<hp2_wgpu::HeadlessSurfaceCreator>,
+    ).ok_or_else(|| RuntimeError::new("Headless contract GPU device is unavailable"))?;
+    let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("canonical bitmap callback contract"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    {
+        let mut lease = runtime.lease()?;
+        let resources = lease.resources();
+        resources.release_device();
+        hp2_wgpu::begin_offscreen_frame(&gpu, &mut resources.loop_state, &target, wgpu::Color::BLACK);
+        resources.created = Some(gpu);
+    }
+    let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
+    let adapter = policy(access, device.cast(), viewport, width as i32, height as i32)?;
+    hp2_wgpu::driver_policy::DriverPolicyAdapter::invoke(
+        &adapter, hp2_wgpu::driver_policy::Hp2WgpuDriverLeaf::PublishDevice, 0, 0, 0.,
+    )?;
+    state(access)?.global_device.set(device);
+    let execution = body();
+    let finished = unsafe { unlock(access, device, true) };
+    execution.and(finished)?;
+    let mut lease = runtime.lease()?;
+    let created = lease.resources().created.as_ref()
+        .ok_or_else(|| RuntimeError::new("Headless contract device disappeared"))?;
+    hp2_wgpu::capture::read_texture_rgba8(created, &target)
+        .ok_or_else(|| RuntimeError::new("Headless contract GPU readback failed"))
 }
 
 unsafe fn init(access: CoreAccess<'_>, device: *mut UWgpuRenderDevice, viewport: *mut USDLViewport, width: i32, height: i32) -> RuntimeResult<bool> {
@@ -1525,6 +1813,78 @@ mod live_graphics_wrapper_tests {
     fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 
     #[test]
+    fn bloom_strength_persistence_and_live_renderer() {
+        use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+        if std::env::var_os("HP2_ISOLATED_BLOOM_TEST").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "render_device_owner::live_graphics_wrapper_tests::bloom_strength_persistence_and_live_renderer", "--nocapture"])
+                .env("HP2_ISOLATED_BLOOM_TEST", "1").output().unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("hp2-bloom-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&root).unwrap();
+        let ini = root.join("Game.ini");
+        let open = || crate::EngineOwner::new(CoreOptions {
+            content_profile: None, data_root: root.clone(), system_ini: ini.clone(),
+            user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None,
+        }).unwrap();
+        for (entry, expected) in [("", 100), ("BloomStrength=bad\n", 100), ("BloomStrength=-20\n", 0), ("BloomStrength=120\n", 100), ("BloomStrength=25\n", 25)] {
+            fs::write(&ini, format!("[WgpuDrv.WgpuRenderDevice]\n{entry}")).unwrap();
+            let owner = open();
+            assert_eq!(bloom_strength(owner.access()), expected, "{entry}");
+            assert!(!quality_settings(owner.access())[3]);
+            owner.shutdown().unwrap();
+        }
+        fs::write(&ini, "[WgpuDrv.WgpuRenderDevice]\nBloom=False\nBloomStrength=100\n").unwrap();
+        let owner = open();
+        let access = owner.access();
+        let mut device: UWgpuRenderDevice = unsafe { std::mem::zeroed() };
+        let device_ptr = &mut device as *mut UWgpuRenderDevice;
+        let owner_state = state(access).unwrap();
+        owner_state.register(device_ptr as usize).unwrap();
+        owner_state.global_device.set(device_ptr.cast());
+        let runtime = owner_state.runtime(device_ptr as usize).unwrap();
+        {
+            let mut lease = runtime.lease().unwrap();
+            let resources = lease.resources();
+            resources.created = Some(hp2_wgpu::create_device_sync(hp2_wgpu::BackendChoice::Auto, None::<hp2_wgpu::HeadlessSurfaceCreator>).unwrap());
+            resources.persisted_graphics_loaded = true;
+            resources.loop_state.set_quality(wgpu_quality(quality_settings(access), bloom_strength(access)));
+        }
+        let selected = crate::ui_pages::tests::bloom_strength_widget_pointer_value() as u8;
+        unsafe { set_bloom_strength(access, selected).unwrap(); }
+        assert_eq!(bloom_strength(access), selected);
+        {
+            let mut lease = runtime.lease().unwrap();
+            let post = lease.resources().loop_state.world_post();
+            assert_eq!(post.bloom_strength, selected);
+            assert!(!post.bloom);
+        }
+        let mut quality = quality_settings(access);
+        quality[3] = true;
+        unsafe { set_global_quality(access, quality).unwrap(); }
+        assert_eq!(runtime.lease().unwrap().resources().loop_state.world_post().bloom_strength, selected);
+        let displaced = root.with_extension("saved");
+        fs::rename(&root, &displaced).unwrap();
+        fs::write(&root, b"not a directory").unwrap();
+        assert!(unsafe { set_bloom_strength(access, 75) }.is_err());
+        assert_eq!(bloom_strength(access), selected);
+        assert_eq!(runtime.lease().unwrap().resources().loop_state.world_post().bloom_strength, selected);
+        fs::remove_file(&root).unwrap();
+        fs::rename(&displaced, &root).unwrap();
+        owner_state.unregister(device_ptr as usize).unwrap();
+        owner.shutdown().unwrap();
+        let reopened = open();
+        assert_eq!(bloom_strength(reopened.access()), selected);
+        let startup = wgpu_quality(quality_settings(reopened.access()), bloom_strength(reopened.access()));
+        assert_eq!(startup.post.bloom_strength, selected);
+        assert!(!startup.post.bloom);
+        reopened.shutdown().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn startup_fallback_keeps_reasons_and_rejects_failed_fallbacks() {
         let mut attempted = Vec::new();
         let result = fallback_apply(4, 0, |value| { attempted.push(value); if value == 4 { Err("unsupported".into()) } else { Ok(()) } }).unwrap();
@@ -1579,7 +1939,7 @@ mod live_graphics_wrapper_tests {
         let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap()).join("persisted-graphics-restart");
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("Game.ini"), "[WgpuDrv.WgpuRenderDevice]\nUseAA=True\nNumAASamples=4\nMaxAnisotropy=8\nUseVSync=On\n").unwrap();
-        let open = || crate::EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let open = || crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         let defaults = StartupGraphics { msaa: 0, anisotropy: 0, vsync: 0 };
         let first = open();
         let saved = read_startup_graphics(first.access(), defaults).unwrap().0;
@@ -1635,13 +1995,13 @@ mod live_graphics_wrapper_tests {
         std::fs::create_dir_all(&legacy_root).unwrap();
         let legacy_ini = "[WgpuDrv.WgpuRenderDevice]\nMaxAnisotropy=2\n";
         std::fs::write(legacy_root.join("Game.ini"), legacy_ini).unwrap();
-        let legacy_owner = crate::EngineOwner::new(CoreOptions { data_root: legacy_root.clone(), system_ini: legacy_root.join("Game.ini"), user_ini: legacy_root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let legacy_owner = crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: legacy_root.clone(), system_ini: legacy_root.join("Game.ini"), user_ini: legacy_root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         assert_eq!(read_startup_graphics(legacy_owner.access(), defaults).unwrap().0.anisotropy, 2);
         legacy_owner.shutdown().unwrap();
         assert_eq!(std::fs::read_to_string(legacy_root.join("Game.ini")).unwrap(), legacy_ini);
         let stale_ini = "[WgpuDrv.WgpuRenderDevice]\nUseAA=True\nNumAASamples=garbage\nMaxAnisotropy=4.5\nUseVSync=broken\n";
         std::fs::write(legacy_root.join("Game.ini"), stale_ini).unwrap();
-        let stale_owner = crate::EngineOwner::new(CoreOptions { data_root: legacy_root.clone(), system_ini: legacy_root.join("Game.ini"), user_ini: legacy_root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let stale_owner = crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: legacy_root.clone(), system_ini: legacy_root.join("Game.ini"), user_ini: legacy_root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         let (settings, warnings) = read_startup_graphics(stale_owner.access(), defaults).unwrap();
         assert_eq!(settings, StartupGraphics { msaa: 0, anisotropy: 4, vsync: 1 });
         assert!(warnings.msaa.is_some() && warnings.anisotropy.is_some() && warnings.vsync.is_some());
@@ -1681,7 +2041,7 @@ mod live_graphics_wrapper_tests {
     fn snapshot_apply_and_restore_keep_reflection_and_gpu_distinct() {
         let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap()).join("live-graphics-wrapper");
         std::fs::create_dir_all(&root).unwrap();
-        let owner = crate::EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let owner = crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         let access = owner.access();
         let mut device: UWgpuRenderDevice = unsafe { std::mem::zeroed() };
         device.use_aa = 2;
@@ -1908,11 +2268,54 @@ pub(crate) fn quality_settings(access: CoreAccess<'_>) -> [bool; QUALITY_COUNT] 
     })
 }
 
+/// Returns the saved bloom contribution as an integer percentage.
+pub(crate) fn bloom_strength(access: CoreAccess<'_>) -> u8 {
+    let units = |t: &str| t.chars().map(u32::from).collect::<Vec<_>>();
+    let value = access.config_get_units(&units(QUALITY_SECTION), &units("BloomStrength")).ok().flatten();
+    let text: String = value.unwrap_or_default().into_iter().take_while(|&c| c != 0).map(|c| char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
+    let text = text.trim();
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, &text[1..]),
+        Some(b'+') => (false, &text[1..]),
+        _ => (false, text),
+    };
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) { return 100; }
+    if negative { return 0; }
+    digits.bytes().fold(0u8, |value, digit| value.saturating_mul(10).saturating_add(digit - b'0').min(100))
+}
+
+/// Persist before publishing to the existing world-post state.
+pub(crate) unsafe fn set_bloom_strength(access: CoreAccess<'_>, strength: u8) -> RuntimeResult<()> {
+    #[cfg(feature = "renderer-wgpu")]
+    {
+        let owner = state(access)?;
+        let device = owner.global_device.get();
+        if device.is_null() { return Err(RuntimeError::new("No active render device")); }
+        let runtime = owner.runtime(device as usize)?;
+        let mut lease = runtime.lease()?;
+        let resources = lease.resources();
+        if !resources.persisted_graphics_loaded { return Err(RuntimeError::new("Persisted graphics settings are not applied")); }
+        if resources.created.is_none() { return Err(RuntimeError::new("No active GPU device")); }
+        let mut post = resources.loop_state.world_post();
+        let strength = strength.min(100);
+        let units = |t: &str| t.chars().map(u32::from).collect::<Vec<_>>();
+        access.config_update_system_staged(&[(units(QUALITY_SECTION), units("BloomStrength"), units(&strength.to_string()))])?;
+        post.bloom_strength = strength;
+        resources.loop_state.set_world_post(post);
+        Ok(())
+    }
+    #[cfg(not(feature = "renderer-wgpu"))]
+    {
+        let _ = (access, strength);
+        Err(RuntimeError::new("No active GPU device"))
+    }
+}
+
 #[cfg(feature = "renderer-wgpu")]
-fn wgpu_quality(q: [bool; QUALITY_COUNT]) -> hp2_wgpu::Quality {
+fn wgpu_quality(q: [bool; QUALITY_COUNT], bloom_strength: u8) -> hp2_wgpu::Quality {
     hp2_wgpu::Quality {
         mipmaps: q[0], alpha_to_coverage: q[1], smooth_lightmaps: q[2],
-        post: hp2_wgpu::draw::WorldPost { bloom: q[3], ambient_occlusion: q[4], color_grading: q[5], sharpen: q[6], fxaa: q[7] },
+        post: hp2_wgpu::draw::WorldPost { bloom: q[3], bloom_strength, ambient_occlusion: q[4], color_grading: q[5], sharpen: q[6], fxaa: q[7] },
         hdr: q[9],
     }
 }
@@ -1941,7 +2344,8 @@ pub(crate) unsafe fn set_global_quality(access: CoreAccess<'_>, quality: [bool; 
     let runtime = owner.runtime(device as usize)?;
     let mut lease = runtime.lease()?;
     let resources = lease.resources();
-    resources.loop_state.set_quality(wgpu_quality(quality));
+    let strength = resources.loop_state.world_post().bloom_strength;
+    resources.loop_state.set_quality(wgpu_quality(quality, strength));
     unsafe { apply_engine_quality(device, quality); }
     Ok(())
 }
@@ -2215,18 +2619,18 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
             Leaf::DestroyText => self.destroy_text().map(|()| value(0, 0.0)),
             Leaf::Mac => Ok(value(i64::from(cfg!(target_os = "macos")), 0.0)),
             Leaf::Metal => self.with_resources(|resources| {
-                #[cfg(all(feature = "sdl", target_os = "macos"))]
+                #[cfg(all(feature = "native-window", target_os = "macos"))]
                 { Ok(i64::from(resources.metal_view.is_some())) }
-                #[cfg(not(all(feature = "sdl", target_os = "macos")))]
+                #[cfg(not(all(feature = "native-window", target_os = "macos")))]
                 { let _ = resources; Ok(0) }
             }).map(|v| value(v, 0.0)),
             Leaf::DestroyMetal => self.with_resources(|resources| {
-                #[cfg(all(feature = "sdl", target_os = "macos"))]
+                #[cfg(all(feature = "native-window", target_os = "macos"))]
                 {
                     resources.metal_view = None;
                     unsafe { ptr::addr_of_mut!((*self.device).metal_view).write_unaligned(ptr::null_mut()); }
                 }
-                #[cfg(not(all(feature = "sdl", target_os = "macos")))]
+                #[cfg(not(all(feature = "native-window", target_os = "macos")))]
                 { let _ = resources; }
                 Ok(0)
             }).map(|v| value(v, 0.0)),
@@ -2248,12 +2652,12 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 Ok(0)
             }).map(|v| value(v, 0.0)),
             Leaf::PublishMetal => self.with_resources(|resources| {
-                #[cfg(all(feature = "sdl", target_os = "macos"))]
+                #[cfg(all(feature = "native-window", target_os = "macos"))]
                 {
-                    let view = resources.metal_view.as_ref().map_or(ptr::null_mut(), |view| view.0.as_ptr());
+                    let view = resources.metal_view.map_or(ptr::null_mut(), NonNull::as_ptr);
                     unsafe { ptr::addr_of_mut!((*self.device).metal_view).write_unaligned(view); }
                 }
-                #[cfg(not(all(feature = "sdl", target_os = "macos")))]
+                #[cfg(not(all(feature = "native-window", target_os = "macos")))]
                 { let _ = resources; }
                 Ok(0)
             }).map(|v| value(v, 0.0)),
@@ -2263,7 +2667,7 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 let srgb = self.read_i32(unsafe { ptr::addr_of!((*self.device).use_srgb_textures) }) != 0;
                 resources.loop_state.set_srgb_framebuffer(srgb);
                 let quality = quality_settings(self.access);
-                resources.loop_state.set_quality(wgpu_quality(quality));
+                resources.loop_state.set_quality(wgpu_quality(quality, bloom_strength(self.access)));
                 DRAW_DISTANCE.store(draw_distance(self.access), std::sync::atomic::Ordering::Relaxed);
                 unsafe { apply_engine_quality(self.device, quality); }
                 Ok(0)
@@ -2323,7 +2727,7 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 resources.loop_state.set_backing_scale(x);
                 Ok(0)
             }).map(|v| value(v, 0.0)),
-            Leaf::LockDevice => self.lock_frame(a, b).map(|outcome| value(outcome as i64, 0.0)),
+            Leaf::LockDevice => self.lock_frame(a, b).map(|outcome| value(if outcome == hp2_wgpu::FrameOutcome::CaptureOnly { 0 } else { outcome as i64 }, 0.0)),
             Leaf::LockLog => self.log("Dev", &format!("WgpuDrv: Lock outcome code {a}: no window frame presented this tick")).map(|()| value(0, 0.0)),
             Leaf::UnlockDevice => self.unlock_frame().map(|presented| value(i64::from(presented), 0.0)),
             Leaf::FixCache => self.fix_cache().map(|id| value(id as i64, 0.0)),
@@ -3153,6 +3557,8 @@ impl CorePolicy<'_> {
             hp2_wgpu::texture::TextureFormat::Rgb16 => 2,
             hp2_wgpu::texture::TextureFormat::Dxt1 => unreachable!(),
         };
+        cold_texture_trace::input_metadata(cache_id, width, height,
+            unsafe { (*info).u_clamp }, unsafe { (*info).v_clamp }, bytes_per_pixel);
         let expected_bytes = pixel_count.checked_mul(bytes_per_pixel)
             .filter(|&length| isize::try_from(length).is_ok())
             .ok_or_else(|| RuntimeError::new("Canonical texture mip byte count overflow"))?;
@@ -3162,20 +3568,50 @@ impl CorePolicy<'_> {
         if byte_count != expected_bytes {
             return Err(RuntimeError::new("Canonical texture mip byte count is invalid"));
         }
+        if format == hp2_wgpu::texture::TextureFormat::Rgba7 {
+            let (u_clamp, v_clamp) = unsafe { ((*info).u_clamp, (*info).v_clamp) };
+            if u_clamp <= 0 || v_clamp <= 0 {
+                return Err(RuntimeError::new("Canonical RGBA7 texture clamp is invalid"));
+            }
+            let u_clamp = (u_clamp as usize).min(width as usize);
+            let v_clamp = (v_clamp as usize).min(height as usize);
+            let conversion_started = cold_texture_trace::start();
+            return self.with_resources(|resources| {
+                let rgba = if u_clamp == width as usize && v_clamp == height as usize {
+                    unsafe { std::slice::from_raw_parts(data, rgba_byte_count) }
+                } else {
+                    unsafe {
+                        expand_clamped_rgba7(&mut resources.rgba7_scratch, data,
+                            width as usize, height as usize, u_clamp, v_clamp);
+                    }
+                    &resources.rgba7_scratch
+                };
+                cold_texture_trace::record(conversion_started, expected_bytes);
+                let created = resources.created.as_ref().ok_or_else(|| RuntimeError::new("Canonical WGPU device is unavailable"))?;
+                resources.loop_state.upload_texture(created, cache_id, width as u32, height as u32, rgba,
+                    hp2_wgpu::texture::TextureOptions {
+                        srgb: false, sampler_key: hp2_wgpu::texture::SamplerKey::from_bits(flags),
+                    });
+                Ok(())
+            });
+        }
         let bytes = unsafe { std::slice::from_raw_parts(data, expected_bytes) };
+        let conversion_started = cold_texture_trace::start();
         let rgba = match format {
             hp2_wgpu::texture::TextureFormat::P8 => {
                 let palette = unsafe { (*info).palette.cast::<hp2_wgpu::texture::FColor>() };
                 if palette.is_null() { return Err(RuntimeError::new("Canonical P8 texture has no palette")); }
                 let palette = unsafe { &*palette.cast::<[hp2_wgpu::texture::FColor; 256]>() };
                 let mode = if masked { hp2_wgpu::texture::P8MaskMode::Masked } else { hp2_wgpu::texture::P8MaskMode::Unmasked };
-                hp2_wgpu::texture::p8_to_rgba8_bytes(bytes,palette,mode)
+                std::borrow::Cow::Owned(hp2_wgpu::texture::p8_to_rgba8_bytes(bytes,palette,mode))
             }
-            hp2_wgpu::texture::TextureFormat::Rgba7 | hp2_wgpu::texture::TextureFormat::Rgba8 => bytes.to_vec(),
-            hp2_wgpu::texture::TextureFormat::Rgb8 => hp2_wgpu::texture::rgb8_to_rgba8(bytes),
-            hp2_wgpu::texture::TextureFormat::Rgb16 => hp2_wgpu::texture::rgb16_to_rgba8(bytes),
+            hp2_wgpu::texture::TextureFormat::Rgba8 => std::borrow::Cow::Borrowed(bytes),
+            hp2_wgpu::texture::TextureFormat::Rgba7 => unreachable!(),
+            hp2_wgpu::texture::TextureFormat::Rgb8 => std::borrow::Cow::Owned(hp2_wgpu::texture::rgb8_to_rgba8(bytes)),
+            hp2_wgpu::texture::TextureFormat::Rgb16 => std::borrow::Cow::Owned(hp2_wgpu::texture::rgb16_to_rgba8(bytes)),
             hp2_wgpu::texture::TextureFormat::Dxt1 => unreachable!(),
         };
+        cold_texture_trace::record(conversion_started, expected_bytes);
         if rgba.len() != rgba_byte_count {
             return Err(RuntimeError::new("Canonical RGBA texture conversion has an invalid size"));
         }
@@ -3215,28 +3651,20 @@ impl CorePolicy<'_> {
         use hp2_wgpu::driver_policy::Hp2WgpuDriverLeaf as Leaf;
         match leaf {
             Leaf::Drawable => {
-                #[cfg(feature = "sdl")]
+                #[cfg(feature = "native-window")]
                 if let Some(window) = self.window()? {
-                    let (mut width, mut height) = (0, 0);
-                    #[cfg(target_os = "macos")]
-                    {
-                        let has_view = self.with_resources(|resources| Ok(resources.metal_view.is_some()))?;
-                        if has_view { unsafe { SDL_Metal_GetDrawableSize(window.as_ptr(), &mut width, &mut height); } }
-                    }
-                    #[cfg(not(target_os = "macos"))]
-                    unsafe { SDL_GL_GetDrawableSize(window.as_ptr(), &mut width, &mut height); }
+                    let (width, height) = unsafe { hp2_platform::window_lifecycle::get_window_drawable_size(window.as_ptr().cast()) };
                     self.pixel_width.set(width);
                     self.pixel_height.set(height);
                 }
                 Ok(0)
             }
             Leaf::WindowSize => {
-                #[cfg(feature = "sdl")]
-                if let Some(window) = self.window()? {
-                    let (mut width, mut height) = (0, 0);
-                    unsafe { SDL_GetWindowSize(window.as_ptr(), &mut width, &mut height); }
-                    self.logical_width.set(width);
-                    self.logical_height.set(height);
+                #[cfg(feature = "native-window")]
+                if let Some(window) = self.window()?.and_then(|window| hp2_platform::native_window::window(window.as_ptr())) {
+                    let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+                    self.logical_width.set(size.width.round().clamp(0.0, i32::MAX as f64) as i32);
+                    self.logical_height.set(size.height.round().clamp(0.0, i32::MAX as f64) as i32);
                 }
                 Ok(0)
             }
@@ -3279,63 +3707,51 @@ impl CorePolicy<'_> {
         )
     }
     fn window(&self) -> RuntimeResult<Option<NonNull<c_void>>> {
-        #[cfg(feature = "sdl")]
+        #[cfg(feature = "native-window")]
         {
             if self.viewport.is_null() { return Ok(None); }
             let window = unsafe { ptr::addr_of!((*self.viewport).sdl_window).read_unaligned() };
             if window.is_null() { return Ok(None); }
             return crate::platform_owner::sdl_window(self.access, self.viewport).map(Some);
         }
-        #[cfg(not(feature = "sdl"))]
+        #[cfg(not(feature = "native-window"))]
         { Ok(None) }
     }
     fn create_metal(&self) -> RuntimeResult<bool> {
-        #[cfg(all(feature = "sdl", target_os = "macos"))]
+        #[cfg(all(feature = "native-window", target_os = "macos"))]
         {
             let Some(window) = self.window()? else { return Ok(false); };
-            let view = unsafe { SDL_Metal_CreateView(window.as_ptr()) };
-            let Some(view) = NonNull::new(view) else { return Ok(false); };
+            let Some(view) = hp2_platform::native_window::native_view(window.as_ptr()) else { return Ok(false); };
             self.with_resources(|resources| {
-                resources.metal_view = Some(OwnedMetalView(view));
+                resources.metal_view = Some(view);
                 Ok(true)
             })
         }
-        #[cfg(not(all(feature = "sdl", target_os = "macos")))]
+        #[cfg(not(all(feature = "native-window", target_os = "macos")))]
         { Ok(false) }
     }
     fn create_device(&self) -> RuntimeResult<bool> {
-        #[cfg(all(feature = "sdl", target_os = "macos"))]
+        #[cfg(feature = "native-window")]
         {
             let Some(backend) = hp2_wgpu::BackendChoice::from_ffi_discriminant(u32::from(self.read_u8(unsafe { ptr::addr_of!((*self.device).backend) }))) else {
                 return Ok(false);
             };
-            let view = self.with_resources(|resources| Ok(resources.metal_view.as_ref().map(|view| view.0.as_ptr())))?;
-            let Some(view) = view else { return Ok(false); };
-            let create_surface = move |instance: &_| unsafe {
-                hp2_wgpu::macos::create_surface_from_ns_view(instance, view)
+            let created = if hp2_platform::background_mode() {
+                hp2_wgpu::create_device_sync(backend, None::<hp2_wgpu::HeadlessSurfaceCreator>)
+            } else {
+                let Some(window) = self.window()?.and_then(|window| hp2_platform::native_window::window(window.as_ptr())) else {
+                    return Ok(false);
+                };
+                let create_surface = move |instance: &_| hp2_wgpu::create_window_surface(instance, window.clone());
+                hp2_wgpu::create_device_sync(backend, Some(create_surface))
             };
-            let created = hp2_wgpu::create_device_sync(backend, Some(create_surface));
             let Some(created) = created else { return Ok(false); };
             self.with_resources(|resources| {
                 resources.created = Some(created);
                 Ok(true)
             })
         }
-        #[cfg(all(feature = "sdl", not(target_os = "macos")))]
-        {
-            let Some(backend)=hp2_wgpu::BackendChoice::from_ffi_discriminant(u32::from(self.read_u8(unsafe { ptr::addr_of!((*self.device).backend) }))) else {
-                return Ok(false);
-            };
-            let Some(window)=self.window()? else{return Ok(false);};
-            let Some(handles)=(unsafe{hp2_wgpu::sdl_surface::window_handles(window.as_ptr())}) else{return Ok(false);};
-            let create_surface = move |instance: &_| unsafe {
-                hp2_wgpu::sdl_surface::create_surface_from_handles(instance, handles)
-            };
-            let created = hp2_wgpu::create_device_sync(backend, Some(create_surface));
-            let Some(created)=created else{return Ok(false);};
-            self.with_resources(|resources|{resources.created=Some(created);Ok(true)})
-        }
-        #[cfg(not(feature = "sdl"))]
+        #[cfg(not(feature = "native-window"))]
         { Ok(false) }
     }
     fn create_text(&self) -> RuntimeResult<bool> {
@@ -3583,15 +3999,33 @@ impl CorePolicy<'_> {
     fn create_text_layout(&self) -> RuntimeResult<i64> {
         #[cfg(all(feature = "text-coretext", target_os = "macos"))]
         {
-            let (request, output) = {
+            let (request, output, index, key) = {
                 let call = self.call.borrow();
-                (call.text_core_request, call.text_layout_output)
+                let probe = call.text_core_request.as_ref().and_then(|request| {
+                    // SAFETY: the policy call retains the projected request and UFont.
+                    unsafe { CoreTextMeasureKey::new(request, &call.text_name, &call.text_family) }
+                });
+                let index = self.with_resources(|resources| Ok(probe.as_ref().and_then(|key| {
+                    resources.text.coretext.as_ref().filter(|state| state.ready)
+                        .and_then(|state| state.measure_cache.iter().position(|(cached, _)| cached.matches(key)))
+                })))?;
+                let key = if index.is_none() { probe.as_ref().map(CoreTextMeasureKey::to_owned_key) } else { None };
+                (call.text_core_request, call.text_layout_output, index, key)
             };
             let Some(request) = request else { return Ok(0); };
             self.with_resources(|resources| {
                 let Some(state) = resources.text.coretext.as_mut().filter(|state| state.ready) else {
                     return Ok(0);
                 };
+                if let Some(index) = index {
+                    let (key, mut owned) = state.measure_cache.swap_remove(index);
+                    let pointer = (&mut *owned.record) as *mut FCanvasTextLayout;
+                    owned.measure_key = Some(key);
+                    state.layouts.insert(pointer as usize, owned);
+                    if !output.is_null() { unsafe { output.write(pointer); } }
+                    self.call.borrow_mut().text_layout = pointer;
+                    return Ok(1);
+                }
                 let services = hp2_render::native_text_layout_coretext_host::services();
                 let layout = unsafe {
                     hp2_render::native_text_layout_coretext::create(
@@ -3609,7 +4043,7 @@ impl CorePolicy<'_> {
                 record.magic = NATIVE_TEXT_LAYOUT_MAGIC;
                 record.raw = (&mut *layout as *mut hp2_render::native_text_layout_coretext::Layout).cast();
                 let address = (&mut *record as *mut FCanvasTextLayout) as usize;
-                let owned = OwnedCanvasTextLayout { record, layout, draw_cache: None };
+                let owned = OwnedCanvasTextLayout { record, layout, measure_key: key, draw_cache: None };
                 state.layouts.insert(address, owned);
                 let pointer = address as *mut FCanvasTextLayout;
                 if !output.is_null() { unsafe { output.write(pointer); } }
@@ -3696,7 +4130,15 @@ impl CorePolicy<'_> {
         #[cfg(all(feature = "text-coretext", target_os = "macos"))]
         self.with_resources(|resources| {
             if let Some(state) = resources.text.coretext.as_mut() {
-                state.layouts.remove(&(pointer as usize));
+                if let Some(mut owned) = state.layouts.remove(&(pointer as usize)) {
+                    if let Some(key) = owned.measure_key.take() {
+                        const MAX_IDLE_MEASUREMENTS: usize = 128;
+                        if state.measure_cache.len() == MAX_IDLE_MEASUREMENTS {
+                            state.measure_cache.remove(0);
+                        }
+                        state.measure_cache.push((key, owned));
+                    }
+                }
             }
             Ok(0)
         })?;
@@ -3983,6 +4425,10 @@ impl CorePolicy<'_> {
                 resources.persisted_graphics = Some(requested);
                 requested.vsync
             };
+            if created.surface.is_none() && hp2_platform::background_mode() {
+                unsafe { ptr::addr_of_mut!((*self.device).use_v_sync).write_unaligned(vsync); }
+                return Ok(true);
+            }
             let (effective, warning) = fallback_apply(vsync, 1, |mode| hp2_wgpu::configure_surface_for_vsync_strict(created, &mut resources.loop_state, width, height, mode))
                 .map_err(|e| RuntimeError::new(&format!("Cannot apply VSync or FIFO fallback: {e}")))?;
             if let Some(error) = &warning { eprintln!("WgpuDrv: WARNING: requested VSync mode {vsync} unavailable; using FIFO: {error}"); }
@@ -4021,10 +4467,17 @@ impl CorePolicy<'_> {
                 }
             };
             if !resources.persisted_world_scale_loaded { resources.startup_requested_scale = Some(requested); }
-            let outcome = hp2_wgpu::lock_frame_rgba(
-                created, &mut resources.loop_state, width.max(1) as u32, height.max(1) as u32,
-                self.screen_clear, self.read_u8(unsafe { ptr::addr_of!((*self.device).use_v_sync) }),
-            );
+            let outcome = if created.surface.is_none() && hp2_platform::background_mode() {
+                hp2_wgpu::lock_capture_only_frame_rgba(
+                    created, &mut resources.loop_state, width.max(1) as u32, height.max(1) as u32,
+                    self.screen_clear,
+                )
+            } else {
+                hp2_wgpu::lock_frame_rgba(
+                    created, &mut resources.loop_state, width.max(1) as u32, height.max(1) as u32,
+                    self.screen_clear, self.read_u8(unsafe { ptr::addr_of!((*self.device).use_v_sync) }),
+                )
+            };
             // The first scene is created by Lock, not Init. Preflight before
             // any draws so the very first world uses the persisted setting.
             // A reset replaces RenderLoop, so this also reapplies it after a
@@ -4070,35 +4523,32 @@ impl CorePolicy<'_> {
     }
 }
 
-#[cfg(feature = "renderer-wgpu")]
-#[cfg(all(feature = "sdl", target_os = "macos"))]
-struct OwnedMetalView(NonNull<c_void>);
-
-#[cfg(feature = "renderer-wgpu")]
-#[cfg(all(feature = "sdl", target_os = "macos"))]
-impl Drop for OwnedMetalView {
-    fn drop(&mut self) { unsafe { SDL_Metal_DestroyView(self.0.as_ptr()); } }
-}
-
-#[cfg(all(feature = "renderer-wgpu", feature = "sdl", target_os = "macos"))]
-unsafe extern "C" {
-    fn SDL_GetWindowSize(window: *mut c_void, width: *mut i32, height: *mut i32);
-    fn SDL_Metal_CreateView(window: *mut c_void) -> *mut c_void;
-    fn SDL_Metal_DestroyView(view: *mut c_void);
-    fn SDL_Metal_GetDrawableSize(window: *mut c_void, width: *mut i32, height: *mut i32);
-}
-
-#[cfg(all(feature="renderer-wgpu",feature="sdl",not(target_os="macos")))]
-unsafe extern "C" {
-    fn SDL_GetWindowSize(window:*mut c_void,width:*mut i32,height:*mut i32);
-    fn SDL_GL_GetDrawableSize(window:*mut c_void,width:*mut i32,height:*mut i32);
-}
 
 
 
 #[cfg(all(test, feature = "renderer-wgpu"))]
 mod render_host_contracts {
     use super::*;
+
+    #[test]
+    fn rgba7_expands_only_initialized_clamped_texels() {
+        // The last row ends at its third pixel; the first row's padding is
+        // deliberately different from its right edge.
+        let source = [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 99, 99, 99, 99,
+            13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+        ];
+        let mut out = Vec::new();
+        unsafe { expand_clamped_rgba7(&mut out, source.as_ptr(), 4, 3, 3, 2) };
+        assert_eq!(out, [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 9, 10, 11, 12,
+            13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 21, 22, 23, 24,
+            13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 21, 22, 23, 24,
+        ]);
+        let capacity = out.capacity();
+        unsafe { expand_clamped_rgba7(&mut out, source.as_ptr(), 4, 3, 3, 2) };
+        assert_eq!(out.capacity(), capacity);
+    }
 
     #[test]
     fn surface_texture_bias_preserves_native_fused_dot_rounding() {
@@ -4130,3 +4580,6 @@ mod render_host_contracts {
 
 #[cfg(all(test, feature = "renderer-wgpu"))]
 mod p8_upload_tests;
+
+#[cfg(all(test, feature = "renderer-wgpu"))]
+mod content_texture_tests;

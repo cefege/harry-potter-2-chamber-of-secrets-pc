@@ -168,7 +168,7 @@ pub(crate) unsafe fn callback(a: CoreAccess<'_>, page: *mut UObject, f: *mut UFu
                         if unsafe { string(a, console, "ResTimeOutSettings")? } == old_settings {
                             let (_, p) = unsafe { property(a, console, "ResTimeOutSettings", "Core.StrProperty", std::mem::size_of::<TArrayRaw>())? };
                             let mut value = unsafe { p.cast::<TArrayRaw>().read_unaligned() };
-                            let units: Vec<i32> = timeout_before.iter().map(|&unit| unit as i32).collect();
+                            let units: Vec<crate::params::TChar> = timeout_before.iter().map(|&unit| unit as crate::params::TChar).collect();
                             let result = unsafe { a.write_vm_fstring_result(&mut value, &units) };
                             unsafe { p.cast::<TArrayRaw>().write_unaligned(value); }
                             result?;
@@ -215,8 +215,8 @@ pub(crate) unsafe fn process_timeouts(a: CoreAccess<'_>) {
     }
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(any(test, feature = "native-window-test-support"))]
+pub mod tests {
     use super::*;
     #[test]
     fn command_parser_only_begins_on_valid_setres() {
@@ -252,5 +252,156 @@ mod tests {
         assert_eq!(finish(Answer::No, true), Finish::FinishRollback);
         assert_eq!(finish(Answer::No, false), Finish::FinishRollback);
         assert_eq!(finish(Answer::Timeout, true), Finish::Rollback);
+    }
+    #[cfg(feature = "native-window-test-support")]
+    pub fn retail_timeout_scope_restores_deferred_request_after_script_error() {
+        use hp2_abi::engine::generated::{UClient, USDLViewport};
+        use hp2_core::core_access::{CoreOptions, CoreProcessMode};
+        use std::{cell::Cell, fs, path::{Path, PathBuf}};
+        thread_local! {
+            static FAIL_FUNCTION: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
+        }
+        fn fail_settings_load(_: CoreAccess<'_>, observation: hp2_core::core_access::VmObservation) -> RuntimeResult<()> {
+            let function = match observation {
+                hp2_core::core_access::VmObservation::FunctionEnter { function, .. }
+                | hp2_core::core_access::VmObservation::CompiledCall {
+                    phase: hp2_core::core_access::CompiledCallPhase::FunctionEnter, function, ..
+                } => function,
+                _ => return Ok(()),
+            };
+            if FAIL_FUNCTION.with(Cell::get) == function {
+                return Err(RuntimeError::new("retail resolution nested load failure"));
+            }
+            Ok(())
+        }
+        fn copy_tree(source: &Path, destination: &Path) {
+            fs::create_dir_all(destination).unwrap();
+            for entry in fs::read_dir(source).unwrap() {
+                let entry = entry.unwrap();
+                let target = destination.join(entry.file_name());
+                if entry.file_type().unwrap().is_dir() {
+                    copy_tree(&entry.path(), &target);
+                } else {
+                    fs::copy(entry.path(), target).unwrap();
+                }
+            }
+        }
+        let source = PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("retail root"));
+        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact root"))
+            .join(format!("resolution-callback-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&source.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let path = source.join(dir);
+            if path.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let ini = root.join("System/Default.ini");
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("System/DefUser.ini"),
+            command_line: vec![], output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode {
+            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+        });
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let make = |name: &str| {
+                let path: Vec<u32> = name.chars().map(u32::from).chain([0]).collect();
+                let class = a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2).unwrap();
+                assert!(!class.is_null(), "missing retail class {name}");
+                a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap()
+            };
+            hp2_platform::native_window::initialize().expect("native event loop");
+            let window = hp2_platform::window_lifecycle::create_window(777, 555, 0x8);
+            assert!(!window.is_null(), "native test window");
+            let client = make("SDLDrv.SDLClient").cast::<UClient>();
+            (*client).windowed_viewport_x = 1024;
+            (*client).windowed_viewport_y = 768;
+            let viewport = a.construct_object(a.native_class("SDLDrv.SDLViewport").unwrap(),
+                client.cast(), 0, 0, ptr::null_mut()).unwrap().cast::<USDLViewport>();
+            (*viewport).sdl_window = window.cast();
+            let console = make("HGame.HPConsole").cast::<UConsole>();
+            (*console).viewport = viewport.cast();
+            (*viewport).base.console = console.cast();
+            let page = make("HGame.FESoundVideoPage");
+            let root_window = make("UWindow.UWindowRootWindow");
+            let confirmation = make("HGame.HPMessageBox");
+            let unrelated = make("HGame.HPMessageBox");
+            let set_object = |object, name, value| {
+                let (_, field) = property(a, object, name, "Core.ObjectProperty", std::mem::size_of::<*mut UObject>()).unwrap();
+                field.cast::<*mut UObject>().write_unaligned(value);
+            };
+            let set_text = |object, name, value: &str| {
+                let (_, field) = property(a, object, name, "Core.StrProperty", std::mem::size_of::<TArrayRaw>()).unwrap();
+                let units: Vec<u32> = value.chars().map(u32::from).chain([0]).collect();
+                a.assign_fstring(field.cast(), &units).unwrap();
+            };
+            set_object(page, "Root", root_window);
+            set_object(root_window, "Console", console.cast());
+            set_object(page, "ConfirmSettings", confirmation);
+            set_text(page, "OldSettings", "777x555x32");
+            set_text(console.cast(), "ResTimeOutSettings", "earlier-unrelated-request");
+            set_text(confirmation, "Result", "");
+            let (p, field) = property(a, confirmation, "bClosedFromTick", "Core.BoolProperty", 4).unwrap();
+            let bits = field.cast::<u32>();
+            bits.write_unaligned(bits.read_unaligned() | (*p.cast::<UBoolProperty>()).bit_mask);
+            let load = a.find_object_function_by_name(page, a.intern_str("LoadAvailableSettings", FindName::Find).unwrap(), false).unwrap();
+            let done = a.find_object_function_by_name(page, a.intern_str("WindowDone", FindName::Find).unwrap(), false).unwrap();
+            assert!(!load.is_null() && !done.is_null());
+            let argument = a.find_field(done.cast(), a.intern_str("W", FindName::Find).unwrap(),
+                a.native_class("Core.ObjectProperty").unwrap()).cast::<UProperty>();
+            assert!(!argument.is_null());
+            let invoke = |sender: *mut UObject| {
+                let n = usize::from((*done).parms_size);
+                let mut params = vec![0u64; (n + 7) / 8];
+                params.as_mut_ptr().cast::<u8>().add((*argument).offset as usize)
+                    .cast::<*mut UObject>().write_unaligned(sender);
+                a.execute_event(page, done, params.as_mut_ptr().cast(), ptr::null_mut())
+            };
+            let before = fs::read(&ini).unwrap();
+            backend::begin_preview(a, viewport.cast(), 800, 600).unwrap();
+            let guard = stock_resolution_lifecycle::install(a, callback).unwrap().expect("real transaction scope");
+            invoke(unrelated).unwrap();
+            assert_eq!(string(a, console.cast(), "ResTimeOutSettings").unwrap(),
+                "earlier-unrelated-request".chars().map(u32::from).collect::<Vec<_>>());
+            FAIL_FUNCTION.with(|slot| slot.set(load));
+            a.set_vm_observer(Some(fail_settings_load));
+            let error = invoke(confirmation).unwrap_err().to_string();
+            a.set_vm_observer(None);
+            FAIL_FUNCTION.with(|slot| slot.set(ptr::null_mut()));
+            assert!(error.contains("retail resolution nested load failure"), "{error}");
+            // Stock wrote OldSettings before its failing nested load. The real
+            // scope must restore the earlier deferred request even on failure.
+            assert_eq!(string(a, console.cast(), "ResTimeOutSettings").unwrap(),
+                "earlier-unrelated-request".chars().map(u32::from).collect::<Vec<_>>());
+            assert_eq!(object(a, page, "ConfirmSettings").unwrap(), confirmation);
+            assert_eq!(fs::read(&ini).unwrap(), before);
+            assert_eq!(((*client).windowed_viewport_x, (*client).windowed_viewport_y), (1024, 768));
+            let key = (viewport.cast::<UViewport>(), (*viewport.cast::<UObject>()).index, owner_id(a).unwrap());
+            TIMEOUTS.with(|pending| assert_eq!(pending.borrow().as_slice(), &[key]));
+            assert!(backend::preview_pending(viewport.cast()), "rollback must wait for the post-tick safe point");
+            // Removing the actual scope leaves the stock partial effect intact.
+            drop(guard);
+            a.set_vm_observer(Some(fail_settings_load));
+            FAIL_FUNCTION.with(|slot| slot.set(load));
+            let error = invoke(confirmation).unwrap_err().to_string();
+            a.set_vm_observer(None);
+            FAIL_FUNCTION.with(|slot| slot.set(ptr::null_mut()));
+            assert!(error.contains("retail resolution nested load failure"), "{error}");
+            assert_eq!(string(a, console.cast(), "ResTimeOutSettings").unwrap(),
+                "777x555x32".chars().map(u32::from).collect::<Vec<_>>());
+            (*console).viewport = ptr::null_mut();
+            (*viewport).base.console = ptr::null_mut();
+            (*viewport).sdl_window = ptr::null_mut();
+            hp2_platform::window_lifecycle::destroy_window(window);
+        }
+        owner.shutdown().unwrap();
+        hp2_platform::native_window::shutdown();
     }
 }

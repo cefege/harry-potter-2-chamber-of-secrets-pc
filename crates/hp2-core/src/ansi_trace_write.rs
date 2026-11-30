@@ -290,8 +290,61 @@ fn write_header(o: Out, st: &TraceState) -> bool {
         && o.boolean(st.storage_available)
         && o.lit(c",\"truncated\":")
         && o.boolean(st.truncated)
+        && (!st.extended || write_extended_storage(o, st))
         && o.raw(&seed_metadata(st))
         && o.lit(c",\"outputs\":[")
+}
+
+#[cfg(unix)]
+fn peak_process_rss_bytes() -> Option<u64> {
+    // SAFETY: getrusage initializes this structure and does not retain its pointer.
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+        return None;
+    }
+    let rss = u64::try_from(usage.ru_maxrss).ok()?;
+    #[cfg(target_os = "macos")]
+    { Some(rss) }
+    #[cfg(not(target_os = "macos"))]
+    { rss.checked_mul(1024) }
+}
+
+#[cfg(not(unix))]
+fn peak_process_rss_bytes() -> Option<u64> { None }
+
+/// The extended profile reports its allocated array sizes and string high-water mark.
+fn write_extended_storage(o: Out, st: &TraceState) -> bool {
+    let reserved = st.samples.capacity() * std::mem::size_of::<Sample>()
+        + st.tick_boundaries.capacity() * std::mem::size_of::<TickBoundary>()
+        + st.function_events.capacity() * std::mem::size_of::<FunctionEvent>()
+        + st.prebegin_events.capacity() * std::mem::size_of::<PreBeginEvent>()
+        + st.relevance_events.capacity() * std::mem::size_of::<RelevanceEvent>();
+    o.lit(c",\"extended_storage\":{\"reserved_array_bytes\":")
+        && o.num_usize(reserved)
+        && o.lit(c",\"peak_context_bytes\":")
+        && o.num_usize(st.peak_context_bytes)
+        && o.lit(c",\"peak_process_rss_bytes\":")
+        && match peak_process_rss_bytes() {
+            Some(bytes) => o.num_u64(bytes),
+            None => o.lit(c"null"),
+        }
+        && o.lit(c",\"sample_capacity\":")
+        && o.num_usize(st.samples.capacity())
+        && o.lit(c",\"tick_capacity\":")
+        && o.num_usize(st.tick_boundaries.capacity())
+        && o.lit(c",\"function_capacity\":")
+        && o.num_usize(st.function_events.capacity())
+        && o.lit(c",\"prebegin_capacity\":")
+        && o.num_usize(st.prebegin_events.capacity())
+        && o.lit(c",\"relevance_capacity\":")
+        && o.num_usize(st.relevance_events.capacity())
+        && o.lit(c",\"function_count\":")
+        && o.num_usize(st.function_event_count)
+        && o.lit(c",\"prebegin_count\":")
+        && o.num_usize(st.prebegin_event_count)
+        && o.lit(c",\"relevance_count\":")
+        && o.num_usize(st.relevance_event_count)
+        && o.byte(b'}')
 }
 
 fn write_outputs(o: Out, st: &TraceState) -> bool {

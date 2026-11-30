@@ -78,6 +78,7 @@ fn reference_transfer_omits_only_original_desired_and_live_matches() {
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
     }).unwrap();

@@ -5,8 +5,8 @@ use crate::{
     audio_owner,
 };
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APawn, APlayerPawn, FFrame, TArrayRaw, UClient,
-    UEngine, UField, UFunction, ULevel, UStruct, UViewport,
+    AActor, ALevelInfo, APawn, APlayerPawn, TArrayRaw, UClient,
+    UEngine, UField, UFunction, ULevel, UState, UStruct, UViewport,
 };
 use hp2_abi::FVector;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
@@ -151,8 +151,16 @@ unsafe extern "C" fn integer_field(
                 } else { Ok(array.num) }
             }
             Integer::AudioCallerSimulated => {
-                let node = (*subject.cast::<FFrame>()).node.cast::<UFunction>();
-                Ok(if node.is_null() { 0 } else { i32::from((*node).function_flags & 0x0000_0100 != 0) })
+                // Legacy VM callers test this word even for state/class nodes, where it is
+                // the first probe-mask word. Preserve those bits without claiming a UFunction.
+                const FLAGS_OFFSET: usize = std::mem::offset_of!(UFunction, function_flags);
+                const _: () = assert!(FLAGS_OFFSET == std::mem::offset_of!(UState, probe_mask));
+                // SAFETY: a non-null caller is a live function/state/class record; each
+                // contains the initialized word at FLAGS_OFFSET.
+                let flags = if subject.is_null() { 0 } else {
+                    ptr::read_unaligned(subject.cast::<u8>().add(FLAGS_OFFSET).cast::<u32>())
+                };
+                Ok(i32::from(flags & 0x0000_0100 != 0))
             }
         }
     })() };
@@ -395,9 +403,10 @@ fn policy_result<T>(calls: Calls<'_>, policy: Result<T, i32>) -> RuntimeResult<T
 /// Executes canonical AActor PlaySound, PlayOwnedSound, or DemoPlaySound propagation.
 ///
 /// # Safety
-/// `actor`, `caller`, and `args.sound` are live canonical records during synchronous callbacks.
+/// `actor`, `caller` (a function/state/class code owner, null unless `kind == 1`), and `args.sound` are live
+/// canonical records during synchronous callbacks.
 pub(crate) unsafe fn play_sound(
-    access: CoreAccess<'_>, actor: *mut AActor, caller: *mut FFrame, kind: u32,
+    access: CoreAccess<'_>, actor: *mut AActor, caller: *mut UStruct, kind: u32,
     args: &Hp2ActorAudioSound,
 ) -> RuntimeResult<()> {
     let mut calls = Calls { access, error: None };

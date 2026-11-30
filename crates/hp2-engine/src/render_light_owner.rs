@@ -813,6 +813,62 @@ impl hp2_render::scene_pipeline::helpers_core::LeafLightingOps for CoreLeafLight
     }
 }
 
+// This scope is entered only for the selected actor's draw; light selection happens
+// synchronously inside setup_actor. It never changes the renderer's random lookup.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RonTrace {
+    pub viewport_frame: i32,
+    pub replay_frame: Option<i32>,
+    pub actor_index: i32,
+    pub draw: u64,
+}
+
+thread_local! {
+    static RON_TRACE_ACTIVE: std::cell::Cell<Option<RonTrace>> = const { std::cell::Cell::new(None) };
+    static RON_TRACE_DRAW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn ron_trace_enabled() -> bool {
+    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os("HP2_RON_RENDER_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"))
+    });
+    *ENABLED
+}
+
+pub(super) fn ron_trace_active() -> Option<RonTrace> {
+    RON_TRACE_ACTIVE.with(std::cell::Cell::get)
+}
+
+pub(super) fn with_ron_trace<R>(trace: RonTrace, f: impl FnOnce() -> R) -> R {
+    struct Reset(Option<RonTrace>);
+    impl Drop for Reset {
+        fn drop(&mut self) { RON_TRACE_ACTIVE.with(|active| active.set(self.0)); }
+    }
+    let previous = RON_TRACE_ACTIVE.with(|active| active.replace(Some(trace)));
+    let _reset = Reset(previous);
+    f()
+}
+
+pub(super) fn ron_trace_draw(access: CoreAccess<'_>, actor: *mut AActor, viewport_frame: i32, replay_frame: Option<i32>) -> Option<RonTrace> {
+    if !ron_trace_enabled() || actor.is_null() { return None; }
+    // SAFETY: the draw owns a live actor and its class object.
+    let class = unsafe { (*actor.cast::<hp2_abi::engine::generated::UObject>()).class };
+    if class.is_null() { return None; }
+    let class_path = unsafe { access.object_path_text(class.cast()) }.ok()?;
+    let class_path: String = class_path.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect();
+    if !class_path.eq_ignore_ascii_case("HGame.Ron") { return None; }
+    let path = unsafe { access.object_path_text(actor.cast()) }.ok()?;
+    let path: String = path.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect();
+    let draw = RON_TRACE_DRAW.with(|counter| {
+        let value = counter.get();
+        counter.set(value.wrapping_add(1));
+        value
+    });
+    let trace = RonTrace { viewport_frame, replay_frame, actor_index: unsafe { (*actor).index }, draw };
+    eprintln!("ron_render stage=draw trace={trace:?} path={path:?} class={class_path:?}");
+    Some(trace)
+}
+
 pub(super) fn compute_light(
     access: CoreAccess<'_>,
     index: u32,
@@ -998,12 +1054,31 @@ unsafe fn compute_light_selected(
     };
     let mut ops = CoreComputeOps { access, graph, clock_start: None };
     let random = unsafe { &*graph.random_bases.get() };
+    let trace = ron_trace_active();
+    if let Some(trace) = trace {
+        // SAFETY: `actor` was validated above and remains live during setup.
+        let path = unsafe { access.object_path_text(actor.cast()) }.ok()
+            .map(|p| p.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect::<String>())
+            .unwrap_or_else(|| "<unavailable>".to_owned());
+        let flicker = params.light_type == hp2_render::light_info::LT_FLICKER
+            && params.show_flags & hp2_render::light_info::SHOW_PLAYER_CTRL != 0;
+        let random_bits = if flicker { Some(random[(actor as usize) & 255].to_bits()) } else { None };
+        eprintln!("ron_render stage=light_pre trace={trace:?} light_path={path:?} selected_index={index} type={} effect={} show_flags={:08x} flicker_index={:?} flicker_random_bits={random_bits:?} actor_location_bits={:08x?} brightness_bits={:08x} level_brightness_bits={:08x}",
+            params.light_type, params.light_effect, params.show_flags,
+            flicker.then_some((actor as usize) & 255), params.actor_location.map(f32::to_bits),
+            params.light_brightness.to_bits(), params.level_brightness.to_bits());
+    }
     hp2_render::light_info::compute_from_actor_with_ops(
         &light::GMath::canonical(),
         &mut ops,
         random,
         &mut params,
     )?;
+    if let Some(trace) = trace {
+        eprintln!("ron_render stage=light_post trace={trace:?} selected_index={index} radius_bits={:08x} location_bits={:08x?} brightness_bits={:08x} color_bits={:08x?} direction_bits={:08x?}",
+            params.radius.to_bits(), params.location.map(f32::to_bits), params.brightness.to_bits(),
+            params.float_color.map(f32::to_bits), params.light_dir.map(f32::to_bits));
+    }
     unsafe {
         (*info).Radius = params.radius;
         (*info).RadiusInner = params.radius_inner;

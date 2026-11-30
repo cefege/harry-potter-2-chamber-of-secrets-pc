@@ -12,9 +12,63 @@ function(hp2_test_rustup_home out_var)
     set(${out_var} "${_home}" PARENT_SCOPE)
 endfunction()
 
-# Preserve the command except for CARGO_TARGET_DIR assignments in the leading
-# environment of a CMake -E env command with an executable following it.
+# Preserve test commands except for the opt-in shared Cargo cache and the
+# reference feature required by Core/Engine reference test registrations.
 function(hp2_prepare_cargo_test_command out_var)
+    # Reference-based Core/Engine tests opt in here, not in product builds.
+    # The compiled-only integration contract deliberately runs without it.
+    set(_reference_package "")
+    set(_reference_exception FALSE)
+    set(_reference_features "")
+    set(_reference_test FALSE)
+    set(_cargo_index 1)
+    if(ARGC GREATER 4 AND "${ARGV1}" STREQUAL "${CMAKE_COMMAND}"
+       AND "${ARGV2}" STREQUAL "-E" AND "${ARGV3}" STREQUAL "env")
+        set(_cargo_index 4)
+        while(_cargo_index LESS ARGC AND "${ARGV${_cargo_index}}" MATCHES "^[^=]+=")
+            math(EXPR _cargo_index "${_cargo_index} + 1")
+        endwhile()
+    endif()
+    math(EXPR _test_index "${_cargo_index} + 1")
+    math(EXPR _args_index "${_test_index} + 1")
+    if(_args_index LESS ARGC AND DEFINED HP2_CARGO_EXECUTABLE
+       AND "${ARGV${_cargo_index}}" STREQUAL "${HP2_CARGO_EXECUTABLE}"
+       AND "${ARGV${_test_index}}" STREQUAL "test")
+        set(_previous "")
+        math(EXPR _last "${ARGC} - 1")
+        foreach(_index RANGE ${_args_index} ${_last})
+            set(_arg "${ARGV${_index}}")
+            if(_arg STREQUAL "--")
+                break()
+            endif()
+            if(_arg MATCHES "^--package=(hp2-core|hp2-engine)$")
+                set(_reference_package "${CMAKE_MATCH_1}")
+            elseif((_previous STREQUAL "--package" OR _previous STREQUAL "-p")
+                   AND _arg MATCHES "^hp2-(core|engine)$")
+                set(_reference_package "${_arg}")
+            elseif(_arg MATCHES "^-php2-(core|engine)$")
+                set(_reference_package "hp2-${CMAKE_MATCH_1}")
+            endif()
+            if(_arg STREQUAL "--test=retail_script_no_vm"
+               OR (_previous STREQUAL "--test" AND _arg STREQUAL "retail_script_no_vm"))
+                set(_reference_exception TRUE)
+            endif()
+            if(_arg MATCHES "(^|[=, ])(hp2-core/|hp2-engine/)?script-reference($|[, ])")
+                list(APPEND _reference_features "${_arg}")
+            endif()
+            set(_previous "${_arg}")
+        endforeach()
+        set(_reference_present FALSE)
+        foreach(_feature IN LISTS _reference_features)
+            if(_feature MATCHES "(^|[=, ])(${_reference_package}/)?script-reference($|[, ])")
+                set(_reference_present TRUE)
+            endif()
+        endforeach()
+        if(_reference_package AND NOT _reference_exception AND NOT _reference_present)
+            set(_reference_test TRUE)
+        endif()
+    endif()
+
     set(_rewrite FALSE)
     if(HP2_SHARED_TEST_CARGO_CACHE AND ARGC GREATER 4
        AND "${ARGV1}" STREQUAL "${CMAKE_COMMAND}"
@@ -48,6 +102,9 @@ function(hp2_prepare_cargo_test_command out_var)
             # CMake lists use semicolons as separators, including in values.
             string(REPLACE ";" "\\;" _arg "${_arg}")
             list(APPEND _result "${_arg}")
+            if(_reference_test AND _index EQUAL _test_index)
+                list(APPEND _result "--features=${_reference_package}/script-reference")
+            endif()
         endforeach()
     endif()
     set(${out_var} "${_result}" PARENT_SCOPE)

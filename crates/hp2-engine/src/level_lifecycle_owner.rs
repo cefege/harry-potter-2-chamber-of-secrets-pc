@@ -349,13 +349,17 @@ unsafe fn cleanup_destroyed_direct(
     let state = access
         .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
+    let epoch = access.reflection_epoch();
+    if state.cleanup_slots_epoch.replace(epoch) != epoch {
+        state.cleanup_slots.borrow_mut().clear();
+    }
     let mut index = 0;
     while index < count {
         let active = unsafe { crate::level_owner::actor_at(level, index) };
         if !active.is_null() {
             let structure = unsafe { (*active.cast::<UObject>()).class.cast::<UStruct>() };
-            // The reference slots of a class never change, so find them once per class
-            // instead of walking every field and struct member of every actor each tick.
+            // Layouts are stable only within a metadata epoch, not across class
+            // destruction/relinking: travel may reuse the same class address.
             let cached = state.cleanup_slots.borrow().get(&(structure as usize)).cloned();
             let slots = match cached {
                 Some(slots) => slots,

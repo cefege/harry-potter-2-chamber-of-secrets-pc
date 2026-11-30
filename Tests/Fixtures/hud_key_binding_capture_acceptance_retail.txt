@@ -1,0 +1,36 @@
+# Retail Entry, ordinary pause -> Options -> Input -> Key bindings.
+# First in-game key row: capture unused J, then start capture again and Escape-cancel.
+# Require actual Polling/ProcessKey/SetKey logs, pictured changed binding and saved private User.ini.
+# This feeds engine key events, not arbitrary KeyType text or synthetic actor/field changes.
+# Retail ProcessKey rejects F1-F10 and digits; J is allowed and empty in retail DefUser.ini.
+# Native budgets: 380 ticks, 180 seconds per run; all 349 replay frames and captures retained.
+tick 0.033333335
+idle 20
+press Escape
+idle 30
+mouse 145 206.25
+press LeftMouse
+idle 30
+mouse 145 311.25
+press LeftMouse
+idle 30
+mouse 522.5 346.25
+press LeftMouse
+idle 30
+mouse 650 155
+press LeftMouse
+idle 15
+press J
+idle 25
+mouse 650 155
+press LeftMouse
+idle 15
+press Escape
+idle 25
+press Escape
+idle 25
+mouse 145 491.25
+press LeftMouse
+idle 25
+press Escape
+idle 50

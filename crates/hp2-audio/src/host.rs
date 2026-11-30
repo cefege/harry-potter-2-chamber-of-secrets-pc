@@ -1,22 +1,14 @@
-//! The engine and OpenAL surface that the Rust ALAudio subsystem calls through.
+//! Engine services used by the Rust audio subsystem.
 //!
 //! UE1 object access (`USound`, `AActor`, `ULevel`, `UViewport`,
-//! `UAnimChannel`), logging, timing, OpenAL, Rust file streaming and the Vorbis
-//! decoder are reached through this trait. Integration uses direct Rust
-//! resource operations and typed native object leaves. Native engine calls
-//! use `extern "C"` trampolines that catch C++ exceptions and report them as
-//! `HostFailed`. Rust never swallows that error: every method that can throw
-//! returns `HostResult`, and the subsystem stops at the first `Err` so no
-//! further engine call runs after a throw, matching the unwinding of the
-//! original C++.
-//!
-//! OpenAL calls are infallible in this sense (`alGetError` reports errors
-//! without throwing), so they return plain values.
+//! `UAnimChannel`), logging, timing, file streaming and decoding are supplied
+//! by the Rust engine host. The subsystem owns its typed mixer operations.
+//! Fallible host operations return `HostResult`; the first error stops the
+//! operation, preserving the original engine's ordering and partial effects.
 
 use crate::vec3::Vec3;
 
-/// The engine threw while the host was running a call. The C++ shell keeps
-/// the `std::exception_ptr` and rethrows it once the Rust export returns.
+/// A host operation failed; the host retains the detailed runtime diagnostic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostFailed;
 
@@ -117,8 +109,7 @@ pub trait Host {
     fn output(&mut self, text: &str) -> HostResult<()>;
     /// `appSeconds()` as its raw `FTime` tick count.
     fn app_seconds(&mut self) -> HostResult<i64>;
-    /// `appErrorf(text)`: the C++ shell's implementation always fails, so this
-    /// always returns `Err`. Rust returns `Err(HostFailed)` after the call.
+    /// `appErrorf(text)`: records the diagnostic and returns `Err(HostFailed)`.
     fn app_error(&mut self, text: &str) -> HostResult<()>;
 
     // USound.
@@ -228,40 +219,4 @@ pub trait Host {
     fn lipsync_set_frame(&mut self, channel: usize, sound: usize, elapsed: f32) -> HostResult<()>;
     fn lipsync_release(&mut self, channel: usize) -> HostResult<()>;
 
-    // OpenAL and ALC. These cannot throw.
-    fn al_get_error(&mut self) -> i32;
-    fn al_gen_source(&mut self) -> u32;
-    fn al_delete_source(&mut self, source: u32);
-    fn al_gen_buffers(&mut self, out: &mut [u32]);
-    fn al_delete_buffers(&mut self, buffers: &[u32]);
-    fn al_buffer_data(&mut self, buffer: u32, format: i32, data: &[u8], frequency: i32);
-    /// `alBufferData` from engine memory at `data` (the wave `SampleDataStart`,
-    /// valid until `sound_unload_data`).
-    fn al_buffer_data_at(
-        &mut self,
-        buffer: u32,
-        format: i32,
-        data: usize,
-        size: i32,
-        frequency: i32,
-    );
-    fn al_buffer_size(&mut self, buffer: u32) -> i32;
-    fn al_source_queue_buffers(&mut self, source: u32, buffers: &[u32]);
-    fn al_source_unqueue_buffer(&mut self, source: u32) -> u32;
-    fn al_get_source_i(&mut self, source: u32, param: i32) -> i32;
-    fn al_source_i(&mut self, source: u32, param: i32, value: i32);
-    fn al_source_f(&mut self, source: u32, param: i32, value: f32);
-    fn al_source_fv(&mut self, source: u32, param: i32, value: Vec3);
-    fn al_source_play(&mut self, source: u32);
-    fn al_source_pause(&mut self, source: u32);
-    fn al_source_stop(&mut self, source: u32);
-    fn al_source_rewind(&mut self, source: u32);
-    fn al_listener_fv(&mut self, param: i32, value: &[f32]);
-    fn al_distance_model(&mut self, model: i32);
-    fn al_doppler_factor(&mut self, factor: f32);
-    fn alc_open_device(&mut self) -> usize;
-    fn alc_create_context(&mut self, device: usize, attributes: &[i32]) -> usize;
-    fn alc_make_context_current(&mut self, context: usize);
-    fn alc_destroy_context(&mut self, context: usize);
-    fn alc_close_device(&mut self, device: usize);
 }

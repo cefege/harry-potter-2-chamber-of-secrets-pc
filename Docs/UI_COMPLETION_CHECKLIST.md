@@ -83,6 +83,283 @@ Platform: macOS arm64, Release sdl/openal/renderer-wgpu/text-coretext;
 retail captures use the prepared488-entry overlay, not authenticated media.
 CTest data-none/prototype results are not retail interaction qualification.
 
+### Retail acceptance checkpoint — 2026-11-13
+
+**No additional row closed.** Current finite-view integration is retained; this
+run adds behavioral and real-retail evidence, not a claim that all scripts have
+been removed or that the exhaustive gates below are complete.
+
+- The four individually selected CTests passed: `ui_toolkit_contracts` (20 child
+  tests), `ui_host_contracts` (1), `ui_hud_contracts` (24), and
+  `canvas_compatibility_contracts` (9): **54 passed, none failed or ignored**.
+  Their configured data-none/prototype labels are not retail interaction proof.
+  Shipping `cmake --build --preset macos-arm64 --target hp2_game_rust` passed.
+- Added painted-geometry assertions for health fill, magic bar/slider, vendor
+  composition, optional popup pieces and Quidditch bar crops/tint. These are
+  test-only changes, not a new gameplay or rendering policy.
+- Producer executable SHA256:
+  `276f42ab6b31762c5584a977ad4fef69de8925e3c5cf2997c895c0b630e49c81`;
+  it is unchanged from the retained modern-menu build10. All three producer
+  files and relevant preimages/results are retained.
+- Native cases use macOS arm64 Release `sdl/openal/renderer-wgpu/text-coretext`,
+  the verified prepared488-entry retail overlay and isolated private profiles.
+  Overlay/index consistency is not authentication of original media.
+  Health, ceremony, sports and console captures use bitmap text and actual
+  OpenAL loopback; the stock control uses variable presence (`HP2_STOCK_HUD=0`).
+
+| Actual case | Runtime/coverage result | Complete decoded RGBA result |
+|---|---|---|
+| Entry health edges | Both processes exited0, consumed753replay frames, no CutError; inspected full/partial/empty fills and damage/healing tint changes. Debug text overlaps the health region, limiting fine visual inspection. | All12requested frame pairs exact; no masks/tolerance. |
+| Entry health edges, no debug overlay, requested1280×720 | Stock consumed753frames and exited0; toolkit exceeded180seconds without a native replay-completion marker. No timeout extension or retry. Full/partial/empty fills and red/green changes are unobscured. | All12requested frame pairs exact at captured2560×1440; incomplete runtime still fails qualification. |
+| Entryhall house-score candidate | Both processes exited0, but each retained334contextual CutError lines. No actual plaque callback/value/lifetime visibility proved. | 1of4pairs exact; differing-pixel counts43040/0/17230/17238. |
+| Quidditch intro/action candidate | Both exceeded180seconds; incomplete replay/captures, each with the authored MatchRot command error. No cue repair or timeout extension. | Asymmetric3vs4frames; 1of3common pairs exact. Not acceptance. |
+| Ch1 challenge intro/action candidate | Both exceeded180seconds; incomplete replay despite no contextual CutError. Active/tally/hold route not proved. | 0of3captured pairs exact; later requested frames absent. |
+| Console open/close, first attempt | Backquote opened the actual System Console and Escape closed it. Both exited0 without CutError, but231input frames exceeded the supplied220tick budget. | All5requested pairs retained; 4exact. Pause frame40 differs by4121pixels and remains open. |
+
+The new ordinary-key `Backquote` replay alias maps to retail ConsoleKey192;
+`input_script_contract` passed individually. The console fixture's budget was
+corrected to240 without changing its sequence or dropping captures. The corrected
+run consumed all231frames on both paths without CutError, but still retains the
+same4121-pixel pause-frame difference. Physical typing/history/focus remains
+unproved: native post-event and screen-capture permission checks both returned false.
+
+Inspection localizes the pause difference to counter values: toolkit values
+align at the right of the modern rows; stock-presence values overlap labels.
+The full paired image is retained. This observation does not waive the exact
+comparison failure or establish its underlying Canvas/layout cause.
+
+The first native-text LLDB measurement matched no selector call because it
+filtered the source filename rather than Rust module name. The corrected filter
+matched the real selector stack, but the global `$x0` expression failed. A third,
+frame-local measurement succeeded: actual `SelectorTarget` rendering calls
+CoreText with **TimesNewRomanPSMT17.50pt**. Frame450 was inspected with all three
+labels present. This is font/owner evidence, not complete UI-22 acceptance: the
+known two Duel loss-cue CutError lines remain. Both failed observer attempts are
+retained. Initial pre-launch Pillow import failures are also retained separately;
+later captures explicitly use the already-installed user-site Pillow path.
+
+The exact `canonical_save_reload_smoke` CTest passed and actually loaded Entry,
+Adv1Willow and a newly created private Save9. However, the retained raw log has
+six contextual CutError lines in three blocks after reload; helper success does
+not establish a clean save/load runtime. Its report's data-none/profile label
+does not describe the explicit verified-retail data root used by the command.
+
+The42-map sweep classified every map as an actual playable-level game launch,
+with no helper budget/resource failure. Its helper exited0, but strict review
+found contextual CutError in22maps and the parent qualification exited1.
+These are retained failures, not42clean runtime passes; no cue/VM repair or
+reachability exclusion is authorized by this checkpoint.
+
+Current requested800×600cases actually capture1600×1200PNGs; the requested
+1280×720case captures2560×1440. Pixel results use those complete actual extents.
+PNG dimensions alone do not prove Canvas field values or font-threshold coverage.
+No GPU-performance improvement, rendering-policy change or new default is claimed.
+
+**Status: finite views integrated; exhaustive acceptance blocked.** The ledger
+remains18prior functional-evidence rows and34open rows. No app install, release,
+tag, packaging operation or personal-data modification was performed.
+
+Evidence and exact commands:
+`out/task-20261113/Artifacts/hud-acceptance-01/`:
+`HANDBACK.json`, `checks/{results.json,*-child.log,shipping-build.log,final-producer/}`,
+`effective-scenarios-02.py`, `capture.py`, `capture-driver-provenance.json`,
+the named scenario directories, `pictures/`, `actual-capture-dimensions.json`,
+`selector-font-identity{,-02,-03}/`, the two font-observer diagnoses,
+`final-checks/{results.json,raw-cuterror-observations.json,save-reload-raw-observations.json}`,
+`additional-visual-observations.json`, `native-input-capabilities.json`,
+`capture-failure-diagnosis.json` and `console-budget-diagnosis.json`.
+
+**Selector boundary follow-on:** `selector_thresholds.py` completed all ten
+current-producer retail processes with OpenAL loopback and the complete780-frame
+input consumed. Every case retained both eight-frame inventories and full RGBA
+comparisons; all five pair-level strict qualifications failed. No captures were
+dropped. Requested dimensions are not backing-image or proven Canvas dimensions:
+
+| Requested size | Captured PNG size | Exact full-frame pairs | Raw CutError lines per process |
+|---|---|---|---|
+|512×600|1024×1200|3/8|336|
+|513×600|1026×1200|1/8|2|
+|640×600|1280×1200|2/8|2|
+|641×600|1282×1200|0/8|2|
+|1280×720|2560×1440|7/8|0|
+
+The wide pair is runtime-clean, including frames630/700/775, but introductory
+frame10differs by97,149pixels. The512pair reaches an Entryhall scene by775and
+retains additional contextual errors; no cause is attributed to width or HUD
+code. All80full pictures were inspected; selector icons, selection changes and
+later cutscene/disappearance are visible where captured. Exact state timing
+differs across cases. This is additional evidence, not a clean replacement for
+the original failed Duel01scenario or acceptance of UI20–22. Retained:
+`selector-threshold-results.json`, `selector-boundary-observations.json`, each
+case's raw logs/results and `pictures/selector-boundary-*-all-full-frames.png`.
+
+
+
+**Additional ordinary retail routes, same final producer.** The seven pairs in
+`next-route-results.json` all consume their complete fixture inputs and exit0 with
+actual audio loopback. All complete frame sets remain symmetric. The combat,
+numeric-timer and menu/binding processes have no contextual CutError; natural bean
+expiry/travel retains334CutError lines per process. Every pair still fails strict
+whole-frame acceptance: no pixels are masked and no tolerance is added.
+
+The actual numeric timer shows1→2→off→4 at800×600 and1280×720, while its bar keeps
+depleting. Original-pixel timer detail pictures show those values on both paths;
+nonzero complete-frame differences remain elsewhere in the scene. The separate
+natural-expiry sequence shows the depleted timer, transition and subsequent
+Entryhall, not a synthetic actor/field assignment. It does not clear the
+post-travel errors or establish every duration/callback branch. Actual ordinary
+Duel casts and spell selection also complete without CutError; a green opponent
+bar is not proof of zero health, End or every opponent-head variant.
+
+Settings runs visit Display, Graphics (Advanced and General), Audio, Input and
+key bindings, Back and world resume at both sizes. Each has10/14exact full-frame
+pairs; four paused-menu pairs retain7202/9198different pixels at the two sizes.
+Both private Game.ini files actually save `CinematicBlackBars=False`. The separate
+binding run selects Forward, captures ordinary replayedJ, then cancels a second
+poll withEscape without losingJ; logs show `ProcessKey` and private User.ini saves
+`j=MOVEFORWARD | BUTTON BBROOMPITCHUP`. It has7/11exact pairs. These are real
+rebinding/configuration effects, not merely input-delivery assertions. Physical
+event-post denial does not block this route; arbitrary text/history, restart
+consumer effects and the rest of the controls are not thereby qualified.
+
+Current-producer recording/replay/inactive regression has six clean native
+processes and7/10exact full-frame pairs. All three differences are confined to
+actual differing FPS numerals at the top-right:150,145and248pixels, respectively.
+The helper exits0 despite these differences; parent exact-pixel acceptance is
+false. The `.rep` creation/consumption and inactive/ended indicator pictures are
+retained; this is not pause, single-step or physical-stop proof.
+
+Exact commands, raw logs and complete comparison records remain in
+`out/task-20261113/Artifacts/hud-acceptance-01/{next-route-results.json,next-route-observations.json,saved-config-observations.json,final-replay-pixel-observations.json}`.
+All144full pictures for the seven routes and20recording/replay pictures were
+visually inspected. These observations close no additional exhaustive row.
+
+**Status and real saved-configuration consumers.** Authored HPConsole status execs
+complete all570input frames at both sizes without CutError. Each has14/17exact
+full-frame pairs; three paused-page pairs retain6740–6742/8806–8809different
+pixels. Actual icons/counts, bronze3/50with the selected card description, and
+house points10/40/20/30are visible on their real pages. Stars, every item subtype,
+all group visibility/order transitions and vendor dependencies remain open.
+
+A separate restart from the actual private saved Game.ini restores the unchecked
+Cinematic black bars control and resumes the world: both245-input runs are clean,
+with4/8exact pairs. The first saved-User.ini restart is a retained harness
+preparation failure before either native process launches: raw CRLF decoding
+defeated the additional-binding section regex. The artifact helper now follows
+the existing read_text newline-normalization convention; no production parser,
+fixture, capture, tick or timeout changes. The corrected350-input runs are clean,
+with9/13exact pairs. The real restarted page shows Forward `Up or J`; after
+resume and the ordinary15-frameJhold, ShowPos changes80,48,-83→128,48,-83→153,48,-83
+on matching full frames. This proves an actual persisted binding consumer effect,
+not just an INI string. The four remaining paused-menu differences are retained.
+
+The distinct FPS-disabled recording/replay/inactive measurement has six clean
+native processes and10/10exact complete-RGBA pairs. All20pictures were inspected.
+It retains rather than replaces the FPS-enabled differences above; physical
+pause/single-step/stop and broader font/size gates remain open.
+
+Evidence: `final-followon-observations.json`, `binding-restart-first-failure.json`,
+`key-binding-restart-800-02/`, `final-replay-fps-off-observations.json` and the
+original source/configuration identities under the same artifact root. All84
+status/settings-restart captures and26corrected binding-restart captures were
+visually inspected. Exhaustive row counts remain unchanged.
+
+### Additional inventory and real pickup navigation
+
+The production registry and retail `FEInGamePage.Notify` expose `FEChallengesPage`, but the old 52-entry ledger had no explicit Challenges row. UI-53 corrects that omission; current counts are 53 numbered entries, 18 with prior functional evidence and 35 open. No exhaustive entry is newly closed.
+
+`pickup-navigation-bean-01` runs the full 381-frame ordinary W-movement fixture on the retail Bean room with the identified final producer, bitmap text and deterministic loopback audio. Both native exits are 0 and consume all input, but each retains 334 contextual cue-error lines after travel; strict runtime acceptance fails. All 30 captured scene images were inspected. Frame 150 visibly shows four collected beans. Only 3/15 complete RGBA pairs are exact. Actual collection does not establish `HPHud` registered pickup slots or admission to the canonical Rust `DrawActor` leaf. The retained release producer cannot resolve a source breakpoint at `ui_pickups.rs:40`; no game was launched for that offline symbol inspection and no breakpoint hit is claimed. See `pickup-navigation-observations.json` and `pickup-admission-source-symbol-limit.json`.
+
+The inspected `status-real-execs-800-01` pause pair at frame 365 explains its 6,740 changed pixels: the toolkit places 7 beans, 10 house points, 2 potions, 3 mucus and 4 bark in modern right-aligned rows; stock-HUD-presence mode draws those quantities at legacy positions overlapping the modern labels. This toggle is not a complete stock-menu-layout reference. The full difference remains recorded, not masked or waived; no unrelated divergent frame is diagnosed by inference. See `pause-counter-reference-observations.json`.
+
+### Actual remaining menus, dialogue browser and FPS consumer
+
+All scenarios below use the same identified release producer, prepared retail overlay, isolated homes, bitmap text and deterministic loopback audio. Every captured complete scene pair was inspected; strict full-RGBA differences remain unchanged.
+
+| Scenario | Input frames | Native exits | Contextual cue errors | Exact complete RGBA pairs |
+|---|---:|---|---:|---:|
+| `remaining-menu-pages-800-01` | 893 | 0 / 0 | 0 / 0 | 19 / 25 |
+| `language-browser-800-01` | 193 | 0 / 0 | 0 / 0 | 4 / 7 |
+| `fps-checkbox-first-open-800-01` | 270 | 0 / 0 | 0 / 0 | 3 / 8 |
+
+The menu route actually opens Quidditch, Wizard duelling, empty Challenges and Map, and returns with Back. The Quit modal displays Yes/No; both raw logs record `HPMessageBox button clicked No`, and the world resumes. Its later second pause opening does **not** occur: subsequent candidate Options/Display/FPS coordinates stay in the world and are not settings evidence. The full failed subscenario is retained, not shortened or retried.
+
+The separate first-open FPS route uses the verified Display checkbox location without the preceding modal. Actual captures show unchecked/no FPS, then checked/top-right FPS, then resumed gameplay with FPS still visible. This proves the live checkbox consumer, not persistence, complete lifecycle, physical-output performance or a repaired modal-reopen route. Timing-dependent numerals and all pause-layout differences remain in the comparison.
+
+The actual dialogue browser is **not fully ported**: stock title, Status/Name/Text headers and scrollbars remain around a modern empty Language body. The indexed retail profile has `HPDialogKeys.int` but no `HPKeys` localization input, while authored `LoadDialogKeys` asks for `Localize('all','key_N','HPKeys')` and stops on a missing-value marker. [INFERENCE] This is consistent with the empty list; live `MasterCount` was not debugger-observed. No populated row, selection, subtitle/audio consumer or whole-Rust browser chrome is qualified. Do not rename localization packages, fabricate rows, add developer/beta data or silently exclude this interface. This finding supersedes earlier blanket finite-view integration claims.
+
+Evidence: `remaining-routes-commands.json`, `remaining-menu-observations.json`, `language-browser-observations.json`, `language-browser-data-limit.json`, `language-browser-loading-contracts.json`, `fps-checkbox-consumer-observations.json`, and `pictures/`. All current exhaustive counts remain 53 / 18 prior / 35 open.
+
+### Focused UI repair and readable retail source — 2026-11-13
+
+This supersedes the preceding checkpoint's incomplete browser chrome and failed
+post-modal reopening, not its retained first-failure evidence. No exhaustive row
+is closed. The focused changes are integrated and sampled normal-flow behaviour
+is verified; the full qualification ledger remains open.
+
+- The canonical root `WaitModal` now decides whether a live message-box pointer
+  should receive a key. A closed, hidden modal no longer intercepts Escape and
+  leaves the book's open flag out of sync. No forced visibility, pointer clearing
+  or invented dialog result was added.
+- A dedicated Rust dialogue-browser composite replaces the title, panel,
+  Status/Name/Text headers, rows and scroll chrome. Native windows still own
+  focus, selection, scrolling, resize and subtitle/audio actions. Admission checks
+  the actual known function signatures before replacement drawing. In particular,
+  `UWindowGrid.Paint` and `FELangGrid.PaintColumn` use `MouseX/MouseY`, not `X/Y`.
+- Final immutable game SHA256:
+  `7cbe868d9f8716f7482fd62e6b37292feaebcd7d24d6f2b2d8c4ad26a1b59d48`.
+  The full original193-input/220-tick browser scenario and893-input/920-tick
+  modal scenario each ran both variants with private prepared-retail homes,
+  `NativeText=False` and verified OpenAL loopback. All four native exits were0,
+  all inputs were consumed and there were zero contextual CutErrors.
+- Actual browser admission reports `MasterCount=0`,9windows. All14complete
+  browser scenes were inspected: the new chrome and honest empty-data message
+  appear, Escape returns to the world and the next Escape reopens Pause.
+  The modal route now completes No → resume → reopen → Options → Display →
+  Back → resume, including another complete loop. Of82current complete modal
+  scenes,81are RGBA-identical to the already inspected repaired scenario; the
+  remaining current Options scene was inspected in full.
+- Strict comparisons still return1: browser4/7and modal19/41complete RGBA pairs
+  are equal. Stock-HUD number placement and FPS-dependent digits remain visible,
+  without masks, tolerance, dropped captures or shortened replay. Pause counters
+  appearing on Options remain an existing unresolved presentation issue. These
+  controls use modern menus plus the **presence** of `HP2_STOCK_HUD=0`; they are
+  not independent stock-menu or original-C++ parity evidence.
+- Each exact final `ui_toolkit_contracts`, `ui_host_contracts`,
+  `ui_mirror_contracts`, `ui_hud_contracts` and
+  `canvas_compatibility_contracts` CTest passed1/1. Child results are respectively
+  20,1,3,24and9passed, with zero failures/ignored. The first four are data-none;
+  the canvas test's configured data-prototype label is not a prototype game
+  launch or retail qualification.
+
+Readable-source tooling is now the default instead of manual bytecode-tree
+inspection: published MIT `Eliot.UELib`1.12.0 (the library behind
+[UE Explorer](https://github.com/EliotVU/Unreal-Library)) runs in a private,
+verified official .NET SDK. An artifact-only HP2 branch uses its public extension
+API to supply the actual v79opcode layout and262native names from retail metadata.
+The library and shipping Rust dependencies are unchanged. Automated bulk export
+produced827HGame and78UWindow `.uc` classes,109,424lines. The same four read-only
+retail inputs have identical before/after hashes. The original stored source text
+is stripped; this is reconstructed readable source, not recovered comments or a
+completed Rust translation.
+
+The export is **not** a semantic-equivalence or recompilation qualification.
+All retained bulk diagnostics are structured default-property size errors:
+181in30HGame classes and73inoneUWindow class. Those defaults still require the
+actual package-property reader. The eight inspected UI exports have no searched
+unresolved-native or bytecode-error markers; the two `FEBook` default-property
+errors remain explicit. Use bytecode/metadata cross-checks for ambiguous output,
+not hand reconstruction as the primary workflow. No authored scripts, missing
+localization inputs or gameplay/cue state were changed to make a scenario pass.
+
+Evidence and exact commands:
+`out/task-20261113/Artifacts/hud-vm-repair-01/REPAIR_HANDBACK.md`,
+`integrated-repair-observed-results.json`, `browser-admission-language-01/`,
+`integrated-menu-reopen-01/`, `checks/integrated-final-*-01*.log`,
+`tooling/retail-source-all-01/qualification.json` and `pictures/` under that root.
+Retain the earlier binding-setup failure, reflected-signature crash and overbroad
+admission rejection; no unchanged retry replaced their evidence.
+
 
 ## Counts
 
@@ -90,9 +367,9 @@ CTest data-none/prototype results are not retail interaction qualification.
 - **32 presentation groups with remaining qualification gates:** finite components are source-integrated; per-row interaction, lifecycle, resource and visual edges remain recorded below. These are not32unwritten interfaces. Reachability gaps are not silent exclusions.
 - **2 final gates:** inventory closure and end-to-end acceptance.
 
-**52 numbered entries; 18 with functional evidence and 34 open.** These are delivery groups, not equal-sized functions or a weighted completion percentage. No trustworthy finish date is established. Entries42–43 are closure gates; entries44–45 were added by the first audit,46–50 by the decoded console follow-up, and51–52 by the complete source inventory, without renumbering earlier IDs. Any additional discovered UI must receive its own explicit row rather than disappear inside a completion claim.
+**53 numbered entries; 18 with functional evidence and 35 open.** No new exhaustive qualification or accepted exclusion is claimed. Entries 42–43 track inventory/integration closure; 44–45 came from the first audit, 46–50 from the console inventory, and 51–52 from the complete owner inventory. UI-53 explicitly records the previously omitted Challenges menu discovered in the production registry and the retail pause-menu action. Historical 52-entry checkpoints below remain historical evidence. Any additional discovered UI must receive its own explicit row.
 
-Menu inventory is grounded in the12explicit `PAGES` entries in `crates/hp2-engine/src/ui_mirror.rs`, plus the hand-written Sound/Video page in `ui_pages`. HUD inventory is grounded in the retained actual local-package inventory at `out/task-20261111/Artifacts/finish-wave1/hud/full-hud-inventory-01/INVENTORY.md`. That package identity is local-overlay evidence, not authenticated original media. Historical documentation can predate current partial HUD work.
+The production `ui_mirror::PAGES` registry contains eleven generic pages plus `HPMessageBox`; the dedicated dialogue-browser composite and hand-written settings view bring the total to fourteen menu/dialog interfaces. `FEChallengesPage` was missing from the numbered ledger despite appearing in both that registry and retail `FEInGamePage.Notify`; it is now tracked as UI-53, not silently included in another page. HUD inventory is grounded in `full-hud-inventory-01/INVENTORY.md`. The prepared retail overlay establishes local index/checksum consistency, not authenticated original media or independent C++ parity. Historical documentation does not qualify current production paths.
 
 ## What closes an exhaustive qualification entry
 
@@ -102,27 +379,28 @@ Menu inventory is grounded in the12explicit `PAGES` entries in `crates/hp2-engin
 4. Preserve bitmap text and the stock override. An opt-in or sampled component-only result stays partial until the matching runtime acceptance and any separately required promotion decision.
 5. Record the command, actual result, profile, executable/source identity and evidence path on this entry. An unresolved failed required comparison keeps it open.
 
-The existing menu design intentionally retains stock page artwork and stock game actions while Rust owns controls/input. Finishing the UI does not mean rewriting gameplay scripts or retail packages.
+The current menu design uses modern vertical navigation and Display/Graphics/Audio/Input settings while retaining stock game actions. Earlier artwork-retention descriptions are historical, not authority to restore the removed illustrated menu chrome. Finishing the UI does not mean rewriting gameplay scripts or retail packages.
 
-## Implemented menus/dialogs — 13
+## Implemented menus/dialogs — 14
 
 | ID | Element | Existing implementation / final regression to retain |
 |---|---|---|
 | UI-01 | Main/startup menu (`FEMainPage`) | Mirrored Rust controls/input. Recheck every actual start/profile/load/navigation/quit action present on the page. |
 | UI-02 | Pause/book hub (`FEInGamePage`) | Mirrored Rust controls/input. Recheck open, resume, navigation and every actual save/load/exit action present. |
 | UI-03 | Options hub (`FEOptionsPage`) | Mirrored controls. Recheck page navigation and Back. |
-| UI-04 | Controls/key bindings (`FEInputPage`) | Mirrored controls. Recheck rebinding, mouse values, keyboard/text editing and persistence. |
-| UI-05 | Sound/Video settings (`ui_pages`) | Hand-written Rust page. Recheck settings, apply/confirmation, persistence and restored values. |
-| UI-06 | Folio/card collection (`FEFolioPage`) | Mirrored controls; stock artwork retained. Recheck category/item/page selection and descriptions. |
-| UI-07 | House points page (`FEHousepointsPage`) | Mirrored controls. Recheck displayed values, navigation and Back. |
-| UI-08 | Quidditch menu page (`FEQuidPage`) | Mirrored controls. Recheck choices, actions and Back; this is NOT the gameplay HUD. |
-| UI-09 | Duelling menu page (`FEDuelPage`) | Mirrored controls. Recheck choices, actions and Back; this is NOT the duel HUD. |
-| UI-10 | Map page (`FEMapPage`) | Mirrored controls. Recheck actual available markers, actions and Back. |
+| UI-04 | Controls/key bindings (`FEInputPage`) | Mirrored controls. Actual Forward→J capture, Escape cancellation and saved-User.ini restart are proved, including world movement80→128→153withJ. Both corrected restart processes are clean;9/13full-frame pairs are exact. Remaining bindings, mouse controls and text-editing gates remain open. |
+| UI-05 | Display/Graphics/Audio/Input settings (`ui_pages`) | Hand-written Rust settings views. Actual section/subsection navigation, bindings, Back and resume at800×600/1280×720 are observed. CinematicBlackBars=False saves and its unchecked control restores after restart. Whole-frame paused-menu differences remain; every control, apply/confirmation and rendered cutscene effects are still open. Key rebinding remains UI-04. |
+| UI-06 | Folio/card collection (`FEFolioPage`) | Mirrored controls; stock artwork retained. Real status execs yield bronze3/50, visible collected cards and selected-card description at two sizes with matching full frames. Category/item/page-selection interactions and complete lifecycle remain open. |
+| UI-07 | House points page (`FEHousepointsPage`) | Mirrored controls. Actual awarded10/40/20/30values, page entry and Back are pictured on matching full frames at two sizes. Remaining navigation/state and lifecycle gates remain open. |
+| UI-08 | Quidditch menu page (`FEQuidPage`) | Actual retail route displays six match tiles and Play match buttons; Back works. No match selection/action or unlocked/locked progression is qualified. Remaining sizes, fonts and bitmap/resource/lifecycle gates stay open. This is NOT the gameplay HUD (UI-23–24). |
+| UI-09 | Duelling menu page (`FEDuelPage`) | Actual retail route displays ten ranked names; Back works. No duel selection/action or rank/lock progression is qualified. Remaining sizes, fonts and bitmap/resource/lifecycle gates stay open. This is NOT the duel HUD. |
+| UI-10 | Map page (`FEMapPage`) | Actual retail route displays the map and available markers; Back works. Marker selection/actions, alternate map states, sizes, fonts and bitmap/resource/lifecycle gates remain open. |
 | UI-11 | Credits (`FECreditsPage`) | Mirrored controls. Recheck display and navigation. |
-| UI-12 | Language grid (`FELangGrid`) | Mirrored controls. Recheck selection and resulting text/settings. |
-| UI-13 | Message/confirmation dialogs (`HPMessageBox`) | Mirrored controls. Recheck accept, cancel, close, focus and underlying action. |
+| UI-12 | Language/dialogue browser (`FESoundBrowser` / `FELangGrid`) | Dedicated Rust composite chrome/rows are integrated. The retained final retail route admits9windows with actual `MasterCount=0`, displays modern title/headers/scroll arrows and an honest empty-data message, then resumes/reopens Pause correctly. Populated rows, selection/subtitle/audio, long strings, custom overrides, sizes, fonts and lifecycle remain unqualified. `HPKeys` is absent from the prepared retail index; do not substitute `HPDialogKeys` or non-retail assets. Strict comparison remains4/7exact; this exhaustive row stays open. |
+| UI-13 | Message/confirmation dialogs (`HPMessageBox`) | Canonical `WaitModal` repairs the retained hidden-live-modal key-routing defect. On the final integrated producer, No dismisses Quit, Escape resumes, the next Escape reopens Pause, and two Options/Display/Back/resume loops complete. All893inputs and41captures per variant are retained; both native exits0/zeroCutErrors. Strict comparison remains19/41exact. Accept, other dialog kinds, remaining close/focus restoration, sizes, fonts and lifecycle stay open; the preceding failed reopening remains historical evidence. |
+| UI-53 | Challenges menu (`FEChallengesPage`) | **Open.** Corrects the production-registry/retail-action inventory omission. Actual ordinary pause navigation shows “No Challenges Have Been Won”; Back works, with an exact complete scene pair. Populated names/scores, selection/actions, sizes, fonts and bitmap/resource/lifecycle gates remain unqualified. |
 
-These rows mean implemented with previous evidence, not a new50-entry regression pass. All remain in the final regression gate.
+These rows record implementation and previous evidence where available, not a newly completed 53-entry regression. All remain in the final regression gate.
 
 ## Implemented HUD primitives — 3
 
@@ -136,26 +414,26 @@ These rows mean implemented with previous evidence, not a new50-entry regression
 
 | ID | Element | Current state | Required to close |
 |---|---|---|---|
-| UI-17 | Player health | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_player_health.rs`; ordinary Entry health frames match stock. Low/empty/healing/maximum and hold/fade transitions, partial-tile/resource edges and the retained BeanRewardRoom failure remain unqualified. |
-| UI-18 | Enemy health | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_enemy_health.rs`; actual full/partial/empty, concrete head variants, appearance and disappearance remain unqualified. Start/End and gameplay remain script-owned. |
+| UI-17 | Player health | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_player_health.rs`; completed Entry edge replay has12exact stock pairs. A separate no-debug-overlay wide run unobscures full/partial/empty fills and red/green changes: all12pairs exact, but toolkit exceeded180seconds and did not complete the753-frame replay. Precise Hold/Fade/lifecycle and resource/custom-callback edges, remaining viewport coverage and the retained BeanRewardRoom failure keep this open. |
+| UI-18 | Enemy health | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_enemy_health.rs`; complete784-input ordinary Duel casts/selector route is CutError-free on both paths, but some full frames differ and the opponent bar stays green. Actual partial/empty, concrete head variants and disappearance remain unqualified. Start/End and gameplay remain script-owned. |
 | UI-19 | Magic-strength meter | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_magic_strength.rs`; actual strength transitions, visibility and numerical/Canvas effects remain unqualified. No added clamp. |
-| UI-20 | Spell-selector layout | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | Whole base view integrated; four active-selector frames at 800×600 match stock byte-for-byte through selection 1→2→3→1. Full scenarios fail on the same CutError; supported sizes and complete lifecycle remain unqualified. |
+| UI-20 | Spell-selector layout | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | Whole base view integrated. Initial800×600active samples match stock; their original CutError failures remain. Current requested1280×720complete780-input route is clean with7/8exact pairs; the ordinary784-input casting route also completes cleanly but has some pixel differences. Exact Canvas/font-threshold branch coverage and complete lifecycle remain open. |
 | UI-21 | Spell icons | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | All three selected/unselected images use toolkit nodes and the Canvas bridge; sampled stock comparison is exact. Custom subclasses/callback routes remain stock. Missing-resource and additional scaling contracts remain open. |
-| UI-22 | Hotkey labels/text | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | Whole-view label nodes replace the rejected X/Y interpreter migration. All three labels and selection changes match stock exactly in four 800×600 frames, with NativeText=False. Stock-presence override =0 is exercised. Font-provider identity, other sizes, Canvas-state and complete lifecycle qualification remain open. Both full runs retain the same loss-cutscene CutError; do not restart the VM/cue-probe project. |
-| UI-23 | Quidditch power/progress bar | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_quidditch_bar.rs`; actual values, flashing/color, display/idle and numerical behavior remain unqualified. |
+| UI-22 | Hotkey labels/text | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | Whole-view label nodes replace the rejected X/Y interpreter migration. All three labels and selection changes match stock exactly in four requested800×600frames with NativeText=False; stock-presence override=0 is exercised. A separate native-text measurement observes actual SelectorTarget/CoreText TimesNewRomanPSMT17.50pt and all three labels in frame450. Other sizes, Canvas-state and complete lifecycle qualification remain open. Both full runs retain the same loss-cutscene CutError; do not restart the VM/cue-probe project. |
+| UI-23 | Quidditch power/progress bar | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_quidditch_bar.rs`; painted empty/half/full crops/tint are behavior-tested. Actual intro frame900matches stock and shows the live HUD, but both new full scenarios time out with MatchRot CutError and incomplete/asymmetric captures. Full/flashing/idle and lifecycle remain unqualified. |
 | UI-24 | Quidditch score/tally/hold | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_quidditch_score.rs`; actual score changes, tally, house-point tally, post-tally hold and cutscene interactions remain unqualified. |
-| UI-25 | Challenge score/tally/points | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_challenge_score.rs`; actual active/tally/hold/points-hold states remain unqualified. |
+| UI-25 | Challenge score/tally/points | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_challenge_score.rs`; Ch1 intro now has inspected pictures, but both scenarios time out with later requested frames absent; all3captured full-frame pairs differ. Actual active/tally/hold/points-hold states remain unqualified. |
 | UI-26 | Spell-lesson instructions/round/result | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_spell_lesson.rs`; real DADA approach now starts the authored intro, but complete rounds/results/visibility remain unqualified. Existing entry-cutscene errors are retained, not repaired. |
-| UI-27 | Standard countdown timer | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_countdown.rs`; ordinary countdown frames match stock. Idle/expiry, callback/override and Canvas edges remain unqualified. |
-| UI-28 | Bean-room timer variant | TOOLKIT INTEGRATED — EDGE GATES OPEN | Ordinary BeanRewardRoom timer has actual pictures; duration changes/expiry remain unqualified. Gameplay policy stays canonical. |
+| UI-27 | Standard countdown timer | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_countdown.rs`; ordinary countdown pictures and real numeric1→2→off→4 routes at two sizes are observed. Complete-frame differences remain. Natural expiry/travel is pictured but retains334contextual CutError lines per process; all callback/override and Canvas edges remain unqualified. |
+| UI-28 | Bean-room timer variant | TOOLKIT INTEGRATED — EDGE GATES OPEN | Ordinary countdown, near-zero and natural-expiry transition into Entryhall are pictured with complete381-input replays. Both paths retain334post-travel CutError lines; duration variants/restart and complete lifecycle remain unqualified. Gameplay policy stays canonical. |
 | UI-29 | Gold-card timer variant | TOOLKIT INTEGRATED — EDGE GATES OPEN | Gold graphics/override are integrated in `ui_countdown.rs`; actual initialization/start/stop/restart/expiry remain unqualified. |
-| UI-30 | Timer tuning/debug display | TOOLKIT INTEGRATED — EDGE GATES OPEN | Numeric/tuning drawing is integrated; ordinary timer pictures do not establish its actual activation or callback branches. |
+| UI-30 | Timer tuning/debug display | TOOLKIT INTEGRATED — EDGE GATES OPEN | Actual retail HPConsole ShowTimer execs produce numeric1→2→off→4 at800×600/1280×720; original-pixel details show matching values and bar depletion. Unmasked whole-frame comparisons still differ; tuning setters, callbacks and complete Canvas state remain open. |
 | UI-31 | Vendor interface | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_vendor.rs` covers VendorTransaction, MakePurchase, NotEnoughBeans and DrawVendorBar; successful/failed purchases, inventory effects and transitions remain unqualified. |
 | UI-32 | Flying/registered pickup display | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_pickups.rs` retains typed native DrawActor; none/one/multiple pickups, depth, registration/removal and draw order remain unqualified. |
 | UI-33 | Spell-page popup | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_popups.rs`; actual content, overlap, dismissal and deletion remain unqualified. |
 | UI-34 | Warning popup | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_popups.rs`; actual text, overlap, dismissal and deletion remain unqualified. |
 | UI-35 | Popup dispatch/lifecycle drawing | TOOLKIT INTEGRATED — EDGE GATES OPEN | Complete popup drawing coordination is integrated; actual virtual subtype calls, post-draw deletion and cleanup still need lifecycle qualification. |
-| UI-36 | Status-group layout/visibility | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_status_groups.rs`; ordinary items have evidence, but group ordering/Idle visibility and vendor dependencies remain unqualified. |
+| UI-36 | Status-group layout/visibility | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_status_groups.rs`; real570-input retail exec routes activate ordinary item families and card/house-point consumers at two sizes without CutError, with14/17exact whole-frame pairs per size. Stars, every subtype, complete ordering/Idle visibility and vendor dependencies remain unqualified. |
 | UI-37 | Cutscene manager/state layout | TOOLKIT INTEGRATED — EDGE GATES OPEN | `ui_cutscene.rs` and existing subtitle/border views preserve the deliberate wrap/placement, contrast and time-based slide. Actual DADA intro pictures exist. Duel01 stock loss-cue errors and retained630/700differences remain blockers, not authority to rewrite gameplay. |
 | UI-38 | Overall HUD mode/order/visibility | FINITE CHILD VIEWS INTEGRATED — EDGE GATES OPEN | Script-owned dispatch/state keeps the original manager order and conditions; admitted child drawing is toolkit-owned. Complete menu/cutscene suppression, cross-manager ordering and lifecycle qualification remains open. |
 
@@ -178,8 +456,8 @@ These rows mean implemented with previous evidence, not a new50-entry regression
 
 | ID | Element | Current state | Required to close |
 |---|---|---|---|
-| UI-44 | FPS overlay | NORMAL-FLOW SMOKE — EDGE GATES OPEN | Existing `game_tick/draw.rs::fps_block` is not an unimplemented port. Final direct native smoke shows positive66top-right, initial nonpositive suppression and config-off suppression. Exact post-replay frame78differs by66pixels because only the toolkit capture has a positive FPS value; retained, not masked. Live checkbox interaction and complete Canvas-state qualification remain open. |
-| UI-45 | Recording/replay status text | NORMAL-FLOW VERIFIED — EDGE GATES OPEN | Final real `-RECORD` creates a private native `.rep`, real `-REPLAY` consumes it, and inactive mode omits the bottom indicator. All9record/active-replay/inactive full-RGBA pairs match stock. Pause/single-step/physical-stop and wider font/size qualification remain open. |
+| UI-44 | FPS overlay | NORMAL-FLOW SMOKE — EDGE GATES OPEN | Existing `game_tick/draw.rs::fps_block` is not an unimplemented port. Prior positive66/suppression and66-pixel post-replay difference remain retained. Current producer shows actual differing FPS numerals on three complete pairs:150/145/248pixels, confined to the top-right. No masking/tolerance. Live checkbox interaction and complete Canvas-state qualification remain open. |
+| UI-45 | Recording/replay status text | NORMAL-FLOW VERIFIED — EDGE GATES OPEN | Real private -RECORD/-REPLAY create/consume the native .rep; inactive and ended playback omit the indicator. Earlier9exact pairs are retained. Current producer's distinct FPS-disabled measurement has six clean processes and10/10exact full-RGBA pairs; its separate FPS-enabled result remains7/10exact. Pause/single-step/physical-stop and wider font/size qualification remain open. |
 
 The bounded audit found no omitted group in the retained HGame dispatch mapping and confirmed the12mirrored pages plus handwritten Sound/Video page. It did not close the console, PlayerPawn, external-entry or dynamic-subclass questions. No game, compiler or native test ran in that audit. `engine-walk.log` is empty and is not a successful walk; the worker reported setup failure.
 
@@ -188,7 +466,7 @@ The bounded audit found no omitted group in the retained HGame dispatch mapping 
 | ID | Element | Current state | Required to close |
 |---|---|---|---|
 | UI-46 | Loading, paused and level-action presentation | TOOLKIT INTEGRATED — EDGE GATES OPEN | Finite `ui_console_views.rs` covers the canonical messages/background pieces; actual loading/pause/save/connecting/precache branches and state interactions remain unqualified. |
-| UI-47 | Console presentation/input and message views | TOOLKIT INTEGRATED — EDGE GATES OPEN | Finite console drawing and canonical input/message ownership are integrated in `ui_console_views.rs`/`console_owner.rs`; full console access, scroll/message-state and input interaction qualification remain open. |
+| UI-47 | Console presentation/input and message views | TOOLKIT INTEGRATED — EDGE GATES OPEN | Finite console drawing and canonical input/message ownership are integrated in `ui_console_views.rs`/`console_owner.rs`. Ordinary Backquote visibly opens and Escape closes the actual System Console; the corrected240-tick run consumes all231replay frames on both paths without CutError. Four of five full-frame pairs match; pause-frame40 still differs by4121pixels. Physical typing/history/focus and scroll/message-state qualification remain open. Root callbacks remain script-owned as approved. |
 | UI-48 | ShowPos coordinate text | VERIFIED — 800×600 BITMAP/NATIVE | Real private supported debug config and ShowPos exec exercise off/on/off, negative-coordinate/integer text and simultaneous TimeDemo. All18complete RGBA pairs across the three console scenarios match stock; HP2_STOCK_HUD=0 preserves stock by presence. See console-acceptance.json. Other sizes/aspects and exact native-font identity remain UI-43 gates. |
 | UI-49 | Demo-lockout Locked text | FINITE VIEW INTEGRATED — REACHABILITY OPEN | `ui_console_views.rs` covers DrawE3DemoLockout; no supported actual bE3DemoLockout activation is proved. User kept it open; ordinary play is not claimed to reach it. |
 | UI-50 | Timedemo presentation | VERIFIED — 800×600 BITMAP/NATIVE | Real TimeDemo True/False execs exercise off/on/off, AVG and LAST SEC updates with original Calc/FormatFloat callbacks. Two separate verified private copy-on-write profiles also produce identical canonical40-byte System/fps.txt outputs; original overlay is not an output destination. Shared typed GetEntryLevel boundary repair and retained first SIGSEGV are documented below. Broader UI-43 gates remain open. |
@@ -200,7 +478,7 @@ Source evidence is `ui-inventory-closure-02/RESULT.md` and its decoded trees/log
 | ID | Element | Current state | Required to close |
 |---|---|---|---|
 | UI-51 | Weapon overlay muzzle image and actor continuation | FINITE ADAPTER INTEGRATED — ACCEPTANCE OPEN | Canonical inherited Engine.Weapon.RenderOverlays includes inline muzzle start/expiry/reset. The user explicitly authorized this narrow render-coupled timing exception; see weapon-boundary/authorization.json. Preserve actual declared CalcDrawOffset, native movement, false/false DrawActor, Canvas effects, strict expiry and partial failures. Actual first-person receiver, positive flash trigger/MFTexture resources and runtime equivalence remain unproved. |
-| UI-52 | House-score ScriptedTexture plaques | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | CeremonyManager.RenderTexture measures/rasterizes the actual bitmap font into four live ScriptedTextures through the canonical native owner, with live integer midpoints/color and actual status getters. Preserve script initialization/timer/NotifyActor/teardown. Entryhall actor4099 and static material resources do not prove a visible update; retain actual callback, pixels and value-change/lifetime evidence. |
+| UI-52 | House-score ScriptedTexture plaques | TOOLKIT IMPLEMENTED — ACCEPTANCE OPEN | CeremonyManager.RenderTexture measures/rasterizes the actual bitmap font into four live ScriptedTextures through the canonical native owner, with live integer midpoints/color and actual status getters. Preserve script initialization/timer/NotifyActor/teardown. The new Entryhall replay exits0 but retains334contextual CutError lines per mode and3of4full-frame mismatches; no actual visible callback/value-change/lifetime proof. |
 
 ## Exhaustive follow-on qualification order
 

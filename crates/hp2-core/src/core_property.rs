@@ -693,7 +693,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         let allocator = crate::array_storage::system_allocator();
         unsafe {
             crate::string_storage::assign_with_allocator(
-                slots, None, text, false, allocator, b"CorePropertyString\0".as_ptr().cast(),
+                slots, None, text.cast(), false, allocator, b"CorePropertyString\0".as_ptr().cast(),
             )
         }.map_err(value_error)
     }

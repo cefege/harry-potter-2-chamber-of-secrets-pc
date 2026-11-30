@@ -1085,11 +1085,11 @@ fn output_text(output: &mut impl FnMut(&[u32]) -> RuntimeResult<()>, text: &str)
     output(&units)
 }
 
-unsafe fn wide_empty(text: *const i32) -> bool {
+unsafe fn wide_empty(text: *const hp2_core::ansi::Tchar) -> bool {
     text.is_null() || unsafe { *text == 0 }
 }
 
-unsafe fn atof_wide(text: *const i32) -> RuntimeResult<f32> {
+unsafe fn atof_wide(text: *const hp2_core::ansi::Tchar) -> RuntimeResult<f32> {
     if text.is_null() { return Err(RuntimeError::new("Null Render console scalar")); }
     // SAFETY: the scalar suffix is live and NUL-terminated; atof consumes this
     // shared ANSI conversion result synchronously before its ring slot can change.
@@ -1098,7 +1098,7 @@ unsafe fn atof_wide(text: *const i32) -> RuntimeResult<f32> {
     Ok(unsafe { libc::atof(ansi.cast()) as f32 })
 }
 
-unsafe fn atoi_wide(text: *const i32) -> RuntimeResult<i32> {
+unsafe fn atoi_wide(text: *const hp2_core::ansi::Tchar) -> RuntimeResult<i32> {
     if text.is_null() { return Err(RuntimeError::new("Null Render console scalar")); }
     unsafe { hp2_core::ansi::atoi_checked(text) }
         .map_err(|value| RuntimeError::new(&format!("Render console integer is outside native range: {value}")))
@@ -1240,7 +1240,12 @@ pub(crate) unsafe fn pre_render(
         use hp2_render::pre_render::PreRenderLeaf::*;
         match leaf {
             CopyEndTime => (*render).last_end_time = (*render).end_time,
-            StartTime => (*render).start_time = hp2_core::unix_clock::seconds_slow().to_ne_bytes(),
+            StartTime => {
+                // Keep adaptive LOD on the replay clock during verification.
+                (*render).start_time = hp2_audio::verification::visual_seconds()
+                    .unwrap_or_else(hp2_core::unix_clock::seconds_slow)
+                    .to_ne_bytes();
+            }
             ClearCounts => { (*render).nodes_draw = 0; (*render).polys_draw = 0; }
             MarkMemory => *graph.source_mark.get() = access.scratch_memory().mark(),
             EnableFastMath => hp2_core::unix_process::enable_fast_math(),
@@ -1282,7 +1287,8 @@ pub(crate) unsafe fn post_render(
         return Err(RuntimeError::new("Canonical Render::PostRender requires live records"));
     }
     let graph = state(access)?;
-    let end_time = hp2_core::unix_clock::seconds_slow();
+    let end_time = hp2_audio::verification::visual_seconds()
+        .unwrap_or_else(hp2_core::unix_clock::seconds_slow);
     unsafe { (*render).end_time = end_time.to_ne_bytes(); }
     let start_time = f64::from_ne_bytes(unsafe { (*render).start_time });
     let last_end_time = f64::from_ne_bytes(unsafe { (*render).last_end_time });
@@ -1427,7 +1433,7 @@ mod light_manager_lifetime_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "native-window-test-support"))]
 pub(crate) mod render_test_support {
     use crate::EngineOwner;
     use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
@@ -1451,7 +1457,7 @@ pub(crate) mod render_test_support {
     }
 
     pub(crate) fn owner(label: &str) -> EngineOwner {
-        let data = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype data"));
+        let data = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit prepared retail HP2_CORE_DATA_ROOT"));
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
             .join(format!("render-{label}-{}", std::process::id()));
         copy_tree(&data.join("System"), &root.join("System"));
@@ -1464,6 +1470,7 @@ pub(crate) mod render_test_support {
         let mut log = fs::File::create(root.join("runtime.log")).unwrap();
         log.write_all(&[0xff, 0xfe]).unwrap();
         let owner = EngineOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
             output, log_file: Some(log),

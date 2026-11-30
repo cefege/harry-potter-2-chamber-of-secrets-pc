@@ -308,6 +308,44 @@ fn select_opens_picks_a_row_cycles_by_key_and_closes_on_escape() {
 }
 
 #[test]
+fn long_dropdown_scrolls_to_offscreen_item_and_picks_it_by_pointer() {
+    let store = Store::new();
+    let choice = store.signal(0_usize);
+    let current = choice.clone();
+    let mut ui = Ui::new(
+        store,
+        move || {
+            let current = current.clone();
+            let selected = current.get();
+            let options: Vec<String> = (0..30).map(|i| format!("Resolution {i}")).collect();
+            col().child(
+                select(&options, selected, move |i| current.set(i))
+                    .key("resolution")
+                    .at(100., 360.)
+                    .width(Size::Px(180.))
+                    .height(Size::Px(30.)),
+            )
+        },
+        FixedMetrics::default(),
+    );
+    ui.resize(640., 480.);
+    let (x, y) = center(&ui, "resolution");
+    click(&mut ui, x, y);
+    for _ in 0..29 {
+        ui.key(Key::Down);
+    }
+    let row = ui.draw().into_iter().find_map(|cmd| match cmd {
+        DrawCmd::Text { rect, text, .. } if text == "Resolution 29" => Some(rect),
+        _ => None,
+    }).expect("last option is visible after scrolling");
+    assert!(row.y >= 0. && row.bottom() <= 480., "option stays in viewport");
+    ui.pointer_move(row.x + 1., row.y + 1.);
+    click(&mut ui, row.x + 1., row.y + 1.);
+    assert_eq!(choice.get(), 29);
+    assert_eq!(ui.open_select(), None);
+}
+
+#[test]
 fn number_input_applies_each_valid_keystroke_clamps_on_commit_and_reverts_junk() {
     let store = Store::new();
     let speed = store.signal(3.0_f32);
@@ -533,4 +571,24 @@ fn the_focus_ring_shows_only_after_keyboard_navigation() {
             .any(|c| matches!(c, DrawCmd::Outline { .. })),
         "Tab shows the ring"
     );
+}
+
+#[test]
+fn vertical_arrows_activate_the_selected_action_and_wrap() {
+    let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = calls.clone();
+    let mut ui = Ui::new(Store::new(), move || {
+        col().children(["New game", "Options", "Quit"].map(|caption| {
+            let seen = seen.clone();
+            button(caption).key(caption).on_click(move || seen.borrow_mut().push(caption))
+        }))
+    }, FixedMetrics::default());
+    ui.key(Key::Down);
+    ui.key(Key::Down);
+    ui.key(Key::Enter);
+    ui.key(Key::Up);
+    ui.key(Key::Enter);
+    ui.key(Key::Up);
+    ui.key(Key::Enter);
+    assert_eq!(*calls.borrow(), ["Options", "New game", "Quit"]);
 }

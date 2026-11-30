@@ -1,12 +1,70 @@
 //! Direct Core event execution and canonical Core VM native binding.
 
-use crate::canonical_vm_native::{CanonicalVmNative, VmNativeSpec};
+use crate::canonical_vm_native::{CanonicalVmNative, FrameFreeNativeSpec};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_native_catalog;
 use crate::object_owner::{CanonicalNativeBinding, OwnedFunctionRecord};
 use crate::vm_owner::{VmExecutor, VmHost};
-use hp2_abi::engine::generated::{FFrame, TArrayRaw, UField, UFunction, UObject, UTexture};
+use hp2_abi::engine::generated::{FFrame, FStateFrame, TArrayRaw, UField, UFunction, UObject, UTexture};
 use std::{cell::{Cell, RefCell}, ffi::c_void, marker::PhantomData, ptr};
+
+#[path = "core_vm_context.rs"]
+mod context;
+
+/// Lexical metadata for a single authenticated state parser, never a function frame.
+pub(crate) struct InterpretedStateStatement {
+    parser: *mut FFrame,
+    frame: *mut FStateFrame,
+    epoch: u64,
+    lease: crate::script_state::StateFrameLease,
+    discard: Cell<*mut c_void>,
+    previous: *const InterpretedStateStatement,
+}
+
+impl InterpretedStateStatement {
+    fn is_current(&self) -> bool {
+        // The lease retains the allocation even if a callback detached it.
+        self.lease.is_attached()
+            && unsafe { (*crate::script_state::execution(self.frame)).epoch == self.epoch }
+    }
+
+    unsafe fn find(mut current: *const Self, parser: *mut FFrame) -> *const Self {
+        while !current.is_null() {
+            if unsafe { (*current).parser == parser } { return current; }
+            current = unsafe { (*current).previous };
+        }
+        ptr::null()
+    }
+
+    /// The statement lease and lexical scope retain this marker slot across reentry.
+    unsafe fn with_discarded_result<T>(
+        statement: *const Self, result: *mut c_void, run: impl FnOnce() -> T,
+    ) -> T {
+        if statement.is_null() { return run(); }
+        struct RestoreDiscard<'a> {
+            slot: &'a Cell<*mut c_void>,
+            previous: *mut c_void,
+        }
+        impl Drop for RestoreDiscard<'_> {
+            fn drop(&mut self) { self.slot.set(self.previous); }
+        }
+        let slot = unsafe { &(*statement).discard };
+        let _restore = RestoreDiscard { slot, previous: slot.replace(result) };
+        run()
+    }
+}
+
+struct InterpretedStatementGuard {
+    slot: *const Cell<*const InterpretedStateStatement>,
+    previous: *const InterpretedStateStatement,
+}
+
+impl Drop for InterpretedStatementGuard {
+    fn drop(&mut self) {
+        // The owner outlives this lexical scope; no callback occurs in Drop.
+        unsafe { (*self.slot).set(self.previous); }
+    }
+}
 
 /// A synchronous, post-script-call hook. The records and parameter storage are
 /// borrowed only for the call. The hook must not retain them. It may reenter
@@ -220,12 +278,13 @@ pub type NativeTileFloat = for<'owner, 'call, 'operand> unsafe fn(
 ///
 /// The Engine entry preserves actual locals, order, finish and resource leaves.
 /// It uses only its supplied current scope; it cannot retain it or execute a
-/// suspended parent. The receiver/frame/result obey the original native ABI.
+/// suspended parent. The receiver obeys the original native ABI; the scope
+/// replaces the argument frame and the call has no result.
 pub type NativeTileEntry = for<'owner, 'call, 'native> unsafe fn(
-    CoreAccess<'owner>, *mut UObject, *mut FFrame, *mut c_void,
-    &'call NativeTileScope<'native>,
+    CoreAccess<'owner>, *mut UObject, &'call NativeTileScope<'native>,
 ) -> RuntimeResult<()>;
 
+#[cfg(any(test, feature = "script-reference"))]
 impl CoreAccess<'_> {
     /// Steps an admitted Context/native tile call with a lexical input selector.
     ///
@@ -266,7 +325,7 @@ impl CoreAccess<'_> {
         expected_context: *const u8,
         expected_native: *const u8,
         expected_canvas: *mut UObject,
-        expected_binding: &'static VmNativeSpec,
+        expected_binding: &'static FrameFreeNativeSpec,
         entry: NativeTileEntry,
         evaluate_float: NativeTileFloat,
     ) -> RuntimeResult<crate::vm_owner::StepControl> {
@@ -305,7 +364,7 @@ impl CoreAccess<'_> {
                     return vm.dispatch(opcode, object, frame, result);
                 }
                 let mut phase = ContextPhase::Receiver;
-                let outcome = execute_property_with(self, &host.lvalues, &host.assignment_sink, &vm,
+                let outcome = execute_property_with(self, host.lvalues(), &host.assignment_sink, &vm,
                     VmPropertyOp::Context, object, frame, result,
                     &mut |next_frame, context, destination| {
                         let next_frame = next_frame.cast::<FFrame>();
@@ -320,7 +379,7 @@ impl CoreAccess<'_> {
                                 if !inner_phase || next_frame != frame
                                     || expected_canvas.is_null() || context != expected_canvas.cast()
                                     || native_site != expected_native || inner != TILE_HIGH
-                                    || !self.effective_external_vm_native_is(TILE_INDEX, expected_binding)
+                                    || !self.effective_frame_free_native_is(TILE_INDEX, expected_binding)
                                 {
                                     return vm.dispatch_operand(inner, context, next_frame, destination);
                                 }
@@ -347,7 +406,7 @@ impl CoreAccess<'_> {
                                 let step_float = |value: *mut f32| {
                                     let input_host = VmHostState {
                                         access: self,
-                                        lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+                                        own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
                                         assignment_sink: std::cell::UnsafeCell::new([0; 16]),
                                     };
                                     let input_vm = VmExecutor::new(&input_host);
@@ -367,11 +426,11 @@ impl CoreAccess<'_> {
                                 let scope = NativeTileScope {
                                     step_texture: &step_texture, step_float: &step_float, finish: &finish,
                                 };
-                                // Preserve the ORIGINAL resolved handler identity,
+                                // Preserve the ORIGINAL resolved binding identity,
                                 // not the alternate entry's pointer, in the wrapper.
-                                let original = CanonicalNativeBinding::External(expected_binding.handler);
-                                entry(self, context.cast(), next_frame, destination, &scope)
-                                    .map_err(|error| error.with_context(&format!("Core native {original:?} ({TILE_INDEX})")))
+                                let original = CanonicalNativeBinding::FrameFree(expected_binding);
+                                entry(self, context.cast(), &scope)
+                                    .map_err(|error| error.with_context(&crate::vm_owner::native_error_context(original, u32::from(TILE_INDEX))))
                             })
                     });
                 outcome.map_err(|error| error.with_context(&format!("Core native {:?} (25)",
@@ -392,6 +451,7 @@ pub struct ScriptBodyStatements {
     steps: u64,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl ScriptBodyStatements {
     /// Starts the original zero-based guard count and statement result area.
     pub fn new() -> Self {
@@ -479,6 +539,7 @@ impl ScriptBodyStatements {
     pub fn result(&mut self) -> *mut c_void { self.result.as_mut_ptr().cast() }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl Default for ScriptBodyStatements {
     fn default() -> Self { Self::new() }
 }
@@ -897,6 +958,7 @@ fn script_scope_exit(access: CoreAccess<'_>, entered: &[ScriptScopeObserver], ob
     if let Some(error) = failure { Err(error) } else { Ok(()) }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn script_body_binding(access: CoreAccess<'_>, function: *mut UFunction) -> RuntimeResult<Option<ScriptBodyCallback>> {
     SCRIPT_BODY_BINDINGS.with(|slot| {
         for binding in slot.borrow().iter() {
@@ -927,7 +989,7 @@ fn accept_vm_event(
             IndexedNative => Ok(unsafe { (*function).i_native != 0 }),
             NativeFunction => Ok(unsafe { (*function).function_flags } & crate::vm_dispatch::FUNC_NATIVE != 0),
             RemoteConsumed => unsafe {
-                access.process_remote_function(object, function, params, ptr::null_mut())
+                access.process_remote_function(object, function, params)
             },
         }
     })
@@ -946,24 +1008,35 @@ impl CoreAccess<'_> {
     /// `parent` is the current live replacement frame. Receiver, function,
     /// parameters and result satisfy the reflected layout and remain stable
     /// through reentry. Parameters must cover `function.parms_size` bytes.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_script_callback(
         self, parent: *mut FFrame, object: *mut UObject, function: *mut UFunction,
         parameters: *mut c_void, result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
         if parent.is_null() || object.is_null() || function.is_null() {
             return Err(RuntimeError::new("Invalid script callback record"));
         }
-        // Indexed native calls consume bytecode arguments from their caller,
-        // not this pre-marshalled buffer. Keep that separate path unsupported.
+        unsafe { redirect_script_function(self, object, function)?; }
         if unsafe { (*function).function_flags } & crate::vm_dispatch::FUNC_NATIVE != 0 {
-            return Err(RuntimeError::new("Native script callback requires bytecode arguments"));
+            // A frame-free native reads the pre-marshalled buffer, not bytecode. The calling
+            // replacement frame is its diagnostic context, as for an interpreted caller.
+            let caller = unsafe {
+                let node = (*parent).node.cast::<hp2_abi::engine::generated::UStruct>();
+                crate::script_call::NativeCaller {
+                    object: (*parent).object.cast(),
+                    node,
+                    offset: ((*parent).code as usize).wrapping_sub((*node).script.data as usize) as u32,
+                }
+            };
+            return unsafe { self.execute_native_prefix(object, function, parameters.cast(), result, false, Some(caller)) };
         }
         if crate::debug_trace::enabled() {
             crate::debug_trace::vm_call(self, object.cast(), function.cast());
         }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         // SAFETY: the caller supplies the live parent and reflected storage.
@@ -986,9 +1059,11 @@ impl CoreAccess<'_> {
         params: *mut c_void,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
         if object.is_null() || function.is_null() {
             return Err(RuntimeError::new("Invalid Core VM event record"));
         }
+        unsafe { redirect_script_function(self, object, function)?; }
         if !accept_vm_event(self, object, function, params)? {
             return Ok(());
         }
@@ -998,17 +1073,11 @@ impl CoreAccess<'_> {
         if crate::debug_trace::enabled() {
             crate::debug_trace::vm_call(self, object.cast(), function.cast());
         }
-        let host = VmHostState {
-            access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
-            assignment_sink: std::cell::UnsafeCell::new([0; 16]),
-        };
-        let executor = VmExecutor::new(&host);
         let trace_context = if self.vm_trace_enabled() {
-            let actor = trace_path(&executor, object)?;
+            let actor = trace_path(self, object)?;
             let class = unsafe { (*object).class.cast::<UObject>() };
-            let class = trace_path(&executor, class)?;
-            let function_path = trace_path(&executor, function.cast())?;
+            let class = trace_path(self, class)?;
+            let function_path = trace_path(self, function.cast())?;
             crate::ansi_trace::with_process_state(|trace| {
                 crate::ansi_trace::direct_outer_scope_begin(
                     trace,
@@ -1030,33 +1099,116 @@ impl CoreAccess<'_> {
             }
         }
         let trace_context = TraceContext(trace_context);
-        let result = unsafe {
-            executor.execute_event(object.cast(), function, std::ptr::null_mut(), params.cast(), result)
+        let function = unsafe { redirect_script_function(self, object, function)? };
+        let binding = unsafe { self.compiled_script_binding(function)? };
+        let result = if let Some(binding) = binding {
+            unsafe { self.execute_compiled_script(object, function,
+                crate::script_call::CallStorage { address: params.cast(), len: usize::from((*function).parms_size) },
+                result, crate::script_call::CallOrigin::ProcessEvent, binding, None, true, ptr::null()) }
+        } else {
+            let native = if unsafe { (*function).function_flags } & crate::vm_dispatch::FUNC_NATIVE != 0 {
+                unsafe { OwnedFunctionRecord::binding(function.cast())? }
+            } else { None };
+            match native {
+                Some(CanonicalNativeBinding::FrameFree(native)) => unsafe {
+                    self.execute_marshaled_native_event(object, function, params.cast(), result, native)
+                },
+                #[cfg(any(test, feature = "script-reference"))]
+                _ => unsafe {
+                    let host = VmHostState {
+                        access: self,
+                        own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
+                        assignment_sink: std::cell::UnsafeCell::new([0; 16]),
+                    };
+                    VmExecutor::new(&host).execute_interpreted_event(object.cast(), function, ptr::null_mut(), params.cast(), result, false)
+                },
+                #[cfg(not(any(test, feature = "script-reference")))]
+                _ => Err(RuntimeError::new("Event has no compiled or frame-free native binding")),
+            }
         };
         drop(trace_context);
         result
     }
 
-    /// Executes one bytecode opcode in a live canonical state frame.
+    /// Executes one bytecode opcode in a live canonical script frame.
     ///
     /// # Errors
     /// Returns the first direct Core VM or host-operation failure.
     ///
     /// # Safety
-    /// `frame` points to the live `FFrame` prefix of an `FStateFrame`; its
-    /// object, code, locals, parent and all bytecode operands remain valid for
-    /// synchronous execution. `result` satisfies the current opcode's result
-    /// layout, if that opcode writes one.
+    /// `frame` is a live `FFrame`; standalone argument frames are supported.
+    /// Its object, node, code, locals, parent and bytecode operands remain valid
+    /// during synchronous execution. `result` satisfies the opcode's result
+    /// layout. The actor state owner authenticates any `FStateFrame` extension.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_state_frame_step(
         self,
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
-        if frame.is_null() {
-            return Err(RuntimeError::new("Null Core state frame"));
-        }
-        // SAFETY: a live state frame provides the complete FFrame prefix.
         unsafe { self.execute_script_frame_step(frame, result) }
+    }
+
+    /// Publishes only the live original parser's position, never a replacement.
+    /// Non-state and suspended function frames are ignored.
+    pub(crate) fn publish_interpreted_state_cursor(self, parser: *mut FFrame) {
+        let statement = unsafe {
+            InterpretedStateStatement::find(self.script_runtime().interpreted_statement.get(), parser)
+        };
+        if !statement.is_null() && unsafe { (*statement).is_current() } {
+            // The lexical statement scope owns both the parser and its frame lease.
+            unsafe { ptr::addr_of_mut!((*(*statement).frame).code).write((*parser).code); }
+        }
+    }
+
+    pub(crate) fn is_discarded_state_result(self, parser: *mut FFrame, result: *mut c_void) -> bool {
+        let statement = unsafe { InterpretedStateStatement::find(self.script_runtime().interpreted_statement.get(), parser) };
+        !statement.is_null() && !result.is_null() && unsafe { (*statement).discard.get() == result }
+    }
+
+    /// Executes one original interpreted state statement with an isolated parser cursor.
+    ///
+    /// # Safety
+    /// `frame` is the authenticated, attached Core-owned state frame. The caller
+    /// roots its original object and node for this entire synchronous operation;
+    /// `result` satisfies the original statement's result layout.
+    #[cfg(any(test, feature = "script-reference"))]
+    pub(crate) unsafe fn execute_interpreted_state_statement(
+        self, frame: *mut FStateFrame, result: *mut c_void, discarded: bool,
+    ) -> RuntimeResult<()> {
+        if frame.is_null() { return Err(RuntimeError::new("Null Core state frame")); }
+        let lease = unsafe { crate::script_state::lease(frame) };
+        let object = unsafe { ptr::addr_of!((*frame).object).read().cast::<UObject>() };
+        if !lease.is_attached() || object.is_null() || !self.contains_object(object)
+            || unsafe { ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>() != frame }
+        {
+            return Err(RuntimeError::new("Invalid Core state frame owner"));
+        }
+        let execution = unsafe { crate::script_state::execution(frame) };
+        if !matches!(unsafe { (*execution).backend }, crate::script_state_runtime::StateBackend::Unbound) {
+            return Err(RuntimeError::new("Core state frame is not interpreted"));
+        }
+        // Only the FFrame prefix is copied. Latent and state operations continue
+        // to address the actor's real FStateFrame through its object.
+        let mut cursor = unsafe { frame.cast::<FFrame>().read() };
+        let parser = &raw mut cursor;
+        let mut marker = 0u128;
+        let result = if discarded { (&raw mut marker).cast() } else { result };
+        let slot = ptr::addr_of!(self.script_runtime().interpreted_statement);
+        let previous = unsafe { (*slot).get() };
+        let statement = InterpretedStateStatement {
+            parser, frame, epoch: unsafe { (*execution).epoch }, lease, previous,
+            discard: Cell::new(if discarded { result } else { ptr::null_mut() }),
+        };
+        unsafe { (*slot).set(&raw const statement); }
+        let _guard = InterpretedStatementGuard { slot, previous };
+        let outcome = unsafe { self.execute_script_frame_step(parser, result) };
+        // Preserve the old partial cursor on error too, but never touch a
+        // replacement or detached frame.
+        if statement.is_current() {
+            unsafe { ptr::addr_of_mut!((*frame).code).write(cursor.code); }
+        }
+        outcome
     }
 
     /// Executes one bytecode expression in a live canonical script frame.
@@ -1072,17 +1224,20 @@ impl CoreAccess<'_> {
     /// parent chain and code operands remain valid during synchronous reentry.
     /// Its code points to a complete expression in the node's live script.
     /// `result` satisfies that expression's result layout if it writes one.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_script_frame_step(
         self,
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
         if frame.is_null() {
             return Err(RuntimeError::new("Null Core script frame"));
         }
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         let executor = VmExecutor::new(&host);
@@ -1174,9 +1329,11 @@ impl CoreAccess<'_> {
     }
 
     fn script_body_scope(self, frame: *mut FFrame) -> RuntimeResult<ActiveScriptVm> {
-        self.active_script_vm()
+        let active = self.active_script_vm()
             .filter(|active| !frame.is_null() && active.frame == frame && !active.host.is_null())
-            .ok_or_else(|| RuntimeError::new("No matching active Core replacement frame"))
+            .ok_or_else(|| RuntimeError::new("No matching active Core replacement frame"))?;
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
+        Ok(active)
     }
 
     /// Executes one already-guarded live statement on the original body host.
@@ -1193,6 +1350,7 @@ impl CoreAccess<'_> {
     /// For a matching scope, use the currently executing replacement's live,
     /// already-guarded frame and persistent statement result. All operands meet
     /// `VmExecutor::step`'s contract. Never execute a suspended outer frame.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_script_body_step(self, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<crate::vm_owner::StepControl> {
         let active = self.script_body_scope(frame)?;
         // SAFETY: the matching active scope retains its original immutable
@@ -1223,6 +1381,7 @@ impl CoreAccess<'_> {
     /// and result destinations remain live through synchronous reentry. The
     /// evaluator consumes its current RHS once using the borrowed capability;
     /// it cannot reacquire the suspended parent body or retain any capability.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_script_let_with_rhs(
         self, frame: *mut FFrame, result: *mut c_void,
         expected_let_opcode_ptr: *const u8, expected_rhs_opcode_ptr: *const u8,
@@ -1260,7 +1419,7 @@ impl CoreAccess<'_> {
                     return vm.dispatch(opcode, object, frame, result);
                 }
                 let mut lhs = true;
-                let outcome = execute_property_with(self, &host.lvalues, &host.assignment_sink, &vm,
+                let outcome = execute_property_with(self, host.lvalues(), &host.assignment_sink, &vm,
                     VmPropertyOp::Let, object, frame, result,
                     &mut |operand_frame, context, destination| {
                         let operand_frame = operand_frame.cast::<FFrame>();
@@ -1302,6 +1461,7 @@ impl CoreAccess<'_> {
     /// `evaluate` consumes each current argument and preserves its expression,
     /// write and failure protocol; it must use the borrowed argument capability,
     /// not recursively obtain this operation for the suspended parent frame.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_script_context_call_with_arguments(
         self,
         frame: *mut FFrame,
@@ -1340,7 +1500,7 @@ impl CoreAccess<'_> {
         let outcome = unsafe { crate::vm_frame::step_with(frame, (*frame).object, result,
             |opcode, object, frame, result| {
                 if opcode != 0x19 { return vm.dispatch(opcode, object, frame, result); }
-                let outcome = execute_property_with(self, &host.lvalues, &host.assignment_sink, &vm,
+                let outcome = execute_property_with(self, host.lvalues(), &host.assignment_sink, &vm,
                     VmPropertyOp::Context, object, frame, result,
                     &mut |next_frame, context, destination| {
                         let next_frame = next_frame.cast::<FFrame>();
@@ -1351,7 +1511,7 @@ impl CoreAccess<'_> {
                                 if !selected || inner != 0x1c {
                                     return vm.dispatch_operand(inner, context, next_frame, destination);
                                 }
-                                let outcome = execute_call_with(self, &vm, VmCallOp::Final,
+                                let outcome = execute_call_with(self, host.lvalues(), &vm, VmCallOp::Final,
                                     context, next_frame, destination,
                                     &|vm, function, parent, property, value| {
                                         if function == expected_function {
@@ -1404,6 +1564,7 @@ impl CoreAccess<'_> {
     /// `object`, `frame`, and `result` satisfy the selected native's contract
     /// and remain valid for synchronous execution. `native_index` is the live
     /// state's exact `LatentAction` index.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn execute_vm_native_index(
         self,
         object: *mut UObject,
@@ -1411,19 +1572,23 @@ impl CoreAccess<'_> {
         frame: *mut FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
         if object.is_null() || frame.is_null() {
             return Err(RuntimeError::new("Invalid Core VM latent-action context"));
         }
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         let executor = VmExecutor::new(&host);
-        let native = if let Some(spec) = core_native_catalog::by_opcode(native_index as i32) {
+        let native = if let Some(spec) = self.core_frame_free_native_by_index(native_index as u16) {
+            CanonicalNativeBinding::FrameFree(spec)
+        } else if let Some(spec) = core_native_catalog::by_opcode(native_index as i32) {
             CanonicalNativeBinding::Core(spec.native)
-        } else if let Some(handler) = host.external_native(native_index)? {
-            CanonicalNativeBinding::External(handler)
+        } else if let Some(binding) = host.external_native_binding(native_index)? {
+            binding
         } else {
             return Err(RuntimeError::new("No direct Core VM operation for latent-action index")
                 .with_context(&format!("index {native_index:#06x}")));
@@ -1455,15 +1620,18 @@ impl CoreAccess<'_> {
     /// # Safety
     /// `frame` points to a live canonical frame; `result` satisfies the
     /// expression's reflected layout and remains valid through synchronous execution.
+    #[cfg(any(test, feature = "script-reference"))]
     pub unsafe fn vm_step_argument(
         self, frame: *mut FFrame, result: *mut c_void,
     ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
         if frame.is_null() {
             return Err(RuntimeError::new("Null Core VM frame"));
         }
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         let executor = VmExecutor::new(&host);
@@ -1475,36 +1643,57 @@ impl CoreAccess<'_> {
     ///
     /// # Safety
     /// `frame` points to a live canonical frame and `scratch` satisfies the argument layout.
+    #[cfg(any(test, feature = "script-reference"))]
     pub(crate) unsafe fn vm_step_argument_out(
         self,
         frame: *mut FFrame,
         scratch: *mut c_void,
     ) -> RuntimeResult<*mut c_void> {
+        self.require_script_execution()?;
+        if frame.is_null() { return Err(RuntimeError::new("Null Core VM frame")); }
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         let executor = VmExecutor::new(&host);
         unsafe {
-            host.lvalues.property_slot().write(std::ptr::null_mut());
-            host.lvalues.address_slot().write(std::ptr::null_mut());
+            host.lvalues().property_slot().write(std::ptr::null_mut());
+            host.lvalues().address_slot().write(std::ptr::null_mut());
             executor.step_argument(frame, scratch)?;
-            let address = host.lvalues.address_slot().read();
+            let address = host.lvalues().address_slot().read();
             Ok(if address.is_null() { scratch } else { address.cast() })
         }
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     pub(crate) unsafe fn vm_finish_arguments(self, frame: *mut FFrame) -> RuntimeResult<()> {
+        self.require_script_execution()?;
+        if frame.is_null() { return Err(RuntimeError::new("Null Core VM frame")); }
+        unsafe { self.verify_script_node_profile((*frame).node.cast())?; }
         let host = VmHostState {
             access: self,
-            lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+            own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
             assignment_sink: std::cell::UnsafeCell::new([0; 16]),
         };
         let executor = VmExecutor::new(&host);
         unsafe { executor.finish_arguments(frame) }
     }
-    /// Evaluates one reflected `FFrame::Step` expression at a replication condition offset.
+    /// Scans one materialized operand without executing callbacks or expressions.
+    /// Metadata-only owners may use this while linking replication conditions.
+    pub(crate) fn runtime_expression_end(self, script: &[u8], offset: i32) -> RuntimeResult<i32> {
+        context::expression_end(self, script, offset)
+    }
+
+    /// Evaluates one replication condition at its serialized expression offset.
+    ///
+    /// An owner with a compiled replication catalog dispatches to the registered
+    /// predicate for `(package, class row, rep_offset)`; an unregistered condition
+    /// or one whose linked expression differs from the audited original is an error
+    /// and the stored bytecode is never executed. Owners without a catalog (the
+    /// frozen VM reference and constructed-script fixtures) step the bytecode, which
+    /// is the differential oracle for the compiled predicates.
     ///
     /// # Safety
     /// `object`, `owner_class`, `locals`, and the expression at `rep_offset` remain live and
@@ -1516,23 +1705,36 @@ impl CoreAccess<'_> {
         rep_offset: i32,
         locals: *mut u8,
     ) -> RuntimeResult<u32> {
+        self.require_script_execution()?;
         if object.is_null() || owner_class.is_null() {
             return Err(RuntimeError::new("Invalid replication condition context"));
         }
+        unsafe { self.verify_script_node_profile(owner_class.cast())?; }
         let script = unsafe { ptr::addr_of!((*owner_class.cast::<hp2_abi::engine::generated::UStruct>()).script).read_unaligned() };
         if rep_offset < 0 || rep_offset >= script.num || script.data.is_null() {
             return Err(RuntimeError::new("Replication condition offset is outside reflected script"));
         }
-        let mut frame = FFrame {
-            node: owner_class.cast(),
-            object: object.cast(),
-            code: unsafe { script.data.cast::<u8>().add(rep_offset as usize) },
-            locals,
-            parent: ptr::null_mut(),
-        };
-        let mut result = 0u32;
-        unsafe { self.vm_step_argument(&mut frame, (&mut result as *mut u32).cast())?; }
-        Ok(result)
+        if self.has_compiled_replication() {
+            if !locals.is_null() {
+                return Err(RuntimeError::new("Compiled replication conditions address no locals"));
+            }
+            return unsafe { self.eval_compiled_replication(object, owner_class, rep_offset) };
+        }
+        #[cfg(any(test, feature = "script-reference"))]
+        {
+            let mut frame = FFrame {
+                node: owner_class.cast(),
+                object: object.cast(),
+                code: unsafe { script.data.cast::<u8>().add(rep_offset as usize) },
+                locals,
+                parent: ptr::null_mut(),
+            };
+            let mut result = 0u32;
+            unsafe { self.vm_step_argument(&mut frame, (&mut result as *mut u32).cast())?; }
+            Ok(result)
+        }
+        #[cfg(not(any(test, feature = "script-reference")))]
+        Err(RuntimeError::new("Replication condition has no compiled binding"))
     }
 
     /// Calls the receiver's Main event with an owning FString parameter.
@@ -1579,6 +1781,10 @@ impl CoreAccess<'_> {
         // Checked Core intrinsics bind by index, not compiler-generated spelling
         // (for example StrStr versus StringString).
         if native_index != 0 {
+            if let Some(spec) = self.core_frame_free_native_by_index(native_index) {
+                unsafe { OwnedFunctionRecord::bind(function.cast(), Some(CanonicalNativeBinding::FrameFree(spec))) };
+                return Ok(());
+            }
             if let Some(native) = core_native_catalog::by_opcode(i32::from(native_index)) {
                 unsafe { OwnedFunctionRecord::bind(function.cast(), Some(CanonicalNativeBinding::Core(native.native))) };
                 return Ok(());
@@ -1598,7 +1804,16 @@ impl CoreAccess<'_> {
         };
         let function_name = to_string(&self.name_text(function_name)?);
         let mut binding = None;
-        for spec in core_native_catalog::iter().filter(|spec| spec.opcode.is_none() || spec.native == core_native_catalog::CoreNative::intUObjectexecNormalize) {
+        for spec in crate::core_frame_free_natives::CORE_FRAME_FREE_NATIVES.iter()
+            .filter(|spec| spec.native_index.is_none() && spec.function_name == function_name)
+        {
+            let base_class = self.native_class(spec.class_name)?;
+            if !owner.is_null() && unsafe { crate::object_model::is_child_of(owner.cast(), base_class.cast()) } {
+                binding = Some(CanonicalNativeBinding::FrameFree(spec));
+                break;
+            }
+        }
+        for spec in core_native_catalog::iter().filter(|spec| binding.is_none() && (spec.opcode.is_none() || spec.native == core_native_catalog::CoreNative::intUObjectexecNormalize)) {
             let Some(native_name) = spec.token_name.rsplit("exec").next() else { continue; };
             if native_name != function_name { continue; }
             let class_name = spec.token_name.strip_prefix("int")
@@ -1628,18 +1843,23 @@ fn external_binding(
     if owner.is_null() { return Ok(None); }
     let mut binding = None;
     let mut nearest = usize::MAX;
-    for spec in access.vm_natives().unwrap_or(&[]) {
-        if spec.native_index != index || !spec.function_name.eq_ignore_ascii_case(name) {
-            continue;
-        }
-        let base = access.native_class(spec.class_name)?;
+    // Frame-free entries are scanned first, so an equally near frame entry never outranks them.
+    let frame_free = access.frame_free_catalogs();
+    let candidates = frame_free.iter().flat_map(|catalog| catalog.iter())
+        .filter(|spec| spec.native_index == index && spec.function_name.eq_ignore_ascii_case(name))
+        .map(|spec| (spec.class_name, CanonicalNativeBinding::FrameFree(spec)))
+        .chain(access.vm_natives().unwrap_or(&[]).iter()
+            .filter(|spec| spec.native_index == index && spec.function_name.eq_ignore_ascii_case(name))
+            .map(|spec| (spec.class_name, CanonicalNativeBinding::External(spec))));
+    for (class_name, candidate) in candidates {
+        let base = access.native_class(class_name)?;
         let mut class = owner;
         let mut distance = 0;
         while !class.is_null() && distance < nearest {
             if class == base.cast() {
                 // The UFunction owner is its declaring class. A derived native
                 // override must win over a catalog entry for its ancestor.
-                binding = Some(CanonicalNativeBinding::External(spec.handler));
+                binding = Some(candidate);
                 nearest = distance;
                 break;
             }
@@ -1662,7 +1882,7 @@ struct CommandletMainParams { in_parms: TArrayRaw, return_value: i32 }
 
 /// Transfers the private owning argument into event parameters and back, including
 /// mutations committed before failure. No canonical record borrow spans execution.
-unsafe fn commandlet_main_owned(
+pub(crate) unsafe fn commandlet_main_owned(
     access: CoreAccess<'_>, object: *mut UObject, value: &mut TArrayRaw,
 ) -> RuntimeResult<i32> {
     let class = unsafe { (*object).class.cast() };
@@ -1699,29 +1919,15 @@ pub(crate) fn log_frame_message(
     access: CoreAccess<'_>, frame: *mut hp2_abi::engine::generated::FFrame,
     event: &str, text: &[u32],
 ) -> RuntimeResult<()> {
-    let input = access.intern_str(event, crate::name_owner::FindName::Find)?;
-    if access.name_suppressed(input) { return Ok(()); }
-    let (object, node, code) = unsafe { ((*frame).object.cast(), (*frame).node.cast::<UObject>(), (*frame).code) };
-    let mut message = crate::core_lifetime::object_full_name(access, object)?;
-    message.extend(" (".chars().map(u32::from));
-    message.extend(crate::core_lifetime::object_full_name(access, node)?);
-    message.push(u32::from(b':'));
-    let script = unsafe { (*node.cast::<hp2_abi::engine::generated::UStruct>()).script.data };
-    let offset = (code as usize).wrapping_sub(script as usize) as u32;
-    let digits = (32 - offset.leading_zeros()).div_ceil(4).max(4);
-    for digit in (0..digits).rev() {
-        message.push(u32::from(b"0123456789ABCDEF"[((offset >> (digit * 4)) & 15) as usize]));
-    }
-    message.extend(") ".chars().map(u32::from));
-    message.extend_from_slice(text);
-    if message.len() >= 4096 { message.clear(); }
-    if event == "Critical" || access.is_strict() {
-        return Err(RuntimeError::from_utf32(message));
-    }
-    let category = access.intern_str("ScriptWarning", crate::name_owner::FindName::Find)?;
-    if access.name_suppressed(category) { Ok(()) } else { access.emit_log(category, &message) }
+    access.publish_interpreted_state_cursor(frame);
+    crate::script_diagnostics::log_with_context(access, event, text, || unsafe {
+        let node = (*frame).node.cast::<hp2_abi::engine::generated::UStruct>();
+        let offset = ((*frame).code as usize).wrapping_sub((*node).script.data as usize) as u32;
+        ((*frame).object.cast(), node, offset)
+    })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 pub(crate) unsafe fn run_native_iterator(
     access: CoreAccess<'_>, frame: *mut FFrame,
     get_next: impl FnMut() -> RuntimeResult<bool>,
@@ -1731,10 +1937,15 @@ pub(crate) unsafe fn run_native_iterator(
     }
     let host = VmHostState {
         access,
-        lvalues: crate::vm_variable::EngineLvalueStorage::new(),
+        own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: ptr::null(),
         assignment_sink: std::cell::UnsafeCell::new([0; 16]),
     };
     let executor = VmExecutor::new(&host);
+    // Match the parser itself, not its receiver: a callee's iterator must finish
+    // even when a callback replaces the outer state.
+    let statement = unsafe {
+        InterpretedStateStatement::find(access.script_runtime().interpreted_statement.get(), frame)
+    };
     unsafe {
         crate::vm_iterator::run(
             frame,
@@ -1749,8 +1960,12 @@ pub(crate) unsafe fn run_native_iterator(
                 }
                 Ok(script.data.cast::<u8>().add(offset as usize))
             },
-            |result| executor.step_argument(frame, result),
+            |result| InterpretedStateStatement::with_discarded_result(
+                statement, result, || executor.step_argument(frame, result),
+            ),
+            || access.publish_interpreted_state_cursor(frame),
             get_next,
+            || !statement.is_null() && !(*statement).is_current(),
         )
     }
 }
@@ -1793,11 +2008,119 @@ impl Drop for ActiveScriptScope<'_, '_> {
 
 struct VmHostState<'a> {
     access: CoreAccess<'a>,
-    lvalues: crate::vm_variable::EngineLvalueStorage,
+    /// The host's own reflected lvalue slots, used unless `shared_lvalues` is set.
+    own_lvalues: crate::vm_variable::EngineLvalueStorage,
+    /// The slots of the compiled caller whose call chain this host continues, or null.
+    /// Valid for this host's lifetime: the compiled caller's `execute_compiled_script`
+    /// scope outlives the synchronous call that created the host.
+    shared_lvalues: *const crate::vm_variable::EngineLvalueStorage,
     assignment_sink: std::cell::UnsafeCell<[u8; 16]>,
 }
 
+impl VmHostState<'_> {
+    /// The slots every interpreted frame run by this host reads and writes.
+    #[inline]
+    fn lvalues(&self) -> &crate::vm_variable::EngineLvalueStorage {
+        // SAFETY: see `shared_lvalues`.
+        unsafe { self.shared_lvalues.as_ref() }.unwrap_or(&self.own_lvalues)
+    }
+}
+
+#[cfg(any(test, feature = "script-reference"))]
 impl VmHost for VmHostState<'_> {
+    fn publish_frame_cursor(&self, frame: *mut FFrame) {
+        self.access.publish_interpreted_state_cursor(frame);
+    }
+
+    fn with_native_result(
+        &self, _: &VmExecutor<'_, Self>, native: CanonicalNativeBinding, _opcode: u32,
+        _: *mut c_void, frame: *mut FFrame, result: *mut c_void,
+        run: impl FnOnce(*mut c_void) -> RuntimeResult<crate::vm_owner::StepControl>,
+    ) -> RuntimeResult<crate::vm_owner::StepControl> {
+        if !self.access.is_discarded_state_result(frame, result) { return run(result); }
+        use crate::core_native_catalog::CoreNative as N;
+        use crate::canonical_vm_native::VmNativeResult as R;
+        let kind = match native {
+            // These operations forward the marker to the actual property or
+            // resolved callee, after their preceding operands have run.
+            CanonicalNativeBinding::FrameFree(_) => return run(result),
+            CanonicalNativeBinding::External(spec) => spec.result,
+            CanonicalNativeBinding::Core(native) => match native {
+                N::intUObjectexecLocalVariable | N::intUObjectexecInstanceVariable
+                | N::intUObjectexecDefaultVariable | N::intUObjectexecNativeParm
+                | N::intUObjectexecArrayElement | N::intUObjectexecDynArrayElement
+                | N::intUObjectexecStructMember | N::intUObjectexecContext
+                | N::intUObjectexecClassContext | N::intUObjectexecVirtualFunction
+                | N::intUObjectexecFinalFunction | N::intUObjectexecGlobalFunction => return run(result),
+                N::intUObjectexecStringConst | N::intUObjectexecUnicodeStringConst
+                | N::intUObjectexecByteToString | N::intUObjectexecIntToString
+                | N::intUObjectexecBoolToString | N::intUObjectexecFloatToString
+                | N::intUObjectexecObjectToString | N::intUObjectexecNameToString
+                | N::intUObjectexecVectorToString | N::intUObjectexecRotatorToString => R::String,
+                N::intUObjectexecByteConst | N::intUObjectexecIntToByte
+                | N::intUObjectexecBoolToByte | N::intUObjectexecFloatToByte
+                | N::intUObjectexecStringToByte => R::Plain { size: 1, align: 1 },
+                N::intUObjectexecObjectConst | N::intUObjectexecNoObject | N::intUObjectexecSelf
+                | N::intUObjectexecDynamicCast | N::intUObjectexecMetaCast | N::intUObjectexecNew => R::Object,
+                N::intUObjectexecRotationConst | N::intUObjectexecVectorConst
+                | N::intUObjectexecVectorToRotator | N::intUObjectexecRotatorToVector
+                | N::intUObjectexecStringToVector | N::intUObjectexecStringToRotator
+                | N::intUObjectexecOrthoRotation => R::Plain { size: 12, align: 4 },
+                N::intUObjectexecIntConst | N::intUObjectexecFloatConst | N::intUObjectexecNameConst
+                | N::intUObjectexecIntZero | N::intUObjectexecIntOne | N::intUObjectexecTrue
+                | N::intUObjectexecFalse | N::intUObjectexecIntConstByte | N::intUObjectexecDynArrayCount
+                | N::intUObjectexecBoolVariable | N::intUObjectexecStructCmpEq | N::intUObjectexecStructCmpNe
+                | N::intUObjectexecAndAnd_BoolBool | N::intUObjectexecOrOr_BoolBool
+                | N::intUObjectexecByteToInt | N::intUObjectexecByteToBool | N::intUObjectexecByteToFloat
+                | N::intUObjectexecIntToBool | N::intUObjectexecIntToFloat
+                | N::intUObjectexecBoolToInt | N::intUObjectexecBoolToFloat
+                | N::intUObjectexecFloatToInt | N::intUObjectexecFloatToBool
+                | N::intUObjectexecObjectToBool | N::intUObjectexecNameToBool
+                | N::intUObjectexecVectorToBool | N::intUObjectexecRotatorToBool
+                | N::intUObjectexecStringToInt | N::intUObjectexecStringToBool
+                | N::intUObjectexecStringToFloat | N::intUObjectexecStringToName => R::Plain { size: 4, align: 4 },
+                // Remaining direct Core operations either do not write a result
+                // or fail as unsupported before touching it.
+                _ => R::Void,
+            },
+        };
+        unsafe { crate::script_discard::with_native(self.access, kind, run) }
+    }
+
+    fn execute_compiled_call(
+        &self, object: *mut c_void, function: *mut UFunction, parameters: *mut u8,
+        result: *mut c_void, from_script: bool, presence: Option<&[bool]>,
+    ) -> RuntimeResult<bool> {
+        let Some(binding) = (unsafe { self.access.compiled_script_binding(function)? }) else { return Ok(false); };
+        unsafe { self.access.execute_compiled_script(object.cast(), function,
+            crate::script_call::CallStorage { address: parameters, len: usize::from((*function).parms_size) },
+            result, if from_script { crate::script_call::CallOrigin::Script } else { crate::script_call::CallOrigin::ProcessEvent },
+            binding, presence, !from_script || self.access.script_result_initialized(result,
+                binding.call_shape.return_field.map_or(0, |field| field.element_size * field.array_dim)),
+            // A script call continues this host's chain: the compiled callee reads and writes the
+            // slots the interpreter's later `Accessed None` warnings read. An event starts afresh.
+            if from_script { self.lvalues() } else { ptr::null() })?; }
+        Ok(true)
+    }
+
+    fn with_function_roots<R>(
+        &self, object: *mut c_void, function: *mut UFunction, parameters: *mut u8,
+        locals: *mut u8, size: usize, result: *mut c_void,
+        execute: impl FnOnce() -> RuntimeResult<R>,
+    ) -> RuntimeResult<R> {
+        unsafe { self.access.with_vm_function_roots(object.cast(), function, parameters, locals, size, result, execute) }
+    }
+
+    fn parameters_copied(&self, function: *mut UFunction, locals: *mut u8, parameters: *mut u8) -> RuntimeResult<()> {
+        self.access.vm_parameters_copied(function, locals, parameters)
+    }
+
+    fn result_written(&self, result: *mut c_void) {
+        self.access.publish_script_result(result);
+    }
+    fn with_constructed_result<R>(&self, result: *mut c_void, extent: usize, body: impl FnOnce() -> R) -> R {
+        self.access.with_initialized_lvalue(result, extent, body)
+    }
     fn object_at(&self, index: i32) -> RuntimeResult<*mut c_void> {
         let object = self.access.object_at(index);
         if object.is_null() && index != -1 {
@@ -1811,11 +2134,57 @@ impl VmHost for VmHostState<'_> {
             .ok_or_else(|| RuntimeError::new("Core native function has no Rust binding"))
     }
 
-    fn external_native(&self, opcode: u32) -> RuntimeResult<Option<CanonicalVmNative>> {
+    fn external_native(&self, opcode: u32) -> RuntimeResult<Option<&'static crate::canonical_vm_native::VmNativeSpec>> {
         let Ok(opcode) = u16::try_from(opcode) else { return Ok(None); };
         Ok(self.access.vm_natives().unwrap_or(&[]).iter()
-            .find(|spec| spec.native_index == Some(opcode))
-            .map(|spec| spec.handler))
+            .find(|spec| spec.native_index == Some(opcode)))
+    }
+
+    fn core_frame_free_native(&self, opcode: u32) -> Option<&'static FrameFreeNativeSpec> {
+        self.access.core_frame_free_native_by_index(u16::try_from(opcode).ok()?)
+    }
+
+    fn external_native_binding(&self, opcode: u32) -> RuntimeResult<Option<CanonicalNativeBinding>> {
+        let Ok(index) = u16::try_from(opcode) else { return Ok(None); };
+        if let Some(spec) = self.access.frame_free_native_by_index(index) {
+            return Ok(Some(CanonicalNativeBinding::FrameFree(spec)));
+        }
+        Ok(self.external_native(opcode)?.map(CanonicalNativeBinding::External))
+    }
+
+    unsafe fn execute_frame_free_native(
+        &self, vm: &VmExecutor<'_, Self>, native: &'static FrameFreeNativeSpec, called: *mut UFunction,
+        object: *mut c_void, frame: *mut FFrame, result: *mut c_void,
+    ) -> RuntimeResult<()> {
+        if !called.is_null() {
+            // Event dispatch of the native itself: the event frame's locals already hold the
+            // copied-in parameters, there is no bytecode to read, and the called function is the
+            // declaration (a name-bound spec has no numeric one). `execute_interpreted_event`
+            // copies the parameter prefix back afterwards, even after an error.
+            let (signature, shape) = self.access.native_signature(called)?;
+            let parameters = crate::script_call::CallStorage {
+                address: unsafe { (*frame).locals }, len: usize::from(signature.parms_size),
+            };
+            let result_storage = match shape.return_field {
+                Some(field) if !result.is_null() => Some(crate::script_call::CallStorage {
+                    address: result.cast(), len: field.element_size * field.array_dim,
+                }),
+                _ => None,
+            };
+            let presence = vec![true; shape.argument_count];
+            // SAFETY: the locals were constructed from this function's reflected layout and stay
+            // rooted by the enclosing event until copyback; presence length matches the shape.
+            let mut call = unsafe {
+                crate::script_call::NativeCall::from_validated(signature, shape, parameters, result_storage, &presence, &[], result_storage.is_none() || self.access.script_result_initialized(result, result_storage.map_or(0, |slot| slot.len)), 0)?
+            };
+            // The event frame is the native's own frame, as `log_frame` observed it.
+            call.set_caller(crate::script_call::NativeCaller { object: object.cast(), node: called.cast(), offset: 0 });
+            return unsafe { self.access.run_frame_free_native(object.cast(), called, native, &mut call) };
+        }
+        let function = self.access.declared_native_function(native)?;
+        call_marshalled(self.access, self.lvalues(), vm, object, function, frame, result,
+            &|vm, _function, parent, _property, destination| unsafe { vm.step_argument(parent, destination) },
+            Some(native))
     }
 
     unsafe fn execute_external_native(
@@ -1852,7 +2221,7 @@ impl VmHost for VmHostState<'_> {
         scratch: *mut c_void,
         size: usize,
     ) -> RuntimeResult<*mut c_void> {
-        reference_argument(self.access, &self.lvalues, vm, frame, scratch, size)
+        reference_argument(self.access, self.lvalues(), vm, frame, scratch, size)
     }
 
     fn assign_string_constant(
@@ -1875,7 +2244,8 @@ impl VmHost for VmHostState<'_> {
     }
 
     fn construct_locals(&self, function: *mut UFunction, locals: *mut u8) -> RuntimeResult<()> {
-        construct_function_values(self.access, function, locals)
+        construct_function_values(self.access, function, locals)?;
+        self.access.vm_locals_initialized(function, locals)
     }
 
     fn destroy_locals(&self, function: *mut UFunction, locals: *mut u8) -> RuntimeResult<()> {
@@ -1903,7 +2273,7 @@ impl VmHost for VmHostState<'_> {
         frame: *mut hp2_abi::engine::generated::FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<crate::vm_owner::StepControl> {
-        execute_property(self.access, &self.lvalues, &self.assignment_sink, vm, operation, object, frame, result)
+        execute_property(self.access, self.lvalues(), &self.assignment_sink, vm, operation, object, frame, result)
     }
 
     fn execute_call(
@@ -1914,7 +2284,7 @@ impl VmHost for VmHostState<'_> {
         frame: *mut hp2_abi::engine::generated::FFrame,
         result: *mut c_void,
     ) -> RuntimeResult<crate::vm_owner::StepControl> {
-        execute_call(self.access, vm, operation, object, frame, result)
+        execute_call(self.access, self.lvalues(), vm, operation, object, frame, result)
     }
 
     fn execute_system(
@@ -1953,12 +2323,7 @@ impl VmHost for VmHostState<'_> {
     }
 
     fn redirect_function(&self, object: *mut c_void, function: *mut UFunction) -> RuntimeResult<*mut UFunction> {
-        let redirect = SCRIPT_REDIRECT.with(Cell::get);
-        let Some(r) = redirect.filter(|r| r.object.cast::<c_void>() == object && r.from == function) else { return Ok(function); };
-        if self.access.object_at(r.object_index) != r.object.cast() || self.access.object_at(r.from_index) != r.from.cast() || self.access.object_at(r.to_index) != r.to.cast() {
-            return Err(RuntimeError::new("Stale script redirect"));
-        }
-        Ok(r.to)
+        unsafe { redirect_script_function(self.access, object.cast(), function) }
     }
 
     fn event_boundary(
@@ -1983,8 +2348,7 @@ impl VmHost for VmHostState<'_> {
             object.cast(), function, frame, result, from_script_call, || {
                 let params = unsafe { (*frame).locals.cast::<u8>() };
                 let size = usize::from(unsafe { (*function).parms_size });
-                if script_pre_observers(self.access, object.cast(), function, params, size)? == ScriptPreCallDecision::Consume { return Ok(()); }
-                let scopes = script_scope_enter(self.access, object.cast(), function, params, size)?;
+                executed = run_script_scope(self.access, object.cast(), function, params, size, || {
                 let result = match script_body_binding(self.access, function) {
                     // SAFETY: the canonical VM owns these stable records and
                     // locals until this synchronous interpreted call returns.
@@ -2016,23 +2380,16 @@ impl VmHost for VmHostState<'_> {
                     Ok(None) => execute(),
                     Err(error) => Err(error),
                 };
-                let exit = script_scope_exit(self.access, &scopes, object.cast(), function, params, size, result.is_ok());
-                let resolved = scopes.iter().any(|scope| matches!(scope.selection, ScriptScopeSelection::Resolved(_)));
-                match (result, exit) {
-                    (Err(error), Err(exit)) if resolved => return Err(error.with_context(&format!("scope exit also failed: {exit}"))),
-                    (Err(error), _) => return Err(error),
-                    (_, Err(error)) => return Err(error),
-                    (Ok(()), Ok(())) => {}
-                }
-                executed = true;
+                    result
+                })?;
                 Ok(())
             },
         )?;
         if executed {
             let params = unsafe { (*frame).locals.cast::<u8>() };
             let size = usize::from(unsafe { (*function).parms_size });
-            if from_script_call { script_post_call_hook(self.access, object.cast(), function, params, size)?; }
-            script_observers(self.access, object.cast(), function, params, size)?;
+            complete_script_hooks(self.access, object.cast(), function, params, size,
+                if from_script_call { crate::script_call::CallOrigin::Script } else { crate::script_call::CallOrigin::ProcessEvent })?;
         }
         Ok(())
     }
@@ -2048,24 +2405,25 @@ impl VmHost for VmHostState<'_> {
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn reference_argument<H: VmHost>(
     _access: CoreAccess<'_>,
     lvalues: &crate::vm_variable::EngineLvalueStorage,
     vm: &VmExecutor<'_, H>,
     frame: *mut hp2_abi::engine::generated::FFrame,
     scratch: *mut c_void,
-    _size: usize,
+    size: usize,
 ) -> RuntimeResult<*mut c_void> {
     unsafe {
         lvalues.property_slot().write(std::ptr::null_mut());
         lvalues.address_slot().write(std::ptr::null_mut());
-        vm.step_argument(frame, scratch)?;
+        vm.host().with_constructed_result(scratch, size, || vm.step_argument(frame, scratch))?;
         let address = lvalues.address_slot().read();
         Ok(if address.is_null() { scratch } else { address.cast() })
     }
 }
 
-struct DirectStringStorage;
+pub(crate) struct DirectStringStorage;
 
 impl crate::vm_string::VmStringStorage for DirectStringStorage {
     type Error = RuntimeError;
@@ -2101,6 +2459,7 @@ fn array_error(status: i32) -> RuntimeError {
     RuntimeError::new("Core VM array operation failed").with_context(&status.to_string())
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn assign_string_constant<H: VmHost>(
     _access: CoreAccess<'_>,
     _vm: &VmExecutor<'_, H>,
@@ -2113,6 +2472,7 @@ fn assign_string_constant<H: VmHost>(
         .map_err(array_error)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn string_argument<H: VmHost>(
     _access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
@@ -2120,10 +2480,11 @@ fn string_argument<H: VmHost>(
     result: *mut hp2_abi::engine::generated::TArrayRaw,
 ) -> RuntimeResult<()> {
     // SAFETY: dispatch supplies a live frame and an initialized FString result slot.
-    unsafe { vm.step_argument(frame, result.cast()) }
+    vm.host().with_constructed_result(result.cast(), std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+        || unsafe { vm.step_argument(frame, result.cast()) })
 }
 
-fn release_string(
+pub(crate) fn release_string(
     _access: CoreAccess<'_>,
     value: *mut hp2_abi::engine::generated::TArrayRaw,
 ) -> RuntimeResult<()> {
@@ -2132,7 +2493,7 @@ fn release_string(
     unsafe { crate::array_storage::release(slots, arrays) }.map_err(array_error)
 }
 
-fn construct_function_values(access: CoreAccess<'_>, function: *mut UFunction, data: *mut u8) -> RuntimeResult<()> {
+pub(crate) fn construct_function_values(access: CoreAccess<'_>, function: *mut UFunction, data: *mut u8) -> RuntimeResult<()> {
     let structure = function.cast::<hp2_abi::engine::generated::UStruct>();
     unsafe { crate::object_properties::init_typed_properties(
         data, (*structure).properties_size, std::ptr::null(), 0, 0,
@@ -2151,7 +2512,38 @@ fn construct_function_values(access: CoreAccess<'_>, function: *mut UFunction, d
     ) }
 }
 
-fn destroy_function_values(
+/// Initializes only a function's parameter prefix, without touching its caller-independent locals.
+/// Constructor-linked properties are validated in their original order, including locals.
+///
+/// # Safety
+/// `function` is live and `data` holds at least its writable parameter-prefix bytes.
+pub(crate) unsafe fn construct_function_parameters(function: *mut UFunction, data: *mut u8) -> RuntimeResult<()> {
+    const CPF_PARM: u32 = 0x80;
+    let structure = function.cast::<hp2_abi::engine::generated::UStruct>();
+    let size = unsafe { (*structure).properties_size };
+    let prefix = i32::from(unsafe { (*function).parms_size });
+    if data.is_null() || size < 0 || prefix > size {
+        return Err(RuntimeError::new("Invalid property initialization storage"));
+    }
+    // Null defaults initialize managed parameter headers to zero, just like
+    // init_typed_properties; it performs no property copies in that case.
+    unsafe { std::ptr::write_bytes(data, 0, prefix as usize); }
+    let mut property = unsafe { (*structure).constructor_link.cast::<hp2_abi::engine::generated::UProperty>() };
+    while !property.is_null() {
+        let (offset, extent, flags) = unsafe {
+            ((*property).offset, (*property).element_size.saturating_mul((*property).array_dim), (*property).property_flags)
+        };
+        if offset < 0 || extent < 0 || offset.saturating_add(extent) > size
+            || (flags & CPF_PARM != 0 && offset.saturating_add(extent) > prefix)
+        {
+            return Err(RuntimeError::new("Invalid reflected property offset"));
+        }
+        property = unsafe { (*property).constructor_link_next.cast() };
+    }
+    Ok(())
+}
+
+pub(crate) fn destroy_function_values(
     access: CoreAccess<'_>, function: *mut UFunction, locals: *mut u8, parameter_values: bool,
 ) -> RuntimeResult<()> {
     const CPF_PARM: u32 = 0x80;
@@ -2181,21 +2573,7 @@ fn destroy_function_values(
     first_error.map_or(Ok(()), Err)
 }
 
-fn run_string<const OP: u32, H: VmHost>(
-    vm: &VmExecutor<'_, H>,
-    frame: *mut hp2_abi::engine::generated::FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe {
-        crate::vm_string::execute_with::<OP, _, RuntimeError>(
-            frame,
-            result,
-            &DirectStringStorage,
-            |opcode, object, frame, result| vm.dispatch_operand(opcode, object, frame, result),
-        )
-    }
-}
-
+#[cfg(any(test, feature = "script-reference"))]
 fn run_eat<H: VmHost>(
     vm: &VmExecutor<'_, H>,
     object: *mut c_void,
@@ -2203,11 +2581,13 @@ fn run_eat<H: VmHost>(
 ) -> RuntimeResult<()> {
     unsafe {
         crate::vm_string::eat_with(object, frame, &DirectStringStorage, |opcode, object, frame, result| {
-            vm.dispatch_operand(opcode, object, frame, result)
+            vm.host().with_constructed_result(result, std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+                || vm.dispatch_operand(opcode, object, frame, result))
         })
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_string<H: VmHost>(
     access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
@@ -2220,6 +2600,7 @@ fn execute_string<H: VmHost>(
     string_operation(access, vm, operation, frame, result, object, opcode)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn string_operation<H: VmHost>(
     access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
@@ -2232,39 +2613,32 @@ fn string_operation<H: VmHost>(
     use crate::vm_owner::{StepControl, VmStringOp as Op};
     match operation {
         Op::Eat => run_eat(vm, object, frame)?,
-        Op::Concat => run_string::<112, _>(vm, frame, result)?,
-        Op::At => run_string::<168, _>(vm, frame, result)?,
-        Op::Compare => match opcode {
-            115 => run_string::<115, _>(vm, frame, result)?,
-            116 => run_string::<116, _>(vm, frame, result)?,
-            120 => run_string::<120, _>(vm, frame, result)?,
-            121 => run_string::<121, _>(vm, frame, result)?,
-            122 => run_string::<122, _>(vm, frame, result)?,
-            123 => run_string::<123, _>(vm, frame, result)?,
-            _ => return Err(RuntimeError::new("Invalid Core string comparison opcode").with_context(&opcode.to_string())),
-        },
-        Op::CaseInsensitiveEqual => run_string::<124, _>(vm, frame, result)?,
-        Op::Len => run_string::<125, _>(vm, frame, result)?,
-        Op::InStr => run_string::<126, _>(vm, frame, result)?,
-        Op::Mid => run_string::<127, _>(vm, frame, result)?,
-        Op::Left => run_string::<128, _>(vm, frame, result)?,
-        Op::Right => run_string::<234, _>(vm, frame, result)?,
-        Op::Caps => run_string::<235, _>(vm, frame, result)?,
-        Op::Chr => run_string::<236, _>(vm, frame, result)?,
-        Op::Asc => run_string::<237, _>(vm, frame, result)?,
         Op::Convert => return convert_string(access, vm, opcode, frame, result),
     }
     Ok(StepControl::Continue)
 }
+#[cfg(any(test, feature = "script-reference"))]
 struct DirectVariableStorage<'a, 'host, H: VmHost> {
     access: CoreAccess<'a>,
+    frame: *mut FFrame,
     lvalues: &'a crate::vm_variable::EngineLvalueStorage,
     assignment_sink: *mut u8,
     vm: &'host VmExecutor<'host, H>,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<'_, '_, H> {
     type Error = RuntimeError;
+
+    fn with_initialized_lvalue<R>(&self, address: *mut c_void, extent: usize, body: impl FnOnce() -> R) -> R {
+        self.access.with_initialized_lvalue(address, extent, body)
+    }
+    fn discarded_result(&self, result: *mut c_void) -> bool {
+        self.access.is_discarded_state_result(self.frame, result)
+    }
+    fn result_written(&self, result: *mut c_void) {
+        self.access.publish_script_result(result);
+    }
 
     fn frame_object(&self, frame: *mut c_void) -> *mut c_void {
         unsafe { (*frame.cast::<hp2_abi::engine::generated::FFrame>()).object }
@@ -2285,6 +2659,8 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
 
     fn field(&self, property: *mut c_void, field: crate::vm_variable::Hp2VmVariableField) -> i32 {
         use crate::vm_variable::Hp2VmVariableField as F;
+        // A compiled body's note is not a record; it designates no layout.
+        if crate::vm_variable::is_note(property) { return 0; }
         let property = property.cast::<hp2_abi::engine::generated::UProperty>();
         unsafe {
             match field {
@@ -2301,6 +2677,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
 
     fn link(&self, property: *mut c_void, link: crate::vm_variable::Hp2VmVariableLink) -> *mut c_void {
         use crate::vm_variable::Hp2VmVariableLink as L;
+        if crate::vm_variable::is_note(property) { return std::ptr::null_mut(); }
         let property = property.cast::<hp2_abi::engine::generated::UProperty>();
         unsafe {
             match link {
@@ -2340,17 +2717,26 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
 
     fn copy(&self, property: *mut c_void, destination: *mut c_void, source: *mut u8,
         mode: crate::vm_variable::Hp2VmVariableCopy) -> RuntimeResult<()> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         use crate::property_value::Hp2ValueOperation as V;
         let operation = match mode {
             crate::vm_variable::Hp2VmVariableCopy::VmVariableCopySingle => V::ValueCopySingle,
             crate::vm_variable::Hp2VmVariableCopy::VmVariableCopyComplete
             | crate::vm_variable::Hp2VmVariableCopy::VmVariableCopyMember => V::ValueCopyComplete,
         };
-        unsafe { self.access.property_value(operation, property.cast(), destination, source.cast(), 0, None)?; }
+        if self.access.is_discarded_state_result(self.frame, destination) {
+            let element = matches!(mode, crate::vm_variable::Hp2VmVariableCopy::VmVariableCopySingle);
+            unsafe { crate::script_discard::with_property(self.access, property.cast(), element, |destination| {
+                self.access.property_value(operation, property.cast(), destination, source.cast(), 0, None).map(|_| ())
+            })?; }
+        } else {
+            unsafe { self.access.property_value(operation, property.cast(), destination, source.cast(), 0, None)?; }
+        }
         Ok(())
     }
 
     fn warning(&self, frame: *mut c_void, warning: crate::vm_variable::Hp2VmVariableWarning, a: i32, b: i32) -> RuntimeResult<()> {
+        self.access.publish_interpreted_state_cursor(frame.cast());
         use crate::vm_variable::Hp2VmVariableWarning as W;
         let mut text: Vec<u32> = match warning {
             W::VmVariableNullClass => "Accessed null class context",
@@ -2359,12 +2745,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
             W::VmVariableNullAssignment => "Attempt to assigned variable through None",
         }.chars().map(u32::from).collect();
         if matches!(warning, W::VmVariableNullContext) {
-            let property = unsafe { self.lvalues.property_slot().read().cast::<UObject>() };
-            if property.is_null() {
-                text.extend("Unknown".chars().map(u32::from));
-            } else {
-                text.extend(self.access.name_text(unsafe { i32::from_ne_bytes((*property).name) })?);
-            }
+            text.extend(self.access.recorded_lvalue_text(self.lvalues)?);
         } else if matches!(warning, W::VmVariableBounds) {
             text.extend(formatted_vm_number(|buffer| crate::ansi::format_int(a, buffer)));
             text.push(u32::from(b'/'));
@@ -2375,7 +2756,24 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
         log_frame(self.access, frame.cast(), event, &text)
     }
 
+    fn context_result_size(
+        &self, frame: *mut c_void, object: *mut c_void, receiver_code: *mut u8,
+        result_code: *mut u8, class_context: bool, _: u8,
+    ) -> RuntimeResult<usize> {
+        // SAFETY: the variable owner supplies its active frame and operand
+        // cursors. The query reads canonical metadata without executing code.
+        unsafe { context::result_size(self.access, frame.cast(), object.cast(),
+            receiver_code, result_code, class_context) }
+    }
+
+    fn skip_null_iterator(&self, frame: *mut c_void, result_code: *mut u8) -> RuntimeResult<()> {
+        // SAFETY: the variable kernel retains this canonical frame and the
+        // skipped expression cursor; the metadata query executes no callbacks.
+        unsafe { context::skip_null_iterator(self.access, frame.cast(), result_code) }
+    }
+
     fn default_address(&self, object: *mut c_void, offset: i32) -> RuntimeResult<*mut u8> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         if offset < 0 { return Err(RuntimeError::new("Negative class-default property offset")); }
         let class = unsafe { (*object.cast::<UObject>()).class.cast::<hp2_abi::engine::generated::UClass>() };
         let defaults = unsafe { self.access.default_object(class)? };
@@ -2383,6 +2781,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
     }
 
     fn default_object(&self, class: *mut c_void) -> RuntimeResult<*mut c_void> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         unsafe { self.access.default_object(class.cast()) }.map(|object| object.cast())
     }
 
@@ -2449,6 +2848,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
     }
 
     fn destroy(&self, property: *mut c_void, address: *mut u8) -> RuntimeResult<()> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         unsafe {
             self.access.property_value(crate::property_value::Hp2ValueOperation::ValueDestroy,
                 property.cast(), address.cast(), std::ptr::null_mut(), 0, None)?;
@@ -2457,6 +2857,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
     }
 
     fn compare(&self, structure: *mut c_void, first: *mut u8, second: *mut u8) -> RuntimeResult<u32> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         let equal = unsafe {
             self.access.property_value(crate::property_value::Hp2ValueOperation::ValueIdentical,
                 structure.cast(), first.cast(), second.cast(), 0, None)?
@@ -2465,6 +2866,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
     }
 
     fn invalid_bool(&self) -> RuntimeResult<()> {
+        self.access.publish_interpreted_state_cursor(self.frame);
         self.access.emit_warning(&"Invalid bool property value".chars().map(u32::from).collect::<Vec<_>>())
     }
 
@@ -2494,6 +2896,7 @@ fn variable_operation(operation: crate::vm_owner::VmPropertyOp) -> crate::vm_var
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_property<H: VmHost>(
     access: CoreAccess<'_>,
     lvalues: &crate::vm_variable::EngineLvalueStorage,
@@ -2512,6 +2915,7 @@ fn execute_property<H: VmHost>(
         })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_property_with<H: VmHost>(
     access: CoreAccess<'_>,
     lvalues: &crate::vm_variable::EngineLvalueStorage,
@@ -2525,6 +2929,7 @@ fn execute_property_with<H: VmHost>(
 ) -> RuntimeResult<crate::vm_owner::StepControl> {
     let storage = DirectVariableStorage {
         access,
+        frame,
         lvalues,
         assignment_sink: assignment_sink.get().cast(),
         vm,
@@ -2542,23 +2947,27 @@ fn execute_property_with<H: VmHost>(
     Ok(crate::vm_owner::StepControl::Continue)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_call<H: VmHost>(
     access: CoreAccess<'_>,
+    lvalues: &crate::vm_variable::EngineLvalueStorage,
     vm: &VmExecutor<'_, H>,
     operation: crate::vm_owner::VmCallOp,
     object: *mut c_void,
     frame: *mut FFrame,
     result: *mut c_void,
 ) -> RuntimeResult<crate::vm_owner::StepControl> {
-    execute_call_with(access, vm, operation, object, frame, result,
+    execute_call_with(access, lvalues, vm, operation, object, frame, result,
         &|vm, _function, parent, _property, destination| {
             // SAFETY: the canonical call owner supplies its current argument.
             unsafe { vm.step_argument(parent, destination) }
         })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_call_with<H: VmHost>(
     access: CoreAccess<'_>,
+    lvalues: &crate::vm_variable::EngineLvalueStorage,
     vm: &VmExecutor<'_, H>,
     operation: crate::vm_owner::VmCallOp,
     object: *mut c_void,
@@ -2571,14 +2980,17 @@ fn execute_call_with<H: VmHost>(
         match operation {
             VmCallOp::Virtual => {
                 let name = crate::vm_bytecode::read::<i32>(std::ptr::addr_of_mut!((*frame).code));
+                vm.host().publish_frame_cursor(frame);
                 (access.find_object_function_by_name(object.cast(), name, false)?, name)
             }
             VmCallOp::Final => {
                 let index = crate::vm_bytecode::read::<i32>(std::ptr::addr_of_mut!((*frame).code));
+                vm.host().publish_frame_cursor(frame);
                 (access.object_at(index).cast::<UFunction>(), index)
             }
             VmCallOp::Global => {
                 let name = crate::vm_bytecode::read::<i32>(std::ptr::addr_of_mut!((*frame).code));
+                vm.host().publish_frame_cursor(frame);
                 (access.find_object_function_by_name(object.cast(), name, true)?, name)
             }
             // Source execIterator is only a marker. Its following native expression
@@ -2586,8 +2998,11 @@ fn execute_call_with<H: VmHost>(
             VmCallOp::Iterator => return Ok(StepControl::Continue),
         }
     };
-    if crate::debug_trace::enabled() {
-        crate::debug_trace::vm_call(access, object, function.cast());
+    if !function.is_null() {
+        unsafe { redirect_script_function(access, object.cast(), function)?; }
+        if crate::debug_trace::enabled() {
+            crate::debug_trace::vm_call(access, object, function.cast());
+        }
     }
     if function.is_null() {
         let mut message: Vec<u32> = "Core VM function lookup failed: ".chars().map(u32::from).collect();
@@ -2600,12 +3015,27 @@ fn execute_call_with<H: VmHost>(
         }
         return Err(RuntimeError::from_utf32(message));
     }
-    call_function(access, vm, object, function, frame, result, evaluate)?;
+    call_function(access, lvalues, vm, object, function, frame, result, evaluate)?;
     Ok(StepControl::Continue)
 }
 
+/// Builds the VM's absent native-binding diagnostic before argument evaluation.
+///
+/// # Safety
+/// `function` and its outer belong to the live owner.
+pub(crate) unsafe fn missing_native_function_error(access: CoreAccess<'_>, function: *mut UFunction) -> RuntimeError {
+    let function_name = self_name_text(access, i32::from_ne_bytes(unsafe { (*function.cast::<hp2_abi::engine::generated::UObject>()).name }));
+    let owner = unsafe { (*function.cast::<hp2_abi::engine::generated::UObject>()).outer };
+    let owner_name = if owner.is_null() { String::new() } else {
+        self_name_text(access, i32::from_ne_bytes(unsafe { (*owner.cast::<hp2_abi::engine::generated::UObject>()).name }))
+    };
+    RuntimeError::new(&format!("Core native function has no Rust binding: {owner_name}.{function_name}"))
+}
+
+#[cfg(any(test, feature = "script-reference"))]
 fn call_function<H: VmHost>(
     access: CoreAccess<'_>,
+    lvalues: &crate::vm_variable::EngineLvalueStorage,
     vm: &VmExecutor<'_, H>,
     object: *mut c_void,
     function: *mut UFunction,
@@ -2613,21 +3043,57 @@ fn call_function<H: VmHost>(
     result: *mut c_void,
     evaluate: &impl Fn(&VmExecutor<'_, H>, *mut UFunction, *mut FFrame, *mut hp2_abi::engine::generated::UProperty, *mut c_void) -> RuntimeResult<()>,
 ) -> RuntimeResult<()> {
+    access.require_script_execution()?;
+    unsafe { redirect_script_function(access, object.cast(), function)?; }
     use crate::object_owner::OwnedFunctionRecord;
     let flags = unsafe { (*function).function_flags };
     if flags & crate::vm_dispatch::FUNC_NATIVE != 0 {
         let native = unsafe { OwnedFunctionRecord::binding(function.cast())? }
-            .ok_or_else(|| {
-                let function_name = self_name_text(access, i32::from_ne_bytes(unsafe { (*function.cast::<hp2_abi::engine::generated::UObject>()).name }));
-                let owner = unsafe { (*function.cast::<hp2_abi::engine::generated::UObject>()).outer };
-                let owner_name = if owner.is_null() { String::new() } else {
-                    self_name_text(access, i32::from_ne_bytes(unsafe { (*owner.cast::<hp2_abi::engine::generated::UObject>()).name }))
-                };
-                RuntimeError::new(&format!("Core native function has no Rust binding: {owner_name}.{function_name}"))
-            })?;
-        return unsafe { vm.execute_native(native, u32::from((*function).i_native), object, parent, result) }.map(|_| ());
+            .ok_or_else(|| unsafe { missing_native_function_error(access, function) })?;
+        let opcode = u32::from(unsafe { (*function).i_native });
+        if let CanonicalNativeBinding::FrameFree(spec) = native {
+            // The bridge marshals bytecode arguments; the wrapper matches `execute_native`.
+            return call_marshalled(access, lvalues, vm, object, function, parent, result, evaluate, Some(spec))
+                .map_err(|error| error.with_context(&crate::vm_owner::native_error_context(native, opcode)));
+        }
+        return unsafe { vm.execute_native(native, opcode, object, parent, result) }.map(|_| ());
     }
+    call_marshalled(access, lvalues, vm, object, function, parent, result, evaluate, None)
+}
 
+fn with_discarded_return<R>(
+    access: CoreAccess<'_>, frame: *mut FFrame, function: *mut UFunction, result: *mut c_void,
+    run: impl FnOnce(*mut c_void) -> RuntimeResult<R>,
+) -> RuntimeResult<R> {
+    if !access.is_discarded_state_result(frame, result) { return run(result); }
+    match unsafe { crate::script_runtime::return_property(function) } {
+        Some(property) => unsafe { crate::script_discard::with_property(access, property, false, run) },
+        None => run(ptr::null_mut()),
+    }
+}
+
+/// Marshals bytecode arguments into the callee's reflected parameter storage and runs it.
+///
+/// A frame-free `native` receives a `NativeCall` instead of an event: out lvalues are
+/// committed by `run_frame_free_native` after the handler, success or failure.
+#[cfg(any(test, feature = "script-reference"))]
+fn call_marshalled<H: VmHost>(
+    access: CoreAccess<'_>,
+    lvalues: &crate::vm_variable::EngineLvalueStorage,
+    vm: &VmExecutor<'_, H>,
+    object: *mut c_void,
+    function: *mut UFunction,
+    parent: *mut hp2_abi::engine::generated::FFrame,
+    result: *mut c_void,
+    evaluate: &impl Fn(&VmExecutor<'_, H>, *mut UFunction, *mut FFrame, *mut hp2_abi::engine::generated::UProperty, *mut c_void) -> RuntimeResult<()>,
+    native: Option<&'static FrameFreeNativeSpec>,
+) -> RuntimeResult<()> {
+    vm.host().publish_frame_cursor(parent);
+    // An RNG native's trace scope opens before its arguments, at the bytecode entry offset.
+    let rng_scope = match native {
+        Some(spec) => unsafe { crate::core_frame_free_natives::begin_bytecode_scope(access, spec, object.cast(), parent)? },
+        None => crate::core_frame_free_natives::TraceScope::none(),
+    };
     let structure = function.cast::<hp2_abi::engine::generated::UStruct>();
     let size = unsafe { (*function).parms_size as usize };
     let raw_size = unsafe { (*structure).properties_size };
@@ -2648,59 +3114,161 @@ fn call_function<H: VmHost>(
     }
 
     let mut outputs = Vec::new();
+    // Arguments the native writes through the caller's variable without declaring `out`.
+    let reference_mask = native.map_or(0, |spec| access.frame_free_reference_mask(spec));
     let mut field = unsafe { (*structure).children.cast::<UField>() };
+    let mut presence = [std::mem::MaybeUninit::<bool>::uninit(); u8::MAX as usize];
+    let mut presence_count = 0;
+    // Argument expressions may collect or reenter before the callee owns them.
+    // Keep this root until prefix copyback and parameter destruction finish.
+    let root_result = if access.is_discarded_state_result(parent, result) { ptr::null_mut() } else { result };
+    let outcome = unsafe { access.with_script_argument_roots(object.cast(), function, params.as_ptr(), root_result, || {
     let outcome: RuntimeResult<()> = (|| {
         while !field.is_null() {
             let property = field.cast::<hp2_abi::engine::generated::UProperty>();
             let property_flags = unsafe { (*property).property_flags };
             if property_flags & 0x80 != 0 && property_flags & 0x400 == 0 {
+                // The VM caller contract guarantees a readable argument opcode.
+                // Do not consume it: omission must survive ordinary evaluation.
+                let opcode = unsafe { (*parent).code.read() };
+                let present = opcode != hp2_abi::engine::generated::EX_Nothing as u8
+                    && opcode != hp2_abi::engine::generated::EX_EndFunctionParms as u8;
+                presence.get_mut(presence_count)
+                    .ok_or_else(|| RuntimeError::new("Function has too many arguments"))?
+                    .write(present);
+                presence_count += 1;
                 let offset = usize::try_from(unsafe { (*property).offset })
                     .map_err(|_| RuntimeError::new("Invalid function parameter offset"))?;
                 let destination = unsafe { params.as_ptr().add(offset) };
-                if property_flags & 0x100 != 0 {
+                if property_flags & 0x100 != 0 || (presence_count - 1 < 64 && reference_mask & (1 << (presence_count - 1)) != 0) {
                     let lvalue = vm.host().reference_argument(vm, parent, destination.cast(), unsafe { (*property).element_size as usize })?;
                     if lvalue.is_null() {
                         return Err(RuntimeError::new("Function out parameter is not an lvalue"));
                     }
+                    // Capture before another argument can reenter and replace the
+                    // reflected lvalue slots. Packed caller and callee masks differ.
+                    let bool_mask = if access.record_kind(property.cast())?
+                        == crate::core_class_specs::NativeRecordKind::BoolProperty
+                    {
+                        let source = lvalues.property_slot().read();
+                        if source.is_null() || crate::vm_variable::is_note(source) || access.record_kind(source.cast())?
+                            != crate::core_class_specs::NativeRecordKind::BoolProperty
+                        {
+                            return Err(RuntimeError::new("Boolean out parameter is not a boolean lvalue"));
+                        }
+                        (*source.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask
+                    } else { 0 };
                     if property_flags & 0x2000 == 0 {
-                        unsafe { access.property_value(crate::property_value::Hp2ValueOperation::ValueCopyComplete, property, destination.cast(), lvalue.cast(), 0, None)?; }
+                        if bool_mask != 0 {
+                            let target_mask = (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask;
+                            let value = lvalue.cast::<u32>().read_unaligned() & bool_mask != 0;
+                            let word = destination.cast::<u32>().read_unaligned();
+                            destination.cast::<u32>().write_unaligned((word & !target_mask) | if value { target_mask } else { 0 });
+                        } else {
+                            unsafe { access.property_value(crate::property_value::Hp2ValueOperation::ValueCopyComplete, property, destination.cast(), lvalue.cast(), 0, None)?; }
+                        }
                     }
-                    outputs.push((property, lvalue, destination));
+                    outputs.push((property, lvalue, destination, bool_mask, presence_count - 1));
                 } else {
-                    evaluate(vm, function, parent, property, destination.cast())?;
+                    let extent = usize::try_from(unsafe { (*property).element_size }).ok()
+                        .and_then(|element| usize::try_from(unsafe { (*property).array_dim }).ok().and_then(|count| element.checked_mul(count)))
+                        .unwrap_or(0);
+                    access.with_initialized_lvalue(destination.cast(), extent, || evaluate(vm, function, parent, property, destination.cast()))?;
+                    // An omitted optional resolves its receiver default now: after earlier
+                    // arguments ran and before later ones can mutate the receiver.
+                    if !present {
+                        if let Some(hook) = native.and_then(|spec| spec.default_for) {
+                            unsafe { hook(access, object.cast(), presence_count - 1, destination)?; }
+                        }
+                    }
                 }
             }
             field = unsafe { (*field).next.cast() };
         }
         unsafe { vm.finish_arguments(parent)?; }
+        with_discarded_return(access, parent, function, result, |result| {
+        // Exactly the initialized entries are exposed as bool values.
+        let presence = unsafe { std::slice::from_raw_parts(presence.as_ptr().cast::<bool>(), presence_count) };
+        if let Some(spec) = native {
+            let (signature, shape) = access.native_signature(function)?;
+            let result_storage = match shape.return_field {
+                Some(field) if !result.is_null() => Some(crate::script_call::CallStorage {
+                    address: result.cast(), len: field.element_size * field.array_dim,
+                }),
+                _ => None,
+            };
+            // Owns the bytecode foreach loop; independent of the call's storage.
+            let host = |next: &mut dyn FnMut() -> RuntimeResult<bool>| unsafe { run_native_iterator(access, parent, || next()) };
+            // An absent out argument has no lvalue to commit.
+            let destinations = outputs.iter()
+                .filter(|(_, _, _, _, ordinal)| presence[*ordinal])
+                .map(|&(property, lvalue, _, bool_mask, ordinal)| {
+                    let size = unsafe { (*property).element_size as usize * (*property).array_dim as usize };
+                    crate::script_call::OutDestination {
+                        argument: ordinal,
+                        storage: crate::script_call::CallStorage { address: lvalue.cast(), len: size },
+                        bit_mask: bool_mask,
+                    }
+                })
+                .collect::<Vec<_>>();
+            let parameters = crate::script_call::CallStorage { address: params.as_ptr(), len: size };
+            // SAFETY: the signature was reflected from this function; storage is pinned and
+            // rooted by the enclosing argument roots until copyback and teardown finish.
+            let mut call = unsafe {
+                crate::script_call::NativeCall::from_validated(signature, shape, parameters, result_storage, presence, &destinations, result_storage.is_none() || access.script_result_initialized(result, result_storage.map_or(0, |slot| slot.len)), reference_mask)?
+            };
+            // The code pointer now sits after the consumed arguments, as `log_frame` observed it.
+            call.set_caller(unsafe {
+                let node = (*parent).node.cast::<hp2_abi::engine::generated::UStruct>();
+                crate::script_call::NativeCaller {
+                    object: (*parent).object.cast(),
+                    node,
+                    offset: ((*parent).code as usize).wrapping_sub((*node).script.data as usize) as u32,
+                }
+            });
+            if rng_scope.is_open() { call.set_trace_scope_open(); }
+            call.set_iteration(&host);
+            return unsafe { access.run_frame_free_native(object.cast(), function, spec, &mut call) };
+        }
         let call_result = unsafe {
-            vm.execute_event(object, function, parent, params.as_ptr(), result)
+            vm.execute_event_with_presence(object, function, parent, params.as_ptr(), result, Some(presence))
         };
         call_result?;
-        for (property, destination, source) in outputs {
+        for (property, destination, source, bool_mask, _) in outputs {
             unsafe {
-                access.property_value(
-                    crate::property_value::Hp2ValueOperation::ValueCopyComplete,
-                    property,
-                    destination.cast(),
-                    source.cast(),
-                    0,
-                    None,
-                )?;
+                if bool_mask != 0 {
+                    let source_mask = (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask;
+                    let value = source.cast::<u32>().read_unaligned() & source_mask != 0;
+                    let word = destination.cast::<u32>().read_unaligned();
+                    destination.cast::<u32>().write_unaligned((word & !bool_mask) | if value { bool_mask } else { 0 });
+                } else {
+                    access.property_value(
+                        crate::property_value::Hp2ValueOperation::ValueCopyComplete,
+                        property,
+                        destination.cast(),
+                        source.cast(),
+                        0,
+                        None,
+                    )?;
+                }
             }
         }
         Ok(())
+        })
     })();
 
     let teardown = destroy_function_values(access, function, params.as_ptr(), true);
-    unsafe { std::alloc::dealloc(params.as_ptr(), layout); }
     match (outcome, teardown) {
         (Err(error), _) => Err(error),
         (Ok(()), Err(error)) => Err(error),
         (Ok(()), Ok(())) => Ok(()),
     }
+    }) };
+    unsafe { std::alloc::dealloc(params.as_ptr(), layout); }
+    outcome
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn evaluate_string<H: VmHost>(
     vm: &VmExecutor<'_, H>,
     frame: *mut hp2_abi::engine::generated::FFrame,
@@ -2727,7 +3295,7 @@ fn evaluate_string<H: VmHost>(
     Ok(units)
 }
 
-fn write_string(
+pub(crate) fn write_string(
     value: *mut hp2_abi::engine::generated::TArrayRaw,
     text: &[u32],
 ) -> RuntimeResult<()> {
@@ -2747,7 +3315,7 @@ fn write_string(
     // Every caller supplies a separate UTF-32 snapshot, never a view of `value`.
     // TCHAR and u32 have the same four-byte representation on supported platforms.
     unsafe {
-        let destination = (*slots.data).cast::<u32>();
+        let destination = slots.data.read_unaligned().cast::<u32>();
         destination.copy_from_nonoverlapping(text.as_ptr(), len);
         destination.add(len).write(0);
     }
@@ -2760,7 +3328,7 @@ fn write_string(
         )
     }.map_err(array_error)
 }
-fn formatted_vm_number(
+pub(crate) fn formatted_vm_number(
     format: impl FnOnce(&mut [std::mem::MaybeUninit<crate::ansi::Tchar>; 512]),
 ) -> Vec<u32> {
     let mut buffer = [std::mem::MaybeUninit::uninit(); 512];
@@ -2775,7 +3343,7 @@ fn formatted_vm_number(
     output
 }
 
-fn formatted_vm_vector(value: hp2_abi::FVector) -> Vec<u32> {
+pub(crate) fn formatted_vm_vector(value: hp2_abi::FVector) -> Vec<u32> {
     let mut output = formatted_vm_number(|buffer| crate::ansi::format_float(value.x, buffer));
     output.push(u32::from(b','));
     output.extend(formatted_vm_number(|buffer| crate::ansi::format_float(value.y, buffer)));
@@ -2784,7 +3352,7 @@ fn formatted_vm_vector(value: hp2_abi::FVector) -> Vec<u32> {
     output
 }
 
-fn formatted_vm_rotator(value: crate::math::FRotator) -> Vec<u32> {
+pub(crate) fn formatted_vm_rotator(value: crate::math::FRotator) -> Vec<u32> {
     let mut output = formatted_vm_number(|buffer| crate::ansi::format_int(value.pitch & 65535, buffer));
     output.push(u32::from(b','));
     output.extend(formatted_vm_number(|buffer| crate::ansi::format_int(value.yaw & 65535, buffer)));
@@ -2807,9 +3375,11 @@ fn self_name_text(access: CoreAccess<'_>, name: i32) -> String {
         .unwrap_or_default()
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn object_path_text<H: VmHost>(vm: &VmExecutor<'_, H>, object: *mut UObject) -> RuntimeResult<Vec<u32>> {
     crate::core_reflection::object_path_text_with(object, &|name| vm.host().name_text(name))
 }
+#[cfg(any(test, feature = "script-reference"))]
 fn convert_string<H: VmHost>(
     access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
@@ -2868,31 +3438,31 @@ fn convert_string<H: VmHost>(
         }
         "intUObjectexecNameToString" => {
             let mut value = 0_i32;
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = vm.host().name_text(value)?;
             write_string(result.cast(), &text)?;
         }
         "intUObjectexecByteToString" => {
             let mut value = 0_u8;
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = formatted_vm_number(|buffer| crate::ansi::format_int(i32::from(value), buffer));
             write_string(result.cast(), &text)?;
         }
         "intUObjectexecIntToString" => {
             let mut value = 0_i32;
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = formatted_vm_number(|buffer| crate::ansi::format_int(value, buffer));
             write_string(result.cast(), &text)?;
         }
         "intUObjectexecFloatToString" => {
             let mut value = 0_f32;
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = formatted_vm_number(|buffer| crate::ansi::format_float(value, buffer));
             write_string(result.cast(), &text)?;
         }
         "intUObjectexecBoolToString" => {
             let mut value = 0_u32;
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = unsafe {
                 let source = if value != 0 {
                     (&raw const crate::vm_convert::GTrue).cast::<crate::ansi::Tchar>()
@@ -2911,22 +3481,22 @@ fn convert_string<H: VmHost>(
         }
         "intUObjectexecVectorToString" => {
             let mut value = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             write_string(result.cast(), &formatted_vm_vector(value))?;
         }
         "intUObjectexecRotatorToString" => {
             let mut value = crate::math::FRotator { pitch: 0, yaw: 0, roll: 0 };
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             write_string(result.cast(), &formatted_vm_rotator(value))?;
         }
         "intUObjectexecVectorToRotator" => {
             let mut value = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             unsafe { result.cast::<crate::math::FRotator>().write(crate::math::vector_rotation(value)); }
         }
         "intUObjectexecRotatorToVector" => {
             let mut value = crate::math::FRotator { pitch: 0, yaw: 0, roll: 0 };
-            unsafe { vm.step_argument(frame, (&raw mut value).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             unsafe { result.cast::<hp2_abi::FVector>().write(crate::math::rotator_vector(value, crate::math::trig_table())); }
         }
         "intUObjectexecStringToVector" => {
@@ -2941,29 +3511,21 @@ fn convert_string<H: VmHost>(
         }
         "intUObjectexecObjectToString" => {
             let mut object = std::ptr::null_mut::<UObject>();
-            unsafe { vm.step_argument(frame, (&raw mut object).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut object)?; }
             let text = object_path_text(vm, object)?;
             write_string(result.cast(), &text)?;
         }
         _ => return Err(RuntimeError::new("Unsupported Core string conversion identity").with_context(name)),
     }
+    vm.host().result_written(result);
     Ok(crate::vm_owner::StepControl::Continue)
 }
 
-struct DirectTraceScope(*mut crate::ansi_trace::Context);
-
-impl Drop for DirectTraceScope {
-    fn drop(&mut self) {
-        // SAFETY: this handle is returned by the matching direct scope begin.
-        unsafe { crate::ansi_trace::context_scope_end(self.0) };
-    }
-}
-
-fn trace_path<H: VmHost>(
-    vm: &VmExecutor<'_, H>,
+fn trace_path(
+    access: CoreAccess<'_>,
     object: *mut UObject,
 ) -> RuntimeResult<Vec<u8>> {
-    let mut text = object_path_text(vm, object)?;
+    let mut text = crate::core_reflection::object_path_text_with(object, &|name| access.name_text(name))?;
     text.push(0);
     // SAFETY: the text is NUL-terminated and the returned ANSI ring slot is copied immediately.
     let ansi = unsafe { crate::ansi::to_ansi_string(text.as_ptr().cast()) };
@@ -2975,169 +3537,24 @@ fn trace_path<H: VmHost>(
         .to_bytes()
         .to_vec())
 }
-fn begin_rng_trace<H: VmHost>(
-    access: CoreAccess<'_>,
-    vm: &VmExecutor<'_, H>,
-    operation: crate::vm_owner::VmSystemOp,
-    native_slot: u32,
-    object: *mut c_void,
-    frame: *mut hp2_abi::engine::generated::FFrame,
-) -> RuntimeResult<*mut crate::ansi_trace::Context> {
-    use crate::vm_owner::VmSystemOp as Op;
-    let native = match operation {
-        Op::Rand => c"Core.Object.Rand",
-        Op::FRand => c"Core.Object.FRand",
-        Op::VRand => c"Core.Object.VRand",
-        Op::RotRand => c"Core.Object.RotRand",
-        Op::RandRange => c"Core.Object.RandRange",
-        _ => return Ok(std::ptr::null_mut()),
-    };
-    if !access.vm_trace_enabled() {
-        return Ok(std::ptr::null_mut());
-    }
-    let native_slot = i32::try_from(native_slot)
-        .map_err(|_| RuntimeError::new("Invalid Core RNG native slot"))?;
-    let actor = object.cast::<UObject>();
-    let class = if actor.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (*actor).class.cast::<UObject>() }
-    };
-    let function = unsafe { (*frame).node.cast::<UObject>() };
-    let actor_path = trace_path(vm, actor)?;
-    let class_path = trace_path(vm, class)?;
-    let function_path = trace_path(vm, function)?;
-    let script = if function.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe {
-            (*function.cast::<hp2_abi::engine::generated::UStruct>())
-                .script
-                .data
-                .cast::<u8>()
-        }
-    };
-    let code = unsafe { (*frame).code };
-    let offset = if function.is_null() {
-        -1
-    } else {
-        (code as usize)
-            .checked_sub(script as usize)
-            .and_then(|value| i32::try_from(value).ok())
-            .ok_or_else(|| RuntimeError::new("Invalid Core RNG trace callsite"))?
-    };
-    Ok(crate::ansi_trace::with_process_state(|trace| {
-        crate::ansi_trace::direct_native_scope_begin(
-            trace,
-            actor.cast(),
-            function.cast(),
-            native,
-            native_slot,
-            offset,
-            actor_path,
-            class_path,
-            function_path,
-        )
-    }))
-}
-
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_system<H: VmHost>(
     access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
     operation: crate::vm_owner::VmSystemOp,
-    native_slot: u32,
+    _native_slot: u32,
     object: *mut c_void,
     frame: *mut hp2_abi::engine::generated::FFrame,
     result: *mut c_void,
 ) -> RuntimeResult<crate::vm_owner::StepControl> {
     use crate::vm_owner::{StepControl, VmSystemOp as Op};
-    let _trace_scope = DirectTraceScope(begin_rng_trace(
-        access, vm, operation, native_slot, object, frame,
-    )?);
     match operation {
-        Op::Log | Op::Warn => {
-            let mut value = hp2_abi::engine::generated::TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-            let outcome = (|| {
-                vm.host().string_argument(vm, frame, &mut value)?;
-                let mut category = access.intern_str("ScriptLog", crate::name_owner::FindName::Find)?;
-                if operation == Op::Log {
-                    unsafe { vm.step_argument(frame, (&raw mut category).cast())?; }
-                }
-                unsafe { vm.finish_arguments(frame)?; }
-                let text = if value.num == 0 { &[][..] } else {
-                    // The evaluated FString owns its buffer independently of canonical records.
-                    let text = unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) };
-                    &text[..text.iter().position(|unit| *unit == 0).unwrap_or(text.len())]
-                };
-                if operation == Op::Warn {
-                    log_frame(access, frame, "Log", text)
-                } else if access.name_suppressed(category) {
-                    Ok(())
-                } else {
-                    vm.host().log(category, text)
-                }
-            })();
-            let cleanup = vm.host().release_string(&mut value);
-            outcome.and(cleanup)?;
-        }
-        Op::CommandletMain => {
-            let mut value = hp2_abi::engine::generated::TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-            let outcome = (|| {
-                vm.host().string_argument(vm, frame, &mut value)?;
-                unsafe { vm.finish_arguments(frame)?; }
-                let returned = unsafe { commandlet_main_owned(access, object.cast(), &mut value)? };
-                unsafe { result.cast::<i32>().write(returned); }
-                Ok(())
-            })();
-            let cleanup = vm.host().release_string(&mut value);
-            outcome.and(cleanup)?;
-        }
-        Op::SaveConfig => {
-            // SAFETY: this native runs with a live frame and a canonical object.
-            unsafe { vm.finish_arguments(frame)?; }
-            unsafe {
-                access.save_config(object.cast::<UObject>(), crate::object_config::CPF_CONFIG_FLAG, None)
-            }?;
-        }
-        Op::StaticSaveConfig => {
-            // SAFETY: this native runs with a live frame and a canonical object.
-            unsafe { vm.finish_arguments(frame)?; }
-            let class = unsafe { (*object.cast::<UObject>()).class.cast::<hp2_abi::engine::generated::UClass>() };
-            let defaults = unsafe { access.default_object(class)? };
-            unsafe { access.save_config(defaults, crate::object_config::CPF_CONFIG_FLAG, None) }?;
-        }
-        Op::GetPropertyText | Op::SetPropertyText => {
-            let property_name = evaluate_string(vm, frame)?;
-            let property_value = if operation == Op::SetPropertyText {
-                Some(evaluate_string(vm, frame)?)
-            } else {
-                None
-            };
-            unsafe { vm.finish_arguments(frame)?; }
-            let name = access.find_name(&property_name)?;
-            let class = unsafe { (*object.cast::<UObject>()).class.cast::<hp2_abi::engine::generated::UClass>() };
-            let field_class = access.native_class("Property")?;
-            let property = unsafe { access.find_field(class.cast(), name, field_class).cast::<hp2_abi::engine::generated::UProperty>() };
-            if property.is_null() {
-                if operation == Op::GetPropertyText {
-                    write_string(result.cast(), &[])?;
-                }
-                return Ok(StepControl::Continue);
-            }
-            let defaults = unsafe { access.default_object(class)? };
-            if operation == Op::GetPropertyText {
-                let text = unsafe { access.property_export_text(property, object.cast(), defaults, 0)? };
-                write_string(result.cast(), &text)?;
-            } else if let Some(value) = property_value {
-                unsafe { access.property_import_text(property, object.cast(), &value, defaults, 0)?; }
-            }
-        }
         Op::DynamicCast | Op::MetaCast => {
             let index = unsafe { crate::vm_bytecode::read::<i32>(std::ptr::addr_of_mut!((*frame).code)) };
             let class = vm.host().object_at(index)?;
             let mut candidate = std::ptr::null_mut::<UObject>();
             unsafe {
-                vm.step_argument(frame, (&raw mut candidate).cast())?;
+                vm.step_constructed_argument(frame, &raw mut candidate)?;
                 crate::vm_convert::cast_with(
                     candidate.cast(), class, operation == Op::MetaCast, result.cast(),
                     |object| {
@@ -3147,34 +3564,7 @@ fn execute_system<H: VmHost>(
                     },
                 )?;
             }
-        }
-        Op::ClassIsChildOf => {
-            let mut child = std::ptr::null_mut::<UObject>();
-            let mut parent = std::ptr::null_mut::<UObject>();
-            unsafe {
-                vm.step_argument(frame, (&raw mut child).cast())?;
-                vm.step_argument(frame, (&raw mut parent).cast())?;
-                vm.finish_arguments(frame)?;
-                result.cast::<u32>().write(u32::from(
-                    !child.is_null() && !parent.is_null() && crate::object_model::is_child_of(child.cast(), parent.cast()),
-                ));
-            }
-        }
-        Op::IsA => {
-            let mut class_name = 0_i32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut class_name).cast())?;
-                vm.finish_arguments(frame)?;
-            }
-            let mut class = unsafe { (*object.cast::<UObject>()).class.cast::<hp2_abi::engine::generated::UClass>() };
-            let wanted = vm.host().name_text(class_name)?;
-            let mut found = false;
-            while !class.is_null() {
-                let name = i32::from_ne_bytes(unsafe { (*class.cast::<UObject>()).name });
-                if vm.host().name_text(name)? == wanted { found = true; break; }
-                class = unsafe { (*class.cast::<hp2_abi::engine::generated::UField>()).super_field.cast() };
-            }
-            unsafe { result.cast::<u32>().write(u32::from(found)); }
+            vm.host().result_written(result);
         }
         Op::NewObject => {
             let index = unsafe { (*object.cast::<UObject>()).index };
@@ -3183,10 +3573,10 @@ fn execute_system<H: VmHost>(
             let mut flags = 0_u32;
             let mut class = std::ptr::null_mut::<hp2_abi::engine::generated::UClass>();
             unsafe {
-                vm.step_argument(frame, (&raw mut outer).cast())?;
-                vm.step_argument(frame, (&raw mut name).cast())?;
-                vm.step_argument(frame, (&raw mut flags).cast())?;
-                vm.step_argument(frame, (&raw mut class).cast())?;
+                vm.step_constructed_argument(frame, &raw mut outer)?;
+                vm.step_constructed_argument(frame, &raw mut name)?;
+                vm.step_constructed_argument(frame, &raw mut flags)?;
+                vm.step_constructed_argument(frame, &raw mut class)?;
             }
             let allowed = flags & 0x0070_4005;
             let forbidden = flags & !0x0070_4005;
@@ -3203,168 +3593,21 @@ fn execute_system<H: VmHost>(
                 let instance = unsafe { access.construct_object(class, outer, name, allowed, std::ptr::null_mut())? };
                 unsafe { result.cast::<*mut UObject>().write(instance); }
             }
-        }
-        Op::Rand => {
-            let mut bound = 0_i32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut bound).cast())?;
-                vm.finish_arguments(frame)?;
-                if bound > 0 {
-                    let raw = access.vm_rand();
-                    let index = raw % bound;
-                    result.cast::<i32>().write(index);
-                    access.observe_vm(crate::core_access::VmObservation::Rand {
-                        object: object.cast(), raw, bound, index,
-                    })?;
-                } else {
-                    result.cast::<i32>().write(0);
-                }
-            }
-        }
-        Op::VRand => {
-            unsafe { vm.finish_arguments(frame)?; }
-            loop {
-                let unit = |draw: i32| draw as f32 / i32::MAX as f32;
-                let vector = hp2_abi::FVector {
-                    x: unit(access.vm_rand()).mul_add(2.0, -1.0),
-                    y: unit(access.vm_rand()).mul_add(2.0, -1.0),
-                    z: unit(access.vm_rand()).mul_add(2.0, -1.0),
-                };
-                let square = crate::math::dot3(vector, vector);
-                if square > 1.0 { continue; }
-                let scale = (1.0_f64 / (square as f64).sqrt()) as f32;
-                unsafe { result.cast::<hp2_abi::FVector>().write(crate::math::scale(vector, scale)); }
-                break;
-            }
-        }
-        Op::RotRand => {
-            let mut roll = 0_u32;
-            unsafe { vm.step_argument(frame, (&raw mut roll).cast())?; vm.finish_arguments(frame)?; }
-            let yaw = access.vm_rand();
-            let pitch = access.vm_rand();
-            let roll = if roll != 0 { access.vm_rand() } else { 0 };
-            let angle = |value: i32| value.wrapping_mul(2) % 65535;
-            unsafe {
-                result.cast::<crate::math::FRotator>().write(crate::math::FRotator {
-                    pitch: angle(pitch), yaw: angle(yaw), roll: angle(roll),
-                });
-            }
-        }
-        Op::RandRange => {
-            let mut min = 0.0_f32;
-            let mut max = 0.0_f32;
-            unsafe { vm.step_argument(frame, (&raw mut min).cast())?; vm.step_argument(frame, (&raw mut max).cast())?; vm.finish_arguments(frame)?; }
-            let (raw, value) = crate::ansi_trace::with_process_state(|trace| {
-                crate::ansi_trace::direct_rand_range_float_with_raw(trace, min, max)
-            });
-            unsafe { result.cast::<f32>().write(value); }
-            access.observe_vm(crate::core_access::VmObservation::RandRange {
-                object: object.cast(), raw, min, max, value,
-            })?;
-        }
-        Op::GetEnum => {
-            unsafe { result.cast::<i32>().write(0); }
-            let mut enumeration = std::ptr::null_mut::<UObject>();
-            let mut index = 0_i32;
-            unsafe { vm.step_argument(frame, (&raw mut enumeration).cast())?; vm.step_argument(frame, (&raw mut index).cast())?; vm.finish_arguments(frame)?; }
-            let enum_class = access.native_class("Enum")?;
-            if !enumeration.is_null() && unsafe { crate::object_model::is_a(enumeration.cast(), enum_class.cast()) } && index >= 0 {
-                let names = unsafe { &(*enumeration.cast::<hp2_abi::engine::generated::UEnum>()).names };
-                let count = unsafe { names.num };
-                let data = unsafe { names.data.cast::<i32>() };
-                if index < count && !data.is_null() {
-                    unsafe { result.cast::<i32>().write(data.add(index as usize).read_unaligned()); }
-                }
-            }
+            vm.host().result_written(result);
         }
         Op::NativeTableSlot(index) => {
             return Err(RuntimeError::new("Core VM native belongs to an unavailable engine class/package")
                 .with_context(&index.to_string()));
         }
-        Op::FRand => unsafe {
-            vm.finish_arguments(frame)?;
-            result.cast::<f32>().write(access.vm_rand() as f32 / i32::MAX as f32);
-        },
-        Op::GotoState => {
-            let current = access.get_state_name(object.cast())?;
-            let mut state_name = current;
-            let mut label_name = 0_i32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut state_name).cast())?;
-                vm.step_argument(frame, (&raw mut label_name).cast())?;
-                vm.finish_arguments(frame)?;
-            }
-            if crate::debug_trace::enabled() {
-                crate::debug_trace::goto_state(access, object.cast(), current, state_name, label_name);
-            }
-            access.goto_state_and_label(object.cast(), state_name, label_name, current)?;
-        }
-        Op::Enable | Op::Disable => {
-            let mut probe_name = 0_i32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut probe_name).cast())?;
-                vm.finish_arguments(frame)?;
-            }
-            let mode = if operation == Op::Enable {
-                crate::core_vm_state::ProbeMode::Enable
-            } else {
-                crate::core_vm_state::ProbeMode::Disable
-            };
-            access.set_probe(object.cast(), probe_name, mode)?;
-        }
-        Op::IsInState => {
-            let mut state_name = 0_i32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut state_name).cast())?;
-                vm.finish_arguments(frame)?;
-            }
-            let value = access.is_in_state(object.cast(), state_name)?;
-            unsafe { result.cast::<i32>().write(value); }
-        }
-        Op::GetStateName => {
-            unsafe { vm.finish_arguments(frame)?; }
-            let value = access.get_state_name(object.cast())?;
-            unsafe { result.cast::<i32>().write(value); }
-        }
         Op::ResetConfig => {
             unsafe { vm.finish_arguments(frame)?; }
             unsafe { access.reset_config(object.cast())?; }
-        }
-        Op::Localize => {
-            let section = evaluate_string(vm, frame)?;
-            let key = evaluate_string(vm, frame)?;
-            let package = evaluate_string(vm, frame)?;
-            unsafe { vm.finish_arguments(frame)?; }
-            let localized = access.localize_text(&section, &key, Some(&package), None, false)?;
-            write_string(result.cast(), &localized)?;
-        }
-        Op::GetLanguage => {
-            unsafe { vm.finish_arguments(frame)?; }
-            write_string(result.cast(), &access.language_text()?)?;
-        }
-        Op::DynamicLoadObject => {
-            let name_units = evaluate_string(vm, frame)?;
-            let mut class = std::ptr::null_mut::<hp2_abi::engine::generated::UClass>();
-            let mut may_fail = 0_u32;
-            unsafe {
-                vm.step_argument(frame, (&raw mut class).cast())?;
-                vm.step_argument(frame, (&raw mut may_fail).cast())?;
-                vm.finish_arguments(frame)?;
-            }
-            let loaded = unsafe {
-                access.static_load_object(
-                    class,
-                    std::ptr::null_mut(),
-                    &name_units,
-                    if may_fail != 0 { 1 } else { 0 },
-                )?
-            };
-            unsafe { result.cast::<*mut UObject>().write(loaded); }
         }
     }
     Ok(StepControl::Continue)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_string_switch<H: VmHost>(
     vm: &VmExecutor<'_, H>,
     frame: *mut hp2_abi::engine::generated::FFrame,
@@ -3405,6 +3648,7 @@ fn execute_string_switch<H: VmHost>(
     outcome.and(destroy_candidate).and(destroy_selector)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn execute_flow<H: VmHost>(
     access: CoreAccess<'_>,
     vm: &VmExecutor<'_, H>,
@@ -3425,7 +3669,7 @@ fn execute_flow<H: VmHost>(
         Op::JumpIfNot => {
             let target = unsafe { crate::vm_bytecode::read::<u16>(cursor) };
             let mut condition = 0_u32;
-            unsafe { vm.step_argument(frame, (&raw mut condition).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut condition)?; }
             if condition == 0 {
                 let base = unsafe { (*(*frame).node.cast::<hp2_abi::engine::generated::UStruct>()).script.data.cast::<u8>() };
                 if base.is_null() { return Err(RuntimeError::new("Core VM branch has no script base")); }
@@ -3435,7 +3679,7 @@ fn execute_flow<H: VmHost>(
         Op::Assert => {
             let line = unsafe { crate::vm_bytecode::read::<u16>(cursor) };
             let mut condition = 0_u32;
-            unsafe { vm.step_argument(frame, (&raw mut condition).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut condition)?; }
             if condition == 0 {
                 return Err(RuntimeError::new("Script assertion failed").with_context(&line.to_string()));
             }
@@ -3446,13 +3690,20 @@ fn execute_flow<H: VmHost>(
                 let mut scratch = hp2_abi::engine::generated::TArrayRaw {
                     data: std::ptr::null_mut(), num: 0, max: 0,
                 };
-                unsafe { vm.step_argument(frame, (&raw mut scratch).cast())?; }
-                // Legacy Case intentionally retains this temporary string until the frame exits.
+                let statement = unsafe {
+                    InterpretedStateStatement::find(access.script_runtime().interpreted_statement.get(), frame)
+                };
+                unsafe {
+                    InterpretedStateStatement::with_discarded_result(
+                        statement, (&raw mut scratch).cast(),
+                        || vm.step_constructed_argument(frame, &raw mut scratch),
+                    )?;
+                }
             }
         }
         Op::GotoLabel => {
             let mut name = 0_i32;
-            unsafe { vm.step_argument(frame, (&raw mut name).cast())?; }
+            unsafe { vm.step_constructed_argument(frame, &raw mut name)?; }
             access.goto_label_or_warn(object.cast(), name)?;
         }
         Op::Switch => {
@@ -3461,7 +3712,7 @@ fn execute_flow<H: VmHost>(
                 execute_string_switch(vm, frame)?;
             } else {
                 let mut selector = [0_u8; 256];
-                unsafe { vm.step_argument(frame, selector.as_mut_ptr().cast())?; }
+                unsafe { vm.step_constructed_argument(frame, &raw mut selector)?; }
                 loop {
                     let token = unsafe { crate::vm_bytecode::read::<u8>(cursor) };
                     if token != crate::expression_archive::token::CASE {
@@ -3470,7 +3721,7 @@ fn execute_flow<H: VmHost>(
                     let target = unsafe { crate::vm_bytecode::read::<u16>(cursor) };
                     if target == u16::MAX { break; }
                     let mut candidate = [0_u8; 256];
-                    unsafe { vm.step_argument(frame, candidate.as_mut_ptr().cast())?; }
+                    unsafe { vm.step_constructed_argument(frame, &raw mut candidate)?; }
                     if selector[..width] == candidate[..width] { break; }
                     let base = unsafe { (*(*frame).node.cast::<hp2_abi::engine::generated::UStruct>()).script.data.cast::<u8>() };
                     if base.is_null() { return Err(RuntimeError::new("Core switch has no script base")); }
@@ -3491,8 +3742,9 @@ fn execute_flow<H: VmHost>(
                     if byte == 0 { break; }
                     text.push(u32::from(byte));
                 }
+                vm.host().publish_frame_cursor(frame);
                 // SAFETY: the VM executor invokes this synchronously with the live frame/object.
-                unsafe { access.debug_info(object.cast(), frame, &text, line, input)?; }
+                unsafe { access.vm_debug_info(object.cast(), frame, &text, line, input)?; }
             }
         }
     }
@@ -3508,27 +3760,12 @@ fn event_boundary(
     _frame: *mut hp2_abi::engine::generated::FFrame,
 ) -> RuntimeResult<()> {
     match phase {
-        crate::vm_owner::EventBoundary::Enter => {
-            crate::timing_globals::enter_script_scope();
-            if access.vm_enter_event() {
-                let category = access.intern_str("Critical", crate::name_owner::FindName::Add)?;
-                let message = format!(
-                    "Infinite script recursion ({} calls) detected",
-                    crate::vm_guard::HP2_VM_RECURSE_LIMIT,
-                ).chars().map(u32::from).collect::<Vec<_>>();
-                access.emit_log(category, &message)?;
-            }
-            Ok(())
-        }
-        crate::vm_owner::EventBoundary::Exit => {
-            access.vm_exit_event();
-            crate::timing_globals::leave_script_scope();
-            Ok(())
-        }
+        crate::vm_owner::EventBoundary::Enter => crate::script_runtime::begin_event(access),
+        crate::vm_owner::EventBoundary::Exit => { crate::script_runtime::end_event(access); Ok(()) }
     }
 }
 
-fn check_runaway(
+pub(crate) fn check_runaway(
     access: CoreAccess<'_>,
     _object: *mut c_void,
     _function: *mut UFunction,
@@ -3538,7 +3775,15 @@ fn check_runaway(
     if !access.vm_runaway_step() {
         return Ok(());
     }
-    let suppressed = command_line_has_param(access.command_line(), b"norunaway");
+    const NO_RUNAWAY: [crate::ansi::Tchar; 10] = [
+        b'n' as _, b'o' as _, b'r' as _, b'u' as _, b'n' as _,
+        b'a' as _, b'w' as _, b'a' as _, b'y' as _, 0,
+    ];
+    // SAFETY: CoreOptions retains NUL-terminated UTF-32 units, whose layout
+    // matches TCHAR's signed 32-bit units; the ASCII parameter is terminated.
+    let suppressed = unsafe {
+        crate::search::parse_param(access.command_line().as_ptr().cast(), NO_RUNAWAY.as_ptr())
+    };
     if !suppressed {
         let category = access.intern_str("Critical", crate::name_owner::FindName::Add)?;
         let message = format!(
@@ -3551,12 +3796,88 @@ fn check_runaway(
     Ok(())
 }
 
-fn command_line_has_param(command_line: &[u32], needle: &[u8]) -> bool {
-    command_line.split(|unit| *unit == u32::from(b' ') || *unit == u32::from(b'\t'))
-        .any(|token| {
-            token.len() == needle.len()
-                && token.iter().zip(needle).all(|(&unit, &byte)| {
-                    (unit as u8).to_ascii_lowercase() == byte
-                })
-        })
+
+pub(crate) unsafe fn redirect_script_function(access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction) -> RuntimeResult<*mut UFunction> {
+    unsafe { access.verify_script_node_profile(function.cast())?; }
+    let redirect = SCRIPT_REDIRECT.with(Cell::get);
+    let Some(r) = redirect.filter(|r| r.object == object && r.from == function) else { return Ok(function); };
+    if access.object_at(r.object_index) != r.object.cast() || access.object_at(r.from_index) != r.from.cast() || access.object_at(r.to_index) != r.to.cast() {
+        return Err(RuntimeError::new("Stale script redirect"));
+    }
+    unsafe { access.verify_script_node_profile(r.to.cast())?; }
+    Ok(r.to)
+}
+
+fn run_script_scope(
+    access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction,
+    params: *const u8, size: usize, execute: impl FnOnce() -> RuntimeResult<()>,
+) -> RuntimeResult<bool> {
+    if script_pre_observers(access, object, function, params, size)? == ScriptPreCallDecision::Consume { return Ok(false); }
+    let scopes = script_scope_enter(access, object, function, params, size)?;
+    let result = execute();
+    let exit = script_scope_exit(access, &scopes, object, function, params, size, result.is_ok());
+    let resolved = scopes.iter().any(|scope| matches!(scope.selection, ScriptScopeSelection::Resolved(_)));
+    match (result, exit) {
+        (Err(error), Err(exit)) if resolved => Err(error.with_context(&format!("scope exit also failed: {exit}"))),
+        (Err(error), _) => Err(error),
+        (_, Err(error)) => Err(error),
+        (Ok(()), Ok(())) => Ok(true),
+    }
+}
+
+pub(crate) fn run_compiled_script_scope(
+    access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction,
+    params: *const u8, size: usize, execute: impl FnOnce() -> RuntimeResult<()>,
+) -> RuntimeResult<bool> {
+    run_script_scope(access, object, function, params, size, || {
+        #[cfg(any(test, feature = "script-reference"))]
+        if script_body_binding(access, function)?.is_some() {
+            return Err(RuntimeError::new("Compiled function retains a frame-dependent body replacement"));
+        }
+        execute()
+    })
+}
+
+pub(crate) fn complete_script_hooks(
+    access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction,
+    params: *const u8, size: usize, origin: crate::script_call::CallOrigin,
+) -> RuntimeResult<()> {
+    if origin == crate::script_call::CallOrigin::Script { script_post_call_hook(access, object, function, params, size)?; }
+    script_observers(access, object, function, params, size)
+}
+
+impl CoreAccess<'_> {
+    /// Migration-only marshalled bridge. The VM owns a real callee frame; there
+    /// is no fabricated parent frame and internal-call admission remains intact.
+    ///
+    /// A non-null `lvalues` is the compiled caller's slot set: the interpreted callee continues
+    /// that call chain, so its property accesses are what the caller's later warnings name.
+    #[cfg(any(test, feature = "script-reference"))]
+    pub(crate) unsafe fn execute_unframed_script_callback(
+        self, object: *mut UObject, function: *mut UFunction, parameters: *mut c_void, result: *mut c_void,
+        lvalues: *const crate::vm_variable::EngineLvalueStorage,
+    ) -> RuntimeResult<()> {
+        self.require_script_execution()?;
+        unsafe { self.verify_script_node_profile(function.cast())?; }
+        let host = VmHostState { access: self, own_lvalues: crate::vm_variable::EngineLvalueStorage::new(), shared_lvalues: lvalues, assignment_sink: std::cell::UnsafeCell::new([0; 16]) };
+        unsafe { VmExecutor::new(&host).execute_interpreted_event(object.cast(), function, ptr::null_mut(), parameters.cast(), result, true) }
+    }
+
+    /// The text an `Accessed None: ` warning appends: the name of the property most recently
+    /// recorded in `lvalues`, or `Unknown` when none was.
+    ///
+    /// A compiled body records the export's spelling; the interpreter prints the name-table
+    /// entry, whose casing is that of the first spelling interned, so both go through the table.
+    pub(crate) fn recorded_lvalue_text(self, lvalues: &crate::vm_variable::EngineLvalueStorage) -> RuntimeResult<Vec<u32>> {
+        use crate::vm_variable::RecordedProperty;
+        match lvalues.recorded() {
+            RecordedProperty::Unknown => Ok("Unknown".chars().map(u32::from).collect()),
+            // SAFETY: the interpreter recorded a live property of the executing chain.
+            RecordedProperty::Property(property) => self.name_text(unsafe { i32::from_ne_bytes((*property.cast::<UObject>()).name) }),
+            RecordedProperty::Name(name) => Ok(match self.intern_str(name, crate::name_owner::FindName::Find).and_then(|index| self.name_text(index)) {
+                Ok(canonical) => canonical,
+                Err(_) => name.chars().map(u32::from).collect(),
+            }),
+        }
+    }
 }

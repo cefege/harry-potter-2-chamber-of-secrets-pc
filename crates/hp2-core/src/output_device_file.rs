@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn surrogate_range_code_point_becomes_replacement_character() {
-        for bad in [0xd800 as Tchar, 0xdfff as Tchar, -1 as Tchar, 0x110000 as Tchar] {
+        for bad in [0xd800 as Tchar, 0xdfff as Tchar, (-1i32) as Tchar, 0x110000 as Tchar] {
             let flushes = run(&[bad]);
             assert_eq!(flushes, vec![vec![0xfd, 0xff]], "input {bad:#x}");
         }

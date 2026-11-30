@@ -1,4 +1,5 @@
-//! Data-free contracts for the production ProcessState policy and VM loop.
+//! Data-free compatibility contracts for the legacy callback ProcessState adapter.
+//! Actual owner scheduling is qualified by `native_script_state_contracts`.
 use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
 
@@ -255,17 +256,6 @@ fn latent_poll_runs_once_and_only_completion_allows_steps() {
     }
 }
 
-#[test]
-fn latent_state_change_counts_on_the_first_vm_step() {
-    let mut context = Context::default();
-    context.state.latent_action = 123;
-    context.after_latent = Some(state(2));
-    context.after_steps = [state(2), state(3), state(4), state(5), state(6), state(7)].into();
-    assert_eq!(context.run(), 0);
-    assert_eq!(context.step_count(), 5);
-    assert_eq!(context.diagnostic_state, 6);
-    assert_eq!(context.after_steps.len(), 1);
-}
 
 #[test]
 fn unchanged_state_has_no_step_count_limit() {

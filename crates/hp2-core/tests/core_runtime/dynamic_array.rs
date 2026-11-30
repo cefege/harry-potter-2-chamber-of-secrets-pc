@@ -56,6 +56,7 @@ fn production_dynamic_name_and_string_arrays_preserve_indexed_values_and_copy_ow
     fs::write(root.join("System/System.ini"), "").unwrap();
     fs::write(root.join("System/User.ini"), "").unwrap();
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"),
         command_line: Vec::new(), output: |_, _, _| Ok(()), log_file: None,
     }).unwrap();

@@ -7,6 +7,33 @@ use hp2_abi::engine::generated::{TArrayRaw, UClass, UClient, UGameEngine, UObjec
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
 use std::ffi::c_void;
 
+pub(crate) struct PageSelection {
+    class: *mut UClass,
+    reflection_epoch: u64,
+    object_revision: u64,
+    indices: Vec<i32>,
+}
+
+unsafe fn pages(access: CoreAccess<'_>, class: *mut UClass) -> std::rc::Rc<PageSelection> {
+    let state = access.owner_context::<crate::core_owner::EngineState>();
+    let reflection_epoch = access.reflection_epoch();
+    let object_revision = access.object_revision();
+    if let Some(cached) = state.and_then(|state| state.resolution_pages.borrow().clone())
+        && cached.class == class && cached.reflection_epoch == reflection_epoch
+        && cached.object_revision == object_revision {
+        return cached;
+    }
+    let indices = (0..access.object_count()).filter(|&index| {
+        let object = access.object_at(index);
+        !object.is_null() && unsafe { hp2_core::object_model::is_a(object.cast(), class.cast()) }
+    }).collect();
+    let selection = std::rc::Rc::new(PageSelection { class, reflection_epoch, object_revision, indices });
+    if let Some(state) = state {
+        *state.resolution_pages.borrow_mut() = Some(selection.clone());
+    }
+    selection
+}
+
 unsafe fn loaded_class(access: CoreAccess<'_>, path: &str) -> RuntimeResult<Option<*mut UClass>> {
     let text: Vec<u32> = path.chars().map(u32::from).collect();
     Ok(unsafe { access.find_object_by_name(access.native_class("Core.Class")?, &text)? }.map(|p| p.cast()))
@@ -49,10 +76,43 @@ mod texture_layout_tests {
         assert_eq!(texture_combo_left(100.0, 130.0, 82.0, 242.0, 134.0, 360.0), None);
         assert_eq!(texture_combo_left(f32::NAN, 130.0, 82.0, 242.0, 134.0, 380.0), None);
     }
+
+    #[test]
+    fn selection_tracks_destroyed_and_reused_slots() {
+        use hp2_core::core_access::CoreOptions;
+        use std::{path::PathBuf, ptr, rc::Rc};
+        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("test artifact directory"));
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None, data_root: root.clone(),
+            system_ini: root.join("Default.ini"), user_ini: root.join("DefUser.ini"),
+            command_line: vec![], output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let access = owner.access();
+        unsafe {
+            let class = access.native_class("Core.Package").unwrap();
+            let other_class = access.native_class("Core.TextBuffer").unwrap();
+            let make = |class| access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let package = make(class);
+            let index = (*package).index;
+            let selected = super::pages(access, class);
+            assert!(selected.indices.contains(&index));
+            assert!(Rc::ptr_eq(&selected, &super::pages(access, class)));
+            access.delete_object(package).unwrap();
+            let other = make(other_class);
+            assert_eq!((*other).index, index, "the freed slot should be reused");
+            let replaced = super::pages(access, class);
+            assert!(!replaced.indices.contains(&index), "a reused slot with another class is not a page");
+            access.delete_object(other).unwrap();
+            let recreated = make(class);
+            assert_eq!((*recreated).index, index);
+            assert!(super::pages(access, class).indices.contains(&index));
+        }
+        owner.shutdown().unwrap();
+    }
 }
 
-/// The engine and its client are live. All reflected objects are borrowed only
-/// within this synchronous post-tick pass; no raw pointers are retained.
+/// The engine and its client are live. Page slots are cached by owner and
+/// invalidated on object or reflection changes; objects are borrowed per pass.
 pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeResult<()> {
     let client = unsafe { (*engine).client.cast::<UClient>() };
     if client.is_null() { return Ok(()); }
@@ -86,9 +146,10 @@ pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> R
     if list.num < 0 || list.max < list.num || (list.num > 0 && list.data.is_null()) {
         return Err(RuntimeError::new("Invalid viewport array during resolution display sync"));
     }
-    // Snapshot the live set before following reflected references. The pass is
-    // synchronous and does not invoke script, so GC cannot invalidate it.
-    let live: Vec<*mut UObject> = (0..access.object_count()).map(|i| access.object_at(i).cast()).filter(|p: &*mut UObject| !p.is_null()).collect();
+    // The owner-qualified selection is invalidated by slot and metadata changes.
+    // The pass is synchronous and invokes neither script nor GC.
+    let pages = unsafe { pages(access, page_class) };
+    if pages.indices.is_empty() { return Ok(()); }
     let valid = |object: *mut UObject, class: *mut UClass| access.contains_object(object)
         && unsafe { hp2_core::object_model::is_a(object.cast(), class.cast()) };
     let mut viewports = Vec::new();
@@ -102,7 +163,9 @@ pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> R
         }
     }
     if viewports.is_empty() { return Ok(()); }
-    for page in live.iter().copied().filter(|&p| unsafe { hp2_core::object_model::is_a(p.cast(), page_class.cast()) }) {
+    for &index in &pages.indices {
+        let page = access.object_at(index);
+        if page.is_null() || !unsafe { hp2_core::object_model::is_a(page.cast(), page_class.cast()) } { continue; }
         if let Some((window_class, label_field, texture_field, audio_field, parent_field, left_field, width_field, edit_width_field)) = texture_layout {
             let label = unsafe { object_field(access, page, label_field)? };
             let texture = unsafe { object_field(access, page, texture_field)? };
@@ -131,8 +194,8 @@ pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> R
         if value.num < 0 || value.max < value.num || (value.num > 0 && value.data.is_null()) {
             return Err(RuntimeError::new("Invalid stock resolution display string"));
         }
-        let desired: Vec<i32> = format!("{width}x{height}").chars().map(|c| c as i32).collect();
-        let old = if value.num == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(value.data.cast::<i32>(), value.num as usize) } };
+        let desired: Vec<hp2_core::ansi::Tchar> = format!("{width}x{height}").chars().map(|c| c as hp2_core::ansi::Tchar).collect();
+        let old = if value.num == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(value.data.cast::<hp2_core::ansi::Tchar>(), value.num as usize) } };
         if old.len() == desired.len() + 1 && old.last() == Some(&0) && old[..desired.len()] == desired { continue; }
         let result = unsafe { access.write_vm_fstring_result(&mut value, &desired) };
         unsafe { address.write_unaligned(value); }

@@ -1,6 +1,10 @@
-use hp2_abi::engine::generated::{AActor, ALevelInfo, FFrame, TArrayRaw, UEngine, UFunction, ULevel, UObject, UStruct};
-use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, CoreOptions, RuntimeResult}, name_owner::FindName};
+use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, UEngine, ULevel, UObject};
+use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, CoreOptions, RuntimeResult}};
 use hp2_engine::EngineOwner;
+#[path = "s5a_declared_natives/mod.rs"]
+mod s5a_declared_natives;
+use s5a_declared_natives::{compiled, invoke, Caller, Ret, A};
+use hp2_core::script_call::CallValue;
 use std::{path::PathBuf, ptr};
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
@@ -13,46 +17,14 @@ unsafe fn set_array<T: Copy>(raw: *mut TArrayRaw, values: &[T]) {
         ptr::copy_nonoverlapping(values.as_ptr(), (*raw).data.cast(), values.len());
     }
 }
-unsafe fn call(access: CoreAccess<'_>, actor: *mut AActor, name: &str, index: Option<u32>, args: &[u8]) -> i32 {
-    unsafe {
-        let class = access.native_class("Engine.Actor").unwrap();
-        let function = access.construct_object(access.native_class("Core.Function").unwrap(), class.cast(),
-            access.intern_str(name, FindName::Add).unwrap(), 0, ptr::null_mut()).unwrap().cast::<UFunction>();
-        (*function).i_native = index.unwrap_or(0) as u16;
-        (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX;
-        (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast()).unwrap();
-        let caller = construct(access, "Core.Function", class.cast()).cast::<UStruct>();
-        let mut code = Vec::new();
-        if index.is_none() {
-            code.push(0x1c); // EX_FinalFunction uses the canonical object index, not a pointer.
-            code.extend((*function.cast::<UObject>()).index.to_le_bytes());
-        }
-        code.extend(args);
-        code.push(0x16);
-        set_array(ptr::addr_of_mut!((*caller).script).cast(), &code);
-        let script = (*caller).script.data.cast::<u8>();
-        let mut frame = FFrame { node: caller.cast(), object: actor.cast(), code: script, locals: ptr::null_mut(), parent: ptr::null_mut() };
-        let mut result = -19_i32;
-        if let Some(index) = index {
-            access.execute_vm_native_index(actor.cast(), index, &raw mut frame, (&raw mut result).cast()).unwrap();
-        } else {
-            access.execute_state_frame_step(&raw mut frame, (&raw mut result).cast()).unwrap();
-        }
-        assert_eq!(frame.code, script.add(code.len()), "{name} consumes all parameters and P_FINISH");
-        result
-    }
-}
-
 #[test]
 fn audio_natives_consume_real_script_arguments_and_preserve_no_device_semantics() {
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts")).join(format!("actor-audio-vm-{}", std::process::id()));
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }).unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: Some(std::fs::File::create(root.join("runtime.log")).unwrap()) }) }.unwrap();
     let access = owner.access();
     unsafe {
         let engine = construct(access, "Engine.GameEngine", access.transient_package()).cast::<UEngine>();
@@ -66,26 +38,56 @@ fn audio_natives_consume_real_script_arguments_and_preserve_no_device_semantics(
         // A real sound record forces routing through Level.DemoRecDriver and
         // Level.Engine.Client, rather than only testing the null-sound exit.
         let sound = construct(access, "Engine.Sound", access.transient_package());
-        let mut sound_args = vec![0x20]; // EX_ObjectConst
-        sound_args.extend((*sound).index.to_le_bytes());
-        sound_args.extend([0x0b; 7]); // EX_Nothing: optional arguments retain actor defaults.
-        for (name, index) in [("PlaySound", Some(264)), ("PlayOwnedSound", None), ("DemoPlaySound", None)] {
-            call(access, actor, name, index, &sound_args);
-            call(access, actor, name, index, &[0x2a, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b, 0x0b]);
+        (*info).set_b_begun_play(true);
+        // The same family runs through interpreted bytecode (the marshalling bridge) and a compiled caller.
+        for how in [Caller::Interpreted, Caller::Compiled] {
+            let tag = format!("{how:?}");
+            let run = |name: &str, args: &[A<'_>], ret: Ret| invoke(access, how, actor.cast(), "Engine.Actor", name, args, ret)
+                .unwrap_or_else(|error| panic!("{tag} {name}: {error:?}"));
+            // Optional arguments retain actor defaults.
+            let mut with_sound = vec![A::Object(sound)]; with_sound.extend([A::Omit; 7]);
+            let mut null_sound = vec![A::Object(ptr::null_mut())]; null_sound.extend([A::Omit; 7]);
+            for name in ["PlaySound", "PlayOwnedSound", "DemoPlaySound"] {
+                run(name, &with_sound, Ret::Void);
+                run(name, &null_sound, Ret::Void);
+            }
+            // FString constants own VM temporary storage; a pointer-sized receiver
+            // corrupts this path even when the engine has no audio device.
+            assert_eq!(run("PlayMusic", &[A::Str("music/theme.ogg"), A::Float(0.0)], Ret::Int).int, 0, "{tag}: no device returns the source's invalid music handle");
+            run("StopMusic", &[A::Int(1), A::Float(0.0)], Ret::Void);
+            run("StopAllMusic", &[A::Float(0.0)], Ret::Void);
+            assert_eq!(run("ModifySound", &[A::Byte(2), A::Float(1.0), A::Object(ptr::null_mut()), A::Omit], Ret::Bool).int, 0,
+                "{tag}: no device cannot report a modified channel");
+            run("StopSound", &[A::Object(ptr::null_mut()), A::Omit, A::Omit], Ret::Void);
+            assert!((*engine).audio.is_null(), "{tag}: script calls must not create an audio device implicitly");
         }
-        // FString constants own VM temporary storage; a pointer-sized receiver
-        // corrupts this path even when the engine has no audio device.
-        let mut music = vec![0x1f];
-        music.extend(b"music/theme.ogg\0");
-        music.push(0x0b);
-        assert_eq!(call(access, actor, "PlayMusic", None, &music), 0, "no device returns the source's invalid music handle");
-        call(access, actor, "StopMusic", None, &[0x26, 0x0b]); // EX_IntOne
-        call(access, actor, "StopAllMusic", None, &[0x0b]);
-        assert_eq!(call(access, actor, "ModifySound", Some(567), &[0x24, 2, 0x1e, 0, 0, 0x80, 0x3f, 0x2a, 0x0b]), 0,
-            "no device cannot report a modified channel");
-        call(access, actor, "StopSound", Some(568), &[0x2a, 0x0b, 0x0b]);
-        assert!((*engine).audio.is_null(), "script calls must not create an audio device implicitly");
+
+        // Omitted optionals take the receiver's TransientSound defaults at their omission point (arg 1 -> slot 1;
+        // arg 2 volume, arg 4 radius, arg 5 pitch/64 from AActor's opaque 652..664 region), for all three Play* natives.
+        let transient = actor.cast::<u8>().add(652);
+        transient.cast::<f32>().write_unaligned(0.75);
+        transient.add(4).cast::<f32>().write_unaligned(1234.0);
+        transient.add(8).cast::<f32>().write_unaligned(96.0);
+        for name in ["PlaySound", "PlayOwnedSound", "DemoPlaySound"] {
+            let mut presence = [false; 8]; presence[0] = true;
+            let (slot, volume, radius, pitch, flag) = compiled(access, actor.cast(), "Engine.Actor", name, &presence, &[],
+                |call| call.set_object(CallValue::Argument(0), 0, sound).unwrap(),
+                |call| (call.byte(CallValue::Argument(1), 0).unwrap(), call.float(CallValue::Argument(2), 0).unwrap(),
+                    call.float(CallValue::Argument(4), 0).unwrap(), call.float(CallValue::Argument(5), 0).unwrap(),
+                    call.boolean(CallValue::Argument(3), 0).unwrap())).unwrap();
+            assert_eq!((slot, volume, radius, pitch, flag), (1, 0.75, 1234.0, 96.0 / 64.0, false), "{name} omitted-optional defaults");
+        }
+        // Supplied arguments are not replaced by the receiver defaults.
+        let mut presence = [true; 8]; presence[0] = true;
+        let (slot, volume) = compiled(access, actor.cast(), "Engine.Actor", "PlaySound", &presence, &[],
+            |call| { call.set_object(CallValue::Argument(0), 0, sound).unwrap(); call.set_byte(CallValue::Argument(1), 0, 3).unwrap();
+                call.set_float(CallValue::Argument(2), 0, 0.5).unwrap(); call.set_boolean(CallValue::Argument(3), 0, true).unwrap();
+                call.set_float(CallValue::Argument(4), 0, 10.0).unwrap(); call.set_float(CallValue::Argument(5), 0, 2.0).unwrap();
+                call.set_boolean(CallValue::Argument(6), 0, false).unwrap(); call.set_boolean(CallValue::Argument(7), 0, true).unwrap(); },
+            |call| (call.byte(CallValue::Argument(1), 0).unwrap(), call.float(CallValue::Argument(2), 0).unwrap())).unwrap();
+        assert_eq!((slot, volume), (3, 0.5), "supplied PlaySound arguments are kept");
+        assert!((*engine).audio.is_null(), "default and explicit script calls must not create an audio device implicitly");
     }
     owner.shutdown().unwrap();
-    std::fs::write(root.join("report.txt"), "data_profile=data-none\nall_eight_audio_VM_natives=ok\nindexed_and_named_script_cursor=ok\nreal_sound_no_hearers_and_null_sound=ok\nFString_music_cleanup=ok\nno_device_results=ok\nshutdown=ok\n").unwrap();
+    std::fs::write(root.join("report.txt"), "data_profile=data-none\nall_eight_audio_natives=ok\ninterpreted_bridge_and_compiled_callers=ok\nomitted_receiver_defaults=ok\nreal_sound_no_hearers_and_null_sound=ok\nFString_music_cleanup=ok\nno_device_results=ok\nshutdown=ok\n").unwrap();
 }

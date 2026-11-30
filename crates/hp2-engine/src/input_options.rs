@@ -6,6 +6,7 @@
 //! | `MouseSensitivityX` | float 0.1..=10 | `1.0` | Horizontal multiplier on top of `PlayerPawn.MouseSensitivity`. |
 //! | `MouseSensitivityY` | float 0.1..=10 | `1.0` | Vertical multiplier on top of `PlayerPawn.MouseSensitivity`. |
 //! | `GamepadLookSensitivity` | float 0.1..=10 | `1.0` | Right-stick look multiplier for game controllers. |
+//! | `GamepadInvertY` | bool | `False` | Inverts recognized controller right-stick vertical look. |
 //! | `UseGameController` | bool | `True` | Map recognized gamepads through SDL GameController onto the `Joy*` keys (needs `UseJoystick`); `False` keeps the raw SDL joystick layout. |
 //!
 //! Each setter persists through `config_update_system_staged` first and only
@@ -21,6 +22,7 @@ pub(crate) const KEY_RAW_MOUSE: &str = "RawMouse";
 pub(crate) const KEY_MOUSE_SENSITIVITY_X: &str = "MouseSensitivityX";
 pub(crate) const KEY_MOUSE_SENSITIVITY_Y: &str = "MouseSensitivityY";
 pub(crate) const KEY_GAMEPAD_LOOK_SENSITIVITY: &str = "GamepadLookSensitivity";
+pub(crate) const KEY_GAMEPAD_INVERT_Y: &str = "GamepadInvertY";
 pub(crate) const KEY_USE_GAME_CONTROLLER: &str = "UseGameController";
 
 fn units(text: &str) -> Vec<u32> {
@@ -112,6 +114,18 @@ pub(crate) fn set_gamepad_look_sensitivity(access: CoreAccess<'_>, value: f32) -
     Ok(())
 }
 
+/// Persisted `GamepadInvertY` (default `false`).
+pub(crate) fn gamepad_invert_y(access: CoreAccess<'_>) -> bool {
+    read_bool(access, KEY_GAMEPAD_INVERT_Y, false)
+}
+
+/// Persists and applies `GamepadInvertY`.
+pub(crate) fn set_gamepad_invert_y(access: CoreAccess<'_>, on: bool) -> RuntimeResult<()> {
+    persist(access, KEY_GAMEPAD_INVERT_Y, bool_text(on))?;
+    platform::set_gamepad_invert_y(on);
+    Ok(())
+}
+
 /// Persisted `UseGameController` (default `true`).
 pub(crate) fn use_game_controller(access: CoreAccess<'_>) -> bool {
     read_bool(access, KEY_USE_GAME_CONTROLLER, true)
@@ -119,9 +133,21 @@ pub(crate) fn use_game_controller(access: CoreAccess<'_>) -> bool {
 
 /// Persists and applies `UseGameController`; disabling releases a held pad.
 pub(crate) fn set_use_game_controller(access: CoreAccess<'_>, on: bool) -> RuntimeResult<()> {
+    #[cfg(feature = "native-window")]
+    hp2_platform::game_controller::can_set_enabled(on)
+        .map_err(|error| hp2_core::core_access::RuntimeError::new(&error))?;
     persist(access, KEY_USE_GAME_CONTROLLER, bool_text(on))?;
-    #[cfg(feature = "sdl")]
-    hp2_platform::game_controller::set_enabled(on);
+    #[cfg(feature = "native-window")]
+    match hp2_platform::game_controller::set_enabled(on) {
+        hp2_platform::game_controller::DeviceChange::Closed => {
+            crate::platform_owner::release_controller_inputs(access)?;
+        }
+        hp2_platform::game_controller::DeviceChange::Unavailable => {
+            crate::platform_owner::release_controller_inputs(access)?;
+            return Err(hp2_core::core_access::RuntimeError::new("Selected game controller disconnected while changing input mode"));
+        }
+        _ => {}
+    }
     Ok(())
 }
 
@@ -131,9 +157,10 @@ pub(crate) fn apply_persisted(access: CoreAccess<'_>, joysticks_allowed: bool) {
     platform::set_mouse_sensitivity_x(mouse_sensitivity_x(access));
     platform::set_mouse_sensitivity_y(mouse_sensitivity_y(access));
     platform::set_gamepad_look_sensitivity(gamepad_look_sensitivity(access));
+    platform::set_gamepad_invert_y(gamepad_invert_y(access));
     platform::set_raw_mouse(raw_mouse(access));
     hp2_platform::game_controller::set_allowed(joysticks_allowed);
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if !use_game_controller(access) {
         hp2_platform::game_controller::set_enabled(false);
     }

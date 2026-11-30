@@ -1058,11 +1058,15 @@ impl<'a> PackageSaveOps for DirectSaveOps<'a> {
 }
 fn fill_guid(guid: &mut [u32; 4]) -> RuntimeResult<()> {
     use std::io::Read;
-    let mut source = fs::File::open("/dev/urandom")
-        .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
     let mut bytes = [0; 16];
-    source.read_exact(&mut bytes)
-        .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
+    if let Some(sequence) = crate::guid::deterministic_entropy() {
+        bytes = sequence;
+    } else {
+        let mut source = fs::File::open("/dev/urandom")
+            .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
+        source.read_exact(&mut bytes)
+            .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
+    }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     for (word, bytes) in guid.iter_mut().zip(bytes.chunks_exact(4)) {

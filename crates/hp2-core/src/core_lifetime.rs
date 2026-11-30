@@ -6,7 +6,7 @@ use crate::object_archive::ObjectArchive;
 use crate::object_owner::ClassOps;
 use crate::object_serialization::{self, Hp2ObjectSerializationLeaf as Leaf};
 use crate::core_records;
-use hp2_abi::engine::generated::{FFrame, FStateFrame, UClass, UFunction, UObject, UStruct};
+use hp2_abi::engine::generated::{FStateFrame, UClass, UFunction, UObject, UStruct};
 use std::ffi::c_void;
 use std::ptr;
 
@@ -32,7 +32,7 @@ unsafe fn object_is_pending_kill(_access: CoreAccess<'_>, _object: *mut UObject)
 
 unsafe fn object_process_remote_function(
     _access: CoreAccess<'_>, _object: *mut UObject, _function: *mut UFunction,
-    _parameters: *mut c_void, _stack: *mut FFrame,
+    _parameters: *mut c_void,
 ) -> RuntimeResult<bool> {
     Ok(false)
 }
@@ -224,6 +224,14 @@ unsafe fn post_load(access: CoreAccess<'_>, object: *mut UObject, kind: NativeRe
 }
 
 unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject, kind: NativeRecordKind) -> RuntimeResult<()> {
+    // Receiver validation traverses field chains as well as classes. Retire
+    // cached layouts before a field can be destroyed or its address reused.
+    if crate::script_binding::is_property(kind) || matches!(kind,
+        NativeRecordKind::Field | NativeRecordKind::Struct | NativeRecordKind::State
+            | NativeRecordKind::Class | NativeRecordKind::Function | NativeRecordKind::Enum | NativeRecordKind::Const)
+    {
+        access.invalidate_reflection_caches();
+    }
     if kind == NativeRecordKind::Class {
         return unsafe { destroy_class(access, object.cast::<UClass>()) };
     }
@@ -233,6 +241,9 @@ unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject, kind: NativeReco
         NativeRecordKind::Struct | NativeRecordKind::State | NativeRecordKind::Function => {
             let structure = object.cast::<UStruct>();
             unsafe { release_raw_array(ptr::addr_of_mut!((*structure).script)); }
+            if kind == NativeRecordKind::Function {
+                unsafe { crate::object_owner::OwnedFunctionRecord::release_bindings(object.cast()); }
+            }
         }
         NativeRecordKind::TextBuffer => {
             let record = object.cast::<core_records::TextBufferRecord>();
@@ -366,6 +377,7 @@ pub(crate) unsafe fn release_map_storage(map: *mut core_records::MapStorageRaw) 
         ptr::addr_of_mut!((*map).hash_count).write(0);
     }
 }
+#[repr(C)]
 struct ClassCachePair {
     hash_next: i32,
     key: *mut c_void,
@@ -487,11 +499,22 @@ unsafe fn serialize_record(
 pub(crate) unsafe fn serialize_object_base(
     access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
+    if archive.is_loading() && !archive.is_trans() {
+        let frame = unsafe { (*object).state_frame.cast::<FStateFrame>() };
+        if !frame.is_null() { unsafe { crate::script_state::invalidate(frame); } }
+    }
     let mut stack_guard = 0;
     object_serialization::serialize_with_runtime(
         RF_DEBUG_SERIALIZE, RF_HAS_STACK, true, &mut stack_guard,
         |leaf, a, b| unsafe { serialize_leaf(access, object, archive, leaf, a, b) },
-    )
+    )?;
+    if archive.mode() == crate::object_archive::ArchiveMode::Reference {
+        let frame = unsafe { (*object).state_frame.cast::<FStateFrame>() };
+        if !frame.is_null() {
+            unsafe { crate::script_state::serialize_payload_references(frame, archive)?; }
+        }
+    }
+    Ok(())
 }
 
 unsafe fn serialize_leaf(
@@ -530,7 +553,11 @@ unsafe fn serialize_leaf(
             let frame = unsafe { ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>() };
             if frame.is_null() { return Err(RuntimeError::new("Object has no execution frame")); }
             match leaf {
-                Node => { unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*frame).node).cast())?; } }
+                Node => {
+                    // A legacy offset is derived only from a consistent published native marker.
+                    if archive.is_saving() { unsafe { crate::script_state::verify_published_marker(frame)?; } }
+                    unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*frame).node).cast())?; }
+                }
                 StateNode => { unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*frame).state_node).cast())?; } }
                 ProbeMask => {
                     let mut value = unsafe { ptr::addr_of!((*frame).probe_mask).read() };
@@ -560,6 +587,21 @@ unsafe fn serialize_leaf(
             let frame = unsafe { ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>() };
             if frame.is_null() { return Err(RuntimeError::new("Object has no execution frame")); }
             unsafe { ptr::addr_of_mut!((*frame).code).write(a as *mut u8); }
+            if archive.is_loading() {
+                let node = unsafe { (*frame).node.cast::<hp2_abi::engine::generated::UState>() };
+                if !node.is_null() {
+                    let offset = if a == 0 { None } else {
+                        let script = unsafe { (*node.cast::<UStruct>()).script };
+                        Some((a - script.data as usize) as i32)
+                    };
+                    if let Some(offset) = offset {
+                        // Validate incoming bytes for both backends, not every
+                        // ordinary GotoLabel binding of already-loaded metadata.
+                        unsafe { access.validate_state_resume_offset(node.cast(), offset)?; }
+                    }
+                    unsafe { access.bind_state_resume(frame, node, offset)?; }
+                }
+            }
             Ok(0)
         }
         ScriptCount => {

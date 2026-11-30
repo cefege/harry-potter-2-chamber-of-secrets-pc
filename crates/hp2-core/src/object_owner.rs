@@ -8,10 +8,11 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::object_bootstrap::{Hp2ObjectHeaderKind, initialize_header};
 use crate::core_class_specs::{NativeClassSpec, NativeRecordKind};
-use crate::canonical_vm_native::CanonicalVmNative;
+use crate::canonical_vm_native::{VmNativeSpec, FrameFreeNativeSpec};
 use crate::core_native_catalog::CoreNative;
 use crate::core_records::ClassRecord;
 use crate::object_archive::ObjectArchive;
+use crate::script_profile::ScriptObjectOrigin;
 use hp2_abi::engine::generated::{UFunction, UObject};
 use std::alloc::Layout;
 use std::ffi::c_void;
@@ -33,6 +34,8 @@ pub struct OwnedObject {
     layout: Layout,
     teardown: TeardownState,
     teardown_bucket: i32,
+    pub(crate) script_origin: ScriptObjectOrigin,
+    pub(crate) state_receiver: std::cell::Cell<Option<crate::script_state_binding::CachedStateReceiver>>,
 }
 
 impl OwnedObject {
@@ -50,6 +53,8 @@ impl OwnedObject {
             layout,
             teardown: TeardownState::Unpublished,
             teardown_bucket: 0,
+            script_origin: ScriptObjectOrigin::default(),
+            state_receiver: std::cell::Cell::new(None),
         })
     }
 
@@ -92,6 +97,7 @@ impl OwnedObject {
     }
 
     pub(crate) fn begin_teardown(&mut self) {
+        self.state_receiver.set(None);
         self.teardown = TeardownState::Destroying;
     }
 
@@ -175,7 +181,7 @@ pub struct ClassOps {
     pub visit_references: for<'a, 'b> unsafe fn(CoreAccess<'a>, *mut UObject, &ObjectArchive<'b>) -> RuntimeResult<()>,
     pub is_pending_kill: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<bool>,
     pub process_remote_function: for<'a> unsafe fn(
-        CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void, *mut hp2_abi::engine::generated::FFrame,
+        CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void,
     ) -> RuntimeResult<bool>,
     pub execute_event: for<'a> unsafe fn(
         CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void, *mut c_void,
@@ -243,7 +249,9 @@ pub enum CanonicalNativeBinding {
     /// An intrinsic implementation from Core's immutable catalog.
     Core(CoreNative),
     /// A Rust implementation registered by the canonical owner's subsystem.
-    External(CanonicalVmNative),
+    External(&'static VmNativeSpec),
+    /// A frame-free Rust implementation registered by the canonical owner's subsystem.
+    FrameFree(&'static FrameFreeNativeSpec),
 }
 
 /// A function's direct native binding is owned by that function's stable record.
@@ -252,6 +260,7 @@ pub(crate) struct OwnedFunctionRecord {
     pub raw: UFunction,
     binding: MaybeUninit<Option<CanonicalNativeBinding>>,
     initialized: bool,
+    compiled: std::cell::Cell<Option<crate::script_binding::CachedScriptBinding>>,
 }
 
 impl OwnedFunctionRecord {
@@ -261,6 +270,7 @@ impl OwnedFunctionRecord {
         unsafe {
             std::ptr::addr_of_mut!((*record).binding).write(MaybeUninit::new(binding));
             std::ptr::addr_of_mut!((*record).initialized).write(true);
+            std::ptr::addr_of_mut!((*record).compiled).write(std::cell::Cell::new(None));
         }
     }
 
@@ -271,5 +281,30 @@ impl OwnedFunctionRecord {
             return Err(RuntimeError::new("Function metadata is not initialized"));
         }
         Ok(unsafe { (*record).binding.assume_init_read() })
+    }
+
+    /// # Safety
+    /// The pointer identifies a live, fully allocated canonical function record.
+    pub(crate) unsafe fn compiled(record: *const Self) -> RuntimeResult<Option<crate::script_binding::CachedScriptBinding>> {
+        if !unsafe { (*record).initialized } {
+            return Err(RuntimeError::new("Function metadata is not initialized"));
+        }
+        Ok(unsafe { (*record).compiled.get() })
+    }
+
+    /// # Safety
+    /// The complete canonical function allocation is live and initialized.
+    pub(crate) unsafe fn cache_compiled(record: *mut Self, binding: crate::script_binding::CachedScriptBinding) {
+        unsafe { (*record).compiled.set(Some(binding)); }
+    }
+
+    /// # Safety
+    /// Called once while finalizing the complete canonical function allocation.
+    pub(crate) unsafe fn release_bindings(record: *mut Self) {
+        unsafe {
+            (*record).compiled.set(None);
+            std::ptr::addr_of_mut!((*record).binding).write(MaybeUninit::new(None));
+            (*record).initialized = false;
+        }
     }
 }

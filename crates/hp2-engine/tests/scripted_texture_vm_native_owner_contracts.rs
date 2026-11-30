@@ -1,15 +1,17 @@
 use hp2_abi::engine::generated::{
-    self, FColor, FFontCharacter, FFontPage, FFrame, FMipmap, TArrayRaw, UFont,
-    UObject, UPalette, UTexture, UFunction, UProperty, UStruct,
+    self, FColor, FFontCharacter, FFontPage, FMipmap, TArrayRaw, UFont,
+    UObject, UPalette, UTexture,
 };
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
     core_access::{CoreAccess, CoreOptions, RuntimeResult},
     lazy_array::{self, LazyArraySlots},
-    name_owner::FindName,
 };
 use hp2_engine::EngineOwner;
-use std::{ffi::c_void, mem::size_of, path::PathBuf, ptr};
+#[path = "s5a_declared_natives/mod.rs"]
+mod s5a_declared_natives;
+use s5a_declared_natives::{invoke, Caller, Ret, A};
+use std::{mem::size_of, path::PathBuf, ptr};
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
@@ -53,32 +55,14 @@ unsafe fn pixels(texture: *mut UTexture) -> Vec<u8> {
     let data = unsafe { ptr::addr_of!((*mip).data_array.data).read_unaligned().cast::<u8>() };
     unsafe { std::slice::from_raw_parts(data, size).to_vec() }
 }
-fn float_arg(value: f32) -> Vec<u8> { let mut out=vec![0x1e]; out.extend(value.to_le_bytes()); out }
-unsafe fn object_arg(object: *mut UObject) -> Vec<u8> { let mut out=vec![0x20]; out.extend(unsafe{(*object).index}.to_le_bytes()); out }
-fn string_arg(value: &str) -> Vec<u8> { let mut out=vec![0x34]; for unit in value.encode_utf16().chain([0]) { out.extend(unit.to_le_bytes()); } out }
-unsafe fn call(access: CoreAccess<'_>, object: *mut UObject, index: u32, args: Vec<u8>, locals: *mut c_void) -> RuntimeResult<()> {
+
+const CLASS: &str = "Engine.ScriptedTexture";
+
+/// The whole native family against fresh canonical resources, through one caller kind.
+unsafe fn scenario(access: CoreAccess<'_>, how: Caller) {
     unsafe {
-        let function = construct(access, "Core.Function", (*object).class.cast()).cast::<UFunction>();
-        let mut code = args; code.push(0x16); set_values(ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast(), &code);
-        let start=(*function.cast::<UStruct>()).script.data.cast::<u8>(); let mut frame=FFrame{node:function.cast(),object:object.cast(),code:start,locals:locals.cast(),parent:ptr::null_mut()};
-        access.execute_vm_native_index(object,index,&raw mut frame,ptr::null_mut())?;
-        assert_eq!(frame.code,start.add(code.len()),"native {index} consumes the complete source argument list");
-        Ok(())
-    }
-}
-unsafe fn property(access: CoreAccess<'_>, parent: *mut UStruct, name: &str, offset: i32) -> i32 {
-    let class = access.native_class("Core.FloatProperty").unwrap();
-    let value = unsafe { access.construct_object(class, parent.cast(), access.intern_str(name, FindName::Add).unwrap(), 0, ptr::null_mut()) }.unwrap().cast::<UProperty>();
-    unsafe { (*value).offset=offset;(*value).element_size=4;(*value).array_dim=1;(*value.cast::<hp2_abi::engine::generated::UField>()).next=(*parent).children;(*parent).children=value.cast();(*value.cast::<UObject>()).index }
-}
-#[test]
-fn scripted_texture_vm_natives_rasterize_measure_replace_and_release_real_core_resources() {
-    let root=PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("test artifact directory")).join(format!("scripted-texture-vm-{}",std::process::id()));
-    std::fs::create_dir_all(root.join("System")).unwrap();std::fs::write(root.join("System/Default.ini"),"").unwrap();std::fs::write(root.join("System/DefUser.ini"),"").unwrap();
-    let owner=EngineOwner::new(CoreOptions{data_root:root.clone(),system_ini:root.join("System/Default.ini"),user_ini:root.join("System/DefUser.ini"),command_line:Vec::new(),output,log_file:Some(std::fs::File::create(root.join("runtime.log")).unwrap())}).unwrap();
-    let access=owner.access();
-    unsafe {
-        let scripted=access.construct_object(access.native_class("Engine.ScriptedTexture").unwrap(),access.transient_package(),access.intern_str("Scripted",FindName::Add).unwrap(),0,ptr::null_mut()).unwrap();
+        let tag = format!("{how:?}");
+        let scripted=access.construct_object(access.native_class("Engine.ScriptedTexture").unwrap(),access.transient_package(),0,0,ptr::null_mut()).unwrap();
         (*scripted.cast::<UTexture>()).base.u_size=3;(*scripted.cast::<UTexture>()).base.v_size=3;(*scripted.cast::<UTexture>()).base.u_bits=2;(*scripted.cast::<UTexture>()).base.v_bits=2;
         let own_palette=palette(access,access.transient_package());let source_palette=palette(access,access.transient_package());(*scripted.cast::<UTexture>()).base.palette=own_palette.cast();
         set_mip(access,scripted.cast(),3,&[0,0,0,0,0,0,0,0,0]);
@@ -88,23 +72,22 @@ fn scripted_texture_vm_natives_rasterize_measure_replace_and_release_real_core_r
         let font=construct(access,"Engine.Font",access.transient_package()).cast::<UFont>();(*font).characters_per_page=256;
         let mut glyphs=vec![FFontCharacter{start_u:0,start_v:0,u_size:0,v_size:0};256];glyphs[65]=FFontCharacter{start_u:1,start_v:0,u_size:1,v_size:1};
         let mut page=FFontPage{texture:glyph_tex.cast(),characters:TArrayRaw{data:ptr::null_mut(),num:0,max:0}};set_values(ptr::addr_of_mut!(page.characters),&glyphs);set_values(ptr::addr_of_mut!((*font).pages),&[page]);
+        let call = |name: &str, args: &[A<'_>]| invoke(access, how, scripted, CLASS, name, args, Ret::Void);
 
-        let mut draw=Vec::new();draw.extend(float_arg(0.));draw.extend(float_arg(0.));draw.extend(string_arg("A"));draw.extend(object_arg(font.cast()));call(access,scripted,472,draw,ptr::null_mut()).unwrap();
-        assert_eq!(pixels(scripted.cast()),vec![1,0,0,0,0,0,0,0,0],"DrawText rasterizes the glyph bitmap into the canonical destination mip");
+        call("DrawText", &[A::Float(0.), A::Float(0.), A::Str("A"), A::Object(font.cast())]).unwrap();
+        assert_eq!(pixels(scripted.cast()),vec![1,0,0,0,0,0,0,0,0],"{tag}: DrawText rasterizes the glyph bitmap into the canonical destination mip");
 
-        let mut colored=Vec::new();colored.extend(float_arg(0.));colored.extend(float_arg(0.));colored.extend(string_arg("A"));colored.extend(object_arg(font.cast()));colored.extend([0x1d,10,10,10,255]);call(access,scripted,474,colored,ptr::null_mut()).unwrap();
-        assert_eq!(pixels(scripted.cast())[0],10,"DrawColoredText maps its FColor through the destination palette");
+        call("DrawColoredText", &[A::Float(0.), A::Float(0.), A::Str("A"), A::Object(font.cast()), A::Color([10,10,10,255])]).unwrap();
+        assert_eq!(pixels(scripted.cast())[0],10,"{tag}: DrawColoredText maps its FColor through the destination palette");
 
-        let mut out=[0.0f32;2];let mut measure=string_arg("A");
-        let text_function=construct(access,"Core.Function",(*scripted).class.cast()).cast::<UFunction>();let x=property(access,text_function.cast(),"XL",0);let y=property(access,text_function.cast(),"YL",4);
-        measure.push(0);measure.extend(x.to_le_bytes());measure.push(0);measure.extend(y.to_le_bytes());measure.extend(object_arg(font.cast()));
-        call(access,scripted,476,measure,out.as_mut_ptr().cast()).unwrap();
-        assert_eq!(out,[1.0,1.0],"TextSize writes glyph width and maximum height through both FLOAT out references");
+        let measured = call("TextSize", &[A::Str("A"), A::Out(0), A::Out(1), A::Object(font.cast())]).unwrap();
+        assert_eq!(measured.outs,[1.0,1.0],"{tag}: TextSize writes glyph width and maximum height through both FLOAT out references");
 
-        let mut tile=Vec::new();for value in [0.,0.,3.,3.,0.,0.,3.,3.] {tile.extend(float_arg(value));}tile.extend(object_arg(tile_tex.cast()));tile.push(0x28);call(access,scripted,473,tile,ptr::null_mut()).unwrap();
-        assert_eq!(pixels(scripted.cast()),vec![9,8,0,7,6,0,0,0,0],"DrawTile writes the clipped indexed source pixels using canonical palette mapping");
-        let replacement_args=object_arg(replacement.cast());call(access,scripted,475,replacement_args,ptr::null_mut()).unwrap();
-        assert_eq!(pixels(scripted.cast()),vec![4,3,2,1,12,11,10,9,8],"ReplaceTexture overwrites the complete matching destination mip");
+        let mut tile = [0.,0.,3.,3.,0.,0.,3.,3.].map(A::Float).to_vec(); tile.extend([A::Object(tile_tex.cast()), A::Bool(false)]);
+        call("DrawTile", &tile).unwrap();
+        assert_eq!(pixels(scripted.cast()),vec![9,8,0,7,6,0,0,0,0],"{tag}: DrawTile writes the clipped indexed source pixels using canonical palette mapping");
+        call("ReplaceTexture", &[A::Object(replacement.cast())]).unwrap();
+        assert_eq!(pixels(scripted.cast()),vec![4,3,2,1,12,11,10,9,8],"{tag}: ReplaceTexture overwrites the complete matching destination mip");
 
         let ticking=construct(access,"Engine.ScriptedTexture",access.transient_package()).cast::<generated::UScriptedTexture>();
         (*ticking).base.base.u_size=2;(*ticking).base.base.v_size=2;
@@ -116,11 +99,26 @@ fn scripted_texture_vm_natives_rasterize_measure_replace_and_release_real_core_r
         (*ticking.cast::<UObject>()).object_flags|=hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
         access.conditional_post_load(ticking.cast()).unwrap();
         (*scripted.cast::<generated::UScriptedTexture>()).local_time=1.0;
-        let mut tile=Vec::new();for value in [0.,0.,3.,3.,0.,0.,3.,3.] {tile.extend(float_arg(value));}
-        tile.extend(object_arg(ticking.cast()));tile.push(0x28);
-        call(access,scripted,473,tile,ptr::null_mut()).unwrap();
-        assert_eq!(pixels(scripted.cast()),vec![9,8,2,7,6,11,10,9,8],"Get/Lock dispatches ScriptedTexture's real virtual Tick and refreshes its source bitmap before sampling");
-        assert!(!access.object_at((*replacement.cast::<UObject>()).index).is_null(),"native calls borrow their canonical texture arguments without consuming their Core lifetimes");
+        let mut tile = [0.,0.,3.,3.,0.,0.,3.,3.].map(A::Float).to_vec(); tile.extend([A::Object(ticking.cast()), A::Bool(false)]);
+        call("DrawTile", &tile).unwrap();
+        assert_eq!(pixels(scripted.cast()),vec![9,8,2,7,6,11,10,9,8],"{tag}: Get/Lock dispatches ScriptedTexture's real virtual Tick and refreshes its source bitmap before sampling");
+        assert!(!access.object_at((*replacement.cast::<UObject>()).index).is_null(),"{tag}: native calls borrow their canonical texture arguments without consuming their Core lifetimes");
     }
-    owner.shutdown().unwrap();std::fs::write(root.join("report.txt"),"ScriptedTexture natives rasterize, measure, replace, and retain canonical resources\n").unwrap();
+}
+
+#[test]
+fn scripted_texture_vm_natives_rasterize_measure_replace_and_release_real_core_resources() {
+    let root=PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("test artifact directory")).join(format!("scripted-texture-vm-{}",std::process::id()));
+    std::fs::create_dir_all(root.join("System")).unwrap();std::fs::write(root.join("System/Default.ini"),"").unwrap();std::fs::write(root.join("System/DefUser.ini"),"").unwrap();
+    // SAFETY: this isolated fixture owner executes only the declarations and scripts authored below.
+    let owner=unsafe{EngineOwner::new_for_script_fixtures(CoreOptions{ content_profile: None,data_root:root.clone(),system_ini:root.join("System/Default.ini"),user_ini:root.join("System/DefUser.ini"),command_line:Vec::new(),output,log_file:Some(std::fs::File::create(root.join("runtime.log")).unwrap())})}.unwrap();
+    let access=owner.access();
+    access.set_process_mode(hp2_core::core_access::CoreProcessMode{is_client:true,is_server:true,is_scriptable:true,..access.process_mode()});
+    // SAFETY: the owner outlives every constructed record; both callers use only declarations authored for it.
+    unsafe {
+        // Interpreted bytecode through the marshalling bridge, then a compiled caller through the same frame-free entries.
+        scenario(access, Caller::Interpreted);
+        scenario(access, Caller::Compiled);
+    }
+    owner.shutdown().unwrap();std::fs::write(root.join("report.txt"),"ScriptedTexture natives rasterize, measure, replace, and retain canonical resources through interpreted and compiled callers\n").unwrap();
 }

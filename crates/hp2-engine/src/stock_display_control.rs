@@ -69,7 +69,7 @@ unsafe fn set_edit(access: CoreAccess<'_>, combo: *mut UObject, text: &str) -> R
     if unsafe { string(access, edit, "Value")? } == text { return Ok(()); }
     let p = unsafe { property(access, edit, "Value", "Core.StrProperty", size_of::<TArrayRaw>())?.cast::<TArrayRaw>() };
     let mut old = unsafe { p.read_unaligned() };
-    let result = unsafe { access.write_vm_fstring_result(&mut old, &text.chars().map(|c| c as i32).collect::<Vec<_>>()) };
+    let result = unsafe { access.write_vm_fstring_result(&mut old, &text.chars().map(|c| c as crate::params::TChar).collect::<Vec<_>>()) };
     unsafe { p.write_unaligned(old); } result
 }
 unsafe fn bool_prop(access: CoreAccess<'_>, object: *mut UObject, name: &str) -> RuntimeResult<bool> {

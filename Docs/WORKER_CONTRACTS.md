@@ -14,6 +14,18 @@ Before starting, specify:
 
 For behavioral changes, select tests that exercise the affected path and failure cases. Where relevant, include ABI/layout, reentry, teardown and platform-backed process tests, not just pure policy tests. A changed default or feature-gate promotion needs explicit authorization and matching acceptance evidence. Native-text gate descriptions currently disagree between `Build/feature-gates.json` and historical guidance in `Docs/OPERATIONS.md`; report the conflict rather than choosing a new policy or default.
 
+## Gameplay and content task boundaries
+
+Use [MODDING.md](MODDING.md)'s owner map and complete example when assigning
+authored behavior or retail overlays. Generated compatibility crates are not
+an edit surface. Bound policy, frozen ABI adapter, ownership admission and
+production caller together; require exactly one production entry and a
+declaration-specific differential contract before calling a cutover complete.
+Content tasks must state explicit mod roots, supported contributions and save
+identity effects. Reuse the maintained current-save/survival runners and process
+owner for isolated retail evidence; do not add another supervisor or infer
+Linux qualification from a macOS result.
+
 ## Handback
 
 Report:

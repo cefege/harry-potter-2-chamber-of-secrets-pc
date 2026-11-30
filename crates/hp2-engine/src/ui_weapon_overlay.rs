@@ -140,10 +140,10 @@ unsafe fn native_ready(a: CoreAccess<'_>, owner: &str, name: &str, index: u16) -
     // SAFETY: declared validates function metadata; the catalog query executes no native or script.
     unsafe {
         let function = declared(a, owner, name)?;
-        let descriptor = crate::engine_vm_native::ENGINE_VM_NATIVES.iter()
+        let frame_free = crate::engine_vm_native::ENGINE_FRAME_FREE_CATALOGS.iter().flat_map(|catalog| catalog.iter())
             .find(|native| native.class_name == owner && native.function_name == name && native.native_index == Some(index));
-        if (*function).i_native != index || (*function).function_flags & 0x400 == 0
-            || !descriptor.is_some_and(|native| a.effective_external_vm_native_is(index, native)) {
+        let registered = frame_free.is_some_and(|native| a.effective_frame_free_native_is(index, native));
+        if (*function).i_native != index || (*function).function_flags & 0x400 == 0 || !registered {
             return Err(RuntimeError::new("Weapon overlay canonical native unavailable"));
         }
         Ok(function)

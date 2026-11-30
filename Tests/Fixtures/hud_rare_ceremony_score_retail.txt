@@ -1,0 +1,11 @@
+# Candidate Entryhall_hub score-change measurement, not a visibility witness.
+# Private bindings: F5=AddHPointsG 10; F6=AddHPointsG -5.
+# HPConsole.AddHPointsG is a retail exec; use private debug-enabled Game.ini.
+# Observe actual score changes and scripted texture callback before claiming coverage.
+# Suggested 160 ticks and complete-frame captures 10,50,90,140 in both HUD modes.
+tick 0.033333335
+idle 25
+press F5
+idle 40
+press F6
+idle 85

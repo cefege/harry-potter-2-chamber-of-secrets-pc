@@ -498,7 +498,7 @@ fn publish_file(path: &Path, original: &Option<Vec<u8>>, bytes: &[u8]) -> Runtim
 fn terminated(text: &[u32]) -> &[u32] { &text[..text.iter().position(|unit| *unit == 0).unwrap_or(text.len())] }
 fn lower_ascii(text: &[u32]) -> Vec<u32> { text.iter().map(|unit| if (b'A' as u32..=b'Z' as u32).contains(unit) { unit + 32 } else { *unit }).collect() }
 fn equal_fold(a: &[u32], b: &[u32]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(&left, &right)| fold(left) == fold(right))
+    a.len() == b.len() && a.iter().zip(b).all(|(&left, &right)| left == right || fold(left) == fold(right))
 }
 fn fold(unit: u32) -> u32 {
     if char::from_u32(unit).is_some() {

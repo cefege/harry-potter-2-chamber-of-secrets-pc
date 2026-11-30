@@ -7,7 +7,7 @@ use hp2_core::{
     object_owner::ClassOps,
     name_owner::FindName,
 };
-use std::{alloc::Layout, cell::RefCell, collections::HashMap, ptr, rc::Rc};
+use std::{alloc::Layout, cell::{Cell, RefCell}, collections::HashMap, ptr::{self, NonNull}, rc::Rc};
 
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 const TRANSIENT: u32 = 0x0000_2000;
@@ -99,6 +99,9 @@ unsafe fn finalize_members(access: CoreAccess<'_>, object: *mut UObject) -> Runt
     if object.is_null() { return Err(RuntimeError::new("Null canonical UConsole")); }
     if let Some(owner) = access.owner_context::<crate::core_owner::EngineState>() {
         owner.console.remove(object.cast());
+        if owner.console.startup_menu.get().is_some_and(|pending| pending.as_ptr().cast::<UObject>() == object) {
+            owner.console.startup_menu.set(None);
+        }
     }
     Ok(())
 }
@@ -113,9 +116,15 @@ unsafe fn visit_references(access: CoreAccess<'_>, object: *mut UObject, archive
 
 /// Per-owner frame snapshots used by canonical PreRender/PostRender pairs.
 #[derive(Default)]
-pub(crate) struct ConsoleOwnerState { frames: RefCell<HashMap<usize, FSceneNode>> }
+pub(crate) struct ConsoleOwnerState {
+    frames: RefCell<HashMap<usize, FSceneNode>>,
+    startup_menu: Cell<Option<NonNull<UConsole>>>,
+}
 
 impl ConsoleOwnerState {
+    pub(crate) fn request_startup_menu(&self, console: NonNull<UConsole>) {
+        self.startup_menu.set(Some(console));
+    }
     pub(crate) fn insert_saved_frame(&self, console: *mut UConsole, frame: FSceneNode) {
         self.frames.borrow_mut().insert(console as usize, frame);
     }
@@ -258,16 +267,52 @@ pub(crate) unsafe fn event_post_render(
     if console.is_null() || canvas.is_null() {
         return Err(RuntimeError::new("Null canonical Console PostRender argument"));
     }
+    let _menu_canvas = crate::retail_frontend::drawing_console(console.cast(), canvas.cast());
+    let state = state(access)?;
+    if state.startup_menu.get().is_some_and(|pending| pending.as_ptr() == console) {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_startup_menu");
+        // Consume before calling scripts: root creation and OpenBook synchronously reenter the VM.
+        state.startup_menu.set(None);
+        if !crate::retail_frontend::active() {
+            return Err(RuntimeError::new("Retail startup menu hooks are unavailable"));
+        }
+        // SAFETY: the viewport owns this live console/canvas; reflected helpers validate book/layout.
+        unsafe {
+            use crate::{stock_graphics_menu::{boolean, object, read_boolean}, ui_vm::{invoke, V}};
+            let root_phase = crate::game_engine_owner::cold_tick_trace::phase("console_create_root");
+            if !read_boolean(access, console.cast(), "bCreatedRoot")? {
+                invoke(access, console.cast(), "RenderUWindow", &[("Canvas", V::Obj(canvas.cast()))], &[], ptr::null_mut())?;
+            }
+            drop(root_phase);
+            let book_phase = crate::game_engine_owner::cold_tick_trace::phase("console_open_book");
+            let book = object(access, console.cast(), "menuBook")?;
+            boolean(access, book, "bGamePlaying", false)?;
+            invoke(access, book, "OpenBook", &[("pageName", V::S("MAIN"))], &[], ptr::null_mut())?;
+            drop(book_phase);
+            if std::env::var_os("HP2_UI_DEBUG").is_some() {
+                let root = object(access, console.cast(), "Root")?;
+                let page = object(access, book, "CurPage")?;
+                eprintln!("HP2_STARTUP_MENU data_root={} active={} root_visible={} book_visible={} book_open={} page_visible={} root_size={}x{}",
+                    access.data_root().display(), read_boolean(access, console.cast(), "bUWindowActive")?,
+                    read_boolean(access, root, "bWindowVisible")?, read_boolean(access, book, "bWindowVisible")?,
+                    read_boolean(access, book, "bIsOpen")?, read_boolean(access, page, "bWindowVisible")?,
+                    crate::ui_console_views::float(access, root, "WinWidth")?,
+                    crate::ui_console_views::float(access, root, "WinHeight")?);
+            }
+        }
+    }
     let name = access.intern_str("PostRender", FindName::Find)?;
     let function = unsafe { access.find_object_function_by_name(console.cast(), name, false)? };
     if function.is_null() {
         return Err(RuntimeError::new("Canonical Console PostRender metadata is unavailable"));
     }
-    if unsafe { crate::ui_console_views::post_render(access, console.cast(), canvas.cast(), function)? } {
-        return Ok(());
-    }
+    let view_phase = crate::game_engine_owner::cold_tick_trace::phase("console_ui_view");
+    let handled = unsafe { crate::ui_console_views::post_render(access, console.cast(), canvas.cast(), function)? };
+    drop(view_phase);
+    if handled { return Ok(()); }
     #[repr(C)] struct Params { canvas: *mut UCanvas }
     let mut params = Params { canvas };
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_script_post_render");
     unsafe { access.execute_event(console.cast(), function, (&mut params as *mut Params).cast(), ptr::null_mut()) }
 }
 

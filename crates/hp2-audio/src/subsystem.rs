@@ -4,15 +4,15 @@
 //! `UnregisterSound`, and `GetNewStreamStruct`.
 //!
 //! Rust owns the `Sources`, `Buffers`, and `Streams` tables that the original
-//! kept on `UALAudioSubsystem`, plus every OpenAL call made on them. Engine
+//! kept on `UALAudioSubsystem`, along with their mixer resources. Engine
 //! state (`USound`, `AActor`, `ULevel`, `UViewport`, file streams, the ogg
-//! decoder) is reached only through [`Host`]. The C++ shell keeps the UObject,
-//! its config properties, and the function table that implements `Host`.
+//! decoder) is reached only through [`Host`]. The Rust engine owns the UObject
+//! and adapts its configuration properties to subsystem calls.
 
-use crate::al::{
-    AL_FORMAT_MONO8, AL_FORMAT_MONO16, AL_FORMAT_STEREO8, AL_FORMAT_STEREO16,
-    AL_INVERSE_DISTANCE_CLAMPED, al_error,
-};
+use std::collections::VecDeque;
+
+use crate::mixer::{Clip, ClipId, Listener, MixerControl, PcmFormat, QueueId, VoiceId, VoiceParams};
+use crate::output::Output;
 pub use crate::ambient::SF_LOOPING;
 use crate::fade::FadeMode;
 use crate::host::{Host, HostFailed, HostResult, LogKind, SoundInfo};
@@ -44,8 +44,8 @@ pub const SF_HAS_LIPSYNC: i32 = 128;
 /// being registered (and left behind by a failed ogg/XA registration).
 pub const HANDLE_PENDING: i32 = 0xDEAD_BEEFu32 as i32;
 
-/// Config values that the C++ shell passes on every call. The UObject keeps
-/// the properties; Rust reads these values and writes `roll_off` back (Init).
+/// Config values supplied by the Rust engine owner on each call. The UObject
+/// retains the properties; initialization writes `roll_off` back.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
     pub doppler_factor: f32,
@@ -68,12 +68,14 @@ pub struct Config {
     pub reverse_stereo: bool,
 }
 
-/// One OpenAL voice (`ALSource` in the original).
+/// One mixer voice (`ALSource` in the original).
 #[derive(Debug)]
 pub struct Source {
     /// `USound*` as an opaque handle; 0 is `NULL`.
     pub sound: usize,
-    pub source: u32,
+    pub source: VoiceId,
+    pub params: VoiceParams,
+    pub(crate) pending: Vec<QueueId>,
     /// `AActor*` as an opaque handle; 0 is `NULL`.
     pub actor: usize,
     pub location: Vec3,
@@ -98,11 +100,13 @@ pub struct Source {
 }
 
 impl Source {
-    /// A zeroed voice bound to an OpenAL source name (`AddZeroed` + assignment).
-    pub fn empty(source: u32) -> Self {
+    /// A zeroed voice bound to a mixer slot.
+    pub fn empty(source: VoiceId) -> Self {
         Source {
             sound: 0,
             source,
+            params: VoiceParams::default(),
+            pending: Vec::new(),
             actor: 0,
             location: [0.0; 3],
             priority: 0.0,
@@ -151,7 +155,7 @@ pub struct Stream {
     pub flags: i32,
     pub processed: i32,
     pub rate: i32,
-    pub format: i32,
+    pub format: Option<PcmFormat>,
     pub stream_chunk_size: i32,
     pub name: String,
 }
@@ -174,7 +178,7 @@ impl Stream {
             flags: 0,
             processed: 0,
             rate: 0,
-            format: 0,
+            format: None,
             stream_chunk_size: 0,
             name: String::new(),
         }
@@ -187,13 +191,16 @@ impl Stream {
     }
 }
 
-/// The subsystem state. The C++ shell owns one boxed instance per
-/// `UALAudioSubsystem` and calls the methods below through FFI.
+/// Subsystem state owned by the Rust engine's canonical audio resource owner.
 #[derive(Debug)]
 pub struct Subsystem {
     pub initialized: bool,
-    pub device: usize,
-    pub context: usize,
+    pub(crate) mixer: Option<MixerControl>,
+    pub(crate) output: Option<Output>,
+    pub(crate) clips: Vec<Option<Clip>>,
+    pub(crate) completions: Vec<VecDeque<ClipId>>,
+    pub(crate) listener: Listener,
+    verification_output: bool,
     /// `UViewport*` as an opaque handle; 0 is `NULL`.
     pub viewport: usize,
     /// Only `ZoneNumber` of the original `RegionListener` is used.
@@ -216,8 +223,12 @@ impl Subsystem {
     pub fn new(last_time: i64) -> Self {
         Subsystem {
             initialized: false,
-            device: 0,
-            context: 0,
+            mixer: None,
+            output: None,
+            clips: Vec::new(),
+            completions: Vec::new(),
+            listener: Listener::default(),
+            verification_output: false,
             viewport: 0,
             region_listener_zone: 0,
             last_position: [0.0; 3],
@@ -229,6 +240,71 @@ impl Subsystem {
             sources: Vec::new(),
             buffers: Vec::new(),
             streams: Vec::new(),
+        }
+    }
+
+    /// Register immutable PCM and return its one-based buffer identifier.
+    pub(crate) fn register_clip<H: Host + ?Sized>(
+        &mut self,
+        host: &mut H,
+        format: PcmFormat,
+        rate: i32,
+        data: &[u8],
+    ) -> HostResult<u32> {
+        let clip = self.make_clip(host, format, rate, data)?;
+        let Some(id) = self.clips.len().checked_add(1).and_then(|n| u32::try_from(n).ok()) else {
+            host.app_error("Audio clip identifiers exhausted")?;
+            return Err(HostFailed);
+        };
+        self.clips.push(Some(clip));
+        Ok(id)
+    }
+
+    /// Replace a retired streaming clip without changing its buffer identifier.
+    pub(crate) fn replace_clip<H: Host + ?Sized>(
+        &mut self,
+        host: &mut H,
+        id: u32,
+        format: PcmFormat,
+        rate: i32,
+        data: &[u8],
+    ) -> HostResult<()> {
+        let Some(index) = id.checked_sub(1).map(|i| i as usize).filter(|&i| i < self.clips.len() && self.clips[i].is_some()) else {
+            host.app_error("Invalid audio clip identifier")?;
+            return Err(HostFailed);
+        };
+        let clip = self.make_clip(host, format, rate, data)?;
+        self.clips[index] = Some(clip);
+        Ok(())
+    }
+
+    fn make_clip<H: Host + ?Sized>(
+        &mut self,
+        host: &mut H,
+        format: PcmFormat,
+        rate: i32,
+        data: &[u8],
+    ) -> HostResult<Clip> {
+        let result = match (self.mixer.as_mut(), u32::try_from(rate)) {
+            (Some(mixer), Ok(rate)) => mixer.clip(format, rate, data),
+            _ => Err(crate::mixer::MixerError::InvalidPcm),
+        };
+        result.map_err(|error| {
+            let _ = host.app_error(&format!("Audio mixer: {error}"));
+            HostFailed
+        })
+    }
+
+    /// Drain all mixer completions into their owning source queues.
+    pub(crate) fn route_completions(&mut self) {
+        let Some(mixer) = self.mixer.as_mut() else { return };
+        while let Some(event) = mixer.completion() {
+            if let Some(source) = self.sources.iter().position(|s| s.source == event.voice) {
+                if let Some(index) = self.sources[source].pending.iter().position(|&id| id == event.queue_id) {
+                    self.sources[source].pending.remove(index);
+                    self.completions[source].push_back(event.clip.id());
+                }
+            }
         }
     }
 
@@ -251,47 +327,69 @@ impl Subsystem {
         if self.initialized {
             return Ok(true);
         }
-        self.device = host.alc_open_device();
-        if self.device == 0 {
-            host.log(LogKind::Init, "ALAudio: no OpenAL devices found.")?;
-            return Ok(false);
-        }
-        let attributes = [crate::al::ALC_FREQUENCY, 44100, 0];
-        self.context = host.alc_create_context(self.device, &attributes);
-        if self.context == 0 {
-            host.log(LogKind::Init, "ALAudio: context creation failed.")?;
-            return Ok(false);
-        }
-        host.alc_make_context_current(self.context);
-        if al_error(host, "Init", true)? {
-            host.log(LogKind::Init, "ALAudio: makecurrent failed.")?;
-            return Ok(false);
-        }
         if config.max_channels == 0 {
             host.log(LogKind::Init, "MaxChannels == 0")?;
             return Ok(false);
         }
-
-        self.sources.clear();
-        let limit = config.max_channels.min(MAX_AUDIOCHANNELS as i32).max(0);
-        for _ in 0..limit {
-            let source = host.al_gen_source();
-            if al_error(host, "Init (creating sources)", false)? {
-                break;
-            }
-            self.sources.push(Source::empty(source));
-        }
-        if self.sources.is_empty() {
+        let limit = config.max_channels.clamp(0, MAX_AUDIOCHANNELS as i32) as usize;
+        if limit == 0 {
             host.log(LogKind::Init, "ALAudio: couldn't allocate sources")?;
             return Ok(false);
         }
 
+        let verification = crate::verification::enabled();
+        let mut listener = Listener::default();
+        listener.doppler_factor = config.doppler_factor;
+        let create = move |rate, hrtf| -> Result<_, std::io::Error> {
+            let pair = if hrtf {
+                let binaural = crate::binaural::Binaural::new(rate)
+                    .map_err(std::io::Error::other)?;
+                crate::mixer::mixer_with_binaural(rate, limit, 128, 4096, binaural)
+            } else {
+                crate::mixer::mixer(rate, limit, 128, 4096)
+            };
+            let (mut control, signal) = pair.map_err(std::io::Error::other)?;
+            control.set_listener(listener).map_err(std::io::Error::other)?;
+            Ok((control, signal))
+        };
+        let mixer = if verification {
+            let (control, signal) = match create(44_100, false) {
+                Ok(pair) => pair,
+                Err(error) => {
+                    host.app_error(&format!("Audio mixer: {error}"))?;
+                    return Err(HostFailed);
+                }
+            };
+            if let Err(error) = crate::verification::install(signal, 44_100) {
+                host.app_error(&format!("Audio verification: {error}"))?;
+                return Err(HostFailed);
+            }
+            self.verification_output = true;
+            control
+        } else {
+            let (output, control) = match Output::open(move |rate, _layout, hrtf| {
+                let (control, signal) = create(rate, hrtf).map_err(|error| error.to_string())?;
+                Ok((signal, control))
+            }) {
+                Ok(pair) => pair,
+                Err(error) => {
+                    host.app_error(&format!("Audio output: {error}"))?;
+                    return Err(HostFailed);
+                }
+            };
+            self.output = Some(output);
+            control
+        };
+        self.sources = (0..limit)
+            .map(|index| Source::empty(mixer.voice(index).expect("mixer was created with this voice count")))
+            .collect();
+        self.completions = (0..limit).map(|_| VecDeque::new()).collect();
+        self.mixer = Some(mixer);
         self.streams = (0..MAX_AUDIOSTREAMS).map(|_| Stream::empty()).collect();
         if config.roll_off <= 0.0 {
             config.roll_off = 1.0;
         }
-        host.al_distance_model(AL_INVERSE_DISTANCE_CLAMPED);
-        host.al_doppler_factor(config.doppler_factor);
+        self.listener = listener;
 
         self.initialized = true;
         self.last_realtime = false;
@@ -300,15 +398,14 @@ impl Subsystem {
         Ok(true)
     }
 
-    /// `UALAudioSubsystem::Destroy` (the Super::Destroy call and the
-    /// `USound::Audio` clearing are done by the C++ shell).
+    /// `UALAudioSubsystem::Destroy`; the engine owner performs the base-object
+    /// teardown and clears `USound::Audio`.
     pub fn destroy<H: Host + ?Sized>(&mut self, host: &mut H, config: &Config) -> HostResult<()> {
         if !self.initialized {
             return Ok(());
         }
         for i in 0..self.sources.len() {
             self.stop_sound_source(host, i)?;
-            host.al_delete_source(self.sources[i].source);
         }
         self.sources.clear();
 
@@ -321,29 +418,28 @@ impl Subsystem {
             }
         }
 
-        for buffer in &self.buffers {
-            if buffer.buffer != 0 {
-                host.al_delete_buffers(&[buffer.buffer]);
-            }
-        }
         self.buffers.clear();
 
         for stream in &self.streams {
             if stream.id != 0 {
                 host.gfile_destroy_stream(stream.id - 1)?;
             }
-            if stream.st.num_buffers != 0 {
-                host.al_delete_buffers(&stream.st.buffers[..stream.st.num_buffers]);
-            }
         }
-        // Dropping the streams releases the refill buffers.
         self.streams.clear();
-
-        host.alc_make_context_current(0);
-        host.alc_destroy_context(self.context);
-        host.alc_close_device(self.device);
+        self.output = None;
+        if self.verification_output {
+            if let Err(error) = crate::verification::uninstall() {
+                host.app_error(&format!("Audio verification teardown: {error}"))?;
+                return Err(HostFailed);
+            }
+            self.verification_output = false;
+        }
+        self.mixer = None;
+        self.clips.clear();
+        self.completions.clear();
+        self.initialized = false;
         self.set_viewport(host, config, 0)?;
-        host.log(LogKind::Exit, "OpenAL Audio subsystem shut down.")?;
+        host.log(LogKind::Exit, "Audio subsystem shut down.")?;
         Ok(())
     }
 
@@ -483,29 +579,24 @@ impl Subsystem {
             stream.st.state[i] = BufferState::QueuedNoPrefetch;
         }
 
-        host.al_gen_buffers(&mut stream.st.buffers[..num]);
-        al_error(host, "Creating streaming buffer.", true)?;
         let format = match info.channels {
-            1 => AL_FORMAT_MONO16,
-            2 => AL_FORMAT_STEREO16,
+            1 => PcmFormat::Mono16,
+            2 => PcmFormat::Stereo16,
             _ => {
-                stream.format = 0;
                 host.app_error("Invalid sound data")?;
                 return Err(HostFailed);
             }
         };
-        stream.format = format;
+        let slot = (index - 1) as usize;
+        self.streams[slot].format = Some(format);
         for i in 0..num {
-            host.al_buffer_data(
-                stream.st.buffers[i],
-                format,
-                &prime[i * chunk_len..(i + 1) * chunk_len],
-                stream.rate,
-            );
+            let buffer = self.register_clip(host, format, info.rate, &prime[i * chunk_len..(i + 1) * chunk_len])?;
+            self.streams[slot].st.buffers[i] = buffer;
         }
         for i in 0..num {
-            if host.gfile_request_chunk(id, stream.st.refill[i])? {
-                stream.st.state[i] = BufferState::QueuedPending;
+            let refill = self.streams[slot].st.refill[i];
+            if host.gfile_request_chunk(id, refill)? {
+                self.streams[slot].st.state[i] = BufferState::QueuedPending;
             }
         }
         Ok(true)
@@ -593,33 +684,29 @@ impl Subsystem {
             stream.st.state[i] = BufferState::QueuedNoPrefetch;
         }
 
-        host.al_gen_buffers(&mut stream.st.buffers[..num]);
-        al_error(host, "Creating streaming buffer.", true)?;
         let format = if info.raw_bits_per_sample == 8 {
             let warning = format!("WARNING: 8 bit sound detected [{}]", stream.name);
             host.log(LogKind::DevSound, &warning)?;
             if info.raw_num_channels == 1 {
-                AL_FORMAT_MONO8
+                PcmFormat::Mono8
             } else {
-                AL_FORMAT_STEREO8
+                PcmFormat::Stereo8
             }
         } else if info.raw_num_channels == 1 {
-            AL_FORMAT_MONO16
+            PcmFormat::Mono16
         } else {
-            AL_FORMAT_STEREO16
+            PcmFormat::Stereo16
         };
-        stream.format = format;
+        let slot = (index - 1) as usize;
+        self.streams[slot].format = Some(format);
         for i in 0..num {
-            host.al_buffer_data(
-                stream.st.buffers[i],
-                format,
-                &prime[i * chunk_len..(i + 1) * chunk_len],
-                stream.rate,
-            );
+            let buffer = self.register_clip(host, format, info.raw_sample_rate, &prime[i * chunk_len..(i + 1) * chunk_len])?;
+            self.streams[slot].st.buffers[i] = buffer;
         }
         for i in 0..num {
-            if stream.st.refill[i] != 0 && host.gfile_request_chunk(id, stream.st.refill[i])? {
-                stream.st.state[i] = BufferState::QueuedPending;
+            let refill = self.streams[slot].st.refill[i];
+            if refill != 0 && host.gfile_request_chunk(id, refill)? {
+                self.streams[slot].st.state[i] = BufferState::QueuedPending;
             }
         }
         Ok(true)
@@ -642,39 +729,31 @@ impl Subsystem {
                 &format!("WARNING: 8 bit sound detected [{path}]"),
             )?;
             if wave.channels == 1 {
-                AL_FORMAT_MONO8
+                PcmFormat::Mono8
             } else {
-                AL_FORMAT_STEREO8
+                PcmFormat::Stereo8
             }
         } else if wave.channels == 1 {
-            AL_FORMAT_MONO16
+            PcmFormat::Mono16
         } else {
-            AL_FORMAT_STEREO16
+            PcmFormat::Stereo16
         };
 
-        let mut bid = [0u32; 1];
-        host.al_gen_buffers(&mut bid);
-        al_error(host, "RegisterSound (generating buffer)", true)?;
-        host.al_buffer_data_at(
-            bid[0],
-            format,
-            wave.sample_data,
-            wave.sample_data_size,
-            wave.samples_per_sec,
-        );
-        host.sound_unload_data(sound)?;
-
-        if al_error(host, "RegisterSound (creating buffer)", true)? {
-            host.sound_set_handle(sound, 0)?;
-        } else {
-            let name = host.sound_path_name(sound)?;
-            self.buffers.push(Buffer {
-                buffer: bid[0],
-                flags,
-                name,
-            });
-            host.sound_set_handle(sound, self.buffers.len() as i32)?;
+        let Ok(size) = usize::try_from(wave.sample_data_size) else {
+            host.app_error("Invalid sound data")?;
+            return Err(HostFailed);
+        };
+        if wave.sample_data == 0 || size > isize::MAX as usize {
+            host.app_error("Invalid sound data")?;
+            return Err(HostFailed);
         }
+        // SAFETY: the host guarantees that this loaded sample range stays valid until unload.
+        let data = unsafe { std::slice::from_raw_parts(wave.sample_data as *const u8, size) };
+        let buffer = self.register_clip(host, format, wave.samples_per_sec, data)?;
+        host.sound_unload_data(sound)?;
+        let name = host.sound_path_name(sound)?;
+        self.buffers.push(Buffer { buffer, flags, name });
+        host.sound_set_handle(sound, self.buffers.len() as i32)?;
         Ok(())
     }
 
@@ -697,7 +776,6 @@ impl Subsystem {
             }
         }
 
-        al_error(host, "", false)?;
         let count = host.sound_add_ref(sound, -1)?;
         if host.sound_get_handle(sound, id)? != 0 {
             let working_flags = host.sound_info(sound)?.working_flags;
@@ -720,7 +798,9 @@ impl Subsystem {
             } else if count == 0 {
                 let i = (host.sound_get_handle(sound, -1)? - 1) as usize;
                 let buffer = self.buffers[i].buffer;
-                host.al_delete_buffers(&[buffer]);
+                if let Some(index) = buffer.checked_sub(1) {
+                    self.clips[index as usize] = None;
+                }
                 self.buffers[i].buffer = 0;
                 self.buffers[i].flags = 0;
                 host.sound_set_handle(sound, 0)?;
@@ -729,8 +809,7 @@ impl Subsystem {
         Ok(())
     }
 
-    /// Stops and frees one stream slot: destroys its engine stream, deletes its
-    /// OpenAL buffers, then memzeroes the record (which frees the refill data).
+    /// Stops and frees one stream slot and its owned refill data.
     fn destroy_stream_slot<H: Host + ?Sized>(
         &mut self,
         host: &mut H,
@@ -738,8 +817,11 @@ impl Subsystem {
     ) -> HostResult<()> {
         let stream = &mut self.streams[slot];
         host.gfile_destroy_stream(stream.id - 1)?;
-        let n = stream.st.num_buffers;
-        host.al_delete_buffers(&stream.st.buffers[..n]);
+        for &buffer in &stream.st.buffers[..stream.st.num_buffers] {
+            if let Some(index) = buffer.checked_sub(1) {
+                self.clips[index as usize] = None;
+            }
+        }
         *stream = Stream::empty();
         Ok(())
     }

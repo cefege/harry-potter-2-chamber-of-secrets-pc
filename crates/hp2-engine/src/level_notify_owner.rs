@@ -124,7 +124,7 @@ impl crate::level_net::NotifyReceivedTextOps for CoreNotifyReceivedTextOps<'_> {
             Op::LevelNetDriver => unsafe { (*p(a).cast::<ULevel>()).base.net_driver as usize },
             Op::NetDriverServerConnection => unsafe { (*p(a).cast::<UNetDriver>()).server_connection as usize },
             Op::CheckFailed => {
-                let expression = a as *const i8;
+                let expression = a as *const libc::c_char;
                 if expression.is_null() { return Err(self.invalid("Null check expression")); }
                 let expression = unsafe { std::ffi::CStr::from_ptr(expression) }.to_string_lossy();
                 let diagnostic = format!("Assertion failed: {expression}, file UnLevel.cpp, line {b}");

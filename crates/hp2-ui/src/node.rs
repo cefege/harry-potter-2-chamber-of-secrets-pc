@@ -206,7 +206,7 @@ pub fn image(texture: crate::paint::TextureRef, fit: crate::paint::Fit) -> Node 
 }
 
 pub fn button(text: &str) -> Node {
-    Node::new(Kind::Button(text.to_owned()))
+    Node::new(Kind::Button(text.to_owned())).text_align(TextAlign::Center)
 }
 
 pub fn checkbox(text: &str, checked: bool, on_toggle: impl Fn(bool) + 'static) -> Node {

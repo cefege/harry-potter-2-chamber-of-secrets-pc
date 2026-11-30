@@ -380,6 +380,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         render: *mut std::ffi::c_void,
         viewport: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_precache");
         unsafe {
             crate::render_owner::precache(self.access, render.cast(), viewport.cast())
         }
@@ -406,6 +407,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         hit_data: *mut u8,
         hit_size: *mut i32,
     ) -> RuntimeResult<i32> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_lock");
         unsafe {
             lock_viewport(
                 self.access,
@@ -463,6 +465,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         render: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_render_pre");
         unsafe {
             crate::render_owner::pre_render(
                 self.access,
@@ -478,6 +481,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         frame: *mut std::ffi::c_void,
         _viewport: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_console_pre");
         unsafe {
             crate::console_owner::pre_render_from_viewport(
                 self.access,
@@ -511,6 +515,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         actor: *mut std::ffi::c_void,
         canvas: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_actor_pre");
         unsafe { actor_canvas_event(self.access, actor.cast(), canvas.cast(), "PreRender") }
     }
 
@@ -526,6 +531,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         render: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_world");
         unsafe {
             crate::render_device_owner::begin_scaled_world(self.access)?;
             let world = crate::render_owner::draw_world(self.access, render.cast(), frame.cast());
@@ -543,9 +549,11 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         actor: *mut std::ffi::c_void,
         canvas: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_actor_post");
         let scale = crate::display_options::hud_scale(self.access);
         crate::canvas_text::with_hud_text_scale(scale, || unsafe {
-            actor_canvas_event(self.access, actor.cast(), canvas.cast(), "PostRender")
+            actor_canvas_event(self.access, actor.cast(), canvas.cast(), "PostRender")?;
+            crate::ui_hud::draw_save_notification(self.access, canvas.cast())
         })
     }
 
@@ -565,6 +573,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         console: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_console_post");
         unsafe {
             crate::console_owner::post_render(self.access, console.cast(), frame.cast())
         }
@@ -575,6 +584,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         console: *mut std::ffi::c_void,
         canvas: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_console_event");
         let canvas = canvas.cast::<hp2_abi::engine::generated::UCanvas>();
         if canvas.is_null() {
             return Err(RuntimeError::new("Console post-render has no Canvas"));
@@ -668,6 +678,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         render: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_render_post");
         unsafe {
             crate::render_owner::post_render(
                 self.access,
@@ -682,6 +693,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         viewport: *mut std::ffi::c_void,
         blit: i32,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_unlock");
         unsafe { unlock_viewport(self.access, viewport.cast(), blit) }
     }
 
@@ -708,18 +720,24 @@ pub unsafe fn draw(
     hit_data: *mut u8,
     hit_size: *mut i32,
 ) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_total");
     if !access.is_running() || unsafe { (*game).g_is_drawing } {
         return Ok(());
     }
     unsafe { (*game).g_is_drawing = true };
     let _drawing = DrawingFlag(game);
     // HPMessageBox timeout closes during AfterPaint, including outside tick.
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     let _resolution_lifecycle = unsafe { crate::stock_resolution_lifecycle::install(access, crate::stock_resolution_transaction::callback)? };
     // Draw can run outside the input tick. Give paint observers the same
     // validated stock-hook scope without replacing an already active hook.
     let _draw_stock_hook = if !crate::stock_menu_extensions::active() { unsafe { crate::stock_fps_menu::install(access) } } else { None };
     let _draw_stock_tick = if !crate::stock_menu_extensions::active() && _draw_stock_hook.is_some() { Some(crate::stock_menu_extensions::begin_tick()?) } else { None };
+    let _retail_frontend = if crate::retail_frontend::active() {
+        None
+    } else {
+        unsafe { crate::retail_frontend::install(access)? }
+    };
     let _graphics_paint = match unsafe { crate::stock_graphics_dispatch::install_paint(access) } {
         Ok(guard) => guard,
         Err(error) => {

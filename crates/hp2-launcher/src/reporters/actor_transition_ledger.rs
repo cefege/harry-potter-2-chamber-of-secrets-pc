@@ -194,6 +194,46 @@ fn make_snapshot(services: &Hp2TraceReporterServices, actor: *mut c_void) -> Sna
     }
 }
 
+enum Resolved {
+    Existing(usize),
+    New(Vec<u8>),
+}
+
+/// The ledger key for an actor. The original `FindOrAdd` suffixes `#<level slot>` when another
+/// actor already owns the plain `<map>.<name>`, which is enough within one map. A run that
+/// crosses several maps (Entry, Startup, PrivetDr, ...) meets the same name and slot again, and
+/// the single suffix then collided with the previous map's owner, producing duplicate identities
+/// that `Build/actor_transition_ledger.validate_trace` correctly rejects (identities are the join
+/// key). Further collisions get a `#<n>` counter; every ledger the original rule could emit
+/// validly is unchanged.
+fn resolve_identity(
+    owners: &[Owner],
+    mut identity: Vec<u8>,
+    actor_path: &[u8],
+    slot: impl FnOnce() -> i32,
+) -> Resolved {
+    let Some(first) = owners.iter().find(|owner| owner.identity == identity) else {
+        return Resolved::New(identity);
+    };
+    if first.first_observed_actor.path == actor_path {
+        return Resolved::Existing(owners.iter().position(|o| std::ptr::eq(o, first)).unwrap_or(0));
+    }
+    identity.push(b'#');
+    identity.extend_from_slice(slot().to_string().as_bytes());
+    let base_len = identity.len();
+    let mut counter = 1u32;
+    while let Some(index) = owners.iter().position(|owner| owner.identity == identity) {
+        if owners[index].first_observed_actor.path == actor_path {
+            return Resolved::Existing(index);
+        }
+        identity.truncate(base_len);
+        identity.push(b'#');
+        identity.extend_from_slice(counter.to_string().as_bytes());
+        counter += 1;
+    }
+    Resolved::New(identity)
+}
+
 /// `FindOrAdd`.
 fn find_or_add(services: &Hp2TraceReporterServices, state: &mut State, actor: *mut c_void) -> Option<usize> {
     if actor.is_null() {
@@ -210,24 +250,10 @@ fn find_or_add(services: &Hp2TraceReporterServices, state: &mut State, actor: *m
         return None;
     }
     let actor_path = unsafe { object_path(services, actor) };
-    for (index, owner) in state.owners.iter().enumerate() {
-        if owner.identity == identity {
-            if owner.first_observed_actor.path == actor_path {
-                return Some(index);
-            }
-            let slot = active_slot(services, actor);
-            identity.extend_from_slice(b"#");
-            identity.extend_from_slice(slot.to_string().as_bytes());
-            break;
-        }
-    }
-    if let Some(index) = state
-        .owners
-        .iter()
-        .position(|o| o.identity == identity && o.first_observed_actor.path == actor_path)
-    {
-        return Some(index);
-    }
+    let identity = match resolve_identity(&state.owners, identity, &actor_path, || active_slot(services, actor)) {
+        Resolved::Existing(index) => return Some(index),
+        Resolved::New(identity) => identity,
+    };
     if state.owners.len() >= state.limit {
         state.truncated = true;
         return None;
@@ -608,5 +634,31 @@ mod tests {
             b"{\"version\":2,\"enabled\":true,\"limit\":4096,\"count\":0,\"truncated\":false,\"owners\":[]}\n"
                 .to_vec()
         );
+    }
+
+    #[test]
+    fn identities_stay_unique_when_several_maps_share_a_name_and_slot() {
+        let owner = |identity: &[u8], path: &[u8]| Owner {
+            identity: identity.to_vec(),
+            first_observed_actor: Slot { present: true, path: path.to_vec(), class: Vec::new() },
+            ..Owner::default()
+        };
+        let mut owners = vec![owner(b"<map>.LevelInfo0", b"Entry.LevelInfo0")];
+        let add = |owners: &mut Vec<Owner>, path: &[u8]| -> usize {
+            match resolve_identity(owners, b"<map>.LevelInfo0".to_vec(), path, || 0) {
+                Resolved::Existing(index) => index,
+                Resolved::New(identity) => {
+                    owners.push(owner(&identity, path));
+                    owners.len() - 1
+                }
+            }
+        };
+        assert_eq!(add(&mut owners, b"Entry.LevelInfo0"), 0);
+        assert_eq!(add(&mut owners, b"Startup.LevelInfo0"), 1);
+        assert_eq!(add(&mut owners, b"PrivetDr.LevelInfo0"), 2);
+        assert_eq!(add(&mut owners, b"Startup.LevelInfo0"), 1);
+        assert_eq!(add(&mut owners, b"PrivetDr.LevelInfo0"), 2);
+        let names: Vec<&[u8]> = owners.iter().map(|o| o.identity.as_slice()).collect();
+        assert_eq!(names, [&b"<map>.LevelInfo0"[..], b"<map>.LevelInfo0#0", b"<map>.LevelInfo0#0#1"]);
     }
 }

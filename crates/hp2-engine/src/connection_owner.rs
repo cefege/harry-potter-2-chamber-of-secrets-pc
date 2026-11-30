@@ -20,10 +20,10 @@ const CLASS_CONFIG: u32 = 0x0000_0004;
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 const BASE: ClassOps = crate::player_owner::OPERATIONS;
 const ARRAY_TAG: [u32; 1] = [0];
-const PKT_LOSS: [i32; 9] = [80, 107, 116, 76, 111, 115, 115, 61, 0];
-const PKT_ORDER: [i32; 10] = [80, 107, 116, 79, 114, 100, 101, 114, 61, 0];
-const PKT_DUP: [i32; 8] = [80, 107, 116, 68, 117, 112, 61, 0];
-const PKT_LAG: [i32; 8] = [80, 107, 116, 76, 97, 103, 61, 0];
+const PKT_LOSS: [hp2_core::ansi::Tchar; 9] = [80, 107, 116, 76, 111, 115, 115, 61, 0];
+const PKT_ORDER: [hp2_core::ansi::Tchar; 10] = [80, 107, 116, 79, 114, 100, 101, 114, 61, 0];
+const PKT_DUP: [hp2_core::ansi::Tchar; 8] = [80, 107, 116, 68, 117, 112, 61, 0];
+const PKT_LAG: [hp2_core::ansi::Tchar; 8] = [80, 107, 116, 76, 97, 103, 61, 0];
 const LAN_OPTION: [u32; 4] = [76, 65, 78, 0];
 const DEMO_CONNECTION: &str = "Engine.DemoRecConnection";
 
@@ -145,16 +145,16 @@ pub(crate) unsafe fn construct_parameterized(
     Ok(())
 }
 
-fn parse_test_option(command_line: &[u32], key: &[i32]) -> i32 {
+fn parse_test_option(command_line: &[u32], key: &[hp2_core::ansi::Tchar]) -> i32 {
     let found = unsafe { hp2_core::search::strfind(command_line.as_ptr().cast(), key.as_ptr()) };
     if found.is_null() { return 0; }
     let mut cursor = unsafe { found.add(key.len() - 1) };
     while unsafe { matches!(*cursor, 9..=13 | 32) } { cursor = unsafe { cursor.add(1) }; }
-    let negative = unsafe { *cursor == b'-' as i32 };
-    if negative || unsafe { *cursor == b'+' as i32 } { cursor = unsafe { cursor.add(1) }; }
+    let negative = unsafe { *cursor == hp2_core::ansi::Tchar::from(b'-') };
+    if negative || unsafe { *cursor == hp2_core::ansi::Tchar::from(b'+') } { cursor = unsafe { cursor.add(1) }; }
     let mut value = 0i32;
-    while unsafe { (b'0' as i32..=b'9' as i32).contains(&*cursor) } {
-        value = value.wrapping_mul(10).wrapping_add(unsafe { *cursor - b'0' as i32 });
+    while unsafe { (hp2_core::ansi::Tchar::from(b'0')..=hp2_core::ansi::Tchar::from(b'9')).contains(&*cursor) } {
+        value = value.wrapping_mul(10).wrapping_add(unsafe { (*cursor - hp2_core::ansi::Tchar::from(b'0')) as i32 });
         cursor = unsafe { cursor.add(1) };
     }
     if negative { value.wrapping_neg() } else { value }
@@ -225,7 +225,7 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
         if unsafe { libc::localtime_r(&now, &mut broken_time) }.is_null() {
             return Err(RuntimeError::new("Unable to format connection close timestamp"));
         }
-        let mut timestamp = [0i32; 40];
+        let mut timestamp = [0 as hp2_core::ansi::Tchar; 40];
         if !unsafe {
             hp2_core::unix_clock::format_timestamp(
                 broken_time.tm_wday, broken_time.tm_mon, broken_time.tm_mday,

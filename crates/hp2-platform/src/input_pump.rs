@@ -1,37 +1,9 @@
-//! Rust side of `USDLViewport::UpdateInput` (`SDLDrv/Src/SDLViewport.cpp`,
-//! 06bfdd3:351-497), `ReleaseAllInput` (06bfdd3:602-624; the cursor here
-//! replaces the old `ReleaseJoystickInput` helper), and the repaint-victim
-//! predicate `repaint_replaces_best` used by `USDLClient::Tick`
-//! (`SDLClient.cpp`, 06bfdd3:185-211).
+//! Viewport input policy and synchronous native event dispatch.
 //!
-//! What is here: the SDL event-type dispatch for every event the pump
-//! handles, the normalized key/button/wheel/text/joystick mapping, the
-//! window loss/restore/resize decisions, the relative-mouse deltas, the
-//! ReleaseAllInput iteration order, the stalest-realtime-viewport pick, and
-//! (via [`poll_and_flatten`]) the `SDL_PollEvent` call and the flattening of
-//! each real `SDL_Event` into [`SdlEvent`] -- this crate's own hand-declared
-//! mirror of the pinned SDL2 headers' event union, not a second behavior
-//! policy.
-//!
-//! `hp2-engine`'s `platform_owner::update_input` constructs a
-//! `CoreInputBackend` and calls `update_input_with` when `sdl` is enabled.
-//! The backend supplies live viewport and input state and executes the
-//! resulting actions; the pump samples relative mouse state and polls SDL.
-//! `platform_owner::client_tick` also calls `repaint_replaces_best`.
-//!
-//! SDL constants and the hand-declared event mirrors derive from the pinned
-//! SDL2 headers (`out/macos-arm64/_deps/hp2_sdl2-src/include/SDL_events.h`,
-//! `SDL_video.h`, `SDL_keyboard.h`). Historical cross-checks referenced
-//! `hp2-ffi`'s `input.rs`, `hp2_rs.h`, and C++ `static_assert`s in
-//! `SDLDrv/Src/SDLViewport.cpp`. Those describe the former native build,
-//! not checks established for the current build graph.
-//!
-//! Deterministic verification (`HP2_DETERMINISTIC_VERIFICATION=1`, cached by
-//! [`deterministic_verification`]) suppresses keyboard, text, mouse, and
-//! joystick event actions, skips physical relative-mouse sampling, and
-//! suppresses focus-driven release or restore side effects. Window resize
-//! events still run. Replayed events also use verification-aware translation;
-//! replayed relative samples are passed directly to [`relative_mouse`].
+//! Winit events are dispatched at their callback boundary. Gilrs controller
+//! and raw joystick events are sampled on the viewport tick. The policy keeps
+//! the engine's key mappings, focus transitions, menu pointer, input recording
+//! and deterministic verification behavior.
 
 use crate::game_controller;
 use crate::input_event::{self, HP2InputEvent, ik, ist};
@@ -251,7 +223,7 @@ mod input_trace {
 
 /// Replay supplies its own relative samples and must not pump physical input
 /// as a side effect of a capture transition.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 pub(crate) fn input_replaying() -> bool {
     input_trace::replaying()
 }
@@ -259,7 +231,7 @@ pub(crate) fn input_replaying() -> bool {
 /// Announces the isolation boundary exactly once per process. The harness
 /// requires this marker so a binary that ignores the environment switch
 /// cannot be mistaken for one that honored it.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn announce_input_isolation() {
     static ANNOUNCED: std::sync::Once = std::sync::Once::new();
     ANNOUNCED.call_once(|| eprintln!("<HP2_VERIFY> input=isolated"));
@@ -316,8 +288,8 @@ pub const TEXT_SIZE: usize = 32;
 /// notch with a joystick hat fold; nothing emits more than three.
 pub const MAX_ACTIONS: usize = 4;
 
-/// One polled `SDL_Event`, flattened by [`poll_and_flatten`]. Only the
-/// fields the event's own `type` uses are meaningful; the rest are zero.
+/// Legacy trace-compatible event representation used by the pure translator.
+/// Fields not used by a particular event kind are zero.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SdlEvent {
     pub kind: u32,
@@ -348,292 +320,188 @@ pub struct SdlEvent {
     pub window_flags: u32,
 }
 
-#[cfg(feature = "sdl")]
-pub mod ffi {
-    /// `SDL_CommonEvent` (`SDL_events.h:184-188`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlCommonEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-    }
-    /// `SDL_Keysym` (`SDL_keyboard.h:48-54`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlKeysym {
-        pub scancode: i32,
-        pub sym: i32,
-        pub modifiers: u16,
-        pub unused: u32,
-    }
-    /// `SDL_KeyboardEvent` (`SDL_events.h:224-234`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlKeyboardEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub state: u8,
-        pub repeat: u8,
-        pub padding2: u8,
-        pub padding3: u8,
-        pub keysym: SdlKeysym,
-    }
-    /// `SDL_TextInputEvent` (`SDL_events.h:288-294`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlTextInputEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub text: [u8; super::TEXT_SIZE],
-    }
-    /// `SDL_TextEditingEvent` (`SDL_events.h`: preedit composition event).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlTextEditingEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub text: [u8; super::TEXT_SIZE],
-        pub start: i32,
-        pub length: i32,
-    }
-    /// `SDL_MouseMotionEvent` (`SDL_events.h:299-310`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlMouseMotionEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub which: u32,
-        pub state: u32,
-        pub x: i32,
-        pub y: i32,
-        pub xrel: i32,
-        pub yrel: i32,
-    }
-    /// `SDL_MouseButtonEvent` (`SDL_events.h:315-327`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlMouseButtonEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub which: u32,
-        pub button: u8,
-        pub state: u8,
-        pub clicks: u8,
-        pub padding1: u8,
-        pub x: i32,
-        pub y: i32,
-    }
-    /// `SDL_MouseWheelEvent` (`SDL_events.h:332-345`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlMouseWheelEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub which: u32,
-        pub x: i32,
-        pub y: i32,
-        pub direction: u32,
-        pub precise_x: f32,
-        pub precise_y: f32,
-        pub mouse_x: i32,
-        pub mouse_y: i32,
-    }
-    /// `SDL_JoyAxisEvent` (`SDL_events.h:350-361`); `which` is
-    /// `SDL_JoystickID` (`Sint32`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlJoyAxisEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-        pub axis: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-        pub padding3: u8,
-        pub value: i16,
-        pub padding4: u16,
-    }
-    /// `SDL_JoyHatEvent` (`SDL_events.h:382-397`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlJoyHatEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-        pub hat: u8,
-        pub value: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-    }
-    /// `SDL_JoyButtonEvent` (`SDL_events.h:402-411`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlJoyButtonEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-        pub button: u8,
-        pub state: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-    }
-    /// `SDL_ControllerAxisEvent` (`SDL_events.h`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlControllerAxisEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-        pub axis: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-        pub padding3: u8,
-        pub value: i16,
-        pub padding4: u16,
-    }
-    /// `SDL_ControllerButtonEvent` (`SDL_events.h`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlControllerButtonEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-        pub button: u8,
-        pub state: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-    }
-    /// `SDL_ControllerDeviceEvent` (`SDL_events.h`); `which` is the device
-    /// index for additions and the instance id for removals.
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlControllerDeviceEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub which: i32,
-    }
-    /// `SDL_WindowEvent` (`SDL_events.h:208-219`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub struct SdlWindowEvent {
-        pub kind: u32,
-        pub timestamp: u32,
-        pub window_id: u32,
-        pub event: u8,
-        pub padding1: u8,
-        pub padding2: u8,
-        pub padding3: u8,
-        pub data1: i32,
-        pub data2: i32,
-    }
-    /// `SDL_Event` (`SDL_events.h:655-703`): a 56-byte union on every
-    /// 64-bit target this builds for (`sizeof(void*) <= 8`).
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    pub union SdlEventRaw {
-        pub kind: u32,
-        pub common: SdlCommonEvent,
-        pub key: SdlKeyboardEvent,
-        pub text: SdlTextInputEvent,
-        pub motion: SdlMouseMotionEvent,
-        pub button: SdlMouseButtonEvent,
-        pub wheel: SdlMouseWheelEvent,
-        pub jaxis: SdlJoyAxisEvent,
-        pub jbutton: SdlJoyButtonEvent,
-        pub jhat: SdlJoyHatEvent,
-        pub caxis: SdlControllerAxisEvent,
-        pub cbutton: SdlControllerButtonEvent,
-        pub cdevice: SdlControllerDeviceEvent,
-        pub window: SdlWindowEvent,
-        pub padding: [u8; 56],
-        // SDL's omitted user/drop events contain pointers and align the union.
-        pub pointer_alignment: *mut std::ffi::c_void,
-    }
-
-    unsafe extern "C" {
-        pub fn SDL_PollEvent(event: *mut SdlEventRaw) -> i32;
-    }
+#[cfg(feature = "native-window")]
+thread_local! {
+    static IME_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static WHEEL_LINES: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
 }
 
-/// Replaces `Hp2PlatformViewportLeaf_PollEvent`/`FlattenEvent` and the
-/// file's own `FlattenSdlEvent` helper (`SDLViewport.cpp:82-116`,
-/// `:322-323`). Polls one SDL event and flattens it exactly as the
-/// original; returns `None` once the queue is empty (`SDL_PollEvent`
-/// returned `0`). The `WINDOWEVENT` case alone additionally reads
-/// `window`'s SDL flags, matching the original's `if (V.SdlWindow)` guard.
-///
-/// # Safety
-/// `window`, if non-null, must be a valid `SDL_Window*` for the duration
-/// of this call.
-#[cfg(feature = "sdl")]
-pub unsafe fn poll_and_flatten(window: *mut std::ffi::c_void) -> Option<SdlEvent> {
-    let mut raw = ffi::SdlEventRaw { padding: [0u8; 56] };
-    // SAFETY: `raw` is a valid, zero-initialized out-param for the
-    // duration of the call; SDL's event subsystem is initialized by
-    // construction (C++ owns that init and only calls into this crate
-    // afterward).
-    if unsafe { ffi::SDL_PollEvent(&mut raw) } == 0 {
-        return None;
-    }
-    // SAFETY: `kind` is the union's first field, valid for every variant.
-    let kind = unsafe { raw.kind };
-    let mut out = SdlEvent {
-        kind,
-        ..Default::default()
+#[cfg(feature = "native-window")]
+fn native_key(event: &winit::event::KeyEvent) -> i32 {
+    use winit::keyboard::{Key, KeyCode as K, PhysicalKey};
+    use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+    let physical = match event.physical_key {
+        PhysicalKey::Code(code) => code,
+        _ => return 0,
     };
-    // SAFETY: `SDL_PollEvent` filled `raw` as the variant selected by
-    // `kind`; each arm below reads only that variant.
-    unsafe {
-        match kind {
-            sdl_event::KEYDOWN | sdl_event::KEYUP => out.key_sym = raw.key.keysym.sym,
-            sdl_event::TEXTINPUT => out.text = raw.text.text,
-            sdl_event::MOUSEMOTION => {
-                out.motion_x = raw.motion.x;
-                out.motion_y = raw.motion.y;
-                out.motion_state = raw.motion.state;
+    let scan = match physical {
+        K::CapsLock => 0x39, K::F1 => 0x3a, K::F2 => 0x3b, K::F3 => 0x3c,
+        K::F4 => 0x3d, K::F5 => 0x3e, K::F6 => 0x3f, K::F7 => 0x40,
+        K::F8 => 0x41, K::F9 => 0x42, K::F10 => 0x43, K::F11 => 0x44,
+        K::F12 => 0x45, K::ScrollLock => 0x47, K::Pause => 0x48,
+        K::Insert => 0x49, K::Home => 0x4a, K::PageUp => 0x4b,
+        K::End => 0x4d, K::PageDown => 0x4e, K::ArrowRight => 0x4f,
+        K::ArrowLeft => 0x50, K::ArrowDown => 0x51, K::ArrowUp => 0x52,
+        K::NumLock => 0x53, K::NumpadDivide => 0x54, K::NumpadMultiply => 0x55,
+        K::NumpadSubtract => 0x56, K::NumpadAdd => 0x57, K::NumpadEnter => 0x58,
+        K::Numpad1 => 0x59, K::Numpad2 => 0x5a, K::Numpad3 => 0x5b,
+        K::Numpad4 => 0x5c, K::Numpad5 => 0x5d, K::Numpad6 => 0x5e,
+        K::Numpad7 => 0x5f, K::Numpad8 => 0x60, K::Numpad9 => 0x61,
+        K::Numpad0 => 0x62, K::NumpadDecimal => 0x63, K::NumpadEqual => 0x67,
+        K::F13 => 0x68, K::F14 => 0x69, K::F15 => 0x6a,
+        K::ControlLeft => 0xe0, K::ShiftLeft => 0xe1, K::AltLeft => 0xe2,
+        K::SuperLeft => 0xe3, K::ControlRight => 0xe4, K::ShiftRight => 0xe5,
+        K::AltRight => 0xe6, K::SuperRight => 0xe7,
+        K::Enter => return 13, K::Escape => return 27, K::Backspace => return 8,
+        K::Tab => return 9, K::Space => return 32, K::Delete => return 127,
+        _ => {
+            return match event.key_without_modifiers() {
+                Key::Character(value) => value.chars().next()
+                    .and_then(|c| c.to_lowercase().next()).map_or(0, |c| c as i32),
+                _ => 0,
+            };
+        }
+    };
+    0x4000_0000 | scan
+}
+
+#[cfg(feature = "native-window")]
+struct NativeFrame<'a, B: UpdateInputBackend> {
+    backend: &'a mut B,
+    verification: bool,
+    error: Option<B::Error>,
+}
+
+#[cfg(feature = "native-window")]
+impl<B: UpdateInputBackend> NativeFrame<'_, B> {
+    fn event(&mut self, event: SdlEvent) {
+        if self.error.is_some() { return; }
+        let shadowed = game_controller::active() && matches!(event.kind,
+            sdl_event::JOYAXISMOTION | sdl_event::JOYBUTTONDOWN |
+            sdl_event::JOYBUTTONUP | sdl_event::JOYHATMOTION);
+        if !shadowed && input_trace::recording() && event.kind != sdl_event::WINDOWEVENT && event.kind != sdl_event::QUIT {
+            match self.backend.game_time() {
+                Ok(time) => if let Some(now) = input_trace::gameplay_time(time) {
+                    input_trace::record_event(now, &event);
+                },
+                Err(error) => { self.error = Some(error); return; }
             }
-            sdl_event::MOUSEBUTTONDOWN | sdl_event::MOUSEBUTTONUP => out.button = raw.button.button,
-            sdl_event::MOUSEWHEEL => out.wheel_y = raw.wheel.y,
-            sdl_event::JOYAXISMOTION => {
-                out.joy_axis = raw.jaxis.axis;
-                out.joy_axis_value = raw.jaxis.value as i32;
-            }
-            sdl_event::JOYBUTTONDOWN | sdl_event::JOYBUTTONUP => {
-                out.joy_button = raw.jbutton.button
-            }
-            sdl_event::JOYHATMOTION => out.joy_hat = raw.jhat.value,
-            sdl_event::CONTROLLERAXISMOTION => {
-                out.joy_axis = raw.caxis.axis;
-                out.joy_axis_value = raw.caxis.value as i32;
-            }
-            sdl_event::CONTROLLERBUTTONDOWN | sdl_event::CONTROLLERBUTTONUP => {
-                out.joy_button = raw.cbutton.button
-            }
-            // Device index (added) / instance id (removed), carried in `motion_x`.
-            sdl_event::CONTROLLERDEVICEADDED | sdl_event::CONTROLLERDEVICEREMOVED => {
-                out.motion_x = raw.cdevice.which
-            }
-            sdl_event::WINDOWEVENT => {
-                out.window_event = raw.window.event;
-                out.window_data1 = raw.window.data1;
-                out.window_data2 = raw.window.data2;
-                if !window.is_null() {
-                    // SAFETY: non-null checked; validity is this
-                    // function's own contract (see above).
-                    out.window_flags = crate::window_lifecycle::get_window_flags(window.cast());
-                }
-            }
-            _ => {}
+        }
+        let result = (|| {
+            let context = self.backend.context()?;
+            let actions = {
+                let mut pointer = MENU_POINTER.lock().expect("menu pointer lock poisoned");
+                translate_event_inner(&context, &event, self.verification, Some(&mut pointer), game_controller::menu_mode())
+            };
+            execute_actions(self.backend, &actions)
+        })();
+        if let Err(error) = result { self.error = Some(error); }
+    }
+
+    fn text(&mut self, text: &str) {
+        for ch in text.chars().filter(|c| !c.is_control()) {
+            let mut event = SdlEvent { kind: sdl_event::TEXTINPUT, ..Default::default() };
+            ch.encode_utf8(&mut event.text);
+            self.event(event);
         }
     }
-    Some(out)
 }
+
+#[cfg(feature = "native-window")]
+fn dispatch_frame<B: UpdateInputBackend>(frame: &mut NativeFrame<'_, B>, event: &winit::event::Event<()>) {
+    use winit::event::{ElementState, Event, Ime, MouseButton, MouseScrollDelta, WindowEvent};
+    let Event::WindowEvent { window_id, event } = event else { return };
+    let handle = crate::native_window::handle_for_id(*window_id);
+    if handle.is_null() { return; }
+    match frame.backend.window() {
+        Ok(window) if window == handle => {}
+        Ok(_) => return,
+        Err(error) => { frame.error = Some(error); return; }
+    }
+    let mut out = SdlEvent::default();
+    match event {
+        WindowEvent::Focused(focused) => {
+            out.kind = sdl_event::WINDOWEVENT;
+            out.window_event = if *focused { sdl_window_event::FOCUS_GAINED } else { sdl_window_event::FOCUS_LOST };
+            // SAFETY: the handle was resolved from this live winit window.
+            out.window_flags = unsafe { crate::window_lifecycle::get_window_flags(handle.cast()) };
+        }
+        WindowEvent::Resized(size) => {
+            out.kind = sdl_event::WINDOWEVENT;
+            let scale = crate::native_window::window(handle).map_or(1.0, |window| window.scale_factor());
+            let logical = size.to_logical::<f64>(scale);
+            out.window_event = sdl_window_event::RESIZED;
+            out.window_data1 = logical.width.round() as i32;
+            out.window_data2 = logical.height.round() as i32;
+        }
+        WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+            out.kind = if event.state == ElementState::Pressed { sdl_event::KEYDOWN } else { sdl_event::KEYUP };
+            out.key_sym = native_key(event);
+            frame.event(out);
+            if event.state == ElementState::Pressed && !IME_ACTIVE.with(std::cell::Cell::get) {
+                if let Some(text) = &event.text { frame.text(text); }
+            }
+            return;
+        }
+        WindowEvent::Ime(Ime::Enabled) => { IME_ACTIVE.with(|active| active.set(true)); return; }
+        WindowEvent::Ime(Ime::Disabled) => { IME_ACTIVE.with(|active| active.set(false)); return; }
+        WindowEvent::Ime(Ime::Commit(text)) => { frame.text(text); return; }
+        WindowEvent::CursorMoved { .. } => {
+            out.kind = sdl_event::MOUSEMOTION;
+            let (x, y, buttons) = crate::mouse_state::get_mouse_state(1.0, 1.0);
+            out.motion_x = x as i32;
+            out.motion_y = y as i32;
+            out.motion_state = (buttons & 1) | ((buttons & 4) >> 1) | ((buttons & 2) << 1);
+        }
+        WindowEvent::MouseInput { state, button, .. } => {
+            out.kind = if *state == ElementState::Pressed { sdl_event::MOUSEBUTTONDOWN } else { sdl_event::MOUSEBUTTONUP };
+            out.button = match button { MouseButton::Left => 1, MouseButton::Middle => 2, MouseButton::Right => 3, _ => return };
+        }
+        WindowEvent::MouseWheel { delta, .. } => {
+            out.kind = sdl_event::MOUSEWHEEL;
+            out.wheel_y = match delta {
+                MouseScrollDelta::LineDelta(_, y) => WHEEL_LINES.with(|remainder| {
+                    let total = remainder.get() + *y;
+                    let whole = total.trunc();
+                    remainder.set(total - whole);
+                    whole as i32
+                }),
+                MouseScrollDelta::PixelDelta(p) => p.y.signum() as i32,
+            };
+        }
+        _ => return,
+    }
+    frame.event(out);
+}
+/// Dispatches a native event immediately through the live viewport backend.
+#[cfg(feature = "native-window")]
+pub fn dispatch_event_with<B: UpdateInputBackend>(
+    backend: &mut B,
+    event: &winit::event::Event<()>,
+) -> Result<(), B::Error> {
+    backend.bind_client()?;
+    let mut frame = NativeFrame {
+        backend,
+        verification: deterministic_verification() || input_trace::replaying(),
+        error: None,
+    };
+    dispatch_frame(&mut frame, event);
+    match frame.error { Some(error) => Err(error), None => Ok(()) }
+}
+
+/// Injects an already-normalized action independently of physical input isolation.
+pub fn dispatch_injected_with<B: UpdateInputBackend>(
+    backend: &mut B,
+    action: Action,
+) -> Result<(), B::Error> {
+    match action {
+        Action::Cause { key, action, delta } => backend.cause_input(key, action, delta),
+        Action::SetLastJoyHat(key) => backend.set_last_joy_hat(key),
+        Action::ReleaseAll => release_all_with(backend),
+        action => backend.execute_action(action),
+    }
+}
+
 
 /// Per-event snapshot of the `USDLViewport`/`USDLClient` fields the pump reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -807,7 +675,6 @@ impl MenuPointer {
     }
 }
 
-#[cfg(feature = "sdl")]
 static MENU_POINTER: LazyLock<std::sync::Mutex<MenuPointer>> =
     LazyLock::new(|| std::sync::Mutex::new(MenuPointer::default()));
 
@@ -1028,7 +895,7 @@ fn translate_window(ctx: &Context, ev: &SdlEvent, verification: bool, out: &mut 
         // track the new size, so the menu cursor drifts away from the pointer
         // by the gap between the old and new size.
         let (width, height) = (ev.window_data1, ev.window_data2);
-        if width > 0 && height > 0 && (width != ctx.size_x || height != ctx.size_y) {
+        if width > 0 && height > 0 {
             out.push(Action::ResizeViewport { width, height });
         }
     }
@@ -1185,6 +1052,8 @@ pub fn release_all_next(cursor: &mut ReleaseAllCursor, held: bool) -> Option<Rel
 pub trait UpdateInputBackend {
     /// Failure type supplied by the owning Engine/Core adapter.
     type Error;
+    /// Converts a native input failure into the host's error type.
+    fn native_error(&mut self, message: String) -> Self::Error;
 
     /// Rebinds the viewport's owning client at the original method boundary.
     fn bind_client(&mut self) -> Result<(), Self::Error>;
@@ -1221,8 +1090,8 @@ pub trait UpdateInputBackend {
 /// Returns the first host operation failure, stopping later actions in order.
 ///
 /// # Safety
-/// `window` results must point to a live SDL window until each poll completes.
-#[cfg(feature = "sdl")]
+/// The backend must maintain a live viewport through every synchronous callback.
+#[cfg(feature = "native-window")]
 pub unsafe fn update_input_with<B: UpdateInputBackend>(
     backend: &mut B,
     reset: bool,
@@ -1252,7 +1121,8 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
         return Ok(());
     }
     if !verification && backend.mouse_is_grabbed()? && !backend.window()?.is_null() {
-        let (dx, dy) = crate::mouse_state::get_relative_mouse_state();
+        let (dx, dy) = crate::mouse_state::get_relative_mouse_state()
+            .map_err(|error| backend.native_error(error))?;
         if input_trace::recording() {
             if let Some(now) = input_trace::gameplay_time(backend.game_time()?) {
                 input_trace::record_relative(now, dx, dy);
@@ -1262,50 +1132,39 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
         let actions = relative_mouse(&context, dx, dy);
         execute_actions(backend, &actions)?;
     }
-    loop {
-        let window = backend.window()?;
-        // SAFETY: the backend contract guarantees the returned non-null SDL
-        // window remains live for this synchronous poll.
-        let Some(event) = (unsafe { poll_and_flatten(window) }) else {
-            break;
-        };
-        if !verification
-            && matches!(
-                event.kind,
-                sdl_event::CONTROLLERDEVICEADDED | sdl_event::CONTROLLERDEVICEREMOVED
-            )
-        {
-            // Hot-plug is device state, not input: it is neither recorded nor
-            // translated. Unplugging releases everything the pad held.
-            if game_controller::handle_device_event(event.kind, event.motion_x)
-                == game_controller::DeviceChange::Closed
-            {
-                release_controller_inputs(backend)?;
-            }
-            continue;
-        }
-        let raw_joystick_shadowed = matches!(
-            event.kind,
-            sdl_event::JOYAXISMOTION
-                | sdl_event::JOYBUTTONDOWN
-                | sdl_event::JOYBUTTONUP
-                | sdl_event::JOYHATMOTION
-        ) && game_controller::active();
-        if input_trace::recording()
-            && event.kind != 0x200
-            && event.kind != 0x100
-            && !raw_joystick_shadowed
-        {
-            if let Some(now) = input_trace::gameplay_time(backend.game_time()?) {
-                input_trace::record_event(now, &event);
+    if !verification {
+        let raw_was_shadowed = game_controller::active();
+        while let Some(event) = game_controller::poll_event() {
+            match event {
+                game_controller::PolledEvent::Disconnected => release_controller_inputs(backend)?,
+                game_controller::PolledEvent::Input(event) => {
+                    let mut frame = NativeFrame { backend: &mut *backend, verification, error: None };
+                    frame.event(event);
+                    if let Some(error) = frame.error { return Err(error); }
+                }
             }
         }
-        let context = backend.context()?;
-        let actions = {
-            let mut pointer = MENU_POINTER.lock().expect("menu pointer lock poisoned");
-            translate_event_inner(&context, &event, verification, Some(&mut pointer), game_controller::menu_mode())
-        };
-        execute_actions(backend, &actions)?;
+        while !raw_was_shadowed && !game_controller::active() {
+            let Some(event) = crate::joystick::poll_event() else { break };
+            match event {
+                crate::joystick::PolledEvent::Input(event) => {
+                    let mut frame = NativeFrame { backend: &mut *backend, verification, error: None };
+                    frame.event(event);
+                    if let Some(error) = frame.error { return Err(error); }
+                }
+                crate::joystick::PolledEvent::Disconnected => {
+                    for key in JOY_AXIS_KEYS {
+                        backend.cause_input(key, ist::AXIS, 0.0)?;
+                    }
+                    for key in ik::JOY1..ik::JOY1 + 16 {
+                        if backend.key_down(key)? {
+                            backend.cause_input(key, ist::RELEASE, 0.0)?;
+                        }
+                    }
+                    backend.set_last_joy_hat(ik::NONE)?;
+                }
+            }
+        }
     }
     if !verification {
         let context = backend.context()?;
@@ -1328,8 +1187,8 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
 
 /// Neutralizes every input the game controller layer can hold: axes to zero,
 /// buttons released only when currently down.
-#[cfg(feature = "sdl")]
-pub(crate) fn release_controller_inputs<B: UpdateInputBackend>(
+#[cfg(feature = "native-window")]
+pub fn release_controller_inputs<B: UpdateInputBackend>(
     backend: &mut B,
 ) -> Result<(), B::Error> {
     for key in game_controller::AXIS_KEYS {
@@ -1352,7 +1211,6 @@ pub(crate) fn release_controller_inputs<B: UpdateInputBackend>(
     Ok(())
 }
 
-#[cfg(feature = "sdl")]
 pub(crate) fn release_all_with<B: UpdateInputBackend>(backend: &mut B) -> Result<(), B::Error> {
     backend.before_release_all()?;
     let mut cursor = release_all_begin(backend.has_input()?);
@@ -1369,7 +1227,7 @@ pub(crate) fn release_all_with<B: UpdateInputBackend>(backend: &mut B) -> Result
     Ok(())
 }
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn execute_actions<B: UpdateInputBackend>(
     backend: &mut B,
     actions: &ActionList,

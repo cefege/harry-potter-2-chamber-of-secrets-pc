@@ -1106,7 +1106,7 @@ def main() -> int:
             if arguments.engine_bin is not None
             else game_test._bundle_executable(app)
         )
-        game_test._validate_native_arm64(executable)
+        game_test._validate_native_executable(executable)
         maps = _select_maps(game_test._enumerate_maps(data_root), arguments.maps)
         super_by_class = _class_catalog(data_root)
         inspections = [

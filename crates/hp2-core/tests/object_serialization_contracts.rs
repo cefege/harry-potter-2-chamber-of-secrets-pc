@@ -1,7 +1,7 @@
 use hp2_core::object_serialization::{
     serialize, Hp2ObjectSerializationLeaf as Leaf, Hp2ObjectSerializationServices,
 };
-use hp2_core::vm_frame;
+use hp2_core::script_state;
 use std::ffi::c_void;
 
 // A service-level Rust state model, not a fabricated native object image.
@@ -23,7 +23,7 @@ impl State {
         let code = scripts.as_ptr() as usize + 3;
         Self {
             scripts,
-            frame: vm_frame::allocate_state(std::ptr::null_mut(), std::ptr::null_mut()).cast(),
+            frame: script_state::allocate(std::ptr::null_mut(), std::ptr::null_mut()).cast(),
             loading,
             node: 1,
             code,
@@ -55,7 +55,7 @@ impl State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        unsafe { vm_frame::free_state(self.frame.cast()) };
+        unsafe { script_state::release(self.frame.cast()) };
     }
 }
 

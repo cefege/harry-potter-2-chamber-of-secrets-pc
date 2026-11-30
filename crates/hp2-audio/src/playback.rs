@@ -7,13 +7,10 @@
 //! throw in C++ returns [`HostResult`], and `?` propagates it without touching
 //! the voice state that the original would not have reached.
 
-use crate::al::{
-    AL_BUFFER, AL_FALSE, AL_GAIN, AL_LOOPING, AL_PITCH, AL_POSITION, AL_REFERENCE_DISTANCE,
-    AL_ROLLOFF_FACTOR, AL_SOURCE_RELATIVE, AL_TRUE, AL_VELOCITY,
-};
+use crate::mixer::{MixerError, VoiceParams};
 use crate::ambient::{SF_LOOPING, SLOT_AMBIENT};
 use crate::fade::FadeMode;
-use crate::host::{Host, HostResult, LogKind};
+use crate::host::{Host, HostFailed, HostResult, LogKind};
 use crate::lipsync::{LipSync, ftime_get_float};
 use crate::listener::DISTANCE_FACTOR;
 use crate::priority::{
@@ -70,6 +67,16 @@ fn matches_slot(source: &Source, actor: usize, id: i32, sound: usize) -> bool {
     source.actor == actor && same_slot && (source.sound == sound || sound == 0)
 }
 
+pub(crate) fn mixer_result<H: Host + ?Sized, T>(host: &mut H, result: Result<T, MixerError>) -> HostResult<T> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            host.app_error(&format!("audio mixer error: {error}"))?;
+            Err(HostFailed)
+        }
+    }
+}
+
 impl Subsystem {
     /// `UALAudioSubsystem::StopSoundSource`.
     pub fn stop_sound_source<H: Host + ?Sized>(
@@ -85,9 +92,7 @@ impl Subsystem {
         Ok(())
     }
 
-    /// `UALAudioSubsystem::OldStopSound`. Stops the AL source, detaches its
-    /// buffer, releases lip sync, and clears the identity fields. `Radius`,
-    /// `Volume`, and the other fields are left untouched, as in the original.
+    /// Stop the voice, release lip sync, and clear its identity fields.
     pub fn old_stop_sound<H: Host + ?Sized>(
         &mut self,
         host: &mut H,
@@ -97,10 +102,10 @@ impl Subsystem {
             return Ok(());
         }
         let source = self.sources[index].source;
-        if source != 0 {
-            host.al_source_stop(source);
-            host.al_source_i(source, AL_BUFFER, 0);
-        }
+        let result = self.mixer.as_mut().expect("mixer initialized").stop(source);
+        mixer_result(host, result)?;
+        self.completions[index].clear();
+        self.sources[index].pending.clear();
         if let Some(lip_sync) = self.sources[index].lip_sync.take() {
             lip_sync.release(host)?;
         }
@@ -130,6 +135,7 @@ impl Subsystem {
         if req.sound == 0 {
             return Ok(-1);
         }
+        self.route_completions();
         let info = host.sound_info(req.sound)?;
         let name = host.sound_name(req.sound)?;
         let note = if (info.core_flags & SF_STREAMING) != 0 {
@@ -293,46 +299,45 @@ impl Subsystem {
         }
 
         let sid = self.sources[index].source;
-        host.al_source_f(sid, AL_REFERENCE_DISTANCE, used_radius * DISTANCE_FACTOR);
         let start_gain = self.sources[index].output_gain(volume_field, cfg);
-        host.al_source_f(sid, AL_GAIN, if fade_in { 0.0 } else { start_gain });
-        host.al_source_f(sid, AL_PITCH, pitch);
-        let looping = if (working & SF_STREAMING) != 0 {
-            AL_FALSE
-        } else if (req.flags & SF_LOOPING) != 0 {
-            AL_TRUE
-        } else {
-            AL_FALSE
+        let params = VoiceParams {
+            reference_distance: used_radius * DISTANCE_FACTOR,
+            gain: if fade_in { 0.0 } else { start_gain },
+            pitch,
+            looping: (working & SF_STREAMING) == 0 && (req.flags & SF_LOOPING) != 0,
+            position: scale(location, DISTANCE_FACTOR),
+            velocity: [0.0; 3],
+            rolloff: cfg.roll_off,
+            relative: (req.flags & SF_NO3D) != 0,
+            ..VoiceParams::default()
         };
-        host.al_source_i(sid, AL_LOOPING, looping);
-        host.al_source_fv(sid, AL_POSITION, scale(location, DISTANCE_FACTOR));
-        host.al_source_fv(sid, AL_VELOCITY, [0.0, 0.0, 0.0]);
-        host.al_source_f(sid, AL_ROLLOFF_FACTOR, cfg.roll_off);
-        host.al_source_i(
-            sid,
-            AL_SOURCE_RELATIVE,
-            if (req.flags & SF_NO3D) != 0 {
-                AL_TRUE
-            } else {
-                AL_FALSE
-            },
-        );
+        self.sources[index].params = params;
+        let mixer = self.mixer.as_mut().expect("mixer initialized");
+        mixer_result(host, mixer.stop(sid))?;
+        mixer_result(host, mixer.rewind(sid))?;
+        mixer_result(host, mixer.set_voice(sid, params))?;
+        self.completions[index].clear();
+        self.sources[index].pending.clear();
 
         if (working & SF_STREAMING) != 0 {
             let handle = host.sound_get_handle(req.sound, id)?;
             let stream = &self.streams[(handle - 1) as usize];
-            let count = stream.st.num_buffers;
-            let buffers = stream.st.buffers;
-            host.al_source_queue_buffers(sid, &buffers[..count]);
+            for &buffer in &stream.st.buffers[..stream.st.num_buffers] {
+                let clip = self.clips[buffer as usize - 1].as_ref().expect("registered stream clip");
+                let result = self.mixer.as_mut().expect("mixer initialized").queue(sid, clip);
+                let queue = mixer_result(host, result)?;
+                self.sources[index].pending.push(queue);
+            }
         } else {
             let handle = host.sound_get_handle(req.sound, -1)?;
             let buffer = self.buffers[(handle - 1) as usize].buffer;
-            host.al_source_i(sid, AL_BUFFER, buffer as i32);
+            let clip = self.clips[buffer as usize - 1].as_ref().expect("registered sound clip");
+            let result = self.mixer.as_mut().expect("mixer initialized").queue(sid, clip);
+            let queue = mixer_result(host, result)?;
+            self.sources[index].pending.push(queue);
         }
-
-        host.al_source_stop(sid);
-        host.al_source_rewind(sid);
-        host.al_source_play(sid);
+        let result = self.mixer.as_mut().expect("mixer initialized").play(sid);
+        mixer_result(host, result)?;
 
         if self.sources[index].lip_sync.is_some() {
             let now = ftime_get_float(host.app_seconds()?);
@@ -528,7 +533,7 @@ impl Subsystem {
                     let volume = clamp(value, 0.01, 1.0);
                     self.sources[i].volume = volume;
                     let gain = self.sources[i].output_gain(volume, cfg);
-                    host.al_source_f(sid, AL_GAIN, gain);
+                    self.sources[i].params.gain = gain;
                 }
                 SOUND_RADIUS => {
                     {
@@ -566,17 +571,19 @@ impl Subsystem {
                             self.sources[i].wanted_radius = temp;
                         }
                     }
-                    host.al_source_f(
-                        sid,
-                        AL_REFERENCE_DISTANCE,
-                        self.sources[i].used_radius * DISTANCE_FACTOR,
-                    );
+                    self.sources[i].params.reference_distance =
+                        self.sources[i].used_radius * DISTANCE_FACTOR;
                 }
                 SOUND_PITCH => {
                     let pitch = clamp(value, 0.1, 2.0);
-                    host.al_source_f(sid, AL_PITCH, pitch);
+                    self.sources[i].params.pitch = pitch;
                 }
                 _ => {}
+            }
+            if matches!(parameter, SOUND_VOLUME | SOUND_RADIUS | SOUND_PITCH) {
+                let result = self.mixer.as_mut().expect("mixer initialized")
+                    .set_voice(sid, self.sources[i].params);
+                mixer_result(host, result)?;
             }
             ret = true;
         }
@@ -639,7 +646,8 @@ mod tests {
 
     #[test]
     fn voice_gain_scales_only_voice_sources_and_full_scale_is_exact() {
-        let mut source = Source::empty(1);
+        let (mixer, _signal) = crate::mixer::mixer(48_000, 1, 1, 8).expect("valid mixer");
+        let mut source = Source::empty(mixer.voice(0).expect("voice exists"));
         for base in [0.01_f32, 0.3, 0.7, 1.0] {
             assert_eq!(source.output_gain(base, &cfg(0.0)).to_bits(), base.to_bits());
         }

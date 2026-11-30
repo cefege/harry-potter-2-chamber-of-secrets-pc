@@ -7,7 +7,7 @@ use crate::texture_runtime::{
     TextureRuntimeLeaf as L, TextureRuntimeOp as O, TextureRuntimeServices,
 };
 use hp2_abi::engine::generated::{
-    FFrame, TArrayRaw, UClass, UObject, UPalette, UTexture, UViewport,
+    TArrayRaw, UClass, UObject, UPalette, UTexture, UViewport,
 };
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
@@ -865,14 +865,12 @@ pub(crate) unsafe fn from_bmp(
 /// Runs the real viewport SNAP command, then the shared 128x64 LoadFromSnap policy.
 pub(crate) unsafe fn from_screen_shot(
     access: CoreAccess<'_>,
-    frame: *mut FFrame,
+    call: &hp2_core::script_call::NativeCall<'_>,
     viewport: *mut UViewport,
 ) -> RuntimeResult<*mut UObject> {
     if viewport.is_null() {
         let message = hp2_core::lit!("CreateTextureFromScreenShot: Missing Viewport");
-        unsafe {
-            hp2_core::canonical_vm_native::log_frame(access, frame, &message[..message.len() - 1])?
-        };
+        access.log_native_call(call, "Log", &message[..message.len() - 1])?;
         return Ok(ptr::null_mut());
     }
     let category = access.intern_str("Log", FindName::Add)?;

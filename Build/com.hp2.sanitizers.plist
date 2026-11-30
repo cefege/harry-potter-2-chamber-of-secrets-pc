@@ -12,7 +12,7 @@
     <array>
         <string>/bin/zsh</string>
         <string>-lc</string>
-        <string>cd "$HOME/Code/Default/hp2" &amp;&amp; Build/verify_all.sh macos-arm64 --with-sanitizers</string>
+        <string>cd "$HOME/Code/hp2" &amp;&amp; Build/verify_all.sh macos-arm64 --with-sanitizers</string>
     </array>
     <key>StartCalendarInterval</key>
     <dict>

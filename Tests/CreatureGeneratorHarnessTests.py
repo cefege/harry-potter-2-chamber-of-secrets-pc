@@ -67,7 +67,7 @@ class CreatureGeneratorHarnessContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -126,7 +126,7 @@ class CreatureGeneratorHarnessContracts(unittest.TestCase):
             assert isinstance(log_path, Path)
             log_path.write_text(
                 "<HP2_VERIFY> input=isolated\n"
-                "<HP2_VERIFY> audio=loopback rate=44100 channels=2 format=short\n"
+                f"<HP2_VERIFY> audio={'loopback' if log_path.parent.name == 'cpp' else 'rust-mixer'} rate=44100 channels=2 format=short\n"
                 "<HP2_VERIFY> visuals=tick\n",
                 encoding="utf-8",
             )

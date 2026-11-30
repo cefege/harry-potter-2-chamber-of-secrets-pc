@@ -479,11 +479,8 @@ fn root_and_pending_graphs_preserve_cycles_and_keep_flags_require_all_required_b
 }
 
 #[test]
-fn unaligned_eliminated_reference_is_validated_then_skipped_without_traversal() {
-    // Source `FArchiveTagUsed::operator<<` (Core/Src/UnObj.cpp) copies the
-    // slot into a local, nulls only that local for eliminated objects, and
-    // never writes the slot back: the caller keeps its reference, the object
-    // is not traversed, and it stays unreachable so the purge frees it.
+fn unaligned_eliminated_reference_is_validated_then_cleared_without_traversal() {
+    // A surviving reference must not retain the target's address after purge.
     let mut f = Fixture::new();
     let object = f.add(1, RF_ELIMINATE_OBJECT);
     f.initialize().unwrap();
@@ -494,7 +491,7 @@ fn unaligned_eliminated_reference_is_validated_then_skipped_without_traversal() 
     }
     let pointer = f.pointer();
     assert_eq!(unsafe { mark(pointer, slot.cast()) }, Ok(()));
-    assert_eq!(unsafe { slot.read_unaligned() }, object);
+    assert!(unsafe { slot.read_unaligned() }.is_null());
     assert_eq!(f.h.counter, 1);
     assert_eq!(unsafe { (*object.cast::<Object>()).serializations }, 0);
     assert!(f.h.events.contains(&Event::Validate(1)));

@@ -11,6 +11,9 @@ name = "hp2_engine"
 [dependencies]
 hp2-abi.workspace = true
 hp2-core.workspace = true
+hp2-bootstrap-paths.workspace = true
+hp2-ini.workspace = true
+hp2-script-aot.workspace = true
 hp2-platform.workspace = true
 hp2-audio.workspace = true
 hp2-codecs.workspace = true
@@ -21,16 +24,17 @@ hp2-fire.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+hp2-core = { workspace = true, features = ["script-reference"] }
 wgpu.workspace = true
 hp2-launcher.workspace = true
-hp2-ini.workspace = true
 
 [features]
-# SDK resource owners are built by the CMake host; bare Cargo tests remain
-# native-link-free, just like hp2-platform's feature of the same name.
-sdl = ["hp2-platform/sdl", "hp2-wgpu?/sdl"]
-openal = ["hp2-audio/openal"]
+# Runtime resource owners are enabled by the shipping game profile.
+native-window = ["hp2-platform/native-window"]
+native-window-test-support = ["native-window", "script-reference"]
+native-audio = ["hp2-audio/native-audio"]
 renderer-wgpu = ["dep:hp2-wgpu"]
+script-reference = ["hp2-core/script-reference"]
 text-coretext = ["hp2-render/coretext"]
 text-freetype = ["hp2-render/freetype"]
 
@@ -38,4 +42,10 @@ text-freetype = ["hp2-render/freetype"]
 name = "actor_screenshot_vm_native_owner_contracts"
 path = "tests/actor_screenshot_vm_native_owner_contracts.rs"
 harness = false
-required-features = ["sdl", "renderer-wgpu"]
+required-features = ["native-window", "renderer-wgpu"]
+
+[[test]]
+name = "native_display_transactions"
+path = "tests/native_display_transactions.rs"
+harness = false
+required-features = ["native-window-test-support"]

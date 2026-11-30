@@ -205,17 +205,13 @@ pub unsafe fn mark_object_with<A, O: GcMarkOps<A>>(
 ) -> Result<(), O::Error> {
     ops.increment_mark_counter();
     let slot = slot.cast::<*mut c_void>();
-    let object = unsafe { slot.read_unaligned() };
+    let mut object = unsafe { slot.read_unaligned() };
     if validation == MarkValidation::Slow && !object.is_null() {
         ops.validate(object)?;
     }
     if !object.is_null() && ops.object_flags(object)? & RF_ELIMINATE_OBJECT != 0 {
-        // Source GC marking (`FArchiveTagUsed::operator<<`, stock UE1
-        // Core/Src/UnObj.cpp) only reads reference slots — marking never
-        // rewrites them. An eliminated object is skipped (stays
-        // RF_UNREACHABLE, so the purge frees it) while the caller keeps its
-        // value, matching the semantics the game scripts run against.
-        return Ok(());
+        // FArchiveTagUsed severs eliminated edges before purge releases their targets.
+        object = std::ptr::null_mut();
     } else if !object.is_null() && ops.object_flags(object)? & RF_UNREACHABLE != 0 {
         ops.clear_object_flags(object, RF_UNREACHABLE | RF_DEBUG_SERIALIZE)?;
         if ops.object_flags(object)? & RF_TAG_GARBAGE != 0 {

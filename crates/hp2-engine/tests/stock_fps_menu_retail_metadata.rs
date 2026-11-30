@@ -31,6 +31,7 @@ fn retail_stock_menu_reflection_prerequisites() {
         if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
         output, log_file: None,

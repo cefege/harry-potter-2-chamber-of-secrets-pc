@@ -1,17 +1,7 @@
-//! Player-facing input options that tune the SDL input pump without touching
-//! the stock `PlayerPawn.MouseSensitivity` script path.
+//! Player-facing sensitivity, gamepad inversion, and raw mouse preferences.
 //!
-//! The engine reads the persisted values (`[SDLDrv.SDLClient]` in `Game.ini`)
-//! and publishes them here; the pump reads them once per event/frame. Every
-//! default reproduces the original behaviour: multipliers of exactly `1.0`
-//! leave deltas bit-identical and `RawMouse=False` never touches an SDL hint.
-//!
-//! * `MouseSensitivityX` / `MouseSensitivityY` multiply the relative mouse
-//!   deltas on top of `MouseSensitivity` (applied before the script sees
-//!   `aMouseX`/`aMouseY`).
-//! * `GamepadLookSensitivity` multiplies the right-stick look axes of the
-//!   SDL game-controller layer (`game_controller`).
-//! * `RawMouse` pins SDL's relative mouse mode to unscaled raw motion.
+//! Values are persisted in `[SDLDrv.SDLClient]` and published here by the
+//! engine. Unit multipliers preserve the stock input scaling.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -25,7 +15,11 @@ pub const DEFAULT_SENSITIVITY: f32 = 1.0;
 static MOUSE_SENSITIVITY_X: AtomicU32 = AtomicU32::new(DEFAULT_SENSITIVITY.to_bits());
 static MOUSE_SENSITIVITY_Y: AtomicU32 = AtomicU32::new(DEFAULT_SENSITIVITY.to_bits());
 static GAMEPAD_LOOK_SENSITIVITY: AtomicU32 = AtomicU32::new(DEFAULT_SENSITIVITY.to_bits());
+static GAMEPAD_INVERT_Y: AtomicBool = AtomicBool::new(false);
 static RAW_MOUSE: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) static GAMEPAD_OPTIONS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Clamps a requested multiplier into the accepted range; non-finite input
 /// falls back to the default.
@@ -50,6 +44,16 @@ pub fn mouse_sensitivity_y() -> f32 {
 /// Current right-stick look multiplier.
 pub fn gamepad_look_sensitivity() -> f32 {
     f32::from_bits(GAMEPAD_LOOK_SENSITIVITY.load(Ordering::Relaxed))
+}
+
+/// Whether recognized game controllers invert their vertical look axis.
+pub fn gamepad_invert_y() -> bool {
+    GAMEPAD_INVERT_Y.load(Ordering::Relaxed)
+}
+
+/// Publishes the recognized game controller vertical look direction.
+pub fn set_gamepad_invert_y(enabled: bool) {
+    GAMEPAD_INVERT_Y.store(enabled, Ordering::Relaxed);
 }
 
 /// Publishes the horizontal mouse multiplier (clamped); returns the stored value.
@@ -78,52 +82,16 @@ pub fn raw_mouse() -> bool {
     RAW_MOUSE.load(Ordering::Relaxed)
 }
 
-/// The SDL hints `RawMouse=True` pins, as `(name, value)`.
-///
-/// Relative mode uses the OS raw-input path instead of cursor warping, and
-/// neither the system acceleration curve nor an application speed scale is
-/// applied to the deltas. (macOS reports deltas after the OS pointer curve;
-/// SDL 2 offers no switch for that, so the pin is a no-op beyond SDL there.)
-pub const RAW_MOUSE_HINTS: [(&str, &str); 3] = [
-    ("SDL_MOUSE_RELATIVE_MODE_WARP", "0"),
-    ("SDL_MOUSE_RELATIVE_SYSTEM_SCALE", "0"),
-    ("SDL_MOUSE_RELATIVE_SPEED_SCALE", "1"),
-];
-
-/// Publishes `RawMouse` and applies it to SDL. Enabling sets the hints in
-/// [`RAW_MOUSE_HINTS`]; disabling resets exactly those hints (only when this
-/// module set them) so the default state never differs from stock SDL. SDL
-/// re-reads the speed/system scale hints live; the warp hint takes effect the
-/// next time relative mode is entered (every return to gameplay).
+/// Publishes the raw mouse preference. Native relative motion is supplied by
+/// winit device events, rather than an SDL hint.
 pub fn set_raw_mouse(enabled: bool) {
     let previous = RAW_MOUSE.swap(enabled, Ordering::Relaxed);
-    #[cfg(feature = "sdl")]
-    if enabled != previous {
-        use std::ffi::CString;
-        for (name, value) in RAW_MOUSE_HINTS {
-            let name = CString::new(name).expect("hint names contain no NUL");
-            let value = CString::new(value).expect("hint values contain no NUL");
-            // SAFETY: both strings are valid and NUL-terminated for the call.
-            unsafe {
-                if enabled {
-                    ffi::SDL_SetHint(name.as_ptr(), value.as_ptr());
-                } else {
-                    ffi::SDL_ResetHint(name.as_ptr());
-                }
-            }
-        }
+    #[cfg(feature = "native-window")]
+    if previous != enabled {
+        crate::mouse_state::raw_mouse_changed();
     }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     let _ = previous;
-}
-
-#[cfg(feature = "sdl")]
-mod ffi {
-    use std::ffi::c_char;
-    unsafe extern "C" {
-        pub fn SDL_SetHint(name: *const c_char, value: *const c_char) -> i32;
-        pub fn SDL_ResetHint(name: *const c_char) -> i32;
-    }
 }
 
 #[cfg(test)]

@@ -251,7 +251,7 @@ impl DirectGc<'_, '_> {
             }
             index += 1;
         }
-        Ok(())
+        self.access.serialize_compiled_script_roots(archive)
     }
 
     fn serialize_pending_localized(&self, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {

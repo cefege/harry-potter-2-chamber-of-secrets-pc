@@ -603,13 +603,14 @@ unsafe fn pending_load_scope(access: CoreAccess<'_>, engine: *mut UGameEngine) -
             let message = unsafe {
                 std::slice::from_raw_parts(error.data.cast::<u32>(), error.num as usize)
             };
-            let localized = access.localize_text(
+            let mut localized = access.localize_text(
                 hp2_core::lit!("Errors"),
                 hp2_core::lit!("ConnectionFailed"),
                 None,
                 None,
                 false,
             )?;
+            localized.push(0);
             continuation = unsafe {
                 crate::game_engine_owner::set_progress(
                     access,
@@ -767,7 +768,10 @@ unsafe fn server_switch_travel(
         Ok(false)
     };
     let clear = unsafe {
-        access.assign_fstring(ptr::addr_of_mut!((*info).next_url), &[0])
+        // Browse may replace GLevel and collect the former LevelInfo.
+        let current_level = ptr::addr_of!((*engine).g_level).read_unaligned().cast::<ULevel>();
+        crate::package_map_level_owner::level_info(current_level)
+            .and_then(|info| access.assign_fstring(ptr::addr_of_mut!((*info).next_url), &[0]))
     };
     let error_cleanup = unsafe { access.destroy_owned_fstring(&mut error) };
     let url_cleanup = unsafe { crate::url_owner::UrlOwner::destroy(access, &mut url) };
@@ -871,6 +875,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         engine: *mut std::ffi::c_void,
         delta: f32,
     ) -> RuntimeResult<f32> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("replay_audio");
         let engine = self.engine(engine)?;
         let mut tick = delta;
         let _ = unsafe {
@@ -880,6 +885,9 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
                 &mut tick,
             )?
         };
+        // Replay replaces the host delta; audio and visual clocks must use that same tick.
+        hp2_audio::verification::advance(tick)
+            .map_err(|error| RuntimeError::new(&error).with_context("Advancing verification audio"))?;
         Ok(tick)
     }
     unsafe fn app_cycles(&self) -> RuntimeResult<u32> {
@@ -913,9 +921,11 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         }
     }
     unsafe fn static_tick(&self) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("static_tick");
         static_tick(self.access)
     }
     unsafe fn gcache_tick(&self) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("cache_tick");
         cache_tick(self.access)
     }
     unsafe fn level_tick_all(
@@ -923,6 +933,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         level: *mut std::ffi::c_void,
         delta: f32,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("level_tick");
         unsafe { crate::level_tick_owner::tick_all(self.access, level.cast::<ULevel>(), delta) }
     }
     unsafe fn g_repair_save_pending(&self) -> RuntimeResult<i32> {
@@ -997,6 +1008,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         engine: *mut std::ffi::c_void,
         mode: i32,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("server_travel");
         let engine = self.engine(engine)?;
         unsafe { server_switch_travel(self.access, engine, mode) }
     }
@@ -1006,6 +1018,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         viewport: *mut std::ffi::c_void,
         mode: i32,
     ) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("client_travel");
         let engine = self.engine(engine)?;
         unsafe { client_travel_browse(self.access, engine, viewport.cast::<UViewport>(), mode) }
     }
@@ -1038,7 +1051,8 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         if error.data.is_null() {
             return Err(RuntimeError::new("Pending level failure has no error text"));
         }
-        let localized = self.localize_connection_failed()?;
+        let mut localized = self.localize_connection_failed()?;
+        localized.push(0);
         unsafe {
             crate::game_engine_owner::set_progress(
                 self.access,
@@ -1113,10 +1127,12 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         unsafe { pending_level_delete(self.access, pending.cast::<UPendingLevel>()) }
     }
     unsafe fn pending_load_scope(&self, engine: *mut std::ffi::c_void) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("pending_load");
         let engine = self.engine(engine)?;
         unsafe { pending_load_scope(self.access, engine) }
     }
     unsafe fn client_tick(&self, client: *mut std::ffi::c_void) -> RuntimeResult<()> {
+        let _phase = crate::game_engine_owner::cold_tick_trace::phase("client_tick_draw");
         unsafe { crate::platform_owner::client_tick(self.access, client.cast::<hp2_abi::engine::generated::USDLClient>()) }
     }
     unsafe fn viewport_event_view_flash(
@@ -1294,8 +1310,6 @@ pub(crate) unsafe fn tick(
     if engine.is_null() {
         return Err(RuntimeError::new("Null canonical UGameEngine in Tick"));
     }
-    hp2_audio::verification::advance(delta_seconds)
-        .map_err(|error| RuntimeError::new(&error).with_context("Advancing verification audio"))?;
     let ops = CoreGameTickOps { access, retained: RefCell::new(Vec::new()) };
     unsafe { crate::game_tick::tick::tick_with(&ops, engine.cast(), delta_seconds) }
 }

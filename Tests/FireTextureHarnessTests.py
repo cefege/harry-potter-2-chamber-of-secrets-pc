@@ -50,7 +50,7 @@ class FireTextureHarnessContracts(unittest.TestCase):
             assert isinstance(log_path, Path)
             log_path.write_text(
                 "<HP2_VERIFY> input=isolated\n"
-                "<HP2_VERIFY> audio=loopback rate=44100 channels=2 format=short\n"
+                f"<HP2_VERIFY> audio={'loopback' if log_path.parent.name == 'cpp' else 'rust-mixer'} rate=44100 channels=2 format=short\n"
                 "<HP2_VERIFY> visuals=tick\n",
                 encoding="utf-8",
             )
@@ -129,7 +129,7 @@ class FireTextureHarnessContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -183,7 +183,7 @@ class FireTextureHarnessContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -285,8 +285,40 @@ class FireTextureHarnessContracts(unittest.TestCase):
                 self.assertFalse(run["passed"])
                 self.assertEqual(run["verification"]["status"], "unavailable")
                 self.assertEqual(run["verification_violation"]["code"], "verification.mode_not_observed")
-                for name, field in [("input", "input_isolated"), ("audio", "audio_loopback"), ("visuals", "visual_tick_clock")]:
+                for name, field in [("input", "input_isolated"), ("audio", "audio_rendered"), ("visuals", "visual_tick_clock")]:
                     self.assertEqual(run["verification"][field], missing is not None and name != missing)
+
+    @mocked_native_preflight
+    def test_other_product_audio_marker_does_not_qualify_a_run(self) -> None:
+        checkpoint_manifest = self.root / "checkpoints.json"
+        checkpoint_manifest.write_text("{}", encoding="utf-8")
+        for side, wrong_backend in (("cpp", "rust-mixer"), ("rust", "loopback")):
+            with self.subTest(side=side):
+                def fake_run_command(*_args: object, **kwargs: object) -> dict[str, object]:
+                    log_path = kwargs["log_path"]
+                    assert isinstance(log_path, Path)
+                    log_path.write_text(
+                        "<HP2_VERIFY> input=isolated\n"
+                        f"<HP2_VERIFY> audio={wrong_backend}\n"
+                        "<HP2_VERIFY> visuals=tick\n",
+                        encoding="utf-8",
+                    )
+                    return {"passed": True}
+
+                with patch.object(game_test, "run_command", side_effect=fake_run_command):
+                    run, _, _ = game_test._run_fidelity_side(
+                        name=side, executable=self.root / side, data_root=self.data_root,
+                        selected_map="Maps/Test.unr", map_token="Maps/Test.unr", renderer="wgpu",
+                        ticks=1, fixed_dt=0.02, input_script=None, replay=None, timeout_seconds=1.0,
+                        artifact_root=self.root / "artifacts", checkpoint_manifest=checkpoint_manifest,
+                        start_gate=threading.Barrier(1), rng_trace_path=None,
+                        shadow_update_trace_path=None,
+                    )
+                self.assertFalse(run["passed"])
+                self.assertFalse(run["verification"]["audio_rendered"])
+                self.assertTrue(run["verification"]["input_isolated"])
+                self.assertTrue(run["verification"]["visual_tick_clock"])
+                self.assertEqual(run["verification_violation"]["code"], "verification.mode_not_observed")
 
 
 if __name__ == "__main__":

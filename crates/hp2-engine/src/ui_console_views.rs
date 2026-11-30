@@ -98,6 +98,7 @@ unsafe fn canvas_parameter(a: CoreAccess<'_>, f: *mut UFunction) -> RuntimeResul
     Err(RuntimeError::new("Console Canvas parameter"))
 }
 unsafe fn call_canvas(a: CoreAccess<'_>, o: *mut UObject, f: *mut UFunction, c: *mut UObject) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_call_canvas");
     unsafe { let n = canvas_parameter(a, f)?; ui_vm::invoke_resolved(a, o, f, &[(n, V::Obj(c))], &[], ptr::null_mut())?; need(a, c)?; need(a, o) }
 }
 unsafe fn call_empty(a: CoreAccess<'_>, o: *mut UObject, f: *mut UFunction) -> RuntimeResult<()> {
@@ -126,6 +127,7 @@ unsafe fn returned_string(a: CoreAccess<'_>, o: *mut UObject, f: *mut UFunction,
     }
 }
 pub(crate) unsafe fn measure(a: CoreAccess<'_>, c: *mut UObject, text: &str, unwrapped: bool) -> RuntimeResult<(f32, f32)> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_measure_text");
     let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
     let size = if unwrapped {
         unsafe { crate::canvas_owner::native_text_size(a, c.cast(), &units)? }.unwrap_or((0, 0))
@@ -294,13 +296,16 @@ unsafe fn console_view(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject
     }
 }
 unsafe fn single_view(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_single_view");
     unsafe {
         origin(a, c, 0., 0.)?;
         let hud = object(a, player(a, console)?, "myHUD")?;
         if !hud.is_null() {
             let f = resolved(a, hud, "DisplayMessages")?;
+            let display_phase = crate::game_engine_owner::cold_tick_trace::phase("console_hud_display_messages");
             let mut handled = 0u32;
             ui_vm::invoke_resolved(a, hud, f, &[(canvas_parameter(a, f)?, V::Obj(c))], &[], (&raw mut handled).cast())?;
+            drop(display_phase);
             need(a, console)?; need(a, c)?;
             if handled != 0 { return Ok(()); }
         }
@@ -339,6 +344,7 @@ unsafe fn single_view(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject)
 }
 
 unsafe fn print_message(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, f: *mut UFunction, functions: &Functions, value: &str, upper: bool) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_print_message");
     unsafe {
         let canonical = if upper { functions.upper } else { functions.print };
         if f != canonical || canonical.is_null() {
@@ -353,6 +359,7 @@ unsafe fn print_message(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObjec
     }
 }
 unsafe fn scale_and_draw(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, functions: &Functions, x: f32, y: f32, texture: *mut UObject) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_scale_and_draw");
     unsafe {
         let f = resolved(a, console, "ScaleAndDraw")?;
         if f != functions.scale || functions.scale.is_null() {
@@ -380,6 +387,7 @@ unsafe fn localize(a: CoreAccess<'_>, console: *mut UObject, key: &str) -> Runti
     unsafe { returned_string(a, console, resolved(a, console, "Localize")?, &[("SectionName", V::S("all")), ("KeyName", V::S(key)), ("PackageName", V::S("HPMenu"))]) }
 }
 unsafe fn action(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, functions: &Functions) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_level_action");
     unsafe {
         let f = resolved(a, console, "DrawLevelAction")?;
         if f != functions.action && f != functions.base_action { return call_canvas(a, console, f, c); }
@@ -452,6 +460,7 @@ unsafe fn pattern(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, tex
     unsafe { tile(a, console, c, texture, r, Rect::new(r.x - float(a, c, "OrgX")?, r.y - float(a, c, "OrgY")?, r.w, r.h), false) }
 }
 unsafe fn engine(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, functions: &Functions) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_engine_view");
     unsafe {
         if read_boolean(a, console, "bNoDrawWorld")? {
             set_pos(a, c, 0., 0.)?;
@@ -501,6 +510,7 @@ unsafe fn lockout(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, fun
     }
 }
 unsafe fn harry(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, functions: &Functions) -> RuntimeResult<()> {
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_harry_view");
     unsafe {
         // Retail explicitly names Engine.Console, not nearest-super PostRender.
         engine(a, console, c, functions)?;
@@ -644,13 +654,16 @@ unsafe fn preflight(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, r
 /// exclusively pre-effect stock admission; errors after admission never replay.
 pub(crate) unsafe fn post_render(a: CoreAccess<'_>, console: *mut UObject, canvas: *mut UObject, function: *mut UFunction) -> RuntimeResult<bool> {
     if std::env::var_os("HP2_STOCK_HUD").is_some() || !live(a, console) || !live(a, canvas) || function.is_null() { return Ok(false); }
+    let admission_phase = crate::game_engine_owner::cold_tick_trace::phase("console_view_admission");
     let admitted = (|| -> RuntimeResult<Option<(Route, Functions)>> {
         let functions = unsafe { Functions::load(a)? };
         let route = if function == functions.engine { Route::Engine } else if function == functions.harry { Route::Harry } else if function == functions.uwindow { Route::UWindow } else { return Ok(None); };
         unsafe { preflight(a, console, canvas, route, function, &functions)?; }
         Ok(Some((route, functions)))
     })();
+    drop(admission_phase);
     let Ok(Some((route, functions))) = admitted else { return Ok(false); };
+    let _phase = crate::game_engine_owner::cold_tick_trace::phase("console_view_render");
     unsafe {
         match route {
             Route::Engine => engine(a, console, canvas, &functions)?,

@@ -1,0 +1,11 @@
+# Unverified retail BeanRewardRoom navigation candidate, not pickup or rendering proof.
+# PlayerStart0 faces approximately -Y; Jellybean24 is near the forward axis.
+# W is ordinary MoveForward; use private input binding W=MoveForward if needed.
+# Initial empty frame; 381 replay frames, 400 ticks, existing 180-second budget.
+# Retain all captures 10,20,30,40,50,60,75,90,105,120,150,200,295,310,375.
+# Include timer expiry/travel; inspect movement, pickup, registered drawing and cleanup.
+# Walls, collision, initial spawn and actual HitWall registration remain unverified.
+tick 0.033333335
+idle 8
+hold W 120
+idle 251

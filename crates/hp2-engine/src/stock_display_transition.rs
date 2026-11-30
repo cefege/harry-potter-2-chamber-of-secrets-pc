@@ -42,7 +42,7 @@ pub(crate) fn saved_mode(access: CoreAccess<'_>, client: *mut USDLClient) -> Run
 #[derive(Clone, Copy)]
 pub(crate) struct ViewportSnapshot {
     viewport: *mut USDLViewport, viewport_index: i32, client: *mut USDLClient, client_index: i32,
-    window: *mut window_lifecycle::SdlWindow,
+    window: *mut window_lifecycle::NativeWindow,
     original: DisplayMode, logical: (i32, i32), window_size: (i32, i32), window_position: (i32, i32),
 }
 impl ViewportSnapshot {
@@ -55,7 +55,7 @@ impl ViewportSnapshot {
             if (*self.viewport.cast::<UObject>()).object_flags & hp2_core::object_lifecycle::RF_DESTROYED != 0
                 || (*self.client.cast::<UObject>()).object_flags & hp2_core::object_lifecycle::RF_DESTROYED != 0 { return false; }
             (*self.viewport).base.outer.cast::<USDLClient>() == self.client
-                && (*self.viewport).sdl_window.cast::<window_lifecycle::SdlWindow>() == self.window
+                && (*self.viewport).sdl_window.cast::<window_lifecycle::NativeWindow>() == self.window
         }
     }
 }
@@ -67,7 +67,7 @@ pub(crate) struct ViewportBackend<'a> {
 impl<'a> ViewportBackend<'a> {
     pub(crate) unsafe fn new(access: CoreAccess<'a>, viewport: *mut USDLViewport) -> RuntimeResult<Self> {
         if viewport.is_null() { return Err(RuntimeError::new("SDL viewport unavailable")); }
-        let window = unsafe { (*viewport).sdl_window.cast::<window_lifecycle::SdlWindow>() };
+        let window = unsafe { (*viewport).sdl_window.cast::<window_lifecycle::NativeWindow>() };
         let client = unsafe { (*viewport).base.outer.cast::<USDLClient>() };
         if window.is_null() || client.is_null() || unsafe { (*viewport).base.ren_dev.is_null() } { return Err(RuntimeError::new("SDL viewport or renderer unavailable")); }
         let flags = unsafe { window_lifecycle::get_window_flags(window) };
@@ -75,9 +75,8 @@ impl<'a> ViewportBackend<'a> {
         if (original != DisplayMode::Windowed) != unsafe { viewport::is_fullscreen((*viewport).blit_flags) } { return Err(RuntimeError::new("SDL and viewport fullscreen disagree")); }
         let logical = unsafe { ((*viewport).base.size_x, (*viewport).base.size_y) };
         if logical.0 <= 0 || logical.1 <= 0 { return Err(RuntimeError::new("Invalid viewport size")); }
-        unsafe extern "C" { fn SDL_GetWindowPosition(window: *mut window_lifecycle::SdlWindow, x: *mut i32, y: *mut i32); }
-        let mut x = 0; let mut y = 0;
-        unsafe { SDL_GetWindowPosition(window, &mut x, &mut y); }
+        let (x, y) = unsafe { window_lifecycle::get_window_position(window) }
+            .map_err(|error| RuntimeError::new(&error.to_string()))?;
         let window_size = unsafe { window_lifecycle::get_window_size(window) };
         Ok(Self { access, viewport, client, original, logical, window_size, window_position: (x, y) })
     }
@@ -99,7 +98,7 @@ impl<'a> ViewportBackend<'a> {
         Ok(Self { access, viewport: snapshot.viewport, client: snapshot.client, original: snapshot.original,
             logical: snapshot.logical, window_size: snapshot.window_size, window_position: snapshot.window_position })
     }
-    fn window(&self) -> *mut window_lifecycle::SdlWindow { unsafe { (*self.viewport).sdl_window.cast() } }
+    fn window(&self) -> *mut window_lifecycle::NativeWindow { unsafe { (*self.viewport).sdl_window.cast() } }
     /// Moves the game to monitor `display`. A windowed window is re-centered there; a fullscreen
     /// one leaves fullscreen (SDL ignores moves of fullscreen windows), moves, and re-enters
     /// its mode so renderer targets and mouse mapping follow.
@@ -123,15 +122,18 @@ impl Backend for ViewportBackend<'_> {
     }
     fn saved(&mut self) -> RuntimeResult<DisplayMode> { saved_mode(self.access, self.client) }
     fn apply(&mut self, mode: DisplayMode) -> RuntimeResult<()> {
-        unsafe extern "C" { fn SDL_SetWindowPosition(window: *mut window_lifecycle::SdlWindow, x: i32, y: i32); }
         let vp = self.viewport;
         let fullscreen = mode != DisplayMode::Windowed;
         let device = unsafe { (*vp).base.ren_dev };
         // Allocate fullscreen targets before changing the SDL window.
         let staged = if fullscreen { Some(unsafe { crate::render_device_owner::prepare_fullscreen_targets(self.access, device.cast(), &raw mut (*vp).base, self.logical.0 as u32, self.logical.1 as u32)? }) } else { None };
-        unsafe { hp2_platform::live_display_mode::set_sdl_mode(self.window(), mode) }.map_err(|e| RuntimeError::new(&e))?;
+        unsafe { hp2_platform::live_display_mode::set_mode(self.window(), mode) }.map_err(|e| RuntimeError::new(&e))?;
         if mode == DisplayMode::Windowed && self.original == DisplayMode::Windowed {
-            unsafe { window_lifecycle::set_window_size(self.window(), self.window_size.0, self.window_size.1); SDL_SetWindowPosition(self.window(), self.window_position.0, self.window_position.1); }
+            unsafe {
+                window_lifecycle::set_window_size(self.window(), self.window_size.0, self.window_size.1);
+                window_lifecycle::set_window_position(self.window(), self.window_position.0, self.window_position.1)
+                    .map_err(|error| RuntimeError::new(&error.to_string()))?;
+            }
         }
         let (w, h) = unsafe { window_lifecycle::get_window_size(self.window()) };
         if w <= 0 || h <= 0 { return Err(RuntimeError::new("SDL window size unavailable")); }
@@ -187,7 +189,7 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR")).join(format!("display-config-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap(); let ini = root.join("Game.ini");
         fs::write(&ini, b"[SDLDrv.SDLClient]\nStartupFullscreen=False\nOther=unchanged\n").unwrap();
-        let open = || CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let open = || CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         let first = open(); let mut client: USDLClient = unsafe { std::mem::zeroed() };
         let mut backend = ViewportBackend { access: first.access(), viewport: ptr::null_mut(), client: &mut client, original: DisplayMode::Windowed, logical: (640, 480), window_size: (640, 480), window_position: (0, 0) };
         assert_eq!(backend.saved().unwrap(), DisplayMode::Windowed);

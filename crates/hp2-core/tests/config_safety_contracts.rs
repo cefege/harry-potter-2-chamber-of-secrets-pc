@@ -26,6 +26,7 @@ fn fixture() -> (CoreOwner, PathBuf, Vec<u32>) {
     fs::create_dir(&root).unwrap();
     let game = root.join("Game.ini");
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System.ini"),
         user_ini: root.join("User.ini"),

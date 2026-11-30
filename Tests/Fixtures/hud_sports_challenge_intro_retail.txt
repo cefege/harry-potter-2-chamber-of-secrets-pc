@@ -1,0 +1,10 @@
+# Uncalibrated retail Ch1 intro and ordinary forward movement; not acceptance evidence.
+# Requested capture indices 150,450,900,1500,1800,1860,2100; 2160 tick budget.
+tick 0.033333335
+idle 8
+press K
+idle 1790
+press K
+hold W 60
+idle 260
+press K

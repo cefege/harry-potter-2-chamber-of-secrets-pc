@@ -1,0 +1,31 @@
+# Retail Entry with the exact privately saved User.ini from key-binding-capture-800.
+# F5=ShowPos is an existing exec for observing position, not a field/probe injection.
+# Reopen Key bindings without changing J; Back twice/resume, hold J and inspect resulting movement.
+tick 0.033333335
+idle 10
+press F5
+idle 10
+press Escape
+idle 30
+mouse 145 206.25
+press LeftMouse
+idle 30
+mouse 145 311.25
+press LeftMouse
+idle 30
+mouse 522.5 346.25
+press LeftMouse
+idle 50
+press Escape
+idle 30
+mouse 145 491.25
+press LeftMouse
+idle 30
+mouse 145 491.25
+press LeftMouse
+idle 30
+press Escape
+idle 30
+idle 10
+hold J 15
+idle 20

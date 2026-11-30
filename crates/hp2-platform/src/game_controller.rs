@@ -1,13 +1,6 @@
-//! SDL GameController layer: standardized gamepads mapped onto the existing
-//! UE1 joystick input keys, so the stock `DefUser.ini` `Joy*` bindings (and
-//! any rebinding in the Controls page) apply unchanged.
+//! Gilrs gamepad mapping onto the engine's existing joystick input keys.
 //!
-//! The original `SDLViewport::UpdateInput` only understood raw
-//! `SDL_Joystick` axes/buttons, whose layout differs per device (on a modern
-//! pad the right stick lands on the unbound `JoyZ`/`JoyR` and the triggers on
-//! the look axes). When a device is a recognized game controller this layer
-//! opens it and the raw `SDL_JOY*` events are ignored in its favour:
-//!
+//! Recognized controllers take precedence over raw joystick events.
 //! | Controller input | UE1 key |
 //! |---|---|
 //! | left stick X / Y | `JoyX` / `JoyY` (scaled by `ScaleJBX`/`ScaleJBY`) |
@@ -221,6 +214,9 @@ pub fn translate_axis(
         if joy_axis >= 4 {
             value *= look_sensitivity;
         }
+        if axis == axis::RIGHT_Y && crate::input_options::gamepad_invert_y() {
+            value = -value;
+        }
         out.items[0] = (key, ist::AXIS, value);
         out.len = 1;
     }
@@ -252,6 +248,8 @@ pub enum DeviceChange {
     Opened,
     /// The open controller was unplugged; the caller releases its inputs.
     Closed,
+    /// The selected physical device could not be transferred to the requested owner.
+    Unavailable,
 }
 
 /// Records whether the client asked for joysticks at all (`UseJoystick`).
@@ -259,16 +257,40 @@ pub fn set_allowed(allowed: bool) {
     ALLOWED.store(allowed, Ordering::Release);
 }
 
-/// Records the `UseGameController` option. Disabling closes the controller.
-/// Returns whether the open controller changed.
-#[cfg(feature = "sdl")]
+/// Checks whether changing the option can preserve the selected physical device.
+#[cfg(feature = "native-window")]
+pub fn can_set_enabled(_enabled: bool) -> Result<(), String> {
+    let Some(id) = crate::joystick::selected_id() else { return Ok(()) };
+    if with_gilrs(|gilrs| gilrs.connected_gamepad(id).map(|_| ())).is_some() {
+        Ok(())
+    } else {
+        Err("The selected joystick is no longer available".into())
+    }
+}
+
+/// Records the option and transfers ownership of the same selected device.
+#[cfg(feature = "native-window")]
 pub fn set_enabled(enabled: bool) -> DeviceChange {
-    ENABLED.store(enabled, Ordering::Release);
+    if can_set_enabled(enabled).is_err() { return DeviceChange::Unavailable; }
+    let previous = ENABLED.load(Ordering::Acquire);
+    if previous == enabled { return DeviceChange::None; }
+    if crate::joystick::selected_id().is_none() {
+        ENABLED.store(enabled, Ordering::Release);
+        return DeviceChange::None;
+    }
     if enabled {
-        if open_first_available() { DeviceChange::Opened } else { DeviceChange::None }
-    } else if close() {
+        ENABLED.store(true, Ordering::Release);
+        if open_first_available() {
+            DeviceChange::Opened
+        } else {
+            DeviceChange::None
+        }
+    } else if active() {
+        close();
+        ENABLED.store(false, Ordering::Release);
         DeviceChange::Closed
     } else {
+        ENABLED.store(false, Ordering::Release);
         DeviceChange::None
     }
 }
@@ -278,123 +300,160 @@ pub fn permitted() -> bool {
     ALLOWED.load(Ordering::Acquire) && ENABLED.load(Ordering::Acquire)
 }
 
-#[cfg(feature = "sdl")]
-mod ffi {
-    use std::ffi::c_void;
-    unsafe extern "C" {
-        pub fn SDL_InitSubSystem(flags: u32) -> i32;
-        pub fn SDL_NumJoysticks() -> i32;
-        pub fn SDL_IsGameController(index: i32) -> i32;
-        pub fn SDL_GameControllerOpen(index: i32) -> *mut c_void;
-        pub fn SDL_GameControllerClose(controller: *mut c_void);
-        pub fn SDL_GameControllerGetJoystick(controller: *mut c_void) -> *mut c_void;
-        pub fn SDL_JoystickInstanceID(joystick: *mut c_void) -> i32;
-        pub fn SDL_GameControllerEventState(state: i32) -> i32;
-    }
+#[cfg(feature = "native-window")]
+thread_local! {
+    static GILRS: std::cell::RefCell<Option<gilrs::Gilrs>> =
+        std::cell::RefCell::new(gilrs::GilrsBuilder::new().with_default_filters(false).set_update_state(false).build().ok());
+    static OPEN: std::cell::Cell<Option<gilrs::GamepadId>> = const { std::cell::Cell::new(None) };
 }
 
-#[cfg(feature = "sdl")]
-const SDL_INIT_GAMECONTROLLER: u32 = 0x0000_2000;
-#[cfg(feature = "sdl")]
-const SDL_ENABLE: i32 = 1;
-
-#[cfg(feature = "sdl")]
-struct Open {
-    controller: usize,
-    instance_id: i32,
+#[cfg(feature = "native-window")]
+pub(crate) fn with_gilrs<R>(f: impl FnOnce(&gilrs::Gilrs) -> Option<R>) -> Option<R> {
+    GILRS.with(|gilrs| f(gilrs.borrow().as_ref()?))
 }
 
-#[cfg(feature = "sdl")]
-static OPEN: std::sync::Mutex<Option<Open>> = std::sync::Mutex::new(None);
-
-#[cfg(feature = "sdl")]
-fn open_index(index: i32) -> bool {
-    let mut slot = OPEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if slot.is_some() {
-        return false;
-    }
-    // SAFETY: every call is valid at any time after SDL start-up; the opened
-    // handle is only stored, queried for its instance id, and closed by
-    // `close` below.
-    unsafe {
-        if ffi::SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0 {
-            return false;
+#[cfg(feature = "native-window")]
+pub(crate) fn next_raw_event() -> Option<(gilrs_core::Event, Option<gilrs_core::AxisInfo>)> {
+    GILRS.with(|gilrs| {
+        let mut gilrs = gilrs.borrow_mut();
+        let gilrs = gilrs.as_mut()?;
+        loop {
+            let (mapped, raw) = gilrs.next_event_with_raw();
+            if let Some(mapped) = &mapped { gilrs.update(mapped); }
+            if let Some(raw) = raw {
+                let info = match raw.event {
+                    gilrs_core::EventType::AxisValueChanged(_, code) => {
+                        crate::joystick::selected_id()
+                            .and_then(|id| gilrs.core_gamepad(id))
+                            .and_then(|pad| pad.axis_info(code)).copied()
+                    }
+                    _ => None,
+                };
+                return Some((raw, info));
+            }
+            mapped?;
         }
-        if index < 0 || index >= ffi::SDL_NumJoysticks() || ffi::SDL_IsGameController(index) == 0 {
-            return false;
-        }
-        let controller = ffi::SDL_GameControllerOpen(index);
-        if controller.is_null() {
-            return false;
-        }
-        ffi::SDL_GameControllerEventState(SDL_ENABLE);
-        let instance_id = ffi::SDL_JoystickInstanceID(ffi::SDL_GameControllerGetJoystick(controller));
-        *slot = Some(Open { controller: controller as usize, instance_id });
-    }
-    TRIGGERS_DOWN.store(0, Ordering::Relaxed);
-    ACTIVE.store(true, Ordering::Release);
-    true
+    })
 }
 
-/// Opens the controller at the client's configured joystick index (the
-/// original `JoystickNumber` selection), if permitted and recognized.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
+fn open_matching(index: Option<usize>) -> bool {
+    if !permitted() || active() { return false; }
+    let id = GILRS.with(|gilrs| {
+        let gilrs = gilrs.borrow();
+        let gilrs = gilrs.as_ref()?;
+        if let Some(id) = crate::joystick::selected_id() {
+            let pad = gilrs.connected_gamepad(id)?;
+            return (pad.mapping_source() != gilrs::MappingSource::None).then_some(id);
+        }
+        let mut pads = gilrs.gamepads();
+        if let Some(index) = index {
+            let (id, pad) = pads.nth(index)?;
+            (pad.mapping_source() != gilrs::MappingSource::None).then_some(id)
+        } else {
+            pads.find(|(_, pad)| pad.mapping_source() != gilrs::MappingSource::None).map(|(id, _)| id)
+        }
+    });
+    if let Some(id) = id {
+        OPEN.with(|open| open.set(Some(id)));
+        TRIGGERS_DOWN.store(0, Ordering::Relaxed);
+        ACTIVE.store(true, Ordering::Release);
+        true
+    } else { false }
+}
+
+/// Opens the configured recognized controller.
+#[cfg(feature = "native-window")]
 pub fn open_configured(joystick_number: i32) -> bool {
-    permitted() && open_index(joystick_number)
+    usize::try_from(joystick_number).ok().is_some_and(|index| open_matching(Some(index)))
 }
 
-/// Opens the first recognized controller, if permitted.
-#[cfg(feature = "sdl")]
-pub fn open_first_available() -> bool {
-    if !permitted() || active() {
-        return false;
-    }
-    // SAFETY: plain SDL query after start-up.
-    let count = unsafe {
-        if ffi::SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0 {
-            return false;
-        }
-        ffi::SDL_NumJoysticks()
-    };
-    (0..count).any(open_index)
-}
+/// Opens the first recognized controller.
+#[cfg(feature = "native-window")]
+pub fn open_first_available() -> bool { open_matching(None) }
 
-/// Closes the open controller; returns whether one was open.
-#[cfg(feature = "sdl")]
+
+/// Closes the selected controller.
+#[cfg(feature = "native-window")]
 pub fn close() -> bool {
-    let mut slot = OPEN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let Some(open) = slot.take() else { return false };
-    // SAFETY: `controller` came from `SDL_GameControllerOpen` and was just
-    // taken out of the slot, so it is closed exactly once.
-    unsafe { ffi::SDL_GameControllerClose(open.controller as *mut _) };
+    let was_open = OPEN.with(|open| open.replace(None)).is_some();
     ACTIVE.store(false, Ordering::Release);
     TRIGGERS_DOWN.store(0, Ordering::Relaxed);
-    true
+    was_open
 }
 
-/// Applies a `SDL_CONTROLLERDEVICEADDED`/`REMOVED` event. `which` is the
-/// device index for additions and the instance id for removals.
-#[cfg(feature = "sdl")]
-pub fn handle_device_event(kind: u32, which: i32) -> DeviceChange {
-    match kind {
-        event::DEVICEADDED => {
-            if open_first_available_at(which) { DeviceChange::Opened } else { DeviceChange::None }
+/// One controller input or a disconnect requiring key release.
+#[cfg(feature = "native-window")]
+pub(crate) enum PolledEvent {
+    Input(crate::input_pump::SdlEvent),
+    Disconnected,
+}
+
+/// Polls the recognized gamepad without keeping gilrs borrowed during dispatch.
+#[cfg(feature = "native-window")]
+pub(crate) fn poll_event() -> Option<PolledEvent> {
+    use crate::input_pump::{sdl_event, SdlEvent};
+    use gilrs::{Axis, Button, EventType};
+    if !active() { return None; }
+    loop {
+        let event = GILRS.with(|gilrs| {
+            let mut gilrs = gilrs.borrow_mut();
+            let gilrs = gilrs.as_mut()?;
+            let event = gilrs.next_event();
+            let event = gilrs::ev::filter::axis_dpad_to_button(event, gilrs);
+            if let Some(event) = &event { gilrs.update(event); }
+            event
+        })?;
+        let selected = OPEN.with(std::cell::Cell::get);
+        if matches!(event.event, EventType::Connected) {
+            if selected.is_none() { open_first_available(); }
+            continue;
         }
-        event::DEVICEREMOVED => {
-            let matches = OPEN
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .as_ref()
-                .is_some_and(|open| open.instance_id == which);
-            if matches && close() { DeviceChange::Closed } else { DeviceChange::None }
+        if selected != Some(event.id) { continue; }
+        if matches!(event.event, EventType::Disconnected) {
+            close();
+            return Some(PolledEvent::Disconnected);
         }
-        _ => DeviceChange::None,
+        let mut out = SdlEvent::default();
+        match event.event {
+            EventType::AxisChanged(axis, value, _) => {
+                let (axis, value) = match axis {
+                    Axis::LeftStickX => (axis::LEFT_X, value),
+                    Axis::LeftStickY => (axis::LEFT_Y, -value),
+                    Axis::RightStickX => (axis::RIGHT_X, value),
+                    Axis::RightStickY => (axis::RIGHT_Y, -value),
+                    Axis::LeftZ => (axis::TRIGGER_LEFT, value),
+                    Axis::RightZ => (axis::TRIGGER_RIGHT, value),
+                    _ => continue,
+                };
+                out.kind = sdl_event::CONTROLLERAXISMOTION;
+                out.joy_axis = axis as u8;
+                out.joy_axis_value = (value.clamp(-1.0, 1.0) * 32767.0) as i32;
+            }
+            EventType::ButtonChanged(button, value, _) if matches!(button, Button::LeftTrigger2 | Button::RightTrigger2) => {
+                out.kind = sdl_event::CONTROLLERAXISMOTION;
+                out.joy_axis = if button == Button::LeftTrigger2 { axis::TRIGGER_LEFT } else { axis::TRIGGER_RIGHT } as u8;
+                out.joy_axis_value = (value.clamp(0.0, 1.0) * 32767.0) as i32;
+            }
+            EventType::ButtonPressed(button, _) | EventType::ButtonReleased(button, _) => {
+                let button = match button {
+                    Button::South => button::A, Button::East => button::B,
+                    Button::West => button::X, Button::North => button::Y,
+                    Button::Select => button::BACK, Button::Start => button::START,
+                    Button::Mode => button::GUIDE, Button::LeftThumb => button::LEFT_STICK,
+                    Button::RightThumb => button::RIGHT_STICK,
+                    Button::LeftTrigger => button::LEFT_SHOULDER, Button::RightTrigger => button::RIGHT_SHOULDER,
+                    Button::DPadUp => button::DPAD_UP, Button::DPadDown => button::DPAD_DOWN,
+                    Button::DPadLeft => button::DPAD_LEFT, Button::DPadRight => button::DPAD_RIGHT,
+                    _ => continue,
+                };
+                out.kind = if matches!(event.event, EventType::ButtonPressed(..)) { sdl_event::CONTROLLERBUTTONDOWN } else { sdl_event::CONTROLLERBUTTONUP };
+                out.joy_button = button as u8;
+            }
+            _ => continue,
+        }
+        return Some(PolledEvent::Input(out));
     }
-}
-
-#[cfg(feature = "sdl")]
-fn open_first_available_at(index: i32) -> bool {
-    permitted() && !active() && open_index(index)
 }
 
 #[cfg(test)]
@@ -407,6 +466,7 @@ mod tests {
 
     #[test]
     fn sticks_map_to_the_stock_joystick_axes() {
+        let _guard = crate::input_options::GAMEPAD_OPTIONS_TEST_LOCK.lock().expect("gamepad options lock poisoned");
         let left = translate_axis(axis::LEFT_X, 16384, 0.0, 1.0, 1.0, 3.0);
         assert_eq!(left.iter().collect::<Vec<_>>(), vec![(ik::JOY_X, ist::AXIS, 0.5)]);
         let left_y = translate_axis(axis::LEFT_Y, -16384, 0.0, 1.0, 2.0, 3.0);

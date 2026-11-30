@@ -9,6 +9,27 @@ pub const HP2_VM_RECURSE_LIMIT: i32 = 250;
 
 static mut RUNAWAY: i32 = 0;
 static mut RECURSE: i32 = 0;
+// Unlike RECURSE, this counts outstanding common script-event entries and is
+// never reset while their matching exits are still pending.
+static mut LIVE_RECURSE: i32 = 0;
+
+/// # Safety
+/// Must be serialized with all common script-event entries and exits. Every
+/// attempted entry, including a rejected one, must have exactly one exit.
+#[inline]
+pub(crate) unsafe fn enter_live_recursion() -> i32 {
+    unsafe {
+        LIVE_RECURSE += 1;
+        LIVE_RECURSE
+    }
+}
+
+/// # Safety
+/// Must match a preceding common script-event entry on the serialized VM.
+#[inline]
+pub(crate) unsafe fn leave_live_recursion() {
+    unsafe { LIVE_RECURSE -= 1; }
+}
 
 /// # Safety
 /// Must be serialized with every guarded VM call. Zero is native DO_GUARD=0.

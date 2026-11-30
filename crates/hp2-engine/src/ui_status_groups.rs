@@ -121,13 +121,20 @@ pub(super) unsafe fn draw_specified_count(a:CoreAccess<'_>,item:*mut UObject,can
     // SAFETY: callers preflight admission; every callback boundary revalidates receiver and resources.
     unsafe {
         counter_preflight(a,item,canvas)?;
-        let saved_font=object(a,canvas,"Font")?;
+        let mut saved_font=object(a,canvas,"Font")?;
+        let saved_font_slot=&raw mut saved_font;
+        // A nested getter may replace Canvas.Font and collect its previous font.
+        // Keep the initialized local rooted until restoration or error unwinding.
+        a.with_script_roots(&[hp2_core::script_runtime::ScriptRootRegion::Object {slot:saved_font_slot}],||{
         let mut text=count.to_string();if read_boolean(a,item,"bDisplayMaxCount")? {text=format!("{text}/{}",int_of(a,item,"nMaxCount")?);}
         let mut font=ptr::null_mut::<UObject>();invoke_virtual(a,item,"GetCountFont",&[("Canvas",V::Obj(canvas))],&[],(&raw mut font).cast())?;
         if !live(a,item)||!live(a,canvas)||!live(a,font) {return Err(RuntimeError::new("Status count font destroyed during callback"));}
         let target=CanvasTarget{canvas,tile_style:None,fonts:[font;4]};
         let text_size=target.text_size(a,&text,Font::Slot(0))?;
-        let at=count_anchor(x,y,(int_of(a,item,"nCountMiddleX")?,int_of(a,item,"nCountMiddleY")?),scale,text_size,(int_of(a,canvas,"SizeX")?,int_of(a,canvas,"SizeY")?));
+        let middle=(int_of(a,item,"nCountMiddleX")?,int_of(a,item,"nCountMiddleY")?);
+        let bounds=(int_of(a,canvas,"SizeX")?,int_of(a,canvas,"SizeY")?);
+        let at=crate::retail_frontend::pause_count_anchor(a,canvas,x,y,scale,text_size)?
+            .unwrap_or_else(||count_anchor(x,y,middle,scale,text_size,bounds));
         // GetCountColor calls belong after measurement and position, not in an eager snapshot.
         target.set_pos(a,at.0,at.1)?;
         arg(a,resolved(a,item,"GetCountColor")?,"ReturnValue","Core.StructProperty",4)?;
@@ -153,7 +160,8 @@ pub(super) unsafe fn draw_specified_count(a:CoreAccess<'_>,item:*mut UObject,can
         let result=render_commands(&target,a,&retained.ui.draw(),&retained.metrics);
         if retained.owner.live(a) {COUNTS.with(|views|views.borrow_mut().push(retained));}result?;
         target.0.set_color(a,saved_color)?;
-        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(saved_font);Ok(())
+        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(saved_font_slot.read());Ok(())
+        })
     }
 }
 /// Direct composition entry: a consumed parent must not rely on nested observers.
@@ -394,27 +402,35 @@ unsafe fn render_group(a:CoreAccess<'_>,group:*mut UObject,canvas:*mut UObject,m
         if !live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status group destroyed during color callback"));}
         let target=CanvasTarget{canvas,tile_style:None,fonts:[ptr::null_mut();4]};target.set_color(a,tint)?;
         // Read list and positioning policy only AFTER HandleMenuModeSwitching, which may change state/list.
-        let mut item=object(a,group,"siList")?;let mut first=true;let(mut x,mut y)=(0,0);
-        while !item.is_null() {
-            if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status list destroyed during callback"));}
-            if menu||!read_boolean(a,item,"bMenuModeOnly")? {
-                if first {let width=icon_size(a,item,true)?;let height=icon_size(a,item,false)?;(x,y)=position(a,group,canvas,menu,width,height)?;first=false;}
-                if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status item destroyed during position callback"));}
-                let count=int_of(a,item,"nCount")?;
-                let (draw,increment)=visibility(count,read_boolean(a,item,"bDisplayWhenCountZero")?,read_boolean(a,item,"bIncrementPosWhenCountZero")?);
-                if draw {child(a,item,canvas,x,y,scale)?;}
-                if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status item destroyed during drawing callback"));}
-                if increment {
-                    let horizontal=read_boolean(a,group,"bDisplayHorizontally")?;let size=icon_size(a,item,horizontal)?;
-                    if !live(a,group)||!live(a,canvas){return Err(RuntimeError::new("Status group destroyed during spacing callback"));}
-                    let spacing=int_of(a,group,"nSpaceBetweenIcons")?;if horizontal{x=advance(x,scale,size,spacing);}else{y=advance(y,scale,size,spacing);}
+        // Match the VM's siLoop local when another receiver unlinks the current
+        // item and collects. Only the mutable current-item slot is rooted.
+        let mut current_item=object(a,group,"siList")?;
+        let item_slot=&raw mut current_item;
+        a.with_script_roots(&[hp2_core::script_runtime::ScriptRootRegion::Object{slot:item_slot}],||{
+            let mut first=true;let(mut x,mut y)=(0,0);
+            loop {
+                let item=item_slot.read();
+                if item.is_null(){break;}
+                if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status list destroyed during callback"));}
+                if menu||!read_boolean(a,item,"bMenuModeOnly")? {
+                    if first {let width=icon_size(a,item,true)?;let height=icon_size(a,item,false)?;(x,y)=position(a,group,canvas,menu,width,height)?;first=false;}
+                    if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status item destroyed during position callback"));}
+                    let count=int_of(a,item,"nCount")?;
+                    let (draw,increment)=visibility(count,read_boolean(a,item,"bDisplayWhenCountZero")?,read_boolean(a,item,"bIncrementPosWhenCountZero")?);
+                    if draw {child(a,item,canvas,x,y,scale)?;}
+                    if !live(a,item)||!live(a,group)||!live(a,canvas) {return Err(RuntimeError::new("Status item destroyed during drawing callback"));}
+                    if increment {
+                        let horizontal=read_boolean(a,group,"bDisplayHorizontally")?;let size=icon_size(a,item,horizontal)?;
+                        if !live(a,group)||!live(a,canvas){return Err(RuntimeError::new("Status group destroyed during spacing callback"));}
+                        let spacing=int_of(a,group,"nSpaceBetweenIcons")?;if horizontal{x=advance(x,scale,size,spacing);}else{y=advance(y,scale,size,spacing);}
+                    }
+                    if read_boolean(a,group,"bDisplayJustFirstItem")? {break;}
                 }
-                if read_boolean(a,group,"bDisplayJustFirstItem")? {break;}
+                // Callback mutation is visible to traversal: never snapshot next links across DrawItem.
+                item_slot.write(object(a,item,"siNext")?);
             }
-            // Callback mutation is visible to traversal: never snapshot next links across DrawItem.
-            item=object(a,item,"siNext")?;
-        }
-        target.set_color(a,saved)
+            target.set_color(a,saved)
+        })
     }
 }
 unsafe fn callback(a:CoreAccess<'_>,receiver:*mut UObject,f:*mut UFunction,params:*const u8,size:usize)->RuntimeResult<ScriptPreCallDecision> {
@@ -464,4 +480,469 @@ pub(super) fn assert_view() {
     let changed=ui.draw();
     assert_ne!(first,changed,"a retained view must observe a changed snapshot");
     assert!(changed.iter().any(|c|matches!(c,hp2_ui::DrawCmd::Text{text,rect,color:Color(7,11,13,255),..} if text=="2"&&rect.x==40.&&rect.y==80.)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hp2_abi::engine::generated::{AActor, ALevelInfo};
+    use hp2_core::core_access::{CoreOptions, CoreProcessMode, VmObservation};
+    use std::{cell::Cell, fs, path::Path};
+
+    #[derive(Clone, Copy)]
+    struct CollectingCall {
+        parent: *mut UFunction,
+        getter: *mut UFunction,
+        canvas: *mut UObject,
+        saved_font: *mut UObject,
+        font_index: i32,
+        sentinel_index: i32,
+        body_entries: usize,
+        getter_entries: usize,
+        font_survived: bool,
+        sentinel_collected: bool,
+    }
+
+    thread_local! {
+        static COLLECTING: Cell<Option<CollectingCall>> = const { Cell::new(None) };
+    }
+
+    unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            COLLECTING.with(|state| {
+                if let Some(mut call) = state.get() {
+                    if function == call.parent { call.body_entries += 1; state.set(Some(call)); }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn collect_at_font(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let VmObservation::FunctionEnter { function, .. } = event else { return Ok(()); };
+        let Some(mut call) = COLLECTING.with(Cell::get) else { return Ok(()); };
+        if function != call.getter { return Ok(()); }
+        call.getter_entries += 1;
+        // Remove the last reflected reference during a real nested callback.
+        // Only the caller's saved native/script local should retain this font.
+        unsafe {
+            prop(a, call.canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?
+                .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+        }
+        a.collect_garbage(0, 0, &|_| Ok(()))?;
+        call.font_survived = a.object_at(call.font_index) == call.saved_font;
+        call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+        COLLECTING.with(|state| state.set(Some(call)));
+        Err(RuntimeError::new("count-font collecting callback failure"))
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_count_saved_font_survives_collecting_callback_until_error_unwinds() {
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("count-font-gc-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        // SAFETY: fixture objects and metadata belong to this owner. Explicit
+        // fixture roots exclude the font and sentinel whose lifetime is tested.
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let class = a.static_load_class(a.native_class("Engine.Actor").unwrap(), ptr::null_mut(),
+                &"HGame.StatusItemStars".chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+            assert!(!class.is_null());
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let item = construct(class);
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            (*item.cast::<AActor>()).x_level = world.cast();
+            prop(a, item, "Level", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                .cast::<*mut UObject>().write_unaligned(level);
+            for object in [item, level, world, canvas] { a.add_root(object); }
+            for (name, value) in [("SizeX", 640), ("SizeY", 480)] {
+                prop(a, canvas, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+            }
+            let parent = find_function(a, "HGame.StatusItem", "Core.Class", "DrawSpecifiedCount").unwrap();
+            let getter = resolved(a, item, "GetCountFont").unwrap();
+            assert!(!parent.is_null());
+            a.add_root(parent.cast());
+            a.add_root(getter.cast());
+            assert!(admits_specified_count(a, item, canvas).unwrap());
+            let scope = a.install_script_scope_observer("count-font-gc-witness-scope", &[parent], body_scope).unwrap();
+            for modern in [false, true] {
+                let saved_font = construct(a.native_class("Engine.Font").unwrap());
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                prop(a, canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(saved_font);
+                let call = CollectingCall {
+                    parent, getter, canvas, saved_font, font_index: (*saved_font).index,
+                    sentinel_index: (*sentinel).index, body_entries: 0, getter_entries: 0,
+                    font_survived: false, sentinel_collected: false,
+                };
+                COLLECTING.with(|state| state.set(Some(call)));
+                let guard = if modern { crate::ui_hud::install(a).unwrap() } else { None };
+                assert!(!modern || guard.is_some());
+                a.set_vm_observer(Some(collect_at_font));
+                let error = crate::ui_vm::invoke_resolved(a, item, parent, &[
+                    ("Canvas", V::Obj(canvas)), ("nCurrX", V::I(137)),
+                    ("nCurrY", V::I(211)), ("fScaleFactor", V::F(1.25)),
+                    ("nLocalCount", V::I(7)),
+                ], &[], ptr::null_mut()).unwrap_err();
+                a.clear_vm_observer(collect_at_font);
+                let observed = COLLECTING.with(|state| state.replace(None)).unwrap();
+                assert!(error.to_string().contains("count-font collecting callback failure"), "{error}");
+                assert_eq!(observed.body_entries, usize::from(!modern), "actual installed versus stock body execution, not admission notification");
+                assert_eq!(observed.getter_entries, 1, "no stock replay after the collecting error");
+                assert!(observed.sentinel_collected, "the nested callback actually collects unrooted objects");
+                assert!(observed.font_survived, "saved Canvas font collected while its caller is active; modern={modern}");
+                assert!(object(a, canvas, "Font").unwrap().is_null(), "callback partial effect survives the error");
+                drop(guard);
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                assert!(a.object_at(call.font_index).is_null(), "saved font becomes collectible after scope/error cleanup");
+            }
+            drop(scope);
+        }
+        owner.shutdown().unwrap();
+    }
+
+    #[derive(Clone, Copy)]
+    struct CollectingItem {
+        render: *mut UFunction,
+        query: *mut UFunction,
+        group: *mut UObject,
+        item: *mut UObject,
+        item_index: i32,
+        actor_slot: *mut *mut AActor,
+        sentinel_index: i32,
+        body_entries: usize,
+        query_entries: usize,
+        item_survived: bool,
+        sentinel_collected: bool,
+    }
+
+    thread_local! {
+        static COLLECTING_ITEM: Cell<Option<CollectingItem>> = const { Cell::new(None) };
+    }
+
+    unsafe fn item_body_scope(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            COLLECTING_ITEM.with(|state| {
+                if let Some(mut call) = state.get() {
+                    if function == call.render { call.body_entries += 1; state.set(Some(call)); }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn collect_at_position(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else { return Ok(()); };
+        let Some(mut call) = COLLECTING_ITEM.with(Cell::get) else { return Ok(()); };
+        if function != call.query { return Ok(()); }
+        assert_ne!(receiver, call.item, "the collecting helper must not root the item as its receiver");
+        call.query_entries += 1;
+        // Remove both reflected owners. The caller's siLoop/current-item local
+        // is now the only legitimate root, not the fixture or helper receiver.
+        unsafe {
+            prop(a, call.group, "siList", "Core.ObjectProperty", size_of::<*mut UObject>())?
+                .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+            call.actor_slot.write(ptr::null_mut());
+        }
+        a.collect_garbage(0, 0, &|_| Ok(()))?;
+        call.item_survived = a.object_at(call.item_index) == call.item;
+        call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+        COLLECTING_ITEM.with(|state| state.set(Some(call)));
+        Err(RuntimeError::new("status current-item collecting position failure"))
+    }
+
+    #[derive(Clone, Copy, Default)]
+    struct CollectingTraversal {
+        query: *mut UFunction,
+        height: *mut UFunction,
+        group: *mut UObject,
+        item: *mut UObject,
+        item_index: i32,
+        replacement: *mut UObject,
+        replacement_index: i32,
+        obsolete: *mut UObject,
+        obsolete_index: i32,
+        actor_slot: *mut *mut AActor,
+        sentinel_index: i32,
+        queries: usize,
+        item_heights: usize,
+        replacement_heights: usize,
+        obsolete_heights: usize,
+        item_survived_first: bool,
+        replacement_survived_first: bool,
+        obsolete_collected: bool,
+        sentinel_collected: bool,
+        prior_item_collected: bool,
+        replacement_survived_second: bool,
+    }
+
+    thread_local! {
+        static COLLECTING_TRAVERSAL: Cell<Option<CollectingTraversal>> = const { Cell::new(None) };
+    }
+
+    fn collect_during_traversal(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else { return Ok(()); };
+        let Some(mut call) = COLLECTING_TRAVERSAL.with(Cell::get) else { return Ok(()); };
+        if function == call.query {
+            assert_eq!(call.queries, 0);
+            call.queries += 1;
+            // The real layout body still runs. Replace the link after the
+            // caller selected its current item, then remove both list owners.
+            unsafe {
+                for (object, name, value) in [(call.item, "siNext", call.replacement),
+                    (call.group, "siList", ptr::null_mut())] {
+                    prop(a, object, name, "Core.ObjectProperty", size_of::<*mut UObject>())?
+                        .cast::<*mut UObject>().write_unaligned(value);
+                }
+                call.actor_slot.write(ptr::null_mut());
+            }
+            a.collect_garbage(0, 0, &|_| Ok(()))?;
+            call.item_survived_first = a.object_at(call.item_index) == call.item;
+            call.replacement_survived_first = a.object_at(call.replacement_index) == call.replacement;
+            call.obsolete_collected = a.object_at(call.obsolete_index).is_null();
+            call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+        } else if function == call.height {
+            if receiver == call.item { call.item_heights += 1; }
+            else if receiver == call.obsolete { call.obsolete_heights += 1; }
+            else if receiver == call.replacement {
+                call.replacement_heights += 1;
+                // The caller has advanced its local: retain the replacement,
+                // not the previous item or an obsolete snapshot of the list.
+                a.collect_garbage(0, 0, &|_| Ok(()))?;
+                call.prior_item_collected = a.object_at(call.item_index).is_null();
+                call.replacement_survived_second = a.object_at(call.replacement_index) == call.replacement;
+            }
+        }
+        COLLECTING_TRAVERSAL.with(|state| state.set(Some(call)));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_group_current_item_survives_collecting_position_error() {
+        use hp2_abi::engine::generated::{FStateFrame, TArrayRaw, ULevel};
+        use hp2_core::array_storage::{self, Hp2ArraySlots};
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("group-item-gc-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        // SAFETY: the live owner owns every record and the Level owns its actor
+        // array allocation. Neither the item nor sentinel is a fixture root.
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let actor_class = |name: &str| {
+                let class = a.static_load_class(a.native_class("Engine.Actor").unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+                assert!(!class.is_null(), "missing retail actor {name}");
+                class
+            };
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let group = construct(actor_class("HGame.StatusGroupPotionIngr"));
+            let manager = construct(actor_class("HGame.StatusManager"));
+            let harry = construct(actor_class("HGame.harry"));
+            let hud = construct(actor_class("HGame.HPHud"));
+            let cut = construct(actor_class("HGame.CutSceneManager"));
+            let item_class = actor_class("HGame.StatusItemFlobberMucus");
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            let set_object = |object, name, value| {
+                prop(a, object, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            for (object, name, value) in [(group, "smParent", manager), (manager, "PlayerHarry", harry),
+                (harry, "myHUD", hud), (hud, "managerCutScene", cut)] {
+                set_object(object, name, value);
+            }
+            let actors = ptr::addr_of_mut!((*world.cast::<ULevel>()).base.actors).cast::<TArrayRaw>();
+            assert_eq!(array_storage::add(Hp2ArraySlots {
+                data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max,
+            }, 7, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap(), 0);
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            for (index, actor) in [level, group, manager, harry, hud, cut].into_iter().enumerate() {
+                (*actors).data.cast::<*mut AActor>().add(index).write(actor.cast());
+                (*actor.cast::<AActor>()).x_level = world.cast();
+                set_object(actor, "Level", level);
+            }
+            let actor_slot = (*actors).data.cast::<*mut AActor>().add(6);
+            actor_slot.write(ptr::null_mut());
+            a.add_root(world);
+            a.add_root(canvas);
+            for (name, value) in [("SizeX", 640), ("SizeY", 480)] {
+                prop(a, canvas, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+            }
+            a.initialize_execution(group).unwrap();
+            let hold = a.find_object_by_name(a.native_class("Core.State").unwrap(),
+                &"HGame.StatusGroup.Hold".chars().map(u32::from).collect::<Vec<_>>()).unwrap().unwrap();
+            (*(*group).state_frame.cast::<FStateFrame>()).state_node = hold.cast();
+            let render = find_function(a, "HGame.StatusGroup", "Core.Class", "RenderHudItemManager").unwrap();
+            let query = resolved(a, cut, "GetMaxBorderHeightFromCanvasHeight").unwrap();
+            assert_eq!(resolved(a, group, "RenderHudItemManager").unwrap(), render);
+            for function in [render, query] { a.add_root(function.cast()); }
+            let scope = a.install_script_scope_observer("group-item-gc-body", &[render], item_body_scope).unwrap();
+            let mut stock_color = None;
+            for modern in [false, true] {
+                let item = construct(item_class);
+                (*item.cast::<AActor>()).x_level = world.cast();
+                set_object(item, "Level", level);
+                set_object(group, "siList", item);
+                actor_slot.write(item.cast());
+                for (name, value) in [("nActualIconW", 32), ("nActualIconH", 48), ("nCount", 1)] {
+                    prop(a, item, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+                }
+                let color = prop(a, canvas, "DrawColor", "Core.StructProperty", 4).unwrap().cast::<[u8; 4]>();
+                color.write_unaligned([11, 23, 37, 251]);
+                assert!(preflight_group(a, group, canvas, false).unwrap(), "real held ingredient group must be admitted");
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                let call = CollectingItem { render, query, group, item, item_index: (*item).index,
+                    actor_slot, sentinel_index: (*sentinel).index, body_entries: 0, query_entries: 0,
+                    item_survived: false, sentinel_collected: false };
+                COLLECTING_ITEM.with(|state| state.set(Some(call)));
+                let guard = if modern { crate::ui_hud::install(a).unwrap() } else { None };
+                assert!(!modern || guard.is_some());
+                a.set_vm_observer(Some(collect_at_position));
+                let error = crate::ui_vm::invoke_resolved(a, group, render, &[
+                    ("Canvas", V::Obj(canvas)), ("bMenuMode", V::Bool(false)),
+                    ("bFullCutMode", V::Bool(false)), ("bHalfCutMode", V::Bool(false)),
+                ], &[], ptr::null_mut()).unwrap_err();
+                a.clear_vm_observer(collect_at_position);
+                let observed = COLLECTING_ITEM.with(|state| state.replace(None)).unwrap();
+                assert!(error.to_string().contains("status current-item collecting position failure"), "{error}");
+                assert_eq!(observed.body_entries, usize::from(!modern), "installed body must not enter or replay stock script");
+                assert_eq!(observed.query_entries, 1, "collecting helper executes once");
+                assert!(observed.sentinel_collected, "real nested garbage collection must reclaim the sentinel");
+                assert!(object(a, group, "siList").unwrap().is_null() && actor_slot.read().is_null(),
+                    "callback removal from both reflected owners remains committed");
+                let partial_color = color.read_unaligned();
+                if let Some(expected) = stock_color { assert_eq!(partial_color, expected); }
+                else { stock_color = Some(partial_color); }
+                assert_ne!(partial_color, [11, 23, 37, 251], "draw-color assignment precedes the failing layout query");
+                assert!(observed.item_survived, "current item was collected while caller local is active; modern={modern}");
+                drop(guard);
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                assert!(a.object_at(call.item_index).is_null(), "current-item root releases after error unwind");
+            }
+            // Exercise the uncertain slot-update edge too: successful real
+            // helpers, a callback-replaced next link, and collection at both
+            // iterations. Zero-count items reserve spacing without drawing.
+            crate::stock_graphics_menu::boolean(a, group, "bDisplayHorizontally", false).unwrap();
+            crate::stock_graphics_menu::boolean(a, group, "bDisplayJustFirstItem", false).unwrap();
+            let height = find_function(a, "HGame.StatusItem", "Core.Class", "GetHudIconVSize").unwrap();
+            a.add_root(height.cast());
+            for modern in [false, true] {
+                let item = construct(item_class);
+                let obsolete = construct(item_class);
+                let replacement = construct(item_class);
+                for actor in [item, obsolete, replacement] {
+                    (*actor.cast::<AActor>()).x_level = world.cast();
+                    set_object(actor, "Level", level);
+                    for (name, value) in [("nActualIconW", 32), ("nActualIconH", 48), ("nCount", 0)] {
+                        prop(a, actor, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+                    }
+                    for (name, value) in [("bMenuModeOnly", false), ("bDisplayWhenCountZero", false),
+                        ("bIncrementPosWhenCountZero", true)] {
+                        crate::stock_graphics_menu::boolean(a, actor, name, value).unwrap();
+                    }
+                }
+                set_object(item, "siNext", obsolete);
+                set_object(group, "siList", item);
+                actor_slot.write(item.cast());
+                let color = prop(a, canvas, "DrawColor", "Core.StructProperty", 4).unwrap().cast::<[u8; 4]>();
+                let saved_color = [19, 31, 47, 241];
+                color.write_unaligned(saved_color);
+                assert!(preflight_group(a, group, canvas, false).unwrap());
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                COLLECTING_ITEM.with(|state| state.set(Some(CollectingItem {
+                    render, query, group, item, item_index: (*item).index, actor_slot,
+                    sentinel_index: (*sentinel).index, body_entries: 0, query_entries: 0,
+                    item_survived: false, sentinel_collected: false,
+                })));
+                COLLECTING_TRAVERSAL.with(|state| state.set(Some(CollectingTraversal {
+                    query, height, group, item, item_index: (*item).index,
+                    replacement, replacement_index: (*replacement).index,
+                    obsolete, obsolete_index: (*obsolete).index, actor_slot,
+                    sentinel_index: (*sentinel).index, ..Default::default()
+                })));
+                let guard = if modern { crate::ui_hud::install(a).unwrap() } else { None };
+                assert!(!modern || guard.is_some());
+                a.set_vm_observer(Some(collect_during_traversal));
+                crate::ui_vm::invoke_resolved(a, group, render, &[
+                    ("Canvas", V::Obj(canvas)), ("bMenuMode", V::Bool(false)),
+                    ("bFullCutMode", V::Bool(false)), ("bHalfCutMode", V::Bool(false)),
+                ], &[], ptr::null_mut()).unwrap();
+                a.clear_vm_observer(collect_during_traversal);
+                let body = COLLECTING_ITEM.with(|state| state.replace(None)).unwrap();
+                let observed = COLLECTING_TRAVERSAL.with(|state| state.replace(None)).unwrap();
+                assert_eq!(body.body_entries, usize::from(!modern));
+                assert_eq!((observed.queries, observed.item_heights, observed.replacement_heights, observed.obsolete_heights),
+                    (1, 2, 1, 0), "follow the callback's replacement link, never an eager next-list snapshot");
+                assert!(observed.item_survived_first && observed.replacement_survived_first
+                    && observed.obsolete_collected && observed.sentinel_collected,
+                    "only the live current-item chain survives the first collection; modern={modern}");
+                assert!(observed.prior_item_collected && observed.replacement_survived_second,
+                    "the rooted caller slot advances to the replacement; modern={modern}");
+                assert!(object(a, group, "siList").unwrap().is_null() && actor_slot.read().is_null());
+                assert_eq!(color.read_unaligned(), saved_color, "successful traversal restores Canvas color");
+                drop(guard);
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                assert!(a.object_at(observed.replacement_index).is_null(), "advanced item releases after normal return");
+            }
+            drop(scope);
+        }
+        owner.shutdown().unwrap();
+    }
 }

@@ -4,6 +4,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["ThirdParty/rust/gilrs", "ThirdParty/rust/hrtf"]
 
 [workspace.package]
 version = "0.1.0"
@@ -28,6 +29,7 @@ hp2-wgpu = { path = "crates/hp2-wgpu" }
 hp2-fire = { path = "crates/hp2-fire" }
 hp2-engine = { path = "crates/hp2-engine" }
 hp2-core = { path = "crates/hp2-core" }
+hp2-script-aot = { path = "crates/hp2-script-aot" }
 wgpu = "=30.0.1"
 glam = { version = "=0.34.1", features = ["bytemuck"] }
 bytemuck = { version = "=1.25.2", features = ["derive"] }
@@ -40,6 +42,29 @@ parking_lot = "=0.12.5"
 libc = "=0.2.190"
 lewton = "=0.10.2"
 png = "=0.18.1"
+winit = "=0.30.13"
+gilrs = "=0.11.2"
+gilrs-core = "=0.6.8"
+arboard = { version = "=3.7.0", default-features = false, features = ["wayland-data-control"] }
+oddio = "=0.7.4"
+cpal = { version = "=0.17.3", default-features = false }
+hrtf = "=0.8.1"
+rtrb = "=0.3.2"
+softbuffer = "=0.4.8"
+image = { version = "=0.25.10", default-features = false, features = ["bmp"] }
+wayland-client = "=0.31.11"
+wayland-backend = { version = "=0.3.11", features = ["client_system", "dlopen"] }
+wayland-protocols = { version = "=0.32.9", features = ["client", "unstable"] }
+x11-dl = "=2.21.0"
+objc2-game-controller = { version = "=0.3.2", default-features = false, features = ["std", "GCMouse", "GCMouseInput", "GCPhysicalInputProfile", "block2"] }
+block2 = "=0.6.2"
+objc2 = "=0.6.4"
+
+[patch.crates-io]
+# Expose raw metadata from the same controller owner; never pair HID managers.
+gilrs = { path = "ThirdParty/rust/gilrs" }
+# Upstream LCG needs wrapping arithmetic in debug as well as release.
+hrtf = { path = "ThirdParty/rust/hrtf" }
 
 # Crash-report debug mode: keep line tables in release builds so every
 # crash-report.json frame symbolicates to a file and line with

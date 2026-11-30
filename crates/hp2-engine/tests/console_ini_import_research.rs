@@ -11,7 +11,7 @@ fn reflected_float_import_reports_consumption_for_nonnumeric_text() {
     let system = root.join("Default.ini");
     let user = root.join("DefUser.ini");
     fs::write(&system, "").unwrap(); fs::write(&user, "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root, system_ini: system, user_ini: user,
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root, system_ini: system, user_ini: user,
         command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     let class = access.native_class("SDLDrv.SDLClient").unwrap();

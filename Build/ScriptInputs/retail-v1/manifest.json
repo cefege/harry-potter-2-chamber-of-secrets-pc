@@ -1,0 +1,35 @@
+{
+  "inputs": {
+    "audit": {
+      "decoded_sha256": "bf495afaff199175029d1326978a4d5b4c4a66346be452d590bcc71c196f18dd",
+      "encoded_sha256": "5fed5664fe48c377915fefcc5041f2a9dadeb0e1f6d71d3529350f44bb45ebd2",
+      "file": "audit.json.gz",
+      "source": "out/task-script-rust/20261114T225236Z/G2-ledger-analysis-02-current-census/analysis/source-operand-audit.json"
+    },
+    "core_registry": {
+      "decoded_sha256": "46401a700a5c5308e72b1ce7b5d66ffc4521b63115269343f0cf268299988317",
+      "encoded_sha256": "46401a700a5c5308e72b1ce7b5d66ffc4521b63115269343f0cf268299988317",
+      "file": "core-registry-reconciliation.json",
+      "source": "out/task-script-rust/20261114T225236Z/G8-integration-01/native_frame_free_registry_reconciliation-01/reports/core-registry-reconciliation.json"
+    },
+    "engine_registry": {
+      "decoded_sha256": "c7ec376f0d34605912109fcfa93d301fcb7dfa176e8afdb722f625e834a71e58",
+      "encoded_sha256": "c7ec376f0d34605912109fcfa93d301fcb7dfa176e8afdb722f625e834a71e58",
+      "file": "engine-registry-reconciliation.json",
+      "source": "out/task-script-rust/20261114T225236Z/G8-integration-01/native_frame_free_registry_reconciliation-01/reports/engine-registry-reconciliation.json"
+    },
+    "layouts": {
+      "decoded_sha256": "a24575f1e82e897f14b905ff267342510030f97a0f88a470ddf48e9ef6c86436",
+      "encoded_sha256": "d0dff262c32e6a7396a29b639f848182bd482d8bea6737e49925e76c47c969a7",
+      "file": "layouts.json.gz",
+      "source": "out/task-script-rust/20261114T105729Z/layout/run-04/layouts.json"
+    }
+  },
+  "provenance": {
+    "audit": "Offline Build/script_port.py operand-complete retail audit",
+    "layouts": "hp2_ucc_rust script-layout resolved retail ABI metadata",
+    "registry": "Core and Engine native frame-free reconciliation reports",
+    "rights": "Derived compatibility metadata; original game rights remain with their owners. No game asset installation is included."
+  },
+  "schema_version": 1
+}

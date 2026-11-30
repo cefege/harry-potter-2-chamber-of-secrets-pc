@@ -52,9 +52,10 @@ pub struct Hp2ScriptClientHearSoundServices {
 
 /// Logs first; a failed/strict log must not destroy the actor.
 /// # Safety
-/// Actor, script frame and terminated text remain live through callbacks.
-pub unsafe fn error(services: &Hp2ScriptErrorServices, actor: *mut c_void, frame: *mut c_void, text: *const c_void) -> i32 {
-    let status = unsafe { (services.log)(services.context, frame, text) };
+/// Actor, the opaque `call` token handed back to `services.log`, and terminated text remain live
+/// through callbacks.
+pub unsafe fn error(services: &Hp2ScriptErrorServices, actor: *mut c_void, call: *mut c_void, text: *const c_void) -> i32 {
+    let status = unsafe { (services.log)(services.context, call, text) };
     if status != 0 { return status; }
     unsafe { (services.destroy)(services.context, actor) }
 }

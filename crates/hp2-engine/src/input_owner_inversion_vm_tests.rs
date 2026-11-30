@@ -1,6 +1,5 @@
 use super::*;
 use hp2_abi::engine::generated::{ALevelInfo, APlayerPawn, FFrame, UBoolProperty, ULevel, UFunction};
-use hp2_core::array_storage::{self, Hp2ArraySlots};
 
 fn wide(s: &str) -> Vec<u32> { s.chars().map(u32::from).chain([0]).collect() }
 unsafe fn load(access: CoreAccess<'_>, name: &str) -> *mut hp2_abi::engine::generated::UClass {
@@ -26,13 +25,11 @@ unsafe fn read_bool(access: CoreAccess<'_>, object: *mut UObject, name: &str) ->
 }
 unsafe fn execute(access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction) -> RuntimeResult<()> {
     unsafe {
-        let caller = access.construct_object(access.native_class("Core.Function")?, access.native_class("Core.Object")?.cast(), 0, 0, ptr::null_mut())?.cast::<UStruct>();
+        let caller = access.native_class("Core.Object")?;
         let mut code = vec![0x1c]; code.extend((*function.cast::<UObject>()).index.to_le_bytes()); code.push(0x16);
-        let slot = &raw mut (*caller).script;
-        array_storage::set(Hp2ArraySlots { data: &raw mut (*slot).data, num: &raw mut (*slot).num, max: &raw mut (*slot).max }, code.len() as i32, 1, ptr::null(), array_storage::system_allocator()).unwrap();
-        ptr::copy_nonoverlapping(code.as_ptr(), (*slot).data.cast(), code.len());
-        let mut frame = FFrame { node: caller.cast(), object: object.cast(), code: (*slot).data.cast(), locals: ptr::null_mut(), parent: ptr::null_mut() };
-        access.execute_state_frame_step(&raw mut frame, ptr::null_mut())
+        // Native-host argument thunk, not an invented script function.
+        let mut frame = FFrame { node: caller.cast(), object: object.cast(), code: code.as_mut_ptr(), locals: ptr::null_mut(), parent: ptr::null_mut() };
+        access.execute_script_frame_step(&raw mut frame, ptr::null_mut())
     }
 }
 

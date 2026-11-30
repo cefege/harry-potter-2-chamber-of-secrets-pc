@@ -1,26 +1,26 @@
-use hp2_abi::engine::generated::{AActor, FFrame, UObject};
-use hp2_core::{canonical_vm_native::{finish_arguments, step_argument, step_argument_out, VmNativeSpec}, core_access::{CoreAccess, RuntimeResult}};
-use std::{ffi::c_void, ptr};
+use hp2_abi::engine::generated::{AActor, UObject};
+use hp2_core::{canonical_vm_native::FrameFreeNativeSpec, core_access::{CoreAccess, RuntimeResult}, script_call::{CallValue, NativeCall}};
 
-pub(crate) const NATIVE_FUNCTIONS: [VmNativeSpec; 1] = [VmNativeSpec {
-    class_name: "Engine.Actor", function_name: "TraceTexture", native_index: Some(285), handler: trace_texture,
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 1] = [FrameFreeNativeSpec {
+    class_name: "Engine.Actor", function_name: "TraceTexture", native_index: Some(285), handler: trace_texture, default_for: None,
 }];
 
-unsafe fn trace_texture(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut end = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut start = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut flags_temp = 0_i32;
-    let mut trace_decals = 0_u32;
+/// `Texture TraceTexture(vector TraceEnd, vector TraceStart, out int Flags, optional bool bTraceDecals)`.
+///
+/// The texture owner reads the incoming `Flags` and writes it through the caller's lvalue, so it
+/// receives that destination (or the call's own slot for a non-lvalue). The slot is then refreshed
+/// from it so the call owner's copyback, which also runs after an error, restores the same value.
+///
+/// # Safety
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn trace_texture(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let end = call.vector(CallValue::Argument(0), 0)?;
+    let start = call.vector(CallValue::Argument(1), 0)?;
+    let flags = crate::engine_vm_native::out_address(call, 2)?.cast::<i32>();
+    let trace_decals = call.boolean(CallValue::Argument(3), 0)?;
     unsafe {
-        step_argument(access, frame, (&raw mut end).cast())?;
-        step_argument(access, frame, (&raw mut start).cast())?;
-        let flags = step_argument_out(access, frame, (&raw mut flags_temp).cast())?.cast::<i32>();
-        step_argument(access, frame, (&raw mut trace_decals).cast())?;
-        finish_arguments(access, frame)?;
-        // The initialized value is the legacy optional-bool default when absent.
-        let flags = if flags.is_null() { &raw mut flags_temp } else { flags };
-        let texture = crate::trace_texture_owner::trace_texture(access, object.cast::<AActor>(), end, start, flags, trace_decals != 0)?;
-        result.cast::<*mut c_void>().write_unaligned(texture);
+        let texture = crate::trace_texture_owner::trace_texture(access, object.cast::<AActor>(), end, start, flags, trace_decals);
+        crate::engine_vm_native::refresh_out_slot(call, 2)?;
+        call.set_object(CallValue::Return, 0, texture?.cast())
     }
-    Ok(())
 }

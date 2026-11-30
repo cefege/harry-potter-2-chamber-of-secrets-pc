@@ -290,18 +290,18 @@ def _thin_header_cpu(stream: BinaryIO, offset: int, size: int) -> int:
     return struct.unpack(f"{endian}I", header[4:8])[0]
 
 
-def _validate_native_arm64(executable: Path) -> None:
+def _validate_native_executable(executable: Path) -> None:
     try:
         file_size = executable.stat().st_size
         with executable.open("rb") as stream:
             header = stream.read(8)
             if len(header) != 8:
-                raise GameTestError(f"app executable is too small to be Mach-O: {executable}")
+                raise GameTestError(f"app executable is too small to contain an executable header: {executable}")
             magic = header[:4]
             if magic == b"\x7fELF":
                 # ELF header: ei_class at byte 4 (2 = ELFCLASS64), ei_data at
                 # byte 5 (1 = little-endian), e_machine at bytes 18-19
-                # (0xb7 = EM_AARCH64).
+                # (0xb7 = EM_AARCH64, 0x3e = EM_X86_64).
                 stream.seek(0)
                 elf_header = stream.read(20)
                 if len(elf_header) < 20:
@@ -313,10 +313,15 @@ def _validate_native_arm64(executable: Path) -> None:
                 if ei_data != 1:
                     raise GameTestError(f"app executable is not a little-endian ELF binary: {executable}")
                 e_machine = struct.unpack("<H", elf_header[18:20])[0]
-                EM_AARCH64 = 0xB7
-                if e_machine != EM_AARCH64:
+                machine = os.uname().machine
+                expected_machine = {"aarch64": 0xB7, "x86_64": 0x3E}.get(machine)
+                if sys.platform != "linux" or expected_machine is None:
                     raise GameTestError(
-                        f"app executable is not arm64 (ELF e_machine 0x{e_machine:04x}): {executable}"
+                        f"ELF game execution requires Linux arm64/x64: {sys.platform} {machine}"
+                    )
+                if e_machine != expected_machine:
+                    raise GameTestError(
+                        f"app executable does not match {machine} host (ELF e_machine 0x{e_machine:04x}): {executable}"
                     )
                 return
             if magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"):
@@ -784,7 +789,7 @@ def run_game(
         executable = _bundle_executable(app)
     else:
         executable = _resolve_path(engine_bin, repo_root, strict=True)
-    _validate_native_arm64(executable)
+    _validate_native_executable(executable)
     map_path, map_token = _resolve_map(data_root, selected_map)
     if ini_file is None:
         ini_file = render_device_engine_ini(
@@ -1874,20 +1879,23 @@ def _run_fidelity_side(
     )
     log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
     input_isolated = "<HP2_VERIFY> input=isolated" in log_text
-    audio_loopback = "<HP2_VERIFY> audio=loopback" in log_text
+    # The independent native reference keeps its own OpenAL loopback contract.
+    audio_backend = "loopback" if name == "cpp" else "rust-mixer"
+    audio_rendered = f"<HP2_VERIFY> audio={audio_backend}" in log_text
     visual_tick_clock = "<HP2_VERIFY> visuals=tick" in log_text
     result["verification"] = {
         "requested_mode": "deterministic",
         "input_isolated": input_isolated,
-        "audio_loopback": audio_loopback,
+        "audio_rendered": audio_rendered,
+        "audio_backend": audio_backend if audio_rendered else None,
         "visual_tick_clock": visual_tick_clock,
-        "status": "observed" if input_isolated and audio_loopback and visual_tick_clock else "unavailable",
+        "status": "observed" if input_isolated and audio_rendered and visual_tick_clock else "unavailable",
     }
-    if not input_isolated or not audio_loopback or not visual_tick_clock:
+    if not input_isolated or not audio_rendered or not visual_tick_clock:
         result["passed"] = False
         result["verification_violation"] = {
             "code": "verification.mode_not_observed",
-            "detail": "Isolated physical input, real loopback audio and tick-driven visual timestamps are required",
+            "detail": f"Isolated physical input, {audio_backend} offline audio and tick-driven visual timestamps are required",
         }
     resources = result.get("resources")
     deferral_violation = _script_deferral_violation(
@@ -2008,8 +2016,8 @@ def run_paired_game(
     }
     replay = _compile_replay_scenario(replay_fixture, replay_url or "", artifact_root, repo_root) if replay_fixture else None
     cpp_executable = _bundle_executable(app)
-    _validate_native_arm64(cpp_executable)
-    _validate_native_arm64(engine_bin)
+    _validate_native_executable(cpp_executable)
+    _validate_native_executable(engine_bin)
     checkpoint_manifest = artifact_root / "checkpoints.json"
     _write_atomic(checkpoint_manifest, (
         json.dumps({"version": FIDELITY_FORMAT_VERSION, "checkpoints": derived}, ensure_ascii=True, allow_nan=False, sort_keys=True, indent=2) + "\n"

@@ -2428,7 +2428,7 @@ impl PostProcessPipeline {
         source: &wgpu::TextureView,
         target: &wgpu::TextureView,
     ) {
-        self.record_with_viewport(device, encoder, frame_uniforms_buffer, source, target, None);
+        self.record_with_viewport(device, encoder, frame_uniforms_buffer, source, target, None, None);
     }
 
     /// Draw into a centered subrectangle after clearing the whole output to black.
@@ -2436,6 +2436,7 @@ impl PostProcessPipeline {
         &self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder,
         frame_uniforms_buffer: &wgpu::Buffer, source: &wgpu::TextureView,
         target: &wgpu::TextureView, viewport: Option<(f32, f32, f32, f32)>,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         let frame_uniforms_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("postprocess.wgsl frame uniforms bind group"),
@@ -2472,6 +2473,7 @@ impl PostProcessPipeline {
                 },
             })],
             depth_stencil_attachment: None,
+            timestamp_writes,
             ..Default::default()
         });
         pass.set_pipeline(&self.pipeline);
@@ -2486,18 +2488,36 @@ impl PostProcessPipeline {
 
 /// Optional world-only post effects (`[WgpuDrv.WgpuRenderDevice]` Bloom, AmbientOcclusion,
 /// ColorGrading, Sharpen, FXAA). Applied when the world is composited; UI is unaffected.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldPost {
     pub bloom: bool,
+    /// Bloom contribution as an integer percentage from 0 to 100.
+    pub bloom_strength: u8,
     pub ambient_occlusion: bool,
     pub color_grading: bool,
     pub sharpen: bool,
     pub fxaa: bool,
 }
 
+impl Default for WorldPost {
+    fn default() -> Self {
+        Self { bloom: false, bloom_strength: 100, ambient_occlusion: false, color_grading: false, sharpen: false, fxaa: false }
+    }
+}
+
 impl WorldPost {
     pub fn any(self) -> bool {
-        self.bloom || self.ambient_occlusion || self.color_grading || self.sharpen || self.fxaa
+        (self.bloom && self.bloom_strength != 0) || self.ambient_occlusion || self.color_grading || self.sharpen || self.fxaa
+    }
+
+    pub(crate) fn canonical(self) -> Self {
+        let mut post = self;
+        post.bloom_strength = post.bloom_strength.min(100);
+        if !post.bloom || post.bloom_strength == 0 {
+            post.bloom = false;
+            post.bloom_strength = 0;
+        }
+        post
     }
 }
 
@@ -2511,8 +2531,8 @@ pub(crate) fn world_post_source(post: WorldPost, depth_samples: u32) -> String {
         "fn ambient_occlusion(uv: vec2f) -> f32 { return 1.0; }\n".to_owned()
     };
     format!(
-        "const BLOOM: bool = {};\nconst AMBIENT_OCCLUSION: bool = {};\nconst COLOR_GRADING: bool = {};\nconst SHARPEN: bool = {};\nconst FXAA: bool = {};\n{}\n{}",
-        post.bloom, post.ambient_occlusion, post.color_grading, post.sharpen, post.fxaa,
+        "const BLOOM: bool = {};\nconst BLOOM_STRENGTH: f32 = {}.0 / 100.0;\nconst BLOOM_FULL: bool = {};\nconst AMBIENT_OCCLUSION: bool = {};\nconst COLOR_GRADING: bool = {};\nconst SHARPEN: bool = {};\nconst FXAA: bool = {};\n{}\n{}",
+        post.bloom, post.bloom_strength.min(100), post.bloom_strength >= 100, post.ambient_occlusion, post.color_grading, post.sharpen, post.fxaa,
         include_str!("shaders/world_post.wgsl"), ao,
     )
 }

@@ -1,0 +1,12 @@
+# Retail HPConsole.LangBrowser exec: actual language/dialogue grid, not an invented game-locale setting.
+# Inspect browser content before making any selection; Escape/ordinary movement record actual return behavior.
+tick 0.033333335
+idle 20
+press F5
+idle 60
+press Escape
+idle 30
+press Escape
+idle 30
+hold W 15
+idle 30

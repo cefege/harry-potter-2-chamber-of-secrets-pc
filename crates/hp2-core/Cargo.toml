@@ -8,6 +8,10 @@ publish.workspace = true
 [lib]
 name = "hp2_core"
 
+[features]
+# Explicit reference/test builds only; shipping products execute compiled scripts.
+script-reference = []
+
 [dependencies]
 libc.workspace = true
 hp2-abi.workspace = true

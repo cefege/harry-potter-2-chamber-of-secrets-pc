@@ -1,7 +1,6 @@
-//! Line-by-line port of
-//! `HarryPotter2/Unreal/Core/Src/FEAXABlockDecoder.cpp`: allocation-free
-//! mono EA-XA block decoding. [`Decoder`] mirrors `FEAXABlockDecoder`
-//! field for field; `feed`/`decode`/`reset_state` mirror its methods.
+//! Allocation-free mono EA-XA block decoding, based on
+//! `HarryPotter2/Unreal/Core/Src/FEAXABlockDecoder.cpp`.
+//! Unlike that historical implementation, samples use high-nibble-first order.
 
 #[derive(Clone, Copy)]
 struct Coefficients {
@@ -166,9 +165,9 @@ impl Decoder {
             for index in 0..block_samples {
                 let packed = block[1 + (index / 2) as usize];
                 let unsigned_nibble = (if index & 1 != 0 {
-                    packed >> 4
-                } else {
                     packed & 15
+                } else {
+                    packed >> 4
                 }) as i32;
                 let signed_nibble = if unsigned_nibble >= 8 {
                     unsigned_nibble - 16
@@ -230,6 +229,20 @@ mod tests {
             assert_eq!(decoder.decode(out.as_mut_ptr(), 28), 28);
         }
         assert!(out.iter().all(|&s| s == 3), "{out:?}");
+    }
+
+    #[test]
+    fn signed_nibbles_are_high_first_with_predictor_history() {
+        let mut block = [0u8; 15];
+        block[..3].copy_from_slice(&[0x1c, 0x81, 0x70]);
+        let mut decoder = Decoder::new();
+        let mut out = [0i16; 3];
+        unsafe {
+            assert!(decoder.feed(block.as_ptr(), 15, 3));
+            assert_eq!(decoder.decode(out.as_mut_ptr(), 1), 1);
+            assert_eq!(decoder.decode(out.as_mut_ptr().add(1), 2), 2);
+        }
+        assert_eq!(out, [-8, -7, 0]);
     }
 
     #[test]

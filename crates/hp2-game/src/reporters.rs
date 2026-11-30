@@ -399,6 +399,8 @@ fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()
         match event {
             VmObservation::ScriptCallEnter {
                 object, function, ..
+            } | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallEnter, object, function, ..
             } => {
                 if let Some(state) = context.fidelity.borrow_mut().as_mut() {
                     let name = object_name_ansi(function.cast());
@@ -415,6 +417,8 @@ fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()
                 function,
                 result,
                 ..
+            } | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallExit, object, function, result, ..
             } => {
                 if let Some(state) = context.fidelity.borrow_mut().as_mut() {
                     let name = object_name_ansi(function.cast());
@@ -435,12 +439,16 @@ fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()
             }
             VmObservation::FunctionEnter {
                 object, function, ..
+            } | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::FunctionEnter, object, function, ..
             } => creature_generator::function_enter(object.cast(), function.cast()),
             VmObservation::FunctionExit {
                 object,
                 function,
                 result,
                 ..
+            } | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::FunctionExit, object, function, result, ..
             } => creature_generator::function_exit(object.cast(), function.cast(), result.cast()),
             VmObservation::Rand {
                 object,
@@ -455,6 +463,7 @@ fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()
                 max,
                 value,
             } => creature_generator::rand_range(object.cast(), raw, min, max, value),
+            VmObservation::StateBodyStep { .. } => {}
         }
     }
     check_callback_error()

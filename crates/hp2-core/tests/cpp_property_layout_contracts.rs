@@ -22,6 +22,7 @@ fn dynamic_cpp_struct_relinks_authored_offsets_and_writes_only_its_fields() {
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output,
         log_file: None,
@@ -64,6 +65,17 @@ fn dynamic_cpp_struct_relinks_authored_offsets_and_writes_only_its_fields() {
         assert_eq!(value.middle, [0xaa55_0099; 3]);
         assert_eq!(value.trailing, [0x1357_9bdf_2468_ace0; 2]);
         access.destroy_owned_fstring(ptr::addr_of_mut!(value.command)).unwrap();
+
+        // A previously absent field must become visible after relinking a live class.
+        assert!(access.property_slot(outer, "LateField", "IntProperty").unwrap().is_none());
+        let late_name = access.intern_str("LateField", FindName::Add).unwrap();
+        let index_offset = offset_of!(hp2_abi::engine::generated::UObject, index);
+        access.add_cpp_property(outer.cast(), "IntProperty", late_name, 0,
+            index_offset, 1, 0, 4, ptr::null_mut()).unwrap();
+        access.link_cpp_struct(outer.cast()).unwrap();
+        let slot = access.property_slot(outer, "LateField", "IntProperty").unwrap()
+            .expect("relink invalidates cached absence");
+        assert_eq!(slot.offset as usize, index_offset);
     }
     owner.shutdown().unwrap();
 }

@@ -106,57 +106,6 @@ impl Host for CoreHost<'_> {
         }
         Err(self.fail_with(RuntimeError::new(text).with_context("Audio fatal error")))
     }
-    fn al_get_error(&mut self) -> i32 { hp2_audio::openal::al_get_error() }
-    fn al_gen_source(&mut self) -> u32 { hp2_audio::openal::al_gen_source() }
-    fn al_delete_source(&mut self, source: u32) { hp2_audio::openal::al_delete_source(source) }
-    fn al_gen_buffers(&mut self, out: &mut [u32]) { hp2_audio::openal::al_gen_buffers(out) }
-    fn al_delete_buffers(&mut self, buffers: &[u32]) { hp2_audio::openal::al_delete_buffers(buffers) }
-    fn al_buffer_data(&mut self, buffer: u32, format: i32, data: &[u8], frequency: i32) {
-        hp2_audio::openal::al_buffer_data(buffer, format, data, frequency)
-    }
-    fn al_buffer_data_at(&mut self, buffer: u32, format: i32, data: usize, size: i32, frequency: i32) {
-        // SAFETY: `data` is the live canonical sample pointer supplied by the sound record.
-        unsafe { hp2_audio::openal::al_buffer_data_at(buffer, format, data, size, frequency) }
-    }
-    fn al_buffer_size(&mut self, buffer: u32) -> i32 { hp2_audio::openal::al_buffer_size(buffer) }
-    fn al_source_queue_buffers(&mut self, source: u32, buffers: &[u32]) {
-        hp2_audio::openal::al_source_queue_buffers(source, buffers)
-    }
-    fn al_source_unqueue_buffer(&mut self, source: u32) -> u32 {
-        hp2_audio::openal::al_source_unqueue_buffer(source)
-    }
-    fn al_get_source_i(&mut self, source: u32, param: i32) -> i32 {
-        hp2_audio::openal::al_get_source_i(source, param)
-    }
-    fn al_source_i(&mut self, source: u32, param: i32, value: i32) {
-        hp2_audio::openal::al_source_i(source, param, value)
-    }
-    fn al_source_f(&mut self, source: u32, param: i32, value: f32) {
-        hp2_audio::openal::al_source_f(source, param, value)
-    }
-    fn al_source_fv(&mut self, source: u32, param: i32, value: hp2_audio::vec3::Vec3) {
-        hp2_audio::openal::al_source_fv(source, param, value)
-    }
-    fn al_source_play(&mut self, source: u32) { hp2_audio::openal::al_source_play(source) }
-    fn al_source_pause(&mut self, source: u32) { hp2_audio::openal::al_source_pause(source) }
-    fn al_source_stop(&mut self, source: u32) { hp2_audio::openal::al_source_stop(source) }
-    fn al_source_rewind(&mut self, source: u32) { hp2_audio::openal::al_source_rewind(source) }
-    fn al_listener_fv(&mut self, param: i32, value: &[f32]) {
-        // SAFETY: callers pass vectors with the exact OpenAL field width.
-        unsafe { hp2_audio::openal::al_listener_fv(param, value) }
-    }
-    fn al_distance_model(&mut self, model: i32) { hp2_audio::openal::al_distance_model(model) }
-    fn al_doppler_factor(&mut self, factor: f32) { hp2_audio::openal::al_doppler_factor(factor) }
-    fn alc_open_device(&mut self) -> usize { hp2_audio::openal::alc_open_device() }
-    fn alc_create_context(&mut self, device: usize, attributes: &[i32]) -> usize {
-        // SAFETY: audio subsystem supplies a NUL-terminated attribute list.
-        unsafe { hp2_audio::openal::alc_create_context(device, attributes) }
-    }
-    fn alc_make_context_current(&mut self, context: usize) {
-        hp2_audio::openal::alc_make_context_current(context)
-    }
-    fn alc_destroy_context(&mut self, context: usize) { hp2_audio::openal::alc_destroy_context(context) }
-    fn alc_close_device(&mut self, device: usize) { hp2_audio::openal::alc_close_device(device) }
     fn sound_info(&mut self, sound: usize) -> HostResult<hp2_audio::host::SoundInfo> { self.host_sound_info(sound) }
     fn sound_data_len(&mut self, sound: usize) -> HostResult<i32> { self.host_sound_data_len(sound) }
     fn sound_name(&mut self, sound: usize) -> HostResult<String> { self.host_sound_name(sound) }

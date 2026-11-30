@@ -36,6 +36,7 @@ impl<'a> CoreAccess<'a> {
         if class.is_null() {
             return Err(RuntimeError::new("Cannot construct a temporary without a class"));
         }
+        unsafe { self.verify_script_node_profile(class.cast())?; }
         let metadata = unsafe { self.class_metadata(class)? };
         let (size, alignment) = unsafe {
             ((*class).properties_size, (*class.cast::<UStruct>()).properties_align)
@@ -137,7 +138,7 @@ impl TemporaryObject<'_> {
         }
         let state_frame = unsafe { ptr::addr_of_mut!((*self.object).state_frame).read() };
         if !state_frame.is_null() {
-            unsafe { crate::vm_frame::free_state(state_frame.cast()) };
+            unsafe { crate::script_state::release(state_frame.cast()) };
             unsafe { ptr::addr_of_mut!((*self.object).state_frame).write(ptr::null_mut()) };
         }
         self.object = ptr::null_mut();
@@ -283,7 +284,30 @@ impl<'a> CoreAccess<'a> {
     ) -> RuntimeResult<*mut UObject> {
         unsafe {
             self.construct_object_internal(
-                class, outer, name, flags, template,
+                class, outer, name, flags, template, None,
+                None::<fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>>,
+            )
+        }
+    }
+
+    /// Constructs an authenticated package export, publishing its original
+    /// provenance before configuration/default and native-constructor callbacks.
+    ///
+    /// # Safety
+    /// Loader authentication produced `package` from the retained source bytes;
+    /// `export_index` is that package's original zero-based export row. Class and
+    /// outer satisfy the normal canonical construction contract.
+    pub(crate) unsafe fn construct_package_export(
+        self, class: *mut UClass, outer: *mut UObject, name: i32, flags: u32,
+        package: Option<crate::script_profile::FrozenPackageId>, export_index: i32,
+    ) -> RuntimeResult<*mut UObject> {
+        if package.is_some() && export_index < 0 {
+            return Err(RuntimeError::new("Invalid authenticated package export index"));
+        }
+        unsafe {
+            self.construct_object_internal(
+                class, outer, name, flags, ptr::null_mut(),
+                package.map(|package| (package, export_index)),
                 None::<fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>>,
             )
         }
@@ -310,7 +334,7 @@ impl<'a> CoreAccess<'a> {
     where
         F: FnOnce(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
     {
-        unsafe { self.construct_object_internal(class, outer, name, flags, template, Some(constructor)) }
+        unsafe { self.construct_object_internal(class, outer, name, flags, template, None, Some(constructor)) }
     }
 
     unsafe fn construct_object_internal<F>(
@@ -320,6 +344,7 @@ impl<'a> CoreAccess<'a> {
         name: i32,
         flags: u32,
         template: *mut UObject,
+        export_origin: Option<(crate::script_profile::FrozenPackageId, i32)>,
         constructor: Option<F>,
     ) -> RuntimeResult<*mut UObject>
     where
@@ -331,12 +356,13 @@ impl<'a> CoreAccess<'a> {
         if class.is_null() {
             return Err(RuntimeError::new("Cannot construct an object without a class"));
         }
+        unsafe { self.verify_script_node_profile(class.cast())?; }
         let request = Hp2ObjectAllocationRequest {
             in_class: class.cast(), outer: outer.cast(), in_template: template.cast(),
             supplied: ptr::null_mut(), flags,
         };
         let ops = DirectConstruction {
-            access: self, class, name: std::cell::Cell::new(name), outer, flags,
+            access: self, class, name: std::cell::Cell::new(name), outer, flags, export_origin,
             staged: std::cell::RefCell::new(None),
             constructor: std::cell::RefCell::new(constructor),
         };
@@ -427,6 +453,7 @@ impl<'a> CoreAccess<'a> {
     /// `class` is live canonical state whose registration hooks may reenter Core.
     pub(crate) unsafe fn register_class(self, class: *mut UClass) -> RuntimeResult<()> {
         if class.is_null() { return Err(RuntimeError::new("Invalid class registration")); }
+        unsafe { self.verify_script_node_profile(class.cast())?; }
         let ops = DirectClassRegistration { access: self };
         unsafe {
             crate::class_metadata::register_class_with(
@@ -480,6 +507,7 @@ struct DirectConstruction<'a, F> {
     name: std::cell::Cell<i32>,
     outer: *mut UObject,
     flags: u32,
+    export_origin: Option<(crate::script_profile::FrozenPackageId, i32)>,
     staged: std::cell::RefCell<Option<OwnedObject>>,
     constructor: std::cell::RefCell<Option<F>>,
 }
@@ -708,7 +736,7 @@ where
         let frame = unsafe { (*object.cast::<UObject>()).state_frame };
         unsafe {
             (*object.cast::<UObject>()).state_frame = std::ptr::null_mut();
-            crate::vm_frame::free_state(frame.cast());
+            crate::script_state::release(frame.cast());
         }
         let owner = unsafe { crate::object_storage::take_owned_for_replacement(self.access.storage(), index)? };
         *self.staged.borrow_mut() = Some(owner);
@@ -738,8 +766,11 @@ where
         }
     }
     fn add(&self, _object: *mut c_void, index: i32) -> RuntimeResult<()> {
-        let owner = self.staged.borrow_mut().take()
+        let mut owner = self.staged.borrow_mut().take()
             .ok_or_else(|| RuntimeError::new("Missing staged object allocation"))?;
+        if let Some((package, export_index)) = self.export_origin {
+            owner.script_origin.attach_frozen_export(package, export_index)?;
+        }
         unsafe { crate::object_storage::add_owned(self.access.storage(), owner, index)?; }
         Ok(())
     }
@@ -776,6 +807,7 @@ where
     }
     unsafe fn invoke_constructor(&self, constructor: usize, object: *mut c_void) -> RuntimeResult<()> {
         let class = unsafe { (*object.cast::<UObject>()).class.cast::<UClass>() };
+        unsafe { self.access.verify_script_node_profile(class.cast())?; }
         let metadata = unsafe { self.access.class_metadata(class)? };
         if metadata.constructor_identity != constructor {
             return Err(RuntimeError::new("Class constructor changed during allocation"));

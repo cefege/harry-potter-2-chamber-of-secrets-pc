@@ -18,12 +18,8 @@ ENGINE = Path("HarryPotter2/Unreal")
 INVENTORY = Path("Build/engine-native-inventory.json")
 CATALOG_ROW = re.compile(r"engine_native!\(\s*((?:native_opcode!\(\w+\))|-?\w+)\s*,\s*(\w+)\s*,\s*(\w+)")
 SPEC_ROW = re.compile(r'class_name:\s*"Engine\.(\w+)",\s*function_name:\s*"(\w+)"')
-REFERENCE = re.compile(r"crate::(\w+)::NATIVE_FUNCTIONS\[(\d+)\]")
-NATIVE_ENTRY = re.compile(
-    r"VmNativeSpec\s*\{(?P<spec>[^}]+)\}|"
-    r"crate::(?P<module>\w+)::NATIVE_FUNCTIONS\[(?P<index>\d+)\]",
-    re.DOTALL,
-)
+CATALOG_ENTRY = re.compile(r"&\s*(?:crate::(\w+)::)?FRAME_FREE_NATIVES\b")
+FRAME_FREE_SPEC = re.compile(r"FrameFreeNativeSpec\s*\{(?P<spec>[^}]+)\}", re.DOTALL)
 GATES = {
     "G1": ("Every prototype script package loads", ("canonical_engine_package_load",)),
     "G2": ("Rust Entry boot, 120 ticks with wgpu", ("canonical_game_boot_entry",)),
@@ -140,43 +136,15 @@ def native_coverage(root: Path, inventory: dict) -> dict:
     if inventory.get("version") != 1 or not isinstance(inventory.get("natives"), list) or not inventory["natives"]:
         raise ValueError("invalid frozen native inventory")
     source = root / "crates/hp2-engine/src"
-    registry = array_body((source / "engine_vm_native.rs").read_text(), "ENGINE_VM_NATIVES")
-    bound = {(cls.casefold(), fn.casefold()) for cls, fn in SPEC_ROW.findall(registry)}
-    modules = {}
-    resolved = {}
-    active = set()
-
-    def resolve(module: str, index: int) -> tuple[str, str]:
-        key = (module, index)
-        if key in resolved:
-            return resolved[key]
-        if key in active:
-            raise ValueError(f"cyclic native reference: {module}[{index}]")
-        if module not in modules:
-            body = array_body((source / (module + ".rs")).read_text(), "NATIVE_FUNCTIONS")
-            # References occupy array slots just like inline specs; preserve
-            # their positions when a batch composes smaller handler modules.
-            modules[module] = list(NATIVE_ENTRY.finditer(body))
-        try:
-            entry = modules[module][index]
-        except IndexError as error:
-            raise ValueError(f"native reference out of range: {module}[{index}]") from error
-        active.add(key)
-        try:
-            if entry["spec"] is None:
-                identity = resolve(entry["module"], int(entry["index"]))
-            else:
-                matches = SPEC_ROW.findall(entry["spec"])
-                if len(matches) != 1:
-                    raise ValueError(f"unresolved native reference: {module}[{index}]")
-                identity = tuple(value.casefold() for value in matches[0])
-            resolved[key] = identity
-            return identity
-        finally:
-            active.remove(key)
-
-    for module, index in REFERENCE.findall(registry):
-        bound.add(resolve(module, int(index)))
+    catalogs = array_body((source / "engine_vm_native.rs").read_text(), "ENGINE_FRAME_FREE_CATALOGS")
+    bound = set()
+    for module in CATALOG_ENTRY.findall(catalogs):
+        body = array_body((source / ((module or "engine_vm_native") + ".rs")).read_text(), "FRAME_FREE_NATIVES")
+        for entry in FRAME_FREE_SPEC.finditer(body):
+            matches = SPEC_ROW.findall(entry["spec"])
+            if len(matches) != 1:
+                raise ValueError(f"unresolved frame-free native in {module or 'engine_vm_native'}: {entry['spec'].strip()}")
+            bound.add(tuple(value.casefold() for value in matches[0]))
     missing = {}
     seen = set()
     count = 0

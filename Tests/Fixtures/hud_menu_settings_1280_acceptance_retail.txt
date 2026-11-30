@@ -1,0 +1,50 @@
+# Entry gameplay -> pause -> Options -> Display. 1280x720 requested viewport.
+# Candidate witnesses and capture indices are specified in menu-next-routes.md.
+# Cinematic bars begins enabled by its default; one click requests False in private Game.ini.
+tick 0.033333335
+idle 20
+press Escape
+idle 30
+# Pause Options
+mouse 334 247.5
+press LeftMouse
+idle 30
+# Options Display
+mouse 334 193.5
+press LeftMouse
+idle 30
+# Display: Cinematic black bars, row 5
+mouse 866 366
+press LeftMouse
+idle 30
+# Direct section navigation; graphics Advanced then General
+mouse 334 253.5
+press LeftMouse
+idle 30
+mouse 994 115.5
+press LeftMouse
+idle 20
+mouse 994 115.5
+press LeftMouse
+idle 20
+# Audio, Input, then Key bindings
+mouse 334 313.5
+press LeftMouse
+idle 30
+mouse 334 373.5
+press LeftMouse
+idle 30
+mouse 787 415.5
+press LeftMouse
+idle 30
+# Back by keyboard, then by visible Back twice; resume by keyboard
+press Escape
+idle 30
+mouse 334 589.5
+press LeftMouse
+idle 30
+mouse 334 589.5
+press LeftMouse
+idle 30
+press Escape
+idle 50

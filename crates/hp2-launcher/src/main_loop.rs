@@ -69,6 +69,8 @@ pub enum Hp2LauncherMainLoopScope {
     /// NewTime remains this exact native local throughout the nested call,
     /// including Engine->Tick/reentry and the eventual OldTime assignment.
     TickTime,
+    /// Request one native frame and synchronously dispatch its tick and cap.
+    NativeFrame,
 }
 
 /// Browser entry points use Begin/Tick/End directly on their existing state.
@@ -146,7 +148,7 @@ pub enum Hp2LauncherMainLoopLeaf {
     PublishTickRate,
     /// S.Engine->GetMaxTickRate(), retaining virtual dispatch; output.scalar.
     GetMaxTickRate,
-    /// SDL_GetKeyboardFocus() == NULL; output.integer is the condition.
+    /// No native window has keyboard focus; output.integer is the condition.
     KeyboardFocusAbsent,
     /// appSleep(Max(0.f, (1.f / argument) -
     /// (FLOAT)(appSeconds() - S.OldTime))). Keep this exact native expression:
@@ -383,9 +385,7 @@ pub unsafe fn run_phase(
             s.call(L::InitializeNativeState, 0.0)?;
             unsafe { run_phase(s, P::Begin) }?;
             while s.read(F::IsRunning)? != 0 && s.read(F::IsRequestingExit)? == 0 {
-                unsafe { run_phase(s, P::Tick) }?;
-                // RequestExit in Tick does not bypass this iteration's cap.
-                unsafe { run_phase(s, P::FrameCap) }?;
+                s.scope(Hp2LauncherMainLoopScope::NativeFrame)?;
             }
             unsafe { run_phase(s, P::End) }?;
         }

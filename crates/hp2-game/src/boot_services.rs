@@ -9,9 +9,87 @@ use std::{ffi::c_void, fs, io::Write, path::PathBuf, ptr};
 #[cfg(test)]
 mod unwind_tests;
 
+const SCRIPT_MODE_ENV: &str = "HP2_SCRIPT_MODE";
+
+/// Reject obsolete reference-mode requests rather than silently changing execution policy.
+fn validate_script_mode(value: Option<&std::ffi::OsStr>) -> RuntimeResult<()> {
+    match value.map(|text| text.to_str()) {
+        None | Some(Some("production")) => Ok(()),
+        Some(_) => Err(RuntimeError::new(
+            "HP2_SCRIPT_MODE must be unset or 'production'; runtime VM reference mode is unsupported",
+        )),
+    }
+}
+
+fn extract_mod_roots(args: &mut Vec<String>) -> RuntimeResult<Vec<PathBuf>> {
+    let mut roots = Vec::new();
+    let mut invalid = false;
+    let mut index = 0;
+    args.retain(|arg| {
+        let is_program = index == 0;
+        index += 1;
+        if is_program {
+            return true;
+        }
+        if arg == "--mod" {
+            invalid = true;
+            return false;
+        }
+        if let Some(path) = arg.strip_prefix("--mod=") {
+            if path.is_empty() {
+                invalid = true;
+            } else {
+                roots.push(PathBuf::from(path));
+            }
+            return false;
+        }
+        true
+    });
+    if invalid {
+        Err(RuntimeError::new("--mod requires a nonempty path: use --mod=PATH"))
+    } else {
+        Ok(roots)
+    }
+}
+
+#[cfg(test)]
+mod mod_argument_tests {
+    use super::extract_mod_roots;
+    use std::path::PathBuf;
+
+    #[test]
+    fn extracts_repeated_paths_without_changing_other_arguments() {
+        let mut args = ["game", "-LOG", "--mod=first path", "Map", "--mod=a=b", "-LAZY"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let roots = extract_mod_roots(&mut args).expect("valid selections");
+        assert_eq!(roots, [PathBuf::from("first path"), PathBuf::from("a=b")]);
+        assert_eq!(args, ["game", "-LOG", "Map", "-LAZY"]);
+    }
+
+    #[test]
+    fn no_selection_preserves_arguments() {
+        let mut args = vec!["game".to_owned(), "--model=anything".to_owned()];
+        assert!(extract_mod_roots(&mut args).expect("no selections").is_empty());
+        assert_eq!(args, ["game", "--model=anything"]);
+    }
+
+    #[test]
+    fn rejects_bare_and_empty_selection() {
+        for invalid in ["--mod", "--mod="] {
+            let mut args = vec!["game".to_owned(), invalid.to_owned()];
+            let error = extract_mod_roots(&mut args).expect_err("invalid selection");
+            assert!(error.to_string().contains("--mod"));
+        }
+    }
+}
+
 static LOG_TO_STDOUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub(super) struct BootHost {
     pub(super) args: Vec<String>,
+    mod_roots: RuntimeResult<Vec<PathBuf>>,
+    verified_retail: Option<hp2_bootstrap_paths::bootstrap_paths::VerifiedRetail>,
     pub(super) data_root: Option<PathBuf>,
     pub(super) user_root: Option<PathBuf>,
     pub(super) system_ini: Option<PathBuf>,
@@ -35,9 +113,12 @@ pub(super) struct BootHost {
 }
 
 impl BootHost {
-    pub fn new(args: Vec<String>) -> Self {
+    pub fn new(mut args: Vec<String>) -> Self {
+        let mod_roots = extract_mod_roots(&mut args);
         Self {
             args,
+            mod_roots,
+            verified_retail: None,
             data_root: None,
             user_root: None,
             system_ini: None,
@@ -74,18 +155,55 @@ impl BootHost {
         scalar: f32,
         out: *mut Hp2LauncherBootValue,
     ) -> i32 {
-        let host = unsafe { &mut *context.cast::<Self>() };
+        let host = context.cast::<Self>();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            host.call(leaf, arg, scalar, unsafe { &mut *out })
+            match leaf {
+                Leaf::RunMainLoop => crate::main_loop_services::run(host, arg, scalar),
+                Leaf::CreateEngine => {
+                    unsafe { Self::create_engine_raw(host)? };
+                    unsafe { (*out).integer = i32::from(!(*host).engine.is_null()) };
+                    Ok(())
+                }
+                Leaf::SdlInit => {
+                    if let Some(owner) = unsafe { (*host).owner.as_ref() } {
+                        hp2_engine::display_options::publish_boot_preferences(owner.access());
+                    }
+                    unsafe { (*out).integer = if hp2_platform::background_mode() {
+                        0
+                    } else {
+                        hp2_platform::launcher_boot_video::init_video_and_joystick()
+                    } };
+                    Ok(())
+                }
+                Leaf::ShowSplashFile => {
+                    if !hp2_platform::background_mode() {
+                        let path = unsafe { (&*host).splash_path(arg) };
+                        if let Ok(bytes) = fs::read(path) {
+                            let splash = hp2_platform::launcher_splash::show_splash(&bytes);
+                            unsafe { (*host).splash = Some(splash) };
+                        }
+                    }
+                    Ok(())
+                }
+                Leaf::HideSplashLeaf => {
+                    let splash = unsafe { (*host).splash.take() };
+                    if let Some(splash) = splash {
+                        unsafe { hp2_platform::launcher_splash::hide_splash(splash) };
+                    }
+                    Ok(())
+                }
+                Leaf::CleanUpOnExitLeaf => unsafe { Self::clean_engine_raw(host) },
+                _ => unsafe { (&mut *host).call(leaf, arg, scalar, &mut *out) },
+            }
         }));
         match result {
-            Ok(Ok(())) => 0,
+            Ok(Ok(())) => hp2_platform::native_window::event_error().unwrap_or(0),
             Ok(Err(error)) => {
-                host.retain(error);
+                unsafe { (&mut *host).retain(error) };
                 1
             }
             Err(_) => {
-                host.retain(RuntimeError::new("panic in Rust game boot service"));
+                unsafe { (&mut *host).retain(RuntimeError::new("panic in Rust game boot service")) };
                 1
             }
         }
@@ -170,25 +288,17 @@ impl BootHost {
                 }
                 self.app_init()?;
             }
-            Leaf::CreateEngine => {
-                self.create_engine()?;
-                out.integer = i32::from(!self.engine.is_null());
-            }
+            Leaf::CreateEngine => unreachable!("engine creation uses invocation-local pointers"),
             Leaf::ErrorEngineInitFailed => {
                 return Err(RuntimeError::new("Could not initialize the game engine"));
             }
-            Leaf::SetVideoHint => hp2_platform::launcher_display_modes::set_video_driver_hint(),
-            Leaf::SdlInit => {
-                if let Some(owner) = self.owner.as_ref() {
-                    hp2_engine::display_options::publish_boot_preferences(owner.access());
-                }
-                out.integer = hp2_platform::launcher_boot_video::init_video_and_joystick()
-            }
+            // Winit chooses the native backend when its event loop is initialized.
+            Leaf::SetVideoHint => {}
+            Leaf::SdlInit => unreachable!("video initialization uses invocation-local pointers"),
             Leaf::LogSdlInitFailure => self.log_sdl_failure()?,
             Leaf::QueryNoFrontendParam => out.integer = i32::from(self.has_param("NOFRONTEND")),
             Leaf::SplashCandidateExists => out.integer = i32::from(self.splash_path(arg).is_file()),
-            Leaf::ShowSplashFile => self.show_splash(arg),
-            Leaf::HideSplashLeaf => self.hide_splash(),
+            Leaf::ShowSplashFile | Leaf::HideSplashLeaf => unreachable!("splash uses invocation-local pointers"),
             Leaf::QueryLogParam => out.integer = i32::from(self.has_param("LOG")),
             Leaf::SetLogHookStdout => {
                 LOG_TO_STDOUT.store(true, std::sync::atomic::Ordering::Relaxed)
@@ -251,13 +361,16 @@ impl BootHost {
                 out.integer =
                     i32::from(self.exit_requested || hp2_core::unix_signal::exit_requested())
             }
-            Leaf::RunMainLoop => crate::main_loop_services::run(self, arg, scalar)?,
-            Leaf::CleanUpOnExitLeaf => self.clean_engine()?,
+            Leaf::RunMainLoop => unreachable!("main loop is entered without borrowing the boot host"),
+            Leaf::CleanUpOnExitLeaf => unreachable!("engine cleanup uses invocation-local pointers"),
         }
         Ok(())
     }
 
     fn bootstrap_paths(&mut self, out: &mut Hp2LauncherBootValue) -> RuntimeResult<()> {
+        self.mod_roots
+            .as_ref()
+            .map_err(|error| RuntimeError::new(&error.to_string()))?;
         let args = self.args.iter().map(|s| s.as_bytes()).collect::<Vec<_>>();
         let attempt = |args: &[&[u8]]| {
             let mut installed = None;
@@ -272,7 +385,7 @@ impl BootHost {
         };
         let (mut outcome, mut installed, mut failure) = attempt(&args);
         // First run from the app: welcome the player and import their game, then try again.
-        if failure.is_none() && !outcome.success && !args.iter().any(|a| a.to_ascii_lowercase().starts_with(b"-datadir"))
+        if failure.is_none() && (!outcome.success || outcome.verified_retail.is_none()) && !args.iter().any(|a| a.to_ascii_lowercase().starts_with(b"-datadir"))
             && crate::first_run::bundle_dir().is_some() && crate::first_run::run()
         {
             (outcome, installed, failure) = attempt(&args);
@@ -283,6 +396,7 @@ impl BootHost {
             let (data, user) = installed.ok_or_else(|| RuntimeError::new("bootstrap path installer did not publish roots"))?;
             self.data_root = Some(data);
             self.user_root = Some(user);
+            self.verified_retail = outcome.verified_retail.take();
         }
         Ok(())
     }
@@ -315,6 +429,19 @@ impl BootHost {
         .map_err(|e| RuntimeError::new(&e))?;
         self.system_ini = Some(paths.system_ini.clone());
         self.user_ini = Some(paths.user_ini.clone());
+        let verified_retail = self.verified_retail.take().ok_or_else(|| {
+            RuntimeError::new("Game data is not a verified retail-only installation; import retail data with hp2_import")
+        })?;
+        let content = hp2_engine::content_profile::LoadedContent::load(
+            verified_retail,
+            self.mod_roots.as_ref().map_err(|error| RuntimeError::new(&error.to_string()))?,
+            &paths.user_root,
+        )?;
+        let profile = content.profile();
+        eprintln!("<HP2_CONTENT_PROFILE> fingerprint={} base_identity={}", profile.fingerprint(), profile.base_identity());
+        for selected in profile.mods() {
+            eprintln!("<HP2_CONTENT_MOD> id={} version={}", selected.id, selected.version);
+        }
         self.user_root = Some(paths.user_root);
         let log_path = self
             .user_root
@@ -339,9 +466,14 @@ impl BootHost {
                 .collect(),
             output: core_output,
             log_file: Some(log),
+            content_profile: None,
         };
-        let owner =
-            EngineOwner::new_with_fire_trace_observer(options, crate::reporters::fire_observer)?;
+        if hp2_platform::input_pump::deterministic_verification() {
+            hp2_core::guid::use_deterministic_sequence();
+        }
+        validate_script_mode(std::env::var_os(SCRIPT_MODE_ENV).as_deref())?;
+        eprintln!("<HP2_SCRIPT_MODE> mode=production");
+        let owner = EngineOwner::new_with_content(options, content, Some(crate::reporters::fire_observer))?;
         owner.access().initialize_application_system()?;
         self.owner = Some(owner);
         apply_portable_config(
@@ -357,10 +489,8 @@ impl BootHost {
         Ok(())
     }
 
-    fn create_engine(&mut self) -> RuntimeResult<()> {
-        let owner = self
-            .owner
-            .as_ref()
+    unsafe fn create_engine_raw(host: *mut Self) -> RuntimeResult<()> {
+        let owner = unsafe { (*host).owner.as_ref() }
             .ok_or_else(|| RuntimeError::new("Engine owner is not initialized"))?;
         let access = owner.access();
         // Apply [Engine.Engine] Language before any package load. Retail data
@@ -388,19 +518,18 @@ impl BootHost {
                 1,
             )?
         };
-        self.engine = unsafe {
+        let engine = unsafe {
             access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())?
-        }
-        .cast();
+        }.cast();
+        unsafe { (*host).engine = engine };
         unsafe {
-            hp2_engine::game_engine_owner::init(access, self.engine)?;
+            hp2_engine::game_engine_owner::init(access, engine)?;
         }
-        self.reporters
-            .as_mut()
+        unsafe { (*host).reporters.as_mut() }
             .ok_or_else(|| {
                 RuntimeError::new("RuntimeReporters is unavailable after Engine construction")
             })?
-            .bind_engine(self.engine.cast());
+            .bind_engine(engine.cast());
         Ok(())
     }
 
@@ -454,11 +583,6 @@ impl BootHost {
             "Logo.bmp"
         })
     }
-    fn show_splash(&mut self, candidate: i32) {
-        if let Ok(bytes) = fs::read(self.splash_path(candidate)) {
-            self.splash = Some(hp2_platform::launcher_splash::show_splash(&bytes));
-        }
-    }
     fn hide_splash(&mut self) {
         if let Some(handle) = self.splash.take() {
             unsafe {
@@ -466,14 +590,12 @@ impl BootHost {
             }
         }
     }
-    fn clean_engine(&mut self) -> RuntimeResult<()> {
-        let owner = self
-            .owner
-            .as_ref()
+    unsafe fn clean_engine_raw(host: *mut Self) -> RuntimeResult<()> {
+        let owner = unsafe { (*host).owner.as_ref() }
             .ok_or_else(|| RuntimeError::new("EngineOwner unavailable during shutdown"))?;
         owner.access().set_running(false);
         unsafe {
-            hp2_engine::game_engine_owner::exit(owner.access(), self.engine)?;
+            hp2_engine::game_engine_owner::exit(owner.access(), (*host).engine)?;
         }
         owner.pre_exit()
     }
@@ -486,15 +608,8 @@ impl BootHost {
         self.log_message_category("Log", text)
     }
     fn log_sdl_failure(&self) -> RuntimeResult<()> {
-        let error = unsafe { hp2_platform::sdl_runtime::last_error() };
-        let error = if error.is_null() {
-            String::new()
-        } else {
-            unsafe { std::ffi::CStr::from_ptr(error) }
-                .to_string_lossy()
-                .into_owned()
-        };
-        self.log_message_category("Warning", &format!("SDL_Init failed: {error}"))
+        let error = hp2_platform::launcher_boot_video::last_error();
+        self.log_message_category("Warning", &format!("native window initialization failed: {error}"))
     }
     fn log_message_category(&self, category_name: &str, text: &str) -> RuntimeResult<()> {
         let owner = self
@@ -773,4 +888,22 @@ unsafe extern "C" fn bootstrap_unix_fatal(
     _failure: hp2_core::unix_text::Hp2UnixTextFailure,
 ) -> i32 {
     1
+}
+
+#[cfg(test)]
+mod script_mode_tests {
+    use super::validate_script_mode;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn script_mode_selection_is_explicit() {
+        assert!(validate_script_mode(None).is_ok());
+        assert!(validate_script_mode(Some(OsStr::new("production"))).is_ok());
+        for rejected in ["reference", "", "Reference", "vm", "1"] {
+            assert!(
+                validate_script_mode(Some(OsStr::new(rejected))).is_err(),
+                "{rejected}",
+            );
+        }
+    }
 }
