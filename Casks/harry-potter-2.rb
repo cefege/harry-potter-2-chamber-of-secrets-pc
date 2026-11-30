@@ -5,15 +5,15 @@
 # the user from a retail copy they own.
 #
 # The formula lives in this repository, which doubles as its own tap:
-#   brew tap cefege/hp2 https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc
-#   brew install --cask cefege/hp2/harry-potter-2
+#   brew tap cefege/harry-potter-2-chamber-of-secrets-pc https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc
+#   brew install --cask cefege/harry-potter-2-chamber-of-secrets-pc/harry-potter-2
 
 cask "harry-potter-2" do
-  version "0.2.1"
+  version "0.2.2"
 
   # Stamped by Build/stamp_cask.py during a tagged release, so the checksum
   # always matches the artifact that actually shipped.
-  sha256 "ff5ef1fd03c16d806d8771aa506b7bf37c4daf33112970b99d0f3cd3297d730d"
+  sha256 "a37b86e5f952fe5324b75d426dc815aee7cae67ae7e36bb3b5e2ff8bfe6569e8"
 
   url "https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/releases/download/v#{version}/HarryPotter2-#{version}-macos-arm64.dmg",
       verified: "github.com/cefege/harry-potter-2-chamber-of-secrets-pc/"
