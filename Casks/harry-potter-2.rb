@@ -5,8 +5,8 @@
 # the user from a retail copy they own.
 #
 # The formula lives in this repository, which doubles as its own tap:
-#   brew tap cefege/hp2 https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc
-#   brew install --cask cefege/hp2/harry-potter-2
+#   brew tap cefege/harry-potter-2-chamber-of-secrets-pc https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc
+#   brew install --cask cefege/harry-potter-2-chamber-of-secrets-pc/harry-potter-2
 
 cask "harry-potter-2" do
   version "0.2.2"
