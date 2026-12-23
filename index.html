@@ -1,0 +1,168 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Harry Potter and the Chamber of Secrets</title>
+<pre id="status" role="status">Choose your imported retail game folder</pre>
+<label id="choose">Retail game folder <input id="retail-folder" type="file" webkitdirectory></label>
+<button id="audio" disabled>Enable sound</button>
+<canvas id="canvas" width="800" height="600"></canvas>
+<style>body { margin: 0; background: #111; color: #eee; } canvas { display: block; max-width: 100%; touch-action: none; }</style>
+<script type="module">
+import { attachRetailInput } from './retail-input.mjs';
+const status = document.querySelector('#status');
+const params = new URLSearchParams(location.search);
+try {
+  const chooser = document.querySelector('#choose');
+  let file;
+  if (params.has('devdata')) {
+    file = async path => {
+      const response = await fetch('/dev-data/' + path.split('/').map(encodeURIComponent).join('/'));
+      if (!response.ok) throw Error(`${path}: HTTP ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+  } else {
+    const input = document.querySelector('#retail-folder');
+    const selected = await new Promise(resolve => {
+      input.addEventListener('change', () => {
+        if (input.files.length) resolve(Array.from(input.files));
+      });
+    });
+    const files = new Map(selected.map(file => [
+      file.webkitRelativePath.split('/').slice(1).join('/'), file,
+    ]));
+    file = async path => {
+      const selectedFile = files.get(path);
+      if (!selectedFile) throw Error(`The selected folder is missing ${path}`);
+      return new Uint8Array(await selectedFile.arrayBuffer());
+    };
+  }
+  chooser.hidden = true;
+  status.textContent = 'Loading engine module';
+  const { default: createEngine } = await import('./boot-dist/hp2_browser_boot_probe.js');
+  const log = [];
+  const print = message => {
+    log.push(message);
+    if (message === 'HP2_ENGINE_GAME_INITIALIZED') status.textContent = message;
+    console.log(message);
+  };
+  const engine = await createEngine({ print, printErr: print, noInitialRun: true, canvas: document.querySelector('#canvas') });
+  const verifier = {
+    buffer: () => engine.HEAPF32.buffer,
+    input: engine._hp2_web_verify_buffer,
+    begin: engine._hp2_web_verify_begin,
+    next: engine._hp2_web_verify_next,
+    verify: engine._hp2_web_verify_file,
+    textPointer: engine._hp2_web_verify_text_ptr,
+    textLength: engine._hp2_web_verify_text_len,
+  };
+  const text = () => new TextDecoder().decode(new Uint8Array(verifier.buffer(), Number(verifier.textPointer()), verifier.textLength()));
+  const send = (first, second) => {
+    const offset = Number(verifier.input(first.length + second.length));
+    const buffer = new Uint8Array(verifier.buffer(), offset, first.length + second.length);
+    buffer.set(first);
+    buffer.set(second, first.length);
+  };
+  const manifest = await file('overlay-manifest.json');
+  const checksums = await file('overlay-checksums.txt');
+  send(manifest, checksums);
+  if (!verifier.begin(manifest.length)) throw Error(text());
+  status.textContent = 'Staging retail data';
+  engine.FS.mkdir('/retail');
+  engine.FS.mkdir('/hp2-user');
+  engine.FS.mount(engine.FS.filesystems.IDBFS, { autoPersist: true }, '/hp2-user');
+  await new Promise((resolve, reject) => engine.FS.syncfs(true, error => error ? reject(error) : resolve()));
+  while (verifier.next()) {
+    const path = text();
+    const parts = path.split('/');
+    if (parts.some(part => !part || part === '.' || part === '..' || part.includes('\\'))) throw Error('Invalid indexed path');
+    const data = await file(path);
+    const name = new TextEncoder().encode(path);
+    send(name, data);
+    if (!verifier.verify(name.length)) throw Error(text());
+    engine.FS.mkdirTree('/retail/' + parts.slice(0, -1).join('/'));
+    engine.FS.writeFile('/retail/' + path, data);
+  }
+  // Retail music commands use the lowercase directory name.
+  engine.FS.symlink('/retail/Music', '/retail/music');
+  console.log('HP2_BROWSER_SAVE_RESTORED', engine.FS.analyzePath('/hp2-user/Save/Slot0/Save0.usa').exists ? engine.FS.stat('/hp2-user/Save/Slot0/Save0.usa').size : null);
+  for (const [active, defaults] of [['HP.ini', 'Default.ini'], ['User.ini', 'DefUser.ini']]) {
+    const path = '/hp2-user/' + active;
+    if (!engine.FS.analyzePath(path).exists) engine.FS.writeFile(path, engine.FS.readFile('/retail/System/' + defaults));
+  }
+  status.textContent = 'Initializing the engine';
+  engine.callMain([]);
+  if (!log.includes('HP2_ENGINE_GAME_INITIALIZED')) throw Error(log.at(-1) || 'No game initialization result');
+  const canvas = document.querySelector('#canvas');
+  if (params.has('test')) {
+    window.hp2TestPosition = () => engine._hp2_web_player_position();
+  }
+  const sound = document.querySelector('#audio');
+  const audioRate = 48000;
+  let audio, audioTime, mutedFrames = 0;
+  sound.disabled = false;
+  sound.addEventListener('click', async () => {
+    try {
+      audio ??= new AudioContext({ sampleRate: audioRate });
+      await audio.resume();
+      sound.disabled = true;
+      sound.textContent = 'Sound enabled';
+    } catch (error) {
+      sound.textContent = `Enable sound (${error.message})`;
+    }
+  });
+  function pumpAudio(delta) {
+    const frames = 1024;
+    if (audio?.state !== 'running') {
+      // The mixer must consume gameplay commands even before sound is enabled.
+      mutedFrames += Math.min(delta, 0.05) * audioRate;
+      while (mutedFrames >= frames) {
+        engine._hp2_web_audio();
+        mutedFrames -= frames;
+      }
+      audioTime = undefined;
+      return;
+    }
+    mutedFrames = 0;
+    const now = audio.currentTime;
+    if (!(audioTime >= now)) audioTime = now + 0.02;
+    while (audioTime < now + 0.09) {
+      const offset = Number(engine._hp2_web_audio()) / 4;
+      const pcm = engine.HEAPF32.subarray(offset, offset + frames * 2);
+      const buffer = audio.createBuffer(2, frames, 48000);
+      const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+      for (let i = 0; i < frames; i++) {
+        left[i] = pcm[2 * i];
+        right[i] = pcm[2 * i + 1];
+      }
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audio.destination);
+      source.start(audioTime);
+      audioTime += buffer.duration;
+    }
+  }
+  const pumpInput = attachRetailInput(canvas, engine);
+  let previous;
+  let reportedSave;
+  const frame = time => {
+    try {
+      const delta = previous === undefined ? 1 / 60 : (time - previous) / 1000;
+      previous = time;
+      pumpInput(delta);
+      if (!engine._hp2_web_frame(delta)) throw Error('Engine frame failed');
+      if (!reportedSave && engine.FS.analyzePath('/hp2-user/Save/Slot0/Save0.usa').exists) {
+        reportedSave = true;
+        console.log('HP2_BROWSER_SAVE_BYTES', engine.FS.stat('/hp2-user/Save/Slot0/Save0.usa').size);
+      }
+      if (document.pointerLockElement === canvas && engine._hp2_web_menu_pointer()) document.exitPointerLock();
+      pumpAudio(delta);
+      requestAnimationFrame(frame);
+    } catch (error) {
+      status.textContent = `HP2_BROWSER_BOOT_FAILED: ${error}`;
+    }
+  };
+  requestAnimationFrame(frame);
+} catch (error) {
+  status.textContent = `HP2_BROWSER_BOOT_FAILED: ${error}`;
+  console.error(error);
+}
+</script>
