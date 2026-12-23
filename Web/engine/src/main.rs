@@ -55,8 +55,8 @@ fn boot() -> RuntimeResult<()> {
         output,
         log_file: None,
     };
-    let owner = EngineOwner::new_retail_bytecode(options)?;
-    println!("<HP2_SCRIPT_BACKEND> retail-bytecode");
+    let owner = EngineOwner::new(options)?;
+    println!("<HP2_SCRIPT_BACKEND> compiled-rust");
     let access = owner.access();
     access.initialize_application_system()?;
     if let Some(language) = access.config_get_units(

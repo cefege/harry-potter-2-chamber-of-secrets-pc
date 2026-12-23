@@ -38,11 +38,11 @@ A policy decides ordering and behavior; an owner holds or controls actual state 
 
 ### Retail player script execution
 
-The desktop game and WebAssembly runtime use `EngineOwner::new_retail_bytecode*`.
-The Core owner authenticates the frozen retail executable packages and runs their
-original UnrealScript with the existing interpreter. These entry points do not
-install compiled function, state, or replication catalogs. The `hp2-game` and
-browser player build graphs do not depend on the generated `hp2-script-aot` crates.
+The desktop game and WebAssembly runtime use the compiled Rust script catalog.
+`EngineOwner::new` and `EngineOwner::new_with_content` install the function,
+state, and replication catalogs against the authenticated retail packages. The
+player binaries do not enable the original UnrealScript evaluator. The
+interpreter remains available to differential tests and explicit reference builds.
 
 The VM's struct-member opcode sizes and destroys its temporary from the
 *operand's* reflected aggregate type, not the type that declared the member.
@@ -51,11 +51,11 @@ complete `Plane`; reserving scratch for only `Vector` corrupts the allocation.
 `native_script_vec_bridge` exercises the frozen `Core.Object.PlaneV` constructor
 through the interpreter and checks all four return components.
 
-### Compiled comparison path
+### Authored gameplay boundary
 
 `hp2-engine::gameplay::flipendo` owns the readable target-side Flipendo policy
 and immutable tuning. Its retail adapter alone owns packed fields, offsets and
-native-call ordering. UCC and the compiled comparison tests retain 5,562 function descriptors:
+native-call ordering. The game and UCC install 5,562 function descriptors:
 5,561 generated plus the authored `HGame.HChar.HandleSpellFlipendo` descriptor;
 the generated state catalog is unchanged. The generator validates
 `Build/script_gameplay_ownership.json`, omits the owned executable body, and
@@ -85,11 +85,10 @@ requires that token; legacy/unverified roots require `hp2_import` instead.
 
 `hp2-engine::content_profile::LoadedContent` validates strict `mod.ini` sections
 using the existing `hp2-ini` lexer, sorts IDs, rejects conflicting field/package
-owners and protects retail/user roots. The bytecode player moves generic identity
-and prepared package data into `CoreOptions::content_profile`; it rejects
-nondefault Rust Flipendo tuning rather than silently applying original behavior
-under a modified save identity. The compiled comparison path still installs
-tuning before class defaults. Non-launch embedding
+owners and protects retail/user roots. The desktop player installs immutable
+Flipendo tuning before class defaults and passes generic identity and prepared
+package data into `CoreOptions::content_profile`. The browser does not select
+external mods. Non-launch embedding
 and fixture constructors explicitly pass `None`. Startup reports selected
 IDs/versions and the length-prefixed semantic fingerprint; paths, comments and
 the executable are not fingerprint inputs.

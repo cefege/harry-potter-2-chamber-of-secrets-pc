@@ -473,10 +473,10 @@ impl BootHost {
         }
         validate_script_mode(std::env::var_os(SCRIPT_MODE_ENV).as_deref())?;
         eprintln!("<HP2_SCRIPT_MODE> mode=production");
-        let owner = EngineOwner::new_retail_bytecode_with_content(
+        let owner = EngineOwner::new_with_content(
             options, content, Some(crate::reporters::fire_observer),
         )?;
-        eprintln!("<HP2_SCRIPT_BACKEND> retail-bytecode");
+        eprintln!("<HP2_SCRIPT_BACKEND> compiled-rust");
         owner.access().initialize_application_system()?;
         self.owner = Some(owner);
         apply_portable_config(

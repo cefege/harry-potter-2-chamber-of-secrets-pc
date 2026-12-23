@@ -166,7 +166,6 @@ pub enum VmObservation {
         parameters: *const u8, parameter_size: usize, result: *mut std::ffi::c_void,
     },
     /// A declared native has been selected, before evaluation of its arguments.
-    #[cfg(any(test, feature = "script-reference"))]
     NativeScopeEnter { object: *mut UObject, caller: *mut UObject, native_index: Option<u16> },
     Rand { object: *mut UObject, raw: i32, bound: i32, index: i32 },
     RandRange { object: *mut UObject, raw: i32, min: f32, max: f32, value: f32 },

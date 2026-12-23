@@ -29,8 +29,7 @@ wgpu.workspace = true
 hp2-launcher.workspace = true
 
 [features]
-# Keep standalone Engine tests and the UCC tool on their existing comparison
-# path. The desktop game and browser opt out and select retail bytecode.
+# Player entry points and UCC install the generated Rust script catalog.
 default = ["compiled-script-catalog"]
 compiled-script-catalog = ["dep:hp2-script-aot"]
 # Runtime resource owners are enabled by the shipping game profile.

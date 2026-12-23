@@ -619,6 +619,7 @@ dependencies = [
  "hp2-ini",
  "hp2-platform",
  "hp2-render",
+ "hp2-script-aot",
  "hp2-ui",
  "hp2-wgpu",
  "libc",
@@ -663,6 +664,185 @@ dependencies = [
 
 [[package]]
 name = "hp2-render"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+ "hp2-script-aot-core-pkg-00",
+ "hp2-script-aot-editor-00",
+ "hp2-script-aot-engine-00",
+ "hp2-script-aot-engine-01",
+ "hp2-script-aot-engine-02",
+ "hp2-script-aot-hgame-00",
+ "hp2-script-aot-hgame-01",
+ "hp2-script-aot-hgame-02",
+ "hp2-script-aot-hgame-03",
+ "hp2-script-aot-hgame-04",
+ "hp2-script-aot-hgame-05",
+ "hp2-script-aot-hgame-06",
+ "hp2-script-aot-hgame-07",
+ "hp2-script-aot-hgame-08",
+ "hp2-script-aot-hgame-09",
+ "hp2-script-aot-hgame-10",
+ "hp2-script-aot-hpparticle-00",
+ "hp2-script-aot-uwindow-00",
+ "hp2-script-aot-uwindow-01",
+]
+
+[[package]]
+name = "hp2-script-aot-core-pkg-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-editor-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-engine-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-engine-01"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-engine-02"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-01"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-02"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-03"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-04"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-05"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-06"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-07"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-08"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-09"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hgame-10"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-hpparticle-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-uwindow-00"
+version = "0.1.0"
+dependencies = [
+ "hp2-abi",
+ "hp2-core",
+]
+
+[[package]]
+name = "hp2-script-aot-uwindow-01"
 version = "0.1.0"
 dependencies = [
  "hp2-abi",
