@@ -21,7 +21,9 @@ try {
     };
   } else {
     const input = document.querySelector('#retail-folder');
-    const selected = await new Promise(resolve => {
+    // A player can choose a folder while the static site's input module is
+    // still loading. The picker already retains those files when boot starts.
+    const selected = input.files.length ? Array.from(input.files) : await new Promise(resolve => {
       input.addEventListener('change', () => {
         if (input.files.length) resolve(Array.from(input.files));
       });
