@@ -372,6 +372,18 @@ impl CoreAccess<'_> {
         archive: Option<&ObjectArchive<'_>>,
     ) -> RuntimeResult<i32> {
         let kind = unsafe { value_kind(self, property)? };
+        if matches!(operation, Hp2ValueOperation::ValueDestroy)
+            && matches!(kind, Hp2ValueKind::ValueString)
+            && !a.is_null()
+            && std::env::var_os("HP2_TRACE_STRING_DROP").is_some()
+        {
+            let name = object_full_name(self, property.cast());
+            let raw = unsafe { a.cast::<TArrayRaw>().read_unaligned() };
+            let TArrayRaw { data, num, max } = raw;
+            if !data.is_null() {
+                eprintln!("HP2_STRING_DROP {name:?} slot={a:p} data={data:p} num={num} max={max}");
+            }
+        }
         let names = self.value_names()?;
         let ops = DirectValueOps {
             access: self,

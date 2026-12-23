@@ -178,7 +178,7 @@ impl Native<'_> {
                     // SAFETY: native FName text is live, NUL-terminated, and
                     // shorter than NAME_SIZE. Copy before callbacks can reenter.
                     unsafe {
-                        let length = libc::wcslen(name);
+                        let length = crate::ansi::libc::wcslen(name);
                         let text = matcher.as_mut_ptr().cast::<Tchar>();
                         std::ptr::copy_nonoverlapping(name, text, length);
                         *text.add(length) = Tchar::from(b'=');

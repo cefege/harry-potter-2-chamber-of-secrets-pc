@@ -221,10 +221,9 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
         let name = access.name_text(i32::from_ne_bytes(unsafe { (*object).name }))?;
         let mut now: libc::time_t = 0;
         unsafe { libc::time(&mut now); }
-        let mut broken_time: libc::tm = unsafe { mem::zeroed() };
-        if unsafe { libc::localtime_r(&now, &mut broken_time) }.is_null() {
+        let Some(broken_time) = hp2_core::unix_clock::local_time(now) else {
             return Err(RuntimeError::new("Unable to format connection close timestamp"));
-        }
+        };
         let mut timestamp = [0 as hp2_core::ansi::Tchar; 40];
         if !unsafe {
             hp2_core::unix_clock::format_timestamp(

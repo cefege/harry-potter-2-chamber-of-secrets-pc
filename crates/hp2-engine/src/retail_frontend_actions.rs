@@ -159,7 +159,18 @@ pub(crate) unsafe fn load_game(a: CoreAccess<'_>, console: *mut UObject, slot: u
         .join(format!("Slot{slot}")).join("Save0.usa");
     let metadata = fs::metadata(&path).map_err(|error|
         RuntimeError::new("Unable to inspect selected save").with_context(&format!("{}: {error}", path.display())))?;
-    if !metadata.is_file() || metadata.len() == 0 {
+    // The custom wasm64 Emscripten target's Rust stat layout does not match
+    // the SDK's file-size field. Read the length through the open file instead.
+    #[cfg(target_os = "emscripten")]
+    let length = {
+        use std::io::{Seek, SeekFrom};
+        fs::File::open(&path).and_then(|mut file| file.seek(SeekFrom::End(0)))
+            .map_err(|error| RuntimeError::new("Unable to measure selected save")
+                .with_context(&format!("{}: {error}", path.display())))?
+    };
+    #[cfg(not(target_os = "emscripten"))]
+    let length = metadata.len();
+    if !metadata.is_file() || length == 0 {
         return Err(RuntimeError::new("Selected save slot has no loadable save"));
     }
     unsafe { hp2_core::native_runtime_init::select_save_slot(a, slot)?; }

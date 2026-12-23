@@ -362,6 +362,31 @@ impl CoreOwner {
         Self::initialize_native_classes(options, declarations, context, false, crate::script_profile::ScriptExecutionAuthority::SyntheticFixtures, &[], &[])
     }
 
+    /// Creates a frozen retail bytecode owner without installing compiled catalogs.
+    ///
+    /// # Safety
+    /// The native classes and their context must meet the ABI and lifetime
+    /// requirements of `with_native_classes_and_context`.
+    #[cfg(feature = "script-reference")]
+    pub unsafe fn with_retail_bytecode<T: 'static>(
+        options: CoreOptions,
+        declarations: &'static [crate::core_class_specs::NativeClassSpec],
+        context: T,
+    ) -> RuntimeResult<Self> {
+        // SAFETY: the caller supplies complete native class operations and context.
+        unsafe {
+            Self::initialize_native_classes(
+                options,
+                declarations,
+                Some(Box::new(context)),
+                false,
+                crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+                &[],
+                &[],
+            )
+        }
+    }
+
     #[cfg(any(test, feature = "script-reference"))]
     /// Creates a frozen-profile VM reference without automatic compiled catalogs.
     /// Package and original-node authentication remain identical to production.

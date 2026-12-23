@@ -18,6 +18,7 @@ use crate::unix_text::{self, Hp2UnixTextServices};
 /// `getaddrinfo`, matching the original's exact calls). `libc::hostent`
 /// already has the right field layout, so only the two functions need a
 /// local declaration.
+#[cfg(not(windows))]
 mod net {
     use std::ffi::{c_char, c_int};
 
@@ -32,6 +33,7 @@ mod net {
 ///
 /// # Safety
 /// None beyond the `getcwd` contract.
+#[cfg(not(windows))]
 unsafe fn get_current_directory() -> *mut c_char {
     let mut capacity: usize = 256;
     // SAFETY: the system allocator contract.
@@ -59,6 +61,7 @@ unsafe fn get_current_directory() -> *mut c_char {
 ///
 /// # Safety
 /// None beyond the `gethostname`/`sysconf` contract.
+#[cfg(not(windows))]
 unsafe fn get_host_name() -> *mut c_char {
     // SAFETY: `sysconf` has no pointer precondition.
     let maximum: libc::c_long = unsafe { libc::sysconf(libc::_SC_HOST_NAME_MAX) };
@@ -89,6 +92,7 @@ unsafe fn get_host_name() -> *mut c_char {
 ///
 /// # Safety
 /// None beyond the `getlogin_r`/`sysconf` contract.
+#[cfg(not(windows))]
 unsafe fn get_login_name() -> *mut c_char {
     // SAFETY: `sysconf` has no pointer precondition.
     let maximum: libc::c_long = unsafe { libc::sysconf(libc::_SC_LOGIN_NAME_MAX) };
@@ -116,6 +120,58 @@ unsafe fn get_login_name() -> *mut c_char {
         capacity *= 2;
         // SAFETY: the system allocator contract; `buffer` is a live allocation.
         buffer = unsafe { unix_alloc::system_realloc(buffer.cast(), capacity) }.cast();
+    }
+}
+
+#[cfg(windows)]
+unsafe fn get_current_directory() -> *mut c_char {
+    std::env::current_dir()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok())
+        .map_or(null_mut(), |path| copy_utf8(&path))
+}
+
+#[cfg(windows)]
+unsafe fn get_host_name() -> *mut c_char {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetComputerNameW(name: *mut u16, units: *mut u32) -> i32;
+    }
+
+    let mut name = [0; 16]; // MAX_COMPUTERNAME_LENGTH plus NUL.
+    let mut units = name.len() as u32;
+    // SAFETY: The buffer has the advertised capacity, and the count is writable.
+    if unsafe { GetComputerNameW(name.as_mut_ptr(), &mut units) } == 0 {
+        return null_mut();
+    }
+    String::from_utf16(&name[..units as usize]).map_or(null_mut(), |name| copy_utf8(&name))
+}
+
+#[cfg(windows)]
+unsafe fn get_login_name() -> *mut c_char {
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn GetUserNameW(name: *mut u16, units: *mut u32) -> i32;
+    }
+
+    let mut name = [0; 257]; // UNLEN plus NUL.
+    let mut units = name.len() as u32;
+    // SAFETY: The buffer has the advertised capacity, and the count is writable.
+    if unsafe { GetUserNameW(name.as_mut_ptr(), &mut units) } == 0 {
+        return null_mut();
+    }
+    String::from_utf16(&name[..units as usize - 1]).map_or(null_mut(), |name| copy_utf8(&name))
+}
+
+#[cfg(windows)]
+fn copy_utf8(text: &str) -> *mut c_char {
+    // SAFETY: The system allocation is writable for all bytes plus the NUL;
+    // it is distinct from the string's source and is owned by the caller.
+    unsafe {
+        let output = unix_alloc::system_malloc(text.len() + 1).cast::<u8>();
+        std::ptr::copy_nonoverlapping(text.as_ptr(), output, text.len());
+        output.add(text.len()).write(0);
+        output.cast()
     }
 }
 
@@ -303,6 +359,7 @@ static LOCAL_IP: AtomicU32 = AtomicU32::new(0);
 ///
 /// # Safety
 /// None beyond the `gethostbyname` contract.
+#[cfg(not(windows))]
 pub unsafe fn get_local_ip() -> u32 {
     let cached = LOCAL_IP.load(Ordering::SeqCst);
     if cached != 0 {
@@ -333,6 +390,43 @@ pub unsafe fn get_local_ip() -> u32 {
     }
     // SAFETY: `hostname` came from the native system allocator.
     unsafe { libc::free(hostname.cast()) };
+    LOCAL_IP.store(local_ip, Ordering::SeqCst);
+    local_ip
+}
+
+/// Resolves and caches the first IPv4 address of this Windows host.
+///
+/// # Safety
+/// Has no additional caller requirements.
+#[cfg(windows)]
+pub unsafe fn get_local_ip() -> u32 {
+    use std::net::{SocketAddr, ToSocketAddrs};
+
+    let cached = LOCAL_IP.load(Ordering::SeqCst);
+    if cached != 0 {
+        return cached;
+    }
+    // SAFETY: `get_host_name` returns an owned, terminated UTF-8 allocation
+    // or null; free it with the same allocator after copying the name.
+    let hostname = unsafe {
+        let name = get_host_name();
+        if name.is_null() {
+            return 0;
+        }
+        let hostname = std::ffi::CStr::from_ptr(name).to_string_lossy().into_owned();
+        libc::free(name.cast());
+        hostname
+    };
+    let local_ip = (hostname.as_str(), 0)
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut addresses| {
+            addresses.find_map(|address| match address {
+                SocketAddr::V4(address) => Some(u32::from_ne_bytes(address.ip().octets())),
+                SocketAddr::V6(_) => None,
+            })
+        })
+        .unwrap_or(0);
     LOCAL_IP.store(local_ip, Ordering::SeqCst);
     local_ip
 }

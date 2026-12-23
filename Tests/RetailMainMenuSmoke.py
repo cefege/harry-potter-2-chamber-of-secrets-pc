@@ -21,6 +21,8 @@ def main() -> int:
                         help='title navigation, or start a private game and navigate pause options')
     parser.add_argument('--width', type=int, default=800)
     parser.add_argument('--height', type=int, default=600)
+    parser.add_argument('--timeout', type=float, default=180,
+                        help='wall-clock limit for this replay, in seconds')
     parser.add_argument('--allow-window', action='store_true',
                         help='exercise the native window rather than windowless rendering')
     args = parser.parse_args()
@@ -152,7 +154,7 @@ def main() -> int:
     result = smoke.run_input_script_smoke(
         app=None, engine_bin=args.engine_bin, data_root=root, artifact_dir=artifacts,
         fixture_path=fixture_path, selected_map='Startup',
-        ticks=len(smoke.parse_fixture(fixture)[1]) + 20, timeout_seconds=180,
+        ticks=len(smoke.parse_fixture(fixture)[1]) + 20, timeout_seconds=args.timeout,
         expected_map_loads=('PrivetDr.unr',) if args.scenario == 'pause' else (),
     )
     log = (artifacts / 'replay-run.log').read_text(errors='replace')
@@ -192,7 +194,11 @@ def main() -> int:
                for line in log.splitlines()):
             result.update(status='fail', reason_code='retail.frontend_unexpected_modal',
                           exit_reason='A stock message box appeared during title navigation')
-        ini_paths = list(artifacts.glob('home-*/Library/Application Support/Harry Potter 2/User/Game.ini'))
+        ini_paths = [
+            home / smoke.game_test._REPLAY_USER_DIRECTORY / 'Game.ini'
+            for home in artifacts.glob('home-*')
+            if (home / smoke.game_test._REPLAY_USER_DIRECTORY / 'Game.ini').is_file()
+        ]
         try:
             cinematic = read_value(ini_paths[0], 'Display', 'CinematicBlackBars') if len(ini_paths) == 1 else ''
         except (OSError, configparser.Error):

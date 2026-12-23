@@ -18,18 +18,30 @@ use crate::{
 };
 use hp2_abi::engine::generated::{FName, FPackageFileSummary, TArrayRaw, ULinkerLoad, CORE_LINKER_CONSTANTS};
 use std::{
-    ffi::{CString, c_char, c_int, c_void},
+    ffi::{c_int, c_void},
     io,
-    os::{fd::{FromRawFd, IntoRawFd}, unix::ffi::OsStrExt},
     path::Path,
     ptr,
 };
+#[cfg(not(windows))]
+use std::{
+    ffi::{CString, c_char},
+    os::{fd::{FromRawFd, IntoRawFd}, unix::ffi::OsStrExt},
+};
+#[cfg(windows)]
+use std::os::windows::io::{FromRawHandle, IntoRawHandle};
 
 unsafe extern "C" {
+    #[cfg(not(windows))]
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
+    #[cfg(not(windows))]
     fn fdopen(fd: c_int, mode: *const c_char) -> *mut c_void;
+    #[cfg_attr(windows, link_name = "_fseeki64")]
     fn fseeko(file: *mut c_void, offset: i64, origin: c_int) -> c_int;
+    #[cfg(not(windows))]
     fn ftello(file: *mut c_void) -> i64;
+    #[cfg(windows)]
+    fn _errno() -> *mut c_int;
     fn fread(data: *mut c_void, width: usize, count: usize, file: *mut c_void) -> usize;
     fn fwrite(data: *const c_void, width: usize, count: usize, file: *mut c_void) -> usize;
     fn ferror(file: *mut c_void) -> c_int;
@@ -37,6 +49,28 @@ unsafe extern "C" {
     fn fclose(file: *mut c_void) -> c_int;
     fn realloc(data: *mut c_void, bytes: usize) -> *mut c_void;
     fn free(data: *mut c_void);
+}
+
+fn stdio_error() -> io::Error {
+    #[cfg(not(windows))]
+    return io::Error::last_os_error();
+
+    #[cfg(windows)]
+    {
+        // SAFETY: The CRT returns the calling thread's live errno pointer.
+        // Windows system error codes and CRT errno values are distinct.
+        let errno = unsafe { *_errno() };
+        io::Error::other(format!("stdio operation failed (CRT errno {errno})"))
+    }
+}
+
+fn stdio_errno() -> Option<i32> {
+    #[cfg(not(windows))]
+    return io::Error::last_os_error().raw_os_error();
+
+    #[cfg(windows)]
+    // SAFETY: The CRT returns the calling thread's live errno pointer.
+    return Some(unsafe { *_errno() });
 }
 
 #[derive(Debug)]
@@ -89,6 +123,7 @@ impl RuntimeArchive {
 
     /// Takes the actual file opened by the shared Unix manager, preserving its
     /// captured reader size and initial cursor instead of reopening the path.
+    #[cfg(not(windows))]
     pub fn from_file(file: std::fs::File, loading: bool, size: i64) -> io::Result<Self> {
         let descriptor = file.into_raw_fd();
         let stream = unsafe { fdopen(descriptor, if loading { c"rb".as_ptr() } else { c"wb".as_ptr() }) };
@@ -100,6 +135,32 @@ impl RuntimeArchive {
         Self::from_stdio(stream, loading, size)
     }
 
+    /// Adopts the open Windows file without reopening its path or changing its cursor.
+    #[cfg(windows)]
+    pub fn from_file(file: std::fs::File, loading: bool, size: i64) -> io::Result<Self> {
+        let handle = file.into_raw_handle();
+        let access = if loading { libc::O_RDONLY } else { libc::O_WRONLY };
+        // SAFETY: `handle` is owned by this function and transfers only on success.
+        let descriptor = unsafe { libc::open_osfhandle(handle as isize, libc::O_BINARY | access) };
+        if descriptor == -1 {
+            let error = stdio_error();
+            // SAFETY: On failure the CRT did not adopt the owned handle.
+            unsafe { drop(std::fs::File::from_raw_handle(handle)) };
+            return Err(error);
+        }
+        let mode = if loading { c"rb" } else { c"wb" };
+        // SAFETY: The descriptor is open, its mode matches the file, and `mode` is terminated.
+        let stream = unsafe { libc::fdopen(descriptor, mode.as_ptr()) };
+        if stream.is_null() {
+            let error = stdio_error();
+            // SAFETY: Failed fdopen leaves the descriptor owned by the caller.
+            unsafe { libc::close(descriptor) };
+            return Err(error);
+        }
+        Self::from_stdio(stream.cast(), loading, size)
+    }
+
+    #[cfg(not(windows))]
     fn open_mode(path: &Path, loading: bool) -> io::Result<Self> {
         let path = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "NUL in archive path"))?;
@@ -114,7 +175,7 @@ impl RuntimeArchive {
             )
         };
         if file.is_null() {
-            return Err(io::Error::last_os_error());
+            return Err(stdio_error());
         }
         let size = if loading {
             let result = unsafe { fseeko(file, 0, 2) };
@@ -124,7 +185,7 @@ impl RuntimeArchive {
                 -1
             };
             if length < 0 || unsafe { fseeko(file, 0, 0) } != 0 {
-                let error = io::Error::last_os_error();
+                let error = stdio_error();
                 unsafe {
                     fclose(file);
                 }
@@ -135,6 +196,24 @@ impl RuntimeArchive {
             0
         };
         Self::from_stdio(file, loading, size)
+    }
+
+    #[cfg(windows)]
+    fn open_mode(path: &Path, loading: bool) -> io::Result<Self> {
+        use std::io::{Seek, SeekFrom};
+
+        let (file, size) = if loading {
+            let mut file = std::fs::File::open(path)?;
+            let size = i64::try_from(file.seek(SeekFrom::End(0))?)
+                .map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidData, "archive exceeds i64 offsets")
+                })?;
+            file.seek(SeekFrom::Start(0))?;
+            (file, size)
+        } else {
+            (std::fs::File::create(path)?, 0)
+        };
+        Self::from_file(file, loading, size)
     }
 
     fn from_stdio(file: *mut c_void, loading: bool, size: i64) -> io::Result<Self> {
@@ -394,7 +473,7 @@ impl RuntimeArchive {
                         raw,
                         ArchiveError::Policy {
                             code: code as u32,
-                            errno: io::Error::last_os_error().raw_os_error(),
+                            errno: stdio_errno(),
                         },
                     );
                 }
@@ -557,7 +636,7 @@ unsafe extern "C" fn unix_leaf(
                 .iter()
                 .any(|failure| *failure as i64 == argument);
                 let errno = if os_failure {
-                    io::Error::last_os_error().raw_os_error()
+                    stdio_errno()
                 } else {
                     None
                 };

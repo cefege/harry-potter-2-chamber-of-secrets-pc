@@ -4,7 +4,7 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_class_specs::NativeRecordKind as Kind;
 use crate::expression_archive::{self, ExpressionOps, Hp2ExprOperand, token};
-use hp2_abi::engine::generated::{FFrame, TArrayRaw, UArrayProperty, UClass, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty, UStruct};
+use hp2_abi::engine::generated::{FFrame, TArrayRaw, UArrayProperty, UClass, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty, UStruct, UStructProperty};
 use std::{cell::Cell, ptr};
 
 #[derive(Clone, Copy)]
@@ -256,6 +256,49 @@ impl ExpressionOps for Types<'_, '_> {
 
 pub(super) fn expression_end(access: CoreAccess<'_>, script: &[u8], offset: i32) -> RuntimeResult<i32> {
     Types { access, script, position: Cell::new(offset) }.skip(offset)
+}
+
+/// Resolves a member expression's complete aggregate before evaluating it.
+///
+/// # Safety
+/// The receiver and declaring struct are live canonical metadata and `script`
+/// is the active frame's retained script.
+pub(super) unsafe fn member_parent(
+    access: CoreAccess<'_>,
+    script: &[u8],
+    offset: i32,
+    receiver: *mut UObject,
+    declaring: *mut UStruct,
+) -> RuntimeResult<*mut UStruct> {
+    let types = Types { access, script, position: Cell::new(offset) };
+    // SAFETY: the caller supplies the live receiver and declaring metadata.
+    let class = unsafe { (*receiver).class.cast::<UClass>() };
+    let parent = types.value_type(offset, class)?;
+    match parent {
+        ValueType::Property(property, single)
+            if unsafe { access.record_kind(property.cast())? } == Kind::StructProperty
+                && (single || unsafe { (*property).array_dim } == 1) =>
+        {
+            // SAFETY: the reflected property's type and inheritance chain are canonical.
+            let structure = unsafe { (*property.cast::<UStructProperty>()).r#struct.cast::<UStruct>() };
+            if unsafe { crate::object_model::is_child_of(structure.cast(), declaring.cast()) }
+                && usize::try_from(unsafe { (*structure).properties_size }).ok() == Some(parent.extent()?)
+            {
+                Ok(structure)
+            } else {
+                Err(RuntimeError::new("Struct member parent has an incompatible reflected layout"))
+            }
+        }
+        // Literal and conversion expressions report their exact byte extent,
+        // but not a reflected property. They cannot carry a derived tail.
+        ValueType::Bytes(size)
+            if size != 0
+                && usize::try_from(unsafe { (*declaring).properties_size }).ok() == Some(size) =>
+        {
+            Ok(declaring)
+        }
+        _ => Err(RuntimeError::new("Struct member parent is not a compatible aggregate")),
+    }
 }
 
 /// # Safety

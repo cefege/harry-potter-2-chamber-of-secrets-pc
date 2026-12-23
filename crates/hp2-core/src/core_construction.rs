@@ -398,7 +398,9 @@ impl<'a> CoreAccess<'a> {
         }
         let layout = Layout::array::<u8>(size as usize)
             .map_err(|_| RuntimeError::new("Invalid class defaults size"))?;
-        let allocation = unsafe { crate::unix_alloc::system_malloc_layout(layout) };
+        // SAFETY: Class defaults use the ordinary system allocation contract
+        // shared with array_storage::release_owned.
+        let allocation = unsafe { crate::unix_alloc::system_malloc(layout.size()) };
         unsafe {
             (*defaults).data = allocation.cast();
             (*defaults).num = size;

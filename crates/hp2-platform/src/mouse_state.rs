@@ -38,6 +38,8 @@ struct MouseState {
     x: f64, y: f64, buttons: u32,
     raw_x: f64, raw_y: f64, accelerated_x: f64, accelerated_y: f64,
     captured: usize, focused: bool, error: Option<String>,
+    #[cfg(windows)]
+    windows_motion: std::collections::HashMap<winit::event::DeviceId, (f64, f64)>,
 }
 #[cfg(feature = "native-window")]
 thread_local! { static STATE: std::cell::RefCell<MouseState> = std::cell::RefCell::new(MouseState::default()); }
@@ -68,7 +70,9 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
     }
     #[cfg(target_os = "macos")]
     { let _ = window; crate::native_mouse_macos::start() }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    { let _ = window; Ok(()) }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     { let _ = window; Err("relative mouse input is unsupported on this platform".into()) }
 }
 
@@ -84,7 +88,17 @@ fn sample_relative() -> Result<((f64, f64), (f64, f64)), String> {
     }
     #[cfg(target_os = "macos")]
     { Ok((crate::native_mouse_macos::sample()?, (0.0, 0.0))) }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    {
+        let motion = STATE.with(|state| {
+            state.borrow_mut().windows_motion.drain()
+                .fold((0.0, 0.0), |(x, y), (_, (dx, dy))| (x + dx, y + dy))
+        });
+        // A grabbed Win32 cursor is pinned to one point, so it cannot provide
+        // an independent accelerated position delta.
+        Ok((motion, motion))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     { Ok(((0.0, 0.0), (0.0, 0.0))) }
 }
 
@@ -94,6 +108,8 @@ fn stop_relative() {
     RELATIVE.with(|slot| { slot.borrow_mut().take(); });
     #[cfg(target_os = "macos")]
     crate::native_mouse_macos::stop();
+    #[cfg(windows)]
+    STATE.with(|state| state.borrow_mut().windows_motion.clear());
 }
 /// Release native input resources before the captured window is destroyed.
 #[cfg(feature = "native-window")]
@@ -141,6 +157,19 @@ pub fn note_event(event: &winit::event::Event<()>) {
             if state.captured != 0 && state.focused {
                 state.accelerated_x += delta.0; state.accelerated_y += delta.1;
             }
+        }),
+        #[cfg(windows)]
+        Event::DeviceEvent { device_id, event: DeviceEvent::MouseMotion { delta } } => STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            if state.captured != 0 && state.focused {
+                let motion = state.windows_motion.entry(*device_id).or_default();
+                motion.0 += delta.0;
+                motion.1 += delta.1;
+            }
+        }),
+        #[cfg(windows)]
+        Event::DeviceEvent { device_id, event: DeviceEvent::Removed } => STATE.with(|state| {
+            state.borrow_mut().windows_motion.remove(device_id);
         }),
         Event::WindowEvent { window_id, event: WindowEvent::CursorMoved { position, .. } } => {
             let handle = crate::native_window::handle_for_id(*window_id);

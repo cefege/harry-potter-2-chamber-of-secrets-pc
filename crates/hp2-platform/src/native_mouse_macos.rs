@@ -1,7 +1,7 @@
 //! Raw mouse reports from GameController; NSEvent supplies accelerated motion.
 
 use std::ptr::NonNull;
-use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
+use std::sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyClass;
@@ -9,10 +9,13 @@ use objc2_game_controller::{GCMouse, GCMouseInput};
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static AVAILABLE: AtomicBool = AtomicBool::new(false);
-static MOTION: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
+struct MouseInput {
+    profile: Retained<GCMouseInput>,
+    motion: Arc<Mutex<(f64, f64)>>,
+}
 
 thread_local! {
-    static INPUTS: std::cell::RefCell<Vec<Retained<GCMouseInput>>> = const { std::cell::RefCell::new(Vec::new()) };
+    static INPUTS: std::cell::RefCell<Vec<MouseInput>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn refresh() {
@@ -24,18 +27,20 @@ fn refresh() {
         inputs.retain(|old| {
             let present = (0..mice.len()).any(|index| {
                 let mouse = mice.objectAtIndex(index);
-                unsafe { mouse.mouseInput() }.is_some_and(|input| std::ptr::eq(&**old, &*input))
+                unsafe { mouse.mouseInput() }.is_some_and(|input| std::ptr::eq(&*old.profile, &*input))
             });
-            if !present { unsafe { old.setMouseMovedHandler(std::ptr::null_mut()) }; }
+            if !present { unsafe { old.profile.setMouseMovedHandler(std::ptr::null_mut()) }; }
             present
         });
         for index in 0..mice.len() {
             let mouse = mice.objectAtIndex(index);
             if let Some(input) = unsafe { mouse.mouseInput() } {
-                if inputs.iter().any(|old| std::ptr::eq(&**old, &*input)) { continue; }
-                let handler = RcBlock::new(|_: NonNull<GCMouseInput>, dx: f32, dy: f32| {
+                if inputs.iter().any(|old| std::ptr::eq(&*old.profile, &*input)) { continue; }
+                let motion = Arc::new(Mutex::new((0.0, 0.0)));
+                let callback_motion = Arc::clone(&motion);
+                let handler = RcBlock::new(move |_: NonNull<GCMouseInput>, dx: f32, dy: f32| {
                     if ENABLED.load(Ordering::Acquire) {
-                        let mut motion = MOTION.lock().unwrap_or_else(|e| e.into_inner());
+                        let mut motion = callback_motion.lock().unwrap_or_else(|e| e.into_inner());
                         if !ENABLED.load(Ordering::Acquire) { return; }
                         motion.0 += f64::from(dx);
                         // GameController uses positive up, AppKit uses positive down.
@@ -43,7 +48,7 @@ fn refresh() {
                     }
                 });
                 unsafe { input.setMouseMovedHandler(RcBlock::as_ptr(&handler)) };
-                inputs.push(input);
+                inputs.push(MouseInput { profile: input, motion });
             }
         }
     });
@@ -79,12 +84,23 @@ pub(super) fn sample() -> Result<(f64, f64), String> {
         };
     }
     refresh();
-    let mut motion = MOTION.lock().unwrap_or_else(|e| e.into_inner());
-    Ok(std::mem::take(&mut *motion))
+    // Removed devices no longer contribute, even if a queued callback still
+    // owns their motion buffer. Motion from other mice stays intact.
+    Ok(INPUTS.with(|inputs| {
+        inputs.borrow().iter().fold((0.0, 0.0), |(x, y), mouse| {
+            let mut motion = mouse.motion.lock().unwrap_or_else(|e| e.into_inner());
+            let (dx, dy) = std::mem::take(&mut *motion);
+            (x + dx, y + dy)
+        })
+    }))
 }
 
 pub(super) fn discard() {
-    *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = (0.0, 0.0);
+    INPUTS.with(|inputs| {
+        for mouse in inputs.borrow().iter() {
+            *mouse.motion.lock().unwrap_or_else(|e| e.into_inner()) = (0.0, 0.0);
+        }
+    });
 }
 
 pub(super) fn stop() {
@@ -92,8 +108,7 @@ pub(super) fn stop() {
     AVAILABLE.store(false, Ordering::Release);
     INPUTS.with(|inputs| {
         for input in inputs.borrow_mut().drain(..) {
-            unsafe { input.setMouseMovedHandler(std::ptr::null_mut()) };
+            unsafe { input.profile.setMouseMovedHandler(std::ptr::null_mut()) };
         }
     });
-    discard();
 }

@@ -31,10 +31,65 @@ pub fn render_offline<S: Signal<Frame = [f32; 2]> + ?Sized>(
 #[cfg(target_os = "linux")]
 pub(crate) use crate::linux_output::Output;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub(crate) use platform::Output;
 
-#[cfg(target_os = "macos")]
+#[cfg(target_os = "emscripten")]
+pub(crate) use browser::Output;
+#[cfg(target_os = "emscripten")]
+pub use browser::render_browser_pcm;
+
+#[cfg(target_os = "emscripten")]
+mod browser {
+    use crate::mixer::{MixerSignal, SpeakerLayout};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static SIGNAL: RefCell<Option<MixerSignal>> = const { RefCell::new(None) };
+    }
+
+    /// Renders interleaved stereo PCM at 48 kHz on the browser engine thread.
+    /// Returns false and fills silence if the game has no active output.
+    pub fn render_browser_pcm(samples: &mut [f32]) -> bool {
+        SIGNAL.with_borrow_mut(|signal| {
+            if let Some(signal) = signal {
+                signal.render_interleaved(samples);
+                true
+            } else {
+                samples.fill(0.0);
+                false
+            }
+        })
+    }
+
+    #[derive(Debug)]
+    pub(crate) struct Output;
+
+    impl Output {
+        pub fn open<C>(
+            create: impl FnOnce(u32, SpeakerLayout, bool) -> Result<(MixerSignal, C), String>,
+        ) -> Result<(Self, C), String> {
+            SIGNAL.with_borrow_mut(|slot| {
+                if slot.is_some() {
+                    return Err("browser audio output is already active".into());
+                }
+                let (signal, control) = create(48_000, SpeakerLayout::default(), false)?;
+                *slot = Some(signal);
+                Ok((Self, control))
+            })
+        }
+
+        pub fn has_stream_error(&self) -> bool { false }
+    }
+
+    impl Drop for Output {
+        fn drop(&mut self) {
+            SIGNAL.with_borrow_mut(|slot| *slot = None);
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", windows))]
 mod platform {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -69,9 +124,19 @@ mod platform {
             let device = cpal::default_host().default_output_device()
                 .ok_or_else(|| "no default audio output device".to_owned())?;
             let config = device.default_output_config().map_err(|e| format!("querying output configuration: {e}"))?;
+            #[cfg(windows)]
+            let config = windows_pcm_config(&device, config)?;
             let sample_rate = config.sample_rate();
             if sample_rate == 0 { return Err("audio sample rate must be nonzero".to_owned()); }
+            #[cfg(target_os = "macos")]
             let layout = crate::mac_output_route::layout(usize::from(config.channels()))?;
+            #[cfg(windows)]
+            let layout = if config.channels() == 1 {
+                SpeakerLayout::new(&[crate::mixer::Speaker::Mono])
+                    .ok_or_else(|| "invalid mono output layout".to_owned())?
+            } else {
+                SpeakerLayout::default()
+            };
             let hrtf = crate::output_route::hrtf_enabled()?;
             let (mut signal, control) = create(sample_rate, layout, hrtf)?;
             signal.set_layout(layout).map_err(|e| format!("configuring mixer layout: {e}"))?;
@@ -102,6 +167,29 @@ mod platform {
 
         /// Whether the stream has reported an asynchronous error.
         pub fn has_stream_error(&self) -> bool { self.stream_error.load(Ordering::Relaxed) }
+    }
+
+    #[cfg(windows)]
+    fn windows_pcm_config(
+        device: &cpal::Device,
+        default: cpal::SupportedStreamConfig,
+    ) -> Result<cpal::SupportedStreamConfig, String> {
+        if matches!(default.channels(), 1 | 2) {
+            return Ok(default);
+        }
+        // CPAL does not expose the WASAPI channel mask. Negotiate stereo
+        // instead of assuming how an arbitrary multichannel route is wired.
+        let rate = default.sample_rate();
+        let stereo = device.supported_output_configs()
+            .map_err(|error| format!("querying stereo output format: {error}"))?
+            .filter(|format| format.channels() == 2)
+            .max_by_key(|format| (
+                format.min_sample_rate() <= rate && rate <= format.max_sample_rate(),
+                format.sample_format() == SampleFormat::F32,
+            ))
+            .ok_or_else(|| "default Windows output does not accept stereo PCM".to_owned())?;
+        let rate = rate.clamp(stereo.min_sample_rate(), stereo.max_sample_rate());
+        Ok(stereo.with_sample_rate(rate))
     }
 
     fn build_stream<T: SizedSample + FromSample<f32>>(

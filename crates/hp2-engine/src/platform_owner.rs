@@ -461,8 +461,6 @@ pub unsafe fn init_client(
                 (*client).joy_axes = axes;
                 (*client).joy_hat_folds_to_buttons = u32::from(folds);
             }
-        } else {
-            unsafe { (*client).use_joystick = 0; }
         }
         // A recognized gamepad at the selected index also opens as an SDL game
         // controller; its events then replace the raw joystick layout.
@@ -786,6 +784,21 @@ pub(crate) unsafe fn pop_hit(
     }
 }
 
+/// Routes a browser key or button through the retail console and input bindings.
+///
+/// # Safety
+/// `viewport` must be live and owned by `access` for the full synchronous call.
+#[cfg(target_os = "emscripten")]
+pub unsafe fn browser_input(
+    access: CoreAccess<'_>, viewport: *mut UViewport, key: i32, action: i32, delta: f32,
+) -> RuntimeResult<bool> {
+    unsafe {
+        crate::game_engine_owner::with_menu_input(access, || {
+            crate::uengine::input_event_core(access, viewport, key, action, delta)
+        })
+    }
+}
+
 /// Updates one canonical SDL viewport via the platform crate's shared pump.
 ///
 /// # Safety
@@ -801,7 +814,13 @@ pub(crate) unsafe fn update_input(access: CoreAccess<'_>, viewport: *mut USDLVie
         unsafe { hp2_platform::input_pump::update_input_with(&mut backend, reset) }
             .map_err(|error| error)
     }
-    #[cfg(not(feature = "native-window"))]
+    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    {
+        // Browser events arrive from the host; there is no native window queue.
+        let _ = reset;
+        Ok(())
+    }
+    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
     {
         let _ = reset;
         Err(RuntimeError::new("SDL input update requested without the SDL platform feature"))
@@ -869,7 +888,13 @@ pub(crate) unsafe fn set_mouse_capture(
             },
         )
     }
-    #[cfg(not(feature = "native-window"))]
+    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    {
+        // The browser owns pointer lock and must grant it in a user gesture.
+        let _ = (capture, focus_only);
+        Ok(())
+    }
+    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
     {
         let _ = (capture, focus_only);
         Err(RuntimeError::new("Mouse capture requested without the SDL platform feature"))
@@ -1112,7 +1137,35 @@ pub unsafe fn open_viewport_window(
         if !initialized { return Err(RuntimeError::new("SDL viewport renderer initialization failed")); }
         Ok(())
     }
-    #[cfg(not(feature = "native-window"))]
+    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    {
+        if !crate::engine_owner::platform_state(access)?.owns(viewport) {
+            return Err(RuntimeError::new("Browser viewport is not registered"));
+        }
+        let client = unsafe { ptr::addr_of!((*viewport).base.outer).read_unaligned().cast::<USDLClient>() };
+        if client.is_null() {
+            return Err(RuntimeError::new("Browser viewport has no client"));
+        }
+        let (width, height) = unsafe {
+            hp2_platform::viewport::open_window_size(new_x, new_y, open_x, open_y,
+                (*client).base.windowed_viewport_x, (*client).base.windowed_viewport_y)
+        };
+        if width <= 0 || height <= 0 {
+            return Err(RuntimeError::new("Invalid browser viewport dimensions"));
+        }
+        unsafe {
+            (*viewport).base.size_x = width;
+            (*viewport).base.size_y = height;
+            (*viewport).base.color_bytes = 4;
+            (*viewport).mouse_scale_x = 1.0;
+            (*viewport).mouse_scale_y = 1.0;
+        }
+        if !unsafe { crate::render_device_owner::create_for_viewport(access, viewport, width, height, 4, false)? } {
+            return Err(RuntimeError::new("Browser viewport renderer initialization failed"));
+        }
+        Ok(())
+    }
+    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
     {
         let _ = (temporary, new_x, new_y, open_x, open_y);
         Err(RuntimeError::new("SDL viewport requested without the SDL platform feature"))

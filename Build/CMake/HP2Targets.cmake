@@ -40,9 +40,18 @@ corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml"
     hp2_enable_cargo_provenance(hp2_import)
     corrosion_set_features(hp2_import FEATURES archive)
     # Corrosion's binary linker does not traverse CMake INTERFACE libraries.
-    # Link the pinned archive and compression targets directly.
-    corrosion_link_libraries(hp2_import
-        archive_static zlibstatic hp2_bzip2 liblzma)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Pass the actual archives after the Rust objects. GNU ld otherwise
+        # scans the -l arguments before it sees the importer's references.
+        set(_hp2_import_archives archive_static zlibstatic hp2_bzip2 liblzma)
+        add_dependencies(_cargo-build_hp2_import ${_hp2_import_archives})
+        foreach(_archive IN LISTS _hp2_import_archives)
+            corrosion_add_target_local_rustflags(hp2_import "-Clink-arg=$<TARGET_FILE:${_archive}>")
+        endforeach()
+    else()
+        corrosion_link_libraries(hp2_import
+            archive_static zlibstatic hp2_bzip2 liblzma)
+    endif()
     if(APPLE)
         # Rust window/audio crates link system frameworks, not bundled SDKs.
         corrosion_add_target_local_rustflags(hp2_game_rust

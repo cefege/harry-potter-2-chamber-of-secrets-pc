@@ -3,8 +3,11 @@ use crate::{
     name_owner::FindName,
     unix_file_manager::{self, Hp2UnixManagerIo, Hp2UnixManagerLeaf as L, Hp2UnixManagerOperation as O, Hp2UnixManagerRequest as R, Hp2UnixManagerServices as S},
 };
-use std::{ffi::{CStr, CString, c_void}, io::{Read, Seek, Write}, os::{fd::IntoRawFd, unix::{ffi::OsStrExt, fs::{MetadataExt, OpenOptionsExt, PermissionsExt}}}, path::{Path, PathBuf}, ptr};
-unsafe extern "C" { fn towlower(character: crate::ansi::Tchar) -> crate::ansi::Tchar; }
+use std::{ffi::{CStr, CString, c_void}, io::{Read, Seek, Write}, path::{Path, PathBuf}, ptr};
+#[cfg(not(windows))]
+use std::os::{fd::IntoRawFd, unix::{ffi::OsStrExt, fs::{MetadataExt, OpenOptionsExt, PermissionsExt}}};
+#[cfg(windows)]
+use crate::windows_files::{close as close_file, errno};
 const FILEREAD_NO_FAIL: u32 = 0x01;
 const FILEWRITE_NO_FAIL: u32 = 0x01;
 const FILEWRITE_NO_REPLACE_EXISTING: u32 = 0x02;
@@ -43,8 +46,8 @@ impl<'a> Context<'a> {
 fn services(context: &mut Context<'_>) -> S { let flags=context.request.flags; unsafe { services_raw(ptr::from_mut(context).cast(), flags) } }
 unsafe fn services_raw(raw: *mut c_void, flags: u32) -> S {
     S { context: raw, call: leaf, enoent: libc::ENOENT, enotdir: libc::ENOTDIR, eexist: libc::EEXIST, exdev: libc::EXDEV, erange: libc::ERANGE,
-        directory_mode: (libc::S_IRUSR | libc::S_IWUSR | libc::S_IXUSR | libc::S_IRGRP | libc::S_IXGRP | libc::S_IROTH | libc::S_IXOTH) as u32,
-        writable_mode: (libc::S_IRUSR | libc::S_IWUSR) as u32, no_replace: FILEWRITE_NO_REPLACE_EXISTING, even_read_only: FILEWRITE_EVEN_IF_READ_ONLY, append: FILEWRITE_APPEND, unbuffered: FILEWRITE_UNBUFFERED, read_no_fail: FILEREAD_NO_FAIL, write_no_fail: FILEWRITE_NO_FAIL, failure_flags: flags, has_output: 1, has_progress: 0 }
+        directory_mode: 0o755,
+        writable_mode: 0o600, no_replace: FILEWRITE_NO_REPLACE_EXISTING, even_read_only: FILEWRITE_EVEN_IF_READ_ONLY, append: FILEWRITE_APPEND, unbuffered: FILEWRITE_UNBUFFERED, read_no_fail: FILEREAD_NO_FAIL, write_no_fail: FILEWRITE_NO_FAIL, failure_flags: flags, has_output: 1, has_progress: 0 }
 }
 
 pub fn find_files(access: CoreAccess<'_>, pattern: &Path) -> RuntimeResult<Vec<Vec<u32>>> {
@@ -257,8 +260,14 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
         }
         L::ReadDirectory => {
             let directory = unsafe { &mut *io.handle.cast::<Directory>() };
-            match directory.entries.next() {
-                Some(Ok(entry)) => match CString::new(entry.file_name().as_bytes()) {
+            #[cfg(not(windows))]
+            let entry = directory.entries.next();
+            #[cfg(windows)]
+            let entry = directory.entries.find(|entry| {
+                entry.as_ref().map_or(true, |entry| entry.file_name().to_str().is_some())
+            });
+            match entry {
+                Some(Ok(entry)) => match CString::new(entry.file_name().as_encoded_bytes()) {
                     Ok(name) => {
                         directory.current = Some(name);
                         io.path = directory.current.as_ref().unwrap().as_ptr().cast();
@@ -292,13 +301,18 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
                 Ok(metadata) => {
                     io.value = 0;
                     io.error = 0;
-                    io.metadata.size = metadata.size() as i64;
-                    io.metadata.mode = metadata.mode();
-                    io.metadata.directory = i32::from(metadata.file_type().is_dir());
-                    io.metadata.access_seconds = metadata.atime();
-                    io.metadata.access_microseconds = metadata.atime_nsec() / 1000;
-                    io.metadata.modify_seconds = metadata.mtime();
-                    io.metadata.modify_microseconds = metadata.mtime_nsec() / 1000;
+                    #[cfg(not(windows))]
+                    {
+                        io.metadata.size = metadata.size() as i64;
+                        io.metadata.mode = metadata.mode();
+                        io.metadata.directory = i32::from(metadata.file_type().is_dir());
+                        io.metadata.access_seconds = metadata.atime();
+                        io.metadata.access_microseconds = metadata.atime_nsec() / 1000;
+                        io.metadata.modify_seconds = metadata.mtime();
+                        io.metadata.modify_microseconds = metadata.mtime_nsec() / 1000;
+                    }
+                    #[cfg(windows)]
+                    { io.metadata = crate::windows_files::manager_metadata(&metadata); }
                     if matches!(c.request.operation, O::Size) { c.resolved_path = Some(path); }
                 }
                 Err(error) => { io.value = -1; io.error = errno(&error); }
@@ -307,6 +321,13 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
         }
         L::Utimes => {
             let path = unsafe { bytes_path(io.path) };
+            #[cfg(windows)]
+            {
+                set_status(io, crate::windows_files::set_times(&path, io.metadata));
+                return 0;
+            }
+            #[cfg(not(windows))]
+            {
             let filename = match CString::new(path.as_os_str().as_bytes()) {
                 Ok(filename) => filename,
                 Err(_) => { io.value = -1; io.error = libc::EINVAL; return 0; }
@@ -319,13 +340,17 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             io.value = status as i64;
             io.error = if status == 0 { 0 } else { errno(&std::io::Error::last_os_error()) };
             0
+            }
         }
         L::Match => {
-            io.value = unsafe { libc::fnmatch(io.path.cast(), io.other_path.cast(), 0) } as i64;
+            // SAFETY: Both paths are terminated policy-owned buffers.
+            let pattern = unsafe { CStr::from_ptr(io.path.cast()) };
+            let name = unsafe { CStr::from_ptr(io.other_path.cast()) };
+            io.value = i64::from(!crate::path::filename_matches(pattern, name));
             0
         }
         L::Lower => {
-            io.value = unsafe { towlower(io.number as crate::ansi::Tchar) } as i64;
+            io.value = unsafe { crate::ansi::libc::towlower(io.number as crate::ansi::Tchar) } as i64;
             0
         }
         L::AmbiguousWarning => {
@@ -358,6 +383,13 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
         }
         L::Mkdir => {
             let path = unsafe { bytes_path(io.path) };
+            #[cfg(windows)]
+            {
+                set_status(io, std::fs::create_dir(path));
+                return 0;
+            }
+            #[cfg(not(windows))]
+            {
             match CString::new(path.as_os_str().as_bytes()) {
                 Ok(path) => {
                     let status = unsafe { libc::mkdir(path.as_ptr(), io.number as libc::mode_t) };
@@ -370,11 +402,16 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
                 }
             }
             0
+            }
         }
 
         L::Chmod => {
             let path = unsafe { bytes_path(io.path) };
-            match std::fs::set_permissions(path, std::fs::Permissions::from_mode(io.number as u32)) {
+            #[cfg(not(windows))]
+            let result = std::fs::set_permissions(path, std::fs::Permissions::from_mode(io.number as u32));
+            #[cfg(windows)]
+            let result = crate::windows_files::set_permissions(&path, io.number as u32);
+            match result {
                 Ok(()) => { io.value = 0; io.error = 0; }
                 Err(error) => { io.value = -1; io.error = errno(&error); }
             }
@@ -393,9 +430,11 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             let mut options = std::fs::OpenOptions::new();
             match op {
                 L::OpenRead => { options.read(true); }
-                L::OpenWrite => { options.write(true).create(true).truncate(true).mode(0o666); }
-                _ => { options.append(true).create(true).mode(0o666); }
+                L::OpenWrite => { options.write(true).create(true).truncate(true); }
+                _ => { options.append(true).create(true); }
             }
+            #[cfg(not(windows))]
+            if !matches!(op, L::OpenRead) { options.mode(0o666); }
             match options.open(path) {
                 Ok(file) => { let handle = Box::into_raw(Box::new(Archive::File(Some(file)))); c.handles.push(handle); io.handle = handle.cast(); io.error = 0; }
                 Err(error) => { io.handle = ptr::null_mut(); io.error = errno(&error); }
@@ -513,8 +552,27 @@ fn failure_message(code: i64) -> &'static str {
     }
 }
 
+#[cfg(not(windows))]
 fn errno(e:&std::io::Error)->i32{e.raw_os_error().unwrap_or(libc::EIO)}
-unsafe fn bytes_path(p:*const u8)->PathBuf{PathBuf::from(std::ffi::OsStr::from_bytes(unsafe{CStr::from_ptr(p.cast())}.to_bytes()))}
+unsafe fn bytes_path(p: *const u8) -> PathBuf {
+    let bytes = unsafe { CStr::from_ptr(p.cast()) }.to_bytes();
+    #[cfg(not(windows))]
+    return PathBuf::from(std::ffi::OsStr::from_bytes(bytes));
+    #[cfg(windows)]
+    {
+        // The engine supplies Unicode paths; Windows-native directory names
+        // that cannot round-trip through it never match a policy lookup.
+        PathBuf::from(std::str::from_utf8(bytes).unwrap_or(""))
+    }
+}
+
+#[cfg(windows)]
+fn set_status(io: &mut Hp2UnixManagerIo, result: std::io::Result<()>) {
+    (io.value, io.error) = match result {
+        Ok(()) => (0, 0),
+        Err(error) => (-1, errno(&error)),
+    };
+}
 unsafe fn tchar_slice<'a>(p: *const c_void) -> RuntimeResult<&'a [u32]> {
     if p.is_null() { return Err(RuntimeError::new("Null filesystem text")); }
     let p = p.cast::<crate::ansi::Tchar>();
@@ -527,6 +585,7 @@ unsafe fn tchar_units(p: *const c_void) -> RuntimeResult<Vec<u32>> {
 unsafe fn tchar_string(p: *const c_void) -> RuntimeResult<String> {
     crate::native_path::from_utf32(unsafe { tchar_slice(p) }?)
 }
+#[cfg(not(windows))]
 fn close_file(file: std::fs::File) -> Result<(), i32> {
     let fd = file.into_raw_fd();
     if unsafe { libc::close(fd) } == 0 { Ok(()) }

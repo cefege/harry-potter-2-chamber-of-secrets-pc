@@ -114,3 +114,42 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
         usize::try_from(response).ok().filter(|index| *index < buttons.len())
     }
 }
+
+#[cfg(all(feature = "native-window", windows))]
+fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bool) -> Option<usize> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBoxW(
+            owner: *mut std::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            flags: u32,
+        ) -> i32;
+    }
+
+    const MB_OK: u32 = 0;
+    const MB_YESNO: u32 = 4;
+    const MB_ICONERROR: u32 = 0x10;
+    const IDOK: i32 = 1;
+    const IDYES: i32 = 6;
+    const IDNO: i32 = 7;
+    let mode = match buttons {
+        ["OK"] => MB_OK,
+        ["Yes", "No"] => MB_YESNO,
+        _ => return None,
+    };
+    if cancel >= buttons.len() || title.contains('\0') || message.contains('\0') {
+        return None;
+    }
+    let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
+    let message: Vec<u16> = message.encode_utf16().chain([0]).collect();
+    let flags = mode | if error { MB_ICONERROR } else { 0 };
+    // SAFETY: Both UTF-16 strings are terminated and remain valid until the
+    // synchronous call returns. A null owner is valid for startup dialogs.
+    match unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), flags) } {
+        IDOK if mode == MB_OK => Some(0),
+        IDYES if mode == MB_YESNO => Some(0),
+        IDNO if mode == MB_YESNO => Some(1),
+        _ => None,
+    }
+}

@@ -152,7 +152,8 @@ impl Drop for OwnedObject {
             std::process::abort();
         }
         // SAFETY: this unique allocation came from the Core system allocator.
-        unsafe { libc::free(self.allocation.as_ptr().cast()) };
+        // SAFETY: OwnedObject retains the original allocation and its layout.
+        unsafe { crate::unix_alloc::system_free_layout(self.allocation.as_ptr().cast(), self.layout) };
     }
 }
 

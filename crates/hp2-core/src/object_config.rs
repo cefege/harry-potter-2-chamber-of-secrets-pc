@@ -325,12 +325,12 @@ impl Native<'_> {
             unsafe {
                 for index in 0..self.call(ResetSectionCount, 0, 0)? {
                     let key = self.call(ResetEntryKey, index, 0)? as *const Tchar;
-                    let key_len = libc::wcslen(key);
+                    let key_len = crate::ansi::libc::wcslen(key);
                     if length + key_len + 1 >= SECTION_CAPACITY {
                         break;
                     }
                     let value = self.call(ResetEntryValue, index, 0)? as *const Tchar;
-                    let value_len = libc::wcslen(value);
+                    let value_len = crate::ansi::libc::wcslen(value);
                     let needed = length + key_len + value_len + 2;
                     if needed + 1 > SECTION_CAPACITY {
                         // needed >= SECTION_CAPACITY: after this entry the

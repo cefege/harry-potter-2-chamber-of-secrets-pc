@@ -39,6 +39,7 @@ mod font_owner;
 pub mod fpoly;
 pub mod game_engine;
 pub mod engine_vm_native;
+#[cfg(feature = "compiled-script-catalog")]
 pub mod compiled_script;
 pub mod script_layout;
 pub mod game_exec;
@@ -238,6 +239,7 @@ mod stat_log_vm_native;
 pub mod editor_transaction_owner;
 pub mod level_exec_owner;
 pub mod engine_exec_owner;
+#[cfg(feature = "compiled-script-catalog")]
 pub mod ucc_owner;
 pub mod render_owner;
 pub mod console_owner;
@@ -270,8 +272,10 @@ mod texture_owner;
 mod fractal_owner;
 mod fractal_water_owner;
 pub use core_owner::EngineOwner;
+#[cfg(feature = "compiled-script-catalog")]
+pub use core_owner::production_script_bindings;
 pub use core_owner::{
-    actor_slot_dump_available, observe_actor_slot_dump, production_script_bindings, ActorAllActorsEvent, ActorAllActorsObserver,
+    actor_slot_dump_available, observe_actor_slot_dump, ActorAllActorsEvent, ActorAllActorsObserver,
     ActorLifecycleEvent, ActorLifecycleObserver, ActorMovementEvent, ActorMovementObserver,
     ActorSlotDumpEvent, ActorSlotDumpObserver, ActorSpawnedObserver, FireTraceEvent,
     FireTraceObserver, SpawnInstrumentation, SpawnInstrumentationEvent,

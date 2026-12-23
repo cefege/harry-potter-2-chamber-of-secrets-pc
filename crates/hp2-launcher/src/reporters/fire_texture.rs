@@ -24,7 +24,7 @@
 use sha2::Digest;
 use std::ffi::{c_char, c_void};
 use std::io::{Read, Write};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::{OsStr, OsString};
 
 use super::trace_services::{self as svc, ansi, push_json_bool, push_json_string, write_report};
 
@@ -115,7 +115,7 @@ struct BurnWriteSample {
 }
 
 struct State {
-    report_path: Vec<u8>,
+    report_path: OsString,
     target: *mut c_void,
     active: *mut c_void,
     init_seen: bool,
@@ -133,13 +133,9 @@ struct State {
 
 static mut STATE: Option<State> = None;
 
-fn env_bytes(name: &str) -> Option<Vec<u8>> {
-    std::env::var_os(name).map(|v| v.as_bytes().to_vec())
-}
-
 /// `IsEnabled`.
 pub fn is_enabled() -> bool {
-    env_bytes("HP2_FIRE_TEXTURE_TRACE").is_some_and(|v| !v.is_empty())
+    std::env::var_os("HP2_FIRE_TEXTURE_TRACE").is_some_and(|v| !v.is_empty())
 }
 
 /// # Safety
@@ -149,7 +145,7 @@ pub unsafe fn create() {
         return;
     }
     let state = State {
-        report_path: env_bytes("HP2_FIRE_TEXTURE_TRACE").unwrap_or_default(),
+        report_path: std::env::var_os("HP2_FIRE_TEXTURE_TRACE").unwrap_or_default(),
         target: std::ptr::null_mut(),
         active: std::ptr::null_mut(),
         init_seen: false,
@@ -339,8 +335,8 @@ pub unsafe fn probe_end() {
 /// `Sha256`: a file read failure (open or mid-read) returns empty, matching
 /// the original's `return ""`. Bit-exact with CommonCrypto's `CC_SHA256_*`
 /// used by the original `Sha256()`: both are FIPS 180-4 SHA-256.
-fn sha256_hex(path: &[u8]) -> Vec<u8> {
-    let Ok(mut file) = std::fs::File::open(std::ffi::OsStr::from_bytes(path)) else {
+fn sha256_hex(path: &OsStr) -> Vec<u8> {
+    let Ok(mut file) = std::fs::File::open(path) else {
         return Vec::new();
     };
     let mut hasher = sha2::Sha256::new();
@@ -370,11 +366,14 @@ fn push_hex64(value: u64, out: &mut Vec<u8>) {
 fn serialize(state: &State, services: &Hp2FireTextureServices) -> Vec<u8> {
     let target = state.target;
     let archive_path = unsafe { ansi((services.linker_filename_ansi)(target)) };
-    let archive_sha = if archive_path.is_empty() {
-        Vec::new()
-    } else {
-        sha256_hex(&archive_path)
+    #[cfg(not(windows))]
+    let path = {
+        use std::os::unix::ffi::OsStrExt;
+        Some(OsStr::from_bytes(&archive_path))
     };
+    #[cfg(windows)]
+    let path = std::str::from_utf8(&archive_path).ok().map(OsStr::new);
+    let archive_sha = path.filter(|path| !path.is_empty()).map_or_else(Vec::new, sha256_hex);
     let linker_index = unsafe { (services.linker_index)(target) };
     let export_path = export_path_ansi(target);
     let class_path = texture_class_path_ansi(target);
@@ -477,7 +476,7 @@ pub unsafe fn flush() {
         Ok(()) => {
             let mut out = std::io::stdout().lock();
             let _ = out.write_all(b"<HP2_FIRE_TEXTURE_TRACE> report=");
-            let _ = out.write_all(&state.report_path);
+            let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(format!(" burn_writes={}\n", state.burn_writes.len()).as_bytes());
         }
         Err(kind) => {
@@ -489,7 +488,7 @@ pub unsafe fn flush() {
             let _ = err.write_all(b"<HP2_FIRE_TEXTURE_TRACE> report_error=");
             let _ = err.write_all(reason);
             let _ = err.write_all(b" path=");
-            let _ = err.write_all(&state.report_path);
+            let _ = err.write_all(state.report_path.as_encoded_bytes());
             let _ = err.write_all(b"\n");
         }
     }
@@ -526,8 +525,7 @@ mod tests {
             std::process::id(),
             line!()
         ));
-        let bytes = path.as_os_str().as_bytes().to_vec();
-        assert!(sha256_hex(&bytes).is_empty());
+        assert!(sha256_hex(path.as_os_str()).is_empty());
     }
 
     #[test]
@@ -538,9 +536,8 @@ mod tests {
             line!()
         ));
         std::fs::write(&path, b"").unwrap();
-        let bytes = path.as_os_str().as_bytes().to_vec();
         assert_eq!(
-            sha256_hex(&bytes),
+            sha256_hex(path.as_os_str()),
             b"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_vec()
         );
         std::fs::remove_file(&path).unwrap();
@@ -585,7 +582,7 @@ mod tests {
     #[test]
     fn serialize_of_a_freshly_created_state_matches_cpp_serialize() {
         let state = State {
-            report_path: Vec::new(),
+            report_path: OsString::new(),
             target: std::ptr::null_mut(),
             active: std::ptr::null_mut(),
             init_seen: false,
@@ -614,7 +611,7 @@ mod tests {
     #[test]
     fn serialize_with_burn_writes_speed_rand_and_lifecycle_steps() {
         let state = State {
-            report_path: Vec::new(),
+            report_path: OsString::new(),
             target: std::ptr::null_mut(),
             active: std::ptr::null_mut(),
             init_seen: true,

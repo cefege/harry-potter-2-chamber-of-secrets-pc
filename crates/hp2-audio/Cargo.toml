@@ -19,6 +19,5 @@ rtrb.workspace = true
 [features]
 native-audio = []
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
 cpal.workspace = true
-

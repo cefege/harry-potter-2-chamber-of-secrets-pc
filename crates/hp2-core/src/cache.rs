@@ -70,6 +70,7 @@ pub struct Hp2CacheServices {
 }
 
 /// `FMemCache::Status`'s `appSprintf` format.
+#[cfg(not(windows))]
 const STATUS_FORMAT: [Tchar; 85] = crate::ansi::wide(
     b"Gets=%04i (%04.1f) Crts=%03i (%04.1f) Fresh=%03iK Stale=%03iK Items=%03i Tick=%04.1f\0",
 );
@@ -191,7 +192,22 @@ impl CacheServices for Hp2CacheServices {
 /// # Safety
 /// `out` must point to writable storage for `APP_SPRINTF_CAPACITY` TCHAR values.
 pub(crate) unsafe fn format_status(out: *mut c_void, f: &StatusFigures) {
+    #[cfg(windows)]
+    {
+        let text = format!(
+            "Gets={:04} ({:04.1}) Crts={:03} ({:04.1}) Fresh={:03}K Stale={:03}K Items={:03} Tick={:04.1}",
+            f.num_gets, f.get_ms, f.num_creates, f.create_ms, f.fresh_k, f.stale_k, f.items, f.tick_ms,
+        );
+        // SAFETY: The caller provides the destination capacity; the prefix is
+        // bounded and explicitly terminated even if its format grows.
+        unsafe {
+            for (index, byte) in text.bytes().take(APP_SPRINTF_CAPACITY - 1).chain([0]).enumerate() {
+                out.cast::<Tchar>().add(index).write(Tchar::from(byte));
+            }
+        }
+    }
     // SAFETY: forwarded from this function's buffer and argument contract.
+    #[cfg(not(windows))]
     unsafe {
         crate::ansi::libc::swprintf(
             out.cast(),

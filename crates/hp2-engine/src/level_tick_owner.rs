@@ -296,6 +296,10 @@ pub(crate) unsafe fn update_level_system_time(
     access: CoreAccess<'_>,
     info: *mut ALevelInfo,
 ) -> RuntimeResult<()> {
+    #[cfg(windows)]
+    let values = hp2_core::unix_clock::windows_system_time();
+    #[cfg(not(windows))]
+    let values = {
     let mut timeval = std::mem::MaybeUninit::<libc::timeval>::uninit();
     if unsafe { libc::gettimeofday(timeval.as_mut_ptr(), ptr::null_mut()) } != 0 {
         return Err(RuntimeError::new("LevelInfo UpdateTime gettimeofday failed"));
@@ -304,13 +308,11 @@ pub(crate) unsafe fn update_level_system_time(
     if now == -1 {
         return Err(RuntimeError::new("LevelInfo UpdateTime time failed"));
     }
-    let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
-    if unsafe { libc::localtime_r(&now, local.as_mut_ptr()) }.is_null() {
+    let Some(local) = hp2_core::unix_clock::local_time(now) else {
         return Err(RuntimeError::new("LevelInfo UpdateTime localtime failed"));
-    }
+    };
     let timeval = unsafe { timeval.assume_init() };
-    let local = unsafe { local.assume_init() };
-    let values = hp2_core::unix_clock::system_time(
+    hp2_core::unix_clock::system_time(
         local.tm_year,
         local.tm_mon,
         local.tm_wday,
@@ -319,7 +321,8 @@ pub(crate) unsafe fn update_level_system_time(
         local.tm_min,
         local.tm_sec,
         timeval.tv_usec as i64,
-    );
+    )
+    };
     const NAMES: [&str; 8] = [
         "Year", "Month", "DayOfWeek", "Day", "Hour", "Minute", "Second", "Millisecond",
     ];

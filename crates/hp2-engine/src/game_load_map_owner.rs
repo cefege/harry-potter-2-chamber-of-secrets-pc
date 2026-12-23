@@ -1025,9 +1025,25 @@ impl LoadMapOps for CoreOps<'_> {
                     let info = self.context.info.get();
                     let function = self.reflected_function(console, "DrawLevelInfo")?;
                     #[repr(C)]
-                    struct DrawLevelInfoParams { canvas: *mut hp2_abi::engine::generated::UCanvas, url: TArrayRaw }
-                    let mut params = DrawLevelInfoParams { canvas, url: ptr::addr_of!((*info).level_enter_text).read_unaligned() };
-                    self.access.execute_event(console, function, (&mut params as *mut DrawLevelInfoParams).cast(), ptr::null_mut())?;
+                    struct DrawLevelInfoParams {
+                        canvas: *mut hp2_abi::engine::generated::UCanvas,
+                        url: TArrayRaw,
+                    }
+                    let mut params = DrawLevelInfoParams {
+                        canvas,
+                        url: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
+                    };
+                    // DrawLevelInfo can replace its by-value URL. Its parameter
+                    // must own a copy rather than alias LevelInfo's FString.
+                    self.access.copy_owned_fstring(
+                        &mut params.url,
+                        ptr::addr_of!((*info).level_enter_text),
+                    )?;
+                    let result = self.access.execute_event(
+                        console, function, ptr::addr_of_mut!(params).cast(), ptr::null_mut(),
+                    );
+                    let cleanup = self.access.destroy_owned_fstring(&mut params.url);
+                    result.and(cleanup)?;
                     Ok(0)
                 }
                 ViewportLock => {

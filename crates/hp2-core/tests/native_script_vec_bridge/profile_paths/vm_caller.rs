@@ -37,6 +37,35 @@ unsafe fn function(access: CoreAccess<'_>, name: &str) -> *mut UFunction {
 }
 
 #[test]
+fn frozen_plane_constructor_preserves_all_four_components() {
+    let (owner, object, _) = fixture("frozen-plane-constructor", &[]);
+    let access = owner.access();
+    // SAFETY: the fixture loaded the frozen Core package into this owner.
+    let constructor = unsafe { function(access, "PlaneV") };
+    let input = [1.0_f32, -2.0, 3.5, 8.25].map(f32::to_bits);
+    let mut parameters = [0_u32; 8];
+    parameters[..4].copy_from_slice(&input);
+    let mut result = [0_u32; 4];
+    access.set_vm_observer(Some(observe_call));
+    // SAFETY: the reflected prefix is a Vector, a Float, and 16-byte
+    // return storage. Both parameter and result arrays are writable and live.
+    unsafe {
+        access.execute_event(object, constructor, parameters.as_mut_ptr().cast(), result.as_mut_ptr().cast())
+    }.expect("interpreted PlaneV constructs and returns its derived Plane");
+    assert_eq!(result, input, "PlaneV must preserve W as well as the inherited XYZ");
+    assert_eq!(&parameters[..4], &input, "by-value inputs must not be overwritten");
+    CALLS.with(|calls| {
+        let mut calls = calls.borrow_mut();
+        assert!(calls.iter().any(|&(f, compiled, phase)| {
+            f == constructor && !compiled && phase == Phase::FunctionEnter
+        }), "test must exercise the bytecode constructor");
+        calls.clear();
+    });
+    access.set_vm_observer(None);
+    owner.shutdown().expect("retail Core owner shuts down");
+}
+
+#[test]
 fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     // fixture uses CoreOwner::new (default frozen authority), with no catalog.
     let (owner, object, _) = fixture("frozen-vm-caller", &[]);

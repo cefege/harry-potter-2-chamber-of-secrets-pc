@@ -7,7 +7,7 @@
 
 use std::ffi::{c_char, c_void};
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
 
 use super::trace_services::{self as svc, ansi, object_path, push_json_bool, write_report};
 
@@ -52,7 +52,7 @@ impl Event {
 }
 
 struct State {
-    report_path: Vec<u8>,
+    report_path: OsString,
     limit: usize,
     frame: u64,
     next_ordinal: u64,
@@ -64,11 +64,11 @@ struct State {
 static mut STATE: Option<State> = None;
 
 fn env_bytes(name: &str) -> Option<Vec<u8>> {
-    std::env::var_os(name).map(|v| v.as_bytes().to_vec())
+    std::env::var_os(name).map(OsString::into_encoded_bytes)
 }
 
 fn is_enabled() -> bool {
-    env_bytes("HP2_GLOBAL_TICK_TRACE").is_some_and(|v| !v.is_empty())
+    std::env::var_os("HP2_GLOBAL_TICK_TRACE").is_some_and(|v| !v.is_empty())
 }
 
 fn parse_limit(value: Option<Vec<u8>>) -> usize {
@@ -89,7 +89,7 @@ pub unsafe fn create() {
         return;
     }
     let state = State {
-        report_path: env_bytes("HP2_GLOBAL_TICK_TRACE").unwrap_or_default(),
+        report_path: std::env::var_os("HP2_GLOBAL_TICK_TRACE").unwrap_or_default(),
         limit: parse_limit(env_bytes("HP2_GLOBAL_TICK_TRACE_LIMIT")),
         frame: 0,
         next_ordinal: 0,
@@ -312,7 +312,7 @@ pub unsafe fn flush() {
         Ok(()) => {
             let mut out = std::io::stdout().lock();
             let _ = out.write_all(b"<HP2_GLOBAL_TICK_TRACE> report=");
-            let _ = out.write_all(&state.report_path);
+            let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(
                 format!(
                     " events={} truncated={}\n",
@@ -331,7 +331,7 @@ pub unsafe fn flush() {
             let _ = err.write_all(b"<HP2_GLOBAL_TICK_TRACE> report_error=");
             let _ = err.write_all(reason);
             let _ = err.write_all(b" path=");
-            let _ = err.write_all(&state.report_path);
+            let _ = err.write_all(state.report_path.as_encoded_bytes());
             let _ = err.write_all(b"\n");
         }
     }
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn serialize_of_an_empty_state_matches_cpp_serialize() {
         let state = State {
-            report_path: Vec::new(),
+            report_path: OsString::new(),
             limit: 16384,
             frame: 0,
             next_ordinal: 0,

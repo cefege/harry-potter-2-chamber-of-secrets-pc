@@ -2,10 +2,13 @@
 //! manifest writer, this reader preserves the original bootstrap's permissive
 //! JSON grammar (first duplicate member wins, saturated C integers, raw bytes).
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -63,10 +66,35 @@ fn cbytes(s: &[u8]) -> &[u8] {
     s.split(|b| *b == 0).next().unwrap_or_default()
 }
 fn path(s: &[u8]) -> &Path {
-    Path::new(OsStr::from_bytes(cbytes(s)))
+    os_path(cbytes(s)).map_or_else(|| Path::new(""), Path::new)
 }
+#[cfg(unix)]
+fn os_path(bytes: &[u8]) -> Option<&OsStr> {
+    Some(OsStr::from_bytes(bytes))
+}
+#[cfg(not(unix))]
+fn os_path(bytes: &[u8]) -> Option<&str> {
+    // Non-Unix callers enter through UTF-8 command arguments or indexed paths.
+    // An invalid byte string cannot name a usable path on this boundary.
+    std::str::from_utf8(bytes).ok()
+}
+#[cfg(unix)]
 fn bytes(p: &Path) -> Bytes {
     p.as_os_str().as_bytes().to_vec()
+}
+#[cfg(not(any(unix, windows)))]
+fn bytes(p: &Path) -> Bytes {
+    p.to_str().unwrap_or("").as_bytes().to_vec()
+}
+#[cfg(windows)]
+fn bytes(p: &Path) -> Bytes {
+    let Some(path) = p.to_str() else { return Vec::new() };
+    let path = path.replace('\\', "/");
+    if let Some(network) = path.strip_prefix("//?/UNC/") {
+        return ["//", network].concat().into_bytes();
+    }
+    path.strip_prefix("//?/").filter(|path| path.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or(&path).as_bytes().to_vec()
 }
 fn join(a: &[u8], b: &[u8]) -> Bytes {
     cat(&[
@@ -80,6 +108,10 @@ fn join(a: &[u8], b: &[u8]) -> Bytes {
     ])
 }
 fn canonical(s: &[u8]) -> Option<Bytes> {
+    canonical_path(s).map(|path| bytes(&path))
+}
+
+fn canonical_path(s: &[u8]) -> Option<PathBuf> {
     let p = path(s);
     if p.as_os_str().is_empty() {
         return None;
@@ -97,7 +129,9 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
                     prefix = candidate;
                     continue;
                 }
-                Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT) | Some(libc::ENOTDIR)) => {
+                Err(e)
+                    if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) =>
+                {
                     missing = true
                 }
                 Err(_) => return None,
@@ -112,7 +146,7 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
     };
     // The unresolved suffix retains lexical directory terminators; an
     // entirely existing path goes through canonicalize and drops them.
-    let raw = p.as_os_str().as_bytes();
+    let raw = p.as_os_str().as_encoded_bytes();
     let trailing_directory = missing
         && (matches!(suffix.last(), Some(Component::ParentDir))
             || raw.ends_with(b"/")
@@ -135,17 +169,28 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
     } else if trailing_directory && resolved.file_name().is_some() {
         resolved.push("");
     }
-    resolved.is_dir().then(|| bytes(&resolved))
+    resolved.is_dir().then_some(resolved)
 }
+#[cfg(unix)]
 fn readable(s: &[u8]) -> bool {
     fs::metadata(path(s)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o444 != 0)
 }
+#[cfg(not(unix))]
+fn readable(s: &[u8]) -> bool {
+    path(s).is_file() && fs::File::open(path(s)).is_ok()
+}
+#[cfg(unix)]
 fn writable(s: &[u8]) -> bool {
     fs::metadata(path(s)).is_ok_and(|m| {
         let p = m.permissions().mode();
         m.is_dir() && (p & 0o300 == 0o300 || p & 0o030 == 0o030 || p & 0o003 == 0o003)
     })
 }
+#[cfg(not(unix))]
+fn writable(s: &[u8]) -> bool {
+    fs::metadata(path(s)).is_ok_and(|metadata| metadata.is_dir() && !metadata.permissions().readonly())
+}
+#[cfg(unix)]
 fn ensure(s: &[u8], mode: u32) -> bool {
     let p = path(s);
     if fs::create_dir(p).is_ok() {
@@ -157,6 +202,10 @@ fn ensure(s: &[u8], mode: u32) -> bool {
     }
     p.is_dir()
 }
+#[cfg(not(unix))]
+fn ensure(s: &[u8], _mode: u32) -> bool {
+    fs::create_dir(path(s)).is_ok() || path(s).is_dir()
+}
 fn tree(s: &[u8], mode: u32) -> bool {
     let p = path(s);
     if !p.is_absolute() {
@@ -165,6 +214,10 @@ fn tree(s: &[u8], mode: u32) -> bool {
     let mut current = PathBuf::new();
     for component in p.components() {
         current.push(component);
+        #[cfg(windows)]
+        if matches!(component, Component::Prefix(_)) {
+            continue;
+        }
         if !ensure(&bytes(&current), mode) {
             return false;
         }
@@ -172,14 +225,18 @@ fn tree(s: &[u8], mode: u32) -> bool {
     true
 }
 fn env(name: &str) -> Option<Bytes> {
-    std::env::var_os(name).map(|s| s.as_bytes().to_vec())
+    std::env::var_os(name).map(|s| bytes(Path::new(&s)))
 }
 fn home() -> Option<Bytes> {
     #[cfg(target_os = "macos")]
     {
         canonical(&env("HOME")?)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        env("APPDATA").filter(|directory| path(directory).is_absolute())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         if let Some(xdg) = env("XDG_DATA_HOME").filter(|s| s.first() == Some(&b'/')) {
             return Some(xdg);
@@ -428,6 +485,7 @@ impl Parser {
                 self.pos += literal.len();
                 Ok(Json::Other)
             }
+            #[cfg(unix)]
             b'-' | b'0'..=b'9' => {
                 // libc is the native numeric-conversion leaf, not a JSON parser.
                 let start = unsafe { self.data.as_ptr().add(self.pos).cast::<libc::c_char>() };
@@ -445,8 +503,50 @@ impl Parser {
                 self.pos += unsafe { end.offset_from(start) } as usize;
                 Ok(Json::Number(integral.then_some(integer)))
             }
+            #[cfg(not(unix))]
+            b'-' | b'0'..=b'9' => self.portable_number(),
             _ => Err("expected a JSON value"),
         }
+    }
+    #[cfg(any(not(unix), test))]
+    fn portable_number(&mut self) -> Result<Json, &'static str> {
+        let negative = self.peek() == b'-';
+        self.pos += usize::from(negative);
+        if !self.peek().is_ascii_digit() {
+            return Err("malformed JSON number");
+        }
+        let mut integer = 0_i64;
+        while self.peek().is_ascii_digit() {
+            let digit = i64::from(self.peek() - b'0');
+            integer = integer.saturating_mul(10);
+            integer = if negative {
+                integer.saturating_sub(digit)
+            } else {
+                integer.saturating_add(digit)
+            };
+            self.pos += 1;
+        }
+        let integral = !matches!(self.peek(), b'.' | b'e' | b'E');
+        if self.peek() == b'.' {
+            self.pos += 1;
+            while self.peek().is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), b'e' | b'E') {
+            let exponent = self.pos;
+            self.pos += 1;
+            if matches!(self.peek(), b'+' | b'-') {
+                self.pos += 1;
+            }
+            if !self.peek().is_ascii_digit() {
+                self.pos = exponent;
+            }
+            while self.peek().is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        Ok(Json::Number(integral.then_some(integer)))
     }
     fn parse(contents: &[u8]) -> Result<Json, &'static str> {
         let mut data = cbytes(contents).to_vec();
@@ -634,8 +734,47 @@ fn verify(root: &[u8]) -> Result<(i32, Index), Reject> {
     let c = fs::read(path(&cp));
     let m = m.map_err(|_| reject(3, b"cannot read overlay-manifest.json"))?;
     let c = c.map_err(|_| reject(2, b"cannot read overlay-checksums.txt"))?;
-    let (profile, m) = manifest(&m)?;
-    let c = checksums(&c)?;
+    let (profile, m) = matched_index(&m, &c)?;
+    // Report the first failure in byte order, independent of worker scheduling.
+    let entries: Vec<(&Bytes, &Identity)> = m.iter().collect();
+    let hashed: Vec<std::sync::OnceLock<Result<(u64, String), String>>> =
+        entries.iter().map(|_| std::sync::OnceLock::new()).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let hash_entries = || {
+        loop {
+            let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some((p, _)) = entries.get(index) else { break };
+            let filename = join(root, cbytes(p));
+            let _ = hashed[index].set(hp2_file_hash::hash(path(&filename)));
+        }
+    };
+    #[cfg(target_family = "wasm")]
+    hash_entries();
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(8)
+            .min(entries.len().max(1));
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(hash_entries);
+            }
+        });
+    }
+    for ((p, entry), result) in entries.iter().zip(&hashed) {
+        let (size, digest) = result
+            .get()
+            .and_then(|result| result.as_ref().ok())
+            .ok_or_else(|| (4, cat(&[b"overlay entry missing from tree: ", p])))?;
+        verify_identity(p, entry, *size, digest)?;
+    }
+    Ok((profile, m))
+}
+
+fn matched_index(manifest_contents: &[u8], checksum_contents: &[u8]) -> Result<(i32, Index), Reject> {
+    let (profile, m) = manifest(manifest_contents)?;
+    let c = checksums(checksum_contents)?;
     // Index disagreements take precedence over a path-set difference, even if
     // the differing key sorts earlier. Both native maps are byte-ordered.
     for (p, a) in &m {
@@ -687,67 +826,109 @@ fn verify(root: &[u8]) -> Result<(i32, Index), Reject> {
             ]),
         ));
     }
-    // Hash every entry on a few threads (software SHA-256 over a whole overlay took
-    // about a second of every launch), then report the first failure in the same
-    // byte-ordered entry order the sequential loop used, so errors are unchanged.
-    let entries: Vec<(&Bytes, &Identity)> = m.iter().collect();
-    let hashed: Vec<std::sync::OnceLock<Result<(u64, String), String>>> =
-        entries.iter().map(|_| std::sync::OnceLock::new()).collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(8)
-        .min(entries.len().max(1));
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some((p, _)) = entries.get(index) else { break };
-                    let filename = join(root, cbytes(p));
-                    let _ = hashed[index].set(hp2_file_hash::hash(path(&filename)));
-                }
-            });
-        }
-    });
-    for ((p, entry), result) in entries.iter().zip(&hashed) {
-        let (size, digest) = result
-            .get()
-            .and_then(|result| result.as_ref().ok())
-            .map(|(size, digest)| (*size, digest.as_str()))
-            .ok_or_else(|| (4, cat(&[b"overlay entry missing from tree: ", p])))?;
-        if size != entry.size {
-            return Err((
-                5,
-                cat(&[
-                    b"size mismatch for ",
-                    p,
-                    format!(": expected {}, found {}", entry.size, size).as_bytes(),
-                ]),
-            ));
-        }
-        if digest.as_bytes() != entry.digest {
-            return Err((
-                6,
-                cat(&[
-                    b"sha256 mismatch for ",
-                    p,
-                    b": expected ",
-                    &entry.digest,
-                    b", found ",
-                    digest.as_bytes(),
-                ]),
-            ));
-        }
-    }
     Ok((profile, m))
 }
+
+fn verify_identity(p: &[u8], entry: &Identity, size: u64, digest: &str) -> Result<(), Reject> {
+    if size != entry.size {
+        return Err((
+            5,
+            cat(&[
+                b"size mismatch for ",
+                p,
+                format!(": expected {}, found {}", entry.size, size).as_bytes(),
+            ]),
+        ));
+    }
+    if digest.as_bytes() != entry.digest {
+        return Err((
+            6,
+            cat(&[
+                b"sha256 mismatch for ",
+                p,
+                b": expected ",
+                &entry.digest,
+                b", found ",
+                digest.as_bytes(),
+            ]),
+        ));
+    }
+    Ok(())
+}
+
+/// Verifies an imported retail overlay one file at a time from host-supplied bytes.
+///
+/// The host can load each requested path asynchronously, then release its buffer
+/// after verification. This does not install a filesystem root for the engine.
+pub struct RetailByteVerifier {
+    remaining: std::iter::Peekable<std::collections::btree_map::IntoIter<Bytes, Identity>>,
+}
+
+impl RetailByteVerifier {
+    /// Checks the profile and agreement between the manifest and checksum index.
+    ///
+    /// # Errors
+    /// Rejects invalid metadata, non-retail profiles, and unusable indexed paths.
+    pub fn new(manifest: &[u8], checksums: &[u8]) -> Result<Self, String> {
+        let (profile, index) = matched_index(manifest, checksums).map_err(identity_error)?;
+        if profile != 4 {
+            return Err("expected a retail-only overlay".into());
+        }
+        if !index.contains_key(b"System/Default.ini".as_slice()) {
+            return Err("retail overlay does not index System/Default.ini".into());
+        }
+        for path in index.keys() {
+            let valid = std::str::from_utf8(path)
+                .is_ok_and(|path| !path.chars().any(char::is_control));
+            if !valid {
+                return Err("retail overlay entry path is not safe UTF-8".into());
+            }
+        }
+        Ok(Self {
+            remaining: index.into_iter().peekable(),
+        })
+    }
+
+    /// Returns the next indexed path, or `None` when every file is verified.
+    pub fn next_path(&mut self) -> Option<&str> {
+        self.remaining
+            .peek()
+            .and_then(|(path, _)| std::str::from_utf8(path).ok())
+    }
+
+    /// Verifies the bytes for the current path before advancing the cursor.
+    ///
+    /// # Errors
+    /// Rejects a wrong path, size, or digest without advancing.
+    pub fn verify_next(&mut self, path: &str, content: &[u8]) -> Result<(), String> {
+        let Some((expected, identity)) = self.remaining.peek() else {
+            return Err("all retail overlay entries are already verified".into());
+        };
+        if path.as_bytes() != expected {
+            return Err(format!("unexpected retail overlay path: {path}"));
+        }
+        let digest = hp2_file_hash::hash_bytes(content);
+        verify_identity(expected, identity, content.len() as u64, &digest).map_err(identity_error)?;
+        self.remaining.next();
+        Ok(())
+    }
+}
+
+fn identity_error((reason, detail): Reject) -> String {
+    format!(
+        "{}: {}",
+        String::from_utf8_lossy(REASONS[reason]),
+        String::from_utf8_lossy(&detail),
+    )
+}
+
 pub fn validate(candidate: &[u8]) -> Outcome {
     let mut out = Outcome::default();
-    let Some(root) = canonical(candidate) else {
+    let Some(root_path) = canonical_path(candidate) else {
         out.text[1] = b"candidate does not name an existing directory".to_vec();
         return out;
     };
+    let root = bytes(&root_path);
     if !readable(&join(&root, b"System/Default.ini")) {
         out.text[1] = b"expected a readable System/Default.ini".to_vec();
         return out;
@@ -774,14 +955,15 @@ pub fn validate(candidate: &[u8]) -> Outcome {
                             }
                         };
                         let mut sha256 = [0; 32];
-                        for (byte, pair) in sha256.iter_mut().zip(identity.digest.chunks_exact(2)) {
+                        for (byte, pair) in sha256.iter_mut().zip(identity.digest.as_chunks::<2>().0) {
                             let digit = |c: u8| if c <= b'9' { c - b'0' } else { c - b'a' + 10 };
                             *byte = digit(pair[0]) * 16 + digit(pair[1]);
                         }
                         entries.push(VerifiedRetailEntry { path, size: identity.size, sha256 });
                     }
                     out.verified_retail = Some(VerifiedRetail {
-                        root: path(&root).to_path_buf(),
+                        // Windows' engine path spelling omits the native canonical prefix.
+                        root: root_path,
                         entries,
                     });
                 }
@@ -1041,7 +1223,7 @@ pub fn runtime_configuration_paths(
     if !user.success {
         return Err(String::from_utf8_lossy(&user.text[1]).into_owned());
     }
-    let user_root = PathBuf::from(OsStr::from_bytes(&user.text[0]));
+    let user_root = PathBuf::from(os_path(&user.text[0]).ok_or("invalid user directory encoding")?);
     let system_default = data_root.join("System").join("Default.ini");
     let user_default = data_root.join("System").join("DefUser.ini");
     let system = active_ini(command_line, b"INI=", user_root.join("HP.ini"))?;
@@ -1056,7 +1238,7 @@ fn active_ini(command_line: &[u8], key: &[u8], default: PathBuf) -> Result<PathB
     if value.is_empty() {
         return Err(format!("empty {} command-line value", String::from_utf8_lossy(key)));
     }
-    let path = PathBuf::from(OsStr::from_bytes(value));
+    let path = PathBuf::from(os_path(value).ok_or("invalid INI path encoding")?);
     if path.is_absolute() { return Ok(path); }
     let base = std::env::current_dir().map_err(|error| format!("appBaseDir is unavailable: {error}"))?;
     Ok(base.join(path))
@@ -1306,6 +1488,41 @@ mod tests {
         );
         assert!(Parser::parse(br#"{"raw":"\ud800\u0041"}"#).is_err());
     }
+
+    #[test]
+    fn portable_numbers_preserve_retail_integer_and_fraction_rules() {
+        for input in [
+            "3", "02", "-1", "999999999999999999999", "-999999999999999999999",
+            "1.25", "1.", "1e+2", "-1.25e-2",
+        ] {
+            let mut parser = Parser { data: input.as_bytes().to_vec(), pos: 0 };
+            let portable = parser.portable_number().expect("portable numeric token");
+            let native = Parser::parse(input.as_bytes()).expect("native numeric token");
+            assert_eq!(parser.pos, input.len(), "cursor for {input}");
+            assert_eq!(portable.integer(), native.integer(), "integer result for {input}");
+        }
+    }
+    #[test]
+    fn retail_byte_verifier_keeps_the_current_file_on_failure() {
+        let files: [(&str, &[u8]); 2] = [
+            ("System/Default.ini", b"config"),
+            ("Maps/startup.unr", b"map"),
+        ];
+        let manifest = manifest_json(&files, "retail-only", 3);
+        let checksums = checksums_text(&files);
+        let mut verifier = RetailByteVerifier::new(&manifest, &checksums)
+            .expect("matching retail metadata");
+        assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
+        assert!(verifier.verify_next("System/Default.ini", b"config").is_err());
+        assert!(verifier.verify_next("Maps/startup.unr", b"bad")
+            .is_err_and(|error| error.starts_with("data.hash_mismatch:")));
+        assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
+        verifier.verify_next("Maps/startup.unr", b"map").expect("original map");
+        verifier.verify_next("System/Default.ini", b"config").expect("original INI");
+        assert_eq!(verifier.next_path(), None);
+        assert!(RetailByteVerifier::new(&manifest, &checksums_text(&files[..1])).is_err());
+    }
+
     #[test]
     fn verified_retail_exposes_only_verified_sorted_entries() {
         let _serial = serial();

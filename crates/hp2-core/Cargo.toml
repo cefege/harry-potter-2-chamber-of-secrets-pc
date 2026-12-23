@@ -9,7 +9,7 @@ publish.workspace = true
 name = "hp2_core"
 
 [features]
-# Explicit reference/test builds only; shipping products execute compiled scripts.
+# Bytecode evaluator and native-call adapters, also used by differential tests.
 script-reference = []
 
 [dependencies]

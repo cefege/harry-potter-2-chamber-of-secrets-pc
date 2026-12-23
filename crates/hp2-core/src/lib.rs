@@ -153,6 +153,7 @@ pub mod transaction;
 pub mod tokenize;
 pub mod unix_alloc;
 pub mod unix_clock;
+#[cfg(not(windows))]
 pub mod unix_dll;
 pub mod unix_file_archive;
 pub mod unix_file_manager;
@@ -161,6 +162,8 @@ pub mod fast_hash;
 pub mod unix_identity;
 pub mod unix_path;
 pub mod unix_process;
+#[cfg(windows)]
+mod windows_files;
 pub mod unix_rng_bootstrap;
 pub mod unix_signal;
 pub mod unix_text;

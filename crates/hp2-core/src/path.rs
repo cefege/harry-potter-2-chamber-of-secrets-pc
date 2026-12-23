@@ -96,7 +96,7 @@ pub unsafe fn native_path_to_utf8(
             codepoint = b'/' as u32;
         }
         let is_slash = codepoint == b'/' as u32;
-        if is_slash && previous_slash {
+        if is_slash && previous_slash && !(cfg!(windows) && written == 1) {
             continue;
         }
         previous_slash = is_slash;
@@ -234,5 +234,18 @@ mod tests {
             unsafe { native_path_to_utf8(empty.as_ptr(), output.as_mut_ptr(), output.len()) };
         assert_eq!(written, Some(0));
         assert_eq!(output, [0xccu8; 4]);
+    }
+}
+/// Applies the platform's file-search wildcard rules to terminated UTF-8 names.
+pub fn filename_matches(pattern: &std::ffi::CStr, name: &std::ffi::CStr) -> bool {
+    #[cfg(not(windows))]
+    {
+        // SAFETY: Both names are readable and terminated through the call.
+        unsafe { libc::fnmatch(pattern.as_ptr(), name.as_ptr(), 0) == 0 }
+    }
+    #[cfg(windows)]
+    {
+        matches!((pattern.to_str(), name.to_str()), (Ok(pattern), Ok(name))
+            if crate::windows_files::matches(pattern, name))
     }
 }

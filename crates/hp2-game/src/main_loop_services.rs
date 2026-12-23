@@ -62,6 +62,7 @@ struct NativePacingSample {
     sleep: Option<(u64, u64, f32, f32)>,
 }
 
+#[cfg(not(windows))]
 fn pacing_now_ns() -> u64 {
     let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: time points to writable storage and CLOCK_MONOTONIC is supported
@@ -70,6 +71,13 @@ fn pacing_now_ns() -> u64 {
         return 0;
     }
     (time.tv_sec as u64) * 1_000_000_000 + time.tv_nsec as u64
+}
+
+#[cfg(windows)]
+fn pacing_now_ns() -> u64 {
+    use std::{sync::LazyLock, time::Instant};
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    u64::try_from(START.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
 fn dispatch_frame() {

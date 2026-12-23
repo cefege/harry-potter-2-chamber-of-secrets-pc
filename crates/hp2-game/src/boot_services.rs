@@ -473,7 +473,10 @@ impl BootHost {
         }
         validate_script_mode(std::env::var_os(SCRIPT_MODE_ENV).as_deref())?;
         eprintln!("<HP2_SCRIPT_MODE> mode=production");
-        let owner = EngineOwner::new_with_content(options, content, Some(crate::reporters::fire_observer))?;
+        let owner = EngineOwner::new_retail_bytecode_with_content(
+            options, content, Some(crate::reporters::fire_observer),
+        )?;
+        eprintln!("<HP2_SCRIPT_BACKEND> retail-bytecode");
         owner.access().initialize_application_system()?;
         self.owner = Some(owner);
         apply_portable_config(
@@ -832,14 +835,26 @@ fn apply_portable_config(owner: &EngineOwner) -> RuntimeResult<()> {
 }
 
 fn bootstrap_root_paths(system: &[u8], user: &[u8]) -> RuntimeResult<(PathBuf, PathBuf)> {
-    use std::os::unix::ffi::OsStrExt;
     // The native installer publishes BaseDir=.../System/, then appUserDir().
     publish_app_paths(system, user)?;
     // Outcome.text[0] is intentionally unused for installation operations.
-    let system = std::path::Path::new(std::ffi::OsStr::from_bytes(system.strip_suffix(&[0]).unwrap_or(system)));
+    let system = bootstrap_os_path(system)?;
     let data = system.parent().ok_or_else(|| RuntimeError::new("bootstrap System directory has no data parent"))?;
-    let user = std::ffi::OsStr::from_bytes(user.strip_suffix(&[0]).unwrap_or(user));
-    Ok((data.to_path_buf(), PathBuf::from(user)))
+    Ok((data.to_path_buf(), bootstrap_os_path(user)?.to_path_buf()))
+}
+
+fn bootstrap_os_path(bytes: &[u8]) -> RuntimeResult<&std::path::Path> {
+    let bytes = bytes.strip_suffix(&[0]).unwrap_or(bytes);
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Ok(std::path::Path::new(std::ffi::OsStr::from_bytes(bytes)))
+    }
+    #[cfg(windows)]
+    {
+        std::str::from_utf8(bytes).map(std::path::Path::new)
+            .map_err(|_| RuntimeError::new("Bootstrap path is not valid Unicode"))
+    }
 }
 
 fn publish_app_paths(system: &[u8], user: &[u8]) -> RuntimeResult<()> {

@@ -290,6 +290,12 @@ pub trait VmVariableStorage {
         count: i32,
     ) -> std::result::Result<(), Self::Error>;
     fn struct_outer(&self, property: Object) -> std::result::Result<Object, Self::Error>;
+    /// Resolves the aggregate written to scratch, which can inherit the member.
+    fn struct_member_parent(
+        &self, _execution: &Hp2VmVariableExecution, property: Object,
+    ) -> std::result::Result<Object, Self::Error> {
+        self.struct_outer(property)
+    }
     /// Run direct scratch continuation synchronously with separate aligned buffers.
     /// Legacy adapters may route through their existing scratch callback instead.
     fn with_scratch(
@@ -644,7 +650,11 @@ where
             VmVariableSelf => { result.cast::<Object>().write(e.object); s.result_written(result); }
             VmVariableStructMember | VmVariableStructCmpEq | VmVariableStructCmpNe => {
                 let property = operand(e, s)?;
-                let structure = if op == VmVariableStructMember { s.struct_outer(property)? } else { property };
+                let structure = if op == VmVariableStructMember {
+                    s.struct_member_parent(e, property)?
+                } else {
+                    property
+                };
                 let size = s.field(structure, VmVariableStructSize);
                 s.with_scratch(
                     e,

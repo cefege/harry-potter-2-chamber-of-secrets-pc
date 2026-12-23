@@ -13,7 +13,6 @@
 
 use std::ffi::c_void;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
 
 use super::trace_services::{self as svc, Hp2TraceReporterServices, read_ptr_at, write_report};
 
@@ -35,13 +34,9 @@ static mut STATE: State = State {
     raw_actor_table_open: false,
 };
 
-fn env_bytes(name: &str) -> Option<Vec<u8>> {
-    std::env::var_os(name).map(|v| v.as_bytes().to_vec())
-}
-
 /// `IsEnabled`.
 pub fn enabled() -> bool {
-    env_bytes("HP2_ACTOR_SLOT_DUMP").is_some_and(|v| !v.is_empty())
+    std::env::var_os("HP2_ACTOR_SLOT_DUMP").is_some_and(|v| !v.is_empty())
 }
 
 /// `CapturePostDeserialize`: inert in the original (the raw callback from
@@ -378,7 +373,7 @@ pub unsafe fn write_if_ready_with<E>(
     {
         return Ok(0);
     }
-    let Some(report_path) = env_bytes("HP2_ACTOR_SLOT_DUMP").filter(|v| !v.is_empty()) else {
+    let Some(report_path) = std::env::var_os("HP2_ACTOR_SLOT_DUMP").filter(|v| !v.is_empty()) else {
         return Ok(1);
     };
     let mut document = Vec::new();
@@ -399,7 +394,7 @@ pub unsafe fn write_if_ready_with<E>(
         let _ = err.write_all(b"<HP2_ACTOR_SLOT_DUMP> report_error=");
         let _ = err.write_all(reason);
         let _ = err.write_all(b" path=");
-        let _ = err.write_all(&report_path);
+        let _ = err.write_all(report_path.as_encoded_bytes());
         let _ = err.write_all(b"\x0a");
     }
     Ok(1)

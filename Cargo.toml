@@ -27,7 +27,7 @@ hp2-render = { path = "crates/hp2-render" }
 hp2-ui = { path = "crates/hp2-ui" }
 hp2-wgpu = { path = "crates/hp2-wgpu" }
 hp2-fire = { path = "crates/hp2-fire" }
-hp2-engine = { path = "crates/hp2-engine" }
+hp2-engine = { path = "crates/hp2-engine", default-features = false }
 hp2-core = { path = "crates/hp2-core" }
 hp2-script-aot = { path = "crates/hp2-script-aot" }
 wgpu = "=30.0.1"

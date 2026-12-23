@@ -12,13 +12,15 @@ name = "hp2_platform"
 native-window = ["dep:winit", "dep:raw-window-handle", "dep:softbuffer", "dep:image", "dep:gilrs", "dep:gilrs-core", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11-dl", "dep:objc2-game-controller", "dep:block2", "dep:objc2"]
 
 [dependencies]
-arboard.workspace = true
 winit = { workspace = true, optional = true }
 raw-window-handle = { workspace = true, optional = true }
 softbuffer = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 gilrs = { workspace = true, optional = true }
 gilrs-core = { workspace = true, optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+arboard.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

@@ -216,16 +216,25 @@ pub type HeadlessSurfaceCreator =
 /// could ever have been wired together correctly without this
 /// rework, caught on review before anything downstream depended on
 /// it).
+async fn request_adapter(
+    instance: &wgpu::Instance,
+    compatible_surface: Option<&wgpu::Surface<'_>>,
+) -> Option<wgpu::Adapter> {
+    instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface,
+            ..Default::default()
+        })
+        .await
+        .ok()
+}
+
 fn request_adapter_raw(
     instance: &wgpu::Instance,
     compatible_surface: Option<&wgpu::Surface<'_>>,
 ) -> Option<wgpu::Adapter> {
-    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        compatible_surface,
-        ..Default::default()
-    }))
-    .ok()
+    pollster::block_on(request_adapter(instance, compatible_surface))
 }
 
 /// Replaces the adapter-request half of `WgpuDrv`'s future `Init`
@@ -339,13 +348,24 @@ pub fn create_device_sync(
         impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError>,
     >,
 ) -> Option<CreatedDevice> {
-    if let Some(created) = try_create_device_once(choice, create_surface.as_ref()) {
+    pollster::block_on(create_device(choice, create_surface))
+}
+
+/// Creates a device through the normal renderer policy without blocking the host event loop.
+/// The surface factory is called again if the GL fallback is attempted.
+pub async fn create_device(
+    choice: BackendChoice,
+    create_surface: Option<
+        impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError>,
+    >,
+) -> Option<CreatedDevice> {
+    if let Some(created) = create_device_once(choice, create_surface.as_ref()).await {
         return Some(created);
     }
     if choice == BackendChoice::Gl {
         return None;
     }
-    try_create_device_once(BackendChoice::Gl, create_surface.as_ref())
+    create_device_once(BackendChoice::Gl, create_surface.as_ref()).await
 }
 
 /// Creates a surface that retains its native window until the surface is dropped.
@@ -356,18 +376,60 @@ pub fn create_window_surface(
     instance.create_surface(window)
 }
 
+/// Creates a surface on the canvas installed by the Emscripten host.
+///
+/// # Safety
+/// The host's `Module.canvas` must stay live and fixed until the surface drops.
+#[cfg(target_os = "emscripten")]
+pub unsafe fn create_emscripten_surface(
+    instance: &wgpu::Instance,
+) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
+    use raw_window_handle::{RawDisplayHandle, RawWindowHandle, WebDisplayHandle, WebWindowHandle};
+    // SAFETY: Emscripten EGL uses Module.canvas as its default window.
+    unsafe {
+        instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+            raw_display_handle: Some(RawDisplayHandle::Web(WebDisplayHandle::new())),
+            raw_window_handle: RawWindowHandle::Web(WebWindowHandle::new(0)),
+        })
+    }
+}
+
+#[cfg(test)]
 fn try_create_device_once(
     choice: BackendChoice,
     create_surface: Option<
         &impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError>,
     >,
 ) -> Option<CreatedDevice> {
+    pollster::block_on(create_device_once(choice, create_surface))
+}
+
+async fn create_device_once(
+    choice: BackendChoice,
+    create_surface: Option<
+        &impl Fn(&wgpu::Instance) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError>,
+    >,
+) -> Option<CreatedDevice> {
+    #[cfg(target_family = "wasm")]
+    if !wgpu::Instance::enabled_backend_features().intersects(choice.to_wgpu()) {
+        eprintln!("WgpuDrv: requested {choice:?}; compiled backends: {:?}", wgpu::Instance::enabled_backend_features());
+        return None;
+    }
     let instance = build_instance(choice);
     let surface = match create_surface {
-        Some(f) => Some(f(&instance).ok()?),
+        Some(f) => match f(&instance) {
+            Ok(surface) => Some(surface),
+            Err(error) => {
+                #[cfg(target_family = "wasm")]
+                eprintln!("WgpuDrv: browser surface creation failed: {error:?}");
+                #[cfg(not(target_family = "wasm"))]
+                let _ = error;
+                return None;
+            }
+        },
         None => None,
     };
-    let adapter = request_adapter_raw(&instance, surface.as_ref())?;
+    let adapter = request_adapter(&instance, surface.as_ref()).await?;
     // A non-null surface that is actually incompatible with the
     // adapter (empty format list -- wgpu-types-30.0.1/src/surface.rs's
     // own doc comment on `SurfaceCapabilities::formats`: "Returns an
@@ -406,13 +468,15 @@ fn try_create_device_once(
             eprintln!("<HP2_GPU> unavailable=timestamp-query-unsupported adapter={}", info.name);
         }
     }
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("hp2-wgpu device"),
-        required_limits: adapter_limits.clone(),
-        required_features,
-        ..Default::default()
-    }))
-    .ok()?;
+    let (device, queue) = adapter
+        .request_device(&wgpu::DeviceDescriptor {
+            label: Some("hp2-wgpu device"),
+            required_limits: adapter_limits.clone(),
+            required_features,
+            ..Default::default()
+        })
+        .await
+        .ok()?;
     Some(CreatedDevice {
         surface,
         device,
@@ -3847,7 +3911,11 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
             loop_state.counts.presented += 1;
         }
         FramePresentable::Surface(_) => {
-            loop_state.configured_size = None;
+            // Emscripten EGL discards the acquired texture without consuming a
+            // swapchain slot. Reconfiguring here would wait on browser GPU work.
+            if !cfg!(target_os = "emscripten") || created.backend != wgpu::Backend::Gl {
+                loop_state.configured_size = None;
+            }
         }
         // Same Blit-only capture point, minus the present (`CaptureOnly`'s
         // own doc); not counted as presented.

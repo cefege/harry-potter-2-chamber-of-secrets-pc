@@ -14,6 +14,7 @@
 //! `_exit(2)`.
 
 use std::os::raw::c_int;
+#[cfg(not(windows))]
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -51,6 +52,7 @@ pub unsafe fn initialize(rand_max: u32) {
 /// Installs `handle_signal` for `SIGHUP`, `SIGQUIT`, `SIGILL`, `SIGTRAP`,
 /// `SIGIOT`, `SIGBUS`, `SIGFPE`, `SIGSEGV`, `SIGTERM` (in that order, each with
 /// `SA_RESETHAND` and an empty mask), then sets `SIGPIPE` to `SIG_IGN`.
+#[cfg(not(windows))]
 fn install_signal_handlers() {
     const SIGNALS: [c_int; 9] = [
         libc::SIGHUP,
@@ -83,15 +85,65 @@ fn install_signal_handlers() {
     }
 }
 
+#[cfg(windows)]
+fn install_signal_handlers() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(handler: extern "system" fn(u32) -> i32, add: i32) -> i32;
+    }
+
+    // SAFETY: The callback is a static function. Registration does not borrow
+    // game state, and the callback only uses the process-wide signal policy.
+    if unsafe { SetConsoleCtrlHandler(handle_console_event, 1) } == 0 {
+        eprintln!(
+            "Cannot register Windows console handler: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+    for signal in [
+        libc::SIGTERM,
+        libc::SIGILL,
+        libc::SIGABRT,
+        libc::SIGFPE,
+        libc::SIGSEGV,
+    ] {
+        // SAFETY: Each value is a CRT-supported signal and the handler is static.
+        if unsafe { libc::signal(signal, handle_signal as *const () as libc::sighandler_t) }
+            == libc::SIG_ERR as libc::sighandler_t
+        {
+            eprintln!("Cannot register Windows CRT signal {signal}");
+        }
+    }
+}
+
+#[cfg(windows)]
+extern "system" fn handle_console_event(event: u32) -> i32 {
+    const CTRL_C_EVENT: u32 = 0;
+    const CTRL_BREAK_EVENT: u32 = 1;
+    match event {
+        CTRL_C_EVENT => exit_signal(b"Console event: Ctrl+C\n"),
+        CTRL_BREAK_EVENT => exit_signal(b"Console event: Ctrl+Break\n"),
+        _ => return 0,
+    }
+    1
+}
+
 extern "C" fn handle_signal(signal: c_int) {
     match signal {
+        #[cfg(not(windows))]
         libc::SIGHUP => exit_signal(b"Signal: SIGHUP [hangup]\n"),
+        #[cfg(not(windows))]
         libc::SIGQUIT => exit_signal(b"Signal: SIGQUIT [quit]\n"),
         libc::SIGTERM => exit_signal(b"Signal: SIGTERM [terminate]\n"),
         libc::SIGILL => fatal_signal(b"Signal: SIGILL [illegal instruction]\n"),
+        #[cfg(not(windows))]
         libc::SIGTRAP => fatal_signal(b"Signal: SIGTRAP [trap]\n"),
+        #[cfg(not(windows))]
         libc::SIGIOT => fatal_signal(b"Signal: SIGIOT [iot trap]\n"),
+        #[cfg(not(windows))]
         libc::SIGBUS => fatal_signal(b"Signal: SIGBUS [bus error]\n"),
+        #[cfg(windows)]
+        libc::SIGABRT => fatal_signal(b"Signal: SIGABRT [abort]\n"),
         libc::SIGFPE => fatal_signal(b"Signal: SIGFPE [floating point exception]\n"),
         libc::SIGSEGV => fatal_signal(b"Signal: SIGSEGV [segmentation fault]\n"),
         _ => {}
@@ -122,7 +174,36 @@ fn exit_immediately() -> ! {
 /// Best-effort, single `write(2)` to stdout. The result is ignored: a signal
 /// handler must not retry or report failures.
 fn write_diagnostic(bytes: &'static [u8]) {
+    #[cfg(not(windows))]
     // SAFETY: `write` is async-signal-safe; the pointer and length describe a
     // static byte slice.
     let _ = unsafe { libc::write(libc::STDOUT_FILENO, bytes.as_ptr().cast(), bytes.len()) };
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetStdHandle(kind: u32) -> *mut std::ffi::c_void;
+            fn WriteFile(
+                handle: *mut std::ffi::c_void,
+                data: *const u8,
+                size: u32,
+                written: *mut u32,
+                overlapped: *mut std::ffi::c_void,
+            ) -> i32;
+        }
+
+        const STD_OUTPUT_HANDLE: u32 = -11_i32 as u32;
+        let mut written = 0;
+        // SAFETY: The bytes are static and the output count is writable.
+        // If stdout is absent the OS call fails; there is no retry.
+        unsafe {
+            WriteFile(
+                GetStdHandle(STD_OUTPUT_HANDLE),
+                bytes.as_ptr(),
+                bytes.len() as u32,
+                &mut written,
+                std::ptr::null_mut(),
+            );
+        }
+    }
 }

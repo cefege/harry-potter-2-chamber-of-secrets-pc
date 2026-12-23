@@ -274,10 +274,6 @@ pub fn set_enabled(enabled: bool) -> DeviceChange {
     if can_set_enabled(enabled).is_err() { return DeviceChange::Unavailable; }
     let previous = ENABLED.load(Ordering::Acquire);
     if previous == enabled { return DeviceChange::None; }
-    if crate::joystick::selected_id().is_none() {
-        ENABLED.store(enabled, Ordering::Release);
-        return DeviceChange::None;
-    }
     if enabled {
         ENABLED.store(true, Ordering::Release);
         if open_first_available() {
@@ -302,21 +298,39 @@ pub fn permitted() -> bool {
 
 #[cfg(feature = "native-window")]
 thread_local! {
-    static GILRS: std::cell::RefCell<Option<gilrs::Gilrs>> =
-        std::cell::RefCell::new(gilrs::GilrsBuilder::new().with_default_filters(false).set_update_state(false).build().ok());
+    static GILRS: std::cell::RefCell<std::cell::OnceCell<Option<gilrs::Gilrs>>> =
+        const { std::cell::RefCell::new(std::cell::OnceCell::new()) };
     static OPEN: std::cell::Cell<Option<gilrs::GamepadId>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(feature = "native-window")]
+fn init_gilrs() -> Option<gilrs::Gilrs> {
+    gilrs::GilrsBuilder::new()
+        .with_default_filters(false)
+        .set_update_state(false)
+        .build()
+        .ok()
+}
+
+/// Joins the Windows controller worker before process exit destroys its thread.
+#[cfg(all(feature = "native-window", windows))]
+pub fn shutdown() {
+    close();
+    let backend = GILRS.with(|gilrs| gilrs.borrow_mut().take());
+    drop(backend);
+}
+
+#[cfg(feature = "native-window")]
 pub(crate) fn with_gilrs<R>(f: impl FnOnce(&gilrs::Gilrs) -> Option<R>) -> Option<R> {
-    GILRS.with(|gilrs| f(gilrs.borrow().as_ref()?))
+    GILRS.with(|gilrs| f(gilrs.borrow().get_or_init(init_gilrs).as_ref()?))
 }
 
 #[cfg(feature = "native-window")]
 pub(crate) fn next_raw_event() -> Option<(gilrs_core::Event, Option<gilrs_core::AxisInfo>)> {
     GILRS.with(|gilrs| {
         let mut gilrs = gilrs.borrow_mut();
-        let gilrs = gilrs.as_mut()?;
+        gilrs.get_or_init(init_gilrs);
+        let gilrs = gilrs.get_mut()?.as_mut()?;
         loop {
             let (mapped, raw) = gilrs.next_event_with_raw();
             if let Some(mapped) = &mapped { gilrs.update(mapped); }
@@ -341,9 +355,10 @@ fn open_matching(index: Option<usize>) -> bool {
     if !permitted() || active() { return false; }
     let id = GILRS.with(|gilrs| {
         let gilrs = gilrs.borrow();
-        let gilrs = gilrs.as_ref()?;
-        if let Some(id) = crate::joystick::selected_id() {
-            let pad = gilrs.connected_gamepad(id)?;
+        let gilrs = gilrs.get_or_init(init_gilrs).as_ref()?;
+        if let Some((id, pad)) = crate::joystick::selected_id()
+            .and_then(|id| gilrs.connected_gamepad(id).map(|pad| (id, pad)))
+        {
             return (pad.mapping_source() != gilrs::MappingSource::None).then_some(id);
         }
         let mut pads = gilrs.gamepads();
@@ -394,11 +409,26 @@ pub(crate) enum PolledEvent {
 pub(crate) fn poll_event() -> Option<PolledEvent> {
     use crate::input_pump::{sdl_event, SdlEvent};
     use gilrs::{Axis, Button, EventType};
-    if !active() { return None; }
+    if !permitted() {
+        return None;
+    }
+    if !active() {
+        // A connected raw joystick with no gamepad mapping owns the event
+        // stream. When it is absent, keep reading device arrivals.
+        let raw_owns_stream = crate::joystick::selected_id().is_some_and(|id| {
+            with_gilrs(|gilrs| gilrs.connected_gamepad(id).map(|pad| pad.mapping_source()))
+                == Some(gilrs::MappingSource::None)
+        });
+        if raw_owns_stream {
+            return None;
+        }
+        open_first_available();
+    }
     loop {
         let event = GILRS.with(|gilrs| {
             let mut gilrs = gilrs.borrow_mut();
-            let gilrs = gilrs.as_mut()?;
+            gilrs.get_or_init(init_gilrs);
+            let gilrs = gilrs.get_mut()?.as_mut()?;
             let event = gilrs.next_event();
             let event = gilrs::ev::filter::axis_dpad_to_button(event, gilrs);
             if let Some(event) = &event { gilrs.update(event); }

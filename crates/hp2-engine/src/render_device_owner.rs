@@ -3751,7 +3751,19 @@ impl CorePolicy<'_> {
                 Ok(true)
             })
         }
-        #[cfg(not(feature = "native-window"))]
+        #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+        {
+            // SAFETY: the browser host retains its canvas for the session.
+            let create_surface = |instance: &_| unsafe { hp2_wgpu::create_emscripten_surface(instance) };
+            let Some(created) = hp2_wgpu::create_device_sync(hp2_wgpu::BackendChoice::Gl, Some(create_surface)) else {
+                return Err(RuntimeError::new("Could not initialize the browser WebGL renderer"));
+            };
+            self.with_resources(|resources| {
+                resources.created = Some(created);
+                Ok(true)
+            })
+        }
+        #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
         { Ok(false) }
     }
     fn create_text(&self) -> RuntimeResult<bool> {

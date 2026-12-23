@@ -43,7 +43,8 @@ build graph. See [ARCHITECTURE.md](ARCHITECTURE.md) for crate owners.
 - CMake 3.24+, Git, `pkg-config`, and Clang
 - `make` for the Linux presets
 - OpenGL development files (existing graphics policy), X11, Wayland and
-  libxkbcommon libraries
+  libxkbcommon libraries. The X11 window backend loads `libxkbcommon-x11`
+  dynamically, even when the build linked successfully without it.
 - system `libudev` development files for controller enumeration
 - PulseAudio and ALSA development/runtime libraries for native audio output
 - GTK3 development/runtime files for system message boxes, not a launcher
@@ -61,7 +62,7 @@ Omarchy / Arch (Hyprland or X11):
 ```sh
 sudo pacman -S --needed base-devel clang make cmake pkgconf git python libarchive
 sudo pacman -S --needed libglvnd mesa libx11 libxext libxrandr libxcursor \
-  libxfixes libxi libxss wayland libxkbcommon alsa-lib libpulse \
+  libxfixes libxi libxss wayland libxkbcommon libxkbcommon-x11 alsa-lib libpulse \
   freetype harfbuzz fontconfig gtk3 systemd-libs
 ```
 
@@ -71,7 +72,7 @@ Debian / Ubuntu:
 sudo apt install build-essential clang make cmake ninja-build pkg-config \
   git python3 libarchive-tools libgtk-3-dev libgl1-mesa-dev libegl1-mesa-dev \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
-  libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
+  libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libasound2-dev \
   libpulse-dev libudev-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
 ```
 
@@ -82,7 +83,7 @@ sudo dnf install clang make cmake ninja-build pkgconf-pkg-config git \
   python3 bsdtar gtk3-devel mesa-libGL-devel libX11-devel libXext-devel \
   libXrandr-devel libXcursor-devel libXfixes-devel libXi-devel \
   libXScrnSaver-devel wayland-devel wayland-protocols-devel \
-  libxkbcommon-devel alsa-lib-devel pulseaudio-libs-devel freetype-devel \
+  libxkbcommon-devel libxkbcommon-x11 alsa-lib-devel pulseaudio-libs-devel freetype-devel \
   harfbuzz-devel fontconfig-devel systemd-devel
 ```
 
@@ -91,6 +92,41 @@ sudo dnf install clang make cmake ninja-build pkgconf-pkg-config git \
 `/usr/bin/bsdtar` in `verify_prototype_archive.py`; install the package above
 (`libarchive-tools` on Debian/Ubuntu, `bsdtar` on Fedora) when running the full
 Linux test suite.
+
+### Windows x64 development build
+
+Use the MSVC toolchain on Windows or `cargo-xwin` with a Windows SDK on another
+host. The executable uses a native window, wgpu, and WASAPI. Install Microsoft's
+[x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe) on the
+Windows machine before launching; a clean install may lack `VCRUNTIME140.dll`.
+Point the game at a prepared `retail-only` overlay.
+
+```sh
+cargo xwin build --locked --release --target x86_64-pc-windows-msvc -p hp2-game --bin hp2_game_rust
+```
+
+On Windows, run the resulting executable with:
+
+```bat
+hp2_game_rust.exe -datadir="C:\Games\HP2\Retail"
+```
+
+### Rust browser development build
+
+`bash Build/build_web_rust.sh` builds the current game with Emscripten 6.0.10
+and the pinned Rust nightly revision checked by the script. Set `EMSCRIPTEN`
+to its compiler directory if it isn't in the default emsdk checkout. The
+build needs that toolchain's `rust-src` component. It applies the WebGL
+compatibility patch to checksum-verified dependency copies under `out/`.
+Serve the generated files over HTTP with the included server:
+
+```sh
+python3 Build/serve_web.py --root out/web-rust-build/public
+```
+
+Open the URL printed by the server and choose a prepared retail overlay
+folder. The browser checks each indexed file locally. No game data is
+included in the browser build.
 
 ## Build
 

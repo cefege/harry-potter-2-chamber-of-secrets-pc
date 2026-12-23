@@ -2814,6 +2814,28 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
         }
     }
 
+    fn struct_member_parent(
+        &self,
+        execution: &crate::vm_variable::Hp2VmVariableExecution,
+        property: *mut c_void,
+    ) -> RuntimeResult<*mut c_void> {
+        let declaring = self.struct_outer(property)?;
+        let offset = self.opcode_offset(execution.frame)?;
+        // SAFETY: execute_with holds this frame, the receiver, and the linked script.
+        let script = unsafe {
+            ptr::addr_of!((*(*self.frame).node.cast::<hp2_abi::engine::generated::UStruct>()).script)
+                .read_unaligned()
+        };
+        if script.data.is_null() || script.num <= 0 {
+            return Err(RuntimeError::new("Struct member parent has no script storage"));
+        }
+        // SAFETY: The VM's frame retains the canonical operand stream. Metadata
+        // lookup does not execute the parent or any of its callbacks.
+        let bytes = unsafe { std::slice::from_raw_parts(script.data.cast(), script.num as usize) };
+        unsafe { context::member_parent(self.access, bytes, offset, execution.object.cast(), declaring.cast()) }
+            .map(|structure| structure.cast())
+    }
+
     fn with_scratch(
         &self,
         _: &crate::vm_variable::Hp2VmVariableExecution,

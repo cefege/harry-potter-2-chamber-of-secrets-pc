@@ -355,7 +355,10 @@ pub struct EngineOwner {
 
 #[derive(Clone, Copy)]
 enum ScriptMode {
+    #[cfg(feature = "compiled-script-catalog")]
     Production,
+    #[cfg(feature = "retail-bytecode")]
+    RetailBytecode,
     #[cfg(any(test, feature = "script-reference"))]
     Reference,
     MetadataOnly,
@@ -365,15 +368,19 @@ enum ScriptMode {
 
 /// The complete compiled function catalog, including authored gameplay.
 /// Public so differential qualification enumerates exactly what `EngineOwner::new` installs.
+#[cfg(feature = "compiled-script-catalog")]
 pub fn production_script_bindings() -> &'static [hp2_core::script_binding::ScriptBindingDescriptor] {
     &PRODUCTION_SCRIPT_BINDINGS
 }
 
+#[cfg(feature = "compiled-script-catalog")]
 const AUTHORED_FLIPENDO: hp2_core::script_binding::ScriptBindingDescriptor =
     hp2_script_aot::registry::hgame_hchar_handle_spell_flipendo(
         crate::gameplay::retail::flipendo::entry,
     );
+#[cfg(feature = "compiled-script-catalog")]
 const PRODUCTION_BINDING_COUNT: usize = hp2_script_aot::SCRIPT_BINDINGS.len() + 1;
+#[cfg(feature = "compiled-script-catalog")]
 static PRODUCTION_SCRIPT_BINDINGS: [hp2_core::script_binding::ScriptBindingDescriptor; PRODUCTION_BINDING_COUNT] = {
     let mut bindings = [AUTHORED_FLIPENDO; PRODUCTION_BINDING_COUNT];
     let mut index = 0;
@@ -393,8 +400,37 @@ impl EngineOwner {
     ///
     /// # Errors
     /// Returns initialization or class-registration failures.
+    #[cfg(feature = "compiled-script-catalog")]
     pub fn new(options: CoreOptions) -> RuntimeResult<Self> {
         Self::initialize(options, None, ScriptMode::Production, Default::default())
+    }
+
+    /// Runs the verified retail packages' original UnrealScript bytecode.
+    ///
+    /// # Errors
+    /// Returns native bootstrap or retail script admission errors.
+    #[cfg(feature = "retail-bytecode")]
+    pub fn new_retail_bytecode(options: CoreOptions) -> RuntimeResult<Self> {
+        Self::initialize(options, None, ScriptMode::RetailBytecode, Default::default())
+    }
+
+    /// Runs retail bytecode while preserving the admitted content and save roots.
+    ///
+    /// # Errors
+    /// Returns bootstrap, admission, or incompatible gameplay mod errors.
+    #[cfg(feature = "retail-bytecode")]
+    pub fn new_retail_bytecode_with_content(
+        mut options: CoreOptions,
+        content: crate::content_profile::LoadedContent,
+        observer: Option<FireTraceObserver>,
+    ) -> RuntimeResult<Self> {
+        let tuning = content.install(&mut options)?;
+        if tuning != crate::gameplay::flipendo::FlipendoTuning::default() {
+            return Err(RuntimeError::new(
+                "Rust Flipendo tuning mods are incompatible with retail UnrealScript",
+            ));
+        }
+        Self::initialize(options, observer, ScriptMode::RetailBytecode, tuning)
     }
 
     /// Initializes canonical metadata with script execution forbidden through teardown.
@@ -406,6 +442,7 @@ impl EngineOwner {
     }
 
     /// Installs admitted content and Fire observation before native class defaults.
+    #[cfg(feature = "compiled-script-catalog")]
     pub fn new_with_content(
         mut options: CoreOptions,
         content: crate::content_profile::LoadedContent,
@@ -417,7 +454,7 @@ impl EngineOwner {
 
     #[cfg(any(test, feature = "script-reference"))]
     /// Creates a frozen-profile Engine VM reference for differential fixtures.
-    /// Production constructors always install Engine's compiled catalog.
+    /// Unlike the player entry point, this constructor is restricted to fixtures.
     ///
     /// # Safety
     /// Use only in controlled differential tests, never for game/user launches.
@@ -442,11 +479,16 @@ impl EngineOwner {
         let core = unsafe {
             let context = EngineState::new(observer, tuning)?;
             match mode {
+                #[cfg(feature = "compiled-script-catalog")]
                 ScriptMode::Production => CoreOwner::with_native_classes_context_and_scripts(
                     options, NATIVE_CLASSES, context,
                     production_script_bindings(),
                     hp2_script_aot::STATE_BINDINGS,
                 )?,
+                #[cfg(feature = "retail-bytecode")]
+                ScriptMode::RetailBytecode => {
+                    CoreOwner::with_retail_bytecode(options, NATIVE_CLASSES, context)?
+                }
                 #[cfg(any(test, feature = "script-reference"))]
                 ScriptMode::Reference => CoreOwner::new_for_script_reference(options, NATIVE_CLASSES, Some(Box::new(context)))?,
                 ScriptMode::MetadataOnly => CoreOwner::with_native_classes_and_context_for_metadata(options, NATIVE_CLASSES, context)?,
@@ -455,6 +497,7 @@ impl EngineOwner {
             }
         };
         let access = core.access();
+        #[cfg(feature = "compiled-script-catalog")]
         if matches!(mode, ScriptMode::Production) {
             access.install_compiled_replication(crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS)?;
         }

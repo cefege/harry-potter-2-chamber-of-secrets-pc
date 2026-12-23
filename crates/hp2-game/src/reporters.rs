@@ -464,6 +464,9 @@ fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()
                 value,
             } => creature_generator::rand_range(object.cast(), raw, min, max, value),
             VmObservation::StateBodyStep { .. } => {}
+            // Native scope entry is for call-order tests; Rand and RandRange
+            // already report the actual values without counting the scope twice.
+            VmObservation::NativeScopeEnter { .. } => {}
         }
     }
     check_callback_error()

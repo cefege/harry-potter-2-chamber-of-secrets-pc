@@ -186,7 +186,7 @@ impl Path {
     }
 }
 fn join(dir: &[u8], name: &[u8]) -> Path {
-    let separator = !dir.is_empty() && dir != b"/";
+    let separator = !dir.is_empty() && !dir.ends_with(b"/");
     let mut out = Vec::with_capacity(dir.len() + name.len() + separator as usize + 1);
     out.extend_from_slice(dir);
     if separator {
@@ -198,6 +198,23 @@ fn join(dir: &[u8], name: &[u8]) -> Path {
 }
 fn parts(input: &[u8]) -> impl Iterator<Item = &[u8]> {
     input.split(|b| *b == b'/').filter(|part| !part.is_empty())
+}
+
+fn root_and_tail(input: &[u8]) -> (&[u8], &[u8]) {
+    #[cfg(windows)]
+    {
+        if let Some(network) = input.strip_prefix(b"//") {
+            let mut separators = network.iter().enumerate().filter(|(_, byte)| **byte == b'/');
+            if let Some((_, _)) = separators.next() {
+                let end = separators.next().map_or(input.len(), |(index, _)| index + 2);
+                return input.split_at(end);
+            }
+        }
+        if matches!(input, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic()) {
+            return input.split_at(3);
+        }
+    }
+    if input.starts_with(b"/") { input.split_at(1) } else { (b".", input) }
 }
 unsafe fn to_path(input: *const c_void) -> Option<Path> {
     let input = input.cast::<Tchar>();
@@ -212,6 +229,16 @@ unsafe fn to_path(input: *const c_void) -> Option<Path> {
     let written = unsafe { path::native_path_to_utf8(input, buffer.as_mut_ptr(), length * 4) }?;
     unsafe {
         buffer.set_len(written);
+    }
+    #[cfg(windows)]
+    {
+        if let Some(path) = buffer.strip_prefix(b"//?/UNC/") {
+            buffer = [b"//", path].concat();
+        } else if let Some(path) = buffer.strip_prefix(b"//?/")
+            && matches!(path, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic())
+        {
+            buffer.drain(..4);
+        }
     }
     buffer.push(0);
     Some(Path(buffer))
@@ -311,12 +338,9 @@ impl Hp2UnixManagerServices {
         Ok(())
     }
     fn recover(self, input: &Path, missing_leaf: bool) -> Checked<(Option<Path>, bool)> {
-        let mut current = Path::new(if input.bytes().starts_with(b"/") {
-            b"/"
-        } else {
-            b"."
-        });
-        let mut ps = parts(input.bytes()).peekable();
+        let (root, tail) = root_and_tail(input.bytes());
+        let mut current = Path::new(root);
+        let mut ps = parts(tail).peekable();
         while let Some(part) = ps.next() {
             let candidate = join(current.bytes(), part);
             if part == b"." || part == b".." {
@@ -408,12 +432,9 @@ impl Hp2UnixManagerServices {
         )
     }
     fn mkdir_tree(self, input: &Path) -> Checked<bool> {
-        let mut current = Path::new(if input.bytes().starts_with(b"/") {
-            b"/"
-        } else {
-            b"."
-        });
-        for part in parts(input.bytes()) {
+        let (root, tail) = root_and_tail(input.bytes());
+        let mut current = Path::new(root);
+        for part in parts(tail) {
             let candidate = join(current.bytes(), part);
             if part == b"." || part == b".." {
                 current = candidate;
@@ -884,6 +905,8 @@ impl Hp2UnixManagerServices {
         let mut dir = Path::new(match slash {
             None => b".",
             Some(0) => b"/",
+            #[cfg(windows)]
+            Some(2) if spec.bytes()[1] == b':' => &spec.bytes()[..3],
             Some(i) => &spec.bytes()[..i],
         });
         let pattern = match slash {

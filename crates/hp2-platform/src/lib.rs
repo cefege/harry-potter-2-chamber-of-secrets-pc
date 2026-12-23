@@ -5,7 +5,7 @@
 
 pub mod client_policy;
 pub mod clipboard;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_family = "wasm")))]
 pub mod crash_reporter;
 pub mod cursor;
 pub mod display_mode;

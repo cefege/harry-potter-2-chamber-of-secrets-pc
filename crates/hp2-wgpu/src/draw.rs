@@ -85,7 +85,18 @@ pub struct DrawParams {
 /// Real `simple.wgsl`'s own provisional capacity (`MAX_DRAWS`, that
 /// shader's own doc comment on why it is not yet the real per-build
 /// value).
+#[cfg(not(target_os = "emscripten"))]
 pub(crate) const MAX_DRAWS: usize = 256;
+// WebGL 2 guarantees 16 KiB per uniform block. The largest draw record is
+// 112 bytes, so 128 draws fit while retaining 256-byte window alignment.
+#[cfg(target_os = "emscripten")]
+pub(crate) const MAX_DRAWS: usize = 128;
+
+fn draw_shader(source: &'static str) -> wgpu::ShaderSource<'static> {
+    #[cfg(target_os = "emscripten")]
+    let source = source.replace("const MAX_DRAWS: u32 = 256u;", &format!("const MAX_DRAWS: u32 = {MAX_DRAWS}u;"));
+    wgpu::ShaderSource::Wgsl(source.into())
+}
 
 /// Groups `SimpleLinePipeline::render`'s "what to draw" arguments
 /// (the actual rendering contract is documented on `render` itself,
@@ -349,7 +360,7 @@ impl SimpleLinePipeline {
     pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("simple.wgsl (draw.rs production)"),
-            source: wgpu::ShaderSource::Wgsl(SIMPLE_WGSL_SOURCE.into()),
+            source: draw_shader(SIMPLE_WGSL_SOURCE),
         });
         // Matches VertexInput: @location(0) coords: vec3<f32>,
         // @location(1) draw_id: u32 -- same shape already proven
@@ -588,7 +599,7 @@ impl SimpleTrianglePipeline {
     pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("simple.wgsl (draw.rs triangle production)"),
-            source: wgpu::ShaderSource::Wgsl(SIMPLE_WGSL_SOURCE.into()),
+            source: draw_shader(SIMPLE_WGSL_SOURCE),
         });
         let vertex_attributes = [
             wgpu::VertexAttribute {
@@ -1185,7 +1196,7 @@ impl TilePipeline {
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("tile.wgsl (draw.rs production)"),
-            source: wgpu::ShaderSource::Wgsl(TILE_WGSL_SOURCE.into()),
+            source: draw_shader(TILE_WGSL_SOURCE),
         });
         let vertex_attributes = [
             wgpu::VertexAttribute {
@@ -1498,7 +1509,7 @@ impl GouraudPipeline {
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gouraud.wgsl (draw.rs production)"),
-            source: wgpu::ShaderSource::Wgsl(GOURAUD_WGSL_SOURCE.into()),
+            source: draw_shader(GOURAUD_WGSL_SOURCE),
         });
         let vertex_attributes = [
             wgpu::VertexAttribute {
@@ -1825,7 +1836,7 @@ impl ComplexPipeline {
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("complex.wgsl (draw.rs production)"),
-            source: wgpu::ShaderSource::Wgsl(COMPLEX_WGSL_SOURCE.into()),
+            source: draw_shader(COMPLEX_WGSL_SOURCE),
         });
         let vertex_attributes = [
             wgpu::VertexAttribute {

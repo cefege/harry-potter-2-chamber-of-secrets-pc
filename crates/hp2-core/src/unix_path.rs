@@ -106,8 +106,10 @@ unsafe fn normalize_root_text(dir: *const Tchar) -> *mut Tchar {
         } else {
             raw
         };
+        // Windows UNC roots need both leading separators.
         if ch == b'/' as Tchar
             && dest_length > 0
+            && !(cfg!(windows) && dest_length == 1 && source == dir.wrapping_add(1))
             // SAFETY: `dest_length - 1` is a previously written slot.
             && unsafe { *result.add(dest_length - 1) } == b'/' as Tchar
         {
@@ -140,6 +142,7 @@ unsafe fn normalize_root_text(dir: *const Tchar) -> *mut Tchar {
 /// `dir` must be null or a readable NUL-terminated TCHAR string, stable
 /// through the services callbacks. `services` must satisfy its documented
 /// leaf contract.
+#[cfg(not(windows))]
 pub(crate) unsafe fn canonical_root(
     services: &Hp2UnixTextServices,
     dir: *const Tchar,
@@ -176,4 +179,47 @@ pub(crate) unsafe fn canonical_root(
     // SAFETY: `resolved_dir` came from the native system allocator.
     unsafe { libc::free(resolved_dir.cast()) };
     Ok(result)
+}
+
+/// Resolve a Windows directory through the OS and retain the engine's slash convention.
+///
+/// # Safety
+/// `dir` must be null or a readable NUL-terminated TCHAR string. `services`
+/// must satisfy its documented leaf contract.
+#[cfg(windows)]
+pub(crate) unsafe fn canonical_root(
+    services: &Hp2UnixTextServices,
+    dir: *const Tchar,
+) -> Result<*mut Tchar, i32> {
+    // SAFETY: `dir` is valid by contract, including a possible null pointer.
+    if dir.is_null() || unsafe { *dir } == 0 {
+        return Ok(unsafe { normalize_root_text(dir) });
+    }
+    // SAFETY: The conversion returns an owned, NUL-terminated UTF-8 path.
+    let utf8_dir = unsafe { unix_text::to_utf8(services, dir) }?;
+    let resolved = unsafe {
+        let path = std::ffi::CStr::from_ptr(utf8_dir.cast()).to_str();
+        let resolved = path.ok().and_then(|path| std::fs::canonicalize(path).ok());
+        libc::free(utf8_dir.cast());
+        resolved
+    };
+    let Some(resolved) = resolved.as_deref().and_then(std::path::Path::to_str) else {
+        // Retain the spelling on failure, matching realpath's legacy fallback.
+        return Ok(unsafe { normalize_root_text(dir) });
+    };
+    // Windows canonicalize returns an extended-length path. The engine's
+    // path syntax uses forward slashes, which that namespace would reject.
+    let path = if let Some(network) = resolved.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{network}")
+    } else if let Some(volume) = resolved.strip_prefix(r"\\?\") {
+        if volume.as_bytes().get(1) != Some(&b':') {
+            return Ok(unsafe { normalize_root_text(dir) });
+        }
+        volume.to_owned()
+    } else {
+        resolved.to_owned()
+    };
+    let units: Vec<Tchar> = path.chars().map(|character| character as Tchar).chain([0]).collect();
+    // SAFETY: `units` has an explicit terminator and remains live during the copy.
+    Ok(unsafe { normalize_root_text(units.as_ptr()) })
 }

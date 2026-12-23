@@ -1,7 +1,8 @@
 //! Headphone rendering selection at device initialization.
 //!
 //! `HP2_AUDIO_HRTF=on` and `off` explicitly select binaural or speaker output.
-//! `auto` (the default) uses the selected output's native route information.
+//! `auto` (the default) uses native route information when available and
+//! defaults to speakers when the route cannot identify headphones.
 
 /// Select whether mono spatial voices use binaural rendering.
 pub(crate) fn hrtf_enabled() -> Result<bool, String> {
@@ -80,7 +81,13 @@ fn automatic() -> Result<bool, String> {
     Err("Linux headphone detection requires the selected PulseAudio sink".to_owned())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn automatic() -> Result<bool, String> {
+    // CPAL's WASAPI backend does not expose the endpoint form factor.
+    Ok(false)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn automatic() -> Result<bool, String> {
     Err("automatic headphone detection is unsupported on this platform; set HP2_AUDIO_HRTF=on or off".to_owned())
 }

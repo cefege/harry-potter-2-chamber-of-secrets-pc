@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString, OsString, c_char, c_void};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
+#[cfg(not(windows))]
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -254,7 +255,7 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
             .ok_or_else(|| RuntimeError::new("Invalid Unicode file name"))?;
         let spec = Path::new(&text);
         let directory = spec.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let pattern = CString::new(spec.file_name().unwrap_or_default().as_bytes())
+        let pattern = CString::new(spec.file_name().unwrap_or_default().as_encoded_bytes())
             .map_err(|_| RuntimeError::new("Invalid registry file pattern"))?;
         let mut files = Vec::new();
         // Native FindFiles returns an empty result when opendir fails, and stops
@@ -264,9 +265,9 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
                 let Ok(entry) = entry else { break; };
                 let name = entry.file_name();
                 if name.to_str().is_none() { continue; }
-                let candidate = CString::new(name.as_bytes())
+                let candidate = CString::new(name.as_encoded_bytes())
                     .map_err(|_| RuntimeError::new("Invalid registry file name"))?;
-                if unsafe { libc::fnmatch(pattern.as_ptr(), candidate.as_ptr(), 0) } != 0 { continue; }
+                if !crate::path::filename_matches(&pattern, &candidate) { continue; }
                 let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else { continue; };
                 if !metadata.is_dir() { files.push(name); }
             }
@@ -532,13 +533,24 @@ fn paths(args: &[CString]) -> RuntimeResult<PathBuf> {
             return Err(RuntimeError::new("Invalid -datadir: expected valid game data")
                 .with_context(&String::from_utf8_lossy(explicit)));
         }
-        PathBuf::from(std::ffi::OsStr::from_bytes(&result.text[0]))
+        bootstrap_path(&result.text[0])?
     } else {
         let result = hp2_bootstrap_paths::bootstrap_paths::run(8, b"", b"", &[], |_, _| 0);
         if !result.success { return Err(RuntimeError::new("No game data installed")); }
-        PathBuf::from(std::ffi::OsStr::from_bytes(&result.text[0]))
+        bootstrap_path(&result.text[0])?
     };
     Ok(root)
+}
+
+#[cfg(not(windows))]
+fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+}
+
+#[cfg(windows)]
+fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
+    std::str::from_utf8(bytes).map(PathBuf::from)
+        .map_err(|_| RuntimeError::new("Game data root is not valid Unicode"))
 }
 
 /// Runs the Rust-owned UCC session with process arguments including argv[0].
@@ -553,7 +565,7 @@ where
     O: UccOwner,
     F: FnOnce(CoreOptions) -> RuntimeResult<O>,
 {
-    let args = args.into_iter().map(|arg| CString::new(arg.as_os_str().as_bytes())).collect::<Result<Vec<_>, _>>();
+    let args = args.into_iter().map(|arg| CString::new(arg.into_encoded_bytes())).collect::<Result<Vec<_>, _>>();
     let args = match args {
         Ok(args) => args,
         Err(_) => { let _ = std::io::stderr().write_all(b"ucc: argument contains a NUL byte\n"); return 1; }

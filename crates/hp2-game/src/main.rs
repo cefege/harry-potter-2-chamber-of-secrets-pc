@@ -71,6 +71,10 @@ fn run_boot_with_events(host: *mut BootHost, services: &boot::Hp2LauncherBootSer
 }
 
 fn main() {
+    let trace_boot = std::env::var_os("HP2_BOOT_TRACE").is_some();
+    if trace_boot {
+        eprintln!("HP2_BOOT_TRACE entered main");
+    }
     let args = arguments_without_seed();
     let Some(args) = args
         .iter()
@@ -82,7 +86,13 @@ fn main() {
     };
     let mut host = Box::new(BootHost::new(args));
     let services = host.services();
+    if trace_boot {
+        eprintln!("HP2_BOOT_TRACE initializing retail paths");
+    }
     let initial = unsafe { boot::run_main(&services) };
+    if trace_boot {
+        eprintln!("HP2_BOOT_TRACE initial boot returned {initial:?}");
+    }
     let (exit_code, run_finish_process) = match initial {
         Ok(Some(code)) => (code, false),
         Err(status) => (host.fail_status(status), false),
@@ -102,5 +112,7 @@ fn main() {
     } else {
         false
     };
+    #[cfg(windows)]
+    hp2_platform::game_controller::shutdown();
     std::process::exit(boot::finish(teardown_failed, exit_code));
 }

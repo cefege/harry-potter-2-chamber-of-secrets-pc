@@ -79,8 +79,10 @@ pub unsafe fn build_proc_command(
 /// rare, explicit, user-initiated actions (e.g. a dedicated server), so this
 /// generously exceeds any realistic number of simultaneously-unreaped
 /// children; see [`record_child_exit`] for the overflow behavior.
+#[cfg(not(windows))]
 const MAX_PENDING_CHILDREN: usize = 64;
 
+#[cfg(not(windows))]
 struct ChildSlot {
     pid: std::sync::atomic::AtomicI32,
     code: std::sync::atomic::AtomicI32,
@@ -88,6 +90,7 @@ struct ChildSlot {
 
 /// `pid_t` 0 is never a real child pid (reserved for the scheduler), so it
 /// is a safe "slot is empty" sentinel.
+#[cfg(not(windows))]
 static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = {
     const EMPTY: ChildSlot = ChildSlot {
         pid: std::sync::atomic::AtomicI32::new(0),
@@ -102,6 +105,7 @@ static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = {
 /// outcome as the original hitting `OOM` inside `TMap::Set` would have had,
 /// just without the crash, and unreachable at this engine's real-world
 /// `appCreateProc` call volume.
+#[cfg(not(windows))]
 fn record_child_exit(pid: libc::pid_t, code: i32) {
     use std::sync::atomic::Ordering;
     for slot in EXIT_CODES.iter() {
@@ -121,6 +125,7 @@ fn record_child_exit(pid: libc::pid_t, code: i32) {
 ///
 /// # Safety
 /// Must only run as an installed signal handler.
+#[cfg(not(windows))]
 extern "C" fn handle_child(_signal: std::os::raw::c_int) {
     loop {
         let mut status: std::os::raw::c_int = 0;
@@ -135,6 +140,7 @@ extern "C" fn handle_child(_signal: std::os::raw::c_int) {
 
 /// `appPlatformInit`'s `sigaction(SIGCHLD, ...)` install step: `handle_child`
 /// with an empty mask and no flags, matching the original exactly.
+#[cfg(not(windows))]
 pub fn install_sigchld_handler() {
     // SAFETY: a plain, fully-initialized local `sigaction`; `sigaction` with
     // a null old-disposition out-param is always sound to call.
@@ -157,6 +163,7 @@ pub fn install_sigchld_handler() {
 /// # Safety
 /// `local_command` must be a readable NUL-terminated native command line,
 /// owned by the native system allocator.
+#[cfg(not(windows))]
 pub unsafe fn create_proc(local_command: *mut c_char) -> i32 {
     // SAFETY: a plain `fork` call.
     let pid = unsafe { libc::fork() };
@@ -185,6 +192,7 @@ pub unsafe fn create_proc(local_command: *mut c_char) -> i32 {
 /// # Safety
 /// `server_url` must be a readable NUL-terminated native string, valid for
 /// the duration of this call.
+#[cfg(not(windows))]
 pub unsafe fn launch_server(server_url: *const c_char) -> i32 {
     // SAFETY: a plain `fork` call.
     let pid = unsafe { libc::fork() };
@@ -207,6 +215,7 @@ pub unsafe fn launch_server(server_url: *const c_char) -> i32 {
 }
 
 /// `appGetProcReturnCode`'s `MAXINT` range-check/cast/lookup/remove steps.
+#[cfg(not(windows))]
 pub fn get_proc_return_code(proc_handle: u64) -> Option<i32> {
     use std::sync::atomic::Ordering;
     if proc_handle > i32::MAX as u64 {
@@ -221,6 +230,97 @@ pub fn get_proc_return_code(proc_handle: u64) -> Option<i32> {
         }
     }
     None
+}
+
+#[cfg(windows)]
+pub use windows::{create_proc, get_proc_return_code, install_sigchld_handler, launch_server};
+
+#[cfg(windows)]
+mod windows {
+    use std::{
+        collections::BTreeMap,
+        ffi::{CStr, c_char},
+        os::windows::process::CommandExt,
+        process::{Child, Command},
+        sync::{LazyLock, Mutex},
+        time::Duration,
+    };
+
+    static CHILDREN: LazyLock<Mutex<BTreeMap<i32, Child>>> = LazyLock::new(Mutex::default);
+
+    /// On Windows callers poll process handles and no signal handler is needed.
+    pub fn install_sigchld_handler() {}
+
+    /// Starts the shell command without waiting for it, and consumes the UTF-8 buffer.
+    ///
+    /// # Safety
+    /// `local_command` is a readable, NUL-terminated allocation from `build_proc_command`.
+    pub unsafe fn create_proc(local_command: *mut c_char) -> i32 {
+        // SAFETY: Copy while the owned command allocation remains live, then free it.
+        let command = unsafe {
+            let line = CStr::from_ptr(local_command).to_str().map(str::to_owned);
+            libc::free(local_command.cast());
+            line
+        };
+        let Ok(command) = command else {
+            return -1;
+        };
+        // This API has always accepted a shell command line. /S strips the
+        // enclosing quotes while preserving the command's internal quotes.
+        let Ok(mut child) = Command::new("cmd.exe")
+            .args(["/D", "/S", "/C"])
+            .raw_arg(format!("\"{command}\""))
+            .spawn()
+        else {
+            return -1;
+        };
+        let Ok(pid) = i32::try_from(child.id()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return -1;
+        };
+        CHILDREN
+            .lock()
+            .expect("child process table poisoned")
+            .insert(pid, child);
+        pid
+    }
+
+    /// Returns a completed child's status once, then drops the OS handle.
+    pub fn get_proc_return_code(proc_handle: u64) -> Option<i32> {
+        let pid = i32::try_from(proc_handle).ok()?;
+        let mut children = CHILDREN.lock().expect("child process table poisoned");
+        let status = children.get_mut(&pid)?.try_wait().ok()??;
+        children.remove(&pid);
+        status.code()
+    }
+
+    /// Enqueues the same delayed server launch with the Windows UCC executable.
+    ///
+    /// # Safety
+    /// `server_url` is a readable, NUL-terminated UTF-8 string for this call.
+    pub unsafe fn launch_server(server_url: *const c_char) -> i32 {
+        // SAFETY: The caller guarantees readable string storage through this copy.
+        let Ok(url) = unsafe { CStr::from_ptr(server_url) }.to_str().map(str::to_owned) else {
+            return -1;
+        };
+        let Ok(game) = std::env::current_exe() else {
+            return -1;
+        };
+        let ucc = game.with_file_name("hp2_ucc_rust.exe");
+        if !ucc.is_file() {
+            return -1;
+        }
+        let worker = std::thread::Builder::new()
+            .name("hp2-server-launch".into())
+            .spawn(move || {
+                std::thread::sleep(Duration::from_secs(3));
+                if let Err(error) = Command::new(&ucc).arg("server").arg(url).status() {
+                    eprintln!("Could not launch {}: {error}", ucc.display());
+                }
+            });
+        if worker.is_ok() { 0 } else { -1 }
+    }
 }
 
 /// `appLaunchURL`: the original's body is empty (the `Error` out-param is
@@ -246,7 +346,7 @@ pub fn clipboard_copy() {}
 /// caller still builds the empty return value itself.
 pub fn clipboard_paste() {}
 
-#[cfg(test)]
+#[cfg(all(test, not(windows)))]
 mod tests {
     use super::*;
     use std::sync::Mutex;

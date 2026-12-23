@@ -13,7 +13,7 @@ hp2-abi.workspace = true
 hp2-core.workspace = true
 hp2-bootstrap-paths.workspace = true
 hp2-ini.workspace = true
-hp2-script-aot.workspace = true
+hp2-script-aot = { workspace = true, optional = true }
 hp2-platform.workspace = true
 hp2-audio.workspace = true
 hp2-codecs.workspace = true
@@ -29,11 +29,16 @@ wgpu.workspace = true
 hp2-launcher.workspace = true
 
 [features]
+# Keep standalone Engine tests and the UCC tool on their existing comparison
+# path. The desktop game and browser opt out and select retail bytecode.
+default = ["compiled-script-catalog"]
+compiled-script-catalog = ["dep:hp2-script-aot"]
 # Runtime resource owners are enabled by the shipping game profile.
 native-window = ["hp2-platform/native-window"]
 native-window-test-support = ["native-window", "script-reference"]
 native-audio = ["hp2-audio/native-audio"]
 renderer-wgpu = ["dep:hp2-wgpu"]
+retail-bytecode = ["hp2-core/script-reference"]
 script-reference = ["hp2-core/script-reference"]
 text-coretext = ["hp2-render/coretext"]
 text-freetype = ["hp2-render/freetype"]

@@ -10,4 +10,4 @@ name = "hp2_ucc_rust"
 path = "src/main.rs"
 
 [dependencies]
-hp2-engine.workspace = true
+hp2-engine = { workspace = true, features = ["compiled-script-catalog"] }
