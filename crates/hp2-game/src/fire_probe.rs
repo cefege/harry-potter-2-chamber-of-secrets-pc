@@ -50,7 +50,32 @@ unsafe extern "C" fn linker_filename_ansi(object: *mut c_void) -> *const c_char 
     if filename.data.is_null() || filename.num <= 0 {
         return c"".as_ptr();
     }
-    unsafe { hp2_core::ansi::to_ansi_string(filename.data.cast()) }.cast()
+    #[cfg(not(windows))]
+    return unsafe { hp2_core::ansi::to_ansi_string(filename.data.cast()) }.cast();
+
+    #[cfg(windows)]
+    {
+        use std::{cell::RefCell, ffi::CString};
+
+        thread_local! {
+            static FILENAME_UTF8: RefCell<CString> = RefCell::new(CString::default());
+        }
+        // SAFETY: This is the live linker FString. The reporter copies the
+        // returned bytes before invoking another callback.
+        let units = unsafe {
+            std::slice::from_raw_parts(filename.data.cast::<u32>(), filename.num as usize)
+        };
+        let path = hp2_core::native_path::from_utf32(units);
+        let Ok(path) = path.and_then(|path| {
+            CString::new(path).map_err(|_| RuntimeError::new("NUL in linker filename"))
+        }) else {
+            return c"".as_ptr();
+        };
+        FILENAME_UTF8.with(|buffer| {
+            buffer.replace(path);
+            buffer.borrow().as_ptr()
+        })
+    }
 }
 
 unsafe extern "C" fn linker_index(object: *mut c_void) -> i32 {

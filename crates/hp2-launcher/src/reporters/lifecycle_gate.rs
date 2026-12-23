@@ -464,7 +464,7 @@ impl State {
     /// `LifecycleGateReporter::Flush`.
     pub fn flush(&self, requested_ticks: i32, fixed_delta_seconds: f32) {
         let document = self.serialize(requested_ticks, fixed_delta_seconds);
-        match write_report(self.report_path.as_bytes(), &document) {
+        match write_report(std::ffi::OsStr::new(&self.report_path), &document) {
             Ok(()) => {
                 println!(
                     "<HP2_LIFECYCLE_GATE> report={} checkpoints={}",

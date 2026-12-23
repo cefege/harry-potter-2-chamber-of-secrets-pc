@@ -1213,7 +1213,7 @@ impl State {
             "fidelity.checkpoints_captured"
         };
         let document = self.serialize(test_ticks, fixed_delta_seconds, reason);
-        match write_report(self.report_path.as_bytes(), &document) {
+        match write_report(std::ffi::OsStr::new(&self.report_path), &document) {
             Ok(()) => {
                 println!(
                     "<HP2_FIDELITY> report={} checkpoints={} reason={}",

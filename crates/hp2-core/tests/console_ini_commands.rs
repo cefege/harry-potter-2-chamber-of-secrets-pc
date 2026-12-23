@@ -13,7 +13,7 @@ fn configured_class_get_routes_to_canonical_defaults() {
     let user = root.join("System/DefUser.ini");
     fs::write(&system, "[Engine.Engine]\nAudioDevice=Core.System\nViewportManager=Core.System\n[Core.System]\nSavePath=ConfiguredValue\n").unwrap();
     fs::write(&user, "").unwrap();
-    let owner = CoreOwner::new(CoreOptions { data_root: root, system_ini: system, user_ini: user,
+    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root, system_ini: system, user_ini: user,
         command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.native_class("Core.System").unwrap();
@@ -41,7 +41,7 @@ fn direct_class_fallback_requires_missing_ini_key_and_preserves_aliases() {
     let user = root.join("System/DefUser.ini");
     fs::write(&system, "[Engine.Engine]\nAudioDevice=Core.System\n").unwrap();
     fs::write(&user, "").unwrap();
-    let owner = CoreOwner::new(CoreOptions { data_root: root, system_ini: system, user_ini: user,
+    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root, system_ini: system, user_ini: user,
         command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     access.native_class("Core.System").unwrap();

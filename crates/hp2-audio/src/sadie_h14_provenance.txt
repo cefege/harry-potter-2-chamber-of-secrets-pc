@@ -1,0 +1,56 @@
+SADIE II H14 binaural dataset provenance
+
+Original source: University of York SADIE II database, H14 subject, release v2-2.
+Archive URL: https://zenodo.org/records/12092466/files/H14_HRIR_SOFA.zip?download=1
+Archive SHA-256: a5f123e31ab2e42697b4a7e77c8ff9fc6f87e4c0c47ee0791af121f4bd72657a
+ZIP member: H14_HRIR_SOFA/H14_48K_24bit_256tap_FIR_SOFA.sofa
+SOFA SHA-256: 138534b11963beeffd6383eee936e64c876084c2d9eea75e3f891dd487a61958
+Source: 2,114 directions; two ears; 256 samples; 48,000 Hz; zero Data.Delay.
+Receiver 0 is left and receiver 1 is right.
+
+Attribution: Copyright 2018 University of York; data recorded and developed by
+Cal Armstrong, Lewis Thresh and Gavin Kearney. Licensed under Apache License 2.0;
+provided AS IS without warranties or conditions of any kind. Original database
+and license terms: https://www.york.ac.uk/sadie-project/database.html
+License text: https://www.apache.org/licenses/LICENSE-2.0.txt
+A copy of the license is provided in sadie_h14_LICENSE.txt.
+License SHA-256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+
+Required citation: Cal Armstrong, Lewis Thresh, Damian Murphy and Gavin Kearney,
+"A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case Study of
+the SADIE II Database", Applied Sciences 8(11), 2029 (2018),
+https://doi.org/10.3390/app8112029.
+
+Modifications: all 2,114 original measurements retained in SOFA row order;
+spherical positions converted to Cartesian unit vectors; convex-hull mesh
+triangulated using scipy.spatial.ConvexHull; FIRs converted to little-endian
+float32; output serialized in hrtf 0.8.1 HRIR format. SOFA source positions are
+listener-to-source directions: +X forward, +Y left, +Z up. The sphere contains
+4,224 triangles, each sorted by vertex index and sorted lexicographically; exact
+triangle indices are listed in sadie_h14_mesh.json. The converter validates that
+all measurements are hull vertices and the origin is inside the hull.
+
+The normal build consumes the checked-in binary and needs no Python or SciPy.
+The conversion environment was CPython 3.9.6, numpy 2.0.2, scipy 1.13.1,
+h5py 3.14.0, macOS arm64. Qhull triangulation or floating-point results can vary
+across platforms; the converter checks the expected output hash before writing.
+
+Converter: Build/convert_sadie_h14.py
+Converter SHA-256: 9c7ed45b58501e4c983c51f0bb4adbf5ff1a7fc21a446a28ec39039641af52e6
+Mesh manifest SHA-256: 00e6a850bce643e4e9caa1748ce2a7f38998efa85ec287ee5f8a205bba14350b
+Asset: crates/hp2-audio/src/sadie_h14.hrir
+Asset SHA-256: c6cba5d391195a7348f8f76f56fdc9b9719d66a807e902cfb25812e089491f4c
+
+Reproduction from repository root:
+
+  python3 -m venv /tmp/hp2-sadie-venv
+  /tmp/hp2-sadie-venv/bin/pip install numpy==2.0.2 scipy==1.13.1 h5py==3.14.0
+  curl -L -o /tmp/hp2-sadie.zip 'https://zenodo.org/records/12092466/files/H14_HRIR_SOFA.zip?download=1'
+  /tmp/hp2-sadie-venv/bin/python Build/convert_sadie_h14.py /tmp/hp2-sadie.zip /tmp/hp2-sadie.hrir
+
+The final converter was run with the original archive and produced:
+
+  $ /tmp/hp2-hrtf-venv/bin/python Build/convert_sadie_h14.py /tmp/hp2-sadie.zip /tmp/hp2-sadie-final.hrir
+  c6cba5d391195a7348f8f76f56fdc9b9719d66a807e902cfb25812e089491f4c  /tmp/hp2-sadie-final.hrir
+
+This exactly matches the checked-in asset SHA-256 above.

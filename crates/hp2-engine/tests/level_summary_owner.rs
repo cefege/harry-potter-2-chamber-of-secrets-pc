@@ -41,6 +41,7 @@ fn sandbox() -> PathBuf {
 
 fn make_owner(root: &Path) -> EngineOwner {
     EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.to_path_buf(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),

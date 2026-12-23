@@ -13,6 +13,9 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
 
+#[cfg(target_family = "wasm")]
+const RECURSIVE_MARK_LIMIT: usize = 32;
+
 /// Owned GC diagnostics contain copied names, so the consumer may reenter Core.
 #[derive(Debug)]
 pub enum GcLog {
@@ -35,6 +38,10 @@ struct MarkState {
     ref_obj: Cell<*mut c_void>,
     references: Cell<i32>,
     archive: Cell<*const c_void>,
+    #[cfg(target_family = "wasm")]
+    depth: Cell<usize>,
+    #[cfg(target_family = "wasm")]
+    deferred: std::cell::RefCell<Vec<*mut c_void>>,
 }
 
 impl Default for MarkState {
@@ -44,6 +51,10 @@ impl Default for MarkState {
             ref_obj: Cell::new(ptr::null_mut()),
             references: Cell::new(0),
             archive: Cell::new(ptr::null()),
+            #[cfg(target_family = "wasm")]
+            depth: Cell::new(0),
+            #[cfg(target_family = "wasm")]
+            deferred: Default::default(),
         }
     }
 }
@@ -68,6 +79,8 @@ struct DirectGc<'a, 'b> {
     no_gc: i32,
     /// Emit the per-object edge/destroy events (each copies full names).
     trace: bool,
+    #[cfg(target_family = "wasm")]
+    defer_deep_marks: bool,
 }
 
 impl DirectGc<'_, '_> {
@@ -251,7 +264,7 @@ impl DirectGc<'_, '_> {
             }
             index += 1;
         }
-        Ok(())
+        self.access.serialize_compiled_script_roots(archive)
     }
 
     fn serialize_pending_localized(&self, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
@@ -433,12 +446,32 @@ impl<'a, 'b, 'archive> GcMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
         archive: &ObjectArchive<'archive>,
         object: *mut c_void,
     ) -> RuntimeResult<()> {
+        #[cfg(target_family = "wasm")]
+        if self.defer_deep_marks {
+            let depth = self.marks.depth.get();
+            if depth == RECURSIVE_MARK_LIMIT {
+                // The generic marker already cleared RF_UNREACHABLE. Defer
+                // only the object, never a possibly stack-backed reference slot.
+                self.marks.deferred.borrow_mut().push(object);
+                return Ok(());
+            }
+            self.marks.depth.set(depth + 1);
+            // SAFETY: the object is live until the sweep, as on the native path.
+            let result = unsafe { self.access.serialize_object(object.cast(), archive) };
+            self.marks.depth.set(depth);
+            return result;
+        }
         // SAFETY: the object came from a live reference slot and the class operation
         // is copied before it can reenter or mutate canonical storage.
         unsafe { self.access.serialize_object(object.cast(), archive) }
     }
 
     fn route_mark_error(&self, object: *mut c_void) -> RuntimeResult<()> {
+        #[cfg(target_family = "wasm")]
+        if self.defer_deep_marks && self.marks.depth.get() == RECURSIVE_MARK_LIMIT {
+            // The deferred traversal checks the routing flag after serialization.
+            return Ok(());
+        }
         let name = self.full_name(object.cast())?;
         self.emit(GcLog::SerializeRouteFailure {
             object: name.clone(),
@@ -527,7 +560,21 @@ impl<'a, 'b, 'archive> GcCollectOps<ObjectArchive<'archive>> for DirectGc<'a, 'b
         keep: u32,
         required: u32,
     ) -> RuntimeResult<()> {
-        object_gc::serialize_roots_with(archive, keep, required, self)
+        object_gc::serialize_roots_with(archive, keep, required, self)?;
+        #[cfg(target_family = "wasm")]
+        if self.defer_deep_marks {
+            loop {
+                let next = self.marks.deferred.borrow_mut().pop();
+                let Some(object) = next else { break };
+                self.marks.context.set(object);
+                GcMarkOps::serialize_object(self, archive, object)?;
+                if self.object_flags_checked(object)? & object_gc::RF_DEBUG_SERIALIZE == 0 {
+                    GcMarkOps::route_mark_error(self, object)?;
+                }
+            }
+            self.marks.context.set(ptr::null_mut());
+        }
+        Ok(())
     }
 
     fn purge_garbage(&self) -> RuntimeResult<()> {
@@ -665,6 +712,8 @@ impl CoreAccess<'_> {
             output,
             no_gc,
             trace,
+            #[cfg(target_family = "wasm")]
+            defer_deep_marks: !trace,
         };
         gc.emit(GcLog::Collecting)?;
         object_gc::initialize_marks_with(&gc)?;
@@ -693,6 +742,8 @@ impl CoreAccess<'_> {
             output,
             no_gc: 0,
             trace: true,
+            #[cfg(target_family = "wasm")]
+            defer_deep_marks: false,
         };
         // SAFETY: forwarded caller contract; generic policy preserves ignored-slot
         // clearing and committed mark/context mutations if recursion returns an error.
@@ -720,10 +771,11 @@ impl CoreAccess<'_> {
             output,
             no_gc,
             trace: true,
+            #[cfg(target_family = "wasm")]
+            defer_deep_marks: false,
         };
         // SAFETY: forwarded caller contract; the decision policy only reads and
         // conditionally rewrites the target through the exact supplied slot.
         unsafe { object_gc::attempt_delete_with(slot.cast(), keep, policy, &gc) }
     }
 }
-

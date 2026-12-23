@@ -1,7 +1,7 @@
 //! Canonical providers for the source's script console/travel/client-audio policies.
 use crate::script_console::{self, *};
-use hp2_abi::{FVector, engine::generated::{AActor, APlayerPawn, FFrame, TArrayRaw, UALAudioSubsystem, UEngine, ULevelBase, UObject, UViewport}};
-use hp2_core::{canonical_vm_native, core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
+use hp2_abi::{FVector, engine::generated::{AActor, APlayerPawn, TArrayRaw, UALAudioSubsystem, UEngine, ULevelBase, UObject, UViewport}};
+use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName, script_call::NativeCall};
 use std::{ffi::c_void, ptr};
 
 struct Calls<'a> { access: CoreAccess<'a>, error: Option<RuntimeError> }
@@ -63,8 +63,15 @@ unsafe fn collect_command(
     let release = unsafe { access.destroy_owned_fstring(&raw mut collected) };
     result.and(release)
 }
-unsafe extern "C" fn log(context: *mut c_void, frame: *mut c_void, message: *const c_void) -> i32 {
-    let result = unsafe { canonical_vm_native::log_frame_message(access(context), frame.cast::<FFrame>(), text(message)) };
+unsafe extern "C" fn log(context: *mut c_void, call: *mut c_void, message: *const c_void) -> i32 {
+    // The unformatted `FFrame::Log`: no Logf input clipping, only the final diagnostic clears.
+    let caller = unsafe { &*call.cast::<NativeCall<'_>>() }.caller();
+    let result = match caller {
+        Some(caller) => unsafe {
+            access(context).log_script_message(caller.object, caller.node.cast(), caller.offset, "Log", text(message))
+        },
+        None => Err(RuntimeError::new("native call has no caller context for script logging")),
+    };
     unsafe { complete(context, result) }
 }
 unsafe extern "C" fn destroy(context: *mut c_void, actor: *mut c_void) -> i32 {
@@ -130,8 +137,9 @@ fn player_services(context: *mut c_void) -> Hp2ScriptPlayerPawnServices {
 pub(crate) unsafe fn console_command(access: CoreAccess<'_>, actor: *mut AActor, command: *const c_void, out: *mut c_void) -> RuntimeResult<()> {
     run(access, |context| unsafe { exec(context, actor.cast(), command, out) })
 }
-pub(crate) unsafe fn error(access: CoreAccess<'_>, actor: *mut AActor, frame: *mut FFrame, message: *const c_void) -> RuntimeResult<()> {
-    run(access, |context| unsafe { script_console::error(&Hp2ScriptErrorServices { context, log, destroy }, actor.cast(), frame.cast(), message) })
+pub(crate) unsafe fn error(access: CoreAccess<'_>, actor: *mut AActor, call: &NativeCall<'_>, message: *const c_void) -> RuntimeResult<()> {
+    let call = ptr::from_ref(call).cast_mut().cast();
+    run(access, |context| unsafe { script_console::error(&Hp2ScriptErrorServices { context, log, destroy }, actor.cast(), call, message) })
 }
 pub(crate) unsafe fn client_travel(access: CoreAccess<'_>, pawn: *mut APlayerPawn, url: *const c_void, items: i32, travel: u8) -> RuntimeResult<()> {
     run(access, |context| unsafe { script_console::client_travel(&player_services(context), pawn.cast(), url, items, travel) })
@@ -157,7 +165,7 @@ pub(crate) unsafe fn level_url(access: CoreAccess<'_>, actor: *mut AActor, out: 
             let mut buffer = [0; 11];
             let decimal = crate::exec_output::decimal(port, &mut buffer);
             access.write_vm_fstring_parts(out.cast(), &[
-                hp2_core::native_text::tchar_units(host), &[i32::from(b':')],
+                hp2_core::native_text::tchar_units(host), &[hp2_core::ansi::Tchar::from(b':')],
                 hp2_core::native_text::tchar_units(decimal),
             ])
         } else {

@@ -730,7 +730,7 @@ unsafe extern "C" fn level_exec_demo(
 unsafe extern "C" fn localize_error_assign(
     _level: *mut c_void,
     _error: *mut c_void,
-    key: *const i8,
+    key: *const libc::c_char,
 ) -> i32 {
     (|| {
         let key = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
@@ -826,7 +826,7 @@ unsafe extern "C" fn app_atoi(text: *const u32, result: *mut i32) -> i32 {
 }
 
 
-unsafe extern "C" fn check_failed(_expr: *const i8, _file: *const i8, _line: i32) -> i32 {
+unsafe extern "C" fn check_failed(_expr: *const libc::c_char, _file: *const libc::c_char, _line: i32) -> i32 {
     0
 }
 unsafe extern "C" fn app_errorf(text: *const u32) -> i32 {
@@ -1694,8 +1694,8 @@ fn level_net_matches_oracle_fixture() {
 }
 
 unsafe extern "C" fn check_failed_with_pending_exception(
-    _expr: *const i8,
-    _file: *const i8,
+    _expr: *const libc::c_char,
+    _file: *const libc::c_char,
     _line: i32,
 ) -> i32 {
     1

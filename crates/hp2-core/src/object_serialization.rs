@@ -1,5 +1,5 @@
 //! UObject::Serialize orchestration over live SDK fields and exception-contained leaves.
-use crate::vm_frame;
+use crate::script_state;
 use std::ffi::c_void;
 
 /// cbindgen:prefix-with-name
@@ -87,7 +87,7 @@ fn serialize_with<E>(
             if call(Frame, 0, 0)? == 0 {
                 let object = call(Object, 0, 0)?;
                 let class = call(Class, 0, 0)?;
-                let frame = vm_frame::allocate_state(object as *mut c_void, class as *mut c_void);
+                let frame = script_state::allocate(object as *mut c_void, class as *mut c_void);
                 call(PublishFrame, frame as usize, 0)?;
             }
             let archive = call(Node, 0, 0)?;
@@ -142,7 +142,7 @@ fn serialize_with<E>(
         } else {
             let frame = call(Frame, 0, 0)?;
             if frame != 0 {
-                unsafe { vm_frame::free_state(frame as *mut _) };
+                unsafe { script_state::release(frame as *mut _) };
                 call(PublishFrame, 0, 0)?;
             }
         }

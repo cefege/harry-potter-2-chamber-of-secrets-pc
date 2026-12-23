@@ -1,485 +1,306 @@
 //! Direct canonical handlers for Engine script natives.
 
-use hp2_abi::engine::generated::{AActor, APlayerPawn, FFrame, TArrayRaw, UGameEngine, ULevel, UObject};
+use hp2_abi::engine::generated::{AActor, APlayerPawn, TArrayRaw, UGameEngine, ULevel, UObject};
 use hp2_core::{
-    canonical_vm_native::{finish_arguments, step_argument, step_argument_out, VmNativeSpec},
+    canonical_vm_native::{FrameFreeNativeSpec, FrameFreeReference},
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    script_call::{CallValue, NativeCall},
     native_text::{code_units, tchar_units},
 };
 use std::{ffi::c_void, ptr};
 
-/// Immutable canonical Engine native registrations installed before script metadata binding.
-pub static ENGINE_VM_NATIVES: &[VmNativeSpec] = &[
-    VmNativeSpec {
-        class_name: "Engine.Pawn",
-        function_name: "EAdjustJump",
-        native_index: Some(523),
-        handler: pawn_adjust_jump,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetBase",
-        native_index: Some(298),
-        handler: set_base,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetOwner",
-        native_index: Some(272),
-        handler: set_owner,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Move",
-        native_index: Some(266),
-        handler: move_actor,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Destroy",
-        native_index: Some(279),
-        handler: destroy_actor,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Spawn",
-        native_index: Some(278),
-        handler: spawn_actor,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetRotation",
-        native_index: Some(299),
-        handler: set_rotation,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "MoveSmooth",
-        native_index: Some(3969),
-        handler: move_smooth,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetLocation",
-        native_index: Some(267),
-        handler: set_location,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetCollision",
-        native_index: Some(262),
-        handler: set_collision,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetCollisionSize",
-        native_index: Some(283),
-        handler: set_collision_size,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetTimer",
-        native_index: Some(280),
-        handler: set_timer,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SaveGameExists",
-        native_index: Some(3972),
-        handler: save_game_exists,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "SetPhysics",
-        native_index: Some(3970),
-        handler: set_physics,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "FastTrace",
-        native_index: Some(548),
-        handler: fast_trace,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Trace",
-        native_index: Some(277),
-        handler: trace,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetWorldCollisionBox",
-        native_index: Some(286),
-        handler: get_world_collision_box,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetRenderExtent",
-        native_index: Some(274),
-        handler: get_render_extent,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "LinkSkelAnim",
-        native_index: None,
-        handler: link_skel_anim,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetSoundDuration",
-        native_index: None,
-        handler: get_sound_duration,
-    },
-    VmNativeSpec {
-        class_name: "Engine.WarpZoneInfo",
-        function_name: "Warp",
-        native_index: Some(314),
-        handler: warp,
-    },
-    VmNativeSpec {
-        class_name: "Engine.WarpZoneInfo",
-        function_name: "UnWarp",
-        native_index: Some(315),
-        handler: un_warp,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Multiply_ColorFloat",
-        native_index: Some(552),
-        handler: multiply_color_float,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Multiply_FloatColor",
-        native_index: Some(550),
-        handler: multiply_float_color,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Add_ColorColor",
-        native_index: Some(551),
-        handler: add_color_color,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "Subtract_ColorColor",
-        native_index: Some(549),
-        handler: subtract_color_color,
-    },
-    VmNativeSpec {
-        class_name: "Engine.PlayerPawn",
-        function_name: "GetDefaultURL",
-        native_index: None,
-        handler: get_default_url,
-    },
-    VmNativeSpec {
-        class_name: "Engine.PlayerPawn",
-        function_name: "UpdateURL",
-        native_index: Some(546),
-        handler: update_url,
-    },
-    VmNativeSpec {
-        class_name: "Engine.PlayerPawn",
-        function_name: "GetEntryLevel",
-        native_index: None,
-        handler: get_entry_level,
-    },
-    VmNativeSpec {
-        class_name: "Engine.PlayerPawn",
-        function_name: "ResetKeyboard",
-        native_index: Some(544),
-        handler: reset_keyboard,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetURLMap",
-        native_index: Some(547),
-        handler: get_url_map,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetMapName",
-        native_index: Some(539),
-        handler: get_map_name,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetNextInt",
-        native_index: None,
-        handler: get_next_int,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetNextIntDesc",
-        native_index: None,
-        handler: get_next_int_desc,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetCacheEntry",
-        native_index: None,
-        handler: get_cache_entry,
-    },
-    VmNativeSpec {
-        class_name: "Engine.Actor",
-        function_name: "GetNextSkin",
-        native_index: Some(545),
-        handler: get_next_skin,
-    },
-    VmNativeSpec {
-        class_name: "Engine.GameInfo",
-        function_name: "ParseKillMessage",
-        native_index: None,
-        handler: parse_kill_message,
-    },
-    VmNativeSpec { class_name: "Engine.ParticleFX", function_name: "NumParticles", native_index: Some(431), handler: particle_count },
-    VmNativeSpec { class_name: "Engine.ParticleFX", function_name: "AddParticle", native_index: Some(432), handler: particle_add },
-    VmNativeSpec { class_name: "Engine.ParticleFX", function_name: "GetParticleParams", native_index: Some(433), handler: particle_get_params },
-    VmNativeSpec { class_name: "Engine.ParticleFX", function_name: "SetParticleParams", native_index: Some(434), handler: particle_set_params },
-    VmNativeSpec { class_name: "Engine.ParticleFX", function_name: "RecomputeDeltas", native_index: Some(435), handler: particle_recompute },
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[0],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[1],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[2],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[3],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[4],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[5],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[6],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[7],
-    crate::canvas_vm_native::NATIVE_FUNCTIONS[8],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[0],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[1],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[2],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[3],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[4],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[5],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[6],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[7],
-    crate::actor_iterator_vm_native::NATIVE_FUNCTIONS[8],
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "PickTarget", native_index: Some(531), handler: pawn_pick_target },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "PickAnyTarget", native_index: Some(534), handler: pawn_pick_any_target },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "AddPawn", native_index: Some(529), handler: pawn_add },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "RemovePawn", native_index: Some(530), handler: pawn_remove },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "WaitForLanding", native_index: Some(527), handler: pawn_wait_for_landing },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "PollWaitForLanding", native_index: Some(528), handler: pawn_poll_wait_for_landing },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "StopWaiting", native_index: None, handler: pawn_stop_waiting },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "FindStairRotation", native_index: Some(524), handler: pawn_find_stair_rotation },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "PickWallAdjust", native_index: Some(526), handler: pawn_pick_wall_adjust },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "LineOfSightTo", native_index: Some(514), handler: pawn_line_of_sight },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "CanSee", native_index: Some(533), handler: pawn_can_see },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "pointReachable", native_index: Some(521), handler: pawn_point_reachable },
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[0],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[1],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[2],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[3],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[4],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[5],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[6],
-    crate::actor_audio_vm_native::NATIVE_FUNCTIONS[7],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[0],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[1],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[2],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[3],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[4],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[5],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[6],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[7],
-    crate::pawn_path_vm_native::NATIVE_FUNCTIONS[8],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[0],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[1],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[2],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[3],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[4],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[5],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[6],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[7],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[8],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[9],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[10],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[11],
-    crate::pawn_move_vm_native::NATIVE_FUNCTIONS[12],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[0],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[1],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[2],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[3],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[4],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[5],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[6],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[7],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[8],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[9],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[10],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[11],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[12],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[13],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[14],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[15],
-    crate::actor_script_vm_native::NATIVE_FUNCTIONS[16],
-    crate::console_vm_native::NATIVE_FUNCTIONS[0],
-    crate::console_vm_native::NATIVE_FUNCTIONS[1],
-    crate::console_vm_native::NATIVE_FUNCTIONS[2],
-    crate::console_vm_native::NATIVE_FUNCTIONS[3],
-    crate::console_vm_native::NATIVE_FUNCTIONS[4],
-    crate::console_vm_native::NATIVE_FUNCTIONS[5],
-    crate::console_vm_native::NATIVE_FUNCTIONS[6],
-    crate::console_vm_native::NATIVE_FUNCTIONS[7],
-    crate::console_vm_native::NATIVE_FUNCTIONS[8],
-    crate::console_vm_native::NATIVE_FUNCTIONS[9],
-    crate::console_vm_native::NATIVE_FUNCTIONS[10],
-    crate::console_vm_native::NATIVE_FUNCTIONS[11],
-    crate::console_vm_native::NATIVE_FUNCTIONS[12],
-    crate::console_vm_native::NATIVE_FUNCTIONS[13],
-    crate::console_vm_native::NATIVE_FUNCTIONS[14],
-    crate::console_vm_native::NATIVE_FUNCTIONS[15],
-    crate::console_vm_native::NATIVE_FUNCTIONS[16],
-    crate::console_vm_native::NATIVE_FUNCTIONS[17],
-    crate::console_vm_native::NATIVE_FUNCTIONS[18],
-    crate::console_vm_native::NATIVE_FUNCTIONS[19],
-    crate::console_vm_native::NATIVE_FUNCTIONS[20],
-    crate::console_vm_native::NATIVE_FUNCTIONS[21],
-    crate::console_vm_native::NATIVE_FUNCTIONS[22],
-    crate::console_vm_native::NATIVE_FUNCTIONS[23],
-    crate::console_vm_native::NATIVE_FUNCTIONS[24],
-    crate::console_vm_native::NATIVE_FUNCTIONS[25],
-    crate::console_vm_native::NATIVE_FUNCTIONS[26],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[0],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[1],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[2],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[3],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[4],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[5],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[6],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[7],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[8],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[9],
-    crate::actor_file_vm_native::NATIVE_FUNCTIONS[10],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[0],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[1],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[2],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[3],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[4],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[5],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[6],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[7],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[8],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[9],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[10],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[11],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[12],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[13],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[14],
-    crate::stat_log_vm_native::NATIVE_FUNCTIONS[15],
+/// Frame-free catalogs, one per migrated module. Registration order is not significant.
+pub static ENGINE_FRAME_FREE_CATALOGS: [&[FrameFreeNativeSpec]; 13] = [
+    &FRAME_FREE_NATIVES,
+    &crate::pawn_path_vm_native::FRAME_FREE_NATIVES,
+    &crate::pawn_move_vm_native::FRAME_FREE_NATIVES,
+    &crate::actor_script_vm_native::FRAME_FREE_NATIVES,
+    &crate::canvas_vm_native::FRAME_FREE_NATIVES,
+    &crate::stat_log_vm_native::FRAME_FREE_NATIVES,
+    &crate::console_vm_native::FRAME_FREE_NATIVES,
+    &crate::actor_file_vm_native::FRAME_FREE_NATIVES,
+    &crate::actor_audio_vm_native::FRAME_FREE_NATIVES,
+    &crate::scripted_texture_vm_native::FRAME_FREE_NATIVES,
+    &crate::decal_vm_native::FRAME_FREE_NATIVES,
+    &crate::trace_texture_vm_native::FRAME_FREE_NATIVES,
+    &crate::actor_iterator_vm_native::FRAME_FREE_NATIVES,
 ];
+
+/// Frame-free natives declared in this file.
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 53] = [
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetCollision", native_index: Some(262), handler: set_collision, default_for: Some(set_collision_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "EAdjustJump", native_index: Some(523), handler: pawn_adjust_jump, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetBase", native_index: Some(298), handler: set_base, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetOwner", native_index: Some(272), handler: set_owner, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Move", native_index: Some(266), handler: move_actor, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Destroy", native_index: Some(279), handler: destroy_actor, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Spawn", native_index: Some(278), handler: spawn_actor, default_for: Some(spawn_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetRotation", native_index: Some(299), handler: set_rotation, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "MoveSmooth", native_index: Some(3969), handler: move_smooth, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetLocation", native_index: Some(267), handler: set_location, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetCollisionSize", native_index: Some(283), handler: set_collision_size, default_for: Some(set_collision_size_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetTimer", native_index: Some(280), handler: set_timer, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SaveGameExists", native_index: Some(3972), handler: save_game_exists, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SetPhysics", native_index: Some(3970), handler: set_physics, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "FastTrace", native_index: Some(548), handler: fast_trace, default_for: Some(fast_trace_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Trace", native_index: Some(277), handler: trace, default_for: Some(trace_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetWorldCollisionBox", native_index: Some(286), handler: get_world_collision_box, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetRenderExtent", native_index: Some(274), handler: get_render_extent, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "LinkSkelAnim", native_index: None, handler: link_skel_anim, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetSoundDuration", native_index: None, handler: get_sound_duration, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.WarpZoneInfo", function_name: "Warp", native_index: Some(314), handler: warp, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.WarpZoneInfo", function_name: "UnWarp", native_index: Some(315), handler: un_warp, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Multiply_ColorFloat", native_index: Some(552), handler: multiply_color_float, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Multiply_FloatColor", native_index: Some(550), handler: multiply_float_color, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Add_ColorColor", native_index: Some(551), handler: add_color_color, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Subtract_ColorColor", native_index: Some(549), handler: subtract_color_color, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "GetDefaultURL", native_index: None, handler: get_default_url, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "UpdateURL", native_index: Some(546), handler: update_url, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "GetEntryLevel", native_index: None, handler: get_entry_level, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ResetKeyboard", native_index: Some(544), handler: reset_keyboard, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetURLMap", native_index: Some(547), handler: get_url_map, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetMapName", native_index: Some(539), handler: get_map_name, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetNextInt", native_index: None, handler: get_next_int, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetNextIntDesc", native_index: None, handler: get_next_int_desc, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetCacheEntry", native_index: None, handler: get_cache_entry, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetNextSkin", native_index: Some(545), handler: get_next_skin, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.GameInfo", function_name: "ParseKillMessage", native_index: None, handler: parse_kill_message, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.ParticleFX", function_name: "NumParticles", native_index: Some(431), handler: particle_count, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.ParticleFX", function_name: "AddParticle", native_index: Some(432), handler: particle_add, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.ParticleFX", function_name: "SetParticleParams", native_index: Some(434), handler: particle_set_params, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.ParticleFX", function_name: "RecomputeDeltas", native_index: Some(435), handler: particle_recompute, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "PickTarget", native_index: Some(531), handler: pawn_pick_target, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "PickAnyTarget", native_index: Some(534), handler: pawn_pick_any_target, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "AddPawn", native_index: Some(529), handler: pawn_add, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "RemovePawn", native_index: Some(530), handler: pawn_remove, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "WaitForLanding", native_index: Some(527), handler: pawn_wait_for_landing, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "StopWaiting", native_index: None, handler: pawn_stop_waiting, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "FindStairRotation", native_index: Some(524), handler: pawn_find_stair_rotation, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "PickWallAdjust", native_index: Some(526), handler: pawn_pick_wall_adjust, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "LineOfSightTo", native_index: Some(514), handler: pawn_line_of_sight, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "CanSee", native_index: Some(533), handler: pawn_can_see, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "pointReachable", native_index: Some(521), handler: pawn_point_reachable, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.ParticleFX", function_name: "GetParticleParams", native_index: Some(433), handler: particle_get_params, default_for: None },
+];
+
+/// Index of `GetParticleParams` in `FRAME_FREE_NATIVES` (the last entry).
+const GET_PARTICLE_PARAMS: usize = 52;
+
+/// `GetParticleParams` writes its retail by-value `Params` (flags 0x80, not `out`) through the caller's variable
+/// (the original implicit `P_GET_STRUCT_REF`): argument ordinal 1 is a caller-lvalue reference.
+pub static ENGINE_FRAME_FREE_REFERENCES: [FrameFreeReference; 1] =
+    [FrameFreeReference { spec: &FRAME_FREE_NATIVES[GET_PARTICLE_PARAMS], arguments: 1 << 1 }];
+
+
+const ROTATOR: &str = "Core.Object.Rotator";
+const COLOR: &str = "Core.Object.Color";
+const BOUNDING_BOX: &str = "Core.Object.BoundingBox";
+const PARTICLE_PARAMS: &str = "Engine.ParticleFX.ParticleParams";
+
+/// Checked address of a by-value or out struct element of exactly `T`'s width.
+///
+/// # Errors
+/// The element is not a struct of `identity`, or its reflected width is not `size_of::<T>()`.
+pub(crate) fn struct_slot<T>(call: &NativeCall<'_>, value: CallValue, identity: &str) -> RuntimeResult<*mut T> {
+    let slot = call.value_address(value, 0)?;
+    if slot.field.kind != "Core.StructProperty"
+        || slot.extent != std::mem::size_of::<T>()
+        || !slot.field.type_identity.is_some_and(|actual| actual.eq_ignore_ascii_case(identity))
+    {
+        return Err(RuntimeError::new("native call value kind or width mismatch"));
+    }
+    Ok(slot.address.cast())
+}
+
+/// Reads a plain-data struct argument without changing its bits.
+///
+/// # Safety
+/// `T` is the plain-data ABI mirror of the reflected struct `identity`.
+pub(crate) unsafe fn read_struct<T: Copy>(call: &NativeCall<'_>, value: CallValue, identity: &str) -> RuntimeResult<T> {
+    Ok(unsafe { struct_slot::<T>(call, value, identity)?.read_unaligned() })
+}
+
+/// Writes a plain-data struct argument or return and publishes a return as initialized.
+///
+/// # Safety
+/// `T` is the plain-data ABI mirror of the reflected struct `identity`.
+pub(crate) unsafe fn write_struct<T: Copy>(call: &NativeCall<'_>, value: CallValue, identity: &str, data: T) -> RuntimeResult<()> {
+    unsafe { struct_slot::<T>(call, value, identity)?.write_unaligned(data); }
+    if value == CallValue::Return {
+        // SAFETY: the plain-data return was completely written above.
+        unsafe { call.mark_return_initialized(); }
+    }
+    Ok(())
+}
+
+/// Address a native writes an out argument through: the caller's lvalue when one was captured,
+/// otherwise the call's own argument slot (the old scratch destination for a non-lvalue).
+pub(crate) fn out_address(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<*mut u8> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?.address;
+    Ok(call.out_destinations().iter().find(|destination| destination.argument == argument)
+        .map_or(slot, |destination| destination.storage.address))
+}
+
+/// Refreshes an out argument's slot from the lvalue the native wrote through, so the call owner's
+/// copyback (which also runs after a handler error) restores the value the original left in place.
+///
+/// # Safety
+/// The argument is a plain-data out parameter whose destination, if any, is still live.
+pub(crate) unsafe fn refresh_out_slot(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<()> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?;
+    let destination = out_address(call, argument)?;
+    if destination != slot.address {
+        unsafe { ptr::copy(destination, slot.address, slot.extent); }
+    }
+    Ok(())
+}
+
+/// Stores a plain-data out value through the caller's lvalue and the argument slot.
+///
+/// # Safety
+/// `T` is the plain-data mirror of the out argument's reflected type.
+pub(crate) unsafe fn write_out<T: Copy>(call: &NativeCall<'_>, argument: usize, data: T) -> RuntimeResult<()> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?;
+    if slot.extent != std::mem::size_of::<T>() {
+        return Err(RuntimeError::new("native call value kind or width mismatch"));
+    }
+    let destination = out_address(call, argument)?;
+    unsafe {
+        destination.cast::<T>().write_unaligned(data);
+        slot.address.cast::<T>().write_unaligned(data);
+    }
+    Ok(())
+}
+
+fn string_slot(call: &NativeCall<'_>, value: CallValue) -> RuntimeResult<*mut u8> {
+    let slot = call.value_address(value, 0)?;
+    if slot.field.kind != "Core.StrProperty" || slot.extent != std::mem::size_of::<TArrayRaw>() {
+        return Err(RuntimeError::new("native call value kind or width mismatch"));
+    }
+    Ok(slot.address)
+}
+
+/// Borrows an FString argument's `Len()` characters, embedded NULs included, as the old frame
+/// adapters did through `fstring_units`.
+///
+/// # Safety
+/// The argument is an initialized FString owned by the call for the lifetime of the borrow.
+unsafe fn fstring_argument<'a>(call: &NativeCall<'a>, argument: usize) -> RuntimeResult<&'a [hp2_core::ansi::Tchar]> {
+    Ok(unsafe { hp2_core::native_text::fstring_units(string_slot(call, CallValue::Argument(argument))?.cast()) })
+}
+
+/// Replaces an FString out argument or return through the same canonical writer the frame
+/// adapters used, so the empty-string representation and NUL truncation are unchanged.
+///
+/// # Safety
+/// `text` does not overlap the destination allocation.
+unsafe fn write_fstring(access: CoreAccess<'_>, call: &NativeCall<'_>, value: CallValue, text: &[hp2_core::ansi::Tchar]) -> RuntimeResult<()> {
+    unsafe { access.write_vm_fstring_result(string_slot(call, value)?.cast(), text)?; }
+    if value == CallValue::Return {
+        // SAFETY: the canonical writer left a complete FString in the return.
+        unsafe { call.mark_return_initialized(); }
+    }
+    Ok(())
+}
+
+/// Writes a UBOOL result whose owner returned an `i32` verbatim, as the old adapters stored the
+/// whole word; a return held in the parameter block still gets only its reflected bit.
+/// Writes exactly one byte of the bool return slot, as the original particle adapters did (`result.cast::<u8>()`).
+/// The other three bytes keep whatever the caller's return storage held.
+fn set_bool_byte(call: &mut NativeCall<'_>, value: bool) -> RuntimeResult<()> {
+    if call.result_storage().is_some() {
+        let slot = call.value_address(CallValue::Return, 0)?;
+        if slot.field.kind != "Core.BoolProperty" || slot.extent != 4 {
+            return Err(RuntimeError::new("native call value kind or width mismatch"));
+        }
+        unsafe {
+            slot.address.cast::<u8>().write_unaligned(u8::from(value));
+            call.mark_return_initialized();
+        }
+        Ok(())
+    } else {
+        call.set_boolean(CallValue::Return, 0, value)
+    }
+}
+
+fn set_bool_word(call: &mut NativeCall<'_>, word: i32) -> RuntimeResult<()> {
+    if call.result_storage().is_some() {
+        let slot = call.value_address(CallValue::Return, 0)?;
+        if slot.field.kind != "Core.BoolProperty" || slot.extent != 4 {
+            return Err(RuntimeError::new("native call value kind or width mismatch"));
+        }
+        unsafe {
+            slot.address.cast::<i32>().write_unaligned(word);
+            call.mark_return_initialized();
+        }
+        Ok(())
+    } else {
+        call.set_boolean(CallValue::Return, 0, word != 0)
+    }
+}
 
 /// Applies `AActor.SetBase` to canonical actors and dispatches relation events through Core.
 ///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`; `result`
-/// must satisfy the native's void result layout.
-unsafe fn set_base(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut new_base = std::ptr::null_mut::<AActor>();
-    unsafe {
-        step_argument(access, frame, (&raw mut new_base).cast())?;
-        finish_arguments(access, frame)?;
-        crate::level_lifecycle_owner::set_base(access, object.cast(), new_base, true)
-    }
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_base(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let new_base = call.object(CallValue::Argument(0), 0)?.cast::<AActor>();
+    unsafe { crate::level_lifecycle_owner::set_base(access, object.cast(), new_base, true) }
 }
+
 /// Applies `AActor.SetOwner` to canonical actors and dispatches relation events through Core.
 ///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`; `result`
-/// must satisfy the native's void result layout.
-unsafe fn set_owner(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut new_owner = std::ptr::null_mut::<AActor>();
-    unsafe {
-        step_argument(access, frame, (&raw mut new_owner).cast())?;
-        finish_arguments(access, frame)?;
-        crate::level_lifecycle_owner::set_owner(access, object.cast(), new_owner)
-    }
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_owner(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let new_owner = call.object(CallValue::Argument(0), 0)?.cast::<AActor>();
+    unsafe { crate::level_lifecycle_owner::set_owner(access, object.cast(), new_owner) }
 }
+
 /// Applies `AActor.Move` through canonical Level movement and writes its UBOOL result.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn move_actor(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn move_actor(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut delta = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    unsafe {
-        step_argument(access, frame, (&raw mut delta).cast())?;
-        finish_arguments(access, frame)?;
+    let delta = call.vector(CallValue::Argument(0), 0)?;
+    let moved = unsafe {
         let level = (*actor).x_level.cast();
         let rotation = std::ptr::addr_of!((*actor).rotation).read_unaligned();
         let mut hit: hp2_abi::engine::generated::FCheckResult = std::mem::zeroed();
-        let moved = crate::level_move_owner::move_actor(
+        crate::level_move_owner::move_actor(
             access, level, actor, delta, rotation, &mut hit, false, false, false, false,
-        )?;
-        result.cast::<u32>().write_unaligned(u32::from(moved));
-    }
-    Ok(())
+        )?
+    };
+    call.set_boolean(CallValue::Return, 0, moved)
 }
+
 /// Runs canonical `AActor.Destroy` and writes its UBOOL return value.
 ///
 /// # Safety
-/// `object` and `frame` point to live canonical VM values owned by `access`; `result`
-/// points to a writable UBOOL result slot.
-unsafe fn destroy_actor(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        let actor = object.cast::<AActor>();
-        let destroyed = crate::level_lifecycle_owner::destroy_actor(
-            access,
-            (*actor).x_level.cast(),
-            actor,
-            false,
-        )?;
-        result.cast::<u32>().write_unaligned(u32::from(destroyed));
-    }
-    Ok(())
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn destroy_actor(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let actor = object.cast::<AActor>();
+    let destroyed = unsafe {
+        crate::level_lifecycle_owner::destroy_actor(access, (*actor).x_level.cast(), actor, false)?
+    };
+    call.set_boolean(CallValue::Return, 0, destroyed)
 }
+
 /// Runs script-native spawn on canonical actors and writes the spawned object reference.
 ///
+/// The tag is assigned to the spawned actor after the spawn returns, as before.
+///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn spawn_actor(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn spawn_actor(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut class = std::ptr::null_mut::<hp2_abi::engine::generated::UClass>();
-    let mut owner = std::ptr::null_mut::<AActor>();
-    let mut spawn_tag = hp2_abi::engine::generated::FName { index: 0 };
-    let mut location = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut rotation = hp2_abi::engine::generated::FRotator { pitch: 0, yaw: 0, roll: 0 };
-    unsafe {
-        step_argument(access, frame, (&raw mut class).cast())?;
-        step_argument(access, frame, (&raw mut owner).cast())?;
-        step_argument(access, frame, (&raw mut spawn_tag).cast())?;
-        location = std::ptr::addr_of!((*actor).location).read_unaligned();
-        step_argument(access, frame, (&raw mut location).cast())?;
-        rotation = std::ptr::addr_of!((*actor).rotation).read_unaligned();
-        step_argument(access, frame, (&raw mut rotation).cast())?;
-        finish_arguments(access, frame)?;
+    let class = call.object(CallValue::Argument(0), 0)?.cast::<hp2_abi::engine::generated::UClass>();
+    let owner = call.object(CallValue::Argument(1), 0)?.cast::<AActor>();
+    let spawn_tag = call.name(CallValue::Argument(2), 0)?;
+    let location = call.vector(CallValue::Argument(3), 0)?;
+    let rotation = unsafe { read_struct::<hp2_abi::engine::generated::FRotator>(call, CallValue::Argument(4), ROTATOR)? };
+    let spawned = unsafe {
         crate::live_trace_owner::creature_class_resolution(access, class, actor);
         let spawned = crate::level_spawn_actor_owner::spawn_actor(
             access,
@@ -495,30 +316,44 @@ unsafe fn spawn_actor(
             false,
         )?;
         if !spawned.is_null() {
-            std::ptr::addr_of_mut!((*spawned).tag).write_unaligned(spawn_tag.index.to_ne_bytes());
+            std::ptr::addr_of_mut!((*spawned).tag).write_unaligned(spawn_tag);
         }
-        result.cast::<*mut AActor>().write_unaligned(spawned);
+        spawned
+    };
+    unsafe { call.set_object(CallValue::Return, 0, spawned.cast()) }
+}
+
+/// `P_GET_VECTOR_OPTX(SpawnLocation, Location)` and `P_GET_ROTATOR_OPTX(SpawnRotation, Rotation)`.
+///
+/// The owner/tag optionals default to their zero storage. The old frame adapter seeded each
+/// receiver default immediately before stepping its argument, which is this same order.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` the argument's constructed storage.
+unsafe fn spawn_default(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    let actor = object.cast::<AActor>();
+    unsafe {
+        match argument {
+            1 | 2 => {}
+            3 => slot.cast::<hp2_abi::FVector>().write_unaligned(std::ptr::addr_of!((*actor).location).read_unaligned()),
+            4 => slot.cast::<hp2_abi::engine::generated::FRotator>().write_unaligned(std::ptr::addr_of!((*actor).rotation).read_unaligned()),
+            _ => return Err(RuntimeError::new("Spawn has no optional argument at this position")),
+        }
     }
     Ok(())
 }
+
 /// Moves the canonical actor to the requested rotation through Level's movement policy.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn set_rotation(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_rotation(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut rotation = hp2_abi::engine::generated::FRotator { pitch: 0, yaw: 0, roll: 0 };
-    unsafe {
-        step_argument(access, frame, (&raw mut rotation).cast())?;
-        finish_arguments(access, frame)?;
+    let rotation = unsafe { read_struct::<hp2_abi::engine::generated::FRotator>(call, CallValue::Argument(0), ROTATOR)? };
+    let moved = unsafe {
         let level = (*actor).x_level.cast();
         let mut hit: hp2_abi::engine::generated::FCheckResult = std::mem::zeroed();
-        let moved = crate::level_move_owner::move_actor(
+        crate::level_move_owner::move_actor(
             access,
             level,
             actor,
@@ -529,53 +364,34 @@ unsafe fn set_rotation(
             false,
             false,
             false,
-        )?;
-        result.cast::<u32>().write_unaligned(u32::from(moved));
-    }
-    Ok(())
+        )?
+    };
+    call.set_boolean(CallValue::Return, 0, moved)
 }
 
 /// Runs the canonical actor MoveSmooth policy and writes its UBOOL result.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn move_smooth(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut delta = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    unsafe {
-        step_argument(access, frame, (&raw mut delta).cast())?;
-        finish_arguments(access, frame)?;
-        let moved = crate::actor_physics_owner::move_smooth(access, object.cast(), delta)?;
-        result.cast::<u32>().write_unaligned(u32::from(moved));
-    }
-    Ok(())
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn move_smooth(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let delta = call.vector(CallValue::Argument(0), 0)?;
+    let moved = unsafe { crate::actor_physics_owner::move_smooth(access, object.cast(), delta)? };
+    call.set_boolean(CallValue::Return, 0, moved)
 }
+
 /// Applies `AActor.SetLocation` with FarMoveActor's placement and touch notifications.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn set_location(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_location(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut location = unsafe { std::ptr::addr_of!((*actor).location).read_unaligned() };
-    unsafe {
-        step_argument(access, frame, (&raw mut location).cast())?;
-        finish_arguments(access, frame)?;
-        let moved = crate::level_move_owner::far_move_actor(
-            access, (*actor).x_level.cast(), actor, location, false, false,
-        )?;
-        result.cast::<u32>().write_unaligned(u32::from(moved));
-    }
-    Ok(())
+    let location = call.vector(CallValue::Argument(0), 0)?;
+    let moved = unsafe {
+        crate::level_move_owner::far_move_actor(access, (*actor).x_level.cast(), actor, location, false, false)?
+    };
+    call.set_boolean(CallValue::Return, 0, moved)
 }
+
 struct CoreActorCollisionOps<'a>(CoreAccess<'a>);
 
 impl crate::actor::ActorCollisionOps for CoreActorCollisionOps<'_> {
@@ -598,99 +414,93 @@ impl crate::actor::ActorCollisionOps for CoreActorCollisionOps<'_> {
 
 /// Applies `AActor.SetCollision` directly to canonical actors.
 ///
+/// An omitted optional flag keeps the actor's current value; an explicit `false` clears it.
+/// The current values are read after all arguments are evaluated.
+///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`.
-unsafe fn set_collision(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` must be a live canonical actor owned by `access`.
+unsafe fn set_collision(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut collide_actors = unsafe { u32::from((*actor).b_collide_actors()) };
-    let mut block_actors = unsafe { u32::from((*actor).b_block_actors()) };
-    let mut block_players = unsafe { u32::from((*actor).b_block_players()) };
-    unsafe {
-        step_argument(access, frame, (&raw mut collide_actors).cast())?;
-        step_argument(access, frame, (&raw mut block_actors).cast())?;
-        step_argument(access, frame, (&raw mut block_players).cast())?;
-        finish_arguments(access, frame)?;
-        let mut ops = CoreActorCollisionOps(access);
-        crate::actor::set_collision_with_ops(
-            &mut ops,
-            actor,
-            collide_actors != 0,
-            block_actors != 0,
-            block_players != 0,
-        )
-    }
+    // Omitted arguments already hold their receiver defaults, resolved at their own position.
+    let mut flags = [false; 3];
+    for (argument, flag) in flags.iter_mut().enumerate() { *flag = call.boolean(CallValue::Argument(argument), 0)?; }
+    let mut ops = CoreActorCollisionOps(access);
+    unsafe { crate::actor::set_collision_with_ops(&mut ops, actor, flags[0], flags[1], flags[2]) }
+}
+
+/// `P_GET_UBOOL_OPTX(bCollideActors / bBlockActors / bBlockPlayers)` for `SetCollision`.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` the argument's constructed boolean storage.
+unsafe fn set_collision_default(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    let actor = object.cast::<AActor>();
+    let value = unsafe { match argument {
+        0 => (*actor).b_collide_actors(),
+        1 => (*actor).b_block_actors(),
+        2 => (*actor).b_block_players(),
+        _ => return Err(RuntimeError::new("SetCollision has three optional arguments")),
+    } };
+    unsafe { slot.cast::<u32>().write_unaligned(u32::from(value)); }
+    Ok(())
 }
 
 /// Applies `AActor.SetCollisionSize` and writes its true UBOOL result.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn set_collision_size(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_collision_size(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut radius = unsafe { std::ptr::addr_of!((*actor).collision_radius).read_unaligned() };
-    let mut height = unsafe { std::ptr::addr_of!((*actor).collision_height).read_unaligned() };
-    let mut width = unsafe { std::ptr::addr_of!((*actor).collision_width).read_unaligned() };
+    let radius = call.float(CallValue::Argument(0), 0)?;
+    let height = call.float(CallValue::Argument(1), 0)?;
+    let width = call.float(CallValue::Argument(2), 0)?;
     unsafe {
-        step_argument(access, frame, (&raw mut radius).cast())?;
-        step_argument(access, frame, (&raw mut height).cast())?;
-        step_argument(access, frame, (&raw mut width).cast())?;
-        finish_arguments(access, frame)?;
         std::ptr::addr_of_mut!((*actor).collision_width).write_unaligned(width);
         let mut ops = CoreActorCollisionOps(access);
         crate::actor::set_collision_size_with_ops(&mut ops, actor, radius, height)?;
-        result.cast::<u32>().write_unaligned(1);
     }
+    call.set_boolean(CallValue::Return, 0, true)
+}
+
+/// `P_GET_FLOAT_OPTX(NewRadius / NewHeight / NewWidth, CollisionRadius / Height / Width)`.
+///
+/// The old frame adapter seeded all three receiver values even though only `NewWidth` is
+/// optional in retail; the retail declaration omits nothing else, so this hook only ever
+/// runs for `NewWidth`, now read at its own position rather than before the first argument.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` the argument's constructed float storage.
+unsafe fn set_collision_size_default(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    let actor = object.cast::<AActor>();
+    let value = unsafe { match argument {
+        0 => std::ptr::addr_of!((*actor).collision_radius).read_unaligned(),
+        1 => std::ptr::addr_of!((*actor).collision_height).read_unaligned(),
+        2 => std::ptr::addr_of!((*actor).collision_width).read_unaligned(),
+        _ => return Err(RuntimeError::new("SetCollisionSize has three arguments")),
+    } };
+    unsafe { slot.cast::<f32>().write_unaligned(value); }
     Ok(())
 }
+
 /// Applies `AActor.SetTimer` through its field-only actor policy.
 ///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`.
-unsafe fn set_timer(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut timer_rate = 0.0_f32;
-    let mut looping = 0_u32;
-    unsafe {
-        step_argument(access, frame, (&raw mut timer_rate).cast())?;
-        step_argument(access, frame, (&raw mut looping).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor::exec_set_timer(object.cast(), timer_rate, looping as i32);
-    }
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_timer(_access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let timer_rate = call.float(CallValue::Argument(0), 0)?;
+    let looping = call.boolean(CallValue::Argument(1), 0)?;
+    unsafe { crate::actor::exec_set_timer(object.cast(), timer_rate, i32::from(looping)); }
     Ok(())
 }
+
 /// Queries the canonical save-slot path for `Save9.usa`.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn save_game_exists(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        let size = crate::file_channel_owner::save_slot_file_size(access, 9)?;
-        result
-            .cast::<u32>()
-            .write_unaligned(u32::from(crate::actor::save_game_exists(size)));
-    }
-    Ok(())
+/// `access` owns the live file channel.
+unsafe fn save_game_exists(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let size = crate::file_channel_owner::save_slot_file_size(access, 9)?;
+    call.set_boolean(CallValue::Return, 0, crate::actor::save_game_exists(size))
 }
+
 struct CoreSetPhysicsOps<'a>(CoreAccess<'a>);
 
 impl crate::physic::dispatch::SetPhysicsOps for CoreSetPhysicsOps<'_> {
@@ -711,54 +521,28 @@ impl crate::physic::dispatch::SetPhysicsOps for CoreSetPhysicsOps<'_> {
 /// Applies `AActor.SetPhysics` through the shared Core/native physics policy.
 ///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`.
-unsafe fn set_physics(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut new_physics = 0_u8;
-    unsafe {
-        step_argument(access, frame, (&raw mut new_physics).cast())?;
-        finish_arguments(access, frame)?;
-        let mut ops = CoreSetPhysicsOps(access);
-        crate::physic::dispatch::set_physics_with_ops(
-            &mut ops,
-            object.cast(),
-            new_physics,
-            std::ptr::null_mut(),
-        )
-    }
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn set_physics(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let new_physics = call.byte(CallValue::Argument(0), 0)?;
+    let mut ops = CoreSetPhysicsOps(access);
+    unsafe { crate::physic::dispatch::set_physics_with_ops(&mut ops, object.cast(), new_physics, std::ptr::null_mut()) }
 }
-/// Performs `AActor.Trace` with canonical Level tracing and live reference arguments.
+
+/// Performs `AActor.Trace` with canonical Level tracing; the hit outputs are published only
+/// after the trace succeeds, through the caller's live lvalues.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn trace(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn trace(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut hit_location = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut hit_normal = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut trace_end = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut trace_start = unsafe { std::ptr::addr_of!((*actor).location).read_unaligned() };
-    let mut trace_actors = unsafe { u32::from((*actor).b_collide_actors()) };
-    let mut trace_extent = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
+    let trace_end = call.vector(CallValue::Argument(2), 0)?;
+    let trace_start = call.vector(CallValue::Argument(3), 0)?;
+    let trace_actors = call.boolean(CallValue::Argument(4), 0)?;
+    let trace_extent = call.vector(CallValue::Argument(5), 0)?;
     unsafe {
-        let hit_location_ptr = step_argument_out(access, frame, (&raw mut hit_location).cast())?;
-        let hit_normal_ptr = step_argument_out(access, frame, (&raw mut hit_normal).cast())?;
-        step_argument(access, frame, (&raw mut trace_end).cast())?;
-        step_argument(access, frame, (&raw mut trace_start).cast())?;
-        step_argument(access, frame, (&raw mut trace_actors).cast())?;
-        step_argument(access, frame, (&raw mut trace_extent).cast())?;
-        finish_arguments(access, frame)?;
         let mut hit: hp2_abi::engine::generated::FCheckResult = std::mem::zeroed();
         hit.time = 1.0;
-        let trace_flags = if trace_actors != 0 {
+        let trace_flags = if trace_actors {
             crate::levact::TRACE_ALL_COLLIDING
         } else {
             crate::levact::TRACE_LEVEL | crate::levact::TRACE_MOVERS
@@ -774,365 +558,225 @@ unsafe fn trace(
             trace_extent,
             0,
         )?;
-        hit_location_ptr.cast::<hp2_abi::FVector>().write_unaligned(hit.location);
+        write_out(call, 0, hit.location)?;
+        write_out(call, 1, hit.normal)?;
+        call.set_object(CallValue::Return, 0, hit.actor.cast())
+    }
+}
 
-        hit_normal_ptr.cast::<hp2_abi::FVector>().write_unaligned(hit.normal);
-        result.cast::<*mut c_void>().write_unaligned(hit.actor);
+/// `P_GET_VECTOR_OPTX(TraceStart, Location)`, `P_GET_UBOOL_OPTX(bTraceActors, bCollideActors)` and
+/// the zero `Extent` for `Trace`, each resolved at its own position.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` the argument's constructed storage.
+unsafe fn trace_default(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    let actor = object.cast::<AActor>();
+    unsafe {
+        match argument {
+            3 => slot.cast::<hp2_abi::FVector>().write_unaligned(std::ptr::addr_of!((*actor).location).read_unaligned()),
+            4 => slot.cast::<u32>().write_unaligned(u32::from((*actor).b_collide_actors())),
+            5 => slot.cast::<hp2_abi::FVector>().write_unaligned(hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 }),
+            _ => return Err(RuntimeError::new("Trace has no optional argument at this position")),
+        }
     }
     Ok(())
 }
+
 /// Computes canonical world collision bounds with the requested visual primitive selection.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn get_world_collision_box(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut visual = 0_u32;
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn get_world_collision_box(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let visual = call.boolean(CallValue::Argument(0), 0)?;
     unsafe {
-        step_argument(access, frame, (&raw mut visual).cast())?;
-        finish_arguments(access, frame)?;
-        let bounds = crate::collision_owner::actor_collision_box_visual(
-            access,
-            object.cast(),
-            visual != 0,
-        )?;
-        result.cast::<hp2_abi::engine::generated::FBox>().write_unaligned(bounds);
+        let bounds = crate::collision_owner::actor_collision_box_visual(access, object.cast(), visual)?;
+        write_struct(call, CallValue::Return, BOUNDING_BOX, bounds)
     }
-    Ok(())
 }
 
 /// Performs `AActor.FastTrace` against the actor's canonical level model.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn fast_trace(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn fast_trace(_access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
-    let mut trace_end = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut trace_start = unsafe { std::ptr::addr_of!((*actor).location).read_unaligned() };
-    unsafe {
-        step_argument(access, frame, (&raw mut trace_end).cast())?;
-        step_argument(access, frame, (&raw mut trace_start).cast())?;
-        finish_arguments(access, frame)?;
+    let trace_end = call.vector(CallValue::Argument(0), 0)?;
+    let trace_start = call.vector(CallValue::Argument(1), 0)?;
+    let clear = unsafe {
         let level = (*actor).x_level.cast::<hp2_abi::engine::generated::ULevel>();
         let model = (*level).model.cast::<hp2_abi::engine::generated::UModel>();
-        let clear = crate::collision_owner::model_fast_line_check(model, trace_end, trace_start)?;
-        result.cast::<u32>().write_unaligned(u32::from(clear));
-    }
+        crate::collision_owner::model_fast_line_check(model, trace_end, trace_start)?
+    };
+    call.set_boolean(CallValue::Return, 0, clear)
+}
+
+/// `P_GET_VECTOR_OPTX(TraceStart, Location)` for `FastTrace`.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` the argument's constructed vector storage.
+unsafe fn fast_trace_default(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    if argument != 1 { return Err(RuntimeError::new("FastTrace has one optional argument")); }
+    let actor = object.cast::<AActor>();
+    unsafe { slot.cast::<hp2_abi::FVector>().write_unaligned(std::ptr::addr_of!((*actor).location).read_unaligned()); }
     Ok(())
 }
+
 /// Returns local visual primitive bounds as a canonical render extent.
 ///
 /// # Safety
-/// `object`, `frame`, and `result` point to live canonical VM values owned by `access`.
-unsafe fn get_render_extent(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        let extent = crate::collision_owner::actor_render_extent(access, object.cast())?;
-        result.cast::<hp2_abi::FVector>().write_unaligned(extent);
-    }
-    Ok(())
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn get_render_extent(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let extent = unsafe { crate::collision_owner::actor_render_extent(access, object.cast())? };
+    call.set_vector(CallValue::Return, 0, extent)
 }
 
-/// Applies `AWarpZoneInfo.Warp` using canonical out-argument lvalues and its direct Rust owner.
+/// Applies `AWarpZoneInfo.Warp`/`UnWarp` through the caller's live out lvalues.
 ///
 /// # Safety
-/// `object` and `frame` point to live canonical VM values owned by `access`.
-unsafe fn warp(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut location = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut velocity = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut rotation = hp2_abi::engine::generated::FRotator { pitch: 0, yaw: 0, roll: 0 };
+/// `object` is a live canonical warp zone owned by `access`.
+unsafe fn warp_transform(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>, forward: bool) -> RuntimeResult<()> {
+    let location = out_address(call, 0)?;
+    let velocity = out_address(call, 1)?;
+    let rotation = out_address(call, 2)?;
     unsafe {
-        let location = step_argument_out(access, frame, (&raw mut location).cast())?;
-        let velocity = step_argument_out(access, frame, (&raw mut velocity).cast())?;
-        let rotation = step_argument_out(access, frame, (&raw mut rotation).cast())?;
-        finish_arguments(access, frame)?;
-        crate::warp_owner::transform(
-            access,
-            object.cast(),
-            location.cast(),
-            velocity.cast(),
-            rotation.cast(),
-            true,
-        )
+        let outcome = crate::warp_owner::transform(access, object.cast(), location.cast(), velocity.cast(), rotation.cast(), forward);
+        for argument in 0..3 { refresh_out_slot(call, argument)?; }
+        outcome
     }
 }
 
-/// Applies `AWarpZoneInfo.UnWarp` using the inverse coordinate transform and Core out arguments.
+/// Applies `AWarpZoneInfo.Warp`.
 ///
 /// # Safety
-/// `object` and `frame` point to live canonical VM values owned by `access`.
-unsafe fn un_warp(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut location = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut velocity = hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut rotation = hp2_abi::engine::generated::FRotator { pitch: 0, yaw: 0, roll: 0 };
-    unsafe {
-        let location = step_argument_out(access, frame, (&raw mut location).cast())?;
-        let velocity = step_argument_out(access, frame, (&raw mut velocity).cast())?;
-        let rotation = step_argument_out(access, frame, (&raw mut rotation).cast())?;
-        finish_arguments(access, frame)?;
-        crate::warp_owner::transform(
-            access,
-            object.cast(),
-            location.cast(),
-            velocity.cast(),
-            rotation.cast(),
-            false,
-        )
-    }
+/// `object` is a live canonical warp zone owned by `access`.
+unsafe fn warp(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { warp_transform(access, object, call, true) }
+}
+
+/// Applies `AWarpZoneInfo.UnWarp` using the inverse coordinate transform.
+///
+/// # Safety
+/// `object` is a live canonical warp zone owned by `access`.
+unsafe fn un_warp(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { warp_transform(access, object, call, false) }
 }
 
 /// Reads the canonical Sound duration; a null sound returns zero as in the source native.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn get_sound_duration(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut sound = std::ptr::null_mut::<UObject>();
-    unsafe {
-        step_argument(access, frame, (&raw mut sound).cast())?;
-        finish_arguments(access, frame)?;
-        if sound.is_null() {
-            result.cast::<f32>().write_unaligned(0.0);
-        } else {
-            let class = access.native_class("Engine.Sound")?;
-            if !hp2_core::object_model::is_a(sound.cast(), class.cast()) {
-                return Err(hp2_core::core_access::RuntimeError::new(
-                    "AActor.GetSoundDuration received a non-Sound object",
-                ));
-            }
-            let duration = crate::sound_owner::get_duration(access, sound.cast())?;
-            result.cast::<f32>().write_unaligned(duration);
-        }
+/// `access` owns the live Engine.Sound class and sound object.
+unsafe fn get_sound_duration(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let sound = call.object(CallValue::Argument(0), 0)?;
+    if sound.is_null() {
+        return call.set_float(CallValue::Return, 0, 0.0);
     }
-    Ok(())
+    let class = access.native_class("Engine.Sound")?;
+    if !unsafe { hp2_core::object_model::is_a(sound.cast(), class.cast()) } {
+        return Err(RuntimeError::new("AActor.GetSoundDuration received a non-Sound object"));
+    }
+    let duration = unsafe { crate::sound_owner::get_duration(access, sound.cast())? };
+    call.set_float(CallValue::Return, 0, duration)
 }
 
 /// Links or clears the actor's skeletal animation resource.
 ///
 /// # Safety
-/// `object` and `frame` must point to live canonical VM values owned by `access`.
-unsafe fn link_skel_anim(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut animation = std::ptr::null_mut::<UObject>();
-    unsafe {
-        step_argument(access, frame, (&raw mut animation).cast())?;
-        finish_arguments(access, frame)?;
-        if crate::actor_anim::link_skeletal_animation(object.cast(), animation.cast()) != 0 {
-            return Err(hp2_core::core_access::RuntimeError::new(
-                "AActor.LinkSkelAnim received a null Actor",
-            ));
-        }
+/// `object` is a live canonical actor owned by `access`.
+unsafe fn link_skel_anim(_access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let animation = call.object(CallValue::Argument(0), 0)?;
+    if unsafe { crate::actor_anim::link_skeletal_animation(object.cast(), animation.cast()) } != 0 {
+        return Err(RuntimeError::new("AActor.LinkSkelAnim received a null Actor"));
     }
     Ok(())
 }
+
 /// Implements the native FColor-times-float operator through the shared color kernel.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn multiply_color_float(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut color = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
-    let mut factor = 0.0_f32;
+/// The call's FColor arguments and return follow the retail declaration.
+unsafe fn multiply_color_float(_access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        step_argument(access, frame, (&raw mut color).cast())?;
-        step_argument(access, frame, (&raw mut factor).cast())?;
-        finish_arguments(access, frame)?;
-        result.cast::<hp2_abi::FColor>()
-            .write_unaligned(crate::actor_color::multiply_color_float(color, factor));
+        let color = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(0), COLOR)?;
+        let factor = call.float(CallValue::Argument(1), 0)?;
+        write_struct(call, CallValue::Return, COLOR, crate::actor_color::multiply_color_float(color, factor))
     }
-    Ok(())
 }
 
 /// Implements the native float-times-FColor operator through the shared color kernel.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn multiply_float_color(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut factor = 0.0_f32;
-    let mut color = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
+/// The call's FColor arguments and return follow the retail declaration.
+unsafe fn multiply_float_color(_access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        step_argument(access, frame, (&raw mut factor).cast())?;
-        step_argument(access, frame, (&raw mut color).cast())?;
-        finish_arguments(access, frame)?;
-        result.cast::<hp2_abi::FColor>()
-            .write_unaligned(crate::actor_color::multiply_float_color(factor, color));
+        let factor = call.float(CallValue::Argument(0), 0)?;
+        let color = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(1), COLOR)?;
+        write_struct(call, CallValue::Return, COLOR, crate::actor_color::multiply_float_color(factor, color))
     }
-    Ok(())
 }
 
 /// Implements native FColor addition with the shared color kernel.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn add_color_color(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut left = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
-    let mut right = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
+/// The call's FColor arguments and return follow the retail declaration.
+unsafe fn add_color_color(_access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        step_argument(access, frame, (&raw mut left).cast())?;
-        step_argument(access, frame, (&raw mut right).cast())?;
-        finish_arguments(access, frame)?;
-        result.cast::<hp2_abi::FColor>()
-            .write_unaligned(crate::actor_color::add_color_color(left, right));
+        let left = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(0), COLOR)?;
+        let right = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(1), COLOR)?;
+        write_struct(call, CallValue::Return, COLOR, crate::actor_color::add_color_color(left, right))
     }
-    Ok(())
 }
 
 /// Implements native FColor subtraction with the shared color kernel.
 ///
 /// # Safety
-/// `frame` and `result` point to live canonical VM values owned by `access`.
-unsafe fn subtract_color_color(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut left = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
-    let mut right = hp2_abi::FColor { r: 0, g: 0, b: 0, a: 0 };
+/// The call's FColor arguments and return follow the retail declaration.
+unsafe fn subtract_color_color(_access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        step_argument(access, frame, (&raw mut left).cast())?;
-        step_argument(access, frame, (&raw mut right).cast())?;
-        finish_arguments(access, frame)?;
-        result.cast::<hp2_abi::FColor>()
-            .write_unaligned(crate::actor_color::subtract_color_color(left, right));
+        let left = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(0), COLOR)?;
+        let right = read_struct::<hp2_abi::FColor>(call, CallValue::Argument(1), COLOR)?;
+        write_struct(call, CallValue::Return, COLOR, crate::actor_color::subtract_color_color(left, right))
     }
-    Ok(())
 }
 
 /// Substitutes the three GameInfo kill-message tokens into a canonical FString result.
 ///
 /// # Safety
-/// The frame and result must be live canonical VM storage owned by `access`.
-unsafe fn parse_kill_message(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut killer_name = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut victim_name = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut weapon_name = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut kill_message = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut killer_name).cast())?;
-            step_argument(access, frame, (&raw mut victim_name).cast())?;
-            step_argument(access, frame, (&raw mut weapon_name).cast())?;
-            step_argument(access, frame, (&raw mut kill_message).cast())?;
-            finish_arguments(access, frame)?;
-            let message = crate::game_info::parse_kill_message(
-                hp2_core::native_text::fstring_units(&killer_name),
-                hp2_core::native_text::fstring_units(&victim_name),
-                hp2_core::native_text::fstring_units(&weapon_name),
-                hp2_core::native_text::fstring_units(&kill_message),
-            );
-            access.write_vm_fstring_result(result.cast(), &message)
-        })()
-    };
-
-    let release_killer = unsafe { access.release_vm_fstring_argument(&mut killer_name) };
-    let release_victim = unsafe { access.release_vm_fstring_argument(&mut victim_name) };
-    let release_weapon = unsafe { access.release_vm_fstring_argument(&mut weapon_name) };
-    let release_message = unsafe { access.release_vm_fstring_argument(&mut kill_message) };
-    operation
-        .and(release_killer)
-        .and(release_victim)
-        .and(release_weapon)
-        .and(release_message)
+/// The call's four FString arguments and FString return follow the retail declaration.
+unsafe fn parse_kill_message(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let message = crate::game_info::parse_kill_message(
+            fstring_argument(call, 0)?,
+            fstring_argument(call, 1)?,
+            fstring_argument(call, 2)?,
+            fstring_argument(call, 3)?,
+        );
+        write_fstring(access, call, CallValue::Return, &message)
+    }
 }
 
 /// Resolves the next map through the shared Engine search-path policy.
 ///
 /// # Safety
-/// The frame and result must be live canonical VM storage owned by `access`.
-unsafe fn get_map_name(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut prefix = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut map = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut dir = 0_i32;
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut prefix).cast())?;
-            step_argument(access, frame, (&raw mut map).cast())?;
-            step_argument(access, frame, (&raw mut dir).cast())?;
-            finish_arguments(access, frame)?;
-            access.write_vm_fstring_result(result.cast(), &[])?;
-            let value = crate::pawn_native_files_owner::get_map_name(
-                access,
-                code_units(hp2_core::native_text::fstring_units(&prefix)),
-                code_units(hp2_core::native_text::fstring_units(&map)),
-                dir,
-            )?;
-            access.write_vm_fstring_result(result.cast(), tchar_units(&value))
-        })()
-    };
-    let release_prefix = unsafe { access.release_vm_fstring_argument(&mut prefix) };
-    let release_map = unsafe { access.release_vm_fstring_argument(&mut map) };
-    operation.and(release_prefix).and(release_map)
+/// The call's two FString arguments, int and FString return follow the retail declaration.
+unsafe fn get_map_name(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let dir = call.int(CallValue::Argument(2), 0)?;
+    unsafe {
+        write_fstring(access, call, CallValue::Return, &[])?;
+        let value = crate::pawn_native_files_owner::get_map_name(
+            access,
+            code_units(fstring_argument(call, 0)?),
+            code_units(fstring_argument(call, 1)?),
+            dir,
+        )?;
+        write_fstring(access, call, CallValue::Return, tchar_units(&value))
+    }
 }
 
-/// Copies the live GameEngine URL map into the VM result FString.
+/// Copies the live GameEngine URL map into the result FString.
 ///
 /// # Safety
-/// The actor, frame, and result must be live canonical VM values owned by `access`.
-unsafe fn get_url_map(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; }
+/// The actor and its Level/GameEngine chain are live canonical values owned by `access`.
+unsafe fn get_url_map(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     let actor = object.cast::<AActor>();
     if actor.is_null() {
         return Err(RuntimeError::new("GetURLMap received a null canonical Actor"));
@@ -1145,63 +789,40 @@ unsafe fn get_url_map(
     if engine.is_null() {
         return Err(RuntimeError::new("GetURLMap Level has no canonical GameEngine"));
     }
-    let map = unsafe { hp2_core::native_text::fstring_units(std::ptr::addr_of!((*engine).last_url.map)) };
-    access.write_vm_fstring_result(result.cast(), map)
+    unsafe {
+        let map = hp2_core::native_text::fstring_units(std::ptr::addr_of!((*engine).last_url.map));
+        write_fstring(access, call, CallValue::Return, map)
+    }
 }
 
 /// Returns the saved DefaultPlayer URL option through the canonical URL owner.
 ///
 /// # Safety
-/// The frame and result must be live canonical VM storage owned by `access`.
-unsafe fn get_default_url(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut option = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut option).cast())?;
-            finish_arguments(access, frame)?;
-            let value = crate::pawn_native_files_owner::get_default_url(
-                access,
-                code_units(hp2_core::native_text::fstring_units(&option)),
-            )?;
-            access.write_vm_fstring_result(result.cast(), tchar_units(&value))
-        })()
-    };
-    let release = unsafe { access.release_vm_fstring_argument(&mut option) };
-    operation.and(release)
+/// The call's FString argument and return follow the retail declaration.
+unsafe fn get_default_url(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let value = crate::pawn_native_files_owner::get_default_url(access, code_units(fstring_argument(call, 0)?))?;
+        write_fstring(access, call, CallValue::Return, tchar_units(&value))
+    }
 }
 
 /// Runs PlayerPawn.ResetKeyboard against the actual local input class.
 ///
 /// # Safety
-/// `object` and `frame` are live canonical PlayerPawn/VM records.
-unsafe fn reset_keyboard(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        crate::pawn_native_files_owner::reset_keyboard(access, object.cast())
-    }
+/// `object` is a live canonical PlayerPawn.
+unsafe fn reset_keyboard(access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::pawn_native_files_owner::reset_keyboard(access, object.cast()) }
 }
 
 /// Returns `UGameEngine.GEntry`'s level-info actor without C++ service dispatch.
 ///
 /// # Safety
-/// The PlayerPawn, frame, and result must be live canonical VM values owned by `access`.
-unsafe fn get_entry_level(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; }
-    let info = unsafe { entry_level_info(object)? };
-    unsafe { result.cast::<*mut c_void>().write_unaligned(info.cast()); }
-    Ok(())
+/// The PlayerPawn and its Level/GameEngine/Entry chain are live canonical values.
+unsafe fn get_entry_level(_access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let info = entry_level_info(object)?;
+        call.set_object(CallValue::Return, 0, info)
+    }
 }
 
 /// Returns the Entry level-info actor for the same canonical owner chain as GetEntryLevel.
@@ -1232,354 +853,233 @@ pub(crate) unsafe fn entry_level_info(object: *mut UObject) -> RuntimeResult<*mu
 /// Adds and optionally persists one URL option through the canonical URL policy.
 ///
 /// # Safety
-/// The PlayerPawn, frame, and result must be live canonical VM values owned by `access`.
-unsafe fn update_url(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut option = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut value = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut save = 0_i32;
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut option).cast())?;
-            step_argument(access, frame, (&raw mut value).cast())?;
-            step_argument(access, frame, (&raw mut save).cast())?;
-            finish_arguments(access, frame)?;
-            crate::pawn_native_files_owner::update_url(
-                access,
-                object.cast(),
-                code_units(hp2_core::native_text::fstring_units(&option)),
-                code_units(hp2_core::native_text::fstring_units(&value)),
-                save != 0,
-            )
-        })()
-    };
-    let release_option = unsafe { access.release_vm_fstring_argument(&mut option) };
-    let release_value = unsafe { access.release_vm_fstring_argument(&mut value) };
-    operation.and(release_option).and(release_value)
+/// `object` is a live canonical PlayerPawn owned by `access`.
+unsafe fn update_url(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let save = call.boolean(CallValue::Argument(2), 0)?;
+    unsafe {
+        crate::pawn_native_files_owner::update_url(
+            access,
+            object.cast(),
+            code_units(fstring_argument(call, 0)?),
+            code_units(fstring_argument(call, 1)?),
+            save,
+        )
+    }
 }
+
 /// Reads the selected canonical Cache.ini row into its two out FString arguments.
 ///
+/// Both outs are cleared before the lookup, so a failed lookup leaves them empty.
+///
 /// # Safety
-/// The frame, output FString slots, and result must be live canonical VM storage.
-unsafe fn get_cache_entry(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut number = 0_i32;
-    let mut guid = std::ptr::null_mut::<c_void>();
-    let mut filename = std::ptr::null_mut::<c_void>();
-    unsafe {
-        step_argument(access, frame, (&raw mut number).cast())?;
-        let guid_out = step_argument_out(access, frame, (&raw mut guid).cast())?;
-        let filename_out = step_argument_out(access, frame, (&raw mut filename).cast())?;
-        finish_arguments(access, frame)?;
-        access.write_vm_fstring_result(guid_out.cast(), &[])?;
-        access.write_vm_fstring_result(filename_out.cast(), &[])?;
+/// The call's out FString slots follow the retail declaration.
+unsafe fn get_cache_entry(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let number = call.int(CallValue::Argument(0), 0)?;
+    let found = unsafe {
+        write_fstring(access, call, CallValue::Argument(1), &[])?;
+        write_fstring(access, call, CallValue::Argument(2), &[])?;
         let entry = crate::pawn_native_files_owner::get_cache_entry(access, number)?;
         if let Some((guid, filename)) = entry {
-            access.write_vm_fstring_result(guid_out.cast(), tchar_units(&guid))?;
-            access.write_vm_fstring_result(filename_out.cast(), tchar_units(&filename))?;
-            result.cast::<i32>().write_unaligned(1);
+            write_fstring(access, call, CallValue::Argument(1), tchar_units(&guid))?;
+            write_fstring(access, call, CallValue::Argument(2), tchar_units(&filename))?;
+            true
         } else {
-            result.cast::<i32>().write_unaligned(0);
+            false
         }
-    }
-    Ok(())
+    };
+    call.set_boolean(CallValue::Return, 0, found)
 }
 
 /// Returns the next registry object name using Core-owned registry policy.
 ///
 /// # Safety
-/// The frame and FString result must be live canonical VM storage owned by `access`.
-unsafe fn get_next_int(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut class_name = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut number = 0_i32;
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut class_name).cast())?;
-            step_argument(access, frame, (&raw mut number).cast())?;
-            finish_arguments(access, frame)?;
-            let value = crate::pawn_native_files_owner::get_next_int(
-                access,
-                code_units(hp2_core::native_text::fstring_units(&class_name)),
-                number,
-            )?;
-            access.write_vm_fstring_result(result.cast(), tchar_units(&value))
-        })()
-    };
-    let release = unsafe { access.release_vm_fstring_argument(&mut class_name) };
-    operation.and(release)
+/// The call's FString argument, int and FString return follow the retail declaration.
+unsafe fn get_next_int(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let number = call.int(CallValue::Argument(1), 0)?;
+    unsafe {
+        let value = crate::pawn_native_files_owner::get_next_int(access, code_units(fstring_argument(call, 0)?), number)?;
+        write_fstring(access, call, CallValue::Return, tchar_units(&value))
+    }
 }
 
-/// Returns registry object and description strings through canonical out FString slots.
+/// Returns registry object and description strings through the two out FString arguments.
 ///
 /// # Safety
-/// The frame and out FString slots must be live canonical VM storage owned by `access`.
-unsafe fn get_next_int_desc(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut class_name = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut number = 0_i32;
-    let mut entry = std::ptr::null_mut::<c_void>();
-    let mut description = std::ptr::null_mut::<c_void>();
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut class_name).cast())?;
-            step_argument(access, frame, (&raw mut number).cast())?;
-            let entry_out = step_argument_out(access, frame, (&raw mut entry).cast())?;
-            let description_out = step_argument_out(access, frame, (&raw mut description).cast())?;
-            finish_arguments(access, frame)?;
-            let (entry, description) = crate::pawn_native_files_owner::get_next_int_desc(
-                access,
-                code_units(hp2_core::native_text::fstring_units(&class_name)),
-                number,
-            )?;
-            access.write_vm_fstring_result(entry_out.cast(), tchar_units(&entry))?;
-            access.write_vm_fstring_result(description_out.cast(), tchar_units(&description))
-        })()
-    };
-    let release = unsafe { access.release_vm_fstring_argument(&mut class_name) };
-    operation.and(release)
+/// The call's out FString slots follow the retail declaration.
+unsafe fn get_next_int_desc(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let number = call.int(CallValue::Argument(1), 0)?;
+    unsafe {
+        let (entry, description) = crate::pawn_native_files_owner::get_next_int_desc(
+            access,
+            code_units(fstring_argument(call, 0)?),
+            number,
+        )?;
+        write_fstring(access, call, CallValue::Argument(2), tchar_units(&entry))?;
+        write_fstring(access, call, CallValue::Argument(3), tchar_units(&description))
+    }
 }
 
 /// Selects a texture registry entry using the shared Core/native skin policy.
 ///
 /// # Safety
-/// The frame and out FString slots must be live canonical VM storage owned by `access`.
-unsafe fn get_next_skin(
-    access: CoreAccess<'_>,
-    _object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
-) -> RuntimeResult<()> {
-    let mut prefix = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut current = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let mut direction = 0_i32;
-    let mut skin = std::ptr::null_mut::<c_void>();
-    let mut description = std::ptr::null_mut::<c_void>();
-    let operation = unsafe {
-        (|| {
-            step_argument(access, frame, (&raw mut prefix).cast())?;
-            step_argument(access, frame, (&raw mut current).cast())?;
-            step_argument(access, frame, (&raw mut direction).cast())?;
-            let skin_out = step_argument_out(access, frame, (&raw mut skin).cast())?;
-            let description_out = step_argument_out(access, frame, (&raw mut description).cast())?;
-            finish_arguments(access, frame)?;
-            let (skin, description) = crate::pawn_native_files_owner::get_next_skin(
-                access,
-                code_units(hp2_core::native_text::fstring_units(&prefix)),
-                code_units(hp2_core::native_text::fstring_units(&current)),
-                direction,
-            )?;
-            access.write_vm_fstring_result(skin_out.cast(), tchar_units(&skin))?;
-            access.write_vm_fstring_result(description_out.cast(), tchar_units(&description))
-        })()
-    };
-    let release_prefix = unsafe { access.release_vm_fstring_argument(&mut prefix) };
-    let release_current = unsafe { access.release_vm_fstring_argument(&mut current) };
-    operation.and(release_prefix).and(release_current)
-}
-
-unsafe fn particle_count(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+/// The call's out FString slots follow the retail declaration.
+unsafe fn get_next_skin(access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let direction = call.int(CallValue::Argument(2), 0)?;
     unsafe {
-        finish_arguments(access, frame)?;
-        result.cast::<i32>().write_unaligned(crate::particle_fx_owner::num_particles(access, object.cast())?);
-    }
-    Ok(())
-}
-
-unsafe fn particle_add(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    let mut id = 0i32;
-    let mut location = crate::vec::zero();
-    unsafe {
-        step_argument(access, frame, ptr::addr_of_mut!(id).cast())?;
-        step_argument(access, frame, ptr::addr_of_mut!(location).cast())?;
-        finish_arguments(access, frame)?;
-        crate::particle_fx_owner::add_particle(access, object.cast(), id, &location)
+        let (skin, description) = crate::pawn_native_files_owner::get_next_skin(
+            access,
+            code_units(fstring_argument(call, 0)?),
+            code_units(fstring_argument(call, 1)?),
+            direction,
+        )?;
+        write_fstring(access, call, CallValue::Argument(3), tchar_units(&skin))?;
+        write_fstring(access, call, CallValue::Argument(4), tchar_units(&description))
     }
 }
 
-unsafe fn particle_parameters(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void, write: bool) -> RuntimeResult<()> {
-    let mut id = 0i32;
-    // All fields are numeric scalars or plain vectors/colors; zero is valid.
-    let mut temporary: crate::particle_fx::FParticleParams = unsafe { std::mem::zeroed() };
+unsafe fn particle_count(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let count = unsafe { crate::particle_fx_owner::num_particles(access, object.cast())? };
+    call.set_int(CallValue::Return, 0, count)
+}
+
+unsafe fn particle_add(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let id = call.int(CallValue::Argument(0), 0)?;
+    let location = call.vector(CallValue::Argument(1), 0)?;
+    unsafe { crate::particle_fx_owner::add_particle(access, object.cast(), id, &location) }
+}
+
+/// `SetParticleParams(int, ParticleParams)`: the retail declaration passes the struct by value,
+/// so the call's copy-in slot is the struct the owner reads.
+///
+/// # Safety
+/// `object` is a live canonical ParticleFX owned by `access`.
+unsafe fn particle_set_params(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let id = call.int(CallValue::Argument(0), 0)?;
     unsafe {
-        step_argument(access, frame, ptr::addr_of_mut!(id).cast())?;
-        let address = step_argument_out(access, frame, ptr::addr_of_mut!(temporary).cast())?;
-        let params = if address.is_null() { ptr::addr_of_mut!(temporary) } else { address.cast() };
-        finish_arguments(access, frame)?;
-        let found = if write {
-            crate::particle_fx_owner::set_particle_params(access, object.cast(), id, params)?
-        } else {
-            crate::particle_fx_owner::get_particle_params(access, object.cast(), id, params)?
-        };
-        result.cast::<u8>().write_unaligned(u8::from(found));
+        let params = struct_slot::<crate::particle_fx::FParticleParams>(call, CallValue::Argument(1), PARTICLE_PARAMS)?;
+        let found = crate::particle_fx_owner::set_particle_params(access, object.cast(), id, params)?;
+        set_bool_byte(call, found)
     }
-    Ok(())
 }
 
-unsafe fn particle_get_params(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { particle_parameters(access, object, frame, result, false) }
-}
-
-unsafe fn particle_set_params(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { particle_parameters(access, object, frame, result, true) }
-}
-
-unsafe fn particle_recompute(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut id = 0i32;
+/// `GetParticleParams(int, ParticleParams)`: fills the `Params` argument, which the bridge captures as a caller
+/// reference (copy-in, copyback after the handler, also on error), and returns whether the id exists
+/// (one-byte bool write, as the original).
+///
+/// # Safety
+/// `object` is a live canonical ParticleFX owned by `access`.
+unsafe fn particle_get_params(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let id = call.int(CallValue::Argument(0), 0)?;
     unsafe {
-        step_argument(access, frame, ptr::addr_of_mut!(id).cast())?;
-        finish_arguments(access, frame)?;
-        result.cast::<u8>().write_unaligned(u8::from(crate::particle_fx_owner::recompute_deltas(access, object.cast(), id)?));
+        let params = struct_slot::<crate::particle_fx::FParticleParams>(call, CallValue::Argument(1), PARTICLE_PARAMS)?;
+        let found = crate::particle_fx_owner::get_particle_params(access, object.cast(), id, params)?;
+        set_bool_byte(call, found)
     }
-    Ok(())
 }
 
-unsafe fn pawn_pick_target(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe { pawn_pick(access, object, frame, result, false) }
+unsafe fn particle_recompute(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let id = call.int(CallValue::Argument(0), 0)?;
+    let found = unsafe { crate::particle_fx_owner::recompute_deltas(access, object.cast(), id)? };
+    set_bool_byte(call, found)
 }
 
-unsafe fn pawn_pick_any_target(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe { pawn_pick(access, object, frame, result, true) }
+unsafe fn pawn_pick_target(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { pawn_pick(access, object, call, false) }
 }
 
-unsafe fn pawn_pick(
-    access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void,
-    any: bool,
-) -> RuntimeResult<()> {
-    if object.is_null() || result.is_null() {
+unsafe fn pawn_pick_any_target(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { pawn_pick(access, object, call, true) }
+}
+
+/// Pawn.PickTarget / PickAnyTarget(out float bestAim, out float bestDist, vector FireDir, vector projStart).
+///
+/// The target owner reads and rewrites both floats while it scans, so it receives the caller's
+/// destination lvalues; the slots are refreshed from them afterwards so the call owner's copyback
+/// (which also runs when this handler fails) restores what the original left in place.
+///
+/// # Safety
+/// `object` is a live canonical pawn owned by `access`.
+unsafe fn pawn_pick(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>, any: bool) -> RuntimeResult<()> {
+    if object.is_null() {
         return Err(RuntimeError::new("Canonical target selection requires a Pawn and result storage"));
     }
-    let mut aim = 0_f32;
-    let mut distance = 0_f32;
-    let mut direction = hp2_abi::FVector { x: 0., y: 0., z: 0. };
-    let mut start = direction;
+    let aim = out_address(call, 0)?.cast::<f32>();
+    let distance = out_address(call, 1)?.cast::<f32>();
+    let direction = call.vector(CallValue::Argument(2), 0)?;
+    let start = call.vector(CallValue::Argument(3), 0)?;
     unsafe {
-        let aim = hp2_core::canonical_vm_native::step_argument_out(access, frame, (&raw mut aim).cast())?.cast::<f32>();
-        let distance = hp2_core::canonical_vm_native::step_argument_out(access, frame, (&raw mut distance).cast())?.cast::<f32>();
-        step_argument(access, frame, (&raw mut direction).cast())?;
-        step_argument(access, frame, (&raw mut start).cast())?;
-        finish_arguments(access, frame)?;
         let selected = if any {
-            crate::pawn_native_ai_owner::pick_any_target(access, object.cast(), aim, distance, direction, start)?
+            crate::pawn_native_ai_owner::pick_any_target(access, object.cast(), aim, distance, direction, start)
         } else {
-            crate::pawn_native_ai_owner::pick_target(access, object.cast(), aim, distance, direction, start)?.cast()
+            crate::pawn_native_ai_owner::pick_target(access, object.cast(), aim, distance, direction, start).map(|pawn| pawn.cast::<AActor>())
         };
-        result.cast::<*mut c_void>().write_unaligned(selected.cast());
-    }
-    Ok(())
-}
-
-unsafe fn pawn_add(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        crate::pawn_native_ai_owner::add_pawn(object.cast())
-    }
-}
-unsafe fn pawn_remove(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        crate::pawn_native_ai_owner::remove_pawn(object.cast())
+        refresh_out_slot(call, 0)?;
+        refresh_out_slot(call, 1)?;
+        call.set_object(CallValue::Return, 0, selected?.cast())
     }
 }
 
-unsafe fn pawn_wait_for_landing(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        crate::pawn_native_ai_owner::wait_for_landing(object.cast())
-    }
+unsafe fn pawn_add(_access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::pawn_native_ai_owner::add_pawn(object.cast()) }
 }
-unsafe fn pawn_poll_wait_for_landing(access: CoreAccess<'_>, object: *mut UObject, _: *mut FFrame, delta: *mut c_void) -> RuntimeResult<()> {
-    unsafe { crate::pawn_native_ai_owner::poll_wait_for_landing(access, object.cast(), delta.cast()) }
-}
-unsafe fn pawn_stop_waiting(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe {
-        finish_arguments(access, frame)?;
-        crate::pawn_native_ai_owner::stop_waiting(object.cast())
-    }
+unsafe fn pawn_remove(_access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::pawn_native_ai_owner::remove_pawn(object.cast()) }
 }
 
-unsafe fn pawn_find_stair_rotation(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut delta = 0_f32;
-    unsafe {
-        step_argument(access, frame, (&raw mut delta).cast())?;
-        finish_arguments(access, frame)?;
-        let rotation = crate::pawn_native_ai_owner::find_stair_rotation(access, object.cast(), delta)?;
-        result.cast::<i32>().write_unaligned(rotation);
-    }
-    Ok(())
+unsafe fn pawn_wait_for_landing(_access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::pawn_native_ai_owner::wait_for_landing(object.cast()) }
+}
+unsafe fn pawn_stop_waiting(_access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::pawn_native_ai_owner::stop_waiting(object.cast()) }
 }
 
-unsafe fn pawn_pick_wall_adjust(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn pawn_find_stair_rotation(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let delta = call.float(CallValue::Argument(0), 0)?;
+    let rotation = unsafe { crate::pawn_native_ai_owner::find_stair_rotation(access, object.cast(), delta)? };
+    call.set_int(CallValue::Return, 0, rotation)
+}
+
+unsafe fn pawn_pick_wall_adjust(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        finish_arguments(access, frame)?;
         crate::pawn_native_move::clock_find_path_begin(object.cast())
             .map_err(|_| RuntimeError::new("Canonical PickWallAdjust clock failed"))?;
         let adjusted = crate::actor_tick_owner::pick_wall_adjust(access, object.cast())?;
-        result.cast::<u32>().write_unaligned(adjusted as u32);
+        set_bool_word(call, adjusted)?;
         crate::pawn_native_move::clock_find_path_end(object.cast())
             .map_err(|_| RuntimeError::new("Canonical PickWallAdjust unclock failed"))
     }
 }
-unsafe fn pawn_line_of_sight(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { pawn_sight(access, object, frame, result, 0) }
+unsafe fn pawn_line_of_sight(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { pawn_sight(access, object, call, 0) }
 }
-unsafe fn pawn_can_see(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { pawn_sight(access, object, frame, result, 1) }
+unsafe fn pawn_can_see(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { pawn_sight(access, object, call, 1) }
 }
-unsafe fn pawn_sight(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void, show_self: i32) -> RuntimeResult<()> {
-    let mut other = ptr::null_mut::<AActor>();
-    unsafe {
-        step_argument(access, frame, (&raw mut other).cast())?;
-        finish_arguments(access, frame)?;
-        let visible = crate::actor_tick_owner::line_of_sight_to(access, object.cast(), other, show_self)?;
-        result.cast::<u32>().write_unaligned(u32::from(visible));
-    }
-    Ok(())
+unsafe fn pawn_sight(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>, show_self: i32) -> RuntimeResult<()> {
+    let other = call.object(CallValue::Argument(0), 0)?.cast::<AActor>();
+    let visible = unsafe { crate::actor_tick_owner::line_of_sight_to(access, object.cast(), other, show_self)? };
+    call.set_boolean(CallValue::Return, 0, visible)
 }
 
-unsafe fn pawn_point_reachable(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut point = hp2_abi::FVector { x: 0., y: 0., z: 0. };
+unsafe fn pawn_point_reachable(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let point = call.vector(CallValue::Argument(0), 0)?;
     unsafe {
-        step_argument(access, frame, (&raw mut point).cast())?;
-        finish_arguments(access, frame)?;
         crate::pawn_native_move::clock_find_path_begin(object.cast())
             .map_err(|_| RuntimeError::new("Canonical pointReachable clock failed"))?;
         let reachable = crate::pawn_reach_owner::point_reachable(access, object.cast(), point, 0)?;
-        result.cast::<i32>().write_unaligned(reachable);
+        set_bool_word(call, reachable)?;
         crate::pawn_native_move::clock_find_path_end(object.cast())
             .map_err(|_| RuntimeError::new("Canonical pointReachable unclock failed"))
     }
 }
 
-unsafe fn pawn_adjust_jump(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn pawn_adjust_jump(_access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
         let pawn = object.cast::<hp2_abi::engine::generated::APawn>();
         let mut velocity = (*pawn).base.velocity;
         crate::pawn_reach::suggest_jump_velocity(pawn, (*pawn).destination, &raw mut velocity)
             .map_err(|status| RuntimeError::new(&format!("Canonical EAdjustJump failed ({status})")))?;
         // The source computes the jump before P_FINISH, and never writes Pawn.Velocity.
-        finish_arguments(access, frame)?;
-        result.cast::<hp2_abi::FVector>().write_unaligned(velocity);
+        call.set_vector(CallValue::Return, 0, velocity)
     }
-    Ok(())
 }

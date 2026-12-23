@@ -1,15 +1,12 @@
 //! Direct property-text operations over Rust-owned Core records.
 
-use crate::ansi::Tchar;
+use crate::ansi::{Tchar, libc::wcstol};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::name_owner::FindName;
 use crate::property_text::{self, Hp2TextCall as Call, Hp2TextFormat as Format, Hp2TextInteger as Integer, Hp2TextKind as Kind, Hp2TextOperation as Operation, Hp2TextPointer as Pointer, Hp2TextWarning as Warning, PropertyTextOps};
 use hp2_abi::engine::generated::{UArrayProperty, UClass, UField, UObject, UProperty, UStruct};
 use std::ffi::c_void;
 use std::ptr;
-unsafe extern "C" {
-    fn wcstol(text: *const Tchar, end: *mut *mut Tchar, base: i32) -> std::ffi::c_long;
-}
 
 type Object = *mut c_void;
 
@@ -699,6 +696,7 @@ mod tests {
         std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
         fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
         let owner = CoreOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
         }).unwrap();

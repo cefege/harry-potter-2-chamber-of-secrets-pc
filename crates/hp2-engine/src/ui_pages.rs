@@ -1,25 +1,61 @@
-//! The Sound/Video page written with `hp2-ui`. The stock page's controls stay alive but hidden:
-//! they remain the source of truth and keep doing the real work (every setting still flows
-//! through the stock `Notify` handlers and the `stock_*` modules); this module is the view and the
-//! input handling on top of them.
+//! Settings views over the live stock Sound/Video controls and settings owners.
+//! Stock controls remain alive for their Notify handlers; this module owns presentation and input.
 use std::{cell::RefCell, collections::HashMap, ffi::c_void, rc::Rc};
 
 use hp2_abi::engine::generated::{UFunction, UObject};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
 use hp2_ui::{
-    Align, Color, Edges, Font, Justify, Key, PointerButton, PopupMetrics, Signal, Size, Skin, SkinPart, SliderMetrics, Store, Style, Stylesheet, Ui,
+    Font, Key, PointerButton, Signal, Size, Store, Ui,
     button, checkbox, col, label, row, select, slider,
 };
 
 use crate::{
-    stock_graphics_menu::{boolean, children, field, live, object, prop, read_boolean, set_text, text, Weak},
+    stock_graphics_menu::{boolean, field, live, object, prop, read_boolean, set_text, text, Weak},
     ui_host::{class_name_of, find_class, name_of, read_string, HostMetrics, Surface},
+    ui_theme,
     ui_vm::{invoke, V},
 };
 
 const PAGE_CLASS: &str = "FESoundVideoPage";
-const GREEN: Color = Color(40, 180, 40, 255);
-const GREY: Color = Color(200, 200, 200, 255);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum SettingsSection {
+    #[default]
+    Display,
+    Graphics,
+    Audio,
+    Gameplay,
+    Input,
+}
+
+impl SettingsSection {
+    fn caption(self) -> &'static str {
+        match self {
+            Self::Display => "Display",
+            Self::Graphics => "Graphics",
+            Self::Audio => "Audio",
+            Self::Gameplay => "Gameplay",
+            Self::Input => "Input",
+        }
+    }
+}
+
+/// Selects the next settings page, including any already-mounted page.
+pub(crate) fn select_settings_section(section: SettingsSection) {
+    SECTION.with(|current| current.set(section));
+    SECTION_LOG.with(|pending| pending.borrow_mut().push(section));
+    PAGES.with(|pages| {
+        if let Ok(mut pages) = pages.try_borrow_mut() {
+            for page in pages.iter_mut() {
+                page.data.queue.borrow_mut().clear();
+                page.data.more.set(false);
+                page.data.section.set(section);
+                page.ui.key(Key::Escape);
+                page.ui.update();
+            }
+        }
+    });
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ctl {
@@ -32,6 +68,7 @@ enum Ctl {
     Textures,
     Display,
     ShowFps,
+    Gameplay(usize),
     Advanced(usize),
     Quality(usize),
 }
@@ -45,6 +82,8 @@ enum Command {
     Quality(usize, bool),
     /// "More options" entry `index` set to a value (0/1 for toggles, choice index, or a number).
     Extra(usize, f32),
+    OpenBindings,
+    Back,
 }
 
 /// How a "More options" entry is edited.
@@ -62,7 +101,18 @@ pub(crate) struct ExtraOption {
     pub set: unsafe fn(CoreAccess<'_>, f32) -> RuntimeResult<()>,
 }
 
-/// Every "More options" entry, in display order (two columns, first half on the left).
+/// Index of the main Display checkbox in the shared extra-setting backend list.
+const CINEMATIC_BARS_EXTRA: usize = 14;
+const GAMEPAD_INVERT_Y_EXTRA: usize = 15;
+const BLOOM_STRENGTH_EXTRA: usize = 16;
+
+const GAMEPLAY_CONTROLS: [(&str, &str); 3] = [
+    ("AutoCenterCamCheck", "Auto-center camera"),
+    ("AutoJumpCheck", "Auto-jump"),
+    ("AutoDrinkPotionCheck", "Auto-drink potion"),
+];
+
+/// Additional settings and their existing configuration owners.
 fn extra_options() -> Vec<ExtraOption> {
     use crate::{audio_owner as audio, display_options as display, input_options as input, ui_accessibility as access};
     vec![
@@ -73,7 +123,7 @@ fn extra_options() -> Vec<ExtraOption> {
             set: |a, v| crate::render_device_owner::set_draw_distance(a, v as u8),
         },
         ExtraOption {
-            caption: "Voice Volume",
+            caption: "Voice volume",
             kind: ExtraKind::Range { min: 0., max: 100., step: 1., unit: "" },
             get: |a| (audio::voice_volume(a) / 2.55).round(),
             set: |a, v| audio::set_voice_volume(a, v * 2.55),
@@ -151,6 +201,24 @@ fn extra_options() -> Vec<ExtraOption> {
             get: |a| f32::from(u8::from(access::color_blind_hud(a))),
             set: |a, v| access::set_color_blind_hud(a, v >= 0.5),
         },
+        ExtraOption {
+            caption: "Cinematic black bars",
+            kind: ExtraKind::Toggle,
+            get: |a| f32::from(u8::from(display::cinematic_black_bars(a))),
+            set: |a, v| display::set_cinematic_black_bars(a, v >= 0.5),
+        },
+        ExtraOption {
+            caption: "Invert gamepad Y",
+            kind: ExtraKind::Toggle,
+            get: |a| f32::from(u8::from(input::gamepad_invert_y(a))),
+            set: |a, v| input::set_gamepad_invert_y(a, v >= 0.5),
+        },
+        ExtraOption {
+            caption: "Bloom strength",
+            kind: ExtraKind::Range { min: 0., max: 100., step: 5., unit: "%" },
+            get: |a| f32::from(crate::render_device_owner::bloom_strength(a)),
+            set: |a, v| unsafe { crate::render_device_owner::set_bloom_strength(a, v as u8) },
+        },
     ]
 }
 
@@ -168,6 +236,9 @@ struct Data {
     brightness: Signal<f32>,
     object_detail: Signal<f32>,
     scale: Signal<f32>,
+    has_scale: Signal<bool>,
+    has_display: Signal<bool>,
+    has_fps: Signal<bool>,
     resolution: Signal<String>,
     resolution_options: Signal<Vec<String>>,
     textures: Signal<String>,
@@ -175,9 +246,11 @@ struct Data {
     display: Signal<String>,
     display_options: Vec<String>,
     show_fps: Signal<bool>,
+    gameplay: [Signal<bool>; 3],
+    gameplay_available: [Signal<bool>; 3],
     quality: [Signal<bool>; crate::render_device_owner::QUALITY_COUNT],
     advanced: Vec<AdvancedRow>,
-    /// The "More options" panel is shown instead of the Video/Audio panel.
+    section: Signal<SettingsSection>,
     more: Signal<bool>,
     extras: Vec<(ExtraOption, Signal<f32>)>,
     queue: Rc<RefCell<Vec<Command>>>,
@@ -195,6 +268,9 @@ impl Data {
             brightness: store.signal(0.),
             object_detail: store.signal(0.),
             scale: store.signal(0.),
+            has_scale: store.signal(false),
+            has_display: store.signal(false),
+            has_fps: store.signal(false),
             resolution: store.signal(String::new()),
             resolution_options: store.signal(Vec::new()),
             textures: store.signal(String::new()),
@@ -202,8 +278,11 @@ impl Data {
             display: store.signal(String::new()),
             display_options: display_choices(),
             show_fps: store.signal(false),
+            gameplay: std::array::from_fn(|_| store.signal(false)),
+            gameplay_available: std::array::from_fn(|_| store.signal(false)),
             quality: std::array::from_fn(|_| store.signal(false)),
             advanced,
+            section: store.signal(SECTION.with(|section| section.get())),
             more: store.signal(false),
             extras: extra_options().into_iter().map(|o| (o, store.signal(0.))).collect(),
             queue: Rc::new(RefCell::new(Vec::new())),
@@ -211,43 +290,15 @@ impl Data {
     }
 }
 
-fn stylesheet() -> Stylesheet {
-    Stylesheet::new()
-        .with("header", Style { color: Color::WHITE, font: Font::Bold, ..Style::default() })
-        .with("caption", Style { color: GREEN, font: Font::Bold, ..Style::default() })
-        .with("small-caption", Style { color: GREEN, font: Font::Normal, ..Style::default() })
-        .with("hint", Style { color: Color::WHITE, font: Font::Normal, ..Style::default() })
-}
-
-fn skin() -> Skin {
-    const ICONS: &str = "HGame.Icons.";
-    let named = |n: &str| format!("{ICONS}{n}");
-    Skin::new()
-        .with_native(SkinPart::BoxIdle, &named("FEComboIdleTexture"))
-        .with_native(SkinPart::BoxHover, &named("FEComboOverTexture"))
-        .with_native(SkinPart::SliderTrack, &named("FESliderTexture"))
-        .with_native(SkinPart::SliderTrackHover, &named("FEOverSliderTexture"))
-        .with_native(SkinPart::SliderThumb, &named("FESliderKnobTexture"))
-        .with_native(SkinPart::CheckOff, &named("FEOptionTickUncheckedTex"))
-        .with_native(SkinPart::CheckOffHover, &named("FEOptionTickUncheckedOverTex"))
-        .with_native(SkinPart::CheckOn, &named("FEOptionTickCheckedTex"))
-        .with_native(SkinPart::CheckOnHover, &named("FEOptionTickCheckedOverTex"))
-        .with_region(SkinPart::ListBackground, &named("FEComboListLarge"), (0., 0., 147., 89.))
-        .with(SkinPart::ListRowSelected, &named("FEComboListBox"))
-        .with_slider(SliderMetrics { track_dx: -1., thumb_start: 9., travel: 99., thumb_width: 10. })
-        .with_check_size(12.)
-        .with_box(1., 11.)
-        .with_popup(PopupMetrics { row_height: 20.5, top: 3., bottom: 4., inset: 2., text_dx: 11. })
-}
 
 // Optional extensions exist only in builds with their features.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn display_choices() -> Vec<String> { crate::stock_display_control::choice_labels().into_iter().map(str::to_owned).collect() }
-#[cfg(not(feature = "sdl"))]
+#[cfg(not(feature = "native-window"))]
 fn display_choices() -> Vec<String> { Vec::new() }
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn display_combo(page: *mut UObject) -> Option<*mut UObject> { crate::stock_display_control::combo_of(page) }
-#[cfg(not(feature = "sdl"))]
+#[cfg(not(feature = "native-window"))]
 fn display_combo(_: *mut UObject) -> Option<*mut UObject> { None }
 #[cfg(feature = "renderer-wgpu")]
 fn scale_slider(page: *mut UObject) -> Option<*mut UObject> { crate::stock_render_scale_control::slider_of(page) }
@@ -256,18 +307,12 @@ fn scale_slider(_: *mut UObject) -> Option<*mut UObject> { None }
 
 // ---- the view ----------------------------------------------------------------------------
 
-const COLUMN_W: f32 = 280.;
-/// Captions for `render_device_owner::QUALITY_KEYS`, in that order. The first three are
-/// On/Off rows under Advanced; the rest are the "Enhancements" checkboxes.
+const CAPTION_W: f32 = 240.;
+/// Captions for `render_device_owner::QUALITY_KEYS`, in that order.
 const QUALITY_CAPTIONS: [&str; crate::render_device_owner::QUALITY_COUNT] =
-    ["Mipmaps", "Edge AA", "Light filter", "Bloom", "Soft shadows", "Rich color", "Sharpen", "Smooth edges", "Full detail", "HDR", "Fog"];
-const QUALITY_ROWS: usize = 3;
-const ART_W: f32 = 133.;
-const EFFECT_ROW_H: f32 = 20.;
-/// Width of every "More options" control (the slider art width), so they line up.
-const EXTRA_BOX_W: f32 = ART_W;
-/// Advanced rows are shorter than the Video/Audio rows so the Enhancements fit on the page.
-const ADVANCED_ROW_H: f32 = 22.;
+    ["Mipmaps", "Alpha-to-coverage", "Smooth lightmaps", "Bloom", "Ambient occlusion", "Color grading", "Sharpen", "FXAA", "High-detail models", "HDR", "Distance fog"];
+const CONTROL_W: f32 = 148.;
+const ROW_H: f32 = 30.;
 
 fn key_of(ctl: Ctl) -> String {
     format!("{ctl:?}")
@@ -297,171 +342,197 @@ fn select_node(d: &Rc<Data>, ctl: Ctl, current: &Signal<String>, options: &[Stri
         queue.borrow_mut().push(if by_index { Command::PickIndex(ctl, i) } else { Command::PickText(ctl, choice.clone()) });
     })
     .key(&key_of(ctl))
-    .color(GREY)
+    .color(ui_theme::TEXT)
     .font(Font::Bold)
+    .width(Size::Px(CONTROL_W))
 }
 
-/// Caption on the left and a value box on the right, the box right-aligned in the column.
-fn combo_row(caption: &str, select_node: hp2_ui::Node, height: f32) -> hp2_ui::Node {
-    row().width(Size::Px(COLUMN_W)).height(Size::Px(height)).justify(Justify::End).gap(20.).child(label(caption).class("caption").height(Size::Px(24.))).child(select_node)
+/// Every settings row shares the same caption and control columns.
+fn setting_row(caption: &str, control: hp2_ui::Node) -> hp2_ui::Node {
+    row().width(Size::Px(ui_theme::CONTENT_W)).height(Size::Px(ROW_H))
+        .child(label(caption).class("caption").width(Size::Px(CAPTION_W)).height(Size::Px(24.)))
+        .child(control.width(Size::Px(CONTROL_W)).height(Size::Px(24.)))
 }
 
-/// Caption on the left, slider right-aligned with Low/High under it.
-fn slider_row(caption: &str, slider_node: hp2_ui::Node, height: f32) -> hp2_ui::Node {
-    let hints = row().width(Size::Px(ART_W)).justify(Justify::SpaceBetween).child(label("Low").class("hint")).child(label("High").class("hint"));
-    row()
-        .width(Size::Px(COLUMN_W))
-        .height(Size::Px(height))
-        .justify(Justify::SpaceBetween)
-        .child(label(caption).class("caption").height(Size::Px(24.)).padding(Edges { top: 3., ..Edges::default() }))
-        .child(col().width(Size::Px(ART_W)).gap(4.).child(slider_node).child(hints))
-}
-
-/// A volume block: the live caption above the slider.
-fn volume_block(caption: String, slider_node: hp2_ui::Node) -> hp2_ui::Node {
-    let hints = row().width(Size::Px(ART_W)).justify(Justify::SpaceBetween).child(label("Low").class("hint")).child(label("High").class("hint"));
-    row().width(Size::Px(COLUMN_W)).height(Size::Px(72.)).justify(Justify::End).child(
-        col().width(Size::Px(ART_W)).gap(0.).child(label(&caption).class("caption").height(Size::Px(20.))).child(slider_node).child(col().height(Size::Px(4.))).child(hints),
-    )
-}
-
-/// The button that flips between the Video/Audio panel and the "More options" panel.
 fn panel_switch(d: &Rc<Data>) -> hp2_ui::Node {
-    let more = d.more.clone();
-    let caption = if more.get() { "< Video and Audio" } else { "More options >" };
-    button(caption).key("PanelSwitch").class("caption").on_click(move || more.set(!more.get()))
+    let (more, queue) = (d.more.clone(), d.queue.clone());
+    let caption = if more.get() { "General" } else { "Advanced" };
+    button(caption).key("PanelSwitch").class("caption").on_click(move || {
+        queue.borrow_mut().clear();
+        more.set(!more.get());
+    })
 }
 
-fn extras_view(d: &Rc<Data>) -> hp2_ui::Node {
-    let mut rows: Vec<hp2_ui::Node> = d.extras.iter().enumerate().map(|(i, (option, value))| {
-        let (queue, signal) = (d.queue.clone(), value.clone());
-        let node = match &option.kind {
-            ExtraKind::Toggle => {
-                let options = ["On".to_owned(), "Off".to_owned()];
-                select(&options, usize::from(value.get() < 0.5), move |choice| {
-                    let v = if choice == 0 { 1. } else { 0. };
-                    signal.set(v);
-                    queue.borrow_mut().push(Command::Extra(i, v));
-                })
-                .color(GREY)
-                .font(Font::Bold)
-                .width(Size::Px(ART_W))
-            }
-            ExtraKind::Choice(options) => {
-                let selected = (value.get().max(0.) as usize).min(options.len().saturating_sub(1));
-                select(options, selected, move |choice| {
-                    signal.set(choice as f32);
-                    queue.borrow_mut().push(Command::Extra(i, choice as f32));
-                })
-                .color(GREY)
-                .font(Font::Bold)
-                .width(Size::Px(ART_W))
-            }
-            ExtraKind::Range { min, max, step, .. } => slider(*min, *max, *step, value.get(), move |v| {
-                signal.set(v);
-                queue.borrow_mut().push(Command::Extra(i, v));
-            }),
-        };
-        let caption = match &option.kind {
-            ExtraKind::Range { unit, .. } => format!("{} {}{unit}", option.caption, value.get().round() as i32),
-            _ => option.caption.to_owned(),
-        };
-        row()
-            .width(Size::Px(COLUMN_W))
-            .height(Size::Px(30.))
-            .child(label(&caption).class("caption").width(Size::Px(COLUMN_W - EXTRA_BOX_W)).height(Size::Px(24.)))
-            .child(row().width(Size::Px(EXTRA_BOX_W)).justify(Justify::End).child(node.key(&format!("Extra{i}"))))
-    }).collect();
-    let right = rows.split_off(rows.len().div_ceil(2));
-    let column = |rows: Vec<hp2_ui::Node>| col().width(Size::Px(COLUMN_W)).children(rows);
-    col()
-        .padding(Edges { top: 44., left: 30., ..Edges::default() })
-        .child(row().width(Size::Px(COLUMN_W * 2. + 16.)).height(Size::Px(26.)).justify(Justify::SpaceBetween).child(label("More options").class("header")).child(panel_switch(d)))
-        .child(row().gap(16.).child(column(rows)).child(column(right)))
+fn extra_row(d: &Rc<Data>, i: usize) -> hp2_ui::Node {
+    let (option, value) = &d.extras[i];
+    let (queue, signal) = (d.queue.clone(), value.clone());
+    let node = match &option.kind {
+        ExtraKind::Toggle => checkbox("", value.get() >= 0.5, move |on| {
+            let v = if on { 1. } else { 0. };
+            signal.set(v);
+            queue.borrow_mut().push(Command::Extra(i, v));
+        }),
+        ExtraKind::Choice(options) => {
+            let selected = (value.get().max(0.) as usize).min(options.len().saturating_sub(1));
+            select(options, selected, move |choice| {
+                signal.set(choice as f32);
+                queue.borrow_mut().push(Command::Extra(i, choice as f32));
+            }).color(ui_theme::TEXT).font(Font::Bold)
+        }
+        ExtraKind::Range { min, max, step, .. } => slider(*min, *max, *step, value.get(), move |v| {
+            signal.set(v);
+            queue.borrow_mut().push(Command::Extra(i, v));
+        }),
+    };
+    let caption = match &option.kind {
+        ExtraKind::Range { unit, .. } => format!("{} {}{unit}", option.caption, value.get().round() as i32),
+        _ => option.caption.to_owned(),
+    };
+    setting_row(&caption, node.key(&format!("Extra{i}")))
 }
 
 fn view(d: &Rc<Data>) -> hp2_ui::Node {
-    if d.more.get() {
-        return extras_view(d);
+    let section = d.section.get();
+    let mut frame = ui_theme::frame(section.caption());
+    for (index, target) in [SettingsSection::Display, SettingsSection::Graphics, SettingsSection::Audio, SettingsSection::Gameplay, SettingsSection::Input].into_iter().enumerate() {
+        let (selected, more, queue) = (d.section.clone(), d.more.clone(), d.queue.clone());
+        let nav = ui_theme::navigation(target.caption()).key(&format!("Section{target:?}"))
+            .color(if target == section { ui_theme::ACCENT } else { ui_theme::TEXT })
+            .on_click(move || {
+                queue.borrow_mut().clear();
+                more.set(false);
+                selected.set(target);
+                SECTION.with(|current| current.set(target));
+                SECTION_LOG.with(|pending| pending.borrow_mut().push(target));
+            });
+        frame = frame.child(nav.at(ui_theme::NAV_X, ui_theme::NAV_Y + index as f32 * ui_theme::NAV_STEP));
     }
-    let resolution = select_node(d, Ctl::Resolution, &d.resolution, &d.resolution_options.get(), true);
-    let textures = select_node(d, Ctl::Textures, &d.textures, &d.texture_options.get(), true);
-    let video = col()
-        .width(Size::Px(COLUMN_W))
-        .child(label("Video").class("header").height(Size::Px(26.)))
-        .child(combo_row("Logical res.", resolution, 28.))
-        .child(combo_row("Textures", textures, 30.))
-        .child(slider_row("Object Detail", slider_node(d, Ctl::ObjectDetail, 0., 4., &d.object_detail), 46.))
-        .child(slider_row("Brightness", slider_node(d, Ctl::Brightness, 2., 10., &d.brightness), 46.))
-        .child({
-            let percent = scale_percent(d.scale.get());
-            let scale = slider_node(d, Ctl::Scale, 0., 15., &d.scale);
-            row()
-                .width(Size::Px(COLUMN_W))
-                .height(Size::Px(30.))
-                .justify(Justify::SpaceBetween)
-                .child(label(&format!("3D Scale: {percent}%")).class("small-caption").height(Size::Px(24.)))
-                .child(col().width(Size::Px(ART_W)).child(scale))
-        });
-    let display = select_node(d, Ctl::Display, &d.display, &d.display_options, false);
-    let fps = {
+    let queue = d.queue.clone();
+    frame = frame.child(ui_theme::navigation("Back").key("Back")
+        .on_click(move || queue.borrow_mut().push(Command::Back))
+        .at(ui_theme::NAV_X, ui_theme::BACK_Y));
+    if matches!(section, SettingsSection::Display | SettingsSection::Graphics) {
+        frame = frame.child(panel_switch(d).at(500., 62.).width(Size::Px(112.)).height(Size::Px(30.)));
+    }
+    let content = match section {
+        SettingsSection::Display => display_view(d),
+        SettingsSection::Graphics => graphics_view(d),
+        SettingsSection::Audio => audio_view(d),
+        SettingsSection::Gameplay => gameplay_view(d),
+        SettingsSection::Input => input_view(d),
+    };
+    frame.child(content.at(ui_theme::CONTENT_X, ui_theme::NAV_Y).width(Size::Px(ui_theme::CONTENT_W)))
+}
+
+fn input_view(d: &Rc<Data>) -> hp2_ui::Node {
+    let queue = d.queue.clone();
+    let bindings = button("Key bindings").key("KeyBindings").class("caption")
+        .width(Size::Px(ui_theme::CONTENT_W)).height(Size::Px(ROW_H))
+        .on_click(move || queue.borrow_mut().push(Command::OpenBindings));
+    col().children((3..=7).map(|i| extra_row(d, i)))
+        .child(extra_row(d, GAMEPAD_INVERT_Y_EXTRA))
+        .child(bindings)
+}
+
+fn display_view(d: &Rc<Data>) -> hp2_ui::Node {
+    let mut rows = Vec::new();
+    if !d.more.get() {
+        rows.push(setting_row("Resolution", select_node(d, Ctl::Resolution, &d.resolution, &d.resolution_options.get(), true)));
+        if d.has_display.get() {
+            rows.push(setting_row("Window mode", select_node(d, Ctl::Display, &d.display, &d.display_options, false)));
+        }
+        rows.push(setting_row("Brightness", slider_node(d, Ctl::Brightness, 2., 10., &d.brightness)));
+        if d.has_scale.get() {
+            rows.push(setting_row(&format!("Render scale: {}%", scale_percent(d.scale.get())), slider_node(d, Ctl::Scale, 0., 15., &d.scale)));
+        }
+        let (queue, signal) = (d.queue.clone(), d.extras[CINEMATIC_BARS_EXTRA].1.clone());
+        rows.push(setting_row("Cinematic black bars", checkbox("", signal.get() >= 0.5, move |on| {
+            let value = if on { 1. } else { 0. };
+            signal.set(value);
+            queue.borrow_mut().push(Command::Extra(CINEMATIC_BARS_EXTRA, value));
+        }).key("CinematicBlackBars")));
+    }
+    for (i, r) in d.advanced.iter().enumerate().filter(|(_, r)| {
+        if d.more.get() {
+            matches!(r.caption, "Vertical FOV" | "Flashes")
+        } else {
+            matches!(r.caption, "Frame limit" | "UI scale")
+                || (r.caption == "VSync" && cfg!(feature = "renderer-wgpu"))
+        }
+    }) {
+        let control = if matches!(r.caption, "Vertical FOV" | "Flashes") {
+            let (queue, signal) = (d.queue.clone(), r.current.clone());
+            checkbox("", signal.get() == "On", move |on| {
+                let value = if on { "On" } else { "Off" }.to_owned();
+                signal.set(value.clone());
+                queue.borrow_mut().push(Command::PickText(Ctl::Advanced(i), value));
+            }).key(&key_of(Ctl::Advanced(i)))
+        } else {
+            select_node(d, Ctl::Advanced(i), &r.current, &r.options, false)
+        };
+        rows.push(setting_row(r.caption, control));
+    }
+    if d.more.get() {
+        rows.extend((8..CINEMATIC_BARS_EXTRA).map(|i| extra_row(d, i)));
+    } else if d.has_fps.get() {
         let (queue, signal) = (d.queue.clone(), d.show_fps.clone());
-        checkbox("Show FPS", d.show_fps.get(), move |on| {
+        rows.push(setting_row("Show FPS", checkbox("", signal.get(), move |on| {
             signal.set(on);
             queue.borrow_mut().push(Command::Check(Ctl::ShowFps, on));
-        })
-        .key(&key_of(Ctl::ShowFps))
-        .class("caption")
-    };
-    let audio = col()
-        .width(Size::Px(COLUMN_W))
-        .child(row().width(Size::Px(COLUMN_W)).height(Size::Px(26.)).justify(Justify::SpaceBetween).child(label("Audio").class("header")).child(panel_switch(d)))
-        .child(volume_block(format!("Music Volume - {}", d.music.get() as i32), slider_node(d, Ctl::Music, 0., 100., &d.music)))
-        .child(volume_block(format!("Sound Volume - {}", d.sound.get() as i32), slider_node(d, Ctl::Sound, 0., 100., &d.sound)))
-        .child(combo_row("Display", display, 32.))
-        .child(row().width(Size::Px(COLUMN_W)).height(Size::Px(26.)).justify(Justify::End).child(col().width(Size::Px(ART_W)).child(fps)));
-
-    // Advanced: the GPU and display rows, then the image-quality features; five per column.
-    let mut rows: Vec<hp2_ui::Node> = d.advanced.iter().enumerate().map(|(i, r)| combo_row(r.caption, select_node(d, Ctl::Advanced(i), &r.current, &r.options, false), ADVANCED_ROW_H)).collect();
-    for (i, caption) in QUALITY_CAPTIONS.iter().enumerate().take(QUALITY_ROWS) {
-        let options = ["On".to_owned(), "Off".to_owned()];
-        let (queue, signal) = (d.queue.clone(), d.quality[i].clone());
-        let selected = usize::from(!signal.get());
-        let node = select(&options, selected, move |choice| {
-            signal.set(choice == 0);
-            queue.borrow_mut().push(Command::Quality(i, choice == 0));
-        })
-        .key(&key_of(Ctl::Quality(i)))
-        .color(GREY)
-        .font(Font::Bold);
-        rows.push(combo_row(caption, node, ADVANCED_ROW_H));
+        }).key(&key_of(Ctl::ShowFps))));
     }
-    let right: Vec<_> = rows.split_off(rows.len().div_ceil(2));
-    let left = rows;
-    let advanced_column = |rows: Vec<hp2_ui::Node>| col().width(Size::Px(COLUMN_W)).children(rows);
+    col().children(rows)
+}
 
-    // Enhancements: compact checkboxes, four per row across both columns.
-    let effect_w = (COLUMN_W * 2. + 16.) / 4.;
-    let effects: Vec<hp2_ui::Node> = (QUALITY_ROWS..QUALITY_CAPTIONS.len()).map(|i| {
+fn gameplay_view(d: &Rc<Data>) -> hp2_ui::Node {
+    let mut rows = Vec::new();
+    for (i, (_, caption)) in GAMEPLAY_CONTROLS.iter().enumerate() {
+        if !d.gameplay_available[i].get() {
+            rows.push(setting_row(caption, label("Unavailable")));
+            continue;
+        }
+        let (queue, signal) = (d.queue.clone(), d.gameplay[i].clone());
+        let control = checkbox("", signal.get(), move |on| {
+            signal.set(on);
+            queue.borrow_mut().push(Command::Check(Ctl::Gameplay(i), on));
+        }).key(&key_of(Ctl::Gameplay(i)));
+        rows.push(setting_row(caption, control));
+    }
+    col().children(rows)
+}
+
+fn audio_view(d: &Rc<Data>) -> hp2_ui::Node {
+    col().child(setting_row(&format!("Music volume {}", d.music.get() as i32), slider_node(d, Ctl::Music, 0., 100., &d.music)))
+        .child(setting_row(&format!("Sound volume {}", d.sound.get() as i32), slider_node(d, Ctl::Sound, 0., 100., &d.sound)))
+        .child(extra_row(d, 1)).child(extra_row(d, 2))
+}
+
+fn graphics_view(d: &Rc<Data>) -> hp2_ui::Node {
+    let mut rows = Vec::new();
+    if !d.more.get() {
+        rows.push(setting_row("Textures", select_node(d, Ctl::Textures, &d.textures, &d.texture_options.get(), true)));
+        rows.push(setting_row("Object detail", slider_node(d, Ctl::ObjectDetail, 0., 4., &d.object_detail)));
+        for (i, r) in d.advanced.iter().enumerate()
+            .filter(|(_, r)| cfg!(feature = "renderer-wgpu") && matches!(r.caption, "Anti-alias" | "Anisotropy"))
+        {
+            rows.push(setting_row(r.caption, select_node(d, Ctl::Advanced(i), &r.current, &r.options, false)));
+        }
+    }
+    for (i, caption) in QUALITY_CAPTIONS.iter().enumerate().filter(|(i, _)| (*i >= 3) == d.more.get()) {
         let (queue, signal) = (d.queue.clone(), d.quality[i].clone());
-        checkbox(QUALITY_CAPTIONS[i], signal.get(), move |on| {
+        let control = checkbox("", signal.get(), move |on| {
             signal.set(on);
             queue.borrow_mut().push(Command::Quality(i, on));
-        })
-        .key(&key_of(Ctl::Quality(i)))
-        .class("caption")
-        .width(Size::Px(effect_w))
-        .height(Size::Px(EFFECT_ROW_H))
-    }).collect();
-    let mut effects = effects.into_iter().peekable();
-    let mut effect_rows = Vec::new();
-    while effects.peek().is_some() {
-        effect_rows.push(row().children(effects.by_ref().take(4).collect::<Vec<_>>()));
+        }).key(&key_of(Ctl::Quality(i)));
+        rows.push(setting_row(caption, control));
+        if i == 3 {
+            rows.push(extra_row(d, BLOOM_STRENGTH_EXTRA));
+        }
     }
-
-    col().padding(Edges { top: 44., left: 30., ..Edges::default() }).child(row().gap(16.).height(Size::Px(226.)).align(Align::Start).child(video).child(audio)).child(
-        col().child(label("Advanced").class("header").height(Size::Px(24.))).child(row().gap(16.).child(advanced_column(left)).child(advanced_column(right))),
-    ).child(col().children(effect_rows))
+    if d.more.get() {
+        rows.push(extra_row(d, 0));
+    }
+    col().children(rows)
 }
 
 /// The stock 12-step render-scale slider as a percent.
@@ -481,6 +552,8 @@ struct PageUi {
 }
 
 thread_local! {
+    static SECTION: std::cell::Cell<SettingsSection> = const { std::cell::Cell::new(SettingsSection::Display) };
+    static SECTION_LOG: RefCell<Vec<SettingsSection>> = const { RefCell::new(Vec::new()) };
     static PAGES: RefCell<Vec<PageUi>> = const { RefCell::new(Vec::new()) };
     static TEXTURES: Rc<RefCell<HashMap<String, (*mut UObject, i32)>>> = Rc::new(RefCell::new(HashMap::new()));
 }
@@ -506,6 +579,7 @@ struct Handles {
     textures: *mut UObject,
     display: Option<*mut UObject>,
     fps: Option<*mut UObject>,
+    gameplay: [Option<*mut UObject>; 3],
     advanced: Vec<*mut UObject>,
 }
 
@@ -515,6 +589,17 @@ impl Handles {
             let o = unsafe { object(a, page, name)? };
             if live(a, o) { Ok(o) } else { Err(RuntimeError::new(&format!("Sound/Video page lacks {name}"))) }
         };
+        let mut gameplay = [None; 3];
+        let book = unsafe { object(a, page, "book")? };
+        if live(a, book) {
+            let input = unsafe { object(a, book, "InputPage")? };
+            if live(a, input) {
+                for (slot, (name, _)) in gameplay.iter_mut().zip(GAMEPLAY_CONTROLS) {
+                    let control = unsafe { object(a, input, name)? };
+                    if live(a, control) { *slot = Some(control); }
+                }
+            }
+        }
         Ok(Self {
             music: named("MusicVolumeSlider")?,
             sound: named("SoundVolumeSlider")?,
@@ -525,6 +610,7 @@ impl Handles {
             textures: named("TextureDetailCombo")?,
             display: display_combo(page),
             fps: crate::stock_fps_menu::checkbox_of(a, page),
+            gameplay,
             advanced: crate::stock_graphics_menu::advanced_combos(page),
         })
     }
@@ -553,6 +639,9 @@ unsafe fn refresh(a: CoreAccess<'_>, data: &Data, h: &Handles) -> RuntimeResult<
         data.sound.set(slider_value(a, h.sound)?);
         data.brightness.set(slider_value(a, h.brightness)?);
         data.object_detail.set(slider_value(a, h.object_detail)?);
+        data.has_scale.set(h.scale.is_some());
+        data.has_display.set(h.display.is_some());
+        data.has_fps.set(h.fps.is_some());
         if let Some(scale) = h.scale {
             data.scale.set(slider_value(a, scale)?);
         }
@@ -565,6 +654,12 @@ unsafe fn refresh(a: CoreAccess<'_>, data: &Data, h: &Handles) -> RuntimeResult<
         }
         if let Some(fps) = h.fps {
             data.show_fps.set(read_boolean(a, fps, "bChecked")?);
+        }
+        for (i, control) in h.gameplay.iter().enumerate() {
+            data.gameplay_available[i].set(control.is_some());
+            if let Some(control) = control {
+                data.gameplay[i].set(read_boolean(a, *control, "bChecked")?);
+            }
         }
         let quality = crate::render_device_owner::quality_settings(a);
         for (signal, on) in data.quality.iter().zip(quality) {
@@ -603,20 +698,46 @@ unsafe fn create(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<PageUi>
     let data = Data::new(&store);
     let metrics = HostMetrics::default();
     let view_data = data.clone();
-    let mut ui = Ui::new(store, move || view(&view_data), metrics.clone()).with_stylesheet(stylesheet()).with_skin(skin());
+    let mut ui = Ui::new(store, move || view(&view_data), metrics.clone()).with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
     ui.resize(640., 480.);
     let handles = unsafe { Handles::resolve(a, page)? };
     unsafe { refresh(a, &data, &handles)? };
     Ok(PageUi { page: unsafe { Weak::new(page) }, ui, data, metrics, hidden: false })
 }
 
-/// Removes every stock control except the Back button from the page's window list.
-unsafe fn hide_stock_controls(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<()> {
-    let back = unsafe { object(a, page, "BackPageButton")? };
-    for (child, _) in unsafe { children(a, page) } {
-        if child != back {
+/// Removes all stock controls from the page's window list.
+unsafe fn hide_page_controls(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<()> {
+    let mut child = unsafe { object(a, page, "FirstChildWindow")? };
+    while live(a, child) {
+        let next = unsafe { object(a, child, "NextSiblingWindow")? };
+        let next = if live(a, next) { Some(unsafe { Weak::new(next) }) } else { None };
+        if unsafe { read_boolean(a, child, "bWindowVisible")? } {
             unsafe { invoke(a, child, "HideWindow", &[], &[], std::ptr::null_mut())? };
         }
+        let Some(next) = next.filter(|next| next.live(a)) else { break };
+        child = next.p;
+    }
+    Ok(())
+}
+
+/// Re-hide mounted stock controls after the stock graphics owner updates their visibility.
+pub(crate) unsafe fn hide_stock_controls(a: CoreAccess<'_>) -> RuntimeResult<()> {
+    PAGES.with(|pages| {
+        if let Ok(mut pages) = pages.try_borrow_mut() {
+            pages.retain(|page| page.page.live(a));
+        }
+    });
+    let mut index = 0;
+    loop {
+        // Drop the registry borrow before HideWindow can synchronously reenter.
+        let page = PAGES.with(|pages| {
+            pages.try_borrow().ok().and_then(|pages| pages.get(index).map(|page| page.page))
+        });
+        let Some(page) = page else { break };
+        if page.live(a) && unsafe { read_boolean(a, page.p, "bWindowVisible")? } {
+            unsafe { hide_page_controls(a, page.p)? };
+        }
+        index += 1;
     }
     Ok(())
 }
@@ -625,41 +746,78 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
     if !is_page(a, receiver) || name_of(a, function.cast()) != "Paint" {
         return Ok(());
     }
+    let sections = SECTION_LOG.with(|pending| std::mem::take(&mut *pending.borrow_mut()));
+    for section in sections {
+        if debug() {
+            log(a, &format!("HP2_SETTINGS_SECTION selected={section:?}"));
+        }
+    }
     let result = (|| -> RuntimeResult<()> {
         let canvas_slot = unsafe { param(a, function, params, size, "C", "Core.ObjectProperty", size_of::<*mut c_void>()) };
         let Some(canvas) = canvas_slot.map(|p| unsafe { p.cast::<*mut UObject>().read_unaligned() }) else { return Ok(()) };
         let surface = unsafe { Surface::new(a, receiver, canvas, TEXTURES.with(Rc::clone))? };
-        PAGES.with(|pages| -> RuntimeResult<()> {
-            let Ok(mut pages) = pages.try_borrow_mut() else { return Ok(()) };
-            pages.retain(|p| p.page.live(a));
-            if !pages.iter().any(|p| p.page.p == receiver) {
-                pages.push(unsafe { create(a, receiver)? });
-            }
-            let Some(entry) = pages.iter_mut().find(|p| p.page.p == receiver) else { return Ok(()) };
-            if !entry.hidden {
-                unsafe { hide_stock_controls(a, receiver)? };
-                entry.hidden = true;
-            }
-            // While a command is waiting for the next tick, the stock controls are stale: do not overwrite the view.
-            if entry.data.queue.borrow().is_empty() {
-                let handles = unsafe { Handles::resolve(a, receiver)? };
-                unsafe { refresh(a, &entry.data, &handles)? };
-            }
-            entry.ui.update();
-            let mut learned = false;
-            for (text_value, font) in entry.ui.text_requests() {
-                if !entry.metrics.knows(&text_value, font) {
-                    let size = unsafe { surface.text_size(a, &text_value, font)? };
-                    entry.metrics.learn(&text_value, font, size);
-                    learned = true;
+        let mounted = PAGES.with(|pages| {
+            let mut pages = pages.borrow_mut();
+            pages.retain(|page| page.page.live(a));
+            pages.iter().any(|page| page.page.p == receiver)
+        });
+        if !mounted {
+            let entry = unsafe { create(a, receiver)? };
+            PAGES.with(|pages| {
+                let mut pages = pages.borrow_mut();
+                if entry.page.live(a) && !pages.iter().any(|page| page.page.p == receiver) {
+                    pages.push(entry);
                 }
+            });
+        }
+        let state = PAGES.with(|pages| {
+            pages.borrow().iter().find(|page| page.page.p == receiver && page.page.live(a))
+                .map(|page| (page.page, page.hidden, Rc::clone(&page.data), page.metrics.clone()))
+        });
+        let Some((page, hidden, data, metrics)) = state else { return Ok(()) };
+        // HideWindow, configuration reads, measurement and drawing may reenter.
+        // Carry shared state or owned requests, never a registry borrow.
+        if !hidden {
+            unsafe { hide_page_controls(a, receiver)? };
+            PAGES.with(|pages| {
+                if let Some(entry) = pages.borrow_mut().iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a)) {
+                    entry.hidden = true;
+                }
+            });
+        }
+        if !page.live(a) { return Ok(()) }
+        // While a command is waiting for the next tick, the stock controls are stale: do not overwrite the view.
+        if data.queue.borrow().is_empty() {
+            let handles = unsafe { Handles::resolve(a, receiver)? };
+            unsafe { refresh(a, &data, &handles)? };
+        }
+        let requests = PAGES.with(|pages| {
+            let mut pages = pages.borrow_mut();
+            pages.iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a)).map(|entry| {
+                entry.ui.update();
+                entry.ui.text_requests()
+            })
+        });
+        let Some(requests) = requests else { return Ok(()) };
+        let mut learned = false;
+        for (text_value, font) in requests {
+            if !metrics.knows(&text_value, font) {
+                let size = unsafe { surface.text_size(a, &text_value, font)? };
+                metrics.learn(&text_value, font, size);
+                learned = true;
             }
-            if learned {
-                entry.ui.relayout();
-            }
-            let commands = entry.ui.draw();
-            unsafe { surface.render(a, &commands, &entry.metrics) }
-        })
+        }
+        let commands = PAGES.with(|pages| {
+            let mut pages = pages.borrow_mut();
+            pages.iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a)).map(|entry| {
+                if learned { entry.ui.relayout(); }
+                entry.ui.draw()
+            })
+        });
+        if let Some(commands) = commands {
+            unsafe { surface.render(a, &commands, &metrics)? };
+        }
+        Ok(())
     })();
     if let Err(error) = &result {
         warn(a, error);
@@ -677,31 +835,27 @@ fn with_page(a: CoreAccess<'_>, receiver: *mut UObject, change: impl FnOnce(&mut
     });
 }
 
-fn map_key(code: i32) -> Option<Key> {
-    Some(match code {
-        8 => Key::Backspace,
-        9 => Key::Tab,
-        13 => Key::Enter,
-        27 => Key::Escape,
-        32 => Key::Space,
-        37 => Key::Left,
-        38 => Key::Up,
-        39 => Key::Right,
-        40 => Key::Down,
-        46 => Key::Delete,
-        _ => return None,
-    })
+pub(crate) fn key_event(a: CoreAccess<'_>, page: *mut UObject, code: i32) -> bool {
+    let Some(key) = crate::ui_host::key_from_code(code) else { return false };
+    let mut handled = false;
+    with_page(a, page, |p| {
+        if key == Key::Escape && !p.ui.is_popup_open() && !p.ui.is_editing() { return; }
+        if !matches!(code, 236 | 237) || p.ui.is_popup_open() { p.ui.key(key); }
+        handled = true;
+    });
+    handled
 }
 
-unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize) -> RuntimeResult<()> {
+unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize) -> RuntimeResult<hp2_core::ScriptPreCallDecision> {
+    use hp2_core::ScriptPreCallDecision::{Consume, Continue};
     if !is_page(a, receiver) {
-        return Ok(());
+        return Ok(Continue);
     }
     // An explicit `Super.X()` call reaches the observer too; only the receiver's own dispatch counts.
     let name = name_of(a, function.cast());
     let name_id = a.intern_str(&name, FindName::Find)?;
     if unsafe { a.find_object_function_by_name(receiver, name_id, false)? } != function {
-        return Ok(());
+        return Ok(Continue);
     }
     let (x, y) = unsafe { (float_param(a, function, params, size, "X"), float_param(a, function, params, size, "Y")) };
     if debug() && name != "MouseMove" {
@@ -712,11 +866,6 @@ unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         ("LMouseDown", Some(x), Some(y)) => with_page(a, receiver, |p| p.ui.pointer_down(x, y, PointerButton::Left)),
         ("LMouseUp", Some(x), Some(y)) => with_page(a, receiver, |p| p.ui.pointer_up(x, y, PointerButton::Left)),
         ("MouseLeave", _, _) => with_page(a, receiver, |p| p.ui.pointer_move(-1000., -1000.)),
-        ("KeyDown", _, _) => {
-            if let Some(key) = unsafe { int_param(a, function, params, size, "Key") }.and_then(map_key) {
-                with_page(a, receiver, |p| p.ui.key(key));
-            }
-        }
         ("KeyType", _, _) => {
             if let Some(ch) = unsafe { int_param(a, function, params, size, "Key") }.and_then(|k| u32::try_from(k).ok()).and_then(char::from_u32) {
                 with_page(a, receiver, |p| p.ui.text(&ch.to_string()));
@@ -724,7 +873,7 @@ unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         }
         _ => {}
     }
-    Ok(())
+    Ok(Consume)
 }
 
 unsafe fn page_functions(a: CoreAccess<'_>, names: &[&str]) -> RuntimeResult<Option<Vec<*mut UFunction>>> {
@@ -750,10 +899,10 @@ pub(crate) unsafe fn install_paint(a: CoreAccess<'_>) -> RuntimeResult<Option<im
     Ok(Some(unsafe { a.install_script_observer("ui-pages-paint", &functions, paint_callback)? }))
 }
 
-/// Observe pointer and keyboard input for one tick.
+/// Route native page input before the stock handler; nested post-observers are suppressed.
 pub(crate) unsafe fn install_input(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Drop + '_>> {
-    let Some(functions) = (unsafe { page_functions(a, &["MouseMove", "LMouseDown", "LMouseUp", "MouseLeave", "KeyDown", "KeyType"])? }) else { return Ok(None) };
-    Ok(Some(unsafe { a.install_script_observer("ui-pages-input", &functions, input_callback)? }))
+    let Some(functions) = (unsafe { page_functions(a, &["MouseMove", "LMouseDown", "LMouseUp", "MouseLeave", "KeyType"])? }) else { return Ok(None) };
+    Ok(Some(unsafe { a.install_script_pre_observer("ui-pages-input", &functions, input_callback)? }))
 }
 
 /// Raises `DE_Change` on a stock control. The control's own script forwards it to the page's
@@ -783,10 +932,17 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
             Command::Check(c, on) => format!("check {c:?} {on}"),
             Command::Quality(i, on) => format!("quality {i} {on}"),
             Command::Extra(i, v) => format!("extra {i} {v}"),
+            Command::OpenBindings => "open key bindings".to_owned(),
+            Command::Back => "back".to_owned(),
         };
         log(a, &format!("HP2_UI_EXEC {what} active={}", crate::stock_menu_extensions::active()));
     }
     match command {
+        Command::OpenBindings => unsafe { crate::retail_frontend::open_input_bindings(a, page)? },
+        Command::Back => {
+            let back = unsafe { object(a, page, "BackPageButton")? };
+            unsafe { invoke(a, back, "Click", &[("X", V::F(0.)), ("Y", V::F(0.))], &[], std::ptr::null_mut())? };
+        }
         Command::Slider(ctl, value) => {
             let slider = match ctl {
                 Ctl::Music => Some(h.music),
@@ -830,11 +986,14 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
             let set = set.ok_or_else(|| RuntimeError::new("Unknown extra setting"))?;
             unsafe { set(a, value)? };
         }
-        Command::Check(_, on) => {
-            if let Some(fps) = h.fps {
-                unsafe { boolean(a, fps, "bChecked", on)? };
-                unsafe { notify(a, page, fps)? };
-            }
+        Command::Check(ctl, on) => {
+            let control = match ctl {
+                Ctl::ShowFps => h.fps,
+                Ctl::Gameplay(i) => h.gameplay.get(i).copied().flatten(),
+                _ => None,
+            }.ok_or_else(|| RuntimeError::new("Settings checkbox unavailable"))?;
+            unsafe { boolean(a, control, "bChecked", on)? };
+            unsafe { notify(a, page, control)? };
         }
     }
     Ok(())
@@ -855,4 +1014,474 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>) -> RuntimeResult<()> {
         }
     }
     Ok(())
+}
+
+pub(crate) fn dismiss_popup(a: CoreAccess<'_>, page: *mut UObject) -> bool {
+    let mut dismissed = false;
+    with_page(a, page, |p| {
+        if p.ui.is_popup_open() {
+            p.ui.key(Key::Escape);
+            dismissed = true;
+        }
+    });
+    dismissed
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use hp2_core::core_access::{CoreOptions, CoreOwner};
+
+    pub(crate) fn bloom_strength_widget_pointer_value() -> f32 {
+        let store = Store::new();
+        let data = Data::new(&store);
+        data.section.set(SettingsSection::Graphics);
+        data.more.set(true);
+        data.extras[BLOOM_STRENGTH_EXTRA].1.set(100.);
+        let view_data = data.clone();
+        let mut ui = Ui::new(store, move || view(&view_data), HostMetrics::default())
+            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+        ui.resize(640., 480.);
+        let bloom = ui.rect_of(&key_of(Ctl::Quality(3))).unwrap();
+        let rect = ui.rect_of(&format!("Extra{BLOOM_STRENGTH_EXTRA}")).unwrap();
+        assert!(rect.y > bloom.y && rect.y - bloom.y <= ROW_H + 1.);
+        assert!(!data.quality[3].get());
+        let (x, y) = (rect.x + rect.w * 0.25, rect.y + rect.h / 2.);
+        ui.pointer_move(x, y);
+        ui.pointer_down(x, y, PointerButton::Left);
+        ui.pointer_up(x, y, PointerButton::Left);
+        let commands = std::mem::take(&mut *data.queue.borrow_mut());
+        let value = commands.iter().find_map(|command| match command {
+            Command::Extra(BLOOM_STRENGTH_EXTRA, value) => Some(*value),
+            _ => None,
+        }).expect("slider must queue the bloom strength change");
+        assert!(value < 100. && value >= 0. && value % 5. == 0.);
+        value
+    }
+
+    #[test]
+    fn bloom_strength_widget_pointer_and_steps() {
+        bloom_strength_widget_pointer_value();
+    }
+
+    #[test]
+    fn gamepad_invert_widget_persistence_and_failed_write() {
+        use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+        // Startup publishes several process-wide SDL options. Keep this consumer
+        // witness isolated from other library tests, including their controller state.
+        if std::env::var_os("HP2_ISOLATED_INVERT_TEST").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "ui_pages::tests::gamepad_invert_widget_persistence_and_failed_write", "--nocapture"])
+                .env("HP2_ISOLATED_INVERT_TEST", "1").output().unwrap();
+            assert!(output.status.success(), "{}\n{}",
+                String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            return;
+        }
+
+        struct RestoreInvert(bool);
+        impl Drop for RestoreInvert {
+            fn drop(&mut self) {
+                hp2_platform::input_options::set_gamepad_invert_y(self.0);
+            }
+        }
+
+        let _restore = RestoreInvert(hp2_platform::input_options::gamepad_invert_y());
+        let root = std::env::temp_dir().join(format!(
+            "hp2-invert-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let ini = root.join("Game.ini");
+        fs::write(&ini, b"[SDLDrv.SDLClient]\nGamepadInvertY=False\n").unwrap();
+        let open = || CoreOwner::new(CoreOptions {
+            content_profile: None, data_root: root.clone(), system_ini: ini.clone(),
+            user_ini: root.join("User.ini"), command_line: vec![],
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let owner = open();
+        let access = owner.access();
+        hp2_platform::input_options::set_gamepad_invert_y(false);
+        let store = Store::new();
+        let data = Data::new(&store);
+        data.section.set(SettingsSection::Input);
+        data.extras[GAMEPAD_INVERT_Y_EXTRA].1.set(
+            (data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access),
+        );
+        let view_data = data.clone();
+        let mut ui = Ui::new(store, move || view(&view_data), HostMetrics::default())
+            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+        ui.resize(640., 480.);
+        let rect = ui.rect_of(&format!("Extra{GAMEPAD_INVERT_Y_EXTRA}")).unwrap();
+        let (x, y) = (rect.x + rect.w / 2., rect.y + rect.h / 2.);
+        ui.pointer_move(x, y);
+        ui.pointer_down(x, y, PointerButton::Left);
+        ui.pointer_up(x, y, PointerButton::Left);
+        let commands = std::mem::take(&mut *data.queue.borrow_mut());
+        assert_eq!(commands.len(), 1);
+        let Command::Extra(index, value) = commands.into_iter().next().unwrap() else {
+            panic!("invert checkbox did not queue an extra option");
+        };
+        assert_eq!(index, GAMEPAD_INVERT_Y_EXTRA);
+        assert_eq!(value, 1.);
+        unsafe { (data.extras[index].0.set)(access, value).unwrap() };
+        assert!(hp2_platform::input_options::gamepad_invert_y());
+        assert!(crate::input_options::gamepad_invert_y(access));
+        owner.shutdown().unwrap();
+
+        let reopened = open();
+        let access = reopened.access();
+        assert!(crate::input_options::gamepad_invert_y(access));
+        hp2_platform::input_options::set_gamepad_invert_y(false);
+        crate::input_options::apply_persisted(access, false);
+        assert!(hp2_platform::input_options::gamepad_invert_y(), "startup must publish the reopened setting");
+        let reopened_store = Store::new();
+        let reopened_data = Data::new(&reopened_store);
+        reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].1.set(
+            (reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access),
+        );
+        assert_eq!(reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].1.get(), 1.);
+        reopened_data.section.set(SettingsSection::Input);
+        let reopened_view = reopened_data.clone();
+        let reopened_ui = Ui::new(reopened_store, move || view(&reopened_view), HostMetrics::default())
+            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+        assert!(reopened_ui.rect_of(&format!("Extra{GAMEPAD_INVERT_Y_EXTRA}")).is_some());
+        let displaced = root.with_extension("saved");
+        fs::rename(&root, &displaced).unwrap();
+        fs::write(&root, b"not a directory").unwrap();
+        assert!(crate::input_options::set_gamepad_invert_y(access, false).is_err());
+        assert!(crate::input_options::gamepad_invert_y(access), "failed write must retain cached value");
+        assert!(hp2_platform::input_options::gamepad_invert_y(), "failed write must retain live value");
+        fs::remove_file(&root).unwrap();
+        fs::rename(&displaced, &root).unwrap();
+        reopened.shutdown().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
+    fn retail_input_routes_to_own_page_and_releases_navigation() {
+        use hp2_core::core_access::{CoreOptions, CoreProcessMode};
+        use std::{fs, path::{Path, PathBuf}, ptr};
+        fn copy_tree(source: &Path, destination: &Path) {
+            fs::create_dir_all(destination).unwrap();
+            for entry in fs::read_dir(source).unwrap() {
+                let entry = entry.unwrap();
+                let target = destination.join(entry.file_name());
+                if entry.file_type().unwrap().is_dir() {
+                    copy_tree(&entry.path(), &target);
+                } else {
+                    fs::copy(entry.path(), target).unwrap();
+                }
+            }
+        }
+        let source = PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("retail root"));
+        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact root"))
+            .join(format!("pages-input-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&source.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let path = source.join(dir);
+            if path.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: vec![],
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode {
+            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+        });
+        let previous_section = SECTION.with(|current| current.replace(SettingsSection::Display));
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let make = |name: &str| {
+                let path: Vec<u32> = name.chars().map(u32::from).chain([0]).collect();
+                let class = a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2).unwrap();
+                assert!(!class.is_null(), "missing retail class {name}");
+                a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap()
+            };
+            let first = make("HGame.FESoundVideoPage");
+            let second = make("HGame.FESoundVideoPage");
+            let root_window = make("UWindow.UWindowRootWindow");
+            let set_object = |object, name, value| {
+                prop(a, object, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            set_object(root_window, "Root", root_window);
+            for page in [first, second] {
+                set_object(page, "Root", root_window);
+                set_object(page, "ParentWindow", root_window);
+                boolean(a, page, "bAlwaysBehind", true).unwrap();
+                for (name, value) in [("WinWidth", 640_f32), ("WinHeight", 480.)] {
+                    prop(a, page, name, "Core.FloatProperty", 4).unwrap().cast::<f32>().write_unaligned(value);
+                }
+            }
+            // Mount the actual view directly: stock-control creation and paint
+            // resources are separate acceptance, not faked by this input check.
+            let mount = |page| {
+                let store = Store::new();
+                let data = Data::new(&store);
+                let metrics = HostMetrics::default();
+                let view_data = data.clone();
+                let mut ui = Ui::new(store, move || view(&view_data), metrics.clone())
+                    .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+                ui.resize(640., 480.);
+                PAGES.with(|pages| pages.borrow_mut().push(PageUi {
+                    page: Weak::new(page), ui, data: data.clone(), metrics, hidden: false,
+                }));
+                data
+            };
+            let first_data = mount(first);
+            let second_data = mount(second);
+            let guard = install_input(a).unwrap().expect("retail settings input observers");
+            let coordinates = |page, key| PAGES.with(|pages| {
+                let pages = pages.borrow();
+                let page = pages.iter().find(|entry| entry.page.p == page).unwrap();
+                let rect = page.ui.rect_of(key).unwrap();
+                (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+            });
+            let send = |page, name: &str, x, y| {
+                invoke(a, page, name, &[("Y", V::F(y)), ("X", V::F(x))], &[], ptr::null_mut()).unwrap();
+            };
+            let click = |page, key| {
+                let (x, y) = coordinates(page, key);
+                send(page, "LMouseDown", x, y);
+                send(page, "LMouseUp", x, y);
+            };
+            let (x, y) = coordinates(first, "SectionInput");
+            send(first, "MouseMove", x, y);
+            assert_eq!(first_data.section.get(), SettingsSection::Display, "hover is not activation");
+            click(second, "SectionAudio");
+            assert_eq!(second_data.section.get(), SettingsSection::Audio);
+            assert_eq!(first_data.section.get(), SettingsSection::Display, "receiver identity must select its own cached view");
+            click(first, "SectionInput");
+            assert_eq!(first_data.section.get(), SettingsSection::Input);
+            assert_eq!(second_data.section.get(), SettingsSection::Audio);
+            assert_eq!(SECTION.with(|current| current.get()), SettingsSection::Input);
+            drop(guard);
+            click(first, "SectionGraphics");
+            assert_eq!(first_data.section.get(), SettingsSection::Input, "stock input alone must not mutate the Rust view");
+            PAGES.with(|pages| pages.borrow_mut().clear());
+            SECTION_LOG.with(|log| log.borrow_mut().clear());
+        }
+        SECTION.with(|current| current.set(previous_section));
+        owner.shutdown().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod paint_reentry_witness {
+    use super::*;
+    use hp2_core::{core_access::{CoreOptions, CoreProcessMode}, ScriptScopePhase};
+    use std::{cell::Cell, fs, path::Path, ptr};
+
+    #[derive(Clone, Copy)]
+    struct Witness {
+        page: *mut UObject,
+        slider: *mut UObject,
+        text_size: *mut UFunction,
+        set_value: *mut UFunction,
+        x: f32,
+        y: f32,
+        armed: bool,
+        entries: usize,
+        sets: usize,
+    }
+
+    thread_local! {
+        static WITNESS: Cell<Option<Witness>> = const { Cell::new(None) };
+    }
+
+    unsafe fn scope(
+        a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction,
+        _: *const u8, _: usize, phase: ScriptScopePhase,
+    ) -> RuntimeResult<()> {
+        if phase != ScriptScopePhase::Enter { return Ok(()); }
+        let Some(mut witness) = WITNESS.with(Cell::get) else { return Ok(()); };
+        if receiver == witness.slider && function == witness.set_value {
+            witness.sets += 1;
+            WITNESS.with(|slot| slot.set(Some(witness)));
+        } else if witness.armed && receiver == witness.page && function == witness.text_size {
+            witness.armed = false;
+            witness.entries += 1;
+            WITNESS.with(|slot| slot.set(Some(witness)));
+            // Observer-injected input at a genuine interpreted TextSize body boundary.
+            unsafe {
+                for name in ["LMouseDown", "LMouseUp"] {
+                    invoke(a, witness.page, name, &[("X", V::F(witness.x)), ("Y", V::F(witness.y))], &[], ptr::null_mut())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
+    fn retail_slider_action_injected_during_page_text_size_is_delivered_once() {
+        assert!(std::env::var_os("HP2_STOCK_MENUS").is_none());
+        let source = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("retail root"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact root"))
+            .join(format!("pages-paint-reentry-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&source.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let path = source.join(dir);
+            if path.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: vec![],
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode {
+            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+        });
+        let previous_section = SECTION.with(|section| section.replace(SettingsSection::Display));
+        // SAFETY: all fixture objects and function records remain owned by the live engine.
+        unsafe {
+            for package in ["Engine.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let make = |name: &str| {
+                let path: Vec<u32> = name.chars().map(u32::from).chain([0]).collect();
+                let class = a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2).unwrap();
+                assert!(!class.is_null(), "missing retail class {name}");
+                a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap()
+            };
+            let page = make("HGame.FESoundVideoPage");
+            let root_window = make("UWindow.UWindowRootWindow");
+            let canvas = make("Engine.Canvas");
+            let white = a.static_load_object(a.native_class("Engine.Texture").unwrap(), ptr::null_mut(), hp2_core::lit!("UWindow.WhiteTexture"), 0).unwrap();
+            assert!(!white.is_null());
+            let set_object = |o, name, value| {
+                prop(a, o, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            let set_float = |o, name, value: f32| {
+                prop(a, o, name, "Core.FloatProperty", 4).unwrap().cast::<f32>().write_unaligned(value);
+            };
+            set_object(root_window, "Root", root_window);
+            set_object(page, "Root", root_window);
+            set_object(page, "ParentWindow", root_window);
+            boolean(a, page, "bAlwaysBehind", true).unwrap();
+            boolean(a, page, "bWindowVisible", true).unwrap();
+            set_float(page, "WinWidth", 640.);
+            set_float(page, "WinHeight", 480.);
+            let mut brightness = ptr::null_mut();
+            for name in ["MusicVolumeSlider", "SoundVolumeSlider", "BrightnessSlider", "ObjectDetailSlider"] {
+                let slider = make("HGame.HPMenuOptionHSlider");
+                set_object(page, name, slider);
+                set_object(slider, "Root", root_window);
+                set_object(slider, "ParentWindow", page);
+                set_object(slider, "OwnerWindow", page);
+                set_object(slider, "NotifyWindow", page);
+                set_float(slider, "WinLeft", 160.);
+                set_float(slider, "WinTop", 200.);
+                set_float(slider, "WinWidth", 133.);
+                set_float(slider, "WinHeight", 24.);
+                prop(a, slider, "Step", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(1);
+                set_float(slider, "MinValue", 2.);
+                set_float(slider, "MaxValue", 10.);
+                set_float(slider, "Value", 2.);
+                if name == "BrightnessSlider" { brightness = slider; }
+            }
+            for name in ["ResolutionCombo", "TextureDetailCombo"] {
+                let combo = make("HGame.HPMenuOptionCombo");
+                let edit = make("UWindow.UWindowEditBox");
+                let list = make("UWindow.UWindowComboList");
+                let sentinel = make("UWindow.UWindowComboListItem");
+                set_object(page, name, combo);
+                set_object(combo, "Root", root_window);
+                set_object(combo, "ParentWindow", page);
+                set_object(combo, "EditBox", edit);
+                set_object(combo, "List", list);
+                set_object(list, "Items", sentinel);
+            }
+            // One real visible child exercises the normal hide path; the remaining
+            // handles are manually assembled, not claimed to have run Created.
+            set_object(page, "FirstChildWindow", brightness);
+            set_object(page, "LastChildWindow", brightness);
+            boolean(a, brightness, "bWindowVisible", true).unwrap();
+            boolean(a, brightness, "bAlwaysBehind", true).unwrap();
+            let function = |receiver: *mut UObject, name: &str| {
+                let id = a.intern_str(name, FindName::Find).unwrap();
+                let result = a.find_object_function_by_name(receiver, id, false).unwrap();
+                assert!(!result.is_null(), "missing {name}");
+                result
+            };
+            let text_size = function(page, "TextSize");
+            let set_value = function(brightness, "SetValue");
+            WITNESS.with(|slot| slot.set(Some(Witness {
+                page, slider: brightness, text_size, set_value, x: 0., y: 0.,
+                armed: false, entries: 0, sets: 0,
+            })));
+            let _scope = a.install_script_scope_observer("pages-paint-reentry-witness", &[text_size, set_value], scope).unwrap();
+            let _input = install_input(a).unwrap().expect("retail settings input observer");
+            let _paint = install_paint(a).unwrap().expect("retail settings paint observer");
+            let paint = || invoke(a, page, "Paint", &[("C", V::Obj(canvas)), ("X", V::F(0.)), ("Y", V::F(0.))], &[], ptr::null_mut()).unwrap();
+            paint();
+            let (x, y) = PAGES.with(|pages| {
+                let pages = pages.borrow();
+                let entry = pages.iter().find(|entry| entry.page.p == page).expect("paint mounts the page");
+                let rect = entry.ui.rect_of("Brightness").expect("brightness control is laid out");
+                (rect.x + rect.w * 0.9, rect.y + rect.h / 2.)
+            });
+            for name in ["LMouseDown", "LMouseUp"] {
+                invoke(a, page, name, &[("X", V::F(x)), ("Y", V::F(y))], &[], ptr::null_mut()).unwrap();
+            }
+            tick(a).unwrap();
+            let expected = slider_value(a, brightness).unwrap();
+            assert!(expected > 2., "ordinary page action must change the real slider");
+            assert_eq!(WITNESS.with(Cell::get).unwrap().sets, 1, "ordinary action executes SetValue once");
+            set_float(brightness, "Value", 2.);
+            paint();
+            PAGES.with(|pages| {
+                let pages = pages.borrow();
+                pages.iter().find(|entry| entry.page.p == page).unwrap().metrics.clear();
+            });
+            WITNESS.with(|slot| {
+                let mut witness = slot.get().unwrap();
+                witness.x = x;
+                witness.y = y;
+                witness.sets = 0;
+                witness.armed = true;
+                slot.set(Some(witness));
+            });
+            paint();
+            assert_eq!(WITNESS.with(Cell::get).unwrap().entries, 1, "paint must enter retail TextSize");
+            tick(a).unwrap();
+            assert_eq!(slider_value(a, brightness).unwrap(), expected, "reentrant action must reach the real slider");
+            assert_eq!(WITNESS.with(Cell::get).unwrap().sets, 1, "reentrant action executes SetValue once");
+            WITNESS.with(|slot| slot.set(None));
+            PAGES.with(|pages| pages.borrow_mut().clear());
+            SECTION_LOG.with(|log| log.borrow_mut().clear());
+        }
+        SECTION.with(|section| section.set(previous_section));
+        owner.shutdown().unwrap();
+    }
 }

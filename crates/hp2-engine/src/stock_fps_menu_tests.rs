@@ -27,7 +27,7 @@ fn config_fixture(name: &str) -> (PathBuf, hp2_core::core_access::CoreOwner) {
         .join(format!("stock-fps-{name}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     fs::write(root.join("Game.ini"), b"[SDLDrv.SDLClient]\nShowFPS=False\nOther=keep\n").unwrap();
-    let owner = hp2_core::core_access::CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+    let owner = hp2_core::core_access::CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
     (root, owner)
 }
 #[test]
@@ -64,7 +64,7 @@ fn checkbox_disable_persists_and_survives_config_restart() {
     let mut bits = 1u32;
     unsafe { commit_selection(first.access(), &mut client, (&mut bits as *mut u32).cast(), (0, 1)).unwrap(); }
     first.shutdown().unwrap();
-    let reopen = || hp2_core::core_access::CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+    let reopen = || hp2_core::core_access::CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("Game.ini"), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let second = reopen();
     let value = |owner: &hp2_core::core_access::CoreOwner| settings_config::read(owner.access()).unwrap().values.into_iter()
         .find(|(key, _)| key.section == "SDLDrv.SDLClient" && key.key == "ShowFPS")
@@ -125,7 +125,7 @@ fn retail_layout_supports_adapter() {
         let path = source.join(dir);
         if path.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap(); }
     }
-    let owner = crate::EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
+    let owner = crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
     unsafe { access.load_package(&root.join("System/Engine.u"), 1).unwrap(); access.load_package(&root.join("System/HGame.u"), 1).unwrap(); }
@@ -158,4 +158,115 @@ fn retail_layout_supports_adapter() {
     assert_eq!(get_ptr(fps, b.tab_next), stock);
     assert_eq!(get_ptr(stock, b.tab_prev), fps);
     assert_eq!(get_ptr(stock, b.tab_next), label_control);
+}
+
+thread_local! {
+    static RETAIL_FPS_LOG: RefCell<Vec<String>> = RefCell::new(Vec::new());
+}
+
+fn retail_fps_output(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
+    let text: String = text.iter().filter_map(|&c| char::from_u32(c)).collect();
+    RETAIL_FPS_LOG.with(|log| log.borrow_mut().push(text));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
+fn retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts() {
+    let source = PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("retail data root"));
+    let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact root"))
+        .join(format!("stock-fps-notify-{}", std::process::id()));
+    assert!(!root.exists());
+    copy_tree(&source.join("System"), &root.join("System"));
+    for dir in ["Maps", "Textures", "Sounds", "Music"] {
+        let path = source.join(dir);
+        if path.is_dir() {
+            std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+        }
+    }
+    let ini = root.join("System/FpsWitness.ini");
+    // Preserve the retail package search paths while isolating all writes.
+    fs::copy(root.join("System/Default.ini"), &ini).unwrap();
+    let owner = crate::EngineOwner::new(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("System/DefUser.ini"),
+        command_line: vec![], output: retail_fps_output, log_file: None,
+    }).unwrap();
+    let access = owner.access();
+    access.set_process_mode(CoreProcessMode {
+        is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+    });
+    let units = |text: &str| text.chars().map(u32::from).collect::<Vec<_>>();
+    access.config_update_system_staged(&[
+        (units("SDLDrv.SDLClient"), units("ShowFPS"), units("False")),
+        (units("SDLDrv.SDLClient"), units("Other"), units("keep")),
+    ]).unwrap();
+    unsafe {
+        access.load_package(&root.join("System/Engine.u"), 1).unwrap();
+        access.load_package(&root.join("System/HGame.u"), 1).unwrap();
+    }
+    let b = unsafe { resolve(access) }.unwrap();
+    let make = |class| unsafe {
+        access.construct_object(class, access.transient_package(), 0, 0x4000, ptr::null_mut()).unwrap()
+    };
+    let page = make(b.page);
+    let checkbox = make(b.checkbox);
+    let other = make(b.checkbox);
+    let client = make(access.native_class("SDLDrv.SDLClient").unwrap()).cast::<UClient>();
+    unsafe { (*client).set_show_fps(false); write_bool(checkbox, b.checked, true); }
+    let engine_state = access.owner_context::<crate::core_owner::EngineState>().unwrap();
+    engine_state.bitmap_client.set(std::ptr::NonNull::new(client));
+    let hook = unsafe { install(access) }.expect("stock FPS post-hook installed");
+    // Creation normally registers this record after CreateControl and resource setup;
+    // this fixture isolates Notify and does not qualify that creation path.
+    state(access).unwrap().borrow_mut().controls.push(Control {
+        page, page_index: unsafe { (*page).index }, control: checkbox,
+        control_index: unsafe { (*checkbox).index },
+    });
+    let event_notify = |sender: *mut UObject, event: u8| {
+        let n = usize::from(unsafe { (*b.notify).parms_size });
+        let mut params = vec![0u64; (n + 7) / 8];
+        let p = params.as_mut_ptr().cast::<u8>();
+        unsafe {
+            p.add(b.notify_control).cast::<*mut UObject>().write_unaligned(sender);
+            p.add(b.notify_event).write(event);
+            access.execute_event(page, b.notify, p.cast(), ptr::null_mut()).unwrap();
+        }
+    };
+    // Match ui_pages::notify: the real control's Notify(E) script forwards
+    // Notify(self, E) to its page as a nested call. Direct ProcessEvent on
+    // the page deliberately bypasses this legacy script-only post-hook.
+    for control in [checkbox, other] {
+        unsafe { control.cast::<u8>().add(b.notify_window).cast::<*mut UObject>().write_unaligned(page); }
+    }
+    let notify = |sender: *mut UObject, event: u8| unsafe {
+        crate::ui_vm::invoke(access, sender, "Notify", &[("E", crate::ui_vm::V::U8(event))],
+            &[], ptr::null_mut()).unwrap();
+    };
+    let initial = fs::read(&ini).unwrap();
+    event_notify(checkbox, 1);
+    notify(checkbox, 3);
+    notify(other, 1);
+    assert_eq!(fs::read(&ini).unwrap(), initial, "unrelated notifications must not save");
+    assert!(!unsafe { (*client).show_fps() });
+    assert!(unsafe { read_bool(checkbox, b.checked) });
+
+    notify(checkbox, 1);
+    assert!(unsafe { (*client).show_fps() }, "registered Notify must update the live client; output: {:?}",
+        RETAIL_FPS_LOG.with(|log| log.borrow().clone()));
+    assert!(fs::read_to_string(&ini).unwrap().contains("ShowFPS=True"));
+
+    // A writer racing the cached configuration must not lose its changes.
+    let external = b"[SDLDrv.SDLClient]\nShowFPS=True\nOther=external\n";
+    fs::write(&ini, external).unwrap();
+    unsafe { write_bool(checkbox, b.checked, false); }
+    RETAIL_FPS_LOG.with(|log| log.borrow_mut().clear());
+    notify(checkbox, 1);
+    assert!(unsafe { (*client).show_fps() });
+    assert!(unsafe { read_bool(checkbox, b.checked) }, "failed save restores the visible checkbox");
+    assert_eq!(fs::read(&ini).unwrap(), external);
+    assert!(RETAIL_FPS_LOG.with(|log| log.borrow().iter().any(|line| line.contains("Stock FPS menu: Could not save ShowFPS"))));
+    drop(hook);
+    engine_state.bitmap_client.set(None);
+    owner.shutdown().unwrap();
 }

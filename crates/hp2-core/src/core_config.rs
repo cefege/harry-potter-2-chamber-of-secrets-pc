@@ -1,9 +1,6 @@
 //! Rust-owned configuration cache, preserving the engine INI map and file semantics.
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use crate::ansi::Tchar;
-unsafe extern "C" {
-    fn towlower(character: Tchar) -> Tchar;
-}
+use crate::ansi::{Tchar, libc::towlower};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -87,7 +84,10 @@ impl CoreConfig {
         let package = units_to_string(terminated(package))?;
         let language = language.map(terminated).unwrap_or(&self.language);
         let language = units_to_string(language)?;
-        Ok(self.data_root.join("System").join(format!("{package}.{language}")))
+        let path = self.data_root.join("System").join(format!("{package}.{language}"));
+        #[cfg(target_os = "emscripten")]
+        let path = browser_localization_path(path)?;
+        Ok(path)
     }
 
 
@@ -437,6 +437,37 @@ fn prepare_file(file: &ConfigFile) -> RuntimeResult<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+#[cfg(target_os = "emscripten")]
+fn browser_localization_path(path: PathBuf) -> RuntimeResult<PathBuf> {
+    // Retail scripts spell package names independently of the disc filenames.
+    // Browser MEMFS is case-sensitive, so recover only an unambiguous match.
+    let Some((parent, name)) = path.parent().zip(path.file_name().and_then(|name| name.to_str())) else {
+        return Ok(path);
+    };
+    match fs::symlink_metadata(&path) {
+        Ok(_) => return Ok(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(io_error("failed to inspect localization", &path, error)),
+    }
+    let entries = match fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+        Err(error) => return Err(io_error("failed to list localization directory", parent, error)),
+    };
+    let mut matched = None;
+    for entry in entries {
+        let entry = entry.map_err(|error| io_error("failed to read localization directory", parent, error))?;
+        if entry.file_name().to_str().is_some_and(|candidate| candidate.eq_ignore_ascii_case(name)) {
+            if matched.is_some() {
+                return Err(RuntimeError::new("Ambiguous localization filename")
+                    .with_context(&path.display().to_string()));
+            }
+            matched = Some(entry.path());
+        }
+    }
+    Ok(matched.unwrap_or(path))
+}
+
 fn read_config_bytes(path: &Path) -> RuntimeResult<Option<Vec<u8>>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.file_type().is_file() => {
@@ -498,7 +529,7 @@ fn publish_file(path: &Path, original: &Option<Vec<u8>>, bytes: &[u8]) -> Runtim
 fn terminated(text: &[u32]) -> &[u32] { &text[..text.iter().position(|unit| *unit == 0).unwrap_or(text.len())] }
 fn lower_ascii(text: &[u32]) -> Vec<u32> { text.iter().map(|unit| if (b'A' as u32..=b'Z' as u32).contains(unit) { unit + 32 } else { *unit }).collect() }
 fn equal_fold(a: &[u32], b: &[u32]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(&left, &right)| fold(left) == fold(right))
+    a.len() == b.len() && a.iter().zip(b).all(|(&left, &right)| left == right || fold(left) == fold(right))
 }
 fn fold(unit: u32) -> u32 {
     if char::from_u32(unit).is_some() {

@@ -1,32 +1,45 @@
-//! Canonical VM bindings for native Canvas operations.
+//! Frame-free native bindings for `Engine.Canvas`.
+//!
+//! Every native here is a `FrameFreeNativeSpec` handler over a marshalled `NativeCall`; the
+//! interpreted bridge and compiled callers reach the same code. Optional arguments with constant
+//! defaults are resolved in the handler from presence (an omitted slot is zeroed).
 
 use hp2_abi::engine::generated::{
-    AActor, FFrame, FRotator, FSceneNode, TArrayRaw, UCanvas, UObject, URender,
-    UTexture, UViewport,
+    AActor, FRotator, FSceneNode, TArrayRaw, UCanvas, UObject, URender, UTexture, UViewport,
 };
 use hp2_abi::FVector;
 use hp2_core::{
-    canonical_vm_native::{finish_arguments, log_frame, step_argument, step_argument_out, VmNativeSpec},
+    canonical_vm_native::FrameFreeNativeSpec,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
-    NativeTileScope,
+    script_call::{CallValue, NativeCall},
 };
-use std::{ffi::c_void, ptr};
+use std::ptr;
+#[cfg(test)]
+use hp2_core::NativeTileScope;
+
 /// Immutable native UCanvas registrations installed by the parent Core registry.
-pub(crate) static NATIVE_FUNCTIONS: &[VmNativeSpec] = &[
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "StrLen", native_index: Some(464), handler: str_len },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawText", native_index: Some(465), handler: draw_text },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTile", native_index: Some(466), handler: draw_tile },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawActor", native_index: Some(467), handler: draw_actor },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTileClipped", native_index: Some(468), handler: draw_tile_clipped },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTextClipped", native_index: Some(469), handler: draw_text_clipped },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "TextSize", native_index: Some(470), handler: text_size },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawClippedActor", native_index: Some(471), handler: draw_clipped_actor },
-    VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawPortal", native_index: Some(480), handler: draw_portal },
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 9] = [
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "StrLen", native_index: Some(464), handler: str_len, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawText", native_index: Some(465), handler: draw_text, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTile", native_index: Some(466), handler: draw_tile, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawActor", native_index: Some(467), handler: draw_actor, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTileClipped", native_index: Some(468), handler: draw_tile_clipped, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawTextClipped", native_index: Some(469), handler: draw_text_clipped, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "TextSize", native_index: Some(470), handler: text_size, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawClippedActor", native_index: Some(471), handler: draw_clipped_actor, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "DrawPortal", native_index: Some(480), handler: draw_portal, default_for: None },
 ];
 
-unsafe fn canvas_text_arg(access: CoreAccess<'_>, frame: *mut FFrame, text: &mut TArrayRaw, maximum: usize) -> RuntimeResult<Vec<u16>> {
-    unsafe { step_argument(access, frame, (text as *mut TArrayRaw).cast())?; }
-    let source = unsafe { hp2_core::native_text::fstring_units(text as *const TArrayRaw) };
+/// The `Len()` units of a string argument, clipped to `maximum` and re-encoded as UTF-16 with a
+/// terminating NUL. Reads the FString header directly: embedded NULs are part of the text, as in
+/// the original `*P_GET_STR` consumers.
+pub(crate) fn text_units_argument(call: &NativeCall<'_>, argument: usize, maximum: usize) -> RuntimeResult<Vec<u16>> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?;
+    if slot.field.kind != "Core.StrProperty" || slot.extent != size_of::<TArrayRaw>() {
+        return Err(RuntimeError::new("native call value kind or width mismatch"));
+    }
+    // SAFETY: the checked, initialized string slot outlives this borrowed read.
+    let source = unsafe { hp2_core::native_text::fstring_units(slot.address.cast::<TArrayRaw>()) };
     let length = source.len().min(maximum);
     let mut units = Vec::with_capacity(length * 2 + 1);
     for &unit in source.iter().take(length) {
@@ -37,16 +50,26 @@ unsafe fn canvas_text_arg(access: CoreAccess<'_>, frame: *mut FFrame, text: &mut
     units.push(0);
     Ok(units)
 }
-unsafe fn step_optional<T: Copy>(
-    access: CoreAccess<'_>,
-    frame: *mut FFrame,
-    value: &mut T,
-) -> RuntimeResult<()> {
-    let code = unsafe { ptr::addr_of!((*frame).code).read_unaligned() };
-    if !code.is_null() && unsafe { code.read() } as i32 != hp2_abi::engine::generated::EX_EndFunctionParms {
-        unsafe { step_argument(access, frame, (value as *mut T).cast())?; }
+
+/// An optional boolean with a constant default when the caller omitted it.
+fn optional_boolean(call: &NativeCall<'_>, argument: usize, default: bool) -> RuntimeResult<bool> {
+    if call.is_present(argument)? { call.boolean(CallValue::Argument(argument), 0) } else { Ok(default) }
+}
+
+/// An optional integer with a constant default when the caller omitted it.
+fn optional_int(call: &NativeCall<'_>, argument: usize, default: i32) -> RuntimeResult<i32> {
+    if call.is_present(argument)? { call.int(CallValue::Argument(argument), 0) } else { Ok(default) }
+}
+
+fn rotator(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<FRotator> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?;
+    if slot.field.kind != "Core.StructProperty" || slot.extent != size_of::<FRotator>()
+        || !slot.field.type_identity.is_some_and(|identity| identity.eq_ignore_ascii_case("Core.Object.Rotator"))
+    {
+        return Err(RuntimeError::new("native call value is not a Rotator"));
     }
-    Ok(())
+    // SAFETY: this initialized, checked struct contains exactly three integers.
+    Ok(unsafe { slot.address.cast::<FRotator>().read_unaligned() })
 }
 
 unsafe fn compute_canvas_frame_size(access: CoreAccess<'_>, frame: *mut FSceneNode) -> RuntimeResult<()> {
@@ -73,132 +96,67 @@ unsafe fn compute_canvas_frame_coords(
         .map_err(|_| RuntimeError::new("Canvas scene frame coordinate computation failed"))
     }
 }
-unsafe fn str_len(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn str_len(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let mut text = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let mut xl = 0.0_f32;
-        let mut yl = 0.0_f32;
-        let units = canvas_text_arg(access, frame, &mut text, 4095)?;
-        let out_x = step_argument_out(access, frame, (&raw mut xl).cast())?;
-        let out_y = step_argument_out(access, frame, (&raw mut yl).cast())?;
-        finish_arguments(access, frame)?;
-        let (width, height) = crate::canvas_owner::native_str_len(access, object.cast(), &units)?;
-        out_x.cast::<f32>().write_unaligned(width as f32);
-        out_y.cast::<f32>().write_unaligned(height as f32);
-        Ok(())
-    })() };
-    let released = unsafe { access.release_vm_fstring_argument(&mut text) };
-    operation.and(released)
+    let units = text_units_argument(call, 0, 4095)?;
+    let (width, height) = unsafe { crate::canvas_owner::native_str_len(access, object.cast(), &units)? };
+    call.set_float(CallValue::Argument(1), 0, width as f32)?;
+    call.set_float(CallValue::Argument(2), 0, height as f32)
 }
 
-unsafe fn draw_text(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn draw_text(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let mut text = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let units = canvas_text_arg(access, frame, &mut text, usize::MAX)?;
-        let mut cr = 1_u32;
-        let mut num_chars = 0_i32;
-        let mut cursor = 0_u32;
-        step_optional(access, frame, &mut cr)?;
-        step_optional(access, frame, &mut num_chars)?;
-        step_optional(access, frame, &mut cursor)?;
-        finish_arguments(access, frame)?;
-        // Cursor is part of the source ABI even though this native ignores it.
-        crate::canvas_owner::draw_text(access, object.cast(), &units, cr != 0, num_chars)
-    })() };
-    let released = unsafe { access.release_vm_fstring_argument(&mut text) };
-    operation.and(released)
+    let units = text_units_argument(call, 0, usize::MAX)?;
+    let cr = optional_boolean(call, 1, true)?;
+    let num_chars = optional_int(call, 2, 0)?;
+    // The cursor flag is part of the source ABI even though this native ignores it.
+    unsafe { crate::canvas_owner::draw_text(access, object.cast(), &units, cr, num_chars) }
 }
 
-unsafe fn draw_tile(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { tile(access, object, frame, false, None) }
+unsafe fn draw_tile(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { tile(access, object, false, call) }
 }
 
-unsafe fn draw_tile_clipped(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { tile(access, object, frame, true, None) }
+unsafe fn draw_tile_clipped(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { tile(access, object, true, call) }
 }
 
 /// Runs the ordinary DrawTile owner under a current Core lexical handoff.
 ///
+/// The scope replaces the call's argument frame: it steps the seven ordered inputs and the one
+/// finish operation of the selected invocation. Reached only through
+/// `CoreAccess::execute_script_context_tile_with`.
+///
 /// # Safety
-/// `access`, `object`, `frame`, and `scope` must identify the same live, current
-/// selected native invocation. The scope must authorize this runner's seven
-/// ordered, synchronously writable destinations and its one finish operation.
-/// Neither the scope nor a destination may escape or operate a suspended frame.
+/// `access`, `object` and `scope` must identify the same live, current selected native
+/// invocation. The scope must authorize this runner's seven ordered, synchronously writable
+/// destinations and its one finish operation. Neither the scope nor a destination may escape or
+/// operate a suspended frame.
+#[cfg(test)]
 pub(crate) unsafe fn health_draw_tile_selected(
     access: CoreAccess<'_>,
     object: *mut UObject,
-    frame: *mut FFrame,
-    _result: *mut c_void,
     scope: &NativeTileScope<'_>,
 ) -> RuntimeResult<()> {
-    // SAFETY: the caller supplies the matching live invocation and scope.
-    unsafe { tile(access, object, frame, false, Some(scope)) }
-}
-
-unsafe fn tile_texture_input(
-    access: CoreAccess<'_>,
-    frame: *mut FFrame,
-    destination: *mut *mut UTexture,
-    selected: Option<&NativeTileScope<'_>>,
-) -> RuntimeResult<()> {
-    // SAFETY: the runner supplies its current, writable texture destination.
-    unsafe {
-        match selected {
-            Some(scope) => scope.step_texture(destination),
-            None => step_argument(access, frame, destination.cast()),
-        }
-    }
-}
-
-unsafe fn tile_float_input(
-    access: CoreAccess<'_>,
-    frame: *mut FFrame,
-    destination: *mut f32,
-    selected: Option<&NativeTileScope<'_>>,
-) -> RuntimeResult<()> {
-    // SAFETY: the runner supplies its current, writable float destination.
-    unsafe {
-        match selected {
-            Some(scope) => scope.step_float(destination),
-            None => step_argument(access, frame, destination.cast()),
-        }
-    }
-}
-
-unsafe fn tile_finish(
-    access: CoreAccess<'_>,
-    frame: *mut FFrame,
-    selected: Option<&NativeTileScope<'_>>,
-) -> RuntimeResult<()> {
-    // SAFETY: the runner calls finish once on the same current invocation.
-    unsafe {
-        match selected {
-            Some(scope) => scope.finish_arguments(),
-            None => finish_arguments(access, frame),
-        }
-    }
-}
-
-unsafe fn tile(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, clipped: bool, selected: Option<&NativeTileScope<'_>>) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
     let mut texture = std::ptr::null_mut::<UTexture>();
-    let mut xl = 0.0_f32;
-    let mut yl = 0.0_f32;
-    let mut u = 0.0_f32;
-    let mut v = 0.0_f32;
-    let mut ul = 0.0_f32;
-    let mut vl = 0.0_f32;
+    let mut floats = [0.0_f32; 6];
     unsafe {
-        tile_texture_input(access, frame, &raw mut texture, selected)?;
-        tile_float_input(access, frame, &raw mut xl, selected)?;
-        tile_float_input(access, frame, &raw mut yl, selected)?;
-        tile_float_input(access, frame, &raw mut u, selected)?;
-        tile_float_input(access, frame, &raw mut v, selected)?;
-        tile_float_input(access, frame, &raw mut ul, selected)?;
-        tile_float_input(access, frame, &raw mut vl, selected)?;
-        tile_finish(access, frame, selected)?;
+        scope.step_texture(&raw mut texture)?;
+        for value in &mut floats { scope.step_float(value)?; }
+        scope.finish_arguments()?;
+        let [xl, yl, u, v, ul, vl] = floats;
+        crate::canvas_owner::native_draw_tile(access, object.cast(), texture, xl, yl, u, v, ul, vl)
+    }
+}
+
+unsafe fn tile(access: CoreAccess<'_>, object: *mut UObject, clipped: bool, call: &NativeCall<'_>) -> RuntimeResult<()> {
+    if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
+    let texture = call.object(CallValue::Argument(0), 0)?.cast();
+    let mut floats = [0.0_f32; 6];
+    for (slot, value) in floats.iter_mut().enumerate() { *value = call.float(CallValue::Argument(slot + 1), 0)?; }
+    let [xl, yl, u, v, ul, vl] = floats;
+    unsafe {
         if clipped {
             crate::canvas_owner::native_draw_tile_clipped(access, object.cast(), texture, xl, yl, u, v, ul, vl)
         } else {
@@ -207,83 +165,52 @@ unsafe fn tile(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame,
     }
 }
 
-unsafe fn draw_text_clipped(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn draw_text_clipped(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let mut text = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let units = canvas_text_arg(access, frame, &mut text, usize::MAX)?;
-        let mut check_hotkey = 0_u32;
-        step_optional(access, frame, &mut check_hotkey)?;
-        finish_arguments(access, frame)?;
-        crate::canvas_owner::draw_text_clipped(access, object.cast(), &units, check_hotkey != 0)
-    })() };
-    let released = unsafe { access.release_vm_fstring_argument(&mut text) };
-    operation.and(released)
+    let units = text_units_argument(call, 0, usize::MAX)?;
+    let check_hotkey = optional_boolean(call, 1, false)?;
+    unsafe { crate::canvas_owner::draw_text_clipped(access, object.cast(), &units, check_hotkey) }
 }
 
-unsafe fn text_size(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn text_size(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let mut text = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let units = canvas_text_arg(access, frame, &mut text, usize::MAX)?;
-        let mut xl = 0.0_f32;
-        let mut yl = 0.0_f32;
-        let out_x = step_argument_out(access, frame, (&raw mut xl).cast())?;
-        let out_y = step_argument_out(access, frame, (&raw mut yl).cast())?;
-        finish_arguments(access, frame)?;
-        if let Some((width, height)) = crate::canvas_owner::native_text_size(access, object.cast(), &units)? {
-            out_x.cast::<f32>().write_unaligned(width as f32);
-            out_y.cast::<f32>().write_unaligned(height as f32);
-        }
-        Ok(())
-    })() };
-    let released = unsafe { access.release_vm_fstring_argument(&mut text) };
-    operation.and(released)
-}
-
-unsafe fn draw_actor(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    let mut actor = ptr::null_mut::<AActor>();
-    let mut wireframe = 0_u32;
-    let mut clear_z = 0_u32;
-    unsafe {
-        step_argument(access, frame, (&raw mut actor).cast())?;
-        step_argument(access, frame, (&raw mut wireframe).cast())?;
-        step_optional(access, frame, &mut clear_z)?;
-        finish_arguments(access, frame)?;
-        let canvas = object.cast::<UCanvas>();
-        if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-        if actor.is_null() {
-            let message = (*b"DrawActor: Missing Actor").map(u32::from);
-            log_frame(access, frame, &message)?;
-            return Ok(());
-        }
-        crate::canvas_owner::draw_actor(access, canvas, actor, wireframe != 0, clear_z != 0)?;
-        Ok(())
+    let units = text_units_argument(call, 0, usize::MAX)?;
+    if let Some((width, height)) = unsafe { crate::canvas_owner::native_text_size(access, object.cast(), &units)? } {
+        call.set_float(CallValue::Argument(1), 0, width as f32)?;
+        call.set_float(CallValue::Argument(2), 0, height as f32)?;
     }
+    Ok(())
 }
 
-unsafe fn draw_clipped_actor(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    let mut actor = ptr::null_mut::<AActor>();
-    let mut wireframe = 0_u32;
-    let mut x = 0_i32;
-    let mut y = 0_i32;
-    let mut xb = 0_i32;
-    let mut yb = 0_i32;
-    let mut clear_z = 0_u32;
+unsafe fn draw_actor(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let actor = call.object(CallValue::Argument(0), 0)?.cast::<AActor>();
+    let wireframe = call.boolean(CallValue::Argument(1), 0)?;
+    let clear_z = optional_boolean(call, 2, false)?;
+    let canvas = object.cast::<UCanvas>();
+    if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
+    if actor.is_null() {
+        let message = (*b"DrawActor: Missing Actor").map(u32::from);
+        access.log_native_call(call, "Log", &message)?;
+        return Ok(());
+    }
+    unsafe { crate::canvas_owner::draw_actor(access, canvas, actor, wireframe, clear_z)?; }
+    Ok(())
+}
+
+unsafe fn draw_clipped_actor(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let actor = call.object(CallValue::Argument(0), 0)?.cast::<AActor>();
+    let wireframe = call.boolean(CallValue::Argument(1), 0)?;
+    let x = call.int(CallValue::Argument(2), 0)?;
+    let y = call.int(CallValue::Argument(3), 0)?;
+    let xb = call.int(CallValue::Argument(4), 0)?;
+    let yb = call.int(CallValue::Argument(5), 0)?;
+    let clear_z = optional_boolean(call, 6, false)?;
     unsafe {
-        step_argument(access, frame, (&raw mut actor).cast())?;
-        step_argument(access, frame, (&raw mut wireframe).cast())?;
-        step_argument(access, frame, (&raw mut x).cast())?;
-        step_argument(access, frame, (&raw mut y).cast())?;
-        step_argument(access, frame, (&raw mut xb).cast())?;
-        step_argument(access, frame, (&raw mut yb).cast())?;
-        step_optional(access, frame, &mut clear_z)?;
-        finish_arguments(access, frame)?;
         let canvas = object.cast::<UCanvas>();
         if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
         if actor.is_null() {
             let message = (*b"DrawClippedActor: Missing Actor").map(u32::from);
-            log_frame(access, frame, &message)?;
+            access.log_native_call(call, "Log", &message)?;
             return Ok(());
         }
         let render = ptr::addr_of!((*canvas).render).read_unaligned().cast::<URender>();
@@ -311,11 +238,11 @@ unsafe fn draw_clipped_actor(access: CoreAccess<'_>, object: *mut UObject, frame
             FRotator { pitch: 0, yaw: 0, roll: 0 },
         )?;
         let old_render_map = ptr::addr_of!((*view_actor).rend_map).read_unaligned();
-        if wireframe != 0 {
+        if wireframe {
             ptr::addr_of_mut!((*view_actor).rend_map).write_unaligned(hp2_abi::engine::generated::ENGINE_REN_WIRE);
         }
         (*actor).set_b_hidden(false);
-        if clear_z != 0 {
+        if clear_z {
             let device = ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast();
             crate::render_device_owner::clear_z(access, device)?;
         }
@@ -331,27 +258,17 @@ unsafe fn draw_clipped_actor(access: CoreAccess<'_>, object: *mut UObject, frame
     Ok(())
 }
 
-unsafe fn draw_portal(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _result: *mut c_void) -> RuntimeResult<()> {
-    let mut x = 0_i32;
-    let mut y = 0_i32;
-    let mut width = 0_i32;
-    let mut height = 0_i32;
-    let mut camera_actor = ptr::null_mut::<AActor>();
-    let mut camera_location = FVector { x: 0.0, y: 0.0, z: 0.0 };
-    let mut camera_rotation = FRotator { pitch: 0, yaw: 0, roll: 0 };
-    let mut fov = 90_i32;
-    let mut clear_z = 1_u32;
+unsafe fn draw_portal(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let x = call.int(CallValue::Argument(0), 0)?;
+    let y = call.int(CallValue::Argument(1), 0)?;
+    let width = call.int(CallValue::Argument(2), 0)?;
+    let height = call.int(CallValue::Argument(3), 0)?;
+    let camera_actor = call.object(CallValue::Argument(4), 0)?.cast::<AActor>();
+    let camera_location = call.vector(CallValue::Argument(5), 0)?;
+    let camera_rotation = rotator(call, 6)?;
+    let fov = optional_int(call, 7, 90)?;
+    let clear_z = optional_boolean(call, 8, true)?;
     unsafe {
-        step_argument(access, frame, (&raw mut x).cast())?;
-        step_argument(access, frame, (&raw mut y).cast())?;
-        step_argument(access, frame, (&raw mut width).cast())?;
-        step_argument(access, frame, (&raw mut height).cast())?;
-        step_argument(access, frame, (&raw mut camera_actor).cast())?;
-        step_argument(access, frame, (&raw mut camera_location).cast())?;
-        step_argument(access, frame, (&raw mut camera_rotation).cast())?;
-        step_optional(access, frame, &mut fov)?;
-        step_optional(access, frame, &mut clear_z)?;
-        finish_arguments(access, frame)?;
         let canvas = object.cast::<UCanvas>();
         if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
         let viewport = ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>();
@@ -367,7 +284,7 @@ unsafe fn draw_portal(access: CoreAccess<'_>, object: *mut UObject, frame: *mut 
         ptr::addr_of_mut!((*portal_frame).x).write_unaligned(width);
         ptr::addr_of_mut!((*portal_frame).y).write_unaligned(height);
         compute_canvas_frame_size(access, portal_frame)?;
-        if clear_z != 0 {
+        if clear_z {
             crate::render_device_owner::global_clear_z(access)?;
         }
         let _ = camera_actor;

@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"retail_flow_smoke: blocked: {error}", file=sys.stderr)
         return 2
     executable = game_test._bundle_executable(app)
-    game_test._validate_native_arm64(executable)
+    game_test._validate_native_executable(executable)
 
     if arguments.artifact_dir is not None:
         artifact_dir = game_test._resolve_path(

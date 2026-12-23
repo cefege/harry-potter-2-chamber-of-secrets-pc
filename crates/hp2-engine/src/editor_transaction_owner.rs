@@ -279,7 +279,7 @@ unsafe fn command(
     access: CoreAccess<'_>,
     object: *mut UObject,
     operation: i32,
-    name: *const i32,
+    name: *const hp2_core::ansi::Tchar,
     archive: Option<&ObjectArchive<'_>>,
 ) -> RuntimeResult<usize> {
     let state = unsafe { history(object) }?;

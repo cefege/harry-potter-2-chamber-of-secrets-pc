@@ -231,14 +231,16 @@ fn isolated_data_root() -> (PathBuf, PathBuf) {
 }
 
 fn owner(data_root: &Path, system_ini: &Path) -> CoreOwner {
-    let owner = CoreOwner::new(CoreOptions {
+    // SAFETY: this test owner constructs trusted reflected metadata and bytecode.
+    let owner = unsafe { CoreOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: data_root.to_path_buf(),
         system_ini: system_ini.to_path_buf(),
         user_ini: data_root.join("System/User.ini"),
         command_line: Vec::new(),
         output,
         log_file: None,
-    }).expect("initialize direct Core owner");
+    }, &[], None) }.expect("initialize direct Core fixture owner");
     owner.access().set_process_mode(CoreProcessMode {
         is_client: true,
         ..CoreProcessMode::default()
@@ -867,7 +869,7 @@ fn core_runtime_acceptance() {
     RELEASED_STATE_FRAMES.store(0, Ordering::SeqCst);
     let mut same_address = doomed;
     for generation in 1..=3 {
-        let frame = unsafe { hp2_core::vm_frame::allocate_state(same_address.cast(), object_class.cast()) };
+        let frame = hp2_core::script_state::allocate(same_address.cast(), object_class.cast());
         unsafe { (*same_address).state_frame = frame.cast(); (*same_address).object_flags |= 0x0200_0000; }
         TRACKED_STATE_FRAME.store(frame as usize, Ordering::SeqCst);
         same_address = unsafe { access.construct_object(object_class, access.transient_package(), candidate_name, 0x0000_4000, std::ptr::null_mut()) }
@@ -893,6 +895,7 @@ fn core_runtime_acceptance() {
     owner.shutdown().expect("shutdown direct Core owner");
 
     let strict_owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: data_root.clone(), system_ini: system_ini.clone(),
         user_ini: data_root.join("System/User.ini"), command_line: utf32("-STRICT"),
         output, log_file: None,
@@ -1299,6 +1302,7 @@ fn external_native_class_uses_canonical_package_and_layout() {
     EXTERNAL_REENTRANT_DELETE.store(false, Ordering::SeqCst);
     let rejected = unsafe {
         CoreOwner::with_native_classes(CoreOptions {
+            content_profile: None,
             data_root: data_root.clone(),
             system_ini: system_ini.clone(),
             user_ini: user_ini.clone(),
@@ -1309,14 +1313,15 @@ fn external_native_class_uses_canonical_package_and_layout() {
     };
     assert!(rejected.is_err(), "qualified missing parents must not fall back to Core names");
     let owner = unsafe {
-        CoreOwner::with_native_classes(CoreOptions {
+        CoreOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None,
             data_root: data_root.clone(),
             system_ini: system_ini.clone(),
             user_ini: user_ini.clone(),
             command_line: Vec::new(),
             output,
             log_file: None,
-        }, EXTERNAL_CLASSES)
+        }, EXTERNAL_CLASSES, None)
     }.expect("initialize external native class in Core's canonical object graph");
     let access = owner.access();
     let class = access.native_class("Engine.ExternalObject").expect("qualified Engine class");
@@ -1396,14 +1401,15 @@ fn external_native_class_uses_canonical_package_and_layout() {
         "shutdown finalizes source members after replacement finalized its prior allocation");
 
     let restored_owner = unsafe {
-        CoreOwner::with_native_classes(CoreOptions {
+        CoreOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None,
             data_root,
             system_ini,
             user_ini,
             command_line: Vec::new(),
             output,
             log_file: None,
-        }, EXTERNAL_CLASSES)
+        }, EXTERNAL_CLASSES, None)
     }.expect("initialize matching external catalog in fresh owner");
     let restored = restored_owner.access();
     restored.set_process_mode(CoreProcessMode { is_client: true, ..restored.process_mode() });
@@ -1555,11 +1561,11 @@ fn registered_canonical_natives_preserve_the_catalog_and_support_reentry() {
     static NATIVES: &[VmNativeSpec] = &[
         VmNativeSpec {
             class_name: "Core.TextBuffer", function_name: "IncrementPosition",
-            native_index: Some(4094), handler: increment_position,
+            native_index: Some(4094), handler: increment_position, result: hp2_core::canonical_vm_native::VmNativeResult::Void,
         },
         VmNativeSpec {
             class_name: "Core.TextBuffer", function_name: "NamedIncrementPosition",
-            native_index: None, handler: increment_position,
+            native_index: None, handler: increment_position, result: hp2_core::canonical_vm_native::VmNativeResult::Void,
         },
     ];
     let artifact = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifact directory"));
@@ -1571,8 +1577,9 @@ fn registered_canonical_natives_preserve_the_catalog_and_support_reentry() {
     let owner = owner(&root, &system_ini);
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_scriptable: true, ..access.process_mode() });
-    access.register_vm_natives(NATIVES).expect("register actual Rust native handlers");
-    assert!(access.register_vm_natives(&[]).is_err(), "refused replacement must retain the first catalog");
+    // SAFETY: these fixtures' result descriptors match their handler writes.
+    unsafe { access.register_vm_natives(NATIVES) }.expect("register actual Rust native handlers");
+    assert!(unsafe { access.register_vm_natives(&[]) }.is_err(), "refused replacement must retain the first catalog");
     let receiver_class = access.native_class("TextBuffer").expect("TextBuffer class");
     let receiver = unsafe {
         access.construct_object(receiver_class, access.transient_package(),
@@ -1645,6 +1652,7 @@ fn canonical_obj_list_counts_unchanged_strings_and_retained_capacity() {
     fs::write(root.join("System/Default.ini"), "").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
     }).unwrap();
@@ -1702,7 +1710,7 @@ fn canonical_obj_list_counts_unchanged_strings_and_retained_capacity() {
 
 #[test]
 fn canonical_foreach_evaluates_arguments_once_and_preserves_enclosing_control() {
-    use hp2_abi::engine::generated::FFrame;
+    use hp2_abi::engine::generated::{FFrame, UField};
     use hp2_core::{
         array_storage::{self, Hp2ArraySlots},
         canonical_vm_native::{finish_arguments, run_iterator, step_argument, VmNativeSpec},
@@ -1738,9 +1746,9 @@ fn canonical_foreach_evaluates_arguments_once_and_preserves_enclosing_control() 
         }) }
     }
     static NATIVES: &[VmNativeSpec] = &[
-        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Count", native_index: Some(4092), handler: count },
-        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Advance", native_index: Some(4093), handler: advance },
-        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Range", native_index: Some(4094), handler: range },
+        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Count", native_index: Some(4092), handler: count, result: hp2_core::canonical_vm_native::VmNativeResult::Plain { size: 4, align: 4 } },
+        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Advance", native_index: Some(4093), handler: advance, result: hp2_core::canonical_vm_native::VmNativeResult::Void },
+        VmNativeSpec { class_name: "Core.TextBuffer", function_name: "Range", native_index: Some(4094), handler: range, result: hp2_core::canonical_vm_native::VmNativeResult::Void },
     ];
     fn iteration(code: &mut Vec<u8>, count: &[u8], body: impl FnOnce(&mut Vec<u8>)) -> usize {
         code.extend([0x2f, 0x6f, 0xfe]); // Iterator marker, Range.
@@ -1767,10 +1775,24 @@ fn canonical_foreach_evaluates_arguments_once_and_preserves_enclosing_control() 
     let owner = owner(&root, &root.join("System/Default.ini"));
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_scriptable: true, ..access.process_mode() });
-    access.register_vm_natives(NATIVES).unwrap();
+    // SAFETY: the iterator fixtures have void results and never write a result.
+    unsafe { access.register_vm_natives(NATIVES) }.unwrap();
     let receiver_class = access.native_class("TextBuffer").unwrap();
     let receiver = unsafe { access.construct_object(receiver_class, access.transient_package(), 0, 0x4000, std::ptr::null_mut()) }
         .unwrap().cast::<TextBufferRecord>();
+    // Give the indexed iterator its canonical declaration as retail packages do.
+    let range_function = unsafe { access.construct_object(
+        access.native_class("Function").unwrap(), receiver_class.cast(),
+        access.intern_str("Range", FindName::Add).unwrap(), 0x4000, std::ptr::null_mut(),
+    ) }.unwrap().cast::<UFunction>();
+    unsafe {
+        (*range_function).i_native = 4094;
+        (*range_function).function_flags = 0x404; // native iterator
+        (*range_function).return_value_offset = u16::MAX;
+        let class = receiver_class.cast::<UStruct>();
+        (*range_function.cast::<UField>()).next = (*class).children.cast();
+        (*class).children = range_function.cast();
+    }
     let mut cases = Vec::new();
     let count = [0x6f, 0xfc, 0x16];
     let advance = [0x6f, 0xfd, 0x16];
@@ -1812,6 +1834,31 @@ fn canonical_foreach_evaluates_arguments_once_and_preserves_enclosing_control() 
     iteration(&mut code, &count, |body| { body.extend(advance); body.push(0x08); });
     return_int(&mut code, 7);
     cases.push(("Stop", code, 1, 1, -99));
+    for (name, context, receiver_code, expected_position, expected_evaluations) in [
+        ("NullForeachContext", 0x19, 0x2a, 0, 0),
+        ("NullForeachClassContext", 0x12, 0x2a, 0, 0),
+        ("LiveForeachContext", 0x19, 0x17, 3, 1),
+    ] {
+        let mut code = vec![0x2f, context, receiver_code, 0, 0, 0];
+        let call_start = code.len();
+        code.extend([0x6f, 0xfe]);
+        code.extend(count);
+        code.push(0x16);
+        let skip = (code.len() - call_start) as u16;
+        code[3..5].copy_from_slice(&skip.to_le_bytes());
+        let end_word = code.len();
+        code.extend([0, 0]);
+        code.extend(advance);
+        // Its low byte is an invalid opcode: the old null path executes this
+        // operand instead of skipping the loop, producing a deterministic error.
+        code.resize(90, 0x0b);
+        code.push(0x31);
+        let pop = code.len();
+        code.push(0x30);
+        code[end_word..end_word + 2].copy_from_slice(&(pop as u16).to_le_bytes());
+        return_int(&mut code, 7);
+        cases.push((name, code, expected_position, expected_evaluations, 7));
+    }
     for (name, code, expected_position, expected_evaluations, expected_return) in cases {
         let function = unsafe { access.construct_object(
             access.native_class("Function").unwrap(), receiver_class.cast(),

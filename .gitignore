@@ -106,6 +106,10 @@ overlay-manifest.json
 *.[dD][mM][gG]
 *.[iI][sS][oO]
 
+# Frozen metadata inputs required to reproduce the checked-in Rust script output.
+!/Build/ScriptInputs/retail-v1/audit.json.gz
+!/Build/ScriptInputs/retail-v1/layouts.json.gz
+
 # Windows executable and driver payloads
 *.[eE][xX][eE]
 *.[dD][lL][lL]

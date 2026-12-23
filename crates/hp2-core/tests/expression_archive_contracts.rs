@@ -106,6 +106,39 @@ fn recursion_operand_order_and_live_cursor_replacement() {
 }
 
 #[test]
+fn archive_bool_marker_and_native_argument_reference_traversal() {
+    use Hp2ExprOperand::*;
+    let bytes = [BOOL_VARIABLE, INSTANCE_VARIABLE, 1, 2, 3, 4, TRUE];
+    for loading in [false, true] {
+        let mut a = Archive::new(&bytes, loading);
+        let mut code = 0;
+        assert_eq!(a.run(&mut code), Ok(BOOL_VARIABLE));
+        assert_eq!(code, 1);
+        assert_eq!(a.transfers, [ExprByte]);
+        assert_eq!(a.run(&mut code), Ok(INSTANCE_VARIABLE));
+        assert_eq!(code, 6);
+        assert_eq!(a.transfers, [ExprByte, ExprByte, ExprProperty]);
+        assert_eq!(&a.script[..6], &bytes[..6]);
+        assert_eq!(&a.wire[..6], &bytes[..6]);
+    }
+
+    let bytes = [FIRST_NATIVE, BOOL_VARIABLE, INSTANCE_VARIABLE, 1, 2, 3, 4, END_FUNCTION_PARMS, TRUE];
+    for loading in [false, true] {
+        let mut a = Archive::new(&bytes, loading);
+        let mut code = 0;
+        assert_eq!(a.run(&mut code), Ok(FIRST_NATIVE));
+        assert_eq!(code, 8);
+        assert_eq!(a.position, 8);
+        assert_eq!(a.transfers, [ExprByte, ExprByte, ExprByte, ExprProperty, ExprByte, ExprByte]);
+        assert_eq!(a.seeks, [8]);
+        assert_eq!(&a.script[..bytes.len()], &bytes);
+        assert_eq!(&a.wire[..bytes.len()], &bytes);
+        assert_eq!(a.run(&mut code), Ok(TRUE));
+        assert_eq!(code, bytes.len() as i32);
+    }
+}
+
+#[test]
 fn legacy_conversion_changes_dispatch_not_stored_token() {
     for version in [76, 77] {
         let bytes = [0x3a, TRUE];

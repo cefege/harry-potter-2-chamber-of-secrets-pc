@@ -54,6 +54,46 @@ fn collect(list: &ActionList) -> Vec<Action> {
 }
 
 #[test]
+fn normalized_injection_needs_no_native_backend() {
+    #[derive(Default)]
+    struct Backend(Vec<Action>);
+    impl UpdateInputBackend for Backend {
+        type Error = String;
+        fn native_error(&mut self, message: String) -> Self::Error { message }
+        fn bind_client(&mut self) -> Result<(), Self::Error> { Ok(()) }
+        fn mouse_is_grabbed(&mut self) -> Result<bool, Self::Error> { Ok(false) }
+        fn context(&mut self) -> Result<Context, Self::Error> { Ok(ctx()) }
+        fn has_input(&mut self) -> Result<bool, Self::Error> { Ok(false) }
+        fn game_time(&mut self) -> Result<f32, Self::Error> { Ok(0.0) }
+        fn window(&mut self) -> Result<*mut std::ffi::c_void, Self::Error> { Ok(std::ptr::null_mut()) }
+        fn key_down(&mut self, _: i32) -> Result<bool, Self::Error> { Ok(false) }
+        fn cause_input(&mut self, key: i32, action: i32, delta: f32) -> Result<(), Self::Error> {
+            self.0.push(Action::Cause { key, action, delta });
+            Ok(())
+        }
+        fn execute_action(&mut self, action: Action) -> Result<(), Self::Error> {
+            self.0.push(action);
+            Ok(())
+        }
+        fn set_last_joy_hat(&mut self, key: i32) -> Result<(), Self::Error> {
+            self.0.push(Action::SetLastJoyHat(key));
+            Ok(())
+        }
+    }
+    let mut backend = Backend::default();
+    let actions = [
+        Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: -0.5 },
+        Action::Cause { key: ik::JOY1, action: ist::PRESS, delta: 0.0 },
+        Action::SetLastJoyHat(ik::JOY1),
+        Action::EngineMousePosition { buttons: 1, x: 17.0, y: 23.0 },
+    ];
+    for action in actions {
+        dispatch_injected_with(&mut backend, action).expect("injection succeeds");
+    }
+    assert_eq!(backend.0, actions);
+}
+
+#[test]
 fn sdl_constants_match_pinned_header_values() {
     assert_eq!(sdl_event::WINDOWEVENT, 0x200);
     assert_eq!(sdl_event::KEYDOWN, 0x300);
@@ -476,7 +516,7 @@ fn restore_without_window_is_ignored() {
 }
 
 #[test]
-fn resize_applies_only_positive_changed_sizes() {
+fn resize_emits_positive_sizes_including_unchanged_acknowledgements() {
     let mut ev = window(sdl_window_event::RESIZED, 0);
     ev.window_data1 = 1024;
     ev.window_data2 = 768;
@@ -489,7 +529,10 @@ fn resize_applies_only_positive_changed_sizes() {
     );
     ev.window_data1 = 800;
     ev.window_data2 = 600;
-    assert!(translate_event(&ctx(), &ev).is_empty());
+    assert_eq!(
+        collect(&translate_event(&ctx(), &ev)),
+        vec![Action::ResizeViewport { width: 800, height: 600 }]
+    );
     ev.window_data1 = 0;
     ev.window_data2 = 600;
     assert!(translate_event(&ctx(), &ev).is_empty());
@@ -900,6 +943,116 @@ fn controller_events_map_to_joystick_keys_and_verification_drops_them() {
     }
     // Device events never become input.
     assert!(collect(&translate_event_with_verification(&c, &event(sdl_event::CONTROLLERDEVICEADDED), false)).is_empty());
+}
+
+struct GamepadOptionsGuard {
+    invert_y: bool,
+    sensitivity: f32,
+}
+
+impl GamepadOptionsGuard {
+    fn save() -> Self {
+        Self {
+            invert_y: input_options::gamepad_invert_y(),
+            sensitivity: input_options::gamepad_look_sensitivity(),
+        }
+    }
+}
+
+impl Drop for GamepadOptionsGuard {
+    fn drop(&mut self) {
+        input_options::set_gamepad_invert_y(self.invert_y);
+        input_options::set_gamepad_look_sensitivity(self.sensitivity);
+    }
+}
+
+#[test]
+fn controller_invert_y_affects_only_processed_right_y() {
+    let _lock = input_options::GAMEPAD_OPTIONS_TEST_LOCK.lock().expect("gamepad options lock poisoned");
+    let _options = GamepadOptionsGuard::save();
+    input_options::set_gamepad_look_sensitivity(2.5);
+    let mut c = ctx();
+    c.joystick_dead_zone = 0.2;
+    c.scale_jbx = 2.0;
+    c.scale_jby = 0.5;
+    let axis = |kind, index, value| SdlEvent {
+        joy_axis: index,
+        joy_axis_value: value,
+        ..event(kind)
+    };
+    let controller = |index, value| axis(sdl_event::CONTROLLERAXISMOTION, index, value);
+    let right_y = controller(game_controller::axis::RIGHT_Y as u8, 16384);
+    let left_y = controller(game_controller::axis::LEFT_Y as u8, 16384);
+    let right_x = controller(game_controller::axis::RIGHT_X as u8, 16384);
+    let raw_y = axis(sdl_event::JOYAXISMOTION, 5, 16384);
+    let mut mouse = event(sdl_event::MOUSEMOTION);
+    mouse.motion_x = 10;
+    mouse.motion_y = 20;
+
+    for invert in [false, true] {
+        input_options::set_gamepad_invert_y(invert);
+        let expected = if invert { -1.25 } else { 1.25 };
+        assert_eq!(collect(&translate_event_with_verification(&c, &right_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]);
+        let negative_y = controller(game_controller::axis::RIGHT_Y as u8, -16384);
+        assert_eq!(collect(&translate_event_with_verification(&c, &negative_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: -expected }]);
+        assert_eq!(collect(&translate_event_with_verification(&c, &left_y, false)),
+            vec![Action::Cause { key: ik::JOY_Y, action: ist::AXIS, delta: 0.25 }]);
+        assert_eq!(collect(&translate_event_with_verification(&c, &right_x, false)),
+            vec![Action::Cause { key: ik::JOY_U, action: ist::AXIS, delta: 1.25 }]);
+        assert_eq!(collect(&translate_event_with_verification(&c, &raw_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: 0.5 }]);
+        assert_eq!(collect(&translate_event_with_verification(&c, &mouse, false)),
+            vec![Action::EngineMousePosition { buttons: 0, x: 10.0, y: 20.0 }]);
+        assert_eq!(collect(&relative_mouse_scaled(&c, 3, -2, 1.0, 1.0)),
+            vec![
+                Action::Cause { key: ik::MOUSE_X, action: ist::AXIS, delta: 3.0 },
+                Action::Cause { key: ik::MOUSE_Y, action: ist::AXIS, delta: 2.0 },
+            ]);
+        let dead = controller(game_controller::axis::RIGHT_Y as u8, 1000);
+        let actions = collect(&translate_event_with_verification(&c, &dead, false));
+        let Action::Cause { delta, .. } = actions[0] else { panic!("expected right-stick axis") };
+        assert_eq!(delta.to_bits(), if invert { (-0.0f32).to_bits() } else { 0.0f32.to_bits() });
+        for ev in [right_y, left_y, right_x, raw_y, mouse] {
+            assert!(translate_event_with_verification(&c, &ev, true).is_empty());
+        }
+
+        let mut pointer = MenuPointer::default();
+        let full_left_y = controller(game_controller::axis::LEFT_Y as u8, 32767);
+        translate_event_inner(&c, &full_left_y, false, Some(&mut pointer), true);
+        translate_event_inner(&c, &right_y, false, Some(&mut pointer), true);
+        assert_eq!(pointer.step(&c, 0.1),
+            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 396.0 }));
+        let mut dpad = event(sdl_event::CONTROLLERBUTTONDOWN);
+        dpad.joy_button = game_controller::button::DPAD_UP as u8;
+        translate_event_inner(&c, &dpad, false, Some(&mut pointer), true);
+        translate_event_inner(&c, &controller(game_controller::axis::LEFT_Y as u8, 0), false, Some(&mut pointer), true);
+        assert_eq!(pointer.step(&c, 0.1),
+            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 360.0 }));
+    }
+}
+
+#[test]
+fn controller_invert_y_typed_event_reaches_input_pump() {
+    let _lock = input_options::GAMEPAD_OPTIONS_TEST_LOCK.lock().expect("gamepad options lock poisoned");
+    let _options = GamepadOptionsGuard::save();
+    input_options::set_gamepad_look_sensitivity(2.5);
+    let mut c = ctx();
+    c.joystick_dead_zone = 0.2;
+    let ev = SdlEvent {
+        kind: sdl_event::CONTROLLERAXISMOTION,
+        joy_axis: game_controller::axis::RIGHT_Y as u8,
+        joy_axis_value: 16384,
+        ..Default::default()
+    };
+    for invert in [false, true] {
+        input_options::set_gamepad_invert_y(invert);
+        let expected = if invert { -1.25 } else { 1.25 };
+        assert_eq!(collect(&translate_event_with_verification(&c, &ev, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]);
+        assert!(translate_event_with_verification(&c, &ev, true).is_empty());
+    }
 }
 
 #[test]

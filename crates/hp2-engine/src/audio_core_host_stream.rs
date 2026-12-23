@@ -209,6 +209,7 @@ mod sound_stream_owner_contracts {
         let music = root.join("Music").join(filename);
         std::fs::copy(prototype.join("Music").join(filename), &music).unwrap();
         let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
             output: |_, _, _| Ok(()), log_file: None,

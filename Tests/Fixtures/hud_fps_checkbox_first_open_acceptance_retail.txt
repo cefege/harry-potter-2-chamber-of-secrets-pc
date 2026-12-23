@@ -1,0 +1,23 @@
+# Independent retail first-open Display checkbox route; does not replace the retained post-modal reopen failure.
+# Actual Show FPS checkbox location verified from the Display frame, not a guessed field command.
+tick 0.033333335
+idle 20
+press Escape
+idle 30
+mouse 145 206.25
+press LeftMouse
+idle 30
+mouse 145 161.25
+press LeftMouse
+idle 30
+mouse 588 455
+press LeftMouse
+idle 30
+mouse 145 491.25
+press LeftMouse
+idle 30
+mouse 145 491.25
+press LeftMouse
+idle 30
+press Escape
+idle 50

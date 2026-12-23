@@ -1,7 +1,7 @@
-//! Process-main-thread SDL/WGPU contract for Actor.CreateTextureFromScreenShot.
+//! Process-main-thread native-window/wgpu contract for Actor.CreateTextureFromScreenShot.
 //!
-//! Run with `HP2_ARTIFACT_DIR=/absolute/writable/path cargo test -p hp2-engine --features 'sdl renderer-wgpu' --test actor_screenshot_vm_native_owner_contracts`.
-//! Requires macOS arm64, an interactive Aqua session, SDL2, and a working wgpu adapter.
+//! Run with `HP2_ARTIFACT_DIR=/absolute/writable/path cargo test -p hp2-engine --features 'native-window,renderer-wgpu,script-reference' --test actor_screenshot_vm_native_owner_contracts`.
+//! Requires macOS arm64, an interactive Aqua session and a working wgpu adapter.
 use hp2_abi::{
     FColor, FPlane,
     engine::generated::{
@@ -16,6 +16,8 @@ use hp2_core::{
 };
 use hp2_engine::EngineOwner;
 use std::{path::PathBuf, ptr};
+#[path = "s5b_declared_natives/mod.rs"]
+mod declared;
 
 thread_local! {
     static LOG: std::cell::RefCell<Option<std::io::BufWriter<std::fs::File>>> = const { std::cell::RefCell::new(None) };
@@ -107,14 +109,18 @@ fn run() {
         0,
         "SDL video initialization must succeed on the process main thread"
     );
-    let owner = EngineOwner::new(CoreOptions {
+    // The frame-free native is called through a constructed retail-shaped declaration, which the
+    // production owner (frozen executable-package provenance) would reject in this data-none world.
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini,
         user_ini,
         command_line: vec![0],
         output,
         log_file: None,
-    })
+    }) }
     .unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode {
@@ -243,24 +249,9 @@ fn run() {
         // Build a real Core function frame and step the real viewport object
         // argument through native 322, then check its actual owned mip storage.
         let class = access.native_class("Engine.Actor").unwrap();
-        let function = access
-            .construct_object(
-                access.native_class("Core.Function").unwrap(),
-                class.cast(),
-                access
-                    .intern_str("CreateTextureFromScreenShot", FindName::Add)
-                    .unwrap(),
-                0,
-                ptr::null_mut(),
-            )
-            .unwrap()
-            .cast::<UFunction>();
-        (*function).i_native = 322;
-        (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX;
-        (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast()).unwrap();
+        // The frame-free native is called through its retail-shaped declaration.
+        let function = declared::declared(access, "Engine.Actor", "CreateTextureFromScreenShot");
+        let _ = function;
         let caller = construct(access, "Core.Function", class.cast()).cast::<UStruct>();
         let mut script = vec![0x20]; // EX_ObjectConst
         script.extend_from_slice(&(*viewport.cast::<UObject>()).index.to_le_bytes());
@@ -349,6 +340,29 @@ fn run() {
             "LoadFromSnap marks texture storage changed"
         );
         std::fs::write(artifact_root.join("screenshot-texture-rgba.bin"), mip_bytes).unwrap();
+
+        // The compiled caller reaches the same frame-free native through execute_script_function.
+        let compiled = declared::compiled(
+            access, actor, "Engine.Actor", "CreateTextureFromScreenShot", &[true], &[],
+            |call| call.set_object(hp2_core::script_call::CallValue::Argument(0), 0, viewport.cast()).unwrap(),
+            |call| call.object(hp2_core::script_call::CallValue::Return, 0).unwrap(),
+        )
+        .unwrap()
+        .cast::<UTexture>();
+        assert!(!compiled.is_null() && compiled != texture, "the compiled caller returns its own canonical texture");
+        assert_eq!(ptr::addr_of!((*compiled).base.format).read_unaligned(), 5);
+        assert_eq!(
+            (ptr::addr_of!((*compiled).base.u_size).read_unaligned(), ptr::addr_of!((*compiled).base.v_size).read_unaligned()),
+            (128, 64)
+        );
+        let compiled_mips = ptr::addr_of!((*compiled).mips).read_unaligned();
+        assert_eq!(compiled_mips.num, 1);
+        let compiled_bytes = &(*compiled_mips.data.cast::<FMipmap>()).data_array;
+        assert_eq!(
+            std::slice::from_raw_parts(compiled_bytes.data.cast::<u8>(), compiled_bytes.array_num as usize),
+            mip_bytes,
+            "both callers capture the same real GPU pixels"
+        );
     }
     owner.shutdown().unwrap();
     hp2_platform::launcher_boot_video::quit();

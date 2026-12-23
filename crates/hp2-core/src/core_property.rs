@@ -372,6 +372,18 @@ impl CoreAccess<'_> {
         archive: Option<&ObjectArchive<'_>>,
     ) -> RuntimeResult<i32> {
         let kind = unsafe { value_kind(self, property)? };
+        if matches!(operation, Hp2ValueOperation::ValueDestroy)
+            && matches!(kind, Hp2ValueKind::ValueString)
+            && !a.is_null()
+            && std::env::var_os("HP2_TRACE_STRING_DROP").is_some()
+        {
+            let name = object_full_name(self, property.cast());
+            let raw = unsafe { a.cast::<TArrayRaw>().read_unaligned() };
+            let TArrayRaw { data, num, max } = raw;
+            if !data.is_null() {
+                eprintln!("HP2_STRING_DROP {name:?} slot={a:p} data={data:p} num={num} max={max}");
+            }
+        }
         let names = self.value_names()?;
         let ops = DirectValueOps {
             access: self,
@@ -693,7 +705,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         let allocator = crate::array_storage::system_allocator();
         unsafe {
             crate::string_storage::assign_with_allocator(
-                slots, None, text, false, allocator, b"CorePropertyString\0".as_ptr().cast(),
+                slots, None, text.cast(), false, allocator, b"CorePropertyString\0".as_ptr().cast(),
             )
         }.map_err(value_error)
     }

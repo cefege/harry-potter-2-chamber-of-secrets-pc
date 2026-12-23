@@ -1,42 +1,23 @@
 # Harry Potter and the Chamber of Secrets
 
-Play the 2002 PC game on a modern Mac. The engine is a complete Rust reimplementation of the
-game's Unreal-based engine: no original C++ engine code remains. It renders with Metal through
-`wgpu` and boots straight into the game's own menus.
+Play the 2002 PC game with a Rust engine and compiled Rust gameplay. The game
+opens directly to its retail title menu, with rebuilt menus and HUD using
+the original artwork.
 
-**You need your own copy of the original game.** This project does not include the game's maps,
-sounds, textures, or other copyrighted data. You import your installed copy once (see below).
+## Play
 
-## What is new
+**[Play in Chromium](https://cefege.github.io/harry-potter-2-chamber-of-secrets-pc/)**
+— open the browser player and select your verified `Retail` folder. The
+browser reads the files locally.
 
-- **Fast.** Every retail level runs above 60 fps on Apple silicon; saving no longer pauses the game
-  (the save is written in the background) and loading a save takes about half as long.
-- **Rebuilt menus and HUD.** All menus and the subtitle bar are drawn by a new Rust UI with the
-  original artwork: reliable clicks, real word wrapping, exact mouse-speed entry, mouse smoothing
-  toggle, and every setting in the in-game **Options** pages.
-- **Better image quality** (Options → Sound/Video → Advanced): mipmaps (no more shimmering
-  distant textures), Edge AA for foliage and fences, smoother lighting, MSAA, anisotropic
-  filtering, VSync and frame-rate limits, UI scale, and a 3D scale from 50% up to 200%
-  supersampling.
+**[Download the compiled Rust player](https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/releases/tag/compiled-rust-player-preview-2026-12-24)**
+— macOS ARM64, Windows x64, Linux x64, and self-hosted WebAssembly. This is the
+recommended release and is currently labeled a preview.
 
-## macOS (Apple silicon, macOS 15 or later)
-
-1. Download the latest **macOS arm64 DMG** from
-   [Releases](https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/releases/latest),
-   or install with Homebrew:
-
-   ```sh
-   brew tap cefege/hp2 https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc
-   brew install --cask cefege/hp2/harry-potter-2
-   ```
-
-2. Drag **HarryPotter2** into **Applications**. If macOS blocks it, open
-   **System Settings → Privacy & Security** and choose **Open Anyway**.
-3. Open **HarryPotter2**. The first time, it welcomes you and asks for your copy of the game:
-   choose the folder where the original PC game is installed (the one containing `Maps`,
-   `System` and `Textures`), or a `.zip`/`.7z`/`.tar` of it. It is copied once into
-   `~/Library/Application Support/Harry Potter 2/Data/Retail` and the game starts.
-4. Play. Settings are in the game's own Options pages.
+**You need your own copy of the retail PC game.** The downloads and browser
+site do not include its maps, textures, sounds, or other game data. The macOS
+app can import your copy on first launch. [Setup and import instructions](Docs/PLAYING.md)
+cover all four builds.
 
 ## Building from source
 
@@ -49,10 +30,8 @@ cmake --build --preset macos-arm64 --target hp2_verification_binaries
 ./out/macos-arm64/hp2_game_rust
 ```
 
-Prerequisites and the Linux presets (`linux-x64`, `linux-arm64`) are described in
-[Docs/BUILDING.md](Docs/BUILDING.md). This release was built and tested on macOS only; the Linux
-presets exist but were not re-verified for it. The older browser build lives on the frozen
-`web-cpp-freeze` branch and is not part of this release.
+See [Docs/BUILDING.md](Docs/BUILDING.md) for Windows, Linux, and WebAssembly
+builds. This branch builds the same compiled Rust player as the downloads above.
 
 ## Troubleshooting
 
@@ -64,7 +43,8 @@ presets exist but were not re-verified for it. The older browser build lives on 
 - **Need the original look?** `HP2_STOCK_MENUS=1` and `HP2_STOCK_HUD=1` bring back the original
   menu and HUD drawing; the Advanced options can turn each image-quality feature off.
 - **Need help?** Open an [issue](https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/issues)
-  with your macOS version and the steps that caused the problem. Do not upload game files.
+  with your operating system or browser version and the steps that caused the
+  problem. Do not upload game files.
 
 ## Contributions
 

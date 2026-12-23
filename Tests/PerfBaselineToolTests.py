@@ -16,7 +16,7 @@ import perf_baseline as perf
 
 TIMING = "<HP2_PERF> {} n=10 mean_ms=2.0 p50_ms=2.0 p95_ms=3.0 p99_ms=4.0 max_ms=5.0\n"
 PRESENT = "WgpuDrv: frames presented=9 occluded=0 outdated=0 other_failure=0\n"
-MARKERS = ("<HP2_VERIFY> input=isolated\n<HP2_VERIFY> audio=loopback rate=44100\n"
+MARKERS = ("<HP2_VERIFY> input=isolated\n<HP2_VERIFY> audio=rust-mixer rate=44100\n"
            "<HP2_VERIFY> visuals=tick\n")
 
 
@@ -24,6 +24,9 @@ class PerfBaselineToolTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ["HP2_ARTIFACT_DIR"])
         self.addCleanup(self.tmp.cleanup)
+        environment = mock.patch.dict(os.environ, {"HP2_BACKGROUND": "0"})
+        environment.start()
+        self.addCleanup(environment.stop)
         self.root = Path(self.tmp.name)
         self.ini = self.root / "engine.ini"
         self.ini.write_text("FrameRateLimit=1000\n")
@@ -54,11 +57,11 @@ class PerfBaselineToolTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertFalse(self.call["no_sound"])
         self.assertEqual(self.call["extra_env"], {"HP2_FRAME_TIMING": "1", "HP2_DETERMINISTIC_VERIFICATION": "1"})
-        self.assertEqual(sample["verification"]["audio"], ["loopback"])
+        self.assertEqual(sample["verification"]["audio"], ["rust-mixer"])
 
     def test_markers_missing_wrong_or_conflicting_fail_only_when_requested(self):
         original = self.text
-        for key, good, bad in (("input", "isolated", "physical"), ("audio", "loopback", "device"),
+        for key, good, bad in (("input", "isolated", "physical"), ("audio", "rust-mixer", "device"),
                                ("visuals", "tick", "wall")):
             marker = f"<HP2_VERIFY> {key}={good}"
             for replacement in ("", f"<HP2_VERIFY> {key}={bad}", marker + f"\n<HP2_VERIFY> {key}={bad}"):
@@ -66,6 +69,13 @@ class PerfBaselineToolTests(unittest.TestCase):
                     self.text = original.replace(marker, replacement)
                     self.assertEqual(self.sample(True)[0], 1)
                     self.assertEqual(self.sample(False)[0], 0)
+
+    def test_offscreen_frames_do_not_claim_surface_presentation(self):
+        with mock.patch.dict(os.environ, {"HP2_BACKGROUND": "1"}):
+            self.text = self.text.replace("presented=9 occluded=0", "presented=0 occluded=9")
+            self.assertEqual(self.sample(True)[0], 0)
+            self.text = self.text.replace("presented=0 occluded=9", "presented=1 occluded=9")
+            self.assertEqual(self.sample(True)[0], 1)
 
     def test_process_presentation_and_timing_rejects(self):
         original = self.text

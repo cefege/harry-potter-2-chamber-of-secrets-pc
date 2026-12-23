@@ -1,0 +1,19 @@
+# Retail Entry with the exact privately saved Game.ini from menu-settings-entry-800.
+# Reopen Display without toggling CinematicBlackBars; observe saved unchecked control, Back and resume.
+tick 0.033333335
+idle 20
+press Escape
+idle 30
+mouse 145 206.25
+press LeftMouse
+idle 30
+mouse 145 161.25
+press LeftMouse
+idle 40
+press Escape
+idle 30
+press Escape
+idle 30
+press Escape
+idle 30
+idle 20

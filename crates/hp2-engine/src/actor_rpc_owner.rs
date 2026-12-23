@@ -2,7 +2,7 @@
 
 use crate::actor_rpc::{self, Hp2ActorRpcMode, Hp2ActorRpcServices, Hp2ActorRpcSnapshot};
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, FFrame, UClass, UField, UFunction, ULevel,
+    AActor, ALevelInfo, APlayerPawn, UClass, UField, UFunction, ULevel,
     UNetConnection, UNetDriver, UObject, UStruct,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
@@ -17,7 +17,6 @@ struct Context<'a> {
     access: CoreAccess<'a>,
     actor: *mut AActor,
     parameters: *mut c_void,
-    stack: *mut FFrame,
     error: Option<RuntimeError>,
 }
 
@@ -213,24 +212,14 @@ unsafe extern "C" fn reset_client_demo_net_func(raw: *mut c_void) -> i32 {
     unsafe { (*context.actor).set_b_client_demo_net_func(false); }
     0
 }
-unsafe extern "C" fn stack_code(raw: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let context = unsafe { &mut *raw.cast::<Context<'_>>() };
-    unsafe { out.write(if context.stack.is_null() { ptr::null_mut() } else { (*context.stack).code.cast() }); }
-    0
-}
-unsafe extern "C" fn restore_stack_code(raw: *mut c_void, code: *mut c_void) -> i32 {
-    let context = unsafe { &mut *raw.cast::<Context<'_>>() };
-    if !context.stack.is_null() { unsafe { (*context.stack).code = code.cast(); } }
-    0
-}
 
 fn services(context: *mut c_void) -> Hp2ActorRpcServices {
-    Hp2ActorRpcServices { context, snapshot, demo_driver, record_demo, mode, top_owner, client_connection, super_function, condition, server_connection, demo_connection, check_connection, net_ready, send, exchange_roles, demo_flags, reset_client_demo_net_func, stack_code, restore_stack_code }
+    Hp2ActorRpcServices { context, snapshot, demo_driver, record_demo, mode, top_owner, client_connection, super_function, condition, server_connection, demo_connection, check_connection, net_ready, send, exchange_roles, demo_flags, reset_client_demo_net_func }
 }
 
-pub(crate) unsafe fn process_remote(access: CoreAccess<'_>, actor: *mut AActor, function: *mut UFunction, parameters: *mut c_void, stack: *mut FFrame) -> RuntimeResult<bool> {
+pub(crate) unsafe fn process_remote(access: CoreAccess<'_>, actor: *mut AActor, function: *mut UFunction, parameters: *mut c_void) -> RuntimeResult<bool> {
     if actor.is_null() || function.is_null() { return Err(RuntimeError::new("Invalid Actor remote-function arguments")); }
-    let mut context = Context { access, actor, parameters, stack, error: None };
+    let mut context = Context { access, actor, parameters, error: None };
     let service = services((&mut context as *mut Context<'_>).cast());
     let mut function = function.cast::<c_void>();
     match unsafe { actor_rpc::process_remote(&service, &mut function) } {
@@ -252,8 +241,11 @@ unsafe fn send_remote(
             connection,
             function,
             context.parameters,
-            context.stack,
             server,
         )
     }
 }
+
+#[cfg(test)]
+#[path = "actor_rpc_profile_tests.rs"]
+mod profile_tests;

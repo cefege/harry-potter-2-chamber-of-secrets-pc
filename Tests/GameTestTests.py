@@ -85,7 +85,7 @@ class GameTestContracts(unittest.TestCase):
         if log_path is not None:
             log_path.write_text(
                 "<HP2_VERIFY> input=isolated\n"
-                "<HP2_VERIFY> audio=loopback rate=44100 channels=2 format=short\n"
+                f"<HP2_VERIFY> audio={'loopback' if log_path.parent.name == 'cpp' else 'rust-mixer'} rate=44100 channels=2 format=short\n"
                 "<HP2_VERIFY> visuals=tick\n"
             )
         return {
@@ -96,6 +96,27 @@ class GameTestContracts(unittest.TestCase):
                 "script_deferral_subjects": {},
             },
         }
+
+    def test_elf_images_must_match_the_supported_linux_host(self) -> None:
+        executable = self.root / "game.elf"
+        header = bytearray(64)
+        header[:7] = b"\x7fELF\x02\x01\x01"
+        for machine, native, foreign in (("aarch64", 0xB7, 0x3E), ("x86_64", 0x3E, 0xB7)):
+            with (
+                self.subTest(machine=machine),
+                patch.object(game_test.sys, "platform", "linux"),
+                patch.object(
+                    game_test.os, "uname",
+                    return_value=os.uname_result(("Linux", "test", "0", "0", machine)),
+                ),
+            ):
+                struct.pack_into("<H", header, 18, native)
+                executable.write_bytes(header)
+                game_test._validate_native_executable(executable)
+                struct.pack_into("<H", header, 18, foreign)
+                executable.write_bytes(header)
+                with self.assertRaises(game_test.GameTestError):
+                    game_test._validate_native_executable(executable)
 
     def test_maps_are_bytewise_sorted_and_tokens_are_derived(self) -> None:
         self._map("Maps/zeta.unr")
@@ -1016,7 +1037,7 @@ class GameTestContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -1267,7 +1288,7 @@ class GameTestContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -1398,7 +1419,7 @@ class GameTestContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),
@@ -1544,7 +1565,7 @@ class GameTestContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),

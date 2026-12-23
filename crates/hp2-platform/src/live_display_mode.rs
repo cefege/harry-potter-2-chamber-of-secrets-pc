@@ -1,8 +1,7 @@
-//! Transaction policy and checked SDL operations for a live display-mode selector.
+//! Transaction policy and native fullscreen operations for live display selection.
 //!
 //! The owner must integrate `Backend::apply` with viewport flags, renderer
-//! targets and mouse mapping. SDL alone cannot establish a usable game mode.
-//! Run this policy on the video thread and retain it until rollback succeeds.
+//! targets and mouse mapping, and retain the policy until rollback succeeds.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DisplayMode { Windowed, ExclusiveFullscreen, BorderlessFullscreen }
@@ -107,29 +106,50 @@ impl Transaction {
     }
 }
 
-/// SDL-only checked mode switch. The caller must update and verify the game
-/// renderer, viewport, mouse mapping, and saved configuration separately.
-/// Exclusive is never silently replaced by desktop fullscreen.
-///
-/// # Safety
-/// `window` must refer to a live SDL window, and this must run on SDL's video thread.
-#[cfg(feature = "sdl")]
-pub unsafe fn set_sdl_mode(window: *mut crate::window_lifecycle::SdlWindow, mode: DisplayMode) -> Result<(), String> {
-    unsafe extern "C" {
-        fn SDL_SetWindowFullscreen(window: *mut crate::window_lifecycle::SdlWindow, flags: u32) -> i32;
-        fn SDL_GetWindowFlags(window: *mut crate::window_lifecycle::SdlWindow) -> u32;
-        fn SDL_GetError() -> *const std::ffi::c_char;
+/// Apply a native fullscreen mode without substituting borderless for exclusive.
+#[cfg(feature = "native-window")]
+pub unsafe fn set_mode(handle: *mut crate::window_lifecycle::NativeWindow, mode: DisplayMode) -> Result<(), String> {
+    use winit::window::Fullscreen;
+    let window = crate::native_window::window(handle.cast()).ok_or("native window unavailable")?;
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::WindowExtMacOS;
+        if window.simple_fullscreen() && mode != DisplayMode::BorderlessFullscreen {
+            if !window.set_simple_fullscreen(false) { return Err("unable to leave simple fullscreen".into()); }
+        }
+        if mode == DisplayMode::BorderlessFullscreen && !crate::native_runtime::native_spaces_requested() {
+            if window.fullscreen().is_some() { window.set_fullscreen(None); }
+            if !window.simple_fullscreen() && !window.set_simple_fullscreen(true) {
+                return Err("unable to enter simple fullscreen".into());
+            }
+            crate::native_window::update_flags(handle.cast(), 0x1001, mode.sdl_flags());
+            return Ok(());
+        }
     }
-    if window.is_null() { return Err("SDL window unavailable".into()); }
-    // Copy SDL's thread-local error before any rollback call can replace it.
-    if unsafe { SDL_SetWindowFullscreen(window, mode.sdl_flags()) } != 0 {
-        let error = unsafe { SDL_GetError() };
-        let detail = if error.is_null() { String::new() } else { unsafe { std::ffi::CStr::from_ptr(error) }.to_string_lossy().into_owned() };
-        return Err(if detail.is_empty() { "SDL rejected display mode without an error detail".into() } else { format!("SDL rejected display mode: {detail}") });
+    let fullscreen = match mode {
+        DisplayMode::Windowed => None,
+        DisplayMode::BorderlessFullscreen => Some(Fullscreen::Borderless(window.current_monitor())),
+        DisplayMode::ExclusiveFullscreen => {
+            let monitor = window.current_monitor().ok_or("window has no monitor")?;
+            let current = window.inner_size();
+            let video = monitor.video_modes().min_by_key(|video| {
+                let size = video.size();
+                let distance = (size.width as i64 - current.width as i64).unsigned_abs()
+                    + (size.height as i64 - current.height as i64).unsigned_abs();
+                (distance, std::cmp::Reverse(video.refresh_rate_millihertz()))
+            }).ok_or("monitor has no exclusive video mode")?;
+            Some(Fullscreen::Exclusive(video))
+        }
+    };
+    window.set_fullscreen(fullscreen);
+    if !matches!((mode, window.fullscreen()),
+        (DisplayMode::Windowed, None)
+        | (DisplayMode::BorderlessFullscreen, Some(Fullscreen::Borderless(_)))
+        | (DisplayMode::ExclusiveFullscreen, Some(Fullscreen::Exclusive(_))))
+    {
+        return Err("native window did not accept the requested fullscreen mode".into());
     }
-    if DisplayMode::from_sdl_flags(unsafe { SDL_GetWindowFlags(window) }) != mode {
-        return Err("SDL did not apply requested display mode".into());
-    }
+    crate::native_window::update_flags(handle.cast(), 0x1001, mode.sdl_flags());
     Ok(())
 }
 
@@ -145,28 +165,6 @@ mod tests {
         fn persist(&mut self, m: DisplayMode) -> Result<(), Self::Error> { self.saved = m; if self.fail_save { Err("save") } else { Ok(()) } }
     }
     fn mock() -> Mock { Mock { runtime: DisplayMode::Windowed, saved: DisplayMode::Windowed, fail_apply: false, fail_save: false } }
-    #[cfg(feature = "sdl")]
-    #[test] fn real_sdl_dummy_checks_mode_results() {
-        if std::env::var_os("HP2_MODE_SDL_CHILD").is_none() {
-            let status = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "live_display_mode::tests::real_sdl_dummy_checks_mode_results", "--nocapture"])
-                .env("HP2_MODE_SDL_CHILD", "1").env("SDL_VIDEODRIVER", "dummy").status().unwrap();
-            assert!(status.success()); return;
-        }
-        unsafe extern "C" { fn SDL_Init(flags: u32) -> i32; fn SDL_Quit(); }
-        unsafe {
-            assert_eq!(SDL_Init(0x20), 0);
-            let window = crate::window_lifecycle::create_window(640, 480, 0x8);
-            assert!(!window.is_null());
-            for mode in [DisplayMode::BorderlessFullscreen, DisplayMode::Windowed, DisplayMode::ExclusiveFullscreen, DisplayMode::Windowed] {
-                let result = set_sdl_mode(window, mode);
-                if result.is_ok() { assert_eq!(DisplayMode::from_sdl_flags(crate::window_lifecycle::get_window_flags(window)), mode); }
-                else { eprintln!("SDL dummy rejected {mode:?}: {result:?}"); }
-            }
-            assert!(set_sdl_mode(window, DisplayMode::Windowed).is_ok());
-            crate::window_lifecycle::destroy_window(window); SDL_Quit();
-        }
-    }
     #[test] fn rollback_error_preserves_both_readable_causes() {
         let error = Error::Rollback { cause: "SDL refused the mode", rollback: "renderer failed" };
         assert_eq!(error.to_string(), "SDL refused the mode; rollback failed: renderer failed");

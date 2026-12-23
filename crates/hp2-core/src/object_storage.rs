@@ -5,6 +5,7 @@
 
 use crate::core_access::{RuntimeError, RuntimeResult};
 use crate::object_owner::OwnedObject;
+use crate::script_profile::{FrozenPackageId, ScriptObjectOrigin};
 use hp2_abi::engine::generated::UObject;
 use crate::fast_hash::FastMap;
 use std::ffi::c_void;
@@ -39,6 +40,7 @@ pub struct ObjectStorage {
     indices: FastMap<usize, i32>,
     available: Vec<i32>,
     hash: [*mut c_void; HASH_BUCKETS],
+    revision: u64,
 }
 
 impl Default for ObjectStorage {
@@ -54,11 +56,16 @@ impl ObjectStorage {
             indices: FastMap::with_hasher(BuildHasherDefault::new()),
             available: Vec::new(),
             hash: [ptr::null_mut(); HASH_BUCKETS],
+            revision: 0,
         }
     }
 
     pub fn len(&self) -> i32 {
         self.objects.len() as i32
+    }
+    /// Changes whenever the published object set or a slot identity changes.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
     pub fn at(&self, index: i32) -> *mut c_void {
         self.objects
@@ -82,13 +89,16 @@ impl ObjectStorage {
         self.hash.fill(ptr::null_mut());
     }
     pub fn release(&mut self) {
+        let revision = self.revision.wrapping_add(1);
         *self = Self::new();
+        self.revision = revision;
     }
     pub fn remove(&mut self, index: i32) {
         let object = self.objects[index as usize].pointer();
         self.objects[index as usize] = ObjectSlot::Empty;
         self.forget(object, index);
         self.available.push(index);
+        self.revision = self.revision.wrapping_add(1);
     }
     pub(crate) fn remove_owned(&mut self, index: i32) -> RuntimeResult<OwnedObject> {
         let Some(slot) = self.objects.get_mut(index as usize) else {
@@ -101,6 +111,7 @@ impl ObjectStorage {
             ObjectSlot::Owned(object) => {
                 self.forget(object.as_ptr().cast(), index);
                 self.available.push(index);
+                self.revision = self.revision.wrapping_add(1);
                 Ok(object)
             }
             other => {
@@ -112,6 +123,39 @@ impl ObjectStorage {
 
     pub fn is_owned(&self, index: i32) -> bool {
         matches!(self.objects.get(index as usize), Some(ObjectSlot::Owned(_)))
+    }
+
+    pub(crate) fn script_origin(&self, index: i32) -> Option<ScriptObjectOrigin> {
+        match self.objects.get(index as usize) {
+            Some(ObjectSlot::Owned(object)) => Some(object.script_origin),
+            _ => None,
+        }
+    }
+    pub(crate) fn state_receiver(&self, object: *mut UObject) -> Option<crate::script_state_binding::CachedStateReceiver> {
+        let index = self.index_of(object.cast())?;
+        match self.objects.get(index as usize) {
+            Some(ObjectSlot::Owned(owner)) if owner.needs_teardown() => owner.state_receiver.get(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn cache_state_receiver(
+        &self, object: *mut UObject, binding: crate::script_state_binding::CachedStateReceiver,
+    ) {
+        if let Some(index) = self.index_of(object.cast()) {
+            if let Some(ObjectSlot::Owned(owner)) = self.objects.get(index as usize) {
+                if owner.needs_teardown() { owner.state_receiver.set(Some(binding)); }
+            }
+        }
+    }
+
+    pub(crate) fn attach_script_export(
+        &mut self, index: i32, package: FrozenPackageId, export_index: i32,
+    ) -> RuntimeResult<()> {
+        match self.objects.get_mut(index as usize) {
+            Some(ObjectSlot::Owned(object)) => object.script_origin.attach_frozen_export(package, export_index),
+            _ => Err(RuntimeError::new("Script export slot is not Rust-owned")),
+        }
     }
 
     pub(crate) fn needs_teardown(&self, index: i32) -> bool {
@@ -283,6 +327,7 @@ unsafe fn publish_slot(storage: *mut ObjectStorage, mut slot: ObjectSlot, index:
         storage.forget(previous, index);
         storage.objects[index as usize] = slot;
         storage.indices.insert(object as usize, index);
+        storage.revision = storage.revision.wrapping_add(1);
         addr_of_mut!((*object.cast::<UObject>()).index).write(index);
         hash(storage, object);
     }
@@ -364,7 +409,9 @@ pub(crate) unsafe fn take_owned_for_replacement(
                 Err(RuntimeError::new(if kind == 1 { "Removed!=0" } else { "Removed==1" }))
             }
         })?;
-        (*storage).remove_owned(index)
+        let mut owner = (*storage).remove_owned(index)?;
+        owner.script_origin = ScriptObjectOrigin::default();
+        Ok(owner)
     }
 }
 

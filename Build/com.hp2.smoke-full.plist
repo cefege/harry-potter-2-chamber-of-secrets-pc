@@ -24,7 +24,7 @@
     <array>
         <string>/bin/zsh</string>
         <string>-lc</string>
-        <string>cd "$HOME/Code/Default/hp2" &amp;&amp; Build/verify_all.sh macos-arm64-full-smoke --with-full-smoke</string>
+        <string>cd "$HOME/Code/hp2" &amp;&amp; Build/verify_all.sh macos-arm64-full-smoke --with-full-smoke</string>
     </array>
 
     <key>StartCalendarInterval</key>
@@ -36,7 +36,7 @@
     </dict>
 
     <key>WorkingDirectory</key>
-    <string>/Users/YOURUSER/Code/Default/hp2</string>
+    <string>/Users/YOURUSER/Code/hp2</string>
 
     <key>StandardOutPath</key>
     <string>/tmp/hp2-smoke-full.out</string>

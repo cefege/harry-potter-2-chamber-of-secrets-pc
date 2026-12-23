@@ -1,0 +1,98 @@
+# Retail Entry: actual pause-menu pages, Quit -> second (non-accepting) button, and live Show FPS checkbox.
+# Ordinary replayed input only. Layout-derived coordinates are candidates until actual pictures prove each route.
+# No resolution changes, positive Quit action, personal configuration or gameplay-field injection.
+tick 0.033333335
+idle 20
+press Escape
+idle 30
+# Quidditch
+mouse 145 341.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Wizard duelling
+mouse 145 386.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Challenges
+mouse 145 431.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Map
+mouse 145 296.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Quit confirmation; never accept
+mouse 145 476.25
+press LeftMouse
+idle 30
+# Second modal button: non-accepting result
+mouse 400 370.625
+press LeftMouse
+idle 30
+press Escape
+idle 30
+press Escape
+idle 30
+# Options
+mouse 145 206.25
+press LeftMouse
+idle 30
+# Display
+mouse 145 161.25
+press LeftMouse
+idle 30
+# Enable actual Show FPS checkbox
+mouse 588 455
+press LeftMouse
+idle 30
+# Back to Options
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+press Escape
+idle 30
+press Escape
+idle 30
+# Options
+mouse 145 206.25
+press LeftMouse
+idle 30
+# Display
+mouse 145 161.25
+press LeftMouse
+idle 30
+# Disable actual Show FPS checkbox
+mouse 588 455
+press LeftMouse
+idle 30
+# Back to Options
+mouse 145 491.25
+press LeftMouse
+idle 30
+# Back to pause
+mouse 145 491.25
+press LeftMouse
+idle 30
+press Escape
+idle 30
+idle 20

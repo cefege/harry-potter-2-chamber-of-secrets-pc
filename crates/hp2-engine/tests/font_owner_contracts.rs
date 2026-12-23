@@ -48,7 +48,7 @@ pub fn exercise_font_archives() {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     let mapping = Mapping { access, visited: RefCell::new(Vec::new()) };
     let mut mode = access.process_mode(); mode.lazy_load = false; access.set_process_mode(mode);

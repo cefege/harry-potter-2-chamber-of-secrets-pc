@@ -416,7 +416,7 @@ impl RenderLoop {
         if prepared.uploads.is_empty() && prepared.evicted_page.is_none() {
             return;
         }
-        self.flush_pending_batches(created);
+        self.flush_pending_batches(created, "text-atlas");
         let page_size = self.text_atlas.page_size();
         for upload in &prepared.uploads {
             let cache_id = native_text_page_cache_id(upload.page);

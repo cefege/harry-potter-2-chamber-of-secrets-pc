@@ -4,10 +4,7 @@ use crate::ansi::{self, Hp2AnsiServices, Tchar};
 use crate::vm_bytecode;
 use crate::vm_registry::Hp2VmNativeHandler;
 use hp2_abi::engine::generated::{FFrame, FStateFrame};
-use std::{
-    ffi::{c_char, c_void},
-    mem::MaybeUninit,
-};
+use std::ffi::{c_char, c_void};
 
 const _: () = {
     assert!(std::mem::align_of::<FStateFrame>() == std::mem::align_of::<FFrame>());
@@ -76,33 +73,6 @@ pub unsafe fn initialize_state_fields(storage: *mut FStateFrame, class: *mut c_v
         std::ptr::addr_of_mut!((*storage).current_frame).write(std::ptr::null_mut());
         std::ptr::addr_of_mut!((*storage).state_node).write(class);
         std::ptr::addr_of_mut!((*storage).probe_mask).write(u64::MAX);
-    }
-}
-
-/// Allocate persistent state with the SDK constructor's initialized field set.
-///
-/// Object and class are stored as opaque handles, never dereferenced here.
-/// LatentAction and padding retain the SDK's uninitialized bytes. Use raw field
-/// accesses, never a Rust reference to or copy of the whole mirror. Release this
-/// allocation only with free_state; SDK caller-owned frames have a separate life.
-pub fn allocate_state(object: *mut c_void, class: *mut c_void) -> *mut FStateFrame {
-    let mut storage = Box::<FStateFrame>::new_uninit();
-    let frame = storage.as_mut_ptr();
-    unsafe {
-        initialize_object_fields(frame.cast(), object, class);
-        initialize_state_fields(frame, class);
-    }
-    Box::into_raw(storage).cast()
-}
-
-/// # Safety
-/// A nonnull storage pointer is a live, uniquely owned allocate_state result.
-/// No native frame reference or field access may survive this call.
-pub unsafe fn free_state(storage: *mut FStateFrame) {
-    if !storage.is_null() {
-        // MaybeUninit is essential: destruction must not read LatentAction or
-        // padding, including an incompletely loaded frame after an archive error.
-        unsafe { drop(Box::from_raw(storage.cast::<MaybeUninit<FStateFrame>>())) };
     }
 }
 
@@ -268,8 +238,9 @@ pub unsafe fn step_argument_with<T, E>(
 /// caller's ordinary Rust error type and never consults the foreign dispatch table.
 ///
 /// # Safety
-/// The frame cursor addresses an argument terminator and a readable following
-/// opcode. Frame object and callback satisfy [`step_argument_with`].
+/// The frame is live. A null cursor denotes a native call with no bytecode
+/// arguments; otherwise it addresses a terminator and readable following opcode.
+/// Frame object and callback satisfy [`step_argument_with`].
 #[inline]
 pub unsafe fn finish_arguments_with<E>(
     frame: *mut FFrame,
@@ -277,7 +248,9 @@ pub unsafe fn finish_arguments_with<E>(
 ) -> Result<(), E> {
     let cursor = unsafe { std::ptr::addr_of_mut!((*frame).code) };
     unsafe {
-        cursor.write(cursor.read().add(1));
+        let code = cursor.read();
+        if code.is_null() { return Ok(()); }
+        cursor.write(code.add(1));
         if cursor.read().read() == 0x38 {
             step_argument_with(frame, std::ptr::null_mut(), |op, context, frame, result| {
                 execute(op, context, frame, result)
@@ -340,8 +313,9 @@ pub unsafe fn step_argument(
 /// Consume the live argument terminator and optional native debug expression.
 ///
 /// # Safety
-/// The live cursor has a terminator and a readable following opcode. Frame and
-/// table satisfy step_raw; argument slots remain live through debug reentry.
+/// The frame is live. A null cursor denotes a native call with no bytecode
+/// arguments; otherwise it has a terminator and readable following opcode.
+/// Frame and table satisfy step_raw; argument slots remain live through debug reentry.
 #[inline]
 pub unsafe fn finish_arguments(
     frame: *mut FFrame,
@@ -349,7 +323,9 @@ pub unsafe fn finish_arguments(
 ) -> Result<(), i32> {
     unsafe {
         let cursor = std::ptr::addr_of_mut!((*frame).code);
-        cursor.write(cursor.read().add(1));
+        let code = cursor.read();
+        if code.is_null() { return Ok(()); }
+        cursor.write(code.add(1));
         if cursor.read().read() == 0x38 {
             step_argument(frame, std::ptr::null_mut(), native_table)?;
         }

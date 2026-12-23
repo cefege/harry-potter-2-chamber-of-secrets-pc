@@ -11,9 +11,8 @@
 //! - `appRound` is `static_cast<INT>(f)`. Out-of-range is UB in C++. On arm64 the
 //!   `fcvtzs` instruction saturates and NaN becomes 0, which is what `as i32`
 //!   does, so the fixture matches the -O3 object on this target.
-//! - `TCHAR` is `wchar_t`: 4 bytes on macOS and Linux, 2 bytes on Windows. [`TChar`]
-//!   mirrors that width. The Rust side only reads and compares units, so the
-//!   signedness of `wchar_t` does not matter.
+//! - `TCHAR` follows Core's host `wchar_t` mapping, including unsigned units on
+//!   Linux aarch64. All parameter services use the same representation as Core.
 //! - The C++ `TCHAR Temp[80]` is uninitialised. `appStrncpy` always writes all 80
 //!   units (`wcsncpy` pads, and the last unit is forced to 0), so the zeroed Rust
 //!   buffer is never observed.
@@ -26,7 +25,7 @@ use hp2_abi::engine::generated::FRotator;
 use crate::math::app_round;
 
 /// `TCHAR` as the C++ side sees it (`wchar_t` under `UNICODE=1`).
-pub type TChar = i32;
+pub type TChar = hp2_core::ansi::Tchar;
 
 /// C++ services (`Hp2ParamsServices` in `Hp2ParamsServices.cpp`), same field order.
 /// Each entry is a Core call the port cannot own.

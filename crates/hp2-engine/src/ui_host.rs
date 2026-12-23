@@ -1,13 +1,38 @@
 //! Hosts `hp2-ui` menus inside the stock UWindow pages: the toolkit lays out, handles input and
 //! produces draw commands; the page's own script functions do the canvas work, so clipping and GUI
 //! scale stay exactly the stock page's.
-use std::{cell::RefCell, collections::HashMap, ptr, rc::Rc};
+use std::{cell::{Cell, RefCell}, collections::HashMap, ptr, rc::Rc};
 
 use hp2_abi::engine::generated::{TArrayRaw, UClass, UObject, UProperty};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
 use hp2_ui::{BlendMode, DrawCmd, Fit, Font, Rect, TextAlign, TextMetrics};
 
 use crate::{stock_graphics_menu::{live, object, prop}, ui_vm::{invoke, V}};
+
+thread_local! {
+    static PAINTING_PAGE: Cell<*mut UObject> = const { Cell::new(ptr::null_mut()) };
+}
+
+struct PaintingPage(*mut UObject);
+impl Drop for PaintingPage {
+    fn drop(&mut self) {
+        PAINTING_PAGE.with(|page| page.set(self.0));
+    }
+}
+
+pub(crate) fn paints_page(page: *mut UObject) -> bool {
+    PAINTING_PAGE.with(|current| current.get() == page)
+}
+
+pub(crate) fn key_from_code(code: i32) -> Option<hp2_ui::Key> {
+    use hp2_ui::Key;
+    Some(match code {
+        8 => Key::Backspace, 9 => Key::Tab, 13 => Key::Enter, 27 => Key::Escape,
+        32 => Key::Space, 37 => Key::Left, 38 | 236 => Key::Up,
+        39 => Key::Right, 40 | 237 => Key::Down, 46 => Key::Delete,
+        _ => return None,
+    })
+}
 
 pub(crate) fn name_of(a: CoreAccess<'_>, object: *mut UObject) -> String {
     a.name_text(i32::from_ne_bytes(unsafe { (*object).name })).map(|u| u.iter().take_while(|&&c| c != 0).filter_map(|&c| char::from_u32(c)).collect()).unwrap_or_default()
@@ -34,7 +59,7 @@ pub(crate) unsafe fn read_string(a: CoreAccess<'_>, object: *mut UObject, name: 
 }
 
 /// `Root.Fonts[index]`.
-unsafe fn root_font(a: CoreAccess<'_>, root: *mut UObject, index: usize) -> RuntimeResult<*mut UObject> {
+pub(crate) unsafe fn root_font(a: CoreAccess<'_>, root: *mut UObject, index: usize) -> RuntimeResult<*mut UObject> {
     let class = unsafe { (*root).class.cast::<UClass>() };
     let property = unsafe { a.find_field(class.cast(), a.intern_str("Fonts", FindName::Find)?, a.native_class("Core.ObjectProperty")?) }.cast::<UProperty>();
     if property.is_null() {
@@ -50,25 +75,27 @@ unsafe fn root_font(a: CoreAccess<'_>, root: *mut UObject, index: usize) -> Runt
 /// Text measurements learned during painting, shared with the toolkit's layout.
 #[derive(Clone, Default)]
 pub(crate) struct HostMetrics {
-    cache: Rc<RefCell<HashMap<(String, Font), (f32, f32)>>>,
+    cache: Rc<RefCell<HashMap<Font, HashMap<String, (f32, f32)>>>>,
 }
 
 impl HostMetrics {
     pub(crate) fn clear(&self) {
-        self.cache.borrow_mut().clear();
+        for entries in self.cache.borrow_mut().values_mut() {
+            entries.clear();
+        }
     }
     pub(crate) fn knows(&self, text: &str, font: Font) -> bool {
-        self.cache.borrow().contains_key(&(text.to_owned(), font))
+        self.cache.borrow().get(&font).is_some_and(|entries| entries.contains_key(text))
     }
     pub(crate) fn learn(&self, text: &str, font: Font, size: (f32, f32)) {
-        self.cache.borrow_mut().insert((text.to_owned(), font), size);
+        self.cache.borrow_mut().entry(font).or_default().insert(text.to_owned(), size);
     }
 }
 
 impl TextMetrics for HostMetrics {
     fn text_size(&self, text: &str, font: Font) -> (f32, f32) {
         // Before the first paint has measured a string, use a plausible size.
-        self.cache.borrow().get(&(text.to_owned(), font)).copied().unwrap_or((text.chars().count() as f32 * 7.5, 17.))
+        self.cache.borrow().get(&font).and_then(|entries| entries.get(text)).copied().unwrap_or((text.chars().count() as f32 * 7.5, 17.))
     }
 }
 
@@ -139,6 +166,9 @@ impl Surface {
     }
 
     unsafe fn fill(&self, a: CoreAccess<'_>, rect: Rect, color: [u8; 4]) -> RuntimeResult<()> {
+        // Canvas tile styles cannot represent source-alpha fills. A fully
+        // transparent UI brush still means no draw, without changing Canvas state.
+        if color[3] == 0 { return Ok(()); }
         unsafe { self.set_color(a, color)? };
         unsafe { invoke(a, self.page, "DrawStretchedTexture", &[("C", V::Obj(self.canvas)), ("X", V::F(rect.x)), ("Y", V::F(rect.y)), ("W", V::F(rect.w)), ("H", V::F(rect.h)), ("Tex", V::Obj(self.white))], &[], ptr::null_mut())? };
         Ok(())
@@ -146,6 +176,7 @@ impl Surface {
 
     /// Draws a toolkit draw list. `metrics` must already know every drawn string.
     pub(crate) unsafe fn render(&self, a: CoreAccess<'_>, commands: &[DrawCmd], metrics: &HostMetrics) -> RuntimeResult<()> {
+        let _painting = PaintingPage(PAINTING_PAGE.with(|page| page.replace(self.page)));
         unsafe { render_commands(self, a, commands, metrics) }
     }
 }
@@ -269,6 +300,19 @@ unsafe fn i32_prop(a: CoreAccess<'_>, o: *mut UObject, name: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn measurements_are_keyed_by_text_and_font_and_cleared_together() {
+        let metrics = HostMetrics::default();
+        metrics.learn("Options", Font::Normal, (40., 12.));
+        metrics.learn("Options", Font::Bold, (48., 14.));
+        assert_eq!(metrics.text_size("Options", Font::Normal), (40., 12.));
+        assert_eq!(metrics.text_size("Options", Font::Bold), (48., 14.));
+        assert!(!metrics.knows("Other", Font::Normal));
+        metrics.clear();
+        assert!(!metrics.knows("Options", Font::Normal));
+        assert_eq!(metrics.text_size("Options", Font::Normal), (52.5, 17.));
+    }
+
     #[test]
     fn clipping_crops_the_texture_region_in_proportion() {
         let (d, s) = clip_image(Rect::new(10., 10., 256., 256.), Rect::new(0., 0., 256., 256.), Some(Rect::new(10., 10., 180., 24.))).unwrap();

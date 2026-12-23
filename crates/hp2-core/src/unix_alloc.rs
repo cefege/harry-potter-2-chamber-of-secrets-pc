@@ -40,22 +40,64 @@ pub unsafe fn system_realloc(pointer: *mut c_void, size: usize) -> *mut c_void {
 /// Allocate one block with the alignment of an owned engine record.
 ///
 /// # Safety
-/// `layout` describes the complete allocation. Release the result with libc
-/// `free`; it must not be passed to `realloc` if its alignment exceeds malloc's
-/// fundamental alignment.
+/// `layout` describes the complete allocation. Release the result with
+/// [`system_free_layout`] and the identical layout.
 pub unsafe fn system_malloc_layout(layout: std::alloc::Layout) -> *mut c_void {
-    // Both supported arm64 platforms provide 16-byte-aligned malloc storage.
-    if layout.align() <= align_of::<u128>() {
+    if layout.align() <= MALLOC_ALIGNMENT {
+        // SAFETY: The system allocator supports this alignment.
         return unsafe { system_malloc(layout.size()) };
     }
-    let mut result = std::ptr::null_mut();
-    let status = unsafe {
-        libc::posix_memalign(&mut result, layout.align(), layout.size().max(1))
-    };
-    if status != 0 {
+    // SAFETY: Layout guarantees a power-of-two alignment and the branch above
+    // excludes alignments smaller than a pointer.
+    let result = unsafe { allocate_aligned(layout.size().max(1), layout.align()) };
+    if result.is_null() {
         abort_out_of_memory();
     }
     result
+}
+
+#[cfg(not(windows))]
+const MALLOC_ALIGNMENT: usize = align_of::<u128>();
+#[cfg(windows)]
+const MALLOC_ALIGNMENT: usize = if cfg!(target_pointer_width = "64") { 16 } else { 8 };
+
+#[cfg(not(windows))]
+unsafe fn allocate_aligned(size: usize, alignment: usize) -> *mut c_void {
+    let mut result = std::ptr::null_mut();
+    // SAFETY: The caller guarantees a valid alignment; result is writable.
+    if unsafe { libc::posix_memalign(&mut result, alignment, size) } != 0 {
+        return std::ptr::null_mut();
+    }
+    result
+}
+
+#[cfg(windows)]
+unsafe extern "C" {
+    fn _aligned_malloc(size: usize, alignment: usize) -> *mut c_void;
+    fn _aligned_free(pointer: *mut c_void);
+}
+
+#[cfg(windows)]
+unsafe fn allocate_aligned(size: usize, alignment: usize) -> *mut c_void {
+    // SAFETY: The caller guarantees a valid alignment.
+    unsafe { _aligned_malloc(size, alignment) }
+}
+
+/// Release an aligned engine record using the allocator that created it.
+///
+/// # Safety
+/// `pointer` is a live allocation from [`system_malloc_layout`] with this `layout`.
+pub unsafe fn system_free_layout(pointer: *mut c_void, layout: std::alloc::Layout) {
+    #[cfg(windows)]
+    if layout.align() > MALLOC_ALIGNMENT {
+        // SAFETY: The matching layout identifies an _aligned_malloc allocation.
+        unsafe { _aligned_free(pointer) };
+        return;
+    }
+    #[cfg(not(windows))]
+    let _ = layout;
+    // SAFETY: All other allocations are compatible with libc free.
+    unsafe { libc::free(pointer) };
 }
 
 /// `fputs("Unreal: out of memory in Unix platform bootstrap\n", stderr); abort();`

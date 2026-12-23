@@ -1590,12 +1590,22 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, merge) }
     }
 
-    unsafe fn array_remove_item_i32(&mut self, array: *mut TArrayRaw, index: i32) -> RuntimeResult<()> {
+    unsafe fn array_remove_item_i32(&mut self, array: *mut TArrayRaw, value: i32) -> RuntimeResult<()> {
+        // Native RemoveItem takes a value, not an element index; an absent
+        // property in Dirty is normal after a successful first transmission.
         unsafe {
-            hp2_core::array_storage::remove(
-                array_slots(array), index, 1, 4, ptr::null(), hp2_core::array_storage::system_allocator(),
-            )
-        }.map_err(|_| RuntimeError::new("Actor-channel dirty removal failed"))
+            let mut index = 0;
+            while index < (*array).num {
+                if (*array).data.cast::<i32>().add(index as usize).read_unaligned() == value {
+                    hp2_core::array_storage::remove(
+                        array_slots(array), index, 1, 4, ptr::null(), hp2_core::array_storage::system_allocator(),
+                    ).map_err(|_| RuntimeError::new("Actor-channel dirty removal failed"))?;
+                } else {
+                    index += 1;
+                }
+            }
+        }
+        Ok(())
     }
 
     unsafe fn retirement_set_out(&mut self, channel: *mut UActorChannel, index: i32, packet: i32) -> RuntimeResult<()> {
@@ -1678,14 +1688,13 @@ pub(crate) unsafe fn replicate_actor(
 /// Encodes and sends one canonical Actor RPC through its actor channel.
 ///
 /// # Safety
-/// The actor, function, parameter storage, optional VM stack and connection graph remain live.
+/// The actor, function, initialized reflected parameters and connection graph remain live.
 pub(crate) unsafe fn send_remote_function(
     access: CoreAccess<'_>,
     actor: *mut AActor,
     connection: *mut UNetConnection,
     function: *mut UFunction,
     parameters: *mut c_void,
-    stack: *mut hp2_abi::engine::generated::FFrame,
     is_server: bool,
 ) -> RuntimeResult<()> {
     if actor.is_null() || connection.is_null() || function.is_null() {
@@ -1739,30 +1748,6 @@ pub(crate) unsafe fn send_remote_function(
                 <CoreActorOps<'_> as crate::net_chan::ActorReplicateOps>::bunch_write_int(
                     &mut ops, bunch, field_index, max_index,
                 )?;
-                if !stack.is_null() {
-                    let size = (*function).parms_size as usize;
-                    if size != 0 {
-                        if parameters.is_null() { return Err(RuntimeError::new("RPC stack has null parameter storage")); }
-                        ptr::write_bytes(parameters.cast::<u8>(), 0, size);
-                    }
-                    let property_class = access.native_class("Core.Property")?;
-                    let mut property = next_property_field((*function.cast::<UStruct>()).children.cast(), property_class);
-                    while !property.is_null()
-                        && (*property).property_flags & (
-                            hp2_core::class_metadata::METADATA_CPF_PARM
-                            | hp2_core::class_metadata::METADATA_CPF_RETURN
-                        ) == hp2_core::class_metadata::METADATA_CPF_PARM
-                    {
-                        let destination = parameters.cast::<u8>().add((*property).offset as usize);
-                        access.vm_step_argument(stack, destination.cast())?;
-                        property = next_property_field((*property.cast::<UField>()).next.cast(), property_class);
-                    }
-                    if (*stack).code.is_null()
-                        || (*stack).code.read() != hp2_abi::engine::generated::EX_EndFunctionParms as u8
-                    {
-                        return Err(RuntimeError::new("Actor RPC parameter frame has no end-of-parameters token"));
-                    }
-                }
                 let bool_class = access.native_class("Core.BoolProperty")?;
                 let property_class = access.native_class("Core.Property")?;
                 let mut property = next_property_field((*function.cast::<UStruct>()).children.cast(), property_class);
@@ -1777,9 +1762,11 @@ pub(crate) unsafe fn send_remote_function(
                             let data = parameters.cast::<u8>().add((*property).offset as usize);
                             let is_bool = hp2_core::object_model::is_a(property.cast(), bool_class.cast());
                             if !is_bool {
+                                // ValueMatches applies the property offset itself (UProperty::Matches(Parms, NULL, 0)),
+                                // so it takes the base parameter block; only NetSerializeItem takes `Parms + Offset`.
                                 let identical = access.property_value(
                                     hp2_core::property_value::Hp2ValueOperation::ValueMatches,
-                                    property, data.cast(), ptr::null_mut(), 0, None,
+                                    property, parameters.cast(), ptr::null_mut(), 0, None,
                                 )?;
                                 let send = identical == 0;
                                 hp2_core::bits::writer_write_bit(bunch.cast(), u8::from(send));
@@ -1950,3 +1937,4 @@ unsafe fn remove_actor_channel_entry(channel: *mut UActorChannel) -> RuntimeResu
     }
     Err(RuntimeError::new("ActorChannels.Remove(Actor) failed"))
 }
+

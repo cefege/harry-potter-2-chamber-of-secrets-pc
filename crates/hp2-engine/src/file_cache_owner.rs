@@ -19,7 +19,6 @@ use hp2_core::unix_clock;
 use hp2_core::unix_text::{Hp2UnixTextFailure, Hp2UnixTextServices};
 use std::ffi::{c_void, CString};
 use std::path::Path;
-use std::os::unix::ffi::OsStrExt;
 use std::{ptr, slice};
 
 use hp2_abi::engine::generated::TArrayRaw;
@@ -147,7 +146,7 @@ fn find_files(pattern: &str) -> Vec<Vec<u32>> {
     let Some(file_pattern) = spec.file_name() else {
         return Vec::new();
     };
-    let Ok(pattern) = CString::new(file_pattern.as_bytes()) else {
+    let Ok(pattern) = CString::new(file_pattern.as_encoded_bytes()) else {
         return Vec::new();
     };
     let mut files = Vec::new();
@@ -158,9 +157,8 @@ fn find_files(pattern: &str) -> Vec<Vec<u32>> {
         let Ok(entry) = entry else { break };
         let name = entry.file_name();
         let Some(name_text) = name.to_str() else { continue };
-        let Ok(candidate) = CString::new(name.as_bytes()) else { continue };
-        // SAFETY: both C strings are live NUL-terminated byte strings.
-        if unsafe { libc::fnmatch(pattern.as_ptr(), candidate.as_ptr(), 0) } != 0 {
+        let Ok(candidate) = CString::new(name.as_encoded_bytes()) else { continue };
+        if !hp2_core::path::filename_matches(&pattern, &candidate) {
             continue;
         }
         let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else { continue };

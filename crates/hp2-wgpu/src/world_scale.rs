@@ -118,7 +118,7 @@ impl WorldScaleState {
     fn world_scope_forced(&self) -> bool { self.post.any() || self.scene_depth_requested }
     fn post_key(&self, format: wgpu::TextureFormat) -> PostKey {
         let samples = crate::msaa::SampleCount::from_setting(self.msaa_setting).map_or(1, |c| c.get());
-        (format, if self.msaa_setting == 0 { 1 } else { samples }, self.post)
+        (format, if self.msaa_setting == 0 { 1 } else { samples }, self.post.canonical())
     }
     fn post_pipeline_ready(&self, format: wgpu::TextureFormat) -> bool {
         !self.post.any() || matches!(&self.post_pipeline, Some((k, _)) if *k == self.post_key(format))
@@ -217,7 +217,7 @@ impl RenderLoop {
         if !self.world_scale_state.scene_depth_requested || self.world_scale_state.active.is_none() { return None; }
         let mut frame = self.in_progress.take()?;
         let batches = std::mem::take(&mut self.batches);
-        crate::dispatch_batches(created, self, &mut frame, batches);
+        crate::dispatch_batches(created, self, &mut frame, batches, true);
         self.in_progress = Some(frame);
         let (texture, view) = self.depth_target.as_ref()?;
         if !texture.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING) { return None; }
@@ -485,7 +485,7 @@ impl RenderLoop {
         // rendering this world at full resolution is safer than downsampling its
         // existing background and replacing the whole frame on composite.
         let batches = std::mem::take(&mut self.batches);
-        crate::dispatch_batches(created, self, &mut frame, batches);
+        crate::dispatch_batches(created, self, &mut frame, batches, true);
         let has_prior_color = frame.color_drawn;
         self.in_progress = Some(frame);
         if has_prior_color { return Ok(false); }
@@ -545,7 +545,7 @@ impl RenderLoop {
         let Some(scope) = self.world_scale_state.active.take() else { return Ok(()); };
         let mut frame = self.in_progress.take().ok_or("scaled world frame was lost")?;
         let batches = std::mem::take(&mut self.batches);
-        crate::dispatch_batches(created, self, &mut frame, batches);
+        crate::dispatch_batches(created, self, &mut frame, batches, true);
         if scope.msaa.is_some() {
             let _resolve = frame.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("resolve multisampled world"),
@@ -586,7 +586,28 @@ impl RenderLoop {
 mod tests {
     use super::*;
 
-    const BLOOM_ONLY: crate::draw::WorldPost = crate::draw::WorldPost { bloom: true, ambient_occlusion: false, color_grading: false, sharpen: false, fxaa: false };
+    const BLOOM_ONLY: crate::draw::WorldPost = crate::draw::WorldPost { bloom: true, bloom_strength: 100, ambient_occlusion: false, color_grading: false, sharpen: false, fxaa: false };
+
+    #[test]
+    fn world_post_keys_canonicalize_disabled_bloom() {
+        let mut state = WorldScaleState::default();
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        state.post.ambient_occlusion = true;
+        let disabled = state.post_key(format);
+        state.post.bloom_strength = 25;
+        assert_eq!(state.post_key(format), disabled);
+        state.post.bloom = true;
+        state.post.bloom_strength = 0;
+        assert_eq!(state.post_key(format), disabled);
+        state.post.bloom_strength = 25;
+        assert_ne!(state.post_key(format), disabled);
+        state.post.bloom_strength = 100;
+        assert_ne!(state.post_key(format), disabled);
+        state.post.ambient_occlusion = false;
+        state.post.bloom_strength = 0;
+        assert!(!state.post.any());
+        assert_eq!(crate::draw::WorldPost::default().bloom_strength, 100);
+    }
 
     #[test]
     #[ignore = "requires a real GPU adapter"]
@@ -594,22 +615,26 @@ mod tests {
         let gpu = crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>).unwrap();
         let device = &gpu.device;
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let post = crate::draw::WorldPost { ambient_occlusion: true, ..Default::default() };
-        let pipeline = crate::draw::WorldPostPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, post, 1);
-        let texture = |format, usage| device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("AO depth-plane test"), size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-            format, usage, view_formats: &[],
-        });
-        let source = texture(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING);
-        let target = texture(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let depth = texture(wgpu::TextureFormat::Depth32Float, wgpu::TextureUsages::TEXTURE_BINDING);
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for plane in 0..4 {
-            pipeline.record(device, &mut encoder, &source.create_view(&Default::default()),
-                Some(&depth.create_view(&Default::default())), &target.create_view(&Default::default()), plane).unwrap();
+        let post = crate::draw::WorldPost { bloom: true, bloom_strength: 25, ambient_occlusion: true, ..Default::default() };
+        let features = crate::msaa::effective_format_features(&gpu, wgpu::TextureFormat::Depth32Float);
+        assert!(features.flags.sample_count_supported(4), "requires the multisampled depth acceptance path");
+        for samples in [1, 4] {
+            let pipeline = crate::draw::WorldPostPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, post, samples);
+            let texture = |format, usage, count| device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("AO depth-plane test"), size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
+                mip_level_count: 1, sample_count: count, dimension: wgpu::TextureDimension::D2,
+                format, usage, view_formats: &[],
+            });
+            let source = texture(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING, 1);
+            let target = texture(wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT, 1);
+            let depth = texture(wgpu::TextureFormat::Depth32Float, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT, samples);
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            for plane in 0..4 {
+                pipeline.record(device, &mut encoder, &source.create_view(&Default::default()),
+                    Some(&depth.create_view(&Default::default())), &target.create_view(&Default::default()), plane).unwrap();
+            }
+            gpu.queue.submit([encoder.finish()]);
         }
-        gpu.queue.submit([encoder.finish()]);
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         assert!(pollster::block_on(validation.pop()).is_none(), "AO shader and depth bindings");
     }
@@ -618,11 +643,13 @@ mod tests {
     fn world_post_shader_validates_every_feature_combination() {
         for bits in 0u8..32 {
             for samples in [1, 4] {
-                let post = crate::draw::WorldPost { bloom: bits & 1 != 0, ambient_occlusion: bits & 2 != 0, color_grading: bits & 4 != 0, sharpen: bits & 8 != 0, fxaa: bits & 16 != 0 };
-                let source = crate::draw::world_post_source(post, samples);
-                let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("parse world post WGSL {post:?}: {e}"));
-                naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
-                    .validate(&module).unwrap_or_else(|e| panic!("validate world post WGSL {post:?}: {e:?}"));
+                for strength in [0, 25, 100] {
+                    let post = crate::draw::WorldPost { bloom: bits & 1 != 0, bloom_strength: strength, ambient_occlusion: bits & 2 != 0, color_grading: bits & 4 != 0, sharpen: bits & 8 != 0, fxaa: bits & 16 != 0 };
+                    let source = crate::draw::world_post_source(post.canonical(), samples);
+                    let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("parse world post WGSL {post:?}: {e}"));
+                    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all())
+                        .validate(&module).unwrap_or_else(|e| panic!("validate world post WGSL {post:?}: {e:?}"));
+                }
             }
         }
     }
@@ -652,7 +679,7 @@ mod tests {
             fragment: Some(wgpu::FragmentState { module: &shader, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8Unorm, blend: None, write_mask: wgpu::ColorWrites::ALL })] }),
             primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview_mask: None, cache: None,
         });
-        let render = |bloom: bool| {
+        let render = |bloom: bool, strength: u8| {
             let target = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("bloom lifecycle target"), size: wgpu::Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
                 mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
@@ -661,16 +688,16 @@ mod tests {
                 view_formats: &[],
             });
             let mut renderer = RenderLoop::new();
-            renderer.world_scale_state.post = crate::draw::WorldPost { bloom: bloom, ..Default::default() };
+            renderer.world_scale_state.post = crate::draw::WorldPost { bloom, bloom_strength: strength, ..Default::default() };
             crate::begin_offscreen_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
-            assert_eq!(renderer.begin_scaled_world(&gpu).unwrap(), bloom);
-            if bloom { assert!(renderer.set_world_scale(&gpu, 50).is_err()); }
+            assert_eq!(renderer.begin_scaled_world(&gpu).unwrap(), bloom && strength != 0);
+            if bloom && strength != 0 { assert!(renderer.set_world_scale(&gpu, 50).is_err()); }
             {
                 let frame = renderer.in_progress.as_mut().unwrap();
                 let _pass = frame.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("world color"), color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &frame.view, depth_slice: None, resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.2, g: 0.4, b: 0.6, a: 1.0 }), store: wgpu::StoreOp::Store },
+                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.2, g: 0.4, b: 0.6, a: 0.5 }), store: wgpu::StoreOp::Store },
                     })], ..Default::default()
                 });
             }
@@ -705,15 +732,61 @@ mod tests {
             crate::unlock_frame(&gpu, &mut renderer, false);
             crate::capture::read_texture_rgba8(&gpu, &target).unwrap()
         };
-        let disabled = render(false);
-        assert_eq!(disabled, render(false), "disabled rendering must remain identical");
-        let enabled = render(true);
+        let disabled = render(false, 100);
+        assert_eq!(disabled, render(false, 25), "disabled strength must not affect rendering");
+        assert_eq!(disabled, render(true, 0), "zero strength must match disabled rendering");
+        let enabled = render(true, 100);
+        let quarter = render(true, 25);
+        if let Some(dir) = std::env::var_os("HP2_ARTIFACT_DIR") {
+            let dir = std::path::Path::new(&dir);
+            for (name, pixels) in [("bloom-disabled.rgba", &disabled), ("bloom-100.rgba", &enabled), ("bloom-25.rgba", &quarter)] {
+                std::fs::write(dir.join(name), pixels).expect("write bloom GPU readback");
+            }
+        }
         let pixel = |p: &[u8], x: usize, y: usize| -> [u8; 4] { p[(y * 16 + x) * 4..(y * 16 + x + 1) * 4].try_into().unwrap() };
-        assert_eq!(pixel(&disabled, 5, 7), [51, 102, 153, 255], "disabled world background must retain its color");
+        assert_eq!(pixel(&disabled, 5, 7), [51, 102, 153, 128], "disabled world background must retain its color");
         assert_eq!(pixel(&disabled, 7, 7), [255; 4], "disabled world highlight must retain its color");
-        assert!(pixel(&enabled, 5, 7)[0] > pixel(&disabled, 5, 7)[0], "bright world region must create a halo");
+        let off = pixel(&disabled, 5, 7);
+        let full = pixel(&enabled, 5, 7);
+        let reduced = pixel(&quarter, 5, 7);
+        assert!(full[0] > off[0], "bright world region must create a halo");
+        // Independently evaluate the original twelve-tap bloom at (5, 7).
+        for channel in 0..3 {
+            let background = f32::from(off[channel]) / 255.0;
+            let mut glow = 0.0f32;
+            for i in 0..12 {
+                let angle = i as f32 * 0.5235988;
+                let ring = if i % 2 == 0 { 3.0 } else { 7.0 };
+                let x = (5.0 + angle.cos() * ring).clamp(0.0, 15.0);
+                let y = (7.0 + angle.sin() * ring).clamp(0.0, 15.0);
+                let x0 = x.floor();
+                let y0 = y.floor();
+                let mut sample = 0.0;
+                for dy in 0..=1 {
+                    for dx in 0..=1 {
+                        let sx = (x0 as i32 + dx).min(15);
+                        let sy = (y0 as i32 + dy).min(15);
+                        let wx = if dx == 0 { 1.0 - (x - x0) } else { x - x0 };
+                        let wy = if dy == 0 { 1.0 - (y - y0) } else { y - y0 };
+                        let value = if (6..10).contains(&sx) && (6..10).contains(&sy) { 1.0 } else { background };
+                        sample += wx * wy * value;
+                    }
+                }
+                glow += (sample - 0.7).max(0.0) * if i % 2 == 0 { 1.0 } else { 0.6 };
+            }
+            let expected = (background + glow * (0.6 / 9.6)).min(1.0) * 255.0;
+            assert!((f32::from(full[channel]) - expected).abs() <= 2.0, "original bloom channel {channel}: expected {expected}, got {full:?}");
+        }
+        for channel in 0..3 {
+            let expected = f32::from(off[channel]) + (f32::from(full[channel]) - f32::from(off[channel])) * 0.25;
+            assert!((f32::from(reduced[channel]) - expected).abs() <= 1.5, "quarter bloom channel {channel}: off={off:?} full={full:?} quarter={reduced:?}");
+        }
+        assert_eq!(full[3], off[3], "bloom must preserve world alpha");
+        assert_eq!(reduced[3], off[3], "quarter bloom must preserve world alpha");
         assert_eq!(pixel(&enabled, 1, 1), [255; 4]);
+        assert_eq!(pixel(&quarter, 1, 1), [255; 4]);
         assert_eq!(pixel(&enabled, 2, 1), pixel(&disabled, 2, 1), "UI must not create a halo");
+        assert_eq!(pixel(&quarter, 2, 1), pixel(&disabled, 2, 1), "UI must not create a halo");
     }
 
     #[test]

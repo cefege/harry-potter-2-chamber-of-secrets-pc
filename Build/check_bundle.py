@@ -12,7 +12,7 @@ Checks performed:
   bytes cf fa ed fe).
 - Codesign state via ``codesign -dv``/``codesign --verify --strict``; an
   unsigned bundle is a recorded warning, a clearly invalid signature fails.
-- Embedded frameworks list vs expected OpenAL dylib presence.
+- No bundled native middleware; platform frameworks remain system dependencies.
 
 The check itself needs no game data: it always reports data profile "data-none".
 Exit codes: 0 pass, 1 fail, 2 blocked (bundle absent).
@@ -158,16 +158,14 @@ def inspect_codesign(bundle: Path) -> dict[str, Any]:
 
 def inspect_frameworks(bundle: Path) -> dict[str, Any]:
     frameworks_dir = bundle / "Contents" / "Frameworks"
-    if not frameworks_dir.is_dir():
-        raise CheckFailure("bundle.frameworks_missing", f"{frameworks_dir} does not exist")
-    embedded = sorted(path.name for path in frameworks_dir.iterdir())
-    openal = [name for name in embedded if name.startswith("libopenal") and name.endswith(".dylib")]
-    if not openal:
+    embedded = sorted(path.name for path in frameworks_dir.iterdir()) if frameworks_dir.is_dir() else []
+    native = [name for name in embedded if name.endswith((".dylib", ".framework"))]
+    if native:
         raise CheckFailure(
-            "bundle.framework_missing",
-            "no libopenal*.dylib in Contents/Frameworks",
+            "bundle.unexpected_framework",
+            f"Rust game must not bundle native middleware: {', '.join(native)}",
         )
-    return {"embedded": embedded, "openal": openal}
+    return {"embedded": embedded}
 
 
 def check_bundle(repo_root: Path, bundle: Path | None = None) -> dict[str, Any]:
@@ -187,7 +185,7 @@ def check_bundle(repo_root: Path, bundle: Path | None = None) -> dict[str, Any]:
         "schema": SCHEMA_VERSION,
         "name": REPORT_NAME,
         "status": "pass",
-        "invariant": "installed app bundle matches build tree layout: sane Info.plist, thin arm64 executable, valid codesign, OpenAL framework present",
+        "invariant": "installed app bundle matches build tree layout: sane Info.plist, thin arm64 executable, valid codesign, no bundled native middleware",
         "data": {"profile": DATA_PROFILE},
         "artifacts": [],
         "command": command,

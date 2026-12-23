@@ -70,6 +70,9 @@ type Result = std::result::Result<usize, i32>;
 
 /// Supplies storage, string, settings, and scoped-buffer operations to URL policy.
 pub trait UrlOps {
+    /// Canonical POSIX hosts admit rooted filenames; legacy replay keeps its original grammar.
+    const ROOTED_FILENAMES: bool = false;
+
     /// # Safety
     /// Every raw handle is valid for the operation identified by `code`.
     unsafe fn call(
@@ -232,7 +235,12 @@ impl<O: UrlOps> Policy<'_, O> {
         }
         let mut far_host = false;
         let mut far_map = false;
-        if self.one(Op::Len, text)? > 2 && self.char(next(text))? == b':' as usize {
+        let rooted_filename = O::ROOTED_FILENAMES
+            && (self.char(text)? == b'\\' as usize
+                || (self.char(text)? == b'/' as usize && self.char(next(text))? != b'/' as usize));
+        if rooted_filename
+            || (self.one(Op::Len, text)? > 2 && self.char(next(text))? == b':' as usize)
+        {
             self.call(Op::CopyStaticField, u, 0, 0, 0)?;
             self.call(Op::CopyStaticField, u, 1, 5, 0)?;
             self.set(u, 2, text)?;

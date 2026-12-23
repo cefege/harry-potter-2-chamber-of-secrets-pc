@@ -2340,10 +2340,14 @@ pub(crate) unsafe fn actor_received_bunch_with<O: ActorReceiveOps>(
                     let (role, remote_role) = ops.actor_roles((*channel).actor)?;
                     (*(*channel).actor.cast::<AActor>()).role = remote_role;
                     (*(*channel).actor.cast::<AActor>()).remote_role = role;
-                    let owner_class = ops.property_owner_class(property)?;
-                    let value = ops.frame_step_condition((*channel).actor, owner_class, (*property).rep_offset as i32)?;
+                    // The swapped roles are restored before a predicate error propagates.
+                    let evaluated = match ops.property_owner_class(property) {
+                        Ok(owner_class) => ops.frame_step_condition((*channel).actor, owner_class, (*property).rep_offset as i32),
+                        Err(error) => Err(error),
+                    };
                     (*(*channel).actor.cast::<AActor>()).role = role;
                     (*(*channel).actor.cast::<AActor>()).remote_role = remote_role;
+                    let value = evaluated?;
                     if value == 0 || !(*(*channel).actor.cast::<AActor>()).b_net_owner() {
                         dest_actor = ptr::null_mut();
                         dest_recent = ptr::null_mut();
@@ -2406,10 +2410,14 @@ pub(crate) unsafe fn actor_received_bunch_with<O: ActorReceiveOps>(
                     let (role, remote_role) = ops.actor_roles((*channel).actor)?;
                     (*(*channel).actor.cast::<AActor>()).role = remote_role;
                     (*(*channel).actor.cast::<AActor>()).remote_role = role;
-                    let (owner_class, _) = ops.function_metadata(root)?;
-                    let condition = ops.frame_step_condition((*channel).actor, owner_class, (*root).rep_offset as i32)?;
+                    // The swapped roles are restored before a predicate error propagates.
+                    let evaluated = match ops.function_metadata(root) {
+                        Ok((owner_class, _)) => ops.frame_step_condition((*channel).actor, owner_class, (*root).rep_offset as i32),
+                        Err(error) => Err(error),
+                    };
                     (*(*channel).actor.cast::<AActor>()).role = role;
                     (*(*channel).actor.cast::<AActor>()).remote_role = remote_role;
+                    let condition = evaluated?;
                     if condition == 0 || !(*(*channel).actor.cast::<AActor>()).b_net_owner() {
                         ignore = true;
                         ops.log_received_unwanted_function(name, (*channel).actor)?;
@@ -2605,7 +2613,7 @@ pub(crate) unsafe fn actor_replicate_actor_with<O: ActorReplicateOps>(
             (*(*ch).actor.cast::<AActor>())
                 .set_b_simulated_pawn(is_pawn && remote_role == ROLE_SIMULATED_PROXY);
 
-            ops.with_mem_scope(|ops| {
+            let scoped = ops.with_mem_scope(|ops| {
                 if (*ch).rep_eval.num != 0 {
                     ops.mem_zero((*ch).rep_eval.data.cast(), (*ch).rep_eval.num)?;
                 }
@@ -2760,7 +2768,12 @@ pub(crate) unsafe fn actor_replicate_actor_with<O: ActorReplicateOps>(
                     ops.driver_time_into(driver_struct, (*ch).last_update_time.as_mut_ptr())?;
                 }
                 Ok(())
-            })?;
+            });
+            if scoped.is_err() {
+                // A predicate error leaves the temporary demo-recording RemoteRole substitution undone.
+                (*(*ch).actor.cast::<AActor>()).remote_role = actual_remote_role;
+            }
+            scoped?;
             (*(*ch).actor.cast::<AActor>()).set_b_net_owner(false);
             (*(*ch).actor.cast::<AActor>()).remote_role = actual_remote_role;
             Ok(())

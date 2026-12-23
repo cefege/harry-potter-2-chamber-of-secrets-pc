@@ -3,18 +3,18 @@
   "sources": [
     {
       "name": "SDL2",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/libsdl-org/SDL",
       "archive_url": "https://codeload.github.com/libsdl-org/SDL/tar.gz/5d249570393f7a37e037abf22cd6012a4cc56a71",
       "tag": "release-2.32.10",
       "commit": "5d249570393f7a37e037abf22cd6012a4cc56a71",
       "license": "zlib",
       "upstream_license_path": "LICENSE.txt",
-      "role": "statically linked window and input integration"
+      "role": "retired desktop window/input reference; not fetched or linked by the Rust game"
     },
     {
       "name": "OpenAL Soft",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/kcat/openal-soft",
       "archive_url": "https://codeload.github.com/kcat/openal-soft/tar.gz/b2c48f7718ef3fcf67921a8b6534c4914e328970",
       "tag": "1.25.2",
@@ -25,11 +25,11 @@
         "BSD-3Clause",
         "LICENSE-pffft"
       ],
-      "role": "replaceable bundled dynamic OpenAL implementation"
+      "role": "retired desktop audio reference; not fetched, linked or bundled by the Rust game"
     },
     {
       "name": "libogg",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/xiph/ogg",
       "archive_url": "https://codeload.github.com/xiph/ogg/tar.gz/be05b13e98b048f0b5a0f5fa8ce514d56db5f822",
       "tag": "v1.3.6",
@@ -37,11 +37,11 @@
       "commit": "be05b13e98b048f0b5a0f5fa8ce514d56db5f822",
       "license": "Xiph BSD-3-Clause-style",
       "upstream_license_path": "COPYING",
-      "role": "statically linked Ogg container support"
+      "role": "retired native container reference; the game uses Rust Ogg decoding"
     },
     {
       "name": "libvorbis",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/xiph/vorbis",
       "archive_url": "https://codeload.github.com/xiph/vorbis/tar.gz/0657aee69dec8508a0011f47f3b69d7538e9d262",
       "tag": "v1.3.7",
@@ -49,17 +49,17 @@
       "commit": "0657aee69dec8508a0011f47f3b69d7538e9d262",
       "license": "Xiph BSD-3-Clause-style",
       "upstream_license_path": "COPYING",
-      "role": "statically linked Vorbis and vorbisfile decoding"
+      "role": "retired native decoder reference; the game uses Rust Vorbis decoding"
     },
     {
       "name": "libSquish",
-      "source_type": "git-archive-mirror",
+      "source_type": "git-oracle",
       "url": "https://github.com/svn2github/libsquish",
       "archive_url": "https://codeload.github.com/svn2github/libsquish/tar.gz/c763145a30512c10450954b7a2b5b3a2f9a94e00",
       "commit": "c763145a30512c10450954b7a2b5b3a2f9a94e00",
       "license": "MIT",
       "upstream_license_path": "LICENSE",
-      "role": "statically linked DXT1 compatibility codec"
+      "role": "legacy DXT codec reference; not built into the Rust desktop game"
     },
     {
       "name": "SurrealEngine",
@@ -127,7 +127,7 @@
       "tag": "v1.3.2",
       "commit": "da607da739fa6047df13e66a2af6b8bec7c2a498",
       "license": "zlib",
-      "role": "static compression dependency for the native importer"
+      "role": "static compression dependency for the separate hp2_import helper, not the game"
     },
     {
       "name": "bzip2",
@@ -136,7 +136,7 @@
       "tag": "bzip2-1.0.8",
       "commit": "6a8690fc8d26c815e798c588f796eabe9d684cf0",
       "license": "bzip2 and BSD-style",
-      "role": "static bzip2 filter for the native importer"
+      "role": "static bzip2 filter for the separate hp2_import helper, not the game"
     },
     {
       "name": "xz",
@@ -145,7 +145,7 @@
       "tag": "v5.8.4",
       "commit": "d3e650e63c110e830fd5391e7f8b45df0b91d3da",
       "license": "public domain, LGPL-2.1-or-later, and GPL-2.0-or-later",
-      "role": "static xz/liblzma filter for the native importer"
+      "role": "static xz/liblzma filter for the separate hp2_import helper, not the game"
     },
     {
       "name": "libarchive",
@@ -154,7 +154,7 @@
       "tag": "v3.8.9",
       "commit": "27cbc7827172698143e440801fc0ba39ccb4f1f5",
       "license": "BSD-2-Clause",
-      "role": "native ZIP, TAR, and 7z reader for the importer"
+      "role": "native ZIP, TAR and 7z reader for the separate hp2_import helper, not the game"
     },
     {
       "name": "Corrosion",
@@ -164,27 +164,73 @@
       "commit": "1499b14e4906a2890f5cee1547c8848db261753d",
       "license": "MIT",
       "upstream_license_path": "LICENSE",
-      "role": "CMake integration that builds the Rust workspace (hp2-ffi staticlib) inside the native build"
+      "role": "CMake integration importing the shipping Rust executables"
     },
     {
       "name": "Dear ImGui",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/ocornut/imgui",
       "tag": "v1.92.9b",
       "commit": "f1cc2ae15e53a861a874c3034aae6798fde194ab",
       "license": "MIT",
       "upstream_license_path": "LICENSE.txt",
-      "role": "cross-platform launcher UI and SDL2 renderer backend"
+      "role": "retired external launcher reference; not built into the current products"
     },
     {
       "name": "nativefiledialog-extended",
-      "source_type": "git",
+      "source_type": "git-oracle",
       "url": "https://github.com/btzy/nativefiledialog-extended",
       "tag": "v1.4.1",
       "commit": "65b2f070a0fcfee0d453a64e770a217ab0b6ff4f",
       "license": "zlib-style",
       "upstream_license_path": "LICENSE",
-      "role": "native file and folder selection for the launcher"
+      "role": "retired external launcher picker reference; no current runtime dependency"
+    },
+    {
+      "name": "gilrs",
+      "source_type": "vendored",
+      "version": "0.11.2",
+      "license": "MIT (selected from Apache-2.0/MIT)",
+      "role": "Rust controller owner; local raw-event/metadata accessors retain one physical device identity",
+      "upstreams": [
+        {
+          "url": "https://crates.io/api/v1/crates/gilrs/0.11.2/download",
+          "archive_sha256": "902fb00d3f6398e635be22e5c837b303c501835cca7ac11a47bba138f7aafdd8",
+          "commit": "07e286e24b046cf39e5c367daa2770b805a64692",
+          "license_file": "rust/gilrs/LICENSE-MIT"
+        }
+      ],
+      "files": ["rust/gilrs/src/lib.rs"],
+      "modified": true
+    },
+    {
+      "name": "hrtf",
+      "source_type": "vendored",
+      "version": "0.8.1",
+      "license": "MIT",
+      "role": "Rust binaural convolution; local wrapping arithmetic fix preserves release behavior in debug builds",
+      "upstreams": [
+        {
+          "url": "https://crates.io/api/v1/crates/hrtf/0.8.1/download",
+          "archive_sha256": "0f4de47a84fd55fa33aa5ef337016814fdc869fdad23e7898b5322fa290248e6",
+          "license_file": "rust/hrtf/LICENSE"
+        }
+      ],
+      "files": ["rust/hrtf/src/lib.rs"],
+      "modified": true
+    },
+    {
+      "name": "SADIE II H14 binaural responses",
+      "source_type": "generated-data",
+      "url": "https://zenodo.org/records/12092466",
+      "archive_sha256": "a5f123e31ab2e42697b4a7e77c8ff9fc6f87e4c0c47ee0791af121f4bd72657a",
+      "asset": "crates/hp2-audio/src/sadie_h14.hrir",
+      "asset_sha256": "c6cba5d391195a7348f8f76f56fdc9b9719d66a807e902cfb25812e089491f4c",
+      "license": "Apache-2.0",
+      "license_file": "crates/hp2-audio/src/sadie_h14_LICENSE.txt",
+      "provenance": "crates/hp2-audio/src/sadie_h14_provenance.txt",
+      "converter": "Build/convert_sadie_h14.py",
+      "role": "measured headphone responses, all 2114 unique source directions; checked-in binary needs no Python at build or runtime"
     }
   ]
 }

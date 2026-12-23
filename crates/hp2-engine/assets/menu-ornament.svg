@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="#bda16d">
+  <!-- Fine rules and small four-point stars frame the retail sky without covering it. -->
+  <rect x="28" y="99" width="176" height="1"/>
+  <rect x="224" y="99" width="388" height="1"/>
+  <rect x="28" y="414" width="584" height="1"/>
+  <rect x="28" y="414" width="1" height="9"/>
+  <rect x="611" y="414" width="1" height="9"/>
+  <rect x="211" y="104" width="1" height="304"/>
+  <rect x="208" y="95" width="7" height="1"/>
+  <rect x="211" y="92" width="1" height="7"/>
+  <rect x="317" y="411" width="7" height="1"/>
+  <rect x="320" y="408" width="1" height="7"/>
+</svg>

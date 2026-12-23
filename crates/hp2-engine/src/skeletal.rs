@@ -61,6 +61,10 @@ pub type SkelResult<T> = Result<T, SkelError>;
 /// Pure GMath leaves stay direct; every potentially throwing service is checked.
 pub trait SkelHost {
     fn sin_tab(&self, index: i32) -> f32;
+    /// Whether this draw requests skeletal basis diagnostics.
+    fn trace_bases_enabled(&self) -> bool { false }
+    /// Observe the computed bases without affecting skeletal evaluation.
+    fn trace_bases(&self, _bases: &[FCoords]) {}
     fn cos_tab(&self, index: i32) -> f32;
     fn cache_get(&self, owner: *const AActor, item: &mut *mut c_void) -> SkelResult<*mut u8>;
     fn cache_create(
@@ -1194,6 +1198,10 @@ pub unsafe fn get_frame<H: SkelHost>(
                     let mut c = coords_from_place(place_of(&*cached_place(frame, s)));
                     coords::div_coords(&mut c, &pb);
                     bases.add(s).write(c);
+                }
+                if host.trace_bases_enabled() {
+                    // SAFETY: every one of the `n` bases was initialized above.
+                    host.trace_bases(if n == 0 { &[] } else { std::slice::from_raw_parts(bases, n) });
                 }
 
                 if (*this).display_bones != 0 {

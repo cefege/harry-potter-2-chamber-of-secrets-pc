@@ -8,7 +8,11 @@ use hp2_core::{
 };
 use hp2_engine::EngineOwner;
 use std::{ffi::c_void, fs, path::PathBuf, ptr};
-fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
+#[path = "s5b_declared_natives/mod.rs"]
+mod declared;
+static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+fn output(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
+    LOGGED.lock().unwrap().push(text.iter().filter_map(|&unit| char::from_u32(unit)).collect());
     Ok(())
 }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
@@ -41,22 +45,11 @@ unsafe fn call(
     result: *mut c_void,
 ) -> RuntimeResult<()> {
     unsafe {
+        let class_name = class;
         let class = access.native_class(class)?;
-        let function = access
-            .construct_object(
-                access.native_class("Core.Function")?,
-                class.cast(),
-                access.intern_str(name, FindName::Add)?,
-                0,
-                ptr::null_mut(),
-            )?
-            .cast::<UFunction>();
-        (*function).i_native = index.unwrap_or(0) as u16;
-        (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX;
-        (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast())?;
+        // Frame-free natives are called through their retail-shaped declaration (the bridge marshals
+        // by the reflected layout).
+        let function = declared::declared(access, class_name, name);
         let caller = construct(access, "Core.Function", class.cast()).cast::<UStruct>();
         let mut code = Vec::new();
         if index.is_none() {
@@ -95,7 +88,7 @@ unsafe fn call(
         assert_eq!(
             frame.code,
             start.add(code.len()),
-            "{class:p} {name} consumes P_FINISH"
+            "{class_name}.{name} consumes P_FINISH"
         );
         Ok(())
     }
@@ -106,14 +99,16 @@ fn owner(label: &str) -> (EngineOwner, PathBuf) {
     fs::create_dir_all(root.join("System")).unwrap();
     fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions {
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
         command_line: Vec::new(),
         output,
         log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
-    })
+    }) }
     .unwrap();
     (owner, root)
 }
@@ -407,4 +402,100 @@ fn platform_and_network_queries_use_real_configuration_and_driver_dispatch() {
         .unwrap();
         assert!(texture.is_null());
     }
+}
+fn units(text: &str) -> Vec<u32> {
+    text.chars().map(u32::from).collect()
+}
+/// Both callers of the frame-free file natives: interpreted bytecode through the marshalling
+/// bridge (the helpers above) and a compiled caller through `execute_script_function`.
+#[test]
+fn file_natives_match_through_interpreted_and_compiled_callers() {
+    use hp2_core::script_call::CallValue;
+    let (owner, root) = owner("actor-file-both-callers");
+    let access = owner.access();
+    let mut rgb = bmp_header(4, 2, 24, 54, 78);
+    rgb[54..].copy_from_slice(&[
+        30, 20, 10, 60, 50, 40, 90, 80, 70, 120, 110, 100, 150, 140, 130, 180, 170, 160, 210, 200,
+        190, 240, 230, 220,
+    ]);
+    fs::write(root.join("rgb.bmp"), rgb).unwrap();
+    let path = root.join("rgb.bmp");
+    unsafe {
+        let actor = construct(access, "Engine.Actor", access.transient_package());
+        let bridged = import(access, actor, "BridgedTrueColor", &path).unwrap();
+        let compiled = declared::compiled(
+            access, actor, "Engine.Actor", "CreateTextureFromBMP", &[true, true], &[],
+            |call| {
+                call.set_string(CallValue::Argument(0), 0, &units("CompiledTrueColor")).unwrap();
+                call.set_string(CallValue::Argument(1), 0, &units(path.to_str().unwrap())).unwrap();
+            },
+            |call| call.object(CallValue::Return, 0).unwrap(),
+        )
+        .unwrap()
+        .cast::<UTexture>();
+        assert!(!bridged.is_null() && !compiled.is_null() && bridged != compiled);
+        assert_eq!(mip_bytes(compiled), mip_bytes(bridged), "both callers import the same pixels");
+        assert_eq!(
+            ptr::addr_of!((*compiled).base.format).read_unaligned(),
+            ptr::addr_of!((*bridged).base.format).read_unaligned()
+        );
+        assert_eq!(
+            (*compiled.cast::<UObject>()).outer,
+            (*bridged.cast::<UObject>()).outer,
+            "both callers import into the SavePics package"
+        );
+        let missing = root.join("missing-compiled.bmp");
+        let error = declared::compiled(
+            access, actor, "Engine.Actor", "CreateTextureFromBMP", &[true, true], &[],
+            |call| {
+                call.set_string(CallValue::Argument(0), 0, &units("Missing")).unwrap();
+                call.set_string(CallValue::Argument(1), 0, &units(missing.to_str().unwrap())).unwrap();
+            },
+            |call| call.object(CallValue::Return, 0).unwrap(),
+        );
+        let bridged_missing = import(access, actor, "Missing", &missing);
+        assert_eq!(error.as_ref().ok().copied(), bridged_missing.as_ref().ok().map(|texture| texture.cast::<UObject>()),
+            "a missing source file reports the same outcome through both callers");
+        assert_eq!(error.is_err(), bridged_missing.is_err());
+
+        for (setting, expected) in [("sOfTdRv.SoFtWaReReNdErDeViCe", true), ("WgpuDrv.WgpuRenderDevice", false)] {
+            access
+                .config_set_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("GameRenderDevice"), &units(setting))
+                .unwrap();
+            let mut bridged = 0xa5u8;
+            call(access, actor, "Engine.Actor", "IsSoftwareRendering", Some(329), &[], (&raw mut bridged).cast()).unwrap();
+            let compiled = declared::compiled(
+                access, actor, "Engine.Actor", "IsSoftwareRendering", &[], &[], |_| {},
+                |call| call.boolean(CallValue::Return, 0).unwrap(),
+            )
+            .unwrap();
+            assert_eq!((bridged != 0, compiled), (expected, expected), "{setting}");
+        }
+        let windows = declared::compiled(
+            access, actor, "Engine.Actor", "IsOSVer2kOrXP", &[], &[], |_| {},
+            |call| call.boolean(CallValue::Return, 0).unwrap(),
+        )
+        .unwrap();
+        assert!(!windows, "the non-MSVC branch is unconditionally false");
+
+        let level = construct(access, "Engine.Level", access.transient_package()).cast::<ULevel>();
+        let game = construct(access, "Engine.GameInfo", level.cast()).cast::<AActor>();
+        (*game).x_level = level.cast();
+        let number = declared::compiled(
+            access, game.cast(), "Engine.GameInfo", "GetNetworkNumber", &[], &[], |_| {},
+            |call| call.string(CallValue::Return, 0).unwrap(),
+        )
+        .unwrap();
+        assert!(number.is_empty(), "no driver publishes an empty network number through the compiled caller too");
+
+        let shot = declared::compiled(
+            access, actor, "Engine.Actor", "CreateTextureFromScreenShot", &[true], &[],
+            |call| call.set_object(CallValue::Argument(0), 0, ptr::null_mut()).unwrap(),
+            |call| call.object(CallValue::Return, 0).unwrap(),
+        )
+        .unwrap();
+        assert!(shot.is_null(), "a null viewport has no screenshot");
+    }
+    let logged = LOGGED.lock().unwrap().join("\n");
+    assert!(logged.contains("CreateTextureFromScreenShot: Missing Viewport"), "the compiled caller logs through its own caller context: {logged:?}");
 }

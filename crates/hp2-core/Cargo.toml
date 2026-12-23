@@ -8,6 +8,10 @@ publish.workspace = true
 [lib]
 name = "hp2_core"
 
+[features]
+# Bytecode evaluator and native-call adapters, also used by differential tests.
+script-reference = []
+
 [dependencies]
 libc.workspace = true
 hp2-abi.workspace = true

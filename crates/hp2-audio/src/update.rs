@@ -9,10 +9,6 @@
 
 use std::cell::RefCell;
 
-use crate::al::{
-    AL_BUFFERS_PROCESSED, AL_GAIN, AL_ORIENTATION, AL_PITCH, AL_POSITION, AL_REFERENCE_DISTANCE,
-    AL_SOURCE_STATE, AL_STOPPED, AL_VELOCITY, al_error,
-};
 use crate::ambient::{
     SF_LOOPING, SF_UPDATE_PITCH, SLOT_AMBIENT, ambient_admitted, ambient_flags,
     ambient_out_of_range, ambient_source_id, sort_by_priority,
@@ -24,7 +20,7 @@ use crate::listener::{
     DISTANCE_FACTOR, delta_time, listener_velocity, listener_velocity_ok, orientation,
     source_velocity_ok,
 };
-use crate::playback::{OCCLUSION_FACTOR, PlayRequest};
+use crate::playback::{OCCLUSION_FACTOR, PlayRequest, mixer_result};
 use crate::radius;
 use crate::stream::{self, TickError};
 use crate::subsystem::{Config, SF_NO_UPDATES, SF_NO3D, SF_STREAMING, Subsystem};
@@ -78,6 +74,10 @@ impl Subsystem {
         cfg: &Config,
         view: &UpdateView,
     ) -> HostResult<()> {
+        if self.output.as_ref().is_some_and(|output| output.has_stream_error()) {
+            host.app_error("Audio output device failed")?;
+            return Err(HostFailed);
+        }
         if self.viewport == 0 {
             return Ok(());
         }
@@ -108,19 +108,19 @@ impl Subsystem {
         let realtime = vp.realtime;
         let paused = vp.paused || view.suspended;
         if (!realtime && self.last_realtime) || (paused && !self.last_paused) {
-            self.pause_sounds(host);
+            self.pause_sounds(host)?;
         } else if (realtime && !self.last_realtime) || (!paused && self.last_paused) {
-            self.unpause_sounds(host);
+            self.unpause_sounds(host)?;
         } else if self.restart_sounds {
             self.restart_sounds = false;
-            self.unpause_sounds(host);
+            self.unpause_sounds(host)?;
         }
         self.last_realtime = realtime;
         self.last_paused = paused;
         if view.suspended {
             // A sound started while suspended (or restarted by RESTARTSOUNDS)
             // must stay silent too.
-            self.pause_sounds(host);
+            self.pause_sounds(host)?;
         }
 
         self.handle_finished_sources(host)?;
@@ -131,38 +131,34 @@ impl Subsystem {
         self.update_ambience(host, cfg, view_location)?;
         self.update_sounds(host, cfg, &vp, view_location, current_time, delta)?;
 
-        // Listener (original 1730-1749). The velocity uses the unscaled
-        // view location; the position is scaled afterwards.
-        let orient: [f32; 6] = [
-            ori.up[0],
-            ori.up[1],
-            ori.up[2],
-            ori.front[0],
-            ori.front[1],
-            ori.front[2],
-        ];
+        // The original uses the unscaled location for velocity.
         let velocity = listener_velocity(view_location, self.last_position, delta);
         self.last_position = view_location;
-        let position = scale(view_location, DISTANCE_FACTOR);
-        host.al_listener_fv(AL_POSITION, &position);
-        host.al_listener_fv(AL_ORIENTATION, &orient);
+        self.listener.position = scale(view_location, DISTANCE_FACTOR);
+        self.listener.forward = ori.up;
+        self.listener.up = ori.front;
+        self.listener.doppler_factor = cfg.doppler_factor;
         if listener_velocity_ok(velocity) {
-            host.al_listener_fv(AL_VELOCITY, &velocity);
+            self.listener.velocity = velocity;
         }
+        let result = self.mixer.as_mut().expect("mixer initialized").set_listener(self.listener);
+        mixer_result(host, result)?;
         Ok(())
     }
 
     /// "Check for finished sounds" (original 1395-1430).
     fn handle_finished_sources<H: Host + ?Sized>(&mut self, host: &mut H) -> HostResult<()> {
+        self.route_completions();
         for i in 0..self.sources.len() {
-            let (sound, id, source, flags) = {
+            let (sound, id, flags) = {
                 let s = &self.sources[i];
-                (s.sound, s.id, s.source, s.flags)
+                (s.sound, s.id, s.flags)
             };
             if id == 0 || sound == 0 || (flags & SF_LOOPING) != 0 {
                 continue;
             }
-            if host.al_get_source_i(source, AL_SOURCE_STATE) != AL_STOPPED {
+            if self.sources[i].paused || self.completions[i].is_empty()
+                || !self.sources[i].pending.is_empty() {
                 continue;
             }
             if (flags & SF_STREAMING) != 0 {
@@ -387,7 +383,7 @@ impl Subsystem {
                     velocity = scale(info.velocity, DISTANCE_FACTOR);
                 }
                 if (flags & SF_UPDATE_PITCH) != 0 {
-                    host.al_source_f(source, AL_PITCH, info.sound_pitch as f32 / 64.0);
+                    self.sources[i].params.pitch = info.sound_pitch as f32 / 64.0;
                 }
                 if (id & 14) == SLOT_AMBIENT * 2 {
                     volume = info.sound_volume as f32 / 255.0;
@@ -415,7 +411,7 @@ impl Subsystem {
             volume = fade_step.volume;
 
             let gain = self.sources[i].output_gain(volume, cfg);
-            host.al_source_f(source, AL_GAIN, gain);
+            self.sources[i].params.gain = gain;
 
             if (flags & SF_NO3D) == 0 {
                 self.update_reference_distance(host, vp, i, view_location, current_time)?;
@@ -432,11 +428,14 @@ impl Subsystem {
                 let loc = scale(self.sources[i].location, DISTANCE_FACTOR);
                 // The original scales the velocity a second time here. Keep it.
                 velocity = scale(velocity, DISTANCE_FACTOR);
-                host.al_source_fv(source, AL_POSITION, loc);
+                self.sources[i].params.position = loc;
                 if source_velocity_ok(velocity) {
-                    host.al_source_fv(source, AL_VELOCITY, velocity);
+                    self.sources[i].params.velocity = velocity;
                 }
             }
+            let result = self.mixer.as_mut().expect("mixer initialized")
+                .set_voice(source, self.sources[i].params);
+            mixer_result(host, result)?;
         }
         Ok(())
     }
@@ -448,43 +447,52 @@ impl Subsystem {
             (s.sound, s.id, s.source)
         };
         let idx = stream_index(host.sound_get_handle(sound, id)?);
-        let processed = host.al_get_source_i(source, AL_BUFFERS_PROCESSED);
-        al_error(host, "Before queueing.", false)?;
+        let processed = self.completions[i].len() as i32;
 
         let mut work = self.streams[idx].st.clone();
-        let (format, chunk, rate, stream_id) = {
+        let (format, rate, stream_id) = {
             let s = &self.streams[idx];
-            (s.format, s.stream_chunk_size, s.rate, s.id)
+            (s.format.expect("registered stream format"), s.rate, s.id)
         };
         let buffers = work.buffers;
-        let refill = work.refill;
 
         let result = {
-            let cell = RefCell::new(&mut *host);
+            let cell = RefCell::new((&mut *self, &mut *host));
             stream::tick(
                 &mut work,
                 processed,
                 || {
-                    let mut h = cell.borrow_mut();
-                    let buffer = h.al_source_unqueue_buffer(source);
-                    al_error(&mut **h, "unqueueing", true)?;
+                    let mut pair = cell.borrow_mut();
+                    let (subsystem, _) = &mut *pair;
+                    let clip_id = subsystem.completions[i].pop_front().expect("processed completion");
+                    let buffer = buffers.iter().copied().find(|&buffer| {
+                        buffer != 0 && subsystem.clips[buffer as usize - 1]
+                            .as_ref().is_some_and(|clip| clip.id() == clip_id)
+                    }).expect("completion belongs to stream");
                     Ok(buffer)
                 },
                 || {
-                    let mut h = cell.borrow_mut();
-                    h.gfile_pop_completed_chunk(stream_id - 1)
+                    let mut pair = cell.borrow_mut();
+                    pair.1.gfile_pop_completed_chunk(stream_id - 1)
                 },
                 |index| {
-                    let mut h = cell.borrow_mut();
-                    h.al_buffer_data_at(buffers[index], format, refill[index], chunk, rate);
-                    al_error(&mut **h, "bufferdata", true)?;
-                    h.al_source_queue_buffers(source, &[buffers[index]]);
-                    al_error(&mut **h, "queueing", true)?;
+                    let mut pair = cell.borrow_mut();
+                    let (subsystem, host) = &mut *pair;
+                    let data = subsystem.streams[idx].refill_data[index].take()
+                        .expect("registered refill data");
+                    let result = subsystem.replace_clip(*host, buffers[index], format, rate, &data);
+                    subsystem.streams[idx].refill_data[index] = Some(data);
+                    result?;
+                    let clip = subsystem.clips[buffers[index] as usize - 1]
+                        .as_ref().expect("replacement clip");
+                    let result = subsystem.mixer.as_mut().expect("mixer initialized").queue(source, clip);
+                    let queue = mixer_result(*host, result)?;
+                    subsystem.sources[i].pending.push(queue);
                     Ok(())
                 },
                 |dest| {
-                    let mut h = cell.borrow_mut();
-                    h.gfile_request_chunk(stream_id - 1, dest)
+                    let mut pair = cell.borrow_mut();
+                    pair.1.gfile_request_chunk(stream_id - 1, dest)
                 },
             )
         };
@@ -493,7 +501,12 @@ impl Subsystem {
             Ok(outcome) => {
                 self.streams[idx].st = work;
                 if outcome.played {
-                    host.al_source_play(source);
+                    if self.sources[i].pending.is_empty() {
+                        self.streams[idx].st.reset = true;
+                    } else {
+                        let result = self.mixer.as_mut().expect("mixer initialized").play(source);
+                        mixer_result(host, result)?;
+                    }
                 }
                 Ok(())
             }
@@ -515,9 +528,9 @@ impl Subsystem {
         view_location: Vec3,
         current_time: i64,
     ) -> HostResult<()> {
-        let (source, actor, location) = {
+        let (actor, location) = {
             let s = &self.sources[i];
-            (s.source, s.actor, s.location)
+            (s.actor, s.location)
         };
         let occlusion = if actor != 0 {
             host.actor_info(actor)?.sound_occlusion
@@ -556,7 +569,7 @@ impl Subsystem {
         let elapsed = ftime_diff(current_time, self.sources[i].last_change);
         let step = radius::transition(self.sources[i].used_radius, radius, elapsed);
         self.sources[i].used_radius = step.used_radius;
-        host.al_source_f(source, AL_REFERENCE_DISTANCE, step.radius * DISTANCE_FACTOR);
+        self.sources[i].params.reference_distance = step.radius * DISTANCE_FACTOR;
         Ok(())
     }
 }

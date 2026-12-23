@@ -16,7 +16,7 @@ struct Selection {
     canvas: *mut UCanvas,
     base: *const u8,
     len: usize,
-    descriptor: &'static VmNativeSpec,
+    descriptor: &'static FrameFreeNativeSpec,
 }
 #[derive(Debug, PartialEq, Eq)]
 struct FloatObservation { start: usize, end: usize, bits: u32 }
@@ -169,6 +169,8 @@ fn run_one(label: &str, null_icon: bool, debug: bool, selected: bool, expected_s
     let a = fx.a();
     let descriptor = installed(a, Native::Tile);
     let canvas_class = unsafe { class(a, "Engine.Canvas", size_of::<UCanvas>(), UCanvas::NATIVE_ALIGNMENT) };
+    unsafe { declare_native(a, canvas_class, Native::Tile, class(a, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>()), object); }
+    unsafe { declare_core_float_operators(a, class(a, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>()), object, &[("Multiply_FloatFloat", 171)]); }
     let canvas = unsafe { object(a, canvas_class, a.transient_package(), "TileCanonicalCanvas", UCanvas::NATIVE_ALIGNMENT) }.cast::<UCanvas>();
     let texture_class = unsafe { class(a, "Engine.Texture", size_of::<UTexture>(), UTexture::NATIVE_ALIGNMENT) };
     let texture = unsafe { object(a, texture_class, a.transient_package(), "TileCanonicalTexture", UTexture::NATIVE_ALIGNMENT) }.cast::<UTexture>();
@@ -236,7 +238,7 @@ fn run_one(label: &str, null_icon: bool, debug: bool, selected: bool, expected_s
     let warnings = if null_icon { vec![(utf32("ScriptWarning"), warning(a, canvas, function, 0x2e1)), (utf32("ScriptWarning"), warning(a, canvas, function, 0x30c))] } else { Vec::new() };
     assert_eq!(logs, warnings, "exact nested Context warning output");
     if debug {
-        let expected_contexts = vec![context_error(CanonicalNativeBinding::Core(CoreNative::intUObjectexecDebugInfo), 56), context_error(CanonicalNativeBinding::External(descriptor.handler), 466), context_error(CanonicalNativeBinding::Core(CoreNative::intUObjectexecContext), 25), utf32("stepping Core VM bytecode"), utf32(&format!("Core event {:#x}", function as usize))];
+        let expected_contexts = vec![context_error(CanonicalNativeBinding::Core(CoreNative::intUObjectexecDebugInfo), 56), context_error(CanonicalNativeBinding::FrameFree(descriptor), 466), context_error(CanonicalNativeBinding::Core(CoreNative::intUObjectexecContext), 25), utf32("stepping Core VM bytecode"), utf32(&format!("Core event {:#x}", function as usize))];
         assert_eq!(error, Some((utf32("fixture tile finish debug error"), expected_contexts, None)));
         assert_eq!(debug_calls, 1);
         assert_eq!(after, before, "finish failure precedes Canvas effects");

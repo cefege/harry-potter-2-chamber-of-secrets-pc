@@ -23,14 +23,8 @@ impl Subsystem {
     /// Runs one Exec command body. The caller returns `1` to the engine after `Ok`.
     pub fn exec<H: Host + ?Sized>(&mut self, host: &mut H, cmd: ExecCommand) -> HostResult<()> {
         match cmd {
-            ExecCommand::PauseSounds => {
-                self.pause_sounds(host);
-                Ok(())
-            }
-            ExecCommand::UnpauseSounds => {
-                self.unpause_sounds(host);
-                Ok(())
-            }
+            ExecCommand::PauseSounds => self.pause_sounds(host),
+            ExecCommand::UnpauseSounds => self.unpause_sounds(host),
             ExecCommand::RestartSounds => {
                 self.restart_sounds = true;
                 Ok(())
@@ -72,7 +66,8 @@ impl Subsystem {
 
                 let mut sum: i32 = 0;
                 for j in 0..stream.st.num_buffers {
-                    sum += host.al_buffer_size(stream.st.buffers[j]);
+                    sum += self.clips[stream.st.buffers[j] as usize - 1]
+                        .as_ref().map_or(0, |clip| clip.byte_len() as i32);
                 }
                 al_buffer_size = sum;
 
@@ -87,7 +82,8 @@ impl Subsystem {
                 let handle = host.sound_get_handle(sound, -1)?;
                 let index = usize::try_from(handle - 1).expect("non-streaming sound has a buffer");
                 let buffer = self.buffers[index].buffer;
-                al_buffer_size = host.al_buffer_size(buffer);
+                al_buffer_size = self.clips[buffer as usize - 1]
+                    .as_ref().map_or(0, |clip| clip.byte_len() as i32);
                 host.output(&format!(
                     "Sound:  Name = {}  Sound data = {}K  ALAudio buffer = {}K",
                     name,

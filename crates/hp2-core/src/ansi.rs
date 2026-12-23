@@ -29,10 +29,17 @@ pub type Tchar = i32;
 pub type Tchar = i32;
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 pub type Tchar = u32;
+#[cfg(target_os = "emscripten")]
+pub type Tchar = i32;
+/// Windows keeps the engine's 32-bit units; Win32 text uses separate UTF-16 buffers.
+#[cfg(windows)]
+pub type Tchar = i32;
 #[cfg(not(any(
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
+    target_os = "emscripten",
+    windows,
 )))]
 compile_error!("hp2-core ansi: no host wchar_t TCHAR mapping for this target (UnGnuG.h)");
 
@@ -425,6 +432,10 @@ pub unsafe fn initialize_os_services() {
 /// segment has 512 TCHARs; the same host wide CRT initializes a terminated
 /// prefix. On CRT failure appVswprintfCompat publishes an empty string.
 pub fn format_int(value: i32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]) {
+    #[cfg(windows)]
+    write_numeric(&value.to_string(), output);
+    #[cfg(not(windows))]
+    {
     let format = [37 as Tchar, 105, 0];
     let count = unsafe {
         libc::swprintf(
@@ -437,9 +448,14 @@ pub fn format_int(value: i32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]) 
     if count < 0 {
         output[0].write(0);
     }
+    }
 }
 
 pub fn format_float(value: f32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]) {
+    #[cfg(windows)]
+    write_numeric(&format!("{value:.6}"), output);
+    #[cfg(not(windows))]
+    {
     let format = [37 as Tchar, 102, 0];
     let count = unsafe {
         libc::swprintf(
@@ -452,10 +468,19 @@ pub fn format_float(value: f32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]
     if count < 0 {
         output[0].write(0);
     }
+    }
+}
+
+#[cfg(windows)]
+fn write_numeric(text: &str, output: &mut [std::mem::MaybeUninit<Tchar>; 512]) {
+    for (unit, byte) in output.iter_mut().zip(text.bytes().chain([0])) {
+        unit.write(Tchar::from(byte));
+    }
 }
 
 /// Host libc. Each symbol is the call the original body makes, so return values and
 /// locale behavior are the host's own.
+#[cfg(not(windows))]
 pub(crate) mod libc {
     use super::Tchar;
     use std::ffi::{c_char, c_long};
@@ -474,10 +499,15 @@ pub(crate) mod libc {
         pub fn wcstol(s: *const Tchar, end: *mut *mut Tchar, base: i32) -> c_long;
         /// `wint_t` has the same width and signedness as `wchar_t` on both targets.
         pub fn towupper(c: Tchar) -> Tchar;
+        pub fn towlower(c: Tchar) -> Tchar;
         pub fn atof(s: *const c_char) -> f64;
         pub fn swprintf(dest: *mut Tchar, count: usize, format: *const Tchar, ...) -> i32;
     }
 }
+
+#[cfg(windows)]
+#[path = "ansi_windows.rs"]
+pub(crate) mod libc;
 
 /// A service call raised a C++ exception. The C++ side has recorded it; the port
 /// makes no further service calls, reports status 1, and the C++ shell rethrows.

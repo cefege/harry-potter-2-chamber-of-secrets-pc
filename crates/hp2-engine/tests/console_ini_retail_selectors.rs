@@ -1,5 +1,8 @@
-// Exercise the same native PlayerPawn.ConsoleCommand VM seam as the menu.
+// Exercise loaded PlayerPawn.ConsoleCommand through the frozen-profile call owner.
 include!("console_vm_native_owner_contracts.rs");
+#[path = "console_ini/loaded_command.rs"]
+mod loaded_command;
+use loaded_command::real_console;
 
 fn copy_system(source: &std::path::Path, target: &std::path::Path) {
     std::fs::create_dir_all(target).unwrap();
@@ -11,8 +14,7 @@ fn copy_system(source: &std::path::Path, target: &std::path::Path) {
 }
 #[test]
 fn unmodified_retail_selectors_route_through_loaded_vm() {
-    let data = std::env::var_os("HP2_CORE_DATA_ROOT").map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../HarryPotter2/Unreal"));
+    let data = std::env::var_os("HP2_CORE_DATA_ROOT").map(PathBuf::from).expect("explicit prepared retail HP2_CORE_DATA_ROOT");
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
         .join(format!("console-retail-selector-{}", std::process::id()));
     copy_system(&data.join("System"), &root.join("System"));
@@ -22,7 +24,7 @@ fn unmodified_retail_selectors_route_through_loaded_vm() {
     }
     let system = root.join("System/Default.ini");
     let user = root.join("System/DefUser.ini");
-    let owner = EngineOwner::new(CoreOptions { data_root: root.clone(), system_ini: system, user_ini: user.clone(), command_line: Vec::new(), output, log_file: None }).unwrap();
+    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: system, user_ini: user.clone(), command_line: Vec::new(), output, log_file: None }).unwrap();
     let access = owner.access();
     assert!(access.config_get_units_from(Some(&wide("System")), &wide("HGame"), &wide("Harry")).unwrap().is_none());
     assert!(access.config_get_units_from(Some(&wide("System")), &wide("Engine"), &wide("PlayerPawn")).unwrap().is_none());
@@ -51,8 +53,8 @@ fn unmodified_retail_selectors_route_through_loaded_vm() {
         (*console).viewport = viewport.cast(); (*viewport).console = console.cast();
         let audio = construct(access, "ALAudio.ALAudioSubsystem", engine.cast()).cast::<hp2_abi::engine::generated::UALAudioSubsystem>();
         for (selector, key, value) in [("ini:HGame.Harry", "bAutoCenterCamera", "False"), ("ini:HGame.Harry", "bAutoQuaff", "False"), ("ini:HGame.Harry", "bMoveWhileCasting", "True"), ("ini:HGame.Harry", "ObjectDetail", "ObjectDetailLow"), ("ini:HGame.Harry", "Difficulty", "DifficultyHard"), ("ini:Engine.PlayerPawn", "bInvertMouse", "True"), ("ini:Engine.Engine.AudioDevice", "MusicVolume", "0.375"), ("ini:Engine.Engine.ViewportManager", "Brightness", "0.625"), ("ini:Engine.Engine.ViewportManager", "TextureDetail", "Low")] {
-            real_console(access, pawn.cast(), &string_arg(&format!("SET {selector} {key} {value}")));
-            let actual = real_console(access, pawn.cast(), &string_arg(&format!("GET {selector} {key}")));
+            real_console(access, pawn.cast(), &format!("SET {selector} {key} {value}"));
+            let actual = real_console(access, pawn.cast(), &format!("GET {selector} {key}"));
             if let Ok(expected) = value.parse::<f32>() { assert_eq!(actual.parse::<f32>().unwrap(), expected, "{key}"); }
             else { assert!(actual.eq_ignore_ascii_case(value), "{key}: {actual}"); }
             if selector == "ini:HGame.Harry" || selector == "ini:Engine.PlayerPawn" {
@@ -84,26 +86,4 @@ fn unmodified_retail_selectors_route_through_loaded_vm() {
     owner.shutdown().unwrap();
 }
 
-// Reuse the loaded package function; constructing a duplicate ConsoleCommand
-// under PlayerPawn would replace the real UFunction and damage its field chain.
-unsafe fn real_console(access: CoreAccess<'_>, object: *mut UObject, args: &[u8]) -> String {
-    unsafe {
-        let class = access.native_class("Engine.PlayerPawn").unwrap();
-        let name = access.intern_str("ConsoleCommand", FindName::Find).unwrap();
-        let function = access.find_field(class.cast(), name, access.native_class("Core.Function").unwrap()).cast::<UFunction>();
-        assert!(!function.is_null(), "real loaded PlayerPawn.ConsoleCommand");
-        let caller = construct(access, "Core.Function", class.cast()).cast::<UStruct>();
-        let mut code = vec![0x1c];
-        code.extend((*function.cast::<UObject>()).index.to_le_bytes());
-        code.extend(args); code.push(0x16);
-        set_array(ptr::addr_of_mut!((*caller).script).cast(), &code);
-        let start = (*caller).script.data.cast::<u8>();
-        let mut frame = FFrame { node: caller.cast(), object: object.cast(), code: start, locals: ptr::null_mut(), parent: ptr::null_mut() };
-        let mut result=TArrayRaw { data:ptr::null_mut(), num:0, max:0 };
-        access.execute_state_frame_step(&mut frame, (&mut result as *mut TArrayRaw).cast()).unwrap();
-        assert_eq!(frame.code, start.add(code.len()));
-        let text = hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(&result)).iter().filter_map(|&unit| char::from_u32(unit)).collect();
-        access.destroy_owned_fstring(&mut result).unwrap();
-        text
-    }
-}
+

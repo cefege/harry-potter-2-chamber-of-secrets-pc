@@ -370,6 +370,22 @@ pub(super) fn assert_view() {
     let (dest, source) = fill_rect(6, 5, 1.25, 0.5, 64, 64);
     assert_eq!(source, Rect::new(0., 27., 64., 37.));
     assert_eq!(dest, Rect::new(6., 38.75, 80., 46.25));
+    // Inspect the painted source and destination for full and quarter bolts,
+    // not merely the arithmetic helper: the crop must remain bottom-aligned.
+    for (ratio, expected_source, expected_dest) in [
+        (1., Rect::new(0., 1., 64., 63.), Rect::new(6., 6.25, 80., 78.75)),
+        (0.25, Rect::new(0., 40., 64., 24.), Rect::new(6., 55., 80., 30.)),
+    ] {
+        let (dest, source) = fill_rect(6, 5, 1.25, ratio, 64, 64);
+        let picture = Picture { texture: 17, dest, source, color: [255, 0, 0, 0], blend: BlendMode::Inherit };
+        let store = Store::new();
+        let mut ui = Ui::new(store, move || view(&picture), HostMetrics::default());
+        ui.resize(800., 600.);
+        let commands = ui.draw();
+        assert!(matches!(&commands[0], DrawCmd::Image { rect, fit: Fit::Region(x, y, w, h), color: Color(255, 0, 0, 0), .. }
+            if *rect == expected_dest && (*x, *y, *w, *h) == (expected_source.x, expected_source.y, expected_source.w, expected_source.h)),
+            "incorrect visible health crop for fill {ratio}");
+    }
     let picture = Picture { texture: 17, dest: Rect::new(-3., 4., -80., 0.), source, color: [7, 8, 9, 10], blend: BlendMode::Translucent };
     let store = Store::new();
     let mut ui = Ui::new(store, move || view(&picture), HostMetrics::default());

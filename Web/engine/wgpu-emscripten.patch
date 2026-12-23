@@ -1,0 +1,55 @@
+--- a/wgpu-30.0.1/build.rs
++++ b/wgpu-30.0.1/build.rs
+@@ -1,7 +1,7 @@
+ fn main() {
+     cfg_aliases::cfg_aliases! {
+         native: { not(target_arch = "wasm32") },
+-        Emscripten: { all(target_arch = "wasm32", target_os = "emscripten") },
++        Emscripten: { target_os = "emscripten" },
+         web: { all(target_arch = "wasm32", not(Emscripten), feature = "web") },
+ 
+         send_sync: { any(
+--- a/wgpu-hal-30.0.1/src/gles/egl.rs
++++ b/wgpu-hal-30.0.1/src/gles/egl.rs
+@@ -764,7 +764,7 @@
+         let egl1_5 = egl.upcast::<khronos_egl::EGL1_5>();
+ 
+         #[cfg(Emscripten)]
+-        let egl1_5: Option<&Arc<EglInstance>> = Some(&egl);
++        let egl1_5: Option<&Arc<EglInstance>> = None;
+ 
+         let (display, wsi_kind) = match (desc.display.map(|d| d.as_raw()), egl1_5) {
+             (Some(Rdh::Wayland(wayland_display_handle)), Some(egl))
+@@ -1337,7 +1337,7 @@
+                 let egl1_5 = self.egl.instance.upcast::<khronos_egl::EGL1_5>();
+ 
+                 #[cfg(Emscripten)]
+-                let egl1_5: Option<&Arc<EglInstance>> = Some(&self.egl.instance);
++                let egl1_5: Option<&Arc<EglInstance>> = None;
+ 
+                 // Careful, we can still be in 1.4 version even if `upcast` succeeds
+                 let raw_result = match egl1_5 {
+--- a/wgpu-hal-30.0.1/src/gles/emscripten.rs
++++ b/wgpu-hal-30.0.1/src/gles/emscripten.rs
+@@ -1,10 +1,10 @@
+ extern "C" {
+     /// returns 1 if success. 0 if failure. extension name must be null terminated
+     fn emscripten_webgl_enable_extension(
+-        context: core::ffi::c_int,
++        context: usize,
+         extension: *const core::ffi::c_char,
+-    ) -> core::ffi::c_int;
+-    fn emscripten_webgl_get_current_context() -> core::ffi::c_int;
++    ) -> bool;
++    fn emscripten_webgl_get_current_context() -> usize;
+ }
+ /// Webgl requires extensions to be enabled before using them.
+ /// This function can be used to enable webgl extension on emscripten target.
+@@ -21,6 +21,6 @@
+         emscripten_webgl_enable_extension(
+             emscripten_webgl_get_current_context(),
+             extension_name_null_terminated.as_ptr().cast(),
+-        ) == 1
++        )
+     }
+ }

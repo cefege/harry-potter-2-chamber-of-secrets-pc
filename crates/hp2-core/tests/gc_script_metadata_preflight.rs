@@ -1,4 +1,4 @@
-//! Metadata-only prerequisite for the separate script/GC investigation.
+//! Retail metadata-only prerequisite for the separate script/GC investigation.
 //!
 //! This does not run an event, explicitly collect garbage, or exercise a script
 //! body. Owner shutdown can itself perform collection or other lifecycle work.
@@ -12,8 +12,8 @@ use std::{collections::HashMap, fs, mem::MaybeUninit, path::PathBuf, ptr};
 #[path = "support/gc_script_metadata.rs"]
 mod gc_script_metadata;
 
-const CORE_SHA256: &str = "e0812a1931322d99d8b85db2f42fb2dacc8df33e919ea566a64e7a834e0d56e8";
-const CORE_BYTES: usize = 61685;
+const CORE_SHA256: &str = "c480e9a6d7afb8f300c581e79459e28d8611685b8327848898246b056d333d9b";
+const CORE_BYTES: usize = 61684;
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 
@@ -43,16 +43,17 @@ fn indexed(access: CoreAccess<'_>, table: &HashMap<usize, i32>, object: *mut UOb
 
 #[test]
 fn reference_binary_metadata_preflight_without_event_or_explicit_collection() {
-    let source = std::env::var_os("HP2_CORE_DATA_ROOT").map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../HarryPotter2/Unreal"));
+    let source = PathBuf::from(
+        std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit retail HP2_CORE_DATA_ROOT is required"),
+    );
     let artifact = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"));
     assert!(artifact.is_dir());
     let root = artifact.join(format!("gc-script-metadata-preflight-{}", std::process::id()));
     assert!(!root.exists(), "use a fresh isolated fixture directory");
-    let core = fs::read(source.join("System/Core.u")).expect("read configured prototype Core.u");
+    let core = fs::read(source.join("System/Core.u")).expect("read configured retail Core.u");
     assert_eq!(core.len(), CORE_BYTES);
     let hash = digest(&core);
-    assert_eq!(hash, CORE_SHA256, "prototype Core.u identity before staging");
+    assert_eq!(hash, CORE_SHA256, "retail Core.u identity before staging");
     println!("INPUT {} bytes={} sha256={hash}", source.join("System/Core.u").display(), core.len());
     fs::create_dir_all(root.join("System")).unwrap();
     // Stage the exact verified bytes, not a second read subject to replacement.
@@ -60,9 +61,9 @@ fn reference_binary_metadata_preflight_without_event_or_explicit_collection() {
     for (from, to) in [("Default.ini", "System.ini"), ("DefUser.ini", "User.ini")] {
         let input = source.join("System").join(from);
         println!("INI {}", input.display());
-        fs::copy(input, root.join("System").join(to)).expect("stage runtime17 prototype INI");
+        fs::copy(input, root.join("System").join(to)).expect("stage configured retail INI");
     }
-    let owner = CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: root.join("System/System.ini"),
+    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/System.ini"),
         user_ini: root.join("System/User.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
     {
         let access = owner.access();

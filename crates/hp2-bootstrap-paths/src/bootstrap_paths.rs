@@ -2,10 +2,13 @@
 //! manifest writer, this reader preserves the original bootstrap's permissive
 //! JSON grammar (first duplicate member wins, saturated C integers, raw bytes).
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::ffi::OsStr;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
@@ -22,12 +25,38 @@ pub const REASONS: [&[u8]; 8] = [
     b"data.hash_mismatch",
     b"data.profile_unknown",
 ];
+/// An indexed file whose contents were verified against the retail overlay.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedRetailEntry {
+    pub path: String,
+    pub size: u64,
+    pub sha256: [u8; 32],
+}
+
+/// A retail-only root and its fully verified, byte-sorted index.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerifiedRetail {
+    root: PathBuf,
+    entries: Vec<VerifiedRetailEntry>,
+}
+
+impl VerifiedRetail {
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn entries(&self) -> &[VerifiedRetailEntry] {
+        &self.entries
+    }
+}
+
 #[derive(Default)]
 pub struct Outcome {
     pub success: bool,
     pub profile: i32,
     pub reason: usize,
     // canonical root, detail/error, retail, searched, prototype.
+    pub verified_retail: Option<VerifiedRetail>,
     pub text: [Bytes; 5],
 }
 fn cat(parts: &[&[u8]]) -> Bytes {
@@ -37,10 +66,35 @@ fn cbytes(s: &[u8]) -> &[u8] {
     s.split(|b| *b == 0).next().unwrap_or_default()
 }
 fn path(s: &[u8]) -> &Path {
-    Path::new(OsStr::from_bytes(cbytes(s)))
+    os_path(cbytes(s)).map_or_else(|| Path::new(""), Path::new)
 }
+#[cfg(unix)]
+fn os_path(bytes: &[u8]) -> Option<&OsStr> {
+    Some(OsStr::from_bytes(bytes))
+}
+#[cfg(not(unix))]
+fn os_path(bytes: &[u8]) -> Option<&str> {
+    // Non-Unix callers enter through UTF-8 command arguments or indexed paths.
+    // An invalid byte string cannot name a usable path on this boundary.
+    std::str::from_utf8(bytes).ok()
+}
+#[cfg(unix)]
 fn bytes(p: &Path) -> Bytes {
     p.as_os_str().as_bytes().to_vec()
+}
+#[cfg(not(any(unix, windows)))]
+fn bytes(p: &Path) -> Bytes {
+    p.to_str().unwrap_or("").as_bytes().to_vec()
+}
+#[cfg(windows)]
+fn bytes(p: &Path) -> Bytes {
+    let Some(path) = p.to_str() else { return Vec::new() };
+    let path = path.replace('\\', "/");
+    if let Some(network) = path.strip_prefix("//?/UNC/") {
+        return ["//", network].concat().into_bytes();
+    }
+    path.strip_prefix("//?/").filter(|path| path.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or(&path).as_bytes().to_vec()
 }
 fn join(a: &[u8], b: &[u8]) -> Bytes {
     cat(&[
@@ -54,6 +108,10 @@ fn join(a: &[u8], b: &[u8]) -> Bytes {
     ])
 }
 fn canonical(s: &[u8]) -> Option<Bytes> {
+    canonical_path(s).map(|path| bytes(&path))
+}
+
+fn canonical_path(s: &[u8]) -> Option<PathBuf> {
     let p = path(s);
     if p.as_os_str().is_empty() {
         return None;
@@ -71,7 +129,9 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
                     prefix = candidate;
                     continue;
                 }
-                Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT) | Some(libc::ENOTDIR)) => {
+                Err(e)
+                    if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) =>
+                {
                     missing = true
                 }
                 Err(_) => return None,
@@ -86,7 +146,7 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
     };
     // The unresolved suffix retains lexical directory terminators; an
     // entirely existing path goes through canonicalize and drops them.
-    let raw = p.as_os_str().as_bytes();
+    let raw = p.as_os_str().as_encoded_bytes();
     let trailing_directory = missing
         && (matches!(suffix.last(), Some(Component::ParentDir))
             || raw.ends_with(b"/")
@@ -109,17 +169,28 @@ fn canonical(s: &[u8]) -> Option<Bytes> {
     } else if trailing_directory && resolved.file_name().is_some() {
         resolved.push("");
     }
-    resolved.is_dir().then(|| bytes(&resolved))
+    resolved.is_dir().then_some(resolved)
 }
+#[cfg(unix)]
 fn readable(s: &[u8]) -> bool {
     fs::metadata(path(s)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o444 != 0)
 }
+#[cfg(not(unix))]
+fn readable(s: &[u8]) -> bool {
+    path(s).is_file() && fs::File::open(path(s)).is_ok()
+}
+#[cfg(unix)]
 fn writable(s: &[u8]) -> bool {
     fs::metadata(path(s)).is_ok_and(|m| {
         let p = m.permissions().mode();
         m.is_dir() && (p & 0o300 == 0o300 || p & 0o030 == 0o030 || p & 0o003 == 0o003)
     })
 }
+#[cfg(not(unix))]
+fn writable(s: &[u8]) -> bool {
+    fs::metadata(path(s)).is_ok_and(|metadata| metadata.is_dir() && !metadata.permissions().readonly())
+}
+#[cfg(unix)]
 fn ensure(s: &[u8], mode: u32) -> bool {
     let p = path(s);
     if fs::create_dir(p).is_ok() {
@@ -131,6 +202,10 @@ fn ensure(s: &[u8], mode: u32) -> bool {
     }
     p.is_dir()
 }
+#[cfg(not(unix))]
+fn ensure(s: &[u8], _mode: u32) -> bool {
+    fs::create_dir(path(s)).is_ok() || path(s).is_dir()
+}
 fn tree(s: &[u8], mode: u32) -> bool {
     let p = path(s);
     if !p.is_absolute() {
@@ -139,6 +214,10 @@ fn tree(s: &[u8], mode: u32) -> bool {
     let mut current = PathBuf::new();
     for component in p.components() {
         current.push(component);
+        #[cfg(windows)]
+        if matches!(component, Component::Prefix(_)) {
+            continue;
+        }
         if !ensure(&bytes(&current), mode) {
             return false;
         }
@@ -146,14 +225,18 @@ fn tree(s: &[u8], mode: u32) -> bool {
     true
 }
 fn env(name: &str) -> Option<Bytes> {
-    std::env::var_os(name).map(|s| s.as_bytes().to_vec())
+    std::env::var_os(name).map(|s| bytes(Path::new(&s)))
 }
 fn home() -> Option<Bytes> {
     #[cfg(target_os = "macos")]
     {
         canonical(&env("HOME")?)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        env("APPDATA").filter(|directory| path(directory).is_absolute())
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         if let Some(xdg) = env("XDG_DATA_HOME").filter(|s| s.first() == Some(&b'/')) {
             return Some(xdg);
@@ -402,6 +485,7 @@ impl Parser {
                 self.pos += literal.len();
                 Ok(Json::Other)
             }
+            #[cfg(unix)]
             b'-' | b'0'..=b'9' => {
                 // libc is the native numeric-conversion leaf, not a JSON parser.
                 let start = unsafe { self.data.as_ptr().add(self.pos).cast::<libc::c_char>() };
@@ -419,8 +503,50 @@ impl Parser {
                 self.pos += unsafe { end.offset_from(start) } as usize;
                 Ok(Json::Number(integral.then_some(integer)))
             }
+            #[cfg(not(unix))]
+            b'-' | b'0'..=b'9' => self.portable_number(),
             _ => Err("expected a JSON value"),
         }
+    }
+    #[cfg(any(not(unix), test))]
+    fn portable_number(&mut self) -> Result<Json, &'static str> {
+        let negative = self.peek() == b'-';
+        self.pos += usize::from(negative);
+        if !self.peek().is_ascii_digit() {
+            return Err("malformed JSON number");
+        }
+        let mut integer = 0_i64;
+        while self.peek().is_ascii_digit() {
+            let digit = i64::from(self.peek() - b'0');
+            integer = integer.saturating_mul(10);
+            integer = if negative {
+                integer.saturating_sub(digit)
+            } else {
+                integer.saturating_add(digit)
+            };
+            self.pos += 1;
+        }
+        let integral = !matches!(self.peek(), b'.' | b'e' | b'E');
+        if self.peek() == b'.' {
+            self.pos += 1;
+            while self.peek().is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), b'e' | b'E') {
+            let exponent = self.pos;
+            self.pos += 1;
+            if matches!(self.peek(), b'+' | b'-') {
+                self.pos += 1;
+            }
+            if !self.peek().is_ascii_digit() {
+                self.pos = exponent;
+            }
+            while self.peek().is_ascii_digit() {
+                self.pos += 1;
+            }
+        }
+        Ok(Json::Number(integral.then_some(integer)))
     }
     fn parse(contents: &[u8]) -> Result<Json, &'static str> {
         let mut data = cbytes(contents).to_vec();
@@ -589,7 +715,7 @@ fn checksums(contents: &[u8]) -> Result<Index, Reject> {
     }
     Ok(index)
 }
-fn verify(root: &[u8]) -> Result<i32, Reject> {
+fn verify(root: &[u8]) -> Result<(i32, Index), Reject> {
     let mp = join(root, MANIFEST);
     let cp = join(root, CHECKSUMS);
     if !readable(&mp) {
@@ -608,8 +734,47 @@ fn verify(root: &[u8]) -> Result<i32, Reject> {
     let c = fs::read(path(&cp));
     let m = m.map_err(|_| reject(3, b"cannot read overlay-manifest.json"))?;
     let c = c.map_err(|_| reject(2, b"cannot read overlay-checksums.txt"))?;
-    let (profile, m) = manifest(&m)?;
-    let c = checksums(&c)?;
+    let (profile, m) = matched_index(&m, &c)?;
+    // Report the first failure in byte order, independent of worker scheduling.
+    let entries: Vec<(&Bytes, &Identity)> = m.iter().collect();
+    let hashed: Vec<std::sync::OnceLock<Result<(u64, String), String>>> =
+        entries.iter().map(|_| std::sync::OnceLock::new()).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let hash_entries = || {
+        loop {
+            let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some((p, _)) = entries.get(index) else { break };
+            let filename = join(root, cbytes(p));
+            let _ = hashed[index].set(hp2_file_hash::hash(path(&filename)));
+        }
+    };
+    #[cfg(target_family = "wasm")]
+    hash_entries();
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let workers = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(8)
+            .min(entries.len().max(1));
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(hash_entries);
+            }
+        });
+    }
+    for ((p, entry), result) in entries.iter().zip(&hashed) {
+        let (size, digest) = result
+            .get()
+            .and_then(|result| result.as_ref().ok())
+            .ok_or_else(|| (4, cat(&[b"overlay entry missing from tree: ", p])))?;
+        verify_identity(p, entry, *size, digest)?;
+    }
+    Ok((profile, m))
+}
+
+fn matched_index(manifest_contents: &[u8], checksum_contents: &[u8]) -> Result<(i32, Index), Reject> {
+    let (profile, m) = manifest(manifest_contents)?;
+    let c = checksums(checksum_contents)?;
     // Index disagreements take precedence over a path-set difference, even if
     // the differing key sorts earlier. Both native maps are byte-ordered.
     for (p, a) in &m {
@@ -661,67 +826,109 @@ fn verify(root: &[u8]) -> Result<i32, Reject> {
             ]),
         ));
     }
-    // Hash every entry on a few threads (software SHA-256 over a whole overlay took
-    // about a second of every launch), then report the first failure in the same
-    // byte-ordered entry order the sequential loop used, so errors are unchanged.
-    let entries: Vec<(&Bytes, &Identity)> = m.iter().collect();
-    let hashed: Vec<std::sync::OnceLock<Result<(u64, String), String>>> =
-        entries.iter().map(|_| std::sync::OnceLock::new()).collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(8)
-        .min(entries.len().max(1));
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            scope.spawn(|| {
-                loop {
-                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some((p, _)) = entries.get(index) else { break };
-                    let filename = join(root, cbytes(p));
-                    let _ = hashed[index].set(hp2_file_hash::hash(path(&filename)));
-                }
-            });
-        }
-    });
-    for ((p, entry), result) in entries.iter().zip(&hashed) {
-        let (size, digest) = result
-            .get()
-            .and_then(|result| result.as_ref().ok())
-            .map(|(size, digest)| (*size, digest.as_str()))
-            .ok_or_else(|| (4, cat(&[b"overlay entry missing from tree: ", p])))?;
-        if size != entry.size {
-            return Err((
-                5,
-                cat(&[
-                    b"size mismatch for ",
-                    p,
-                    format!(": expected {}, found {}", entry.size, size).as_bytes(),
-                ]),
-            ));
-        }
-        if digest.as_bytes() != entry.digest {
-            return Err((
-                6,
-                cat(&[
-                    b"sha256 mismatch for ",
-                    p,
-                    b": expected ",
-                    &entry.digest,
-                    b", found ",
-                    digest.as_bytes(),
-                ]),
-            ));
-        }
-    }
-    Ok(profile)
+    Ok((profile, m))
 }
+
+fn verify_identity(p: &[u8], entry: &Identity, size: u64, digest: &str) -> Result<(), Reject> {
+    if size != entry.size {
+        return Err((
+            5,
+            cat(&[
+                b"size mismatch for ",
+                p,
+                format!(": expected {}, found {}", entry.size, size).as_bytes(),
+            ]),
+        ));
+    }
+    if digest.as_bytes() != entry.digest {
+        return Err((
+            6,
+            cat(&[
+                b"sha256 mismatch for ",
+                p,
+                b": expected ",
+                &entry.digest,
+                b", found ",
+                digest.as_bytes(),
+            ]),
+        ));
+    }
+    Ok(())
+}
+
+/// Verifies an imported retail overlay one file at a time from host-supplied bytes.
+///
+/// The host can load each requested path asynchronously, then release its buffer
+/// after verification. This does not install a filesystem root for the engine.
+pub struct RetailByteVerifier {
+    remaining: std::iter::Peekable<std::collections::btree_map::IntoIter<Bytes, Identity>>,
+}
+
+impl RetailByteVerifier {
+    /// Checks the profile and agreement between the manifest and checksum index.
+    ///
+    /// # Errors
+    /// Rejects invalid metadata, non-retail profiles, and unusable indexed paths.
+    pub fn new(manifest: &[u8], checksums: &[u8]) -> Result<Self, String> {
+        let (profile, index) = matched_index(manifest, checksums).map_err(identity_error)?;
+        if profile != 4 {
+            return Err("expected a retail-only overlay".into());
+        }
+        if !index.contains_key(b"System/Default.ini".as_slice()) {
+            return Err("retail overlay does not index System/Default.ini".into());
+        }
+        for path in index.keys() {
+            let valid = std::str::from_utf8(path)
+                .is_ok_and(|path| !path.chars().any(char::is_control));
+            if !valid {
+                return Err("retail overlay entry path is not safe UTF-8".into());
+            }
+        }
+        Ok(Self {
+            remaining: index.into_iter().peekable(),
+        })
+    }
+
+    /// Returns the next indexed path, or `None` when every file is verified.
+    pub fn next_path(&mut self) -> Option<&str> {
+        self.remaining
+            .peek()
+            .and_then(|(path, _)| std::str::from_utf8(path).ok())
+    }
+
+    /// Verifies the bytes for the current path before advancing the cursor.
+    ///
+    /// # Errors
+    /// Rejects a wrong path, size, or digest without advancing.
+    pub fn verify_next(&mut self, path: &str, content: &[u8]) -> Result<(), String> {
+        let Some((expected, identity)) = self.remaining.peek() else {
+            return Err("all retail overlay entries are already verified".into());
+        };
+        if path.as_bytes() != expected {
+            return Err(format!("unexpected retail overlay path: {path}"));
+        }
+        let digest = hp2_file_hash::hash_bytes(content);
+        verify_identity(expected, identity, content.len() as u64, &digest).map_err(identity_error)?;
+        self.remaining.next();
+        Ok(())
+    }
+}
+
+fn identity_error((reason, detail): Reject) -> String {
+    format!(
+        "{}: {}",
+        String::from_utf8_lossy(REASONS[reason]),
+        String::from_utf8_lossy(&detail),
+    )
+}
+
 pub fn validate(candidate: &[u8]) -> Outcome {
     let mut out = Outcome::default();
-    let Some(root) = canonical(candidate) else {
+    let Some(root_path) = canonical_path(candidate) else {
         out.text[1] = b"candidate does not name an existing directory".to_vec();
         return out;
     };
+    let root = bytes(&root_path);
     if !readable(&join(&root, b"System/Default.ini")) {
         out.text[1] = b"expected a readable System/Default.ini".to_vec();
         return out;
@@ -731,7 +938,35 @@ pub fn validate(candidate: &[u8]) -> Outcome {
         out.text[1] = b"legacy development root accepted by System/Default.ini".to_vec();
     } else {
         match verify(&root) {
-            Ok(profile) => {
+            Ok((profile, index)) => {
+                if profile == 4 {
+                    let mut entries = Vec::with_capacity(index.len());
+                    for (p, identity) in index {
+                        let path = String::from_utf8(p)
+                            .map_err(|_| reject(3, b"retail overlay entry path is not valid UTF-8"));
+                        let path = match path {
+                            Ok(path) if !path.chars().any(char::is_control) => path,
+                            _ => {
+                                let (reason, detail) = reject(3, b"retail overlay entry path is not safe UTF-8");
+                                report(reason, &detail);
+                                out.reason = reason;
+                                out.text[1] = detail;
+                                return out;
+                            }
+                        };
+                        let mut sha256 = [0; 32];
+                        for (byte, pair) in sha256.iter_mut().zip(identity.digest.as_chunks::<2>().0) {
+                            let digit = |c: u8| if c <= b'9' { c - b'0' } else { c - b'a' + 10 };
+                            *byte = digit(pair[0]) * 16 + digit(pair[1]);
+                        }
+                        entries.push(VerifiedRetailEntry { path, size: identity.size, sha256 });
+                    }
+                    out.verified_retail = Some(VerifiedRetail {
+                        // Windows' engine path spelling omits the native canonical prefix.
+                        root: root_path,
+                        entries,
+                    });
+                }
                 out.profile = profile;
                 out.text[1] = b"overlay identity verified".to_vec();
             }
@@ -782,6 +1017,25 @@ fn external(home: &[u8], suffixes: &[&[u8]]) -> Option<Bytes> {
     }
     None
 }
+// Ordinary startup admits only checksummed retail-only overlays. Development
+// roots remain available through an explicit -datadir, never as a fallback.
+fn default_retail(home: &[u8]) -> Option<Outcome> {
+    let installed = validate(&conventional(home, b"Data/Retail"));
+    if installed.success && installed.profile == 4 {
+        return Some(installed);
+    }
+    let mut current = std::env::current_dir().ok()?;
+    loop {
+        let candidate = validate(&join(&bytes(&current), b"out/retail-data"));
+        if candidate.success && candidate.profile == 4 {
+            return Some(candidate);
+        }
+        if !current.pop() {
+            return None;
+        }
+    }
+}
+
 fn install<F: FnMut(&[u8], &[u8]) -> i32>(
     data: &[u8],
     user: &[u8],
@@ -819,13 +1073,14 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
     let mut out = Outcome::default();
     match operation {
         2 | 3 => {
-            let validated = validate(first);
+            let mut validated = validate(first);
             if !validated.success {
                 out.text[1] = validation_error(&validated);
                 return out;
             }
             if operation == 2 {
                 out.success = true;
+                out.verified_retail = validated.verified_retail.take();
                 out.text[0] = validated.text[0].clone();
                 return out;
             }
@@ -840,6 +1095,9 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
             match install(&validated.text[0], &user, &mut installer) {
                 Ok(ok) => out.success = ok,
                 Err(e) => out.text[1] = e,
+            }
+            if out.success {
+                out.verified_retail = validated.verified_retail.take();
             }
         }
         4 => {
@@ -868,15 +1126,21 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
             }
         }
         7 | 8 => {
-            let root = if operation == 8 {
+            let selected = if operation == 8 {
                 discover(&[b"HarryPotter2/Unreal"])
                     .or_else(|| external(&home()?, &[b"Data/Prototype"]))
+                    .map(|root| {
+                        let mut result = Outcome::default();
+                        result.text[0] = root;
+                        result
+                    })
             } else {
-                home().and_then(|h| external(&h, &[b"Data/Retail", b"Data/Unreal"]))
+                home().and_then(|h| default_retail(&h))
             };
-            if let Some(root) = root {
+            if let Some(mut selected) = selected {
                 out.success = true;
-                out.text[0] = root;
+                out.text[0] = std::mem::take(&mut selected.text[0]);
+                out.verified_retail = selected.verified_retail;
             }
         }
         0 => {
@@ -899,7 +1163,7 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
                 ]));
                 return out;
             };
-            let root = if let Some(candidate) = explicit {
+            let selected = if let Some(candidate) = explicit {
                 let validated = validate(candidate);
                 if !validated.success {
                     stderr(&cat(&[
@@ -911,21 +1175,27 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
                             b"': expected a readable System/Default.ini\n"
                         },
                     ]));
+                    stderr(&cat(&[
+                        b"hp2: import your retail copy with hp2_import --profile retail-only --output \"",
+                        &out.text[2],
+                        b"\" (see hp2_import --help).\n",
+                    ]));
                     return out;
                 }
-                Some(validated.text[0].clone())
+                Some(validated)
             } else {
-                discover(&[b"out/retail-data", b"HarryPotter2/Unreal"]).or_else(|| {
-                    external(&home, &[b"Data/Retail", b"Data/Unreal", b"Data/Prototype"])
-                })
+                default_retail(&home)
             };
-            let Some(root) = root else {
-                stderr(&cat(&[b"hp2: no game data installed yet; import it with hp2_import (see hp2_import --help) or pass -datadir=PATH.\nhp2: expected HarryPotter2/Unreal/System/Default.ini from the working directory or ", &out.text[3], b"/System/Default.ini\n"]));
+            let Some(mut selected) = selected else {
+                stderr(&cat(&[b"hp2: no verified retail game data installed; import your retail copy with hp2_import --profile retail-only --output \"", &out.text[2], b"\" (see hp2_import --help). Prototype data is never selected automatically.\n"]));
                 return out;
             };
-            match install(&root, &user, &mut installer) {
+            match install(&selected.text[0], &user, &mut installer) {
                 Ok(ok) => out.success = ok,
                 Err(e) => stderr(&cat(&[b"hp2: ", &e, b"\n"])),
+            }
+            if out.success {
+                out.verified_retail = selected.verified_retail.take();
             }
         }
         _ => {}
@@ -953,7 +1223,7 @@ pub fn runtime_configuration_paths(
     if !user.success {
         return Err(String::from_utf8_lossy(&user.text[1]).into_owned());
     }
-    let user_root = PathBuf::from(OsStr::from_bytes(&user.text[0]));
+    let user_root = PathBuf::from(os_path(&user.text[0]).ok_or("invalid user directory encoding")?);
     let system_default = data_root.join("System").join("Default.ini");
     let user_default = data_root.join("System").join("DefUser.ini");
     let system = active_ini(command_line, b"INI=", user_root.join("HP.ini"))?;
@@ -968,7 +1238,7 @@ fn active_ini(command_line: &[u8], key: &[u8], default: PathBuf) -> Result<PathB
     if value.is_empty() {
         return Err(format!("empty {} command-line value", String::from_utf8_lossy(key)));
     }
-    let path = PathBuf::from(OsStr::from_bytes(value));
+    let path = PathBuf::from(os_path(value).ok_or("invalid INI path encoding")?);
     if path.is_absolute() { return Ok(path); }
     let base = std::env::current_dir().map_err(|error| format!("appBaseDir is unavailable: {error}"))?;
     Ok(base.join(path))
@@ -1139,20 +1409,26 @@ mod tests {
         text
     }
 
-    // HOME/cwd restoration for the PrepareHP2Paths contracts below.
+    // HOME/XDG/cwd restoration for the PrepareHP2Paths contracts below.
     struct ProcessEnvironment {
         saved_home: Option<std::ffi::OsString>,
+        saved_xdg_data_home: Option<std::ffi::OsString>,
         saved_cwd: PathBuf,
     }
     impl ProcessEnvironment {
         fn new() -> Self {
             Self {
                 saved_home: std::env::var_os("HOME"),
+                saved_xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
                 saved_cwd: std::env::current_dir().unwrap(),
             }
         }
         fn set_home(home: &Path) {
-            unsafe { std::env::set_var("HOME", home) };
+            // Linux uses explicit XDG data home; both platform bases are fixture-owned.
+            unsafe {
+                std::env::set_var("HOME", home);
+                std::env::set_var("XDG_DATA_HOME", home);
+            }
         }
         fn set_cwd(cwd: &Path) {
             std::env::set_current_dir(cwd).unwrap();
@@ -1163,6 +1439,10 @@ mod tests {
             match &self.saved_home {
                 Some(home) => unsafe { std::env::set_var("HOME", home) },
                 None => unsafe { std::env::remove_var("HOME") },
+            }
+            match &self.saved_xdg_data_home {
+                Some(home) => unsafe { std::env::set_var("XDG_DATA_HOME", home) },
+                None => unsafe { std::env::remove_var("XDG_DATA_HOME") },
             }
             let _ = std::env::set_current_dir(&self.saved_cwd);
         }
@@ -1208,6 +1488,79 @@ mod tests {
         );
         assert!(Parser::parse(br#"{"raw":"\ud800\u0041"}"#).is_err());
     }
+
+    #[test]
+    fn portable_numbers_preserve_retail_integer_and_fraction_rules() {
+        for input in [
+            "3", "02", "-1", "999999999999999999999", "-999999999999999999999",
+            "1.25", "1.", "1e+2", "-1.25e-2",
+        ] {
+            let mut parser = Parser { data: input.as_bytes().to_vec(), pos: 0 };
+            let portable = parser.portable_number().expect("portable numeric token");
+            let native = Parser::parse(input.as_bytes()).expect("native numeric token");
+            assert_eq!(parser.pos, input.len(), "cursor for {input}");
+            assert_eq!(portable.integer(), native.integer(), "integer result for {input}");
+        }
+    }
+    #[test]
+    fn retail_byte_verifier_keeps_the_current_file_on_failure() {
+        let files: [(&str, &[u8]); 2] = [
+            ("System/Default.ini", b"config"),
+            ("Maps/startup.unr", b"map"),
+        ];
+        let manifest = manifest_json(&files, "retail-only", 3);
+        let checksums = checksums_text(&files);
+        let mut verifier = RetailByteVerifier::new(&manifest, &checksums)
+            .expect("matching retail metadata");
+        assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
+        assert!(verifier.verify_next("System/Default.ini", b"config").is_err());
+        assert!(verifier.verify_next("Maps/startup.unr", b"bad")
+            .is_err_and(|error| error.starts_with("data.hash_mismatch:")));
+        assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
+        verifier.verify_next("Maps/startup.unr", b"map").expect("original map");
+        verifier.verify_next("System/Default.ini", b"config").expect("original INI");
+        assert_eq!(verifier.next_path(), None);
+        assert!(RetailByteVerifier::new(&manifest, &checksums_text(&files[..1])).is_err());
+    }
+
+    #[test]
+    fn verified_retail_exposes_only_verified_sorted_entries() {
+        let _serial = serial();
+        let tree = Tree::new();
+        let files: [(&str, &[u8]); 2] = [
+            ("System/Default.ini", b"abc"),
+            ("Maps/A.utx", b""),
+        ];
+        for (name, content) in files {
+            tree.put(name, content);
+        }
+        tree.put("overlay-manifest.json", &manifest_json(&files, "retail-only", 3));
+        tree.put("overlay-checksums.txt", &checksums_text(&files));
+        let root = bytes(&tree.0);
+        let outcome = validate(&root);
+        let verified = outcome.verified_retail.expect("retail index must be retained");
+        assert_eq!(verified.root(), fs::canonicalize(&tree.0).unwrap());
+        assert_eq!(verified.entries().iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
+            ["Maps/A.utx", "System/Default.ini"]);
+        assert_eq!(verified.entries()[1].size, 3);
+        assert_eq!(verified.entries()[1].sha256, [
+            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
+            0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+            0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
+            0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad,
+        ]);
+        assert!(run(2, &root, b"", &[], |_, _| 0).verified_retail.is_some());
+        tree.put("System/Default.ini", b"xyz");
+        let corrupt = validate(&root);
+        assert!(!corrupt.success);
+        assert!(corrupt.verified_retail.is_none());
+        tree.put("System/Default.ini", b"abc");
+        tree.put("overlay-checksums.txt", &checksums_text(&files[..1]));
+        let mismatch = validate(&root);
+        assert!(!mismatch.success);
+        assert!(mismatch.verified_retail.is_none());
+    }
+
     #[test]
     fn real_stream_identity_and_rejection_precedence() {
         let _serial = serial();
@@ -1260,6 +1613,7 @@ mod tests {
             outcome.profile, DEVELOPMENT,
             "legacy root reports the development profile"
         );
+        assert!(outcome.verified_retail.is_none());
         assert_eq!(
             outcome.reason, 0,
             "accepted legacy root has no rejection reason code"
@@ -1469,6 +1823,7 @@ mod tests {
             let outcome = validate(&bytes(&tree.0));
             assert!(outcome.success, "{message}");
             assert_eq!(outcome.profile, expected_profile, "{message}");
+            assert_eq!(outcome.verified_retail.is_some(), profile == "retail-only");
             if profile == "safe" {
                 assert_eq!(outcome.reason, 0, "accepted overlay has no rejection reason code");
                 assert_eq!(REASONS[outcome.reason], b"");
@@ -1506,7 +1861,7 @@ mod tests {
         tree.put("out/retail-data/overlay-checksums.txt", &checksums_text(&files));
         tree.put(
             "out/retail-data/overlay-manifest.json",
-            &manifest_json(&files, "safe", 3),
+            &manifest_json(&files, "retail-only", 3),
         );
         tree.put("Home/.keep", b"");
         let environment = ProcessEnvironment::new();
@@ -1518,6 +1873,76 @@ mod tests {
             outcome.success,
             "PrepareHP2Paths discovers out/retail-data from the cwd"
         );
+        assert!(outcome.verified_retail.is_some(), "startup retains the verified index");
+    }
+
+    #[test]
+    fn ordinary_startup_prefers_installed_retail_over_checkout_data() {
+        let _serial = serial();
+        let tree = Tree::new();
+        let installed = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Retail");
+        fs::create_dir_all(&installed).unwrap();
+        let files = standard_files();
+        for (relative, content) in files {
+            let destination = installed.join(relative);
+            fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            fs::write(destination, content).unwrap();
+            tree.put(&format!("out/retail-data/{relative}"), content);
+        }
+        let manifest = manifest_json(&files, "retail-only", 3);
+        let checksums = checksums_text(&files);
+        fs::write(installed.join("overlay-manifest.json"), &manifest).unwrap();
+        fs::write(installed.join("overlay-checksums.txt"), &checksums).unwrap();
+        tree.put("out/retail-data/overlay-manifest.json", &manifest);
+        tree.put("out/retail-data/overlay-checksums.txt", &checksums);
+        tree.put("HarryPotter2/Unreal/System/Default.ini", b"[Prototype]\n");
+        let environment = ProcessEnvironment::new();
+        ProcessEnvironment::set_home(&tree.0.join("Home"));
+        ProcessEnvironment::set_cwd(&tree.0);
+        let expected_system = bytes(&fs::canonicalize(installed.join("System")).unwrap());
+        let mut selected = Bytes::new();
+        let outcome = run(0, b"", b"", &[b"hp2-game"], |system, _| {
+            selected = cbytes(system).to_vec();
+            1
+        });
+        drop(environment);
+        assert!(outcome.success, "installed retail must boot");
+        assert_eq!(selected, join(&expected_system, b""), "checkout must not override installed retail");
+    }
+
+    #[test]
+    fn ordinary_startup_never_falls_back_to_prototype_or_mixed_overlays() {
+        let _serial = serial();
+        let tree = Tree::new();
+        tree.put("HarryPotter2/Unreal/System/Default.ini", b"[Prototype]\n");
+        tree.put("Home/.keep", b"");
+        let environment = ProcessEnvironment::new();
+        ProcessEnvironment::set_home(&tree.0.join("Home"));
+        ProcessEnvironment::set_cwd(&tree.0);
+        let installed = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Retail");
+        let prototype = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Prototype/System");
+        fs::create_dir_all(&prototype).unwrap();
+        fs::write(prototype.join("Default.ini"), b"[Prototype]\n").unwrap();
+        let files = standard_files();
+        for profile in ["legacy", "safe", "full"] {
+            for (relative, content) in files {
+                let destination = installed.join(relative);
+                fs::create_dir_all(destination.parent().unwrap()).unwrap();
+                fs::write(destination, content).unwrap();
+            }
+            if profile != "legacy" {
+                fs::write(installed.join("overlay-manifest.json"), manifest_json(&files, profile, 3)).unwrap();
+                fs::write(installed.join("overlay-checksums.txt"), checksums_text(&files)).unwrap();
+            }
+            let mut installed_paths = false;
+            let outcome = run(0, b"", b"", &[b"hp2-game"], |_, _| {
+                installed_paths = true;
+                1
+            });
+            assert!(!outcome.success, "{profile} must not boot implicitly");
+            assert!(!installed_paths, "{profile} must not install non-retail paths");
+        }
+        drop(environment);
     }
 }
 

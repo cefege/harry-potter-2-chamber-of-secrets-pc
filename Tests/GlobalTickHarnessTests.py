@@ -64,7 +64,7 @@ class GlobalTickHarnessContracts(unittest.TestCase):
 
         with (
             patch.object(game_test, "_bundle_executable", return_value=app),
-            patch.object(game_test, "_validate_native_arm64"),
+            patch.object(game_test, "_validate_native_executable"),
             patch.object(game_test, "_source_checkpoints", return_value=[]),
             patch.object(game_test, "_profile_for_data_root", return_value="test"),
             patch.object(game_test, "_run_fidelity_side", side_effect=fake_side),

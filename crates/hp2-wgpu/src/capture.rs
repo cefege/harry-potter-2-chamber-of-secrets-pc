@@ -167,6 +167,12 @@ impl FrameCapture {
     /// keeps the presented frame index in the output filename.
     pub fn wants_presented_frame(&mut self) -> bool {
         let index = self.presented_index;
+        static RON_TRACE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+            std::env::var_os("HP2_RON_RENDER_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"))
+        });
+        if *RON_TRACE {
+            eprintln!("ron_render stage=capture_presented presented_index={index}");
+        }
         self.presented_index = self.presented_index.saturating_add(1);
         let wanted = self.selected_frames.as_ref().is_none_or(|frames| frames.binary_search(&index).is_ok());
         self.selected_index = self.selected_frames.as_ref().and(wanted.then_some(index));

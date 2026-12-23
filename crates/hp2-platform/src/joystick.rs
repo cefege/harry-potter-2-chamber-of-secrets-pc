@@ -1,52 +1,36 @@
-//! Replaces `USDLClient::OpenJoystick`/`CloseJoystick`
-//! (`SDLClient.cpp:234-274`).
+//! Raw joystick enumeration and event sampling through gilrs-core.
 //!
-//! Unlike `mouse_state`/`window_chrome`, this module owns the live
-//! `SDL_Joystick*` handle itself (returned to the caller as an opaque
-//! pointer token, stored in the real C++'s own `Joystick` field only
-//! so it can be handed back to `close_joystick` later -- Rust never
-//! reads or writes through it beyond the open/close pair). SDL
-//! ref-counts/owns the actual device; this module's only state is
-//! "which handle did `open_joystick` last hand out", which it does
-//! not even track -- `close_joystick` takes whatever handle the
-//! caller passes back, matching the real C++'s own
-//! `if (Joystick) { SDL_JoystickClose(Joystick); Joystick = NULL; }`.
-//!
-//! Verified with `SDL_JoystickAttachVirtual` (SDL2 2.0.14+, present
-//! in the pinned 2.32.10): creates a software joystick device with no
-//! real hardware or display needed, confirmed empirically to work
-//! under the "dummy" video driver (and does not even need video
-//! initialized -- `SDL_INIT_JOYSTICK` alone suffices) before writing
-//! `Tests/PlatformJoystickTests.cpp`. This makes the device-present
-//! path genuinely testable headless, unlike the clipboard/mouse-state/
-//! window-chrome cutovers.
+//! The engine retains an opaque handle for the selected device; the actual
+//! device and event manager remain on the window thread.
 
-#[cfg(feature = "sdl")]
-mod ffi {
-    #[repr(C)]
-    pub struct SdlJoystick {
-        _private: [u8; 0],
-    }
-
-    unsafe extern "C" {
-        pub fn SDL_InitSubSystem(flags: u32) -> i32;
-        pub fn SDL_NumJoysticks() -> i32;
-        pub fn SDL_JoystickOpen(device_index: i32) -> *mut SdlJoystick;
-        pub fn SDL_JoystickClose(joystick: *mut SdlJoystick);
-        pub fn SDL_JoystickEventState(state: i32) -> i32;
-        pub fn SDL_JoystickNumButtons(joystick: *mut SdlJoystick) -> i32;
-        pub fn SDL_JoystickNumHats(joystick: *mut SdlJoystick) -> i32;
-        pub fn SDL_JoystickNumAxes(joystick: *mut SdlJoystick) -> i32;
-    }
+#[cfg(feature = "native-window")]
+pub struct Joystick {
+    id: gilrs::GamepadId,
+    axes: Vec<gilrs_core::EvCode>,
+    buttons: Vec<gilrs_core::EvCode>,
+    hats: Vec<gilrs_core::EvCode>,
+    hat_x: i32,
+    hat_y: i32,
+    fields: (i32, i32, i32, bool),
 }
 
-#[cfg(feature = "sdl")]
-pub use ffi::SdlJoystick;
+#[cfg(feature = "native-window")]
+thread_local! {
+    static OPEN: std::cell::Cell<*mut Joystick> = const { std::cell::Cell::new(std::ptr::null_mut()) };
+}
+#[cfg(all(feature = "native-window", target_os = "linux"))]
+fn is_hat(code: gilrs_core::EvCode) -> bool {
+    (0x0003_0010..=0x0003_0017).contains(&code.into_u32())
+}
 
-#[cfg(feature = "sdl")]
-const SDL_INIT_JOYSTICK: u32 = 0x0000_0200;
-#[cfg(feature = "sdl")]
-const SDL_ENABLE: i32 = 1;
+#[cfg(all(feature = "native-window", target_os = "macos"))]
+fn is_hat(code: gilrs_core::EvCode) -> bool {
+    matches!(code.into_u32(), 0x0001_0039 | 0x0001_003a)
+}
+
+#[cfg(all(feature = "native-window", not(any(target_os = "linux", target_os = "macos"))))]
+fn is_hat(_: gilrs_core::EvCode) -> bool { false }
+
 
 /// `MaxJoystickAxes` (`SDLDrv.h:31`).
 const MAX_JOYSTICK_AXES: i32 = 8;
@@ -92,57 +76,108 @@ pub fn derive_joystick_fields(
 /// hat_folds_to_buttons))` on success.
 ///
 /// # Safety
-/// Safe to call at any time; owns no state across calls.
-#[cfg(feature = "sdl")]
+/// The returned handle must be closed on this thread before opening another.
+#[cfg(feature = "native-window")]
 pub unsafe fn open_joystick(
     joystick_number: i32,
     ignore_hat: bool,
-) -> Option<(*mut SdlJoystick, i32, i32, i32, bool)> {
-    // SAFETY: every SDL call below is safe to make at any time; none
-    // borrow Rust-side state.
-    unsafe {
-        if ffi::SDL_InitSubSystem(SDL_INIT_JOYSTICK) < 0 {
-            return None;
-        }
-        let device_count = ffi::SDL_NumJoysticks();
-        if joystick_number < 0 || joystick_number >= device_count {
-            return None;
-        }
-        let joystick = ffi::SDL_JoystickOpen(joystick_number);
-        if joystick.is_null() {
-            return None;
-        }
-        ffi::SDL_JoystickEventState(SDL_ENABLE);
-        let (buttons, hats, axes, hat_folds_to_buttons) = derive_joystick_fields(
-            ffi::SDL_JoystickNumButtons(joystick),
-            ffi::SDL_JoystickNumHats(joystick),
-            ffi::SDL_JoystickNumAxes(joystick),
-            ignore_hat,
-        );
-        Some((joystick, buttons, hats, axes, hat_folds_to_buttons))
-    }
+) -> Option<(*mut Joystick, i32, i32, i32, bool)> {
+    let index = usize::try_from(joystick_number).ok()?;
+    let (id, axes, buttons, hats) = crate::game_controller::with_gilrs(|gilrs| {
+        let (id, _) = gilrs.gamepads().nth(index)?;
+        let pad = gilrs.core_gamepad(id)?;
+        let (hats, axes): (Vec<_>, Vec<_>) = pad.axes().iter().copied().partition(|code| is_hat(*code));
+        Some((id, axes, pad.buttons().to_vec(), hats))
+    })?;
+    let fields = derive_joystick_fields(buttons.len() as i32, (hats.len() / 2) as i32, axes.len() as i32, ignore_hat);
+    let handle = Box::into_raw(Box::new(Joystick { id, axes, buttons, hats, hat_x: 0, hat_y: 0, fields }));
+    OPEN.with(|open| open.set(handle));
+    crate::game_controller::open_configured(joystick_number);
+    Some((handle, fields.0, fields.1, fields.2, fields.3))
 }
 
-/// Replaces `USDLClient::CloseJoystick` (`SDLClient.cpp:261-274`)'s
-/// SDL half; the caller zeroes its own `JoyButtons`/`JoyHats`/
-/// `JoyAxes`/`JoyHatFoldsToButtons`/`Joystick` fields, which Rust does
-/// not own. `joystick` may be null (a no-op), matching the real C++'s
-/// own `if (Joystick)` guard.
+
+/// Returns capability fields for the currently selected mode.
+#[cfg(feature = "native-window")]
+pub fn current_fields() -> Option<(i32, i32, i32, bool)> {
+    let pointer = OPEN.with(std::cell::Cell::get);
+    if pointer.is_null() { return None; }
+    // SAFETY: OPEN retains the allocation on this thread until close.
+    Some(unsafe { (*pointer).fields })
+}
+
+ 
+#[cfg(feature = "native-window")]
+pub(crate) enum PolledEvent {
+    Input(crate::input_pump::SdlEvent),
+    Disconnected,
+}
+
+/// Retrieves one raw device event without holding a core borrow across dispatch.
+#[cfg(feature = "native-window")]
+pub(crate) fn poll_event() -> Option<PolledEvent> {
+    use crate::input_pump::{sdl_event, SdlEvent};
+    while let Some((event, axis_info)) = crate::game_controller::next_raw_event() {
+            let pointer = OPEN.with(std::cell::Cell::get);
+            if pointer.is_null() { continue; }
+            // SAFETY: OPEN is set on open and cleared before its allocation is freed.
+            let open = unsafe { &mut *pointer };
+            if event.id != usize::from(open.id) { continue; }
+            let mut out = SdlEvent::default();
+            match event.event {
+                gilrs_core::EventType::Disconnected => return Some(PolledEvent::Disconnected),
+                gilrs_core::EventType::ButtonPressed(code) | gilrs_core::EventType::ButtonReleased(code) => {
+                    let Some(index) = open.buttons.iter().position(|item| *item == code) else { continue };
+                    if index >= 16 { continue; }
+                    out.kind = if matches!(event.event, gilrs_core::EventType::ButtonPressed(_)) { sdl_event::JOYBUTTONDOWN } else { sdl_event::JOYBUTTONUP };
+                    out.joy_button = index as u8;
+                }
+                gilrs_core::EventType::AxisValueChanged(value, code) => {
+                    if let Some(index) = open.axes.iter().position(|item| *item == code) {
+                        if index >= 8 { continue; }
+                        let Some(info) = axis_info else { continue };
+                        if info.max == info.min { continue; }
+                        out.kind = sdl_event::JOYAXISMOTION;
+                        out.joy_axis = index as u8;
+                        out.joy_axis_value = (((value as i64 - info.min as i64) * 65535 / (info.max as i64 - info.min as i64)) - 32768).clamp(-32768, 32767) as i32;
+                    } else if let Some(index) = open.hats.iter().position(|item| *item == code) {
+                        if index >= 2 { continue; }
+                        if index == 0 { open.hat_x = value.signum(); } else { open.hat_y = value.signum(); }
+                        out.kind = sdl_event::JOYHATMOTION;
+                        out.joy_hat = u8::from(open.hat_y < 0) | (u8::from(open.hat_x > 0) << 1)
+                            | (u8::from(open.hat_y > 0) << 2) | (u8::from(open.hat_x < 0) << 3);
+                    } else { continue; }
+                }
+                _ => continue,
+            }
+            return Some(PolledEvent::Input(out));
+    }
+    None
+}
+ 
+
+#[cfg(feature = "native-window")]
+pub(crate) fn selected_id() -> Option<gilrs::GamepadId> {
+    let pointer = OPEN.with(std::cell::Cell::get);
+    if pointer.is_null() { return None; }
+    // SAFETY: OPEN retains the allocation until close.
+    Some(unsafe { (*pointer).id })
+}
+
+/// Closes a selected raw joystick handle.
 ///
 /// # Safety
-/// `joystick`, if non-null, must be a valid, still-open
-/// `SDL_Joystick*` obtained from `open_joystick` and not already
-/// closed.
-#[cfg(feature = "sdl")]
-pub unsafe fn close_joystick(joystick: *mut SdlJoystick) {
-    if joystick.is_null() {
-        return;
-    }
-    // SAFETY: non-null checked above; validity is this function's own
-    // contract (see above).
-    unsafe {
-        ffi::SDL_JoystickClose(joystick);
-    }
+/// A non-null handle must be live, owned by this thread, and returned by
+/// `open_joystick`; it must not be closed more than once.
+#[cfg(feature = "native-window")]
+pub unsafe fn close_joystick(joystick: *mut Joystick) {
+    if joystick.is_null() { return; }
+    OPEN.with(|open| {
+        if open.get() == joystick { open.set(std::ptr::null_mut()); }
+    });
+    crate::game_controller::close();
+    // SAFETY: the caller returns an allocation obtained from open exactly once.
+    drop(unsafe { Box::from_raw(joystick) });
 }
 
 #[cfg(test)]

@@ -187,6 +187,7 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
 
     append(&journal, "creating=EngineOwner").expect("record owner construction");
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: system.join("Default.ini"),
         user_ini: system.join("DefUser.ini"),

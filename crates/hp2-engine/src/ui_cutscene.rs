@@ -4,7 +4,7 @@ use std::{cell::RefCell, mem::size_of, ptr};
 
 use hp2_abi::engine::generated::{TArrayRaw, UFunction, UObject};
 use hp2_core::{ScriptPreCallDecision, core_access::{CoreAccess, RuntimeError, RuntimeResult}};
-use hp2_ui::{BlendMode, Color, Fit, Font, Node, Rect, Signal, Size, Store, TextAlign, TextureRef, Ui, col, image, label};
+use hp2_ui::{BlendMode, Color, Fit, Font, Node, Rect, Signal, Size, Store, TextAlign, TextMetrics, TextureRef, Ui, col, image, label};
 
 use super::{CanvasTarget, SUBTITLE_SHADOW, param_object, player_fonts, wrap};
 use crate::{
@@ -39,8 +39,63 @@ struct Retained {
     model: Signal<Subtitle>,
     ui: Ui,
     metrics: HostMetrics,
+    previous_metrics: Vec<Option<(f32, f32)>>,
 }
 thread_local! { static VIEWS: RefCell<Vec<Retained>> = const { RefCell::new(Vec::new()) }; }
+
+#[cfg(test)]
+#[test]
+fn subtitle_metrics_remeasure_and_invalidate() {
+    let mut model = Subtitle {
+        width: 800., line_height: 18., font: Font::Slot(1),
+        rows: vec![
+            ("first".to_owned(), SUBTITLE_SHADOW, 1.5, 1.5),
+            ("first".to_owned(), Color(255, 255, 255, 255), 0., 0.),
+            ("second".to_owned(), SUBTITLE_SHADOW, 1.5, 19.5),
+        ],
+        backing: None,
+    };
+    let metrics = HostMetrics::default();
+    let mut previous = Vec::new();
+    let calls = RefCell::new(Vec::new());
+    let mut measure = |text: &str, font| {
+        calls.borrow_mut().push((text.to_owned(), font));
+        Ok((text.len() as f32, 18.))
+    };
+    assert!(refresh_metrics(&metrics, &model, &mut previous, &mut measure).unwrap());
+    assert_eq!(*calls.borrow(), [("first".to_owned(), model.font), ("second".to_owned(), model.font)]);
+    calls.borrow_mut().clear();
+    assert!(!refresh_metrics(&metrics, &model, &mut previous, &mut measure).unwrap());
+    assert_eq!(calls.borrow().len(), 2, "unchanged text must still be measured");
+    assert!(refresh_metrics(&metrics, &model, &mut previous, |text, _| Ok((text.len() as f32 + 1., 18.))).unwrap());
+    model.font = Font::Slot(2);
+    assert!(refresh_metrics(&metrics, &model, &mut previous, |text, _| Ok((text.len() as f32 + 1., 18.))).unwrap());
+    assert!(refresh_metrics(&metrics, &model, &mut previous, |_, _| Err(RuntimeError::new("measurement failed"))).is_err());
+}
+
+fn refresh_metrics(
+    metrics: &HostMetrics,
+    model: &Subtitle,
+    previous: &mut Vec<Option<(f32, f32)>>,
+    mut measure: impl FnMut(&str, Font) -> RuntimeResult<(f32, f32)>,
+) -> RuntimeResult<bool> {
+    // Keep every native measurement and its ordering, including the effects and
+    // errors of TextSize. Only the subsequent toolkit relayout can be reused.
+    previous.clear();
+    previous.extend(model.rows.iter().map(|(text, _, _, _)| {
+        metrics.knows(text, model.font).then(|| metrics.text_size(text, model.font))
+    }));
+    metrics.clear();
+    let mut changed = false;
+    for ((text, _, _, _), &old) in model.rows.iter().zip(previous.iter()) {
+        if !metrics.knows(text, model.font) {
+            let size = measure(text, model.font)?;
+            changed |= old != Some(size);
+            metrics.learn(text, model.font, size);
+        }
+    }
+    Ok(changed)
+}
 
 /// Preserve the existing deliberate wrapping, fallback fonts and shadow policy,
 /// rather than silently reverting subtitles to the retail unwrapped formula.
@@ -100,24 +155,21 @@ unsafe fn subtitle(a: CoreAccess<'_>, manager: *mut UObject, hud: *mut UObject, 
                     (top, y0 + block_height + line_height * 0.2 - top)
                 });
                 let model = Subtitle { width: width.max(1.), line_height, font, rows, backing };
-                let retained = VIEWS.with(|views| {
+                let mut retained = VIEWS.with(|views| {
                     let mut views = views.borrow_mut(); views.retain(|v| v.manager.live(a));
                     views.iter().position(|v| v.manager.p == manager).map(|i| views.swap_remove(i))
                 });
                 let metrics = retained.as_ref().map_or_else(HostMetrics::default, |v| v.metrics.clone());
-                metrics.clear();
-                // Always remeasure: fonts/providers and viewport can change without
-                // changing the text. No callback or measurement is cached away.
-                for (text, _, _, _) in &model.rows {
-                    if !metrics.knows(text, font) { metrics.learn(text, font, target.text_size(a, text, font)?); }
-                }
+                let mut previous = retained.as_mut().map(|v| std::mem::take(&mut v.previous_metrics)).unwrap_or_default();
+                let metrics_changed = refresh_metrics(&metrics, &model, &mut previous, |text, font| target.text_size(a, text, font))?;
                 let mut retained = retained.unwrap_or_else(|| {
                     let store = Store::new(); let current = store.signal(model.clone()); let observed = current.clone();
-                    Retained { manager: Weak::new(manager), model: current, ui: Ui::new(store, move || subtitle_view(&observed.get()), metrics.clone()), metrics: metrics.clone() }
+                    Retained { manager: Weak::new(manager), model: current, ui: Ui::new(store, move || subtitle_view(&observed.get()), metrics.clone()), metrics: metrics.clone(), previous_metrics: Vec::new() }
                 });
+                retained.previous_metrics = previous;
                 retained.model.set(model);
                 retained.ui.resize(width, int(a, c, "SizeY")? as f32);
-                retained.ui.relayout();
+                if metrics_changed { retained.ui.relayout(); }
                 let result = render_commands(&target, a, &retained.ui.draw(), &metrics);
                 if retained.manager.live(a) { VIEWS.with(|views| views.borrow_mut().push(retained)); }
                 result
@@ -216,22 +268,31 @@ unsafe fn draw(a: CoreAccess<'_>, manager: *mut UObject, c: *mut UObject, canoni
     unsafe {
         // Argument snapshots are deliberately separated by callbacks. In
         // particular, comment/FF state is not hoisted before the first subtitle.
-        let hud = harry_hud(a, manager)?;
-        // Virtual dispatch is selected before the original argument getters.
-        let painter = resolved(a, hud, "DrawCutStyleText")?;
-        let first = read_string(a, manager, "strText")?;
-        let y = ((int(a, c, "SizeY")? as f32 - float(a, manager, "fCurrBorderHeight")?) + 1.) as i32;
-        let height = max_height(a, manager, c)?;
-        let tint = prop(a, manager, "colorCutTextBlue", "Core.StructProperty", 4)?.cast::<[u8; 4]>().read_unaligned();
-        draw_subtitle(a, manager, hud, c, painter, &first, y, height, tint, canonical, true)?;
+        {
+            let mut hud = harry_hud(a, manager)?;
+            let hud_slot = &raw mut hud;
+            // The VM protects the selected context before evaluating arguments,
+            // including the height query on a different receiver.
+            a.with_script_roots(&[hp2_core::script_runtime::ScriptRootRegion::Object { slot: hud_slot }], || {
+                let painter = resolved(a, hud_slot.read(), "DrawCutStyleText")?;
+                let first = read_string(a, manager, "strText")?;
+                let y = ((int(a, c, "SizeY")? as f32 - float(a, manager, "fCurrBorderHeight")?) + 1.) as i32;
+                let height = max_height(a, manager, c)?;
+                let tint = prop(a, manager, "colorCutTextBlue", "Core.StructProperty", 4)?.cast::<[u8; 4]>().read_unaligned();
+                draw_subtitle(a, manager, hud_slot.read(), c, painter, &first, y, height, tint, canonical, true)
+            })?;
+        }
         need(a, manager)?; need(a, c)?;
         if !read_string(a, manager, "strCutCommentText")?.is_empty() {
-            let hud = harry_hud(a, manager)?;
-            let painter = resolved(a, hud, "DrawCutStyleText")?;
-            let comment = read_string(a, manager, "strCutCommentText")?;
-            let height = max_height(a, manager, c)?;
-            let tint = prop(a, manager, "colorCutTextBlue", "Core.StructProperty", 4)?.cast::<[u8; 4]>().read_unaligned();
-            draw_subtitle(a, manager, hud, c, painter, &comment, 5, height, tint, canonical, false)?;
+            let mut hud = harry_hud(a, manager)?;
+            let hud_slot = &raw mut hud;
+            a.with_script_roots(&[hp2_core::script_runtime::ScriptRootRegion::Object { slot: hud_slot }], || {
+                let painter = resolved(a, hud_slot.read(), "DrawCutStyleText")?;
+                let comment = read_string(a, manager, "strCutCommentText")?;
+                let height = max_height(a, manager, c)?;
+                let tint = prop(a, manager, "colorCutTextBlue", "Core.StructProperty", 4)?.cast::<[u8; 4]>().read_unaligned();
+                draw_subtitle(a, manager, hud_slot.read(), c, painter, &comment, 5, height, tint, canonical, false)
+            })?;
             need(a, manager)?; need(a, c)?;
         }
         if read_boolean(a, manager, "bShowFF")? {
@@ -304,6 +365,48 @@ unsafe fn callback(a: CoreAccess<'_>, receiver: *mut UObject, _function: *mut UF
     unsafe { draw(a, receiver, c, canonical)?; }
     Ok(ScriptPreCallDecision::Consume)
 }
+
+
+thread_local! { static TRACE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
+unsafe fn trace_selector(a: CoreAccess<'_>, _receiver: *mut UObject, function: *mut UFunction) -> RuntimeResult<bool> {
+    if function.is_null() || TRACE_COUNT.with(|count| count.get() >= 1000) { return Ok(false); }
+    let name = crate::ui_host::name_of(a, function.cast());
+    Ok(["ParseCommand", "DoCutCueNotify", "CutCommand", "CutCommand_Animate", "AnimEnd"]
+        .iter().any(|candidate| name.eq_ignore_ascii_case(candidate)))
+}
+
+unsafe fn trace_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+    if !matches!(phase, hp2_core::ScriptScopePhase::Enter) || !live(a, receiver) || function.is_null() { return Ok(()); }
+    let function_name = crate::ui_host::name_of(a, function.cast());
+    let receiver_name = crate::ui_host::name_of(a, receiver);
+    if !function_name.eq_ignore_ascii_case("ParseCommand")
+        && !receiver_name.eq_ignore_ascii_case("dobby0")
+        && !receiver_name.eq_ignore_ascii_case("harry1")
+    {
+        return Ok(());
+    }
+    let allowed = TRACE_COUNT.with(|count| {
+        let value = count.get();
+        if value >= 1000 { false } else { count.set(value + 1); true }
+    });
+    if !allowed { return Ok(()); }
+    let argument = |name| -> Option<String> {
+        let offset = unsafe { parameter(a, function, name, "Core.StrProperty", size_of::<TArrayRaw>()) }.ok()?;
+        if params.is_null() || offset.checked_add(size_of::<TArrayRaw>())? > size { return None; }
+        let raw = unsafe { params.add(offset).cast::<TArrayRaw>().read_unaligned() };
+        if raw.num < 0 || raw.num > 4096 { return None; }
+        unsafe { console::string_value(a, &raw) }.ok()
+    };
+    let pending = unsafe { read_string(a, receiver, "sCutNotifyCue") }.unwrap_or_default();
+    eprintln!("<HP2_CUTSCENE_TRACE> receiver={receiver_name:?} function={function_name:?} command={:?} cue={:?} pending={pending:?}", argument("command"), argument("cue"));
+    Ok(())
+}
+
+pub(super) unsafe fn install_trace(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Drop + '_>> {
+    if std::env::var_os("HP2_CUTSCENE_TRACE").is_none() { return Ok(None); }
+    Ok(Some(unsafe { a.install_resolved_script_scope_observer("cutscene-trace", trace_selector, trace_callback)? }))
+}
 pub(super) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Drop + '_>> {
     if std::env::var_os("HP2_STOCK_HUD").is_some() { return Ok(None); }
     let f = unsafe { declared(a, "HGame.CutSceneManager.DrawText")? };
@@ -334,4 +437,277 @@ pub(super) fn assert_view() {
     let strip = commands.iter().position(|c| matches!(c, hp2_ui::DrawCmd::Image { blend: BlendMode::Modulated, rect, .. } if rect.y == 30. && rect.h == 40.));
     let text = commands.iter().position(|c| matches!(c, hp2_ui::DrawCmd::Text { .. }));
     assert!(strip.is_some() && strip < text);
+}
+
+#[cfg(test)]
+mod gc_witness {
+    use super::*;
+    use hp2_abi::engine::generated::{AActor, ALevelInfo, ULevel};
+    use hp2_core::{
+        array_storage::{self, Hp2ArraySlots},
+        core_access::{CoreOptions, CoreProcessMode, VmObservation},
+    };
+    use std::{cell::Cell, fs, path::Path};
+
+    #[derive(Clone, Copy)]
+    struct CollectingCall {
+        parent: *mut UFunction,
+        query: *mut UFunction,
+        manager: *mut UObject,
+        harry: *mut UObject,
+        hud: *mut UObject,
+        hud_index: i32,
+        actor_slot: *mut *mut AActor,
+        first_hud: *mut UObject,
+        first_index: i32,
+        first_actor_slot: *mut *mut AActor,
+        fail_at_comment: bool,
+        first_survived: bool,
+        first_released: bool,
+        sentinel_index: i32,
+        body_entries: usize,
+        query_entries: usize,
+        hud_survived: bool,
+        sentinel_collected: bool,
+    }
+
+    thread_local! {
+        static CALL: Cell<Option<CollectingCall>> = const { Cell::new(None) };
+    }
+
+    unsafe fn body_scope(
+        _: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8,
+        _: usize, phase: hp2_core::ScriptScopePhase,
+    ) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            CALL.with(|state| {
+                if let Some(mut call) = state.get() {
+                    if function == call.parent {
+                        call.body_entries += 1;
+                        state.set(Some(call));
+                    }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn collect_at_height(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let (receiver, function) = match event {
+            VmObservation::FunctionEnter { object, function, .. }
+            | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::FunctionEnter, object, function, ..
+            } => (object, function),
+            _ => return Ok(()),
+        };
+        let Some(mut call) = CALL.with(Cell::get) else { return Ok(()); };
+        if function != call.query { return Ok(()); }
+        assert_eq!(receiver, call.manager, "the height query must execute on the manager, not the selected HUD");
+        assert_ne!(receiver, call.hud);
+        call.query_entries += 1;
+        if call.fail_at_comment && call.query_entries == 1 {
+            // Retarget reflected lookup owners during the first arguments. That
+            // invocation must retain its old receiver, not reread the new HUD.
+            unsafe {
+                for (owner, name) in [(call.harry, "myHUD"), (call.manager, "Owner")] {
+                    prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>())?
+                        .cast::<*mut UObject>().write_unaligned(call.hud);
+                }
+                call.first_actor_slot.write(ptr::null_mut());
+            }
+            a.collect_garbage(0, 0, &|_| Ok(()))?;
+            call.first_survived = a.object_at(call.first_index) == call.first_hud;
+            call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+            CALL.with(|state| state.set(Some(call)));
+            return Ok(());
+        }
+        // SAFETY: the manager, Harry and Level actor array remain rooted by the
+        // fixture. These are the three incoming owners of the selected HUD.
+        unsafe {
+            for (owner, name) in [(call.harry, "myHUD"), (call.manager, "Owner")] {
+                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>())?
+                    .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+            }
+            call.actor_slot.write(ptr::null_mut());
+        }
+        a.collect_garbage(0, 0, &|_| Ok(()))?;
+        call.hud_survived = a.object_at(call.hud_index) == call.hud;
+        call.sentinel_collected |= a.object_at(call.sentinel_index).is_null();
+        if call.fail_at_comment {
+            call.first_released = a.object_at(call.first_index).is_null();
+        }
+        CALL.with(|state| state.set(Some(call)));
+        Err(RuntimeError::new("subtitle height collecting callback failure"))
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_subtitle_receiver_survives_collecting_height_argument_error() {
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("subtitle-receiver-gc-{}", std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode {
+            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+        });
+        // SAFETY: this EngineOwner owns the objects, reflected fields and Level
+        // actor allocation. The selected HUD and sentinel are never fixture roots.
+        unsafe {
+            for package in ["Engine.u", "UWindow.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let load = |name: &str, base: &str| {
+                let class = a.static_load_class(a.native_class(base).unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+                assert!(!class.is_null(), "missing retail class {name}");
+                class
+            };
+            let manager_class = load("HGame.CutSceneManager", "Engine.Actor");
+            let harry_class = load("HGame.harry", "Engine.Actor");
+            let hud_class = load("HGame.HPHud", "Engine.Actor");
+            let console_class = load("HGame.HPConsole", "Engine.Console");
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let manager = construct(manager_class);
+            let harry = construct(harry_class);
+            let console = construct(console_class);
+            // Use the initialized viewport resource owner, not a network Player
+            // subclass whose teardown requires an initialized connection driver.
+            let client = construct(a.native_class("SDLDrv.SDLClient").unwrap());
+            let player = a.construct_object(a.native_class("SDLDrv.SDLViewport").unwrap(),
+                client, 0, 0, ptr::null_mut()).unwrap();
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            let font = construct(a.native_class("Engine.Font").unwrap());
+            let set_ref = |owner, name, value| {
+                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            for actor in [level, manager, harry] {
+                (*actor.cast::<AActor>()).x_level = world.cast();
+                set_ref(actor, "Level", level);
+            }
+            let actors = ptr::addr_of_mut!((*world.cast::<ULevel>()).base.actors).cast::<TArrayRaw>();
+            array_storage::add(Hp2ArraySlots {
+                data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max,
+            }, 5, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap();
+            for (index, actor) in [level, manager, harry].into_iter().enumerate() {
+                (*actors).data.cast::<*mut AActor>().add(index).write(actor.cast());
+            }
+            let actor_slot = (*actors).data.cast::<*mut AActor>().add(3);
+            actor_slot.write(ptr::null_mut());
+            let comment_slot = (*actors).data.cast::<*mut AActor>().add(4);
+            comment_slot.write(ptr::null_mut());
+            for object in [world, manager, harry, level, canvas, client, player, console] { a.add_root(object); }
+            set_ref(level, "PlayerHarryActor", harry);
+            set_ref(harry, "Player", player);
+            set_ref(player, "Actor", harry);
+            set_ref(player, "Console", console);
+            for name in ["LocalBigFont", "LocalMedFont", "LocalSmallFont", "LocalTinyFont"] {
+                set_ref(console, name, font);
+            }
+            for (name, value) in [("SizeX", 640), ("SizeY", 480)] {
+                prop(a, canvas, name, "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(value);
+            }
+            let parent = declared(a, "HGame.CutSceneManager.DrawText").unwrap();
+            let query = resolved(a, manager, "GetMaxBorderHeight").unwrap();
+            let canonical = declared(a, "HGame.HPHud.DrawCutStyleText").unwrap();
+            assert!(!parent.is_null() && !query.is_null() && !canonical.is_null());
+            assert_eq!(resolved(a, manager, "DrawText").unwrap(), parent);
+            for function in [parent, query, canonical] { a.add_root(function.cast()); }
+            let scope = a.install_script_scope_observer("subtitle-receiver-gc-body", &[parent], body_scope).unwrap();
+            let mut outcomes = Vec::new();
+            for (fail_at_comment, modern) in [(false, false), (false, true), (true, false), (true, true)] {
+                let first_hud = construct(hud_class);
+                let hud = if fail_at_comment { construct(hud_class) } else { first_hud };
+                for receiver in [first_hud, hud] {
+                    (*receiver.cast::<AActor>()).x_level = world.cast();
+                    set_ref(receiver, "Level", level);
+                    set_ref(receiver, "Owner", harry);
+                    assert_eq!(resolved(a, receiver, "DrawCutStyleText").unwrap(), canonical);
+                }
+                set_ref(harry, "myHUD", first_hud);
+                set_ref(manager, "Owner", first_hud);
+                actor_slot.write(first_hud.cast());
+                comment_slot.write(if fail_at_comment { hud.cast() } else { ptr::null_mut() });
+                for (name, value) in [
+                    ("strText", if fail_at_comment { "" } else { "Subtitle receiver witness" }),
+                    ("strCutCommentText", if fail_at_comment { "Comment receiver witness" } else { "" }),
+                ] {
+                    let text = prop(a, manager, name, "Core.StrProperty", size_of::<TArrayRaw>()).unwrap().cast::<TArrayRaw>();
+                    a.assign_fstring(text, &value.chars().map(u32::from).chain([0]).collect::<Vec<_>>()).unwrap();
+                }
+                assert_eq!(preflight(a, manager, canvas).unwrap(), canonical,
+                    "canonical painter and actual player font graph must pass installed preflight");
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                let call = CollectingCall {
+                    parent, query, manager, harry, hud, hud_index: (*hud).index,
+                    actor_slot: if fail_at_comment { comment_slot } else { actor_slot },
+                    first_hud, first_index: (*first_hud).index, first_actor_slot: actor_slot,
+                    fail_at_comment, first_survived: false, first_released: false,
+                    sentinel_index: (*sentinel).index, body_entries: 0, query_entries: 0,
+                    hud_survived: false, sentinel_collected: false,
+                };
+                CALL.with(|state| state.set(Some(call)));
+                let guard = if modern { crate::ui_hud::install(a).unwrap() } else { None };
+                assert!(!modern || guard.is_some());
+                a.set_vm_observer(Some(collect_at_height));
+                let result = ui_vm::invoke_resolved(a, manager, parent,
+                    &[("Canvas", V::Obj(canvas))], &[], ptr::null_mut());
+                a.clear_vm_observer(collect_at_height);
+                let observed = CALL.with(|state| state.replace(None)).unwrap();
+                let error = result.unwrap_err();
+                assert!(error.to_string().contains("subtitle height collecting callback failure"), "{error}");
+                assert_eq!(observed.body_entries, usize::from(!modern), "body scope, not pre-consumption notification");
+                assert_eq!(observed.query_entries, if fail_at_comment { 2 } else { 1 }, "each real height query executes once without stock replay");
+                assert!(observed.sentinel_collected, "nested garbage collection must reclaim the sentinel");
+                assert!(object(a, harry, "myHUD").unwrap().is_null()
+                    && object(a, manager, "Owner").unwrap().is_null()
+                    && actor_slot.read().is_null() && comment_slot.read().is_null(),
+                    "all three callback owner removals survive the error");
+                if fail_at_comment {
+                    assert!(observed.first_survived && observed.first_released,
+                        "old receiver survives its own normal argument callback but releases before the separate late comment receiver; modern={modern}, first_survived={}, first_released={}",
+                        observed.first_survived, observed.first_released);
+                }
+                drop(guard);
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                let released = a.object_at(call.hud_index).is_null();
+                outcomes.push((fail_at_comment, modern, observed.hud_survived, released));
+            }
+            drop(scope);
+            assert!(outcomes.iter().all(|(_, _, survived, released)| *survived && *released),
+                "selected HUD must survive its argument callback and be collectible after unwind; (comment, modern, survived, released)={outcomes:?}");
+        }
+        owner.shutdown().unwrap();
+    }
 }

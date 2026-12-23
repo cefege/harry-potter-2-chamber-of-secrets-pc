@@ -113,6 +113,7 @@ fn engine_with(label: &str, configuration: Option<&str>) -> (EngineOwner, PathBu
             .expect("write isolated configuration");
     }
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),

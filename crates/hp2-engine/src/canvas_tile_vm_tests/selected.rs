@@ -9,7 +9,7 @@ struct Selection {
     base: *const u8,
     len: usize,
     first_float: usize,
-    descriptor: &'static VmNativeSpec,
+    descriptor: &'static FrameFreeNativeSpec,
 }
 
 thread_local! {
@@ -98,7 +98,7 @@ unsafe fn replacement(
 
 pub(super) fn execute(
     fx: &Fixture, a: CoreAccess<'_>, canvas: *mut UCanvas, function: *mut UFunction,
-    descriptor: &'static VmNativeSpec, texture_index: Option<i32>, null_context: bool, debug: bool,
+    descriptor: &'static FrameFreeNativeSpec, texture_index: Option<i32>, null_context: bool, debug: bool,
 ) -> RuntimeResult<()> {
     assert_eq!(fx.attached.len(), 1, "one immutable fixture body");
     let slot = &fx.attached[0];

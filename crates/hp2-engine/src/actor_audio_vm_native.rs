@@ -1,115 +1,141 @@
-//! Direct canonical VM handlers for Actor sound and music natives.
+//! Frame-free handlers for Actor sound and music natives.
+//!
+//! The interpreted bridge and compiled callers share these handlers over a marshalled
+//! `NativeCall`. The receiver-derived `PlaySound` family defaults resolve through `default_for`
+//! at the omission point, in the original `P_GET_*_OPTX` order.
 
-use hp2_abi::engine::generated::{AActor, FFrame, TArrayRaw, UObject};
+use hp2_abi::engine::generated::{AActor, TArrayRaw, UObject};
 use hp2_core::{
-    canonical_vm_native::{finish_arguments, step_argument, VmNativeSpec},
+    canonical_vm_native::FrameFreeNativeSpec,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    script_call::{CallValue, NativeCall},
 };
 use std::ffi::c_void;
 
-/// Immutable canonical Actor audio registrations for installation by the Engine native registry.
-pub(crate) const NATIVE_FUNCTIONS: [VmNativeSpec; 8] = [
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "PlaySound", native_index: Some(264), handler: play_sound },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "PlayOwnedSound", native_index: None, handler: play_owned_sound },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "DemoPlaySound", native_index: None, handler: demo_play_sound },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "PlayMusic", native_index: None, handler: play_music },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "StopMusic", native_index: None, handler: stop_music },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "StopAllMusic", native_index: None, handler: stop_all_music },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "ModifySound", native_index: Some(567), handler: modify_sound },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "StopSound", native_index: Some(568), handler: stop_sound },
+/// Immutable Actor audio registrations for the Engine native registry.
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 8] = [
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "PlaySound", native_index: Some(264), handler: play_sound, default_for: Some(play_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "PlayOwnedSound", native_index: None, handler: play_owned_sound, default_for: Some(play_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "DemoPlaySound", native_index: None, handler: demo_play_sound, default_for: Some(play_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "PlayMusic", native_index: None, handler: play_music, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "StopMusic", native_index: None, handler: stop_music, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "StopAllMusic", native_index: None, handler: stop_all_music, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "ModifySound", native_index: Some(567), handler: modify_sound, default_for: Some(modify_sound_default) },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "StopSound", native_index: Some(568), handler: stop_sound, default_for: Some(stop_sound_default) },
 ];
 
-unsafe fn play(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, kind: u32) -> RuntimeResult<()> {
+/// EngineClasses.h: TransientSoundVolume/Radius/Pitch occupy AActor's opaque 652..664 ABI region.
+const TRANSIENT_DEFAULTS: usize = 652;
+
+/// Resolves a `PlaySound`-family optional at its omission point.
+///
+/// Slot defaults to 1; volume, radius and pitch default to the receiver's current transient
+/// values (pitch is stored scaled by 64); the booleans default to false.
+///
+/// # Safety
+/// `object` is the live receiver and `slot` is the omitted argument's initialized storage.
+unsafe fn play_default(_: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null actor audio receiver")); }
-    // EngineClasses.h: TransientSoundVolume/Radius/Pitch occupy AActor's
-    // opaque 652..664 ABI region, as in the legacy script handler.
-    let defaults = unsafe { object.cast::<u8>().add(652).cast::<f32>() };
-    let mut args = crate::actor_audio::Hp2ActorAudioSound {
-        sound: std::ptr::null_mut(), slot: 1,
-        volume: unsafe { defaults.read_unaligned() }, no_override: 0,
-        radius: unsafe { defaults.add(1).read_unaligned() },
-        pitch: unsafe { defaults.add(2).read_unaligned() } / 64.0, disable_3d: 0, looping: 0,
-    };
+    let defaults = unsafe { object.cast::<u8>().add(TRANSIENT_DEFAULTS).cast::<f32>() };
     unsafe {
-        step_argument(access, frame, (&raw mut args.sound).cast())?;
-        step_argument(access, frame, (&raw mut args.slot).cast())?;
-        step_argument(access, frame, (&raw mut args.volume).cast())?;
-        step_argument(access, frame, (&raw mut args.no_override).cast())?;
-        step_argument(access, frame, (&raw mut args.radius).cast())?;
-        step_argument(access, frame, (&raw mut args.pitch).cast())?;
-        step_argument(access, frame, (&raw mut args.disable_3d).cast())?;
-        step_argument(access, frame, (&raw mut args.looping).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::play_sound(access, object.cast::<AActor>(), frame, kind, &args)?;
+        match argument {
+            1 => slot.write(1),
+            2 => slot.cast::<f32>().write_unaligned(defaults.read_unaligned()),
+            4 => slot.cast::<f32>().write_unaligned(defaults.add(1).read_unaligned()),
+            5 => slot.cast::<f32>().write_unaligned(defaults.add(2).read_unaligned() / 64.0),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// `ModifySound`'s omitted `Slot` is 1.
+///
+/// # Safety
+/// `slot` is the omitted argument's initialized byte storage.
+unsafe fn modify_sound_default(_: CoreAccess<'_>, _: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    if argument == 3 { unsafe { slot.write(1) }; }
+    Ok(())
+}
+
+/// `StopSound`'s omitted `Slot` is 1.
+///
+/// # Safety
+/// `slot` is the omitted argument's initialized byte storage.
+unsafe fn stop_sound_default(_: CoreAccess<'_>, _: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+    if argument == 1 { unsafe { slot.write(1) }; }
+    Ok(())
+}
+
+unsafe fn play(access: CoreAccess<'_>, object: *mut UObject, call: &NativeCall<'_>, kind: u32) -> RuntimeResult<()> {
+    if object.is_null() { return Err(RuntimeError::new("Null actor audio receiver")); }
+    let args = crate::actor_audio::Hp2ActorAudioSound {
+        sound: call.object(CallValue::Argument(0), 0)?.cast(),
+        slot: call.byte(CallValue::Argument(1), 0)?,
+        volume: call.float(CallValue::Argument(2), 0)?,
+        no_override: i32::from(call.boolean(CallValue::Argument(3), 0)?),
+        radius: call.float(CallValue::Argument(4), 0)?,
+        pitch: call.float(CallValue::Argument(5), 0)?,
+        disable_3d: i32::from(call.boolean(CallValue::Argument(6), 0)?),
+        looping: i32::from(call.boolean(CallValue::Argument(7), 0)?),
+    };
+    // Preserve PlaySound's legacy caller-word test for function, state, and class nodes.
+    let caller = if kind == 1 { call.caller().map_or(std::ptr::null_mut(), |caller| caller.node) } else { std::ptr::null_mut() };
+    unsafe {
+        crate::actor_audio_core::play_sound(access, object.cast::<AActor>(), caller, kind, &args)?;
         // Always-on subtitles: spoken `AllDialog` lines without a script-requested subtitle.
         if kind != 0 { crate::ui_accessibility::on_play_sound(access, object, args.sound)?; }
         Ok(())
     }
 }
 
-unsafe fn play_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe { play(access, object, frame, 1) }
+unsafe fn play_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { play(access, object, call, 1) }
 }
-unsafe fn play_owned_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe { play(access, object, frame, 2) }
+unsafe fn play_owned_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { play(access, object, call, 2) }
 }
-unsafe fn demo_play_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe { play(access, object, frame, 0) }
+unsafe fn demo_play_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { play(access, object, call, 0) }
 }
 
-unsafe fn play_music(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut fade = 0.0_f32;
-    let mut song = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        step_argument(access, frame, (&raw mut song).cast())?;
-        step_argument(access, frame, (&raw mut fade).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::audio_command(access, object.cast(), 0, (&raw mut song).cast(), 0, 0, 0, fade, result.cast())
-    })() };
-    let release = unsafe { access.release_vm_fstring_argument(&mut song) };
-    operation.and(release)
+/// The checked address of a string argument's FString header.
+fn string_slot(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<*mut c_void> {
+    let slot = call.value_address(CallValue::Argument(argument), 0)?;
+    if slot.field.kind != "Core.StrProperty" || slot.extent != size_of::<TArrayRaw>() {
+        return Err(RuntimeError::new("native call value kind or width mismatch"));
+    }
+    Ok(slot.address.cast())
 }
-unsafe fn stop_music(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    let mut fade = 0.0_f32;
+
+unsafe fn play_music(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let song = string_slot(call, 0)?;
+    let fade = call.float(CallValue::Argument(1), 0)?;
     let mut handle = 0_i32;
-    unsafe {
-        step_argument(access, frame, (&raw mut handle).cast())?;
-        step_argument(access, frame, (&raw mut fade).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::audio_command(access, object.cast(), 1, std::ptr::null_mut(), 0, 0, handle, fade, std::ptr::null_mut())
-    }
+    unsafe { crate::actor_audio_core::audio_command(access, object.cast(), 0, song, 0, 0, 0, fade, &raw mut handle)?; }
+    call.set_int(CallValue::Return, 0, handle)
 }
-unsafe fn stop_all_music(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    let mut fade = 0.0_f32;
-    unsafe {
-        step_argument(access, frame, (&raw mut fade).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::audio_command(access, object.cast(), 2, std::ptr::null_mut(), 0, 0, 0, fade, std::ptr::null_mut())
-    }
+unsafe fn stop_music(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let handle = call.int(CallValue::Argument(0), 0)?;
+    let fade = call.float(CallValue::Argument(1), 0)?;
+    unsafe { crate::actor_audio_core::audio_command(access, object.cast(), 1, std::ptr::null_mut(), 0, 0, handle, fade, std::ptr::null_mut()) }
 }
-unsafe fn modify_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut slot = 1_u8;
-    let mut sound = std::ptr::null_mut::<c_void>();
-    let mut value = 0.0_f32;
-    let mut parameter = 0_u8;
-    unsafe {
-        step_argument(access, frame, (&raw mut parameter).cast())?;
-        step_argument(access, frame, (&raw mut value).cast())?;
-        step_argument(access, frame, (&raw mut sound).cast())?;
-        step_argument(access, frame, (&raw mut slot).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::audio_command(access, object.cast(), 3, sound, slot, parameter, 0, value, result.cast())
-    }
+unsafe fn stop_all_music(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let fade = call.float(CallValue::Argument(0), 0)?;
+    unsafe { crate::actor_audio_core::audio_command(access, object.cast(), 2, std::ptr::null_mut(), 0, 0, 0, fade, std::ptr::null_mut()) }
 }
-unsafe fn stop_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    let mut fade = 0.0_f32;
-    let mut slot = 1_u8;
-    let mut sound = std::ptr::null_mut::<c_void>();
-    unsafe {
-        step_argument(access, frame, (&raw mut sound).cast())?;
-        step_argument(access, frame, (&raw mut slot).cast())?;
-        step_argument(access, frame, (&raw mut fade).cast())?;
-        finish_arguments(access, frame)?;
-        crate::actor_audio_core::audio_command(access, object.cast(), 4, sound, slot, 0, 0, fade, std::ptr::null_mut())
-    }
+unsafe fn modify_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let parameter = call.byte(CallValue::Argument(0), 0)?;
+    let value = call.float(CallValue::Argument(1), 0)?;
+    let sound = call.object(CallValue::Argument(2), 0)?.cast::<c_void>();
+    let slot = call.byte(CallValue::Argument(3), 0)?;
+    let mut playing = 0_i32;
+    unsafe { crate::actor_audio_core::audio_command(access, object.cast(), 3, sound, slot, parameter, 0, value, &raw mut playing)?; }
+    call.set_boolean(CallValue::Return, 0, playing != 0)
+}
+unsafe fn stop_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    let sound = call.object(CallValue::Argument(0), 0)?.cast::<c_void>();
+    let slot = call.byte(CallValue::Argument(1), 0)?;
+    let fade = call.float(CallValue::Argument(2), 0)?;
+    unsafe { crate::actor_audio_core::audio_command(access, object.cast(), 4, sound, slot, 0, 0, fade, std::ptr::null_mut()) }
 }

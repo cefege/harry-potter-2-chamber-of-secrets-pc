@@ -5,7 +5,7 @@
 
 use std::ffi::c_void;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
 
 const DEFAULT_LIMIT: u64 = 4096;
 const MAX_LIMIT: u64 = 1_000_000;
@@ -31,7 +31,7 @@ struct Event {
 }
 
 struct State {
-    report_path: Vec<u8>,
+    report_path: OsString,
     limit: usize,
     frame: u64,
     next_pass: i32,
@@ -42,11 +42,11 @@ struct State {
 static mut STATE: Option<State> = None;
 
 fn env_bytes(name: &str) -> Option<Vec<u8>> {
-    std::env::var_os(name).map(|v| v.as_bytes().to_vec())
+    std::env::var_os(name).map(OsString::into_encoded_bytes)
 }
 
 fn is_enabled() -> bool {
-    env_bytes("HP2_SHADOW_ADMISSION_TRACE").is_some_and(|v| !v.is_empty())
+    std::env::var_os("HP2_SHADOW_ADMISSION_TRACE").is_some_and(|v| !v.is_empty())
 }
 
 /// `ParseLimit`: missing/empty -> 4096; a value that fails to parse fully as
@@ -76,7 +76,7 @@ pub unsafe fn create() {
         return;
     }
     let state = State {
-        report_path: env_bytes("HP2_SHADOW_ADMISSION_TRACE").unwrap_or_default(),
+        report_path: std::env::var_os("HP2_SHADOW_ADMISSION_TRACE").unwrap_or_default(),
         limit: parse_limit(env_bytes("HP2_SHADOW_ADMISSION_TRACE_LIMIT")),
         frame: 0,
         next_pass: 0,
@@ -255,7 +255,7 @@ pub unsafe fn flush() {
         Ok(()) => {
             let mut out = std::io::stdout().lock();
             let _ = out.write_all(b"<HP2_SHADOW_ADMISSION_TRACE> report=");
-            let _ = out.write_all(&state.report_path);
+            let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(format!(" events={} truncated={}\n", state.events.len(), i32::from(state.truncated)).as_bytes());
         }
         Err(kind) => {
@@ -267,7 +267,7 @@ pub unsafe fn flush() {
             let _ = err.write_all(b"<HP2_SHADOW_ADMISSION_TRACE> report_error=");
             let _ = err.write_all(reason);
             let _ = err.write_all(b" path=");
-            let _ = err.write_all(&state.report_path);
+            let _ = err.write_all(state.report_path.as_encoded_bytes());
             let _ = err.write_all(b"\n");
         }
     }
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn serialize_of_an_empty_state_matches_cpp_serialize() {
         let state = State {
-            report_path: Vec::new(),
+            report_path: OsString::new(),
             limit: 4096,
             frame: 0,
             next_pass: 0,
@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn serialize_joins_multiple_events_with_commas_and_reports_truncated() {
         let state = State {
-            report_path: Vec::new(),
+            report_path: OsString::new(),
             limit: 1,
             frame: 3,
             next_pass: 2,

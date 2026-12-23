@@ -58,6 +58,7 @@ fn prototype_fixture() -> Fixture {
     exclusive_write(&system.join("DefUser.ini"), b"").expect("write isolated user configuration");
     journal(&root, "creating prototype EngineOwner").expect("journal owner setup");
     let owner = match crate::EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: system.join("Default.ini"),
         user_ini: system.join("DefUser.ini"), command_line: Vec::new(), output, log_file: None,
     }) {
@@ -457,6 +458,7 @@ fn canvas_prototype_usize_geometry() {
         (*function.cast::<UStruct>()).properties_align = 1;
     }
     let descriptor = installed(a, Native::Tile);
+    unsafe { declare_native(a, canvas_class, Native::Tile, function_class, construct); }
     journal(&fx.root, "native=Engine.Canvas.DrawTile opcode=466 effective_installed_entry=ok")
         .expect("record installed 466 entry");
     let code = program_with_property(canvas_index, texture_index, property_index);

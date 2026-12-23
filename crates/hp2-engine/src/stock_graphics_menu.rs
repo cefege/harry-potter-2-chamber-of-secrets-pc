@@ -126,7 +126,7 @@ pub(crate) unsafe fn call(a: CoreAccess<'_>, p: *mut UObject, name: &str, args: 
 pub(crate) unsafe fn set_text(a: CoreAccess<'_>, combo: *mut UObject, text: &str) -> RuntimeResult<()> {
     let edit = unsafe { object(a,combo,"EditBox")? }; if !live(a,edit) { return Err(RuntimeError::new("Graphics menu edit unavailable")); }
     let p=unsafe { prop(a,edit,"Value","Core.StrProperty",size_of::<TArrayRaw>())? }.cast::<TArrayRaw>(); let mut old=unsafe {p.read_unaligned()};
-    let result=unsafe { a.write_vm_fstring_result(&mut old,&text.chars().map(|v|v as i32).collect::<Vec<_>>()) }; unsafe {p.write_unaligned(old)}; result
+    let result=unsafe { a.write_vm_fstring_result(&mut old,&text.chars().map(|v|v as hp2_core::ansi::Tchar).collect::<Vec<_>>()) }; unsafe {p.write_unaligned(old)}; result
 }
 pub(crate) unsafe fn text(a: CoreAccess<'_>, combo: *mut UObject) -> RuntimeResult<String> {
     let edit=unsafe {object(a,combo,"EditBox")?}; if !live(a,edit) { return Err(RuntimeError::new("Graphics menu edit unavailable")); }

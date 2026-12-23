@@ -114,10 +114,10 @@ unsafe fn display(a: CoreAccess<'_>, slider: *mut UObject, session: Session, una
     let text = unsafe { prop(a, slider, "Text", "Core.StrProperty", size_of::<TArrayRaw>())? }.cast::<TArrayRaw>();
     // Keep the warning short enough for the stock slider's left text area.
     let label = label(session.committed(), session.visible(), unavailable, failure);
-    let label: Vec<u32> = label.chars().map(u32::from).chain([0]).collect();
+    let label: Vec<crate::params::TChar> = label.chars().map(|c| c as crate::params::TChar).collect();
     // write_vm_fstring_result owns and releases the existing value.
     let mut old = unsafe { text.read_unaligned() };
-    let result = unsafe { a.write_vm_fstring_result(&mut old, &label[..label.len()-1].iter().map(|&n| n as i32).collect::<Vec<_>>()) };
+    let result = unsafe { a.write_vm_fstring_result(&mut old, &label) };
     unsafe { text.write_unaligned(old); } result?;
     unsafe { value.write_unaligned(session.visible().slider_value()); } Ok(())
 }

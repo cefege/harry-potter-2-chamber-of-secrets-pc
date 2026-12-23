@@ -1,5 +1,6 @@
 //! Direct Rust UCC execution over the canonical Core object and VM owners.
 
+use crate::ansi::Tchar;
 use crate::core_access::{CoreAccess, CoreOptions, CoreOwner, CoreProcessMode, RuntimeError, RuntimeResult};
 use crate::name_owner::FindName;
 use hp2_abi::engine::generated::{FRegistryObjectInfo, TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UStruct};
@@ -7,6 +8,7 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString, OsString, c_char, c_void};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
+#[cfg(not(windows))]
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -71,7 +73,7 @@ fn feedback(access: CoreAccess<'_>, text: &[u32]) -> RuntimeResult<()> {
 }
 
 fn open_log(user_root: &Path, command_line: &[u32]) -> RuntimeResult<File> {
-    let source = units_to_i32(command_line);
+    let source = units_to_tchar(command_line);
     let log = parse_config_option(&source, "LOG=")?;
     let absolute = if log.is_none() { parse_config_option(&source, "ABSLOG=")? } else { None };
     let path = if let Some(log) = log {
@@ -98,9 +100,9 @@ fn units_to_path_text(text: &[u32]) -> RuntimeResult<String> {
         .ok_or_else(|| RuntimeError::new("UCC log path contains invalid Unicode"))
 }
 
-fn parse_config_option(text: &[i32], key: &str) -> RuntimeResult<Option<Vec<u32>>> {
-    let key: Vec<i32> = key.bytes().map(i32::from).chain([0]).collect();
-    let mut value = vec![0i32; 1024];
+fn parse_config_option(text: &[Tchar], key: &str) -> RuntimeResult<Option<Vec<u32>>> {
+    let key: Vec<Tchar> = key.bytes().map(Tchar::from).chain([0]).collect();
+    let mut value = vec![0 as Tchar; 1024];
     // SAFETY: buffers are NUL-terminated TCHAR strings with writable output space.
     Ok(unsafe {
         crate::text_parse::parse_string(text.as_ptr(), key.as_ptr(), value.as_mut_ptr(), value.len() as i32)
@@ -129,6 +131,7 @@ where
         ).map_err(|error| RuntimeError::new("UCC configuration initialization failed").with_context(&error))?;
         let log_file = open_log(&config_paths.user_root, command_line)?;
         let options = CoreOptions {
+            content_profile: None,
             data_root: self.data_root.clone(),
             system_ini: config_paths.system_ini,
             user_ini: config_paths.user_ini,
@@ -170,7 +173,7 @@ where
         let property_class = access.native_class("Property")?;
         let object_class = access.native_class("Object")?;
         let default = unsafe { access.default_object(class)? };
-        let source = units_to_i32(&unsafe { nul_terminated(parms) });
+        let source = units_to_tchar(&unsafe { nul_terminated(parms) });
         let mut properties = Vec::new();
         let mut structure = class.cast::<UStruct>();
         while !structure.is_null() {
@@ -181,7 +184,7 @@ where
                     if owner != object_class {
                         let name_index = i32::from_ne_bytes(unsafe { (*field.cast::<UObject>()).name });
                         let name = access.name_text(name_index)?;
-                        properties.push((field as usize, units_to_i32(&name)));
+                        properties.push((field as usize, units_to_tchar(&name)));
                     }
                 }
                 field = unsafe { (*field).next.cast() };
@@ -214,9 +217,9 @@ struct DirectRegistryFiles(Vec<OsString>);
 impl crate::object_registry::RegistryFiles for DirectRegistryFiles {
     type Error = RuntimeError;
     fn len(&self) -> usize { self.0.len() }
-    fn name(&self, index: usize) -> RuntimeResult<Vec<i32>> {
+    fn name(&self, index: usize) -> RuntimeResult<Vec<Tchar>> {
         let text = self.0[index].to_str().ok_or_else(|| RuntimeError::new("Invalid Unicode file name"))?;
-        Ok(text.chars().map(|ch| ch as i32).chain([0]).collect())
+        Ok(text.chars().map(|ch| ch as Tchar).chain([0]).collect())
     }
     fn clear(self) -> RuntimeResult<()> { drop(self); Ok(()) }
 }
@@ -228,31 +231,31 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
         usize::try_from(unsafe { (*self.system).paths.num })
             .map_err(|_| RuntimeError::new("Invalid System.Paths count"))
     }
-    fn path(&self, index: usize) -> RuntimeResult<Vec<i32>> {
+    fn path(&self, index: usize) -> RuntimeResult<Vec<Tchar>> {
         let path = unsafe { (*self.system).paths.data.cast::<TArrayRaw>().add(index).read_unaligned() };
         let count = usize::try_from(path.num).map_err(|_| RuntimeError::new("Invalid System.Paths string"))?;
         if count == 0 { return Ok(vec![0]); }
         if path.data.is_null() { return Err(RuntimeError::new("Null System.Paths string")); }
-        Ok(unsafe { std::slice::from_raw_parts(path.data.cast::<i32>(), count) }.to_vec())
+        Ok(unsafe { std::slice::from_raw_parts(path.data.cast::<Tchar>(), count) }.to_vec())
     }
-    fn base_dir(&self) -> RuntimeResult<Vec<i32>> {
+    fn base_dir(&self) -> RuntimeResult<Vec<Tchar>> {
         let mut base = self.access.data_root().join("System").into_os_string();
         base.push("/");
         let text = base.to_str().ok_or_else(|| RuntimeError::new("Invalid Unicode data root"))?;
-        Ok(text.chars().map(|ch| ch as i32).chain([0]).collect())
+        Ok(text.chars().map(|ch| ch as Tchar).chain([0]).collect())
     }
-    fn language(&self) -> RuntimeResult<Vec<i32>> {
-        let mut language = units_to_i32(&unsafe { &*self.access.config_storage() }.language_text());
+    fn language(&self) -> RuntimeResult<Vec<Tchar>> {
+        let mut language = units_to_tchar(&unsafe { &*self.access.config_storage() }.language_text());
         language.push(0);
         Ok(language)
     }
-    fn files(&self, pattern: &[i32]) -> RuntimeResult<DirectRegistryFiles> {
+    fn files(&self, pattern: &[Tchar]) -> RuntimeResult<DirectRegistryFiles> {
         let text = pattern.iter().copied().take_while(|&unit| unit != 0)
             .map(|unit| char::from_u32(unit as u32)).collect::<Option<String>>()
             .ok_or_else(|| RuntimeError::new("Invalid Unicode file name"))?;
         let spec = Path::new(&text);
         let directory = spec.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let pattern = CString::new(spec.file_name().unwrap_or_default().as_bytes())
+        let pattern = CString::new(spec.file_name().unwrap_or_default().as_encoded_bytes())
             .map_err(|_| RuntimeError::new("Invalid registry file pattern"))?;
         let mut files = Vec::new();
         // Native FindFiles returns an empty result when opendir fails, and stops
@@ -262,16 +265,16 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
                 let Ok(entry) = entry else { break; };
                 let name = entry.file_name();
                 if name.to_str().is_none() { continue; }
-                let candidate = CString::new(name.as_bytes())
+                let candidate = CString::new(name.as_encoded_bytes())
                     .map_err(|_| RuntimeError::new("Invalid registry file name"))?;
-                if unsafe { libc::fnmatch(pattern.as_ptr(), candidate.as_ptr(), 0) } != 0 { continue; }
+                if !crate::path::filename_matches(&pattern, &candidate) { continue; }
                 let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else { continue; };
                 if !metadata.is_dir() { files.push(name); }
             }
         }
         Ok(DirectRegistryFiles(files))
     }
-    fn visit_public(&self, filename: &[i32]) -> RuntimeResult<bool> {
+    fn visit_public(&self, filename: &[Tchar]) -> RuntimeResult<bool> {
         let filename: Vec<u32> = filename.iter().copied().take_while(|&unit| unit != 0).map(|unit| unit as u32).collect();
         let section = utf32("Public");
         let properties = {
@@ -281,7 +284,7 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
         };
         for (key, value) in properties {
             if !equal_ascii(&key, "Object") { continue; }
-            let mut source = units_to_i32(&value);
+            let mut source = units_to_tchar(&value);
             source.push(0);
             let row = parse_registry_row(&mut source)?;
             if equal_ascii(&row.1, "Class") && equal_ascii(&row.2, "Core.Commandlet") {
@@ -294,7 +297,7 @@ impl crate::object_registry::RegistryDiscoveryOps for DirectRegistryDiscovery<'_
 
 struct RegistryStorage {
     _entries: Vec<FRegistryObjectInfo>,
-    _strings: Vec<Box<[i32]>>,
+    _strings: Vec<Box<[Tchar]>>,
     raw: TArrayRaw,
 }
 
@@ -329,16 +332,16 @@ fn fstring_array(data: *mut c_void, len: usize) -> TArrayRaw {
     TArrayRaw { data, num: len as i32, max: len as i32 }
 }
 fn empty_array() -> TArrayRaw { fstring_array(ptr::null_mut(), 0) }
-fn to_tchar_box(text: &[u32]) -> RuntimeResult<Box<[i32]>> {
+fn to_tchar_box(text: &[u32]) -> RuntimeResult<Box<[Tchar]>> {
     let mut values = Vec::with_capacity(text.len() + 1);
-    values.extend(text.iter().copied().take_while(|unit| *unit != 0).map(|unit| i32::try_from(unit).unwrap_or(i32::MAX)));
+    values.extend(text.iter().copied().take_while(|unit| *unit != 0).map(|unit| Tchar::try_from(unit).unwrap_or(Tchar::MAX)));
     values.push(0);
     Ok(values.into_boxed_slice())
 }
-fn units_to_i32(text: &[u32]) -> Vec<i32> {
-    text.iter().copied().map(|unit| i32::try_from(unit).unwrap_or(i32::MAX)).collect()
+fn units_to_tchar(text: &[u32]) -> Vec<Tchar> {
+    text.iter().copied().map(|unit| Tchar::try_from(unit).unwrap_or(Tchar::MAX)).collect()
 }
-fn parse_registry_row(source: &mut [i32]) -> RuntimeResult<(Vec<u32>, Vec<u32>, Vec<u32>)> {
+fn parse_registry_row(source: &mut [Tchar]) -> RuntimeResult<(Vec<u32>, Vec<u32>, Vec<u32>)> {
     let offset = crate::object_registry::prepare_registry_value(source);
     let value = &source[offset..];
     Ok((
@@ -347,9 +350,9 @@ fn parse_registry_row(source: &mut [i32]) -> RuntimeResult<(Vec<u32>, Vec<u32>, 
         parse_config_value(value, "MetaClass=")?,
     ))
 }
-fn parse_config_value(text: &[i32], key: &str) -> RuntimeResult<Vec<u32>> {
-    let key: Vec<i32> = key.bytes().map(i32::from).chain([0]).collect();
-    let mut value = vec![0i32; 4096];
+fn parse_config_value(text: &[Tchar], key: &str) -> RuntimeResult<Vec<u32>> {
+    let key: Vec<Tchar> = key.bytes().map(Tchar::from).chain([0]).collect();
+    let mut value = vec![0 as Tchar; 4096];
     // SAFETY: all buffers are NUL-terminated TCHAR data and value has positive capacity.
     if !unsafe { crate::text_parse::parse_string(text.as_ptr(), key.as_ptr(), value.as_mut_ptr(), value.len() as i32) } {
         return Ok(Vec::new());
@@ -530,13 +533,24 @@ fn paths(args: &[CString]) -> RuntimeResult<PathBuf> {
             return Err(RuntimeError::new("Invalid -datadir: expected valid game data")
                 .with_context(&String::from_utf8_lossy(explicit)));
         }
-        PathBuf::from(std::ffi::OsStr::from_bytes(&result.text[0]))
+        bootstrap_path(&result.text[0])?
     } else {
         let result = hp2_bootstrap_paths::bootstrap_paths::run(8, b"", b"", &[], |_, _| 0);
         if !result.success { return Err(RuntimeError::new("No game data installed")); }
-        PathBuf::from(std::ffi::OsStr::from_bytes(&result.text[0]))
+        bootstrap_path(&result.text[0])?
     };
     Ok(root)
+}
+
+#[cfg(not(windows))]
+fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
+    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+}
+
+#[cfg(windows)]
+fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
+    std::str::from_utf8(bytes).map(PathBuf::from)
+        .map_err(|_| RuntimeError::new("Game data root is not valid Unicode"))
 }
 
 /// Runs the Rust-owned UCC session with process arguments including argv[0].
@@ -551,7 +565,7 @@ where
     O: UccOwner,
     F: FnOnce(CoreOptions) -> RuntimeResult<O>,
 {
-    let args = args.into_iter().map(|arg| CString::new(arg.as_os_str().as_bytes())).collect::<Result<Vec<_>, _>>();
+    let args = args.into_iter().map(|arg| CString::new(arg.into_encoded_bytes())).collect::<Result<Vec<_>, _>>();
     let args = match args {
         Ok(args) => args,
         Err(_) => { let _ = std::io::stderr().write_all(b"ucc: argument contains a NUL byte\n"); return 1; }
@@ -583,7 +597,7 @@ mod tests {
 
     #[test]
     fn registry_tuple_delimiters_are_not_part_of_class_identity() {
-        let mut source = "(Name=Core.HelloWorldCommandlet,Class=Class,MetaClass=Core.Commandlet)".encode_utf16().map(i32::from).collect::<Vec<_>>();
+        let mut source = "(Name=Core.HelloWorldCommandlet,Class=Class,MetaClass=Core.Commandlet)".encode_utf16().map(Tchar::from).collect::<Vec<_>>();
         source.push(0);
         let (object, class, meta) = parse_registry_row(&mut source).expect("parse registry row");
         assert_eq!(object, utf32("Core.HelloWorldCommandlet")[..25]);

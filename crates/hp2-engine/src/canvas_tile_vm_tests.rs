@@ -16,11 +16,12 @@ mod hotkey_rhs;
 mod hotkey_normal;
 use hp2_abi::engine::generated::{FFrame, TArrayRaw, UBitmap, UCanvas, UClass, UField, UFunction, UObject, UStruct, UTexture};
 use hp2_core::{
-    canonical_vm_native::VmNativeSpec,
-    core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult, ScriptDebugger},
+    canonical_vm_native::FrameFreeNativeSpec,
+    core_access::{CoreAccess, CoreOptions, CoreProcessMode, DebugCall, RuntimeError, RuntimeResult, ScriptDebugger},
     core_native_catalog::CoreNative,
     name_owner::FindName,
     object_owner::CanonicalNativeBinding,
+    script_call::{CallStorage, CallValue, NativeCall, NativeCaller, OutDestination},
 };
 use std::{cell::{Cell, RefCell}, fs::{self, OpenOptions}, io::Write, mem::{align_of, size_of}, path::{Path, PathBuf}, ptr, rc::Rc};
 
@@ -39,7 +40,7 @@ fn utf32(s: &str) -> Vec<u32> { s.chars().map(u32::from).collect() }
 
 struct FinishFailure;
 impl ScriptDebugger for FinishFailure {
-    unsafe fn debug_info(&self, _: CoreAccess<'_>, _: *mut UObject, _: *mut FFrame, text: &[u32], line: i32, input: i32) -> RuntimeResult<()> {
+    unsafe fn debug_info(&self, _: CoreAccess<'_>, _: DebugCall<'_>, text: &[u32], line: i32, input: i32) -> RuntimeResult<()> {
         DEBUG_CALLS.with(|n| n.set(n.get() + 1));
         if !text.is_empty() || line != 7 || input != 9 {
             return Err(RuntimeError::new("fixture unexpected DebugInfo payload"));
@@ -96,17 +97,20 @@ impl Fixture {
         fs::create_dir(root.join("System")).expect("create System");
         exclusive_write(&root.join("System/Default.ini"), b"").expect("isolated system ini");
         exclusive_write(&root.join("System/DefUser.ini"), b"").expect("isolated user ini");
-        journal(&root, "configuration recorded; starting EngineOwner::new").expect("journal setup milestone");
+        journal(&root, "configuration recorded; starting explicit synthetic EngineOwner").expect("journal setup milestone");
         let command_line = if strict { utf32("-STRICT") } else { Vec::new() };
-        let owner = match crate::EngineOwner::new(CoreOptions {
+        // SAFETY: this data-none fixture constructs trusted UFunctions and bytecode;
+        // it is not a retail execution root or production-source acceptance witness.
+        let owner = match unsafe { crate::EngineOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line, output, log_file: None,
-        }) {
+        }) } {
             Ok(owner) => owner,
             Err(error) => {
-                stderr_secondary(format_args!("EngineOwner::new first failure: {error:?}"));
-                journal_secondary(&root, format_args!("EngineOwner::new first failure: {error:?}"));
-                panic!("construct real EngineOwner; stop on setup failure: {error:?}");
+                stderr_secondary(format_args!("synthetic EngineOwner first failure: {error:?}"));
+                journal_secondary(&root, format_args!("synthetic EngineOwner first failure: {error:?}"));
+                panic!("construct synthetic EngineOwner; stop on setup failure: {error:?}");
             }
         };
         // Install the owner in the partial-setup guard before any later checkpoint.
@@ -334,14 +338,202 @@ impl Native {
     fn name(self) -> &'static str { match self { Self::Tile => "DrawTile", Self::Clipped => "DrawTileClipped" } }
     fn low(self) -> u8 { match self { Self::Tile => 0xd2, Self::Clipped => 0xd4 } }
 }
-fn installed(a: CoreAccess<'_>, native: Native) -> &'static VmNativeSpec {
-    let mut matches = crate::engine_vm_native::ENGINE_VM_NATIVES.iter().filter(|s| {
+fn installed(a: CoreAccess<'_>, native: Native) -> &'static FrameFreeNativeSpec {
+    let mut matches = crate::engine_vm_native::ENGINE_FRAME_FREE_CATALOGS.iter().flat_map(|catalog| catalog.iter()).filter(|s| {
         s.class_name == "Engine.Canvas" && s.function_name == native.name() && s.native_index == Some(native.index())
     });
     let found = matches.next().expect("actual aggregate entry");
     assert!(matches.next().is_none(), "exact aggregate entry must be unique");
-    assert!(a.effective_external_vm_native_is(native.index(), found), "actual installed descriptor wins Core and external precedence");
+    assert!(a.effective_frame_free_native_is(native.index(), found), "actual installed descriptor wins Core and external precedence");
     found
+}
+/// Declares the reflected `Engine.Canvas` native the way the retail package does: a native final
+/// function owned by the class with a Texture and six float parameters, no return or locals.
+/// The interpreted bridge needs this declaration to resolve the indexed native's signature.
+unsafe fn declare_native(
+    a: CoreAccess<'_>, canvas_class: *mut UClass, native: Native, function_class: *mut UClass,
+    make: unsafe fn(CoreAccess<'_>, *mut UClass, *mut UObject, &str, usize) -> *mut UObject,
+) -> *mut UFunction {
+    let function = unsafe { make(a, function_class, canvas_class.cast(), native.name(), align_of::<UFunction>()) }.cast::<UFunction>();
+    let texture_class = a.native_class("Engine.Texture").expect("Texture class");
+    let object_property = a.native_class("Core.ObjectProperty").expect("ObjectProperty class");
+    let float_property = a.native_class("Core.FloatProperty").expect("FloatProperty class");
+    let names = ["Tex", "XL", "YL", "U", "V", "UL", "VL"];
+    let mut previous: *mut hp2_abi::engine::generated::UProperty = ptr::null_mut();
+    let mut offset = 0_i32;
+    for (index, name) in names.iter().enumerate() {
+        let kind = if index == 0 { object_property } else { float_property };
+        let size = if index == 0 { size_of::<*mut UObject>() as i32 } else { 4 };
+        offset = (offset + size - 1) / size * size;
+        let property = unsafe { a.construct_object(kind, function.cast(), a.intern_str(name, FindName::Add).expect("parameter name"), 0x4000, ptr::null_mut()) }
+            .expect("canonical parameter").cast::<hp2_abi::engine::generated::UProperty>();
+        unsafe {
+            (*property).array_dim = 1; (*property).element_size = size; (*property).offset = offset;
+            (*property).property_flags = 0x80;
+            if index == 0 { (*property.cast::<hp2_abi::engine::generated::UObjectProperty>()).property_class = texture_class.cast(); }
+            if previous.is_null() {
+                (*function.cast::<UStruct>()).children = property.cast();
+                (*function.cast::<UStruct>()).constructor_link = ptr::null_mut();
+            } else {
+                (*previous.cast::<UField>()).next = property.cast();
+            }
+        }
+        offset += size;
+        previous = property;
+    }
+    unsafe {
+        (*function).function_flags = 0x401; (*function).i_native = native.index();
+        (*function).num_parms = 7; (*function).parms_size = u16::try_from(offset).expect("bounded parameters");
+        (*function).return_value_offset = u16::MAX;
+        (*function.cast::<UStruct>()).properties_size = offset;
+        (*function.cast::<UStruct>()).properties_align = 8;
+        // Append to the class's declaration chain; never replace the registered natives.
+        let structure = canvas_class.cast::<UStruct>();
+        let mut tail = (*structure).children.cast::<UField>();
+        if tail.is_null() { (*structure).children = function.cast(); }
+        else {
+            while !(*tail).next.is_null() { tail = (*tail).next.cast(); }
+            (*tail).next = function.cast();
+        }
+    }
+    function
+}
+/// Declares retail `Core.Object` binary float operators (`float A, float B` returning float,
+/// flags `0x3401`, return at offset 8) on the data-none Object class. Frame-free Core natives
+/// resolve their signature from this declaration exactly as they do from retail `Core.u`.
+unsafe fn declare_core_float_operators(
+    a: CoreAccess<'_>, function_class: *mut UClass,
+    make: unsafe fn(CoreAccess<'_>, *mut UClass, *mut UObject, &str, usize) -> *mut UObject,
+    operators: &[(&str, u16)],
+) {
+    let object_class = a.native_class("Core.Object").expect("Object class");
+    let float_property = a.native_class("Core.FloatProperty").expect("FloatProperty class");
+    for &(name, index) in operators {
+        let function = unsafe { make(a, function_class, object_class.cast(), name, align_of::<UFunction>()) }.cast::<UFunction>();
+        let mut previous: *mut hp2_abi::engine::generated::UProperty = ptr::null_mut();
+        for (slot, (parameter, flags)) in [("A", 0x80_u32), ("B", 0x80), ("ReturnValue", 0x580)].into_iter().enumerate() {
+            let property = unsafe { a.construct_object(float_property, function.cast(), a.intern_str(parameter, FindName::Add).expect("parameter name"), 0x4000, ptr::null_mut()) }
+                .expect("canonical parameter").cast::<hp2_abi::engine::generated::UProperty>();
+            unsafe {
+                (*property).array_dim = 1; (*property).element_size = 4; (*property).offset = slot as i32 * 4;
+                (*property).property_flags = flags;
+                if previous.is_null() {
+                    (*function.cast::<UStruct>()).children = property.cast();
+                    (*function.cast::<UStruct>()).constructor_link = ptr::null_mut();
+                } else {
+                    (*previous.cast::<UField>()).next = property.cast();
+                }
+            }
+            previous = property;
+        }
+        unsafe {
+            (*function).function_flags = 0x3401; (*function).i_native = index;
+            (*function).num_parms = 3; (*function).parms_size = 12; (*function).return_value_offset = 8;
+            (*function.cast::<UStruct>()).properties_size = 12;
+            (*function.cast::<UStruct>()).properties_align = 4;
+            let structure = object_class.cast::<UStruct>();
+            let mut tail = (*structure).children.cast::<UField>();
+            if tail.is_null() { (*structure).children = function.cast(); }
+            else {
+                while !(*tail).next.is_null() { tail = (*tail).next.cast(); }
+                (*tail).next = function.cast();
+            }
+        }
+    }
+}
+/// Binds a declared native through the production postload path, as the package loader does.
+unsafe fn bind_declared(a: CoreAccess<'_>, function: *mut UFunction) {
+    unsafe {
+        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
+        a.conditional_post_load(function.cast()).expect("postload binds the declared native");
+    }
+}
+
+/// Calls the declared tile native from a compiled caller: texture then six floats, all supplied.
+unsafe fn compiled_tile(a: CoreAccess<'_>, canvas: *mut UCanvas, function: *mut UFunction, texture: Option<*mut UTexture>, floats: [f32; 6]) -> RuntimeResult<()> {
+    unsafe { bind_declared(a, function); }
+    let signature = a.reflected_script_signature(function)?;
+    let mut storage = [0_u64; 4];
+    let presence = [true; 7];
+    let mut call = unsafe { NativeCall::new(signature, CallStorage { address: storage.as_mut_ptr().cast(), len: size_of_val(&storage) }, None, &presence, &[])? };
+    call.set_caller(NativeCaller { object: canvas.cast(), node: function.cast(), offset: 0 });
+    unsafe { call.set_object(CallValue::Argument(0), 0, texture.map_or(ptr::null_mut(), |t| t.cast()))?; }
+    for (slot, value) in floats.into_iter().enumerate() { call.set_float(CallValue::Argument(slot + 1), 0, value)?; }
+    unsafe { a.execute_script_function(canvas.cast(), function, &mut call) }
+}
+/// One reflected parameter of a text-native declaration: name, class, size, flags, bool mask.
+type TextParam = (&'static str, &'static str, i32, u32, u32);
+/// Retail `Engine.Canvas` text declarations (layouts.json): flags 0x401, Text is a coerced string,
+/// XL/YL are out floats, CR/numChars are optional.
+const STR_LEN: (&str, u16, [TextParam; 3]) = ("StrLen", 464, [("Text", "Core.StrProperty", 16, 0x400880, 0), ("XL", "Core.FloatProperty", 4, 0x180, 0), ("YL", "Core.FloatProperty", 4, 0x180, 0)]);
+const TEXT_SIZE: (&str, u16, [TextParam; 3]) = ("TextSize", 470, [("Text", "Core.StrProperty", 16, 0x400880, 0), ("XL", "Core.FloatProperty", 4, 0x180, 0), ("YL", "Core.FloatProperty", 4, 0x180, 0)]);
+const DRAW_TEXT: (&str, u16, [TextParam; 3]) = ("DrawText", 465, [("Text", "Core.StrProperty", 16, 0x400880, 0), ("CR", "Core.BoolProperty", 4, 0x90, 1), ("NumChars", "Core.IntProperty", 4, 0x90, 0)]);
+
+unsafe fn declare_text_native(
+    a: CoreAccess<'_>, canvas_class: *mut UClass, function_class: *mut UClass,
+    make: unsafe fn(CoreAccess<'_>, *mut UClass, *mut UObject, &str, usize) -> *mut UObject,
+    (name, index, params): &(&str, u16, [TextParam; 3]),
+) -> *mut UFunction {
+    let function = unsafe { make(a, function_class, canvas_class.cast(), name, align_of::<UFunction>()) }.cast::<UFunction>();
+    let mut previous: *mut hp2_abi::engine::generated::UProperty = ptr::null_mut();
+    let mut constructor_previous: *mut hp2_abi::engine::generated::UProperty = ptr::null_mut();
+    let mut offset = 0_i32;
+    for (pname, kind, size, flags, mask) in params {
+        offset = (offset + size.min(&4) - 1) / size.min(&4) * size.min(&4);
+        let class = a.native_class(kind).expect("property class");
+        let property = unsafe { a.construct_object(class, function.cast(), a.intern_str(pname, FindName::Add).expect("parameter name"), 0x4000, ptr::null_mut()) }
+            .expect("canonical parameter").cast::<hp2_abi::engine::generated::UProperty>();
+        unsafe {
+            (*property).array_dim = 1; (*property).element_size = *size; (*property).offset = offset; (*property).property_flags = *flags;
+            if *kind == "Core.BoolProperty" { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask = *mask; }
+            if previous.is_null() { (*function.cast::<UStruct>()).children = property.cast(); } else { (*previous.cast::<UField>()).next = property.cast(); }
+            if *kind == "Core.StrProperty" {
+                if constructor_previous.is_null() { (*function.cast::<UStruct>()).constructor_link = property.cast(); }
+                else { (*constructor_previous).constructor_link_next = property.cast(); }
+                constructor_previous = property;
+            }
+        }
+        offset += size;
+        previous = property;
+    }
+    unsafe {
+        (*function).function_flags = 0x401; (*function).i_native = *index;
+        (*function).num_parms = 3; (*function).parms_size = u16::try_from(offset).expect("bounded parameters");
+        (*function).return_value_offset = u16::MAX;
+        (*function.cast::<UStruct>()).properties_size = offset;
+        (*function.cast::<UStruct>()).properties_align = 8;
+        let structure = canvas_class.cast::<UStruct>();
+        let mut tail = (*structure).children.cast::<UField>();
+        if tail.is_null() { (*structure).children = function.cast(); }
+        else {
+            while !(*tail).next.is_null() { tail = (*tail).next.cast(); }
+            (*tail).next = function.cast();
+        }
+    }
+    function
+}
+
+/// Calls a declared text native from a compiled caller with the string "Hi"; returns its two out floats
+/// when the declaration has them.
+unsafe fn compiled_text(a: CoreAccess<'_>, canvas: *mut UCanvas, function: *mut UFunction, optional_present: bool, with_outs: bool) -> RuntimeResult<[f32; 2]> {
+    unsafe { bind_declared(a, function); }
+    let signature = a.reflected_script_signature(function)?;
+    let mut storage = [0_u64; 4];
+    let mut outs = [f32::NAN; 2];
+    let destinations = [
+        OutDestination { argument: 1, storage: CallStorage { address: (&raw mut outs[0]).cast(), len: 4 }, bit_mask: 0 },
+        OutDestination { argument: 2, storage: CallStorage { address: (&raw mut outs[1]).cast(), len: 4 }, bit_mask: 0 },
+    ];
+    let presence = [true, with_outs || optional_present, with_outs || optional_present];
+    let base = storage.as_mut_ptr().cast::<u8>();
+    let result = {
+        let mut call = unsafe { NativeCall::new(signature, CallStorage { address: base, len: size_of_val(&storage) }, None, &presence, if with_outs { &destinations } else { &[] })? };
+        call.set_caller(NativeCaller { object: canvas.cast(), node: function.cast(), offset: 0 });
+        call.set_string(CallValue::Argument(0), 0, &utf32("Hi"))?;
+        unsafe { a.execute_script_function(canvas.cast(), function, &mut call) }
+    };
+    unsafe { a.destroy_owned_fstring(base.cast()).expect("destroy fixture string"); }
+    result.map(|()| outs)
 }
 fn program(native: Native, tex: Option<i32>, null_context: bool, xl: f32, yl: f32, debug: bool) -> Vec<u8> {
     let mut code = vec![0x19, if null_context { 0x2a } else { 0x17 }, 0, 0, 0];
@@ -419,8 +611,9 @@ fn run_case(label: &str, native: Native, case: Case, strict: bool, selected: boo
     let a = fx.a();
     let descriptor = installed(a, native);
     fx.checkpoint("descriptor identity checked; constructing Canvas");
-    let binding = CanonicalNativeBinding::External(descriptor.handler);
+    let binding = CanonicalNativeBinding::FrameFree(descriptor);
     let canvas_class = unsafe { class(a, "Engine.Canvas", size_of::<UCanvas>(), UCanvas::NATIVE_ALIGNMENT) };
+    let declared = unsafe { declare_native(a, canvas_class, native, class(a, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>()), object) };
     let canvas = unsafe { object(a, canvas_class, a.transient_package(), "TileCanonicalCanvas", UCanvas::NATIVE_ALIGNMENT) }.cast::<UCanvas>();
     assert!(unsafe { ptr::addr_of!((*canvas).frame).read_unaligned().is_null() });
     assert!(unsafe { ptr::addr_of!((*canvas).viewport).read_unaligned().is_null() });
@@ -520,6 +713,34 @@ fn run_case(label: &str, native: Native, case: Case, strict: bool, selected: boo
             _ => unreachable!("other cases handled above"),
         }
         assert_eq!(observed.after, expected, "exact Canvas bits");
+        // Compiled caller: the same declared native through `execute_script_function`, from the same
+        // starting Canvas, must reach the identical Canvas bits and the identical log output.
+        if !selected {
+            unsafe { set_canvas(canvas, 0); }
+            assert_eq!(unsafe { snapshot(canvas) }, observed.before, "compiled caller starts from the interpreted start state");
+            LOGS.with(|logs| logs.borrow_mut().clear());
+            unsafe { compiled_tile(a, canvas, declared, tex, [xl, yl, 1.0, 2.0, 8.0, 6.0]) }.expect("compiled tile call");
+            assert_eq!(unsafe { snapshot(canvas) }, expected, "compiled caller: exact Canvas bits");
+            assert_eq!(LOGS.with(|logs| logs.borrow().clone()), observed.logs, "compiled caller: identical log output");
+            if matches!((native, case), (Native::Tile, Case::StyleNone)) {
+                let function_class = unsafe { class(a, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>()) };
+                let before_text = unsafe { snapshot(canvas) };
+                let str_len = unsafe { declare_text_native(a, canvas_class, function_class, object, &STR_LEN) };
+                let text_size = unsafe { declare_text_native(a, canvas_class, function_class, object, &TEXT_SIZE) };
+                let draw_text = unsafe { declare_text_native(a, canvas_class, function_class, object, &DRAW_TEXT) };
+                let len = unsafe { compiled_text(a, canvas, str_len, true, true) };
+                let size = unsafe { compiled_text(a, canvas, text_size, true, true) };
+                let draw = unsafe { compiled_text(a, canvas, draw_text, false, false) };
+                let observed_text = format!("StrLen={len:?} TextSize={size:?} DrawText={draw:?} canvas_before={before_text:?} canvas_after={:?}\n", unsafe { snapshot(canvas) });
+                exclusive_write(&fx.root.join("compiled-text-observed.txt"), observed_text.as_bytes()).expect("record compiled text observation");
+                // Characterized from the unchanged owners on this font-less data-none Canvas: both measuring
+                // natives write their out floats as (0, 0); DrawText succeeds; none moves the Canvas.
+                assert_eq!(len.expect("compiled StrLen"), [0.0, 0.0], "compiled StrLen out floats");
+                assert_eq!(size.expect("compiled TextSize"), [0.0, 0.0], "compiled TextSize out floats");
+                draw.expect("compiled DrawText");
+                assert_eq!(unsafe { snapshot(canvas) }, before_text, "compiled text natives leave the font-less Canvas unchanged");
+            }
+        }
     }
     fx.finish().expect("checked EngineOwner shutdown");
 }

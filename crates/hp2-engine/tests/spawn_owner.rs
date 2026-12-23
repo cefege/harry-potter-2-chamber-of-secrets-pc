@@ -38,6 +38,7 @@ fn rejected_static_class_does_not_publish_and_spawned_actor_retains_world_identi
     std::fs::write(root.join("System/Default.ini"), "").expect("empty configuration");
     std::fs::write(root.join("System/DefUser.ini"), "").expect("empty user configuration");
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),

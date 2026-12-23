@@ -5,31 +5,12 @@ use crate::input_pump::{RepaintCandidate, repaint_replaces_best};
 use std::ffi::c_void;
 use std::ptr;
 
-/// Replaces `Hp2PlatformClientLeaf_SdlQuit` (`SDLClient.cpp:105-106`) and
-/// `Hp2PlatformViewportLeaf_SdlQuit` (`SDLViewport.cpp:169`, now removed
-/// from `viewport_policy`'s `execution` module too), called directly
-/// instead of through a leaf since `SDL_Quit` touches no UObject/engine
-/// state.
-#[cfg(feature = "sdl")]
-mod sdl_ffi {
-    unsafe extern "C" {
-        pub fn SDL_Quit();
-    }
+#[cfg(feature = "native-window")]
+fn shutdown_window_runtime() {
+    crate::native_window::shutdown();
 }
-
-/// `SDL_Quit()`, with no additional joystick close or viewport traversal
-/// (replaces `Hp2PlatformClientLeaf_SdlQuit`, `SDLClient.cpp:105-106`, and
-/// `Hp2PlatformViewportLeaf_SdlQuit`, `SDLViewport.cpp:169`). A no-op
-/// without the `sdl` feature, matching every other guarded SDL entry
-/// point in this crate (no SDL is ever initialized in that build). Safe to
-/// call at any time, even if SDL was never initialized or `SDL_Quit` was
-/// already called (SDL treats both as a no-op).
-#[cfg(feature = "sdl")]
-pub(crate) fn sdl_quit() {
-    unsafe { sdl_ffi::SDL_Quit() }
-}
-#[cfg(not(feature = "sdl"))]
-pub(crate) fn sdl_quit() {}
+#[cfg(not(feature = "native-window"))]
+fn shutdown_window_runtime() {}
 
 /// Native scalar fields used by the policy. No layout of USDLClient is exposed.
 ///
@@ -344,7 +325,7 @@ fn destroy(services: &Hp2PlatformClientServices) -> Result<(), i32> {
         services.simple(L::RemoveFirstViewport)?;
         services.object_call(L::DeleteViewport, viewport)?;
     }
-    sdl_quit();
+    shutdown_window_runtime();
     services.simple(L::SuperDestroy)
 }
 
@@ -390,12 +371,12 @@ fn tick(services: &Hp2PlatformClientServices) -> Result<(), i32> {
     Ok(())
 }
 
-/// Close the current SDL handle before clearing any native client fields.
+/// Close the current joystick handle before clearing any client fields.
 ///
 /// # Safety
-/// Services satisfy the checked callback contract and Joystick is a valid
-/// still-open SDL handle or null. SDL callbacks cannot unwind through Rust.
-#[cfg(feature = "sdl")]
+/// Services satisfy the checked callback contract, and Joystick is null or a
+/// live handle opened on this thread. Callbacks cannot unwind through Rust.
+#[cfg(feature = "native-window")]
 pub unsafe fn close_joystick(services: Hp2PlatformClientServices) -> Result<(), i32> {
     use Hp2PlatformClientField as F;
     use Hp2PlatformClientLeaf as L;
@@ -412,15 +393,12 @@ pub unsafe fn close_joystick(services: Hp2PlatformClientServices) -> Result<(), 
     services.write_int(F::JoyHatFoldsToButtons, 0)
 }
 
-/// Close first, sample live configuration, reuse the existing SDL open policy,
-/// publish the handle even on ordinary failure, then publish counts on success.
+/// Close first, sample live configuration, then publish the opened handle and counts.
 ///
 /// # Safety
-/// Services satisfy the checked callback contract and SDL callbacks cannot
-/// unwind through Rust. The nested CloseJoystick leaf still reenters
-/// `USDLClient::CloseJoystick`, retaining its own unwind label (now hp2-ffi's
-/// `native_guard::guarded`, not a C++ method guard).
-#[cfg(feature = "sdl")]
+/// Services satisfy the checked callback contract and callbacks cannot unwind
+/// through Rust. The nested CloseJoystick leaf retains its synchronous reentry.
+#[cfg(feature = "native-window")]
 pub unsafe fn open_joystick(services: Hp2PlatformClientServices) -> Result<i32, i32> {
     use Hp2PlatformClientField as F;
     use Hp2PlatformClientLeaf as L;
@@ -451,7 +429,7 @@ pub unsafe fn open_joystick(services: Hp2PlatformClientServices) -> Result<i32, 
 /// `native_guard::guarded` under the action's original native method name.
 /// Returns zero on success; errors are exact native callback statuses. The
 /// joystick open/close entry points are separate because they require the
-/// SDL feature.
+/// native-window feature.
 ///
 /// # Safety
 /// Services satisfy their callback/lifetime contract. All native object tokens
@@ -477,7 +455,7 @@ pub unsafe fn run(
             }
         }
         A::ShutdownAfterError => {
-            sdl_quit();
+            shutdown_window_runtime();
             services.simple(L::SuperShutdownAfterError)?;
         }
         A::Tick => tick(&services)?,

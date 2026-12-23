@@ -3,7 +3,7 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::name_owner::FindName;
 use crate::vm_state::{self, StateOps};
-use hp2_abi::engine::generated::{FStateFrame, TArrayRaw, UClass, UField, UFunction, UObject, UState, UStruct};
+use hp2_abi::engine::generated::{FStateFrame, UClass, UField, UFunction, UObject, UState, UStruct};
 use std::ffi::c_void;
 use std::ptr;
 
@@ -176,6 +176,7 @@ impl StateOps for CoreStateOps<'_> {
         let state_frame = frame(object.cast());
         if !state_frame.is_null() {
             unsafe {
+                crate::script_state::invalidate(state_frame);
                 ptr::addr_of_mut!((*state_frame).node).write(state);
                 ptr::addr_of_mut!((*state_frame).state_node).write(state);
                 ptr::addr_of_mut!((*state_frame).code).write(ptr::null_mut());
@@ -230,7 +231,10 @@ impl StateOps for CoreStateOps<'_> {
     fn set_node(&mut self, object: *mut c_void, state: *mut c_void) -> RuntimeResult<()> {
         let state_frame = frame(object.cast());
         if !state_frame.is_null() {
-            unsafe { ptr::addr_of_mut!((*state_frame).node).write(state) };
+            unsafe {
+                crate::script_state::invalidate(state_frame);
+                ptr::addr_of_mut!((*state_frame).node).write(state);
+            }
         }
         Ok(())
     }
@@ -244,6 +248,7 @@ impl StateOps for CoreStateOps<'_> {
         let state_frame = frame(object.cast());
         if !state_frame.is_null() {
             unsafe { ptr::addr_of_mut!((*state_frame).code).write(code) };
+            unsafe { self.access.bind_state_resume(state_frame, state.cast(), Some(offset))?; }
         }
         Ok(())
     }
@@ -251,7 +256,12 @@ impl StateOps for CoreStateOps<'_> {
     fn clear_code(&mut self, object: *mut c_void) -> RuntimeResult<()> {
         let state_frame = frame(object.cast());
         if !state_frame.is_null() {
-            unsafe { ptr::addr_of_mut!((*state_frame).code).write(ptr::null_mut()) };
+            unsafe {
+                crate::script_state::invalidate(state_frame);
+                ptr::addr_of_mut!((*state_frame).code).write(ptr::null_mut());
+                let node = ptr::addr_of!((*state_frame).node).read().cast::<UState>();
+                if !node.is_null() { self.access.bind_state_resume(state_frame, node, None)?; }
+            }
         }
         Ok(())
     }
@@ -310,19 +320,6 @@ impl crate::vm_object::ProbeOps for CoreProbeOps<'_> {
 }
 
 impl CoreAccess<'_> {
-    pub(crate) fn goto_state(self, object: *mut UObject, requested: i32) -> RuntimeResult<i32> {
-        if requested == self.get_state_name(object)? {
-            return Ok(vm_state::GOTO_SUCCESS);
-        }
-        let mut ops = CoreStateOps::new(self)?;
-        vm_state::goto_state_with(object.cast(), requested, &mut ops)
-    }
-
-    fn transition_state(self, object: *mut UObject, requested: i32) -> RuntimeResult<i32> {
-        let mut ops = CoreStateOps::new(self)?;
-        vm_state::goto_state_with(object.cast(), requested, &mut ops)
-    }
-
     pub(crate) fn goto_label(self, object: *mut UObject, label: i32) -> RuntimeResult<i32> {
         if object.is_null() {
             return Err(RuntimeError::new("Invalid Core state object"));
@@ -343,7 +340,12 @@ impl CoreAccess<'_> {
         Ok(found)
     }
 
-    pub(crate) fn goto_state_and_label(
+    /// Applies the canonical GotoState/label policy without an execution frame.
+    ///
+    /// # Safety
+    /// `object` is a live canonical receiver. `current_before_operands` is its
+    /// state name captured before evaluating potentially reentrant operands.
+    pub unsafe fn goto_state_and_label(
         self,
         object: *mut UObject,
         requested: i32,
@@ -479,7 +481,9 @@ impl CoreAccess<'_> {
         }
     }
 
-    pub(crate) fn get_state_name(self, object: *mut UObject) -> RuntimeResult<i32> {
+    /// # Safety
+    /// `object` is a live canonical receiver owned by this Core.
+    pub unsafe fn get_state_name(self, object: *mut UObject) -> RuntimeResult<i32> {
         if object.is_null() {
             return Err(RuntimeError::new("Invalid Core state object"));
         }

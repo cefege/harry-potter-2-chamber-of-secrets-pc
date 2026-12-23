@@ -7,7 +7,6 @@ const OWNER: usize = 20;
 const CLIENT: usize = 30;
 const SERVER: usize = 31;
 const DEMO: usize = 32;
-const CODE: usize = 40;
 const FAILURE: i32 = 73;
 fn ptr(value: usize) -> *mut c_void {
     value as *mut c_void
@@ -31,8 +30,6 @@ enum Call {
     Exchange,
     Flags(i32, i32),
     Reset,
-    Code,
-    Restore(usize),
 }
 
 #[derive(Clone)]
@@ -54,8 +51,6 @@ struct World {
     recording: i32,
     client_recording: i32,
     client_net_func: i32,
-    has_stack: bool,
-    code: usize,
 }
 impl Default for World {
     fn default() -> Self {
@@ -80,8 +75,6 @@ impl Default for World {
             recording: 0,
             client_recording: 0,
             client_net_func: 1,
-            has_stack: true,
-            code: CODE,
         }
     }
 }
@@ -231,12 +224,7 @@ unsafe extern "C" fn send(
     server: i32,
 ) -> i32 {
     let w = unsafe { &mut *ctx.cast::<World>() };
-    let result = w.call(Call::Send(connection as usize, function as usize, server));
-    // Parameter stepping can advance the VM before serialization throws.
-    if w.has_stack {
-        w.code += 1;
-    }
-    result
+    w.call(Call::Send(connection as usize, function as usize, server))
 }
 unsafe extern "C" fn exchange_roles(ctx: *mut c_void) -> i32 {
     enter!(ctx, w, Call::Exchange);
@@ -252,20 +240,6 @@ unsafe extern "C" fn demo_flags(ctx: *mut c_void, recording: i32, client: i32) -
 unsafe extern "C" fn reset(ctx: *mut c_void) -> i32 {
     enter!(ctx, w, Call::Reset);
     w.client_net_func = 0;
-    0
-}
-unsafe extern "C" fn stack_code(ctx: *mut c_void, out: *mut *mut c_void) -> i32 {
-    enter!(ctx, w, Call::Code);
-    unsafe {
-        *out = if w.has_stack { ptr(w.code) } else { ptr(0) };
-    }
-    0
-}
-unsafe extern "C" fn restore(ctx: *mut c_void, code: *mut c_void) -> i32 {
-    enter!(ctx, w, Call::Restore(code as usize));
-    if w.has_stack {
-        w.code = code as usize;
-    }
     0
 }
 fn services(context: *mut c_void) -> Hp2ActorRpcServices {
@@ -287,8 +261,6 @@ fn services(context: *mut c_void) -> Hp2ActorRpcServices {
         exchange_roles,
         demo_flags,
         reset_client_demo_net_func: reset,
-        stack_code,
-        restore_stack_code: restore,
     }
 }
 fn remote(w: &mut World) -> (Result<i32, i32>, usize) {
@@ -360,7 +332,7 @@ fn rejection_absorption_and_playback_precedence() {
 }
 
 #[test]
-fn standalone_records_demo_before_returning_zero_and_restores_code() {
+fn standalone_records_demo_before_returning_zero() {
     let mut w = World {
         role: 2,
         mode: 0,
@@ -384,13 +356,10 @@ fn standalone_records_demo_before_returning_zero_and_restores_code() {
             Call::Reset,
             Call::DemoConnection,
             Call::Check(DEMO),
-            Call::Code,
             Call::Send(DEMO, ROOT, 1),
-            Call::Restore(CODE),
             Call::Mode(0),
         ]
     );
-    assert_eq!(w.code, CODE);
     let mut w = World {
         role: 2,
         mode: 0,
@@ -472,7 +441,6 @@ fn server_client_routes_reliability_and_saturation() {
                         .contains(&Call::Send(connection, ROOT, i32::from(mode != 1))),
                     reliable != 0 || ready != 0
                 );
-                assert_eq!(w.code, CODE + usize::from(reliable != 0 || ready != 0));
             }
         }
     }
@@ -500,59 +468,47 @@ fn demo_eligibility_and_client_local_authority_rejection() {
 }
 
 #[test]
-fn demo_client_server_flags_roles_condition_and_optional_stack() {
+fn demo_client_server_flags_roles_and_condition() {
     for client in [false, true] {
         for condition in [0, 1] {
-            for has_stack in [false, true] {
-                let mut w = World {
-                    mode: if client { 1 } else { 2 },
-                    role: 2,
-                    remote_role: 4,
-                    condition,
-                    has_stack,
-                    ..Default::default()
-                };
-                assert_eq!(demo(&mut w), (Ok(()), ROOT));
-                let mut expected = vec![
-                    Call::Snapshot(FUNCTION),
-                    Call::Mode(1),
-                    Call::Super(FUNCTION),
-                    Call::Super(ROOT),
-                ];
-                if client {
-                    expected.push(Call::Exchange);
-                }
-                expected.extend([
-                    Call::Flags(1, i32::from(client)),
-                    Call::Condition(ROOT, if client { 4 } else { 2 }, 1, i32::from(client)),
-                    Call::Flags(0, 0),
-                ]);
-                if client {
-                    expected.push(Call::Exchange);
-                }
-                expected.push(Call::Reset);
-                if condition != 0 {
-                    expected.extend([
-                        Call::DemoConnection,
-                        Call::Check(DEMO),
-                        Call::Code,
-                        Call::Send(DEMO, ROOT, 1),
-                        Call::Restore(if has_stack { CODE } else { 0 }),
-                    ]);
-                }
-                assert_eq!(w.calls, expected);
-                assert_eq!(
-                    (
-                        w.role,
-                        w.remote_role,
-                        w.recording,
-                        w.client_recording,
-                        w.client_net_func,
-                        w.code
-                    ),
-                    (2, 4, 0, 0, 0, CODE)
-                );
+            let mut w = World {
+                mode: if client { 1 } else { 2 },
+                role: 2,
+                remote_role: 4,
+                condition,
+                ..Default::default()
+            };
+            assert_eq!(demo(&mut w), (Ok(()), ROOT));
+            let mut expected = vec![
+                Call::Snapshot(FUNCTION),
+                Call::Mode(1),
+                Call::Super(FUNCTION),
+                Call::Super(ROOT),
+            ];
+            if client {
+                expected.push(Call::Exchange);
             }
+            expected.extend([
+                Call::Flags(1, i32::from(client)),
+                Call::Condition(ROOT, if client { 4 } else { 2 }, 1, i32::from(client)),
+                Call::Flags(0, 0),
+            ]);
+            if client {
+                expected.push(Call::Exchange);
+            }
+            expected.push(Call::Reset);
+            if condition != 0 {
+                expected.extend([
+                    Call::DemoConnection,
+                    Call::Check(DEMO),
+                    Call::Send(DEMO, ROOT, 1),
+                ]);
+            }
+            assert_eq!(w.calls, expected);
+            assert_eq!(
+                (w.role, w.remote_role, w.recording, w.client_recording, w.client_net_func),
+                (2, 4, 0, 0, 0)
+            );
         }
     }
 }
@@ -581,7 +537,6 @@ fn recording_routes_before_network_checks_and_uses_independent_function_slot() {
             .count(),
         2
     );
-    assert_eq!(w.code, CODE + 1);
     let mut w = World {
         role: 2,
         demo: 1,
@@ -662,7 +617,7 @@ fn throwing_demo_condition_does_not_run_legacy_cleanup() {
 }
 
 #[test]
-fn throwing_demo_serializer_does_not_restore_stack_code() {
+fn demo_serializer_failure_preserves_committed_roles_and_flags() {
     let mut baseline = World::default();
     assert_eq!(demo(&mut baseline).0, Ok(()));
     let send_index = baseline
@@ -677,7 +632,6 @@ fn throwing_demo_serializer_does_not_restore_stack_code() {
     };
     assert_eq!(demo(&mut w), (Err(FAILURE), ROOT));
     assert_eq!(w.calls.last(), Some(&Call::Send(DEMO, ROOT, 1)));
-    assert_eq!(w.code, CODE + 1);
     assert_eq!(
         (w.recording, w.client_recording, w.client_net_func),
         (0, 0, 0)

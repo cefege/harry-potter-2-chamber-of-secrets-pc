@@ -38,7 +38,7 @@ class BundleIntegrityContracts(unittest.TestCase):
         identifier: str = "com.hp2.native",
         executable_name: str = "HarryPotter2",
         magic: bytes = check_bundle.MACHO_ARM64_MAGIC,
-        openal: bool = True,
+        openal: bool = False,
     ) -> None:
         if self.bundle.exists():
             shutil.rmtree(self.bundle)
@@ -179,11 +179,18 @@ class BundleIntegrityContracts(unittest.TestCase):
 
     # -- frameworks --------------------------------------------------------
 
-    def test_missing_openal_fails_with_framework_reason(self) -> None:
-        self._make_bundle(openal=False)
-        report = self._report()
+    def test_retired_native_middleware_is_rejected(self) -> None:
+        self._make_bundle(openal=True)
+        with self._codesign():
+            report = self._report()
         self.assertEqual(report["status"], "fail")
-        self.assertEqual(report["reason_code"], "bundle.framework_missing")
+        self.assertEqual(report["reason_code"], "bundle.unexpected_framework")
+
+    def test_absent_empty_frameworks_directory_is_allowed(self) -> None:
+        (self.bundle / "Contents" / "Frameworks").rmdir()
+        with self._codesign():
+            report = self._report()
+        self.assertEqual(report["status"], "pass")
 
     def test_info_plist_template_opts_into_game_mode(self) -> None:
         template = (REPOSITORY_ROOT / "Build/CMake/HarryPotter2-Info.plist.in").read_text()

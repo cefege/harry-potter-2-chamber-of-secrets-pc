@@ -2,9 +2,9 @@
 """Process and source contracts: the game never opens a startup launcher UI.
 
 The process cases use only an empty temporary HOME/cwd outside the repository
-(`data-none`). They prove the no-data and invalid-root exits and that removed UI
-source/dependencies stay removed. They do not prove stock-menu delivery or any
-physical window behavior; boot into data is covered by separate process tests.
+(`data-none`). They prove both no-data and invalid-root exits include retail import
+guidance and that removed UI source/dependencies stay removed.
+They do not prove menu or window behavior; data-backed boot has separate process tests.
 """
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ class NoStartupLauncher(unittest.TestCase):
         result = run_game("-datadir=/nonexistent-hp2-root")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("invalid -datadir", result.stderr)
+        self.assertIn("hp2_import --profile retail-only --output", result.stderr)
         self.assertNotIn("launcher", result.stderr.lower())
 
     def test_removed_startup_ui_stays_removed(self):

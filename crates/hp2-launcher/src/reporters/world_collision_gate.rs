@@ -1665,7 +1665,7 @@ impl State {
     pub fn flush(&self) {
         let marker = self.gate_marker();
         let document = self.serialize();
-        match write_report(self.report_path.as_bytes(), &document) {
+        match write_report(std::ffi::OsStr::new(&self.report_path), &document) {
             Ok(()) => {
                 println!("<{marker}> report={} steps={}", self.report_path, self.steps.len());
             }

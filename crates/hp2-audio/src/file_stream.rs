@@ -388,7 +388,7 @@ fn worker(runtime: Arc<Runtime>) {
 pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_void) -> i32 {
     guard("hp2_rs_stream_init", 1, || unsafe {
         *output = ptr::null_mut();
-        let mut lifecycle = lock(&LIFECYCLE);
+        let _lifecycle = lock(&LIFECYCLE);
         if let Some(runtime) = lock(&RUNTIME).as_ref() {
             *output = Arc::as_ptr(runtime).cast_mut().cast();
             return 0;
@@ -412,22 +412,26 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
             work: Mutex::new(Work::default()),
             ready: Condvar::new(),
         });
-        let worker_runtime = Arc::clone(&runtime);
-        let started = thread::Builder::new()
-            .name("hp2-file-stream".into())
-            .spawn(move || {
-                guard(
-                    "file_stream_worker",
-                    (),
-                    AssertUnwindSafe(|| worker(worker_runtime)),
-                );
-            });
-        let Ok(worker) = started else {
-            return 0;
-        };
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let worker_runtime = Arc::clone(&runtime);
+            let started = thread::Builder::new()
+                .name("hp2-file-stream".into())
+                .spawn(move || {
+                    guard(
+                        "file_stream_worker",
+                        (),
+                        AssertUnwindSafe(|| worker(worker_runtime)),
+                    );
+                });
+            let Ok(worker) = started else {
+                return 0;
+            };
+            let mut lifecycle = _lifecycle;
+            *lifecycle = Some(worker);
+        }
         *output = Arc::as_ptr(&runtime).cast_mut().cast();
         *lock(&RUNTIME) = Some(runtime);
-        *lifecycle = Some(worker);
         0
     })
 }
@@ -640,8 +644,9 @@ pub unsafe extern "C" fn hp2_rs_stream_request(
         {
             return 0;
         }
-        if crate::verification::enabled() {
-            // Deterministic verification: complete the refill under the same
+        if cfg!(target_family = "wasm") || crate::verification::enabled() {
+            // Browser files are staged in memory and the browser target has no
+            // worker thread. Complete the refill under the same
             // per-stream lock and with the same decoder/queue/cancellation
             // lifecycle the worker uses, but before returning, so a pending
             // chunk never waits on OS scheduling. The pending queue stays empty

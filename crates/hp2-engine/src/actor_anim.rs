@@ -241,7 +241,10 @@ pub unsafe fn is_animating_channel(
     }
 }
 
-/// Script-frame diagnostics for the animation query natives.
+/// Script diagnostics for the animation query natives.
+///
+/// The second argument of each callback is the opaque `diagnostics` pointer given to the exec
+/// kernel; the kernel never reads it, it only identifies the calling script position to the owner.
 #[repr(C)]
 pub struct Hp2ScriptAnimLogServices {
     pub context: *mut c_void,
@@ -282,9 +285,10 @@ pub unsafe fn exec_is_animating(
 
 /// Executes GetAnimGroup's result and diagnostics with source effect ordering.
 /// # Safety
-/// Actor/name/frame/output and synchronous provider records remain live.
+/// Actor/name/output and synchronous provider records remain live; `diagnostics` is only
+/// handed back to the logging services.
 pub unsafe fn exec_get_anim_group(
-    actor: *mut c_void, name: *mut c_void, frame: *mut c_void, out: *mut c_void,
+    actor: *mut c_void, name: *mut c_void, diagnostics: *mut c_void, out: *mut c_void,
     animation: impl FnOnce() -> Result<Hp2ActorAnimServices, i32>,
     group: impl FnOnce() -> Result<Hp2ActorAnimGroupServices, i32>,
     logging: impl FnOnce() -> Result<Hp2ScriptAnimLogServices, i32>,
@@ -294,7 +298,7 @@ pub unsafe fn exec_get_anim_group(
         if mesh.is_null() {
             out.cast::<u32>().write_unaligned(0);
             let log = match logging() { Ok(value) => value, Err(status) => return status };
-            return (log.no_mesh)(log.context, frame, 0);
+            return (log.no_mesh)(log.context, diagnostics, 0);
         }
         let animation = match animation() { Ok(value) => value, Err(status) => return status };
         let group = match group() { Ok(value) => value, Err(status) => return status };
@@ -303,7 +307,7 @@ pub unsafe fn exec_get_anim_group(
         if status != 0 { return status; }
         if found == 0 {
             let log = match logging() { Ok(value) => value, Err(status) => return status };
-            return (log.sequence_not_found)(log.context, frame, mesh, name.cast_const());
+            return (log.sequence_not_found)(log.context, diagnostics, mesh, name.cast_const());
         }
         0
     }
@@ -311,9 +315,10 @@ pub unsafe fn exec_get_anim_group(
 
 /// Executes HasAnim; a missing mesh logs without writing the caller's result.
 /// # Safety
-/// Actor/name/frame/output and synchronous provider records remain live.
+/// Actor/name/output and synchronous provider records remain live; `diagnostics` is only
+/// handed back to the logging services.
 pub unsafe fn exec_has_anim(
-    actor: *mut c_void, name: *mut c_void, frame: *mut c_void, out: *mut c_void,
+    actor: *mut c_void, name: *mut c_void, diagnostics: *mut c_void, out: *mut c_void,
     animation: impl FnOnce() -> Result<Hp2ActorAnimServices, i32>,
     logging: impl FnOnce() -> Result<Hp2ScriptAnimLogServices, i32>,
 ) -> i32 {
@@ -321,7 +326,7 @@ pub unsafe fn exec_has_anim(
         let mesh = (*actor.cast::<hp2_abi::engine::generated::AActor>()).mesh;
         if mesh.is_null() {
             let log = match logging() { Ok(value) => value, Err(status) => return status };
-            return (log.no_mesh)(log.context, frame, 1);
+            return (log.no_mesh)(log.context, diagnostics, 1);
         }
         let animation = match animation() { Ok(value) => value, Err(status) => return status };
         let mut found = 0;

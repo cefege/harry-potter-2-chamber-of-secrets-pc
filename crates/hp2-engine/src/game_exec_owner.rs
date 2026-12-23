@@ -287,7 +287,7 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
             ExecCursor::Command => &mut command.cmd,
             ExecCursor::Tail => &mut command.tail,
         };
-        let mut cursor: *const i32 = (*stream).cast();
+        let mut cursor: *const hp2_core::ansi::Tchar = (*stream).cast();
         let matched = unsafe { hp2_core::command::parse_command(&mut cursor, keyword.as_ptr().cast()) } != 0;
         *stream = cursor.cast();
         Ok(matched)
@@ -394,10 +394,11 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
                                 }
                             }
                         }
-                        let localized = self.access.localize_text(
+                        let mut localized = self.access.localize_text(
                             hp2_core::lit!("Progress"), hp2_core::lit!("CancelledConnect"),
                             Some(hp2_core::lit!("Engine")), None, false,
                         )?;
+                        localized.push(0);
                         let empty = [0u32];
                         unsafe { crate::game_engine_owner::set_progress(
                             self.access, game, localized.as_ptr(), empty.as_ptr(), 2.0,
@@ -452,7 +453,7 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
                     return Ok(ExecStep::Allow);
                 }
                 let mut tail = command.cmd;
-                let mut cursor: *const i32 = tail.cast();
+                let mut cursor: *const hp2_core::ansi::Tchar = tail.cast();
                 let is_set = unsafe {
                     hp2_core::command::parse_command(&mut cursor, hp2_core::lit!("SET").as_ptr().cast())
                 };
@@ -461,7 +462,7 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
                     return Ok(ExecStep::Allow);
                 }
                 let mut name = vec![0u32; 256];
-                let mut cursor: *const i32 = tail.cast();
+                let mut cursor: *const hp2_core::ansi::Tchar = tail.cast();
                 let tokenized = unsafe { hp2_core::tokenize::parse_token(&mut cursor, name.as_mut_ptr().cast(), name.len() as i32, true) };
                 tail = cursor.cast();
                 let _ = tail;

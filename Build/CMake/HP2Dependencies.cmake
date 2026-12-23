@@ -3,32 +3,8 @@ include(FetchContent)
 # Keep every dependency at the immutable commit recorded in
 # ThirdParty/sources.json. Updates are deliberate source changes, never moving
 # tags or branches.
-    FetchContent_Declare(hp2_sdl2
-        GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-        GIT_TAG 5d249570393f7a37e037abf22cd6012a4cc56a71
-        GIT_SHALLOW FALSE
-        GIT_SUBMODULES ""
-    )
-    FetchContent_Declare(hp2_openal_soft
-        GIT_REPOSITORY https://github.com/kcat/openal-soft.git
-        GIT_TAG b2c48f7718ef3fcf67921a8b6534c4914e328970
-        GIT_SHALLOW FALSE
-        GIT_SUBMODULES ""
-    )
-FetchContent_Declare(hp2_ogg
-    GIT_REPOSITORY https://github.com/xiph/ogg.git
-    GIT_TAG be05b13e98b048f0b5a0f5fa8ce514d56db5f822
-    GIT_SHALLOW FALSE
-    GIT_SUBMODULES ""
-)
-FetchContent_Declare(hp2_vorbis
-    GIT_REPOSITORY https://github.com/xiph/vorbis.git
-    GIT_TAG 0657aee69dec8508a0011f47f3b69d7538e9d262
-    GIT_SHALLOW FALSE
-    GIT_SUBMODULES ""
-)
-# Runtime importer dependencies. All compression libraries are static and
-# narrowly configured.
+# Archive extraction belongs to the bundled importer helper, not the game.
+# All compression libraries are static and narrowly configured.
     FetchContent_Declare(hp2_zlib
         GIT_REPOSITORY https://github.com/madler/zlib.git
         GIT_TAG da607da739fa6047df13e66a2af6b8bec7c2a498
@@ -46,28 +22,6 @@ FetchContent_Declare(hp2_vorbis
         GIT_REPOSITORY https://github.com/libarchive/libarchive.git
         GIT_TAG 27cbc7827172698143e440801fc0ba39ccb4f1f5
     )
-    FetchContent_Declare(hp2_nativefiledialog
-        GIT_REPOSITORY https://github.com/btzy/nativefiledialog-extended.git
-        GIT_TAG 65b2f070a0fcfee0d453a64e770a217ab0b6ff4f
-    )
-    set(NFD_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    set(NFD_BUILD_SDL2_TESTS OFF CACHE BOOL "" FORCE)
-    set(NFD_BUILD_SDL3_TESTS OFF CACHE BOOL "" FORCE)
-    set(NFD_BUILD_GLFW3_TESTS OFF CACHE BOOL "" FORCE)
-    set(NFD_INSTALL OFF CACHE BOOL "" FORCE)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        find_package(PkgConfig QUIET)
-        if(PkgConfig_FOUND)
-            pkg_check_modules(HP2_GTK3 QUIET gtk+-3.0)
-        endif()
-        if(NOT HP2_GTK3_FOUND)
-            message(FATAL_ERROR "nativefiledialog-extended requires GTK3 development files (gtk+-3.0)")
-        endif()
-        set(NFD_PORTAL OFF CACHE BOOL "" FORCE)
-        set(NFD_X11 ON CACHE BOOL "" FORCE)
-        set(NFD_WAYLAND OFF CACHE BOOL "" FORCE)
-    endif()
-    FetchContent_MakeAvailable(hp2_nativefiledialog)
 
     set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
@@ -139,9 +93,8 @@ FetchContent_Declare(hp2_vorbis
     set_property(TARGET archive_static PROPERTY LINK_LIBRARIES "${_hp2_compression_links}")
     set_property(TARGET archive_static PROPERTY INTERFACE_LINK_LIBRARIES "${_hp2_compression_links}")
 
-# Corrosion imports the Rust workspace (Cargo.toml at the repository root) so
-# the hp2-ffi staticlib builds as part of this graph. Its own tests only build
-# when Corrosion is the top-level project. rust-toolchain.toml is the one
+# Corrosion imports the shipping Rust workspace products. Its own tests only
+# build when Corrosion is the top-level project. rust-toolchain.toml is the one
 # toolchain pin: Rust_TOOLCHAIN makes Corrosion resolve it through rustup
 # instead of whichever rustc comes first on PATH.
     file(STRINGS "${PROJECT_SOURCE_DIR}/rust-toolchain.toml" _hp2_rust_channel
@@ -158,58 +111,6 @@ FetchContent_Declare(hp2_vorbis
     FetchContent_MakeAvailable(hp2_corrosion)
 
 
-# SDL2 is linked statically; its tests, examples, and install surface are not
-# part of the HP2 graph.
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static third-party libraries" FORCE)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
-    set(SDL_TEST OFF CACHE BOOL "" FORCE)
-    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
-    set(SDL2_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(hp2_sdl2)
-
-# Ogg and Vorbis are both static. Vorbis ships a FindOgg module that takes
-# precedence over OggConfig.cmake, so seed its cache variables with the pinned
-# in-tree target and headers.
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static third-party libraries" FORCE)
-set(BUILD_FRAMEWORK OFF CACHE BOOL "" FORCE)
-set(INSTALL_DOCS OFF CACHE BOOL "" FORCE)
-set(INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
-set(INSTALL_CMAKE_PACKAGE_MODULE ON CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(hp2_ogg)
-set(Ogg_DIR "${hp2_ogg_BINARY_DIR}" CACHE PATH "Pinned in-tree Ogg package" FORCE)
-set(OGG_LIBRARY ogg CACHE STRING "Pinned in-tree Ogg target" FORCE)
-set(OGG_INCLUDE_DIR "${hp2_ogg_SOURCE_DIR}/include" CACHE PATH
-    "Pinned in-tree Ogg headers" FORCE)
-
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static third-party libraries" FORCE)
-set(BUILD_FRAMEWORK OFF CACHE BOOL "" FORCE)
-set(INSTALL_CMAKE_PACKAGE_MODULE OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(hp2_vorbis)
-
-# OpenAL Soft remains a replaceable shared dylib; no utilities, examples, or
-# test programs are added to this graph.
-    set(LIBTYPE SHARED CACHE STRING "OpenAL Soft library type" FORCE)
-    set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL_CONFIG OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL_HRTF_DATA OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL_AMBDEC_PRESETS OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_INSTALL_UTILS OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_UPDATE_BUILD_VERSION OFF CACHE BOOL "" FORCE)
-    set(ALSOFT_ENABLE_MODULES OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(hp2_openal_soft)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang)$")
-        # OpenAL Soft 1.25.2 enables -Werror=function-effects on Clang 20+, but
-        # Xcode 26 diagnoses its AudioUnit callback lambdas under the newer rules.
-        # Keep the warning visible while preventing a pinned dependency from
-        # blocking the HP2 build.
-        target_compile_options(OpenAL PRIVATE
-            "$<$<COMPILE_LANGUAGE:CXX>:-Wno-error=function-effects>")
-    endif()
 
 # ---------------------------------------------------------------------------
 # Native text backend provider model.
@@ -307,11 +208,6 @@ if(APPLE)
 endif()
 
 foreach(_hp2_required_dependency IN ITEMS
-    SDL2::SDL2-static
-    OpenAL::OpenAL
-    Ogg::ogg
-    vorbis
-    vorbisfile
     OpenGL::GL
 )
     if(NOT TARGET "${_hp2_required_dependency}")

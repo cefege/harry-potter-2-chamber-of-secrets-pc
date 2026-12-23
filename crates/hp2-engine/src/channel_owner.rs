@@ -15,7 +15,7 @@ const CLASS_ABSTRACT: u32 = 0x0000_0001;
 static LAN_PLAY: OnceLock<i32> = OnceLock::new();
 
 fn cached_lan_play(access: CoreAccess<'_>) -> i32 {
-    const LANPLAY: [i32; 8] = [108, 97, 110, 112, 108, 97, 121, 0];
+    const LANPLAY: [hp2_core::ansi::Tchar; 8] = [108, 97, 110, 112, 108, 97, 121, 0];
     *LAN_PLAY.get_or_init(|| {
         i32::from(unsafe {
             hp2_core::search::parse_param(access.command_line().as_ptr().cast(), LANPLAY.as_ptr())

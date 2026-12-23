@@ -25,6 +25,13 @@ struct Controls { page: Weak, slider: Weak, number: Weak, smoothing: Weak }
 struct State { owner: usize, controls: Vec<Controls> }
 thread_local! { static STATE: RefCell<State> = RefCell::new(State::default()); static SELFTEST_DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
+/// Extra controls owned here, for the modern page's geometry without rediscovering children.
+pub(crate) fn layout_controls(a: CoreAccess<'_>, page: *mut UObject) -> Option<(*mut UObject, *mut UObject)> {
+    STATE.with(|slot| slot.borrow().controls.iter()
+        .find(|c| c.page.p == page && c.page.live(a) && c.number.live(a) && c.smoothing.live(a))
+        .map(|c| (c.number.p, c.smoothing.p)))
+}
+
 unsafe fn class(a: CoreAccess<'_>, path: &str) -> RuntimeResult<Option<*mut UClass>> {
     Ok(unsafe { a.find_object_by_name(a.native_class("Core.Class")?, &path.chars().map(u32::from).collect::<Vec<_>>())? }.map(|p| p.cast()))
 }

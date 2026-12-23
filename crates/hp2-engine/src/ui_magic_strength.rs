@@ -148,6 +148,17 @@ pub(super) fn assert_view() {
     assert!(matches!(&commands[1], DrawCmd::Image { rect, fit: Fit::Region(_, _, _, height), color, .. }
         if rect.h == -37.5 && *height == -30. && *color == Color(17, 33, 65, 73)));
     assert!(matches!(&commands[2], DrawCmd::Image { rect, .. } if rect.x == -26.25 && rect.y == -88.75));
+    current.update(|model| model.strength = 120.);
+    let commands = ui.draw();
+    assert_eq!(commands.len(), 3, "full meter retains all three ordered layers");
+    assert!(matches!(&commands[1], DrawCmd::Image { rect, fit: Fit::Region(_, _, _, height), .. }
+        if rect.h == 0. && *height == 0.), "full strength leaves a zero-height empty layer");
+    assert!(matches!(&commands[2], DrawCmd::Image { rect, .. } if rect.y == -51.25));
+    current.update(|model| model.strength = 0.);
+    let commands = ui.draw();
+    assert!(matches!(&commands[1], DrawCmd::Image { rect, fit: Fit::Region(_, _, _, height), .. }
+        if rect.h == 150. && *height == 120.), "zero strength displays the full empty region");
+    assert!(matches!(&commands[2], DrawCmd::Image { rect, .. } if rect.y == 98.75));
     current.update(|model| model.strength = -10.);
     let commands = ui.draw();
     assert!(matches!(&commands[1], DrawCmd::Image { rect, fit: Fit::Region(_, _, _, height), .. }

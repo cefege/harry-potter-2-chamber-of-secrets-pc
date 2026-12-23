@@ -52,76 +52,57 @@ class PortProgressTests(unittest.TestCase):
         self.assertEqual(counts["ffi_exports"], {"hp2-ffi": 2})
         self.assertIs(counts["ffi_crate_present"], True)
 
-    def test_indexed_registry_resolution_and_grouped_missing(self):
+    def test_frame_free_catalog_resolution_and_grouped_missing(self):
         self.put("crates/hp2-engine/src/engine_vm_native.rs", '''
-const UNRELATED: VmNativeSpec = VmNativeSpec { class_name: "Engine.Pawn", function_name: "Missing" };
-pub static ENGINE_VM_NATIVES: &[VmNativeSpec] = &[
- VmNativeSpec { class_name: "Engine.actor", function_name: "playsound" },
- crate::canvas_vm_native::NATIVE_FUNCTIONS[1],
+const UNRELATED: FrameFreeNativeSpec = FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "Missing", native_index: None, handler: h, default_for: None };
+pub static ENGINE_FRAME_FREE_CATALOGS: [&[FrameFreeNativeSpec]; 2] = [
+    &FRAME_FREE_NATIVES,
+    &crate::canvas_vm_native::FRAME_FREE_NATIVES,
+];
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 1] = [
+    FrameFreeNativeSpec { class_name: "Engine.actor", function_name: "playsound", native_index: Some(264), handler: play, default_for: Some(play_default) },
 ];
 ''')
         self.put("crates/hp2-engine/src/canvas_vm_native.rs", '''
-const UNRELATED: VmNativeSpec = VmNativeSpec { class_name: "Engine.Canvas", function_name: "Wrong" };
-pub const NATIVE_FUNCTIONS: [VmNativeSpec; 2] = [
- VmNativeSpec { class_name: "Engine.Canvas", function_name: "NotReferenced" },
- VmNativeSpec { class_name: "Engine.Canvas", function_name: "DrawText" },
+const UNRELATED: FrameFreeNativeSpec = FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "Wrong", native_index: None, handler: h, default_for: None };
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 1] = [
+    FrameFreeNativeSpec {
+        class_name: "Engine.Canvas",
+        function_name: "DrawText",
+        native_index: Some(465),
+        handler: draw_text,
+        default_for: None,
+    },
+];
+''')
+        self.put("crates/hp2-engine/src/unlisted_vm_native.rs", '''
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 1] = [
+    FrameFreeNativeSpec { class_name: "Engine.Canvas", function_name: "NotListed", native_index: None, handler: h, default_for: None },
 ];
 ''')
         rows = [
             ("Actor", "PlaySound", "actor.rs"),
             ("Canvas", "DrawText", "render.rs"),
-            ("Canvas", "NotReferenced", "render.rs"),
+            ("Canvas", "NotListed", "render.rs"),
             ("Pawn", "Missing", "pawn.rs"),
             ("Pawn", "Another", "pawn.rs"),
         ]
-        inventory = {"version": 1, "natives": [dict(class_=c, function=f, legacy_file=source) for c, f, source in rows]}
-        for row in inventory["natives"]:
-            row["class"] = row.pop("class_")
+        inventory = {"version": 1, "natives": [{"class": c, "function": f, "legacy_file": source} for c, f, source in rows]}
         coverage = progress.native_coverage(self.root, inventory)
         self.assertEqual(coverage["engine_natives_bound"], 2)
         self.assertEqual(coverage["engine_natives_total"], 5)
         self.assertEqual(coverage["engine_natives_missing"], {
-            "render.rs": ["Canvas.NotReferenced"],
+            "render.rs": ["Canvas.NotListed"],
             "pawn.rs": ["Pawn.Another", "Pawn.Missing"],
         })
 
-    def test_nested_references_preserve_interleaved_array_positions(self):
+    def test_catalog_naming_an_absent_array_fails_instead_of_reporting_coverage(self):
         self.put("crates/hp2-engine/src/engine_vm_native.rs", '''
-pub static ENGINE_VM_NATIVES: &[VmNativeSpec] = &[
- crate::console_vm_native::NATIVE_FUNCTIONS[0],
- crate::console_vm_native::NATIVE_FUNCTIONS[2],
-];
+pub static ENGINE_FRAME_FREE_CATALOGS: [&[FrameFreeNativeSpec]; 1] = [&crate::gone_vm_native::FRAME_FREE_NATIVES];
 ''')
-        self.put("crates/hp2-engine/src/console_vm_native.rs", '''
-pub const NATIVE_FUNCTIONS: [VmNativeSpec; 3] = [
- crate::texture_vm_native::NATIVE_FUNCTIONS[1],
- VmNativeSpec { class_name: "Engine.Actor", function_name: "NotReferenced" },
- crate::texture_vm_native::NATIVE_FUNCTIONS[0],
-];
-''')
-        self.put("crates/hp2-engine/src/texture_vm_native.rs", '''
-pub const NATIVE_FUNCTIONS: [VmNativeSpec; 2] = [
- VmNativeSpec { class_name: "Engine.Actor", function_name: "TraceTexture" },
- VmNativeSpec { class_name: "Engine.ScriptedTexture", function_name: "DrawText" },
-];
-''')
-        inventory = {"version": 1, "natives": [
-            {"class": cls, "function": name, "legacy_file": "render.rs"}
-            for cls, name in [("Actor", "TraceTexture"), ("ScriptedTexture", "DrawText"), ("Actor", "NotReferenced")]
-        ]}
-        coverage = progress.native_coverage(self.root, inventory)
-        self.assertEqual(coverage["engine_natives_bound"], 2)
-        self.assertEqual(coverage["engine_natives_missing"], {"render.rs": ["Actor.NotReferenced"]})
-
-    def test_referenced_native_cycle_fails_instead_of_reporting_coverage(self):
-        self.put("crates/hp2-engine/src/engine_vm_native.rs", '''
-pub static ENGINE_VM_NATIVES: &[VmNativeSpec] = &[crate::cycle::NATIVE_FUNCTIONS[0]];
-''')
-        self.put("crates/hp2-engine/src/cycle.rs", '''
-pub const NATIVE_FUNCTIONS: [VmNativeSpec; 1] = [crate::cycle::NATIVE_FUNCTIONS[0]];
-''')
+        self.put("crates/hp2-engine/src/gone_vm_native.rs", "pub(crate) static OTHER: [u8; 0] = [];\n")
         inventory = {"version": 1, "natives": [{"class": "Actor", "function": "TraceTexture", "legacy_file": "render.rs"}]}
-        with self.assertRaisesRegex(ValueError, "cyclic native reference"):
+        with self.assertRaisesRegex(ValueError, "native array FRAME_FREE_NATIVES not found"):
             progress.native_coverage(self.root, inventory)
 
     def test_absent_ctest_is_not_run_or_reported_green(self):

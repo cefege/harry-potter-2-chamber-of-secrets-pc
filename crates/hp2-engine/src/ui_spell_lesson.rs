@@ -44,7 +44,11 @@ unsafe fn callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFu
     };
     // SAFETY: only this canonical drawing leaf is consumed. Canvas retains native cursor/CurYL effects.
     unsafe {
-        let saved_font = object(a, canvas, "Font")?;
+        let mut saved_font = object(a, canvas, "Font")?;
+        let saved_font_slot = &raw mut saved_font;
+        a.with_script_roots(&[
+            hp2_core::script_runtime::ScriptRootRegion::Object { slot: saved_font_slot },
+        ], || {
         let saved_color = paint::color(a, canvas)?;
         paint::set_font(a, canvas, font)?;
         paint::set_color(a, canvas, [255, 255, 0, saved_color[3]])?;
@@ -53,6 +57,8 @@ unsafe fn callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFu
         paint::text(a, receiver, canvas, 20, value, pos, measured, false)?;
         paint::set_font(a, canvas, saved_font)?;
         paint::set_color(a, canvas, saved_color)?;
+        Ok(())
+        })?;
     }
     Ok(ScriptPreCallDecision::Consume)
 }

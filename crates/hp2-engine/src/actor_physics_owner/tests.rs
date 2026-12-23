@@ -42,6 +42,7 @@ fn owner(label: &str) -> EngineOwner {
     let mut log = fs::File::create(root.join("runtime.log")).unwrap();
     log.write_all(&[0xff, 0xfe]).unwrap();
     let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output,
         log_file: Some(log),

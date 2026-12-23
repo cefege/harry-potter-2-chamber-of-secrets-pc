@@ -52,12 +52,18 @@ pub fn generate(width: u32, height: u32, rgba: &[u8], srgb: bool) -> Vec<(u32, u
     assert_eq!(rgba.len(), width as usize * height as usize * 4);
     let translucent = rgba.chunks_exact(4).any(|p| p[3] < 255);
     let target = coverage(rgba, 1.);
-    let decode = |v: u8| if srgb { srgb_to_linear(v) } else { f32::from(v) / 255. };
+    static SRGB_DECODE: std::sync::LazyLock<[f32; 256]> =
+        std::sync::LazyLock::new(|| std::array::from_fn(|v| srgb_to_linear(v as u8)));
+    let srgb_decode = srgb.then(|| &*SRGB_DECODE);
+    let decode = |v: u8| match srgb_decode {
+        Some(table) => table[v as usize],
+        None => f32::from(v) / 255.,
+    };
     let encode = |c: f32| if srgb { linear_to_srgb(c) } else { (c.clamp(0., 1.) * 255. + 0.5) as u8 };
-    let mut levels = Vec::new();
+    let mut levels: Vec<(u32, u32, Vec<u8>)> = Vec::new();
     let (mut w, mut h) = (width.max(1), height.max(1));
-    let mut source = rgba.to_vec();
     while w > 1 || h > 1 {
+        let source = levels.last().map_or(rgba, |(_, _, bytes)| bytes.as_slice());
         let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
         let mut out = vec![0_u8; nw as usize * nh as usize * 4];
         for y in 0..nh {
@@ -91,8 +97,7 @@ pub fn generate(width: u32, height: u32, rgba: &[u8], srgb: bool) -> Vec<(u32, u
         if translucent && target > 0. && target < 1. {
             preserve_coverage(&mut out, target);
         }
-        levels.push((nw, nh, out.clone()));
-        source = out;
+        levels.push((nw, nh, out));
         w = nw;
         h = nh;
     }
@@ -118,6 +123,25 @@ mod tests {
         assert_eq!(generate(2, 2, &img, false)[0].2, vec![128, 128, 128, 255]);
         // Linear mid-grey is about 188 in sRGB, not 128.
         assert_eq!(generate(2, 2, &img, true)[0].2[0], 188);
+    }
+
+    #[test]
+    fn srgb_full_range_and_opaque_levels_are_stable() {
+        for value in 0..=255u8 {
+            let pixel = [value, value, value, 255];
+            assert_eq!(generate(2, 2, &pixel.repeat(4), true)[0].2, pixel, "sRGB {value}");
+        }
+        let pixels: Vec<u8> = (0..32).flat_map(|i| [(i * 7) as u8, (i * 3) as u8, i as u8, 255]).collect();
+        for srgb in [false, true] {
+            let levels = generate(8, 4, &pixels, srgb);
+            let mut source = pixels.as_slice();
+            let (mut width, mut height) = (8, 4);
+            for (w, h, bytes) in &levels {
+                assert_eq!(&generate(width, height, source, srgb)[0], &(*w, *h, bytes.clone()));
+                source = bytes;
+                (width, height) = (*w, *h);
+            }
+        }
     }
 
     #[test]

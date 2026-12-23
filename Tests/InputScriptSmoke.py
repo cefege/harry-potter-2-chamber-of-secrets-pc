@@ -8,9 +8,13 @@ Two modes:
    No engine build required; safe for ctest.
 2. Live smoke (--smoke): compiles Tests/Fixtures/input_script_smoke.txt into
    an FReplay ``.rep`` input stream, seeds an isolated user directory with it
-   plus a ``K=SHOT`` probe binding, launches the selected executable with
+   plus a default ``K=SHOT`` probe binding, launches the selected executable with
    ``-REPLAY=... -TESTTICKS=...``, and emits a report-schema-v1 JSON document
    on stdout. Exits 0 (pass), 1 (fail), or 3 (blocked).
+   Scenario bindings override the default probe; screenshot expectations honor
+   the last binding for K, including SHOT in compound command bindings.
+   Completed map identities ignore the optional .unr suffix and case; saved
+   package suffixes remain significant. Reports retain the original load names.
 
 Mechanism (no engine hook needed): FReplay (Engine/Src/UnReplay.cpp) replays
 binary input-event records through UGameEngine::InputEvent each frame — the
@@ -72,6 +76,8 @@ KEY_IDS = {
     "F1": 112, "F2": 113, "F3": 114, "F4": 115, "F5": 116, "F6": 117,
     "F7": 118, "F8": 119, "F9": 120, "F10": 121, "F11": 122, "F12": 123,
     "Comma": 124, "Minus": 125, "Period": 126, "Slash": 127,
+    "MouseX": 228, "MouseY": 229,
+    "Backquote": 192,
 }
 
 IST_PRESS, IST_HOLD, IST_RELEASE, IST_AXIS = 1, 2, 3, 4
@@ -175,6 +181,17 @@ def parse_fixture(text: str) -> tuple[float, list[list[ReplayEvent]]]:
                 raise FixtureError(f"line {line_number}: idle needs a frame count")
             for _ in range(int(arguments[0])):
                 new_frame()
+        elif directive == "axis":
+            if len(arguments) != 2 or arguments[0] not in ("MouseX", "MouseY"):
+                raise FixtureError(f"line {line_number}: axis needs MouseX or MouseY and a delta")
+            try:
+                delta = float(arguments[1])
+            except ValueError as error:
+                raise FixtureError(f"line {line_number}: bad mouse axis delta") from error
+            if not math.isfinite(delta) or abs(delta) > 1_000_000:
+                raise FixtureError(f"line {line_number}: mouse axis delta must be finite and bounded")
+            frames[-1].append((KEY_IDS[arguments[0]], IST_AXIS, delta))
+            new_frame()
         elif directive == "mouse":
             if len(arguments) != 2:
                 raise FixtureError(f"line {line_number}: mouse needs x and y")
@@ -254,11 +271,6 @@ def inject_probe_binding(defuser_text: str) -> str:
     return replaced
 
 
-
-
-_USER_DIR_RELATIVE = Path("Library/Application Support/Harry Potter 2/User")
-
-
 def apply_bindings(user_ini: str, bindings: tuple[str, ...]) -> str:
     """Replace target key rows so existing defaults cannot override the scenario."""
     if not bindings:
@@ -291,7 +303,7 @@ def prepare_user_home(
     bindings: tuple[str, ...] = (),
 ) -> Path:
     """Seed isolated user settings and replay stream."""
-    user_dir = sandbox_home / _USER_DIR_RELATIVE
+    user_dir = sandbox_home / game_test._REPLAY_USER_DIRECTORY
     user_dir.mkdir(parents=True, exist_ok=True)
     system = data_root / "System"
     (user_dir / "Game.ini").write_text(
@@ -331,19 +343,7 @@ def _supervised_run(
 
     Returns (captured output, exit status or None, timed_out, launch_error).
     """
-    environment = os.environ.copy()
-    # Never show the window or take the user's focus/cursor; HP2_BACKGROUND=0 shows it.
-    environment.setdefault("HP2_BACKGROUND", "1")
-    temporary = home / "tmp"
-    config = home / ".config"
-    cache = home / ".cache"
-    for directory in (temporary, config, cache):
-        directory.mkdir(parents=True, exist_ok=True)
-    environment.update({
-        "HOME": str(home), "CFFIXED_USER_HOME": str(home),
-        "TMPDIR": str(temporary) + os.sep, "XDG_CONFIG_HOME": str(config),
-        "XDG_CACHE_HOME": str(cache), "LANG": "C", "LC_ALL": "C", "TZ": "UTC",
-    })
+    environment = game_test._isolated_environment(home)
     try:
         process = hp2_proc.popen_group(
             command, cwd=str(cwd), env=environment,
@@ -468,7 +468,16 @@ def run_input_script_smoke(
 
     tick_delta, frames = parse_fixture(fixture_path.read_text(encoding="utf-8"))
     validate_launch_safe_frames(frames)
-    expected_probe_shots = sum(
+    probe_binding = PROBE_BINDING
+    for binding in bindings:
+        key, _, command = binding.partition("=")
+        if key.strip().casefold() == PROBE_KEY.casefold():
+            probe_binding = command
+    shots_per_press = sum(
+        command.strip().casefold() == PROBE_BINDING.casefold()
+        for command in probe_binding.split("|")
+    )
+    expected_probe_shots = shots_per_press * sum(
         event[0] == KEY_IDS[PROBE_KEY] and event[1] == IST_PRESS
         for frame in frames for event in frame
     )
@@ -485,7 +494,7 @@ def run_input_script_smoke(
     artifacts.append({"kind": "probe_user_ini", "path": str(user_dir / "User.ini")})
 
     if validate_binary:
-        game_test._validate_native_arm64(executable)
+        game_test._validate_native_executable(executable)
     command = build_launch_command(executable, root, ticks)
     # Select the staged system INI on both owners; a missing native default
     # would refresh User.ini and discard the scenario's input bindings.
@@ -508,7 +517,7 @@ def run_input_script_smoke(
         match.group(1).split("?", 1)[0].replace("\\", "/").rsplit("/", 1)[-1]
         for match in re.finditer(r"^Load time (.+): [-+\d.eE]+ seconds total,", text, re.MULTILINE)
     ]
-    completed_map_names = {name.casefold() for name in completed_map_loads}
+    completed_map_names = {name.casefold().removesuffix(".unr") for name in completed_map_loads}
     shots = sorted(user_dir.glob("Shot*.bmp"))
     required_files = {
         name: sorted(path for path in user_dir.rglob(name) if path.is_file())
@@ -530,7 +539,10 @@ def run_input_script_smoke(
         "loop_marker_present": LOOP_MARKER in text,
         "missing_user_files": [name for name, paths in required_files.items() if not paths],
         "completed_map_loads": completed_map_loads,
-        "missing_map_loads": [name for name in expected_map_loads if name.casefold() not in completed_map_names],
+        "missing_map_loads": [
+            name for name in expected_map_loads
+            if name.casefold().removesuffix(".unr") not in completed_map_names
+        ],
     }
     def fail(reason_code: str, exit_reason: str) -> dict:
         result = report("fail", reason_code, exit_reason, displayed, artifacts)
@@ -560,8 +572,8 @@ def run_input_script_smoke(
     if len(shots) < expected_probe_shots:
         return fail(
             "renderer.screenshot_missing",
-            f"expected {expected_probe_shots} fixture-requested probe screenshots through the K={PROBE_BINDING} "
-            f"binding, found {[shot.name for shot in shots]}",
+            f"expected {expected_probe_shots} fixture-requested probe screenshots through "
+            f"{PROBE_KEY}={probe_binding!r}, found {[shot.name for shot in shots]}",
         )
     passed = report("pass", "", "", displayed, artifacts)
     passed["data"] = {
@@ -586,6 +598,31 @@ class InputScriptContracts(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
+
+    def test_replay_and_save_data_stay_inside_the_sandbox(self) -> None:
+        from unittest.mock import patch
+        home = self.root / "sandbox"
+        data = home / ".local/share"
+        outside = self.root / "inherited-data"
+        data.mkdir(parents=True)
+        outside.mkdir()
+        (data / "replay").write_bytes(b"private")
+        (outside / "replay").write_bytes(b"outside")
+        (outside / "save").write_bytes(b"preserve")
+        script = (
+            "import os; from pathlib import Path; "
+            "data = Path(os.environ['XDG_DATA_HOME']); "
+            "assert (data / 'replay').read_bytes() == b'private'; "
+            "(data / 'save').write_bytes(b'new')"
+        )
+        with patch.dict(os.environ, {"XDG_DATA_HOME": str(outside)}):
+            output, status, timed_out, launch_error = _supervised_run(
+                [sys.executable, "-c", script], home=home, cwd=self.root, timeout_seconds=10,
+            )
+        self.assertEqual((status, timed_out, launch_error), (0, False, None), output)
+        self.assertEqual((data / "save").read_bytes(), b"new")
+        self.assertEqual((outside / "replay").read_bytes(), b"outside")
+        self.assertEqual((outside / "save").read_bytes(), b"preserve")
 
     def test_raw_event_first_encoding_matches_the_farchive_wire_format(self) -> None:
         # compile_replay is a raw encoder: it preserves event-first frames for
@@ -638,6 +675,31 @@ class InputScriptContracts(unittest.TestCase):
         for value in ("nan 1", "inf 1", "1000001 1", "1", "bad 2"):
             with self.subTest(value=value), self.assertRaises(FixtureError):
                 parse_fixture(f"tick 0.5\nmouse {value}\n")
+
+    def test_mouse_axis_records_preserve_direction_and_frame_boundaries(self) -> None:
+        tick, frames = parse_fixture(
+            "tick 0.5\nidle 1\naxis MouseX -2.5\naxis MouseY 3.25\naxis MouseX 0\n"
+        )
+        validate_launch_safe_frames(frames)
+        tick_record = bytes((250, 4 | 0x80)) + struct.pack("<f", 0.5)
+        expected = (
+            b"\x0aEntry.unr\x00"
+            + tick_record
+            + bytes((228, 4 | 0x80)) + struct.pack("<f", -2.5)
+            + tick_record
+            + bytes((229, 4 | 0x80)) + struct.pack("<f", 3.25)
+            + tick_record
+            + bytes((228, 4))
+            + tick_record
+            + tick_record
+        )
+        self.assertEqual(compile_replay("Entry.unr", tick, frames), expected)
+
+    def test_mouse_axis_rejects_invalid_events(self) -> None:
+        for value in ("MouseX nan", "MouseY inf", "MouseX 1000001", "MouseZ 1",
+                      "MouseX", "MouseX bad"):
+            with self.subTest(value=value), self.assertRaises(FixtureError):
+                parse_fixture(f"tick 0.5\naxis {value}\n")
 
     def test_parser_rejects_unknown_or_unbalanced_scripts(self) -> None:
         with self.assertRaisesRegex(FixtureError, "unknown directive"):
@@ -705,10 +767,55 @@ class InputScriptContracts(unittest.TestCase):
         result = self._smoke_with_stub('echo "Entering main loop."')
         self.assertEqual(result["status"], "fail")
         self.assertEqual(result["reason_code"], "renderer.screenshot_missing")
+
+    def test_rebound_probe_key_does_not_require_a_screenshot(self) -> None:
+        result = self._smoke_with_stub(
+            'echo "Entering main loop."', bindings=("K=SHOT", "k=SAVEGAME 7"),
+        )
+        self.assertEqual(result["status"], "pass")
+
+    def test_restored_probe_binding_still_requires_a_screenshot(self) -> None:
+        result = self._smoke_with_stub(
+            'echo "Entering main loop."', bindings=("k=SAVEGAME 7", "K=SHOT"),
+        )
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["reason_code"], "renderer.screenshot_missing")
+
+    def test_compound_probe_binding_still_requires_a_screenshot(self) -> None:
+        result = self._smoke_with_stub(
+            'echo "Entering main loop."', bindings=("K=SAVEGAME 7 | SHOT",),
+        )
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["reason_code"], "renderer.screenshot_missing")
+
     def test_starting_a_requested_map_load_does_not_count_as_completion(self) -> None:
         result = self._smoke_with_stub(
             'echo "Entering main loop."; echo "LoadMap: /Save/Save9.usa"; '
             'echo "Load time Adv1Willow.unr: 0.5 seconds total, 0.4 app"',
+            expected_map_loads=("Save9.usa",),
+        )
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["reason_code"], "input.map_load_missing")
+        self.assertEqual(result["data"]["missing_map_loads"], ["Save9.usa"])
+
+    def test_completed_map_identity_accepts_optional_unr_but_keeps_raw_names(self) -> None:
+        result = self._smoke_with_stub(
+            'echo "Entering main loop."; '
+            'echo "Load time Transition: 0.5 seconds total, 0.4 app"; '
+            'echo "Load time ENTRYHALL_HUB.UNR: 0.5 seconds total, 0.4 app"; '
+            'echo "Load time Save9.usa: 0.5 seconds total, 0.4 app"',
+            bindings=("K=SAVEGAME 7",),
+            expected_map_loads=("Transition.unr", "entryhall_hub", "Save9.usa"),
+        )
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(
+            result["data"]["completed_map_loads"],
+            ["Transition", "ENTRYHALL_HUB.UNR", "Save9.usa"],
+        )
+
+    def test_completed_map_identity_does_not_strip_saved_package_suffixes(self) -> None:
+        result = self._smoke_with_stub(
+            'echo "Entering main loop."; echo "Load time Save9: 0.5 seconds total, 0.4 app"',
             expected_map_loads=("Save9.usa",),
         )
         self.assertEqual(result["status"], "fail")

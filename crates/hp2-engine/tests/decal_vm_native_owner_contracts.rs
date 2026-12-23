@@ -2,16 +2,18 @@ use hp2_abi::render_scene::{FBspNode, FBspSurf, FVert};
 use hp2_abi::{
     FPlane, FVector,
     engine::generated::{
-        self, AActor, ADecal, ALevelInfo, FFrame, FRotator, TArrayRaw, UClient, UEngine, UFunction,
-        UGameEngine, ULevel, UModel, UObject, UStruct, UTexture,
+        self, AActor, ADecal, ALevelInfo, FRotator, TArrayRaw, UClient, UEngine,
+        UGameEngine, ULevel, UModel, UObject, UTexture,
     },
 };
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
     core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult},
-    name_owner::FindName,
 };
 use hp2_engine::EngineOwner;
+#[path = "s5a_declared_natives/mod.rs"]
+mod s5a_declared_natives;
+use s5a_declared_natives::{invoke, Caller, Ret, A};
 use std::{ffi::c_void, mem::size_of, path::PathBuf, ptr};
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
@@ -52,83 +54,9 @@ unsafe fn set_array<T: Copy>(array: *mut TArrayRaw, values: &[T]) {
     }
 }
 
-fn float_arg(value: f32) -> Vec<u8> {
-    let mut result = vec![0x1e];
-    result.extend(value.to_le_bytes());
-    result
-}
-
-fn vector_arg(value: FVector) -> Vec<u8> {
-    let mut result = vec![0x23];
-    result.extend(value.x.to_le_bytes());
-    result.extend(value.y.to_le_bytes());
-    result.extend(value.z.to_le_bytes());
-    result
-}
-
-unsafe fn call(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    class_name: &str,
-    function_name: &str,
-    args: &[u8],
-    result: *mut c_void,
-) {
-    unsafe {
-        let class = access.native_class(class_name).unwrap();
-        let function = access
-            .construct_object(
-                access.native_class("Core.Function").unwrap(),
-                class.cast(),
-                access.intern_str(function_name, FindName::Add).unwrap(),
-                0,
-                ptr::null_mut(),
-            )
-            .unwrap()
-            .cast::<UFunction>();
-        (*function).i_native = 0;
-        (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX;
-        (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast()).unwrap();
-
-        let caller = access
-            .construct_object(
-                access.native_class("Core.Function").unwrap(),
-                class.cast(),
-                0,
-                0,
-                ptr::null_mut(),
-            )
-            .unwrap()
-            .cast::<UStruct>();
-        let mut code = vec![0x1c];
-        code.extend((*function.cast::<UObject>()).index.to_le_bytes());
-        code.extend_from_slice(args);
-        code.push(0x16);
-        set_array(ptr::addr_of_mut!((*caller).script).cast(), &code);
-        let start = (*caller).script.data.cast::<u8>();
-        let mut frame = FFrame {
-            node: caller.cast(),
-            object: object.cast(),
-            code: start,
-            locals: ptr::null_mut(),
-            parent: ptr::null_mut(),
-        };
-        access
-            .execute_state_frame_step(&raw mut frame, result)
-            .unwrap_or_else(|error| panic!("{class_name}.{function_name}: {error:?}"));
-        assert_eq!(
-            frame.code,
-            start.add(code.len()),
-            "{class_name}.{function_name} consumes its argument terminator"
-        );
-    }
-}
-
 fn options(root: &std::path::Path) -> CoreOptions {
     CoreOptions {
+        content_profile: None,
         data_root: root.to_path_buf(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
@@ -154,7 +82,8 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
     )
     .unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(options(&root)).unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(options(&root)) }.unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode {
         is_client: true,
@@ -176,6 +105,8 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
         let info = construct(access, "Engine.LevelInfo", level.cast()).cast::<ALevelInfo>();
         (*info.cast::<AActor>()).x_level = level.cast();
         (*info.cast::<AActor>()).level = info.cast();
+        // Actor events are admitted only once the level has begun play.
+        (*info).set_b_begun_play(true);
         (*engine).g_level = level.cast();
 
         let client = construct(access, "SDLDrv.SDLClient", engine.cast()).cast::<UClient>();
@@ -260,21 +191,22 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
             .is_valid = 1;
         (*model).root_outside = 1;
 
+        let attach = |how: Caller, decal: *mut ADecal, args: &[A<'_>]| invoke(access, how, decal.cast(), "Engine.Decal", "AttachDecal", args, Ret::Object)
+            .unwrap_or_else(|error| panic!("{how:?} AttachDecal: {error:?}")).object;
+        let detach = |how: Caller, decal: *mut ADecal| { invoke(access, how, decal.cast(), "Engine.Decal", "DetachDecal", &[], Ret::Void)
+            .unwrap_or_else(|error| panic!("{how:?} DetachDecal: {error:?}")); };
+        // The same scenario runs through interpreted bytecode (the marshalling bridge) and a compiled
+        // caller; each pass leaves the surface holding only the unrelated decal.
+        for how in [Caller::Interpreted, Caller::Compiled] {
+        let tag = format!("{how:?}");
+        (*decal.cast::<AActor>()).location = vec3(20.0, 0.0, 0.0);
         // Omitted optional FVector is decoded as zero, causing the real canonical
         // VRand callback; the result is the BSP surface's texture, not the decal's.
-        let mut result = 1_usize as *mut c_void;
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "AttachDecal",
-            &float_arg(20.0),
-            (&raw mut result).cast(),
-        );
+        let result = attach(how, decal, &[A::Float(20.0), A::Omit]);
         assert_eq!(
-            result,
+            result as *mut c_void,
             surface_texture.cast(),
-            "successful AttachDecal returns the hit BSP texture"
+            "{tag}: successful AttachDecal returns the hit BSP texture"
         );
         assert_eq!(
             ptr::addr_of!((*decal).multi_decal_level).read_unaligned(),
@@ -286,62 +218,45 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
         let surface = &*surfs.data.cast::<FBspSurf>();
         assert_eq!(
             surface.decals.array_num, 2,
-            "the unrelated pre-existing decal remains beside the new decal"
+            "{tag}: the unrelated pre-existing decal remains beside the new decal"
         );
         let decals = std::slice::from_raw_parts(surface.decals.data.cast::<generated::FDecal>(), 2);
         assert_eq!(decals[0].actor, unrelated.cast());
         assert_eq!(decals[1].actor, decal.cast());
         assert_eq!(
             decals[1].nodes.num, 1,
-            "the real BSP node is attached to FDecal.Nodes"
+            "{tag}: the real BSP node is attached to FDecal.Nodes"
         );
         assert_eq!(*decals[1].nodes.data.cast::<i32>(), 0);
         assert!(
             decals[1].vertices.iter().all(|vertex| vertex.x == 0.0),
-            "stored vertices are relative to the BSP surface base"
+            "{tag}: stored vertices are relative to the BSP surface base"
         );
         let surf_list = ptr::addr_of!((*decal).surf_list).read_unaligned();
         assert_eq!(surf_list.num, 1);
         assert_eq!(*surf_list.data.cast::<i32>(), 0);
 
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "DetachDecal",
-            &[],
-            ptr::null_mut(),
-        );
+        detach(how, decal);
         let surface_after = &*surfs.data.cast::<FBspSurf>();
         assert_eq!(
             surface_after.decals.array_num, 1,
-            "detach removes only this actor's FDecal"
+            "{tag}: detach removes only this actor's FDecal"
         );
         let remaining = &*surface_after.decals.data.cast::<generated::FDecal>();
         assert_eq!(
             remaining.actor,
             unrelated.cast(),
-            "detach preserves another decal on the same surface"
+            "{tag}: detach preserves another decal on the same surface"
         );
         assert_eq!(ptr::addr_of!((*decal).surf_list).read_unaligned().num, 0);
 
         // Exact polygon-vertex contact is inside the legacy coplanar boundary.
         (*decal.cast::<AActor>()).location = vec3(20.0, 8.0, 8.0);
-        let mut args = float_arg(20.0);
-        args.extend(vector_arg(vec3(0.0, 1.0, 0.0)));
-        let mut boundary_result = ptr::null_mut::<UTexture>();
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "AttachDecal",
-            &args,
-            (&raw mut boundary_result).cast(),
-        );
+        let boundary_result = attach(how, decal, &[A::Float(20.0), A::Vector(vec3(0.0, 1.0, 0.0))]);
         assert_eq!(
-            boundary_result,
+            boundary_result as *mut c_void,
             surface_texture.cast(),
-            "a trace at the BSP polygon corner remains a valid inclusive hit"
+            "{tag}: a trace at the BSP polygon corner remains a valid inclusive hit"
         );
         let surface_at_boundary = &*surfs.data.cast::<FBspSurf>();
         assert_eq!(surface_at_boundary.decals.array_num, 2);
@@ -352,14 +267,7 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
         assert_eq!(entries[0].actor, unrelated.cast());
         assert_eq!(entries[1].actor, decal.cast());
         assert_eq!(entries[1].nodes.num, 1);
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "DetachDecal",
-            &[],
-            ptr::null_mut(),
-        );
+        detach(how, decal);
         let final_surface = &*surfs.data.cast::<FBspSurf>();
         assert_eq!(final_surface.decals.array_num, 1);
         assert_eq!(
@@ -369,16 +277,8 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
 
         // The native writes NULL before early return when the client disables decals.
         (*client).set_decals(false);
-        let mut disabled_result = 2_usize as *mut c_void;
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "AttachDecal",
-            &float_arg(20.0),
-            (&raw mut disabled_result).cast(),
-        );
-        assert!(disabled_result.is_null());
+        let disabled_result = attach(how, decal, &[A::Float(20.0), A::Omit]);
+        assert_eq!(disabled_result, 0, "{tag}: disabled decals return NULL");
         assert_eq!(
             (*final_surface.decals.data.cast::<generated::FDecal>()).actor,
             unrelated.cast()
@@ -387,19 +287,12 @@ fn actual_bsp_attach_clips_to_boundary_and_detach_preserves_unowned_surface_deca
 
         // A finite segment that cannot reach the plane returns NULL without
         // mutating either live BSP array.
-        let mut missed_result = 3_usize as *mut c_void;
-        call(
-            access,
-            decal.cast(),
-            "Engine.Decal",
-            "AttachDecal",
-            &float_arg(1.0),
-            (&raw mut missed_result).cast(),
-        );
-        assert!(missed_result.is_null());
+        let missed_result = attach(how, decal, &[A::Float(1.0), A::Omit]);
+        assert_eq!(missed_result, 0, "{tag}: a missed trace returns NULL");
         let final_surface = &*surfs.data.cast::<FBspSurf>();
         assert_eq!(final_surface.decals.array_num, 1);
         assert_eq!(ptr::addr_of!((*decal).surf_list).read_unaligned().num, 0);
+        }
     }
     owner
         .shutdown()

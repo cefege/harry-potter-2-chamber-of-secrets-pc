@@ -703,3 +703,9 @@ impl crate::net_demo::DemoExecOps for CoreDemoExecOps<'_, '_, '_> {
         unsafe { self.access.delete_object(driver.cast()) }
     }
 }
+#[cfg(test)]
+#[path = "actor_channel_profile_tests.rs"]
+mod actor_channel_profile_tests;
+#[cfg(test)]
+#[path = "replication_channel_contract_tests.rs"]
+pub(crate) mod replication_channel_contract_tests;

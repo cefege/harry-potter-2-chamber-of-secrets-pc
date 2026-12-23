@@ -11,6 +11,51 @@ use hp2_core::{
 };
 use std::{alloc::Layout, ptr};
 
+pub(crate) mod cold_tick_trace {
+    use std::cell::Cell;
+    static ENABLED: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| std::env::var_os("HP2_COLD_RENDER_TRACE").is_some());
+    thread_local! {
+        static NEXT: Cell<u32> = const { Cell::new(0) };
+        static CURRENT: Cell<Option<u32>> = const { Cell::new(None) };
+    }
+    #[cfg(unix)]
+    fn now_ns() -> u64 {
+        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: `ts` is valid writable storage for clock_gettime.
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } != 0 { return 0; }
+        ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+    }
+    #[cfg(not(unix))]
+    fn now_ns() -> u64 { 0 }
+
+    pub(crate) struct TickGuard { previous: Option<u32>, tick: u32, start: u64 }
+    pub(crate) fn begin() -> Option<TickGuard> {
+        if !*ENABLED { return None; }
+        let tick = NEXT.with(|n| { let value = n.get(); n.set(value.saturating_add(1)); value });
+        let previous = CURRENT.with(|current| current.replace((tick < 3).then_some(tick)));
+        Some(TickGuard { previous, tick, start: if tick < 3 { now_ns() } else { 0 } })
+    }
+    impl Drop for TickGuard {
+        fn drop(&mut self) {
+            if self.tick < 3 {
+                eprintln!("<HP2_COLD_TICK> tick={} phase=total start_ns={} end_ns={}", self.tick, self.start, now_ns());
+            }
+            CURRENT.with(|current| current.set(self.previous));
+        }
+    }
+    pub(crate) struct Phase { tick: u32, name: &'static str, start: u64 }
+    pub(crate) fn phase(name: &'static str) -> Option<Phase> {
+        if !*ENABLED { return None; }
+        CURRENT.with(|current| current.get().map(|tick| Phase { tick, name, start: now_ns() }))
+    }
+    impl Drop for Phase {
+        fn drop(&mut self) {
+            eprintln!("<HP2_COLD_TICK> tick={} phase={} start_ns={} end_ns={}", self.tick, self.name, self.start, now_ns());
+        }
+    }
+}
+
 /// Start an exclusive diagnostic session. False means disabled or incomplete.
 #[doc(hidden)]
 pub fn start_game_state_trace() -> bool { crate::game_load_map_owner::game_state_trace_start() }
@@ -68,6 +113,7 @@ unsafe fn construct(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResu
     if object.is_null() { return Err(RuntimeError::new("Null canonical UGameEngine")); }
     // SAFETY: Engine is the genuine registered superclass at the UGameEngine prefix.
     unsafe { (BASE.construct)(access, object)?; }
+    crate::save_notification::clear(access);
     let game = object.cast::<UGameEngine>();
     let url = unsafe { ptr::addr_of_mut!((*game).last_url) };
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
@@ -89,6 +135,7 @@ pub unsafe fn init(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeR
     if engine.is_null() {
         return Err(RuntimeError::new("Null canonical UGameEngine"));
     }
+    crate::save_notification::clear(access);
     unsafe { crate::game_init_owner::init(access, engine) }
 }
 /// Executes the source-shared `UGameEngine::Exit` policy on canonical objects.
@@ -96,6 +143,8 @@ pub unsafe fn init(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeR
 /// # Safety
 /// `engine` is a live canonical GameEngine owned by `access`.
 pub unsafe fn exit(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeResult<()> {
+    crate::retail_frontend_actions::clear_pending();
+    crate::save_notification::clear(access);
     struct CoreExit<'a>(CoreAccess<'a>);
     impl crate::game_engine::GameExitOps for CoreExit<'_> {
         type Error = RuntimeError;
@@ -122,31 +171,51 @@ pub unsafe fn exit(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeR
     unsafe { crate::game_engine::exit_with_ops(&mut CoreExit(access), engine.cast()) }
 }
 
-/// Advances the source-shared GameEngine policy on the canonical object graph.
+thread_local! {
+    static MENU_INPUT_SCOPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+struct MenuInputScope;
+impl Drop for MenuInputScope {
+    fn drop(&mut self) {
+        MENU_INPUT_SCOPED.with(|active| active.set(false));
+    }
+}
+
+/// Keeps menu observers alive through native event dispatch and its synchronous game tick.
 ///
 /// # Safety
-/// `engine` and its reachable world, client and network records remain live.
-pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32) -> RuntimeResult<()> {
-    if engine.is_null() {
-        return Err(RuntimeError::new("Null canonical UGameEngine"));
+/// The Core owner and its loaded menu metadata must outlive `body`; synchronous
+/// reentry must use that same owner.
+pub unsafe fn with_menu_input<R>(
+    access: CoreAccess<'_>,
+    body: impl FnOnce() -> RuntimeResult<R>,
+) -> RuntimeResult<R> {
+    if MENU_INPUT_SCOPED.with(std::cell::Cell::get) {
+        return body();
     }
-    // Reap a finished background save (and re-save in the foreground if it failed).
-    crate::game_save_owner::poll_pending_save(access)?;
+    let _scope = MenuInputScope;
+    MENU_INPUT_SCOPED.with(|active| active.set(true));
     // Cover stock input and timeout calls with one balanced transaction scope.
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     let _resolution_lifecycle = unsafe { crate::stock_resolution_lifecycle::install(access, crate::stock_resolution_transaction::callback)? };
     // Keep the display listener registered through post-tick rollback work.
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     let _display_mode = crate::stock_display_control::install()?;
     #[cfg(feature = "renderer-wgpu")]
     let _render_scale = crate::stock_render_scale_control::install()?;
     let _graphics_controls = crate::stock_graphics_menu::install()?;
-    // The stock window scripts run synchronously during client input in this
-    // tick. Drop the hook before returning to the owner or unloading packages.
+    // Native events and the nested game tick share these script observers.
+    // Drop them before returning to the owner or unloading packages.
     let _stock_fps = unsafe { crate::stock_fps_menu::install(access) };
     // Registered controls share the stock hook. End listener delivery before
-    // dropping that hook, including on an early return from the tick.
+    // dropping that hook, including on an early return from either path.
     let _stock_menu_tick = if _stock_fps.is_some() { Some(crate::stock_menu_extensions::begin_tick()?) } else { None };
+    let _retail_frontend = if crate::retail_frontend::active() {
+        None
+    } else {
+        unsafe { crate::retail_frontend::install(access)? }
+    };
     let _graphics_input = match unsafe { crate::stock_graphics_dispatch::install_input(access) } {
         Ok(guard) => guard,
         Err(error) => {
@@ -192,6 +261,25 @@ pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32)
             None
         }
     };
+    body()
+}
+
+/// Advances the source-shared GameEngine policy on the canonical object graph.
+///
+/// # Safety
+/// `engine` and its reachable world, client and network records remain live.
+pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32) -> RuntimeResult<()> {
+    if engine.is_null() {
+        return Err(RuntimeError::new("Null canonical UGameEngine"));
+    }
+    let _cold_tick = cold_tick_trace::begin();
+    let _cutscene_trace = unsafe { crate::ui_hud::install_cutscene_trace(access)? };
+    // Reap a finished background save (and re-save in the foreground if it failed).
+    crate::game_save_owner::poll_pending_save(access)?;
+    unsafe { with_menu_input(access, || tick_with_menu_input(access, engine, delta)) }
+}
+
+unsafe fn tick_with_menu_input(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32) -> RuntimeResult<()> {
     let _ = unsafe { crate::ui_mirror::tick(access) };
     // Apply what the Rust menus queued, through the same Notify path a stock click takes.
     if let Err(error) = unsafe { crate::ui_pages::tick(access) } {
@@ -222,13 +310,21 @@ pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32)
             let _ = access.emit_log(category, &format!("Render scale pre-tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
     }
+    // Stock owners may reveal backing controls; only the Rust view accepts input.
+    unsafe { crate::ui_pages::hide_stock_controls(access)?; }
     unsafe { crate::live_texture_detail::sync(access, engine)?; }
-    let result = unsafe { crate::game_tick_owner::tick(access, engine, delta) };
-    #[cfg(feature = "sdl")]
+    let _cold_game_tick = cold_tick_trace::phase("game_tick_and_frontend");
+    let result = unsafe { crate::game_tick_owner::tick(access, engine, delta) }
+        .and_then(|()| unsafe { crate::retail_frontend_actions::tick(access, engine) });
+    drop(_cold_game_tick);
+    if result.is_err() {
+        crate::retail_frontend_actions::clear_pending();
+    }
+    #[cfg(feature = "native-window")]
     unsafe { crate::stock_resolution_transaction::process_timeouts(access); }
     // Process pending rollback even when the hook is unavailable or the tick
     // failed. If both fail, log the display error and preserve the tick error.
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     let display_result = unsafe { crate::stock_display_control::tick(access) };
     #[cfg(feature = "renderer-wgpu")]
     let scale_result = unsafe { crate::stock_render_scale_control::tick(access, crate::render_device_owner::world_scale_unavailable(access).ok()) };
@@ -238,7 +334,7 @@ pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32)
             let _ = access.emit_log(category, &format!("Render scale tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if let Err(error) = &display_result {
         if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Display mode tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
@@ -246,7 +342,7 @@ pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32)
     }
     if result.is_ok() {
         graphics_result?;
-        #[cfg(feature = "sdl")]
+        #[cfg(feature = "native-window")]
         display_result?;
         #[cfg(feature = "renderer-wgpu")]
         scale_pre_result?;
@@ -426,6 +522,8 @@ pub unsafe fn cancel_pending(
 
 unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UGameEngine")); }
+    crate::retail_frontend_actions::clear_pending();
+    crate::save_notification::clear(access);
     let game = object.cast::<UGameEngine>();
     crate::game_engine::destroy_with_ops(game.cast(), &mut GameDestroyOps(access))
 }

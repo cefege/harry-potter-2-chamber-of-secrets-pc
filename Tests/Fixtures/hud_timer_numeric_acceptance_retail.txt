@@ -1,0 +1,17 @@
+# Candidate UI27/28/30: BeanRewardRoom ordinary placed start, no forced timer state.
+# Offline retail HPConsole.ShowTimer(bool) is EXEC 0x202; bind F5=ShowTimer True,
+# F6=ShowTimer False. Private [HGame.baseConsole] bDebugMode=True;
+# [Display] NativeText=False. F5/F6 are commands, not direct actor writes.
+# tick=0.033333335; 172 replay frames, budget 180; capture 10,40,70,100,140,165.
+# Assert timer starts and remains active; numeric elapsed appears after F5,
+# advances as duration-countdown, disappears after F6 and reappears after F5.
+# Inspect complete images and actual command effects; no runtime result implied.
+# Same isolated initial profile, audio on, toolkit and HP2_STOCK_HUD=0 controls.
+tick 0.033333335
+idle 20
+press F5
+idle 55
+press F6
+idle 55
+press F5
+idle 35

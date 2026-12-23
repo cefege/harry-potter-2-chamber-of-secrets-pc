@@ -1,0 +1,21 @@
+# Retail Duel01 ordinary AltFire input, not actor/state injection.
+# Default DefUser.ini LeftMouse=AltFire|Button bBroomAction|Button bVendorReply.
+# Distinct complete combat candidate; retains previous no-cast loss fixtures unchanged.
+# tick .033333335; 784 replay frames, run800ticks,180-second native cap.
+# Capture10,430,450,470,490,510,550,590,630,700,775 in toolkit and stock-presence0.
+# Expected witnesses: actual opponent health bar full/partial/zero and End disappearance,
+# ordinary wand cast/release, selection1/2/3. Input alone is NOT activation evidence.
+# If the authored duel still fails, retain its full log and all requested captures.
+tick 0.033333335
+idle 430
+hold LeftMouse 28
+idle 21
+press 2
+hold LeftMouse 28
+idle 31
+press 3
+hold LeftMouse 28
+idle 31
+press 1
+hold LeftMouse 28
+idle 148

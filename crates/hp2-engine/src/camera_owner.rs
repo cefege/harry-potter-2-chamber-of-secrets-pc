@@ -4,6 +4,10 @@ use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, ULevel, UPlaye
 use hp2_abi::FColor;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 
+#[cfg(feature = "native-window-test-support")]
+#[path = "sdl_display_exec.rs"]
+pub mod sdl_display_exec;
+#[cfg(not(feature = "native-window-test-support"))]
 #[path = "sdl_display_exec.rs"]
 pub(crate) mod sdl_display_exec;
 
@@ -22,16 +26,29 @@ pub(crate) unsafe fn exec(
     command: *const u32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
+    let (handled, macro_file) = unsafe { exec_once(access, viewport, command, output)? };
+    if let Some(filename) = macro_file {
+        unsafe { exec_macro_core(access, viewport, output, filename)?; }
+    }
+    Ok(handled)
+}
+
+unsafe fn exec_once(
+    access: CoreAccess<'_>,
+    viewport: *mut UViewport,
+    command: *const u32,
+    output: &mut crate::exec_output::ExecOutput<'_>,
+) -> RuntimeResult<(bool, Option<String>)> {
     if viewport.is_null() || command.is_null() {
         return Err(RuntimeError::new("Invalid canonical UViewport Exec arguments"));
     }
     if unsafe { (*viewport).actor.is_null() } {
         return Err(RuntimeError::new("UViewport::Exec requires an actor"));
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     unsafe { crate::stock_resolution_transaction::before_command(access, viewport, command)?; }
-    let mut context = ExecContext { access, output };
-    unsafe {
+    let mut context = ExecContext { access, output, macro_file: None };
+    let handled = unsafe {
         crate::camera_exec::viewport_exec_dispatch_with(
             &mut context,
             viewport,
@@ -66,13 +83,15 @@ pub(crate) unsafe fn exec(
             |context, viewport, command| {
                 unsafe { crate::player_exec_owner::exec(context.access, viewport.cast::<UPlayer>(), command, context.output) }
             },
-        )
-    }
+        )?
+    };
+    Ok((handled, context.macro_file))
 }
 
 struct ExecContext<'access, 'borrow, 'sink> {
     access: CoreAccess<'access>,
     output: &'borrow mut crate::exec_output::ExecOutput<'sink>,
+    macro_file: Option<String>,
 }
 
 fn viewport_commands(
@@ -265,9 +284,7 @@ fn viewport_commands(
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::ExecMacro => {
-                    if let Some(filename) = unsafe { parse_camera_token(&mut tail, 64) } {
-                        unsafe { exec_macro_core(context, viewport, &filename)?; }
-                    }
+                    context.macro_file = unsafe { parse_camera_token(&mut tail, 64) };
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::ShowBones => {
@@ -442,91 +459,83 @@ unsafe fn parse_camera_token(cursor: &mut *const u32, capacity: usize) -> Option
     }
     Some(text)
 }
+// A nested macro suspends only its text-buffer cursor. This keeps native stack
+// usage independent of include depth, at the cost of heap storage for parents
+// and a different resource-exhaustion point than recursive viewport calls.
+// Do not release rooted buffers on an error: the recursive owner returned before
+// its release callback too, leaving the same partial effects.
+struct MacroFrame {
+    text: *mut UTextBuffer,
+    cursor: *const hp2_core::ansi::Tchar,
+}
+
 unsafe fn exec_macro_core(
-    context: &mut ExecContext<'_, '_, '_>,
+    access: CoreAccess<'_>,
     viewport: *mut UViewport,
-    filename: &str,
+    output: &mut crate::exec_output::ExecOutput<'_>,
+    filename: String,
 ) -> RuntimeResult<()> {
-    let access = context.access;
-    let output = std::cell::RefCell::new(&mut *context.output);
-    let class = access.native_class("TextBuffer")?;
-    let mut filename_units = filename.chars().map(|character| character as crate::params::TChar).collect::<Vec<_>>();
-    filename_units.push(0);
-    unsafe {
-        crate::camera_exec::exec_macro_with(
-            filename_units.as_ptr(),
-            |_file| {
-                let raw_path = std::path::PathBuf::from(filename);
-                let path = if raw_path.is_absolute() { raw_path } else { access.data_root().join(raw_path) };
-                let bytes = match std::fs::read(path) {
-                    Ok(bytes) => bytes,
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                    Err(_) => return Err(RuntimeError::new("Unable to import viewport Exec macro text")),
-                };
-                let mut units = hp2_core::file_persistence::decode_text_file(&bytes)
-                    .ok_or_else(|| RuntimeError::new("Unable to decode viewport Exec macro text"))?
-                    .into_iter().map(|unit| unit as u32).collect::<Vec<_>>();
-                units.push(0);
-                let object = unsafe {
-                    access.construct_object(class, access.transient_package(), 0, 0, std::ptr::null_mut())?
-                };
-                if let Err(error) = unsafe {
-                    access.assign_fstring(
-                        std::ptr::addr_of_mut!((*object.cast::<hp2_abi::engine::generated::UTextBuffer>()).text),
-                        &units,
-                    )
-                } {
-                    unsafe { access.conditional_destroy(object)?; }
-                    return Err(error);
+    let mut parents: Vec<MacroFrame> = Vec::new();
+    let mut current: Option<MacroFrame> = None;
+    let mut next = Some(filename);
+    let mut line = [0 as crate::params::TChar; 256];
+    loop {
+        if let Some(filename) = next.take() {
+            let class = access.native_class("TextBuffer")?;
+            let raw_path = std::path::PathBuf::from(&filename);
+            let path = if raw_path.is_absolute() { raw_path } else { access.data_root().join(raw_path) };
+            let bytes = match std::fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let message = format!("FileNotFound: {filename}");
+                    output(&message.chars().map(u32::from).collect::<Vec<_>>())?;
+                    continue;
                 }
-                Ok(Some(object.cast::<hp2_abi::engine::generated::UTextBuffer>()))
-            },
-            |file| {
-                let name = unsafe { tchar_string(file) };
-                (output.borrow_mut())(&format!("FileNotFound: {name}").chars().map(u32::from).collect::<Vec<_>>())
-            },
-            |text| { unsafe { access.add_root(text.cast()); } Ok(()) },
-            |file| {
-                let message = format!("Execing {}", unsafe { tchar_string(file) });
-                let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
-                access.emit_log(category, &message.chars().map(u32::from).collect::<Vec<_>>())
-            },
-            |text| {
-                let data = unsafe { (**text).text.data };
-                if data.is_null() { return Err(RuntimeError::new("Viewport macro text has no storage")); }
-                Ok(data.cast())
-            },
-            |cursor, line| {
-                let stream = (cursor as *mut *const crate::params::TChar)
-                    .cast::<*const hp2_core::ansi::Tchar>();
-                Ok(unsafe {
-                    hp2_core::tokenize::parse_line(
-                        stream,
-                        line.as_mut_ptr().cast(),
-                        line.len() as i32,
-                        false,
-                    )
-                })
-            },
-            |line| unsafe { exec(access, viewport, line.cast(), &mut **output.borrow_mut()).map(|_| ()) },
-            |text| {
-                access.remove_root(text.cast());
-                unsafe { access.conditional_destroy(text.cast()) }.map(|_| ())
-            },
-        )
+                Err(_) => return Err(RuntimeError::new("Unable to import viewport Exec macro text")),
+            };
+            let mut units = hp2_core::file_persistence::decode_text_file(&bytes)
+                .ok_or_else(|| RuntimeError::new("Unable to decode viewport Exec macro text"))?
+                .into_iter().map(|unit| unit as u32).collect::<Vec<_>>();
+            units.push(0);
+            let object = unsafe {
+                access.construct_object(class, access.transient_package(), 0, 0, std::ptr::null_mut())?
+            };
+            if let Err(error) = unsafe {
+                access.assign_fstring(std::ptr::addr_of_mut!((*object.cast::<UTextBuffer>()).text), &units)
+            } {
+                unsafe { access.conditional_destroy(object)?; }
+                return Err(error);
+            }
+            let text = object.cast::<UTextBuffer>();
+            unsafe { access.add_root(text.cast()); }
+            let message = format!("Execing {filename}");
+            let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
+            access.emit_log(category, &message.chars().map(u32::from).collect::<Vec<_>>())?;
+            let cursor = unsafe { (*text).text.data };
+            if cursor.is_null() { return Err(RuntimeError::new("Viewport macro text has no storage")); }
+            if let Some(parent) = current.take() { parents.push(parent); }
+            current = Some(MacroFrame { text, cursor: cursor.cast() });
+            continue;
+        }
+
+        let Some(frame) = current.as_mut() else { return Ok(()); };
+        let has_line = unsafe {
+            hp2_core::tokenize::parse_line(
+                &raw mut frame.cursor, line.as_mut_ptr().cast(), line.len() as i32, false,
+            )
+        };
+        if has_line {
+            let (_, filename) = unsafe { exec_once(access, viewport, line.as_ptr().cast(), output)? };
+            next = filename;
+        } else {
+            let frame = current.take().expect("macro frame exists");
+            access.remove_root(frame.text.cast());
+            unsafe { access.conditional_destroy(frame.text.cast())?; }
+            current = parents.pop();
+        }
     }
 }
 
-unsafe fn tchar_string(text: *const crate::params::TChar) -> String {
-    if text.is_null() { return String::new(); }
-    let mut result = String::new();
-    let mut cursor = text;
-    while unsafe { *cursor } != 0 {
-        result.push(char::from_u32(unsafe { *cursor } as u32).unwrap_or(char::REPLACEMENT_CHARACTER));
-        cursor = unsafe { cursor.add(1) };
-    }
-    result
-}
 
 fn capture_pixel_count(width: i32, height: i32) -> RuntimeResult<usize> {
     if width < 0 || height < 0 || (width > 0 && height > i32::MAX / width) {
@@ -720,13 +729,13 @@ fn report_viewport(
     );
     let units = report.chars().map(u32::from).collect::<Vec<_>>();
     (context.output)(&units)?;
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if !hp2_platform::clipboard::set_clipboard_text(&report) {
         return Err(RuntimeError::new("Unable to copy viewport report to the clipboard"));
     }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     return Err(RuntimeError::new("Viewport report clipboard is unavailable without the SDL feature"));
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     Ok(())
 }
 
@@ -771,6 +780,107 @@ pub unsafe fn reset_input(access: CoreAccess<'_>, viewport: *mut UViewport) -> R
 mod render_host_contracts {
     use super::*;
     use std::ptr;
+
+    fn wide_command(command: &str) -> Vec<u32> {
+        command.chars().map(u32::from).chain([0]).collect()
+    }
+
+    fn viewport(access: CoreAccess<'_>) -> UViewport {
+        let actor = crate::render_owner::render_test_support::construct(access, "Engine.Camera");
+        let mut viewport: UViewport = unsafe { std::mem::zeroed() };
+        viewport.actor = actor.cast();
+        viewport
+    }
+
+    fn output_text(text: &[u32]) -> String {
+        text.iter().map(|&unit| char::from_u32(unit).unwrap()).collect()
+    }
+
+    #[test]
+    fn exec_macro_nested_order_and_synchronous_output_reentry() {
+        let owner = crate::render_owner::render_test_support::owner("exec-macro-order");
+        let access = owner.access();
+        let root = access.data_root();
+        std::fs::write(root.join("outer"), "EXEC before\nEXEC child\nEXEC after\n").unwrap();
+        std::fs::write(root.join("child"), "EXEC child-before\nEXEC leaf\nEXEC child-after\n").unwrap();
+        std::fs::write(root.join("leaf"), "EXEC stale\n").unwrap();
+        let mut viewport = viewport(access);
+        let viewport = &raw mut viewport;
+        let records = std::cell::RefCell::new(Vec::<String>::new());
+        let mut output = |text: &[u32]| {
+            let text = output_text(text);
+            records.borrow_mut().push(text.clone());
+            if text == "FileNotFound: before" {
+                let command = wide_command("GETPING");
+                let mut inner = |text: &[u32]| {
+                    records.borrow_mut().push(format!("reentered:{}", output_text(text)));
+                    Ok(())
+                };
+                assert!(unsafe { exec(access, viewport, command.as_ptr(), &mut inner) }?);
+            } else if text == "FileNotFound: child-before" {
+                // The child include must be read after this synchronous callback.
+                std::fs::write(root.join("leaf"), "EXEC deepest\n").unwrap();
+            }
+            Ok(())
+        };
+        let command = wide_command("EXEC outer");
+        assert!(unsafe { exec(access, viewport, command.as_ptr(), &mut output) }.unwrap());
+        assert_eq!(*records.borrow(), [
+            "FileNotFound: before", "reentered:0", "FileNotFound: child-before",
+            "FileNotFound: deepest", "FileNotFound: child-after", "FileNotFound: after",
+        ]);
+    }
+
+    #[test]
+    fn exec_macro_error_keeps_prior_effects_and_skips_following_lines() {
+        let owner = crate::render_owner::render_test_support::owner("exec-macro-error");
+        let access = owner.access();
+        let root = access.data_root();
+        std::fs::write(root.join("outer"), "EXEC before\nEXEC child\nEXEC after\n").unwrap();
+        std::fs::write(root.join("child"), "EXEC failure\nEXEC child-after\n").unwrap();
+        let mut viewport = viewport(access);
+        let mut records = Vec::new();
+        let mut output = |text: &[u32]| {
+            let text = output_text(text);
+            records.push(text.clone());
+            if text == "FileNotFound: failure" { return Err(RuntimeError::new("injected output failure")); }
+            Ok(())
+        };
+        let command = wide_command("EXEC outer");
+        assert!(unsafe { exec(access, &raw mut viewport, command.as_ptr(), &mut output) }.is_err());
+        assert_eq!(records, ["FileNotFound: before", "FileNotFound: failure"]);
+    }
+
+    #[test]
+    fn exec_macro_deep_includes_use_constant_native_stack() {
+        let owner = crate::render_owner::render_test_support::owner("exec-macro-depth");
+        let access = owner.access();
+        let root = access.data_root();
+        const DEPTH: usize = 400;
+        for index in 0..DEPTH {
+            let text = if index + 1 == DEPTH {
+                "EXEC deepest\n".to_owned()
+            } else if index == 0 {
+                "EXEC first\nEXEC d1\n".to_owned()
+            } else {
+                format!("EXEC d{}\n", index + 1)
+            };
+            std::fs::write(root.join(format!("d{index}")), text).unwrap();
+        }
+        let mut viewport = viewport(access);
+        let mut samples = Vec::new();
+        let mut output = |text: &[u32]| {
+            let marker = 0u8;
+            samples.push((output_text(text), std::hint::black_box(&marker) as *const u8 as usize));
+            Ok(())
+        };
+        let command = wide_command("EXEC d0");
+        assert!(unsafe { exec(access, &raw mut viewport, command.as_ptr(), &mut output) }.unwrap());
+        assert_eq!(samples.len(), 2);
+        assert_eq!(samples[0].0, "FileNotFound: first");
+        assert_eq!(samples[1].0, "FileNotFound: deepest");
+        assert!(samples[0].1.abs_diff(samples[1].1) < 32768, "macro depth changed native SP: {samples:?}");
+    }
 
     #[test]
     fn viewport_exec_uses_its_own_player_even_without_actor_player_backlink() {

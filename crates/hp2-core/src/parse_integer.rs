@@ -204,7 +204,7 @@ mod tests {
         while unsafe { *cursor >= b'0' as Tchar && *cursor <= b'9' as Tchar } {
             parsed = parsed
                 .wrapping_mul(10)
-                .wrapping_add(unsafe { *cursor - b'0' as Tchar });
+                .wrapping_add(unsafe { (*cursor - b'0' as Tchar) as i32 });
             cursor = unsafe { cursor.add(1) };
         }
         if negative {

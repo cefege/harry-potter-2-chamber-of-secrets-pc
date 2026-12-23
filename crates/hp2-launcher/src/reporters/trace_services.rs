@@ -25,7 +25,7 @@
 use std::ffi::{CStr, c_char, c_void};
 use std::fs;
 use std::io::Write;
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsStr;
 
 /// Engine reflection services shared by the five object-graph trace
 /// reporters. Every pointer-returning leaf returns null on a missing/absent
@@ -307,20 +307,18 @@ pub(crate) enum ReportWriteError {
 /// fclose(...); rename(tmp, ReportPath)`, exactly as every reporter's
 /// `Flush()` does it: a failed `rename`/short write removes the tmp file
 /// first.
-pub(crate) fn write_report(report_path: &[u8], document: &[u8]) -> Result<(), ReportWriteError> {
-    let mut tmp_path = report_path.to_vec();
-    tmp_path.extend_from_slice(b".tmp");
-    let tmp = std::ffi::OsStr::from_bytes(&tmp_path);
-    let target = std::ffi::OsStr::from_bytes(report_path);
-    let mut file = match fs::File::create(tmp) {
+pub(crate) fn write_report(report_path: &OsStr, document: &[u8]) -> Result<(), ReportWriteError> {
+    let mut tmp_path = report_path.to_os_string();
+    tmp_path.push(".tmp");
+    let mut file = match fs::File::create(&tmp_path) {
         Ok(file) => file,
         Err(_) => return Err(ReportWriteError::Unwritable),
     };
     let write_result = file.write_all(document);
     drop(file);
-    let result = write_result.and_then(|()| fs::rename(tmp, target));
+    let result = write_result.and_then(|()| fs::rename(&tmp_path, report_path));
     if result.is_err() {
-        let _ = fs::remove_file(tmp);
+        let _ = fs::remove_file(&tmp_path);
         return Err(ReportWriteError::WriteFailed);
     }
     Ok(())
@@ -440,11 +438,11 @@ mod tests {
             line!()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("report.json");
-        let target_bytes = target.as_os_str().as_bytes().to_vec();
-        write_report(&target_bytes, b"{\"ok\":true}\n").unwrap();
+        let target = dir.join("é-report.json");
+        write_report(target.as_os_str(), b"{\"ok\":true}\n").unwrap();
+        write_report(target.as_os_str(), b"{\"ok\":true}\n").unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"{\"ok\":true}\n");
-        assert!(!dir.join("report.json.tmp").exists());
+        assert!(!dir.join("é-report.json.tmp").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -456,9 +454,8 @@ mod tests {
             line!()
         ));
         let bad = path.join("nested").join("report.json");
-        let bad_bytes = bad.as_os_str().as_bytes().to_vec();
         assert!(matches!(
-            write_report(&bad_bytes, b"data"),
+            write_report(bad.as_os_str(), b"data"),
             Err(ReportWriteError::Unwritable)
         ));
     }

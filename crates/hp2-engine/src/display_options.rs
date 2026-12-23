@@ -1,25 +1,24 @@
-//! Player-facing display options: fullscreen flavour, target monitor and HUD size.
-//!
-//! All three persist in `[SDLDrv.SDLClient]` of the user `Game.ini` through Core's staged
-//! config API and every default reproduces the original behaviour (borderless desktop
-//! fullscreen, display 0, HUD at 100 %). The getters only read config; the setters write
-//! config and apply live where SDL allows it.
+//! Player-facing display options, persisted in the active system INI (normally HP.ini).
+//! Defaults preserve the original display and cinematic presentation.
 //!
 //! | Key | Type | Range | Default |
 //! |---|---|---|---|
 //! | `FullscreenMode` | `Exclusive` / `Borderless` / `NativeSpaces` | | `Borderless` |
 //! | `Display` | integer display index | `0..displays-1` | `0` |
 //! | `HudScale` | percent | `50..=200` | `100` |
+//! | `[Display] CinematicBlackBars` | boolean | | `True` |
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 use hp2_platform::live_display_mode::{Backend, DisplayMode};
 
 const SECTION: &str = "SDLDrv.SDLClient";
 const KEY_FULLSCREEN_MODE: &str = "FullscreenMode";
 const KEY_DISPLAY: &str = "Display";
 const KEY_HUD_SCALE: &str = "HudScale";
+const DISPLAY_SECTION: &str = "Display";
+const KEY_CINEMATIC_BARS: &str = "CinematicBlackBars";
 
 /// Smallest and largest accepted HUD size, in percent.
 pub(crate) const HUD_SCALE_MIN_PERCENT: f32 = 50.0;
@@ -48,7 +47,7 @@ impl FullscreenMode {
     pub(crate) fn from_index(index: usize) -> Self { Self::ALL.get(index).copied().unwrap_or(Self::Borderless) }
     /// The SDL window state this flavour enters; `NativeSpaces` is borderless-desktop SDL
     /// state with the Spaces hint selected at launch.
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     pub(crate) fn display_mode(self) -> DisplayMode {
         match self { Self::Exclusive => DisplayMode::ExclusiveFullscreen, Self::Borderless | Self::NativeSpaces => DisplayMode::BorderlessFullscreen }
     }
@@ -67,6 +66,25 @@ fn write_texts(access: CoreAccess<'_>, pairs: &[(&str, String)]) -> RuntimeResul
     access.config_update_system_staged(&rows)
 }
 
+fn parse_cinematic_black_bars(value: Option<&str>) -> bool {
+    match value.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("false") || value == "0" => false,
+        _ => true,
+    }
+}
+
+/// Whether the cinematic letterbox is drawn; missing or invalid values default to on.
+pub(crate) fn cinematic_black_bars(access: CoreAccess<'_>) -> bool {
+    let value = access.config_get_units_from(None, &units(DISPLAY_SECTION), &units(KEY_CINEMATIC_BARS))
+        .ok().flatten().map(|value| value.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect::<String>());
+    parse_cinematic_black_bars(value.as_deref())
+}
+
+/// Persists the cinematic letterbox preference for the next draw.
+pub(crate) fn set_cinematic_black_bars(access: CoreAccess<'_>, enabled: bool) -> RuntimeResult<()> {
+    access.config_update_system_staged(&[(units(DISPLAY_SECTION), units(KEY_CINEMATIC_BARS), units(if enabled { "True" } else { "False" }))])
+}
+
 // ---- FullscreenMode ---------------------------------------------------------------------
 
 /// Persisted fullscreen flavour; an absent or invalid value is the original `Borderless`.
@@ -77,7 +95,7 @@ pub(crate) fn fullscreen_mode(access: CoreAccess<'_>) -> FullscreenMode {
 /// `FullscreenMode` string `ViewportBackend::persist` must store after entering `mode`
 /// (`None` leaves it alone): the combo's explicit Exclusive/Borderless choices keep the
 /// flavour in step, while a Spaces preference survives a Borderless window.
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 pub(crate) fn persisted_flavour(access: CoreAccess<'_>, mode: DisplayMode) -> Option<(&'static str, String)> {
     let value = match mode {
         DisplayMode::Windowed => return None,
@@ -90,9 +108,9 @@ pub(crate) fn persisted_flavour(access: CoreAccess<'_>, mode: DisplayMode) -> Op
 
 /// Publishes the launch-time Spaces choice. Call after config load and before `SDL_Init`.
 pub fn publish_boot_preferences(access: CoreAccess<'_>) {
-    #[cfg(feature = "sdl")]
-    hp2_platform::sdl_runtime::request_native_spaces(fullscreen_mode(access) == FullscreenMode::NativeSpaces);
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(feature = "native-window")]
+    hp2_platform::native_runtime::request_native_spaces(fullscreen_mode(access) == FullscreenMode::NativeSpaces);
+    #[cfg(not(feature = "native-window"))]
     let _ = access;
 }
 
@@ -106,7 +124,7 @@ pub(crate) fn set_fullscreen_mode(access: CoreAccess<'_>, mode: FullscreenMode) 
     if (previous == FullscreenMode::NativeSpaces) != (mode == FullscreenMode::NativeSpaces) {
         return Ok(false);
     }
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if let Some(viewport) = live_viewport(access) {
         let mut backend = unsafe { crate::stock_display_transition::ViewportBackend::new(access, viewport)? };
         let current = backend.current()?;
@@ -122,7 +140,7 @@ pub(crate) fn set_fullscreen_mode(access: CoreAccess<'_>, mode: FullscreenMode) 
     Ok(true)
 }
 
-#[cfg(feature = "sdl")]
+#[cfg(feature = "native-window")]
 fn live_viewport(access: CoreAccess<'_>) -> Option<*mut hp2_abi::engine::generated::USDLViewport> {
     crate::engine_owner::platform_state(access).ok()?.primary_viewport()
 }
@@ -131,9 +149,9 @@ fn live_viewport(access: CoreAccess<'_>) -> Option<*mut hp2_abi::engine::generat
 
 /// Connected monitors (1 without SDL video).
 pub(crate) fn display_count() -> i32 {
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     { hp2_platform::window_lifecycle::display_count() }
-    #[cfg(not(feature = "sdl"))]
+    #[cfg(not(feature = "native-window"))]
     { 1 }
 }
 
@@ -154,7 +172,7 @@ fn clamp_display(display: i32, count: i32) -> i32 {
 pub(crate) fn set_display_index(access: CoreAccess<'_>, display: i32) -> RuntimeResult<()> {
     let display = clamp_display(display, display_count());
     write_texts(access, &[(KEY_DISPLAY, display.to_string())])?;
-    #[cfg(feature = "sdl")]
+    #[cfg(feature = "native-window")]
     if let Some(viewport) = live_viewport(access) {
         let mut backend = unsafe { crate::stock_display_transition::ViewportBackend::new(access, viewport)? };
         backend.move_to_display(display)?;
@@ -208,6 +226,15 @@ mod tests {
     use std::{fs, path::PathBuf};
 
     #[test]
+    fn cinematic_bars_default_on_and_accept_saved_false() {
+        assert!(parse_cinematic_black_bars(None));
+        assert!(parse_cinematic_black_bars(Some("invalid")));
+        assert!(parse_cinematic_black_bars(Some("True")));
+        assert!(!parse_cinematic_black_bars(Some(" false ")));
+        assert!(!parse_cinematic_black_bars(Some("0")));
+    }
+
+    #[test]
     fn fullscreen_mode_names_round_trip_and_default_is_borderless() {
         for mode in FullscreenMode::ALL {
             assert_eq!(FullscreenMode::parse(mode.name()), Some(mode));
@@ -239,27 +266,32 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         let ini = root.join("Game.ini");
         fs::write(&ini, b"[SDLDrv.SDLClient]\nOther=unchanged\n").unwrap();
-        let open = || CoreOwner::new(CoreOptions { data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let open = || CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
         let first = open();
         let access = first.access();
         assert_eq!(fullscreen_mode(access), FullscreenMode::Borderless);
         assert_eq!(display_index(access), 0);
+        assert!(cinematic_black_bars(access));
         assert_eq!(hud_scale_percent(access), 100.0);
         // No live viewport in a unit test: the setters only persist.
         assert!(set_fullscreen_mode(access, FullscreenMode::Exclusive).unwrap());
         assert!(!set_fullscreen_mode(access, FullscreenMode::NativeSpaces).unwrap());
         set_display_index(access, 7).unwrap();
         set_hud_scale_percent(access, 175.0).unwrap();
+        set_cinematic_black_bars(access, false).unwrap();
+        assert!(!cinematic_black_bars(access));
         assert!(set_hud_scale_percent(access, f32::INFINITY).is_err());
         first.shutdown().unwrap();
         let text = fs::read_to_string(&ini).unwrap();
         assert!(text.contains("FullscreenMode=NativeSpaces"), "{text}");
         assert!(text.contains("HudScale=175"), "{text}");
+        assert!(text.contains("CinematicBlackBars=False"), "{text}");
         assert!(text.contains("Other=unchanged"), "{text}");
         let second = open();
         let access = second.access();
         assert_eq!(fullscreen_mode(access), FullscreenMode::NativeSpaces);
         assert_eq!(hud_scale_percent(access), 175.0);
+        assert!(!cinematic_black_bars(access));
         assert_eq!(display_index(access), clamp_display(7, display_count()));
         second.shutdown().unwrap();
     }

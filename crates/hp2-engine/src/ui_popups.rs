@@ -170,6 +170,11 @@ unsafe fn warning_snapshot(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *m
 unsafe fn draw_warning(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UObject, mut warning: Warning) -> RuntimeResult<()> {
     // SAFETY: complete branch preflight preceded these inseparable presentation assignments.
     unsafe {
+        let mut saved_font = warning.saved_font;
+        let saved_font_slot = &raw mut saved_font;
+        a.with_script_roots(&[
+            hp2_core::script_runtime::ScriptRootRegion::Object { slot: saved_font_slot },
+        ], || {
         if warning.transition.reset {
             boolean(a,receiver,"bShow",warning.transition.show)?;
             set_f32(a,receiver,"fFlashTime",warning.transition.time)?;
@@ -187,8 +192,9 @@ unsafe fn draw_warning(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut U
             let metrics = HostMetrics::default(); metrics.learn(&caption.text,caption.font,caption.size);
             paint(a,receiver,&target,warning.model,metrics)?;
         }
-        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(warning.saved_font);
+        prop(a,canvas,"Font","Core.ObjectProperty",size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(saved_font);
         Ok(())
+        })
     }
 }
 unsafe fn callback(a: CoreAccess<'_>, receiver:*mut UObject, function:*mut UFunction, params:*const u8, size:usize) -> RuntimeResult<ScriptPreCallDecision> {
@@ -243,4 +249,458 @@ pub(super) fn assert_view() {
     let model=Popup{size:(800,600),pieces:vec![Piece{texture:TextureRef("panel".into()),dest:Rect::new(20.,8.,100.,30.),source:Rect::new(0.,0.,1.,1.)}],caption:None,color:[3,7,11,13]};
     let mut ui=Ui::new(Store::new(),move||view(&model),HostMetrics::default());ui.resize(800.,600.);ui.relayout();
     assert!(ui.draw().iter().any(|cmd|matches!(cmd,hp2_ui::DrawCmd::Image{color:Color(3,7,11,13),..})),"panel preserves incoming tint");
+    for indices in [[0,1,2,3].as_slice(),[0,1,3].as_slice(),[0,1,2].as_slice()] {
+        let positions=page_rects((800,600),300,512);
+        let pieces=indices.iter().map(|&i|Piece{texture:TextureRef(format!("page{i}")),dest:Rect::new(positions[i].0,positions[i].1,80.,40.),source:Rect::new(0.,0.,80.,40.)}).collect();
+        let page=Popup{size:(800,600),pieces,caption:None,color:[255;4]};
+        let mut ui=Ui::new(Store::new(),move||view(&page),HostMetrics::default());ui.resize(800.,600.);ui.relayout();
+        let actual:Vec<_>=ui.draw().into_iter().filter_map(|cmd|match cmd {
+            hp2_ui::DrawCmd::Image{texture,rect,..}=>Some((texture.0,rect.x,rect.y,rect.w,rect.h)),
+            _=>None,
+        }).collect();
+        let expected:Vec<_>=indices.iter().map(|&i|(format!("page{i}"),positions[i].0,positions[i].1,80.,40.)).collect();
+        assert_eq!(actual,expected,"optional page pieces must retain their own position and paint order");
+    }
+}
+
+#[cfg(test)]
+mod popup_lesson_gc_witness {
+    use super::*;
+    use hp2_abi::engine::generated::{
+        AActor, ALevelInfo, FFontCharacter, FFontPage, FSceneNode, TArrayRaw,
+        TMapCharChar, TMapCharCharPair, UCanvas, UClient, UFont, ULevel,
+        URenderDevice, USDLClient, UScriptedTexture, UViewport, UWgpuRenderDevice,
+    };
+    use hp2_core::{
+        array_storage::{self, Hp2ArraySlots},
+        core_access::{CoreOptions, CoreProcessMode, VmObservation},
+    };
+    use std::{cell::Cell, fs, path::Path};
+    #[cfg(feature = "renderer-wgpu")]
+    use std::io::{BufWriter, Write};
+
+    #[derive(Clone, Copy)]
+    struct CollectingCall {
+        parent: *mut UFunction,
+        render: *mut UFunction,
+        query: *mut UFunction,
+        ceremony: *mut UObject,
+        manager: *mut UObject,
+        canvas: *mut UObject,
+        drawing_font: *mut UObject,
+        saved_font: *mut UObject,
+        font_index: i32,
+        sentinel_index: i32,
+        body_entries: usize,
+        render_entries: usize,
+        query_entries: usize,
+        drawing_font_installed: bool,
+        font_survived: bool,
+        sentinel_collected: bool,
+        fail_query: bool,
+    }
+
+    thread_local! {
+        static CALL: Cell<Option<CollectingCall>> = const { Cell::new(None) };
+    }
+
+    unsafe fn body_scope(
+        _: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction,
+        _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase,
+    ) -> RuntimeResult<()> {
+        if phase == hp2_core::ScriptScopePhase::Enter {
+            CALL.with(|state| {
+                if let Some(mut call) = state.get() {
+                    if function == call.parent {
+                        call.body_entries += 1;
+                        state.set(Some(call));
+                    }
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn collect_at_query(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
+        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else { return Ok(()); };
+        let Some(mut call) = CALL.with(Cell::get) else { return Ok(()); };
+        if function == call.render {
+            assert_eq!(receiver, call.ceremony);
+            call.render_entries += 1;
+            CALL.with(|state| state.set(Some(call)));
+            return Ok(());
+        }
+        if function != call.query { return Ok(()); }
+        assert_eq!(receiver, call.manager);
+        call.query_entries += 1;
+        // The actual drawing path has already replaced the only reflected
+        // owner of the saved font. Do not remove the distinct drawing font.
+        unsafe {
+            let slot = prop(a, call.canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?
+                .cast::<*mut UObject>();
+            let current = slot.read_unaligned();
+            call.drawing_font_installed = current == call.drawing_font;
+            if current == call.saved_font { slot.write_unaligned(ptr::null_mut()); }
+        }
+        a.collect_garbage(0, 0, &|_| Ok(()))?;
+        call.font_survived = a.object_at(call.font_index) == call.saved_font;
+        call.sentinel_collected = a.object_at(call.sentinel_index).is_null();
+        CALL.with(|state| state.set(Some(call)));
+        if call.fail_query {
+            Err(RuntimeError::new("popup/lesson saved-font collecting status query failure"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn copy_tree(source: &Path, destination: &Path) {
+        fs::create_dir_all(destination).unwrap();
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            let target = destination.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_tree(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    fn witness(lesson: bool, gpu: bool) {
+        assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
+        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+            .join(format!("popup-lesson-canvas-font-{}-{lesson}-{}", if gpu { "gpu" } else { "gc" }, std::process::id()));
+        assert!(!root.exists());
+        copy_tree(&data.join("System"), &root.join("System"));
+        for dir in ["Maps", "Textures", "Sounds", "Music"] {
+            let source = data.join(dir);
+            if source.is_dir() {
+                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            }
+        }
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
+            output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let a = owner.access();
+        a.set_process_mode(CoreProcessMode {
+            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+        });
+        let wide = |s: &str| s.chars().map(u32::from).collect::<Vec<_>>();
+        a.config_set_units(&wide("Display"), &wide("NativeText"), &wide("False")).unwrap();
+        let mut outcomes = Vec::new();
+        #[cfg(feature = "renderer-wgpu")]
+        let mut images = Vec::new();
+        assert!(!gpu || cfg!(feature = "renderer-wgpu"));
+        // SAFETY: these canonical objects and their reflected fields belong to
+        // this owner. The frame remains on the stack until detached from Canvas;
+        // neither the saved font nor the sentinel is a fixture root.
+        unsafe {
+            for package in ["Engine.u", "UWindow.u", "HGame.u"] {
+                a.load_package(&root.join("System").join(package), 1).unwrap();
+            }
+            let load = |name: &str, base: &str| {
+                let class = a.static_load_class(a.native_class(base).unwrap(), ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+                assert!(!class.is_null(), "missing retail class {name}");
+                class
+            };
+            let parent_class_name = if lesson { "HGame.SpellLessonTrigger" } else { "HGame.baseWarning" };
+            let parent_name = if lesson { "DrawRoundText" } else { "Draw" };
+            let hud_class = load(parent_class_name, "Engine.Actor");
+            let ceremony_class = load("HGame.CeremonySTextures", "Engine.Actor");
+            let harry_class = load("HGame.harry", "Engine.Actor");
+            let manager_class = load("HGame.StatusManager", "Engine.Actor");
+            let group_class = load("HGame.StatusGroupHousePoints", "Engine.Actor");
+            let item_classes = ["HGame.StatusItemGryffindorPts", "HGame.StatusItemSlytherinPts",
+                "HGame.StatusItemHufflepuffPts", "HGame.StatusItemRavenclawPts"]
+                .map(|name| load(name, "Engine.Actor"));
+            let console_class = load("HGame.HPConsole", "Engine.Console");
+            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let hud = construct(hud_class);
+            let ceremony = construct(ceremony_class);
+            let harry = construct(harry_class);
+            let manager = construct(manager_class);
+            let group = construct(group_class);
+            let items = if gpu { item_classes.map(|class| construct(class)) } else { [ptr::null_mut(); 4] };
+            let level = construct(a.native_class("Engine.LevelInfo").unwrap());
+            let world = construct(a.native_class("Engine.Level").unwrap());
+            let canvas = construct(a.native_class("Engine.Canvas").unwrap());
+            let texture = a.static_load_object(a.native_class("Engine.ScriptedTexture").unwrap(),
+                ptr::null_mut(), hp2_core::lit!("HP_Scripted.Ceremony.Grifpnt"), 0).unwrap();
+            assert!(!texture.is_null(), "retail ceremony ScriptedTexture must load");
+            let client = construct(a.native_class("SDLDrv.SDLClient").unwrap());
+            let player = a.construct_object(a.native_class("SDLDrv.SDLViewport").unwrap(),
+                client, 0, 0, ptr::null_mut()).unwrap();
+            let console = a.construct_object(console_class, player, 0, 0, ptr::null_mut()).unwrap();
+            let device = a.construct_object(a.native_class("WgpuDrv.WgpuRenderDevice").unwrap(),
+                player, 0, 0, ptr::null_mut()).unwrap();
+            let font = a.static_load_object(a.native_class("Engine.Font").unwrap(), ptr::null_mut(),
+                if gpu { hp2_core::lit!("HGame.HugeInkFont") } else { hp2_core::lit!("HGame.BigInkFont") }, 0).unwrap();
+            assert!(!font.is_null(), "retail bitmap font must load");
+            assert!(!ptr::addr_of!((*texture.cast::<UScriptedTexture>()).palette_map).read_unaligned().is_null());
+            // Only the outer glyph page is replaced below. The actual ceremony
+            // must read its normal BigInkFont page, not recursively lock the
+            // ScriptedTexture that it is currently painting.
+            let score_font = if gpu {
+                a.static_load_object(a.native_class("Engine.Font").unwrap(), ptr::null_mut(),
+                    hp2_core::lit!("HGame.BigInkFont"), 0).unwrap()
+            } else { font };
+            let set_object = |owner, name, value| {
+                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
+                    .cast::<*mut UObject>().write_unaligned(value);
+            };
+            let original_notify = object(a, texture, "NotifyActor").unwrap();
+            let original_time = ptr::addr_of!((*texture.cast::<UScriptedTexture>()).base.base.__last_update_time).read_unaligned();
+            (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
+            let actors = ptr::addr_of_mut!((*world.cast::<ULevel>()).base.actors).cast::<TArrayRaw>();
+            let actor_list = [level, hud, ceremony, harry, manager, group, items[0], items[1], items[2], items[3]];
+            let actor_list = &actor_list[..if gpu { 10 } else { 6 }];
+            array_storage::add(Hp2ArraySlots {
+                data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max,
+            }, actor_list.len() as i32, size_of::<*mut AActor>() as i32,
+                ptr::null(), array_storage::system_allocator()).unwrap();
+            for (index, &actor) in actor_list.iter().enumerate() {
+                (*actors).data.cast::<*mut AActor>().add(index).write(actor.cast());
+                (*actor.cast::<AActor>()).x_level = world.cast();
+                set_object(actor, "Level", level);
+            }
+            if gpu {
+                // CreateStartupItems normally establishes this concrete house
+                // list before a ceremony score texture is first painted.
+                set_object(group, "siList", items[0]);
+                for item in items { set_object(item, "sgParent", group); }
+                for pair in items.windows(2) { set_object(pair[0], "siNext", pair[1]); }
+            }
+            for (owner, name, value) in [
+                (hud, "PlayerHarry", harry), (level, "PlayerHarryActor", harry),
+                (harry, "Player", player), (player, "Actor", harry), (player, "Console", console),
+                (harry, "managerStatus", manager), (manager, "PlayerHarry", harry),
+                (manager, "sgList", group), (group, "smParent", manager),
+                (ceremony, "stexGryffindor", texture), (texture, "NotifyActor", ceremony),
+            ] { set_object(owner, name, value); }
+            for name in ["LocalBigFont", "LocalMedFont", "LocalSmallFont", "LocalTinyFont"] {
+                set_object(console, name, font);
+            }
+            set_object(console, "IntMedFont", score_font);
+            let text_property = if lesson { "strCurrRound" } else { "DisplayText" };
+            let text_slot = prop(a, hud, text_property, "Core.StrProperty", size_of::<TArrayRaw>()).unwrap().cast::<TArrayRaw>();
+            a.assign_fstring(text_slot, &[u32::from(b'A'), 0]).unwrap();
+            if !lesson { boolean(a, hud, "bShow", true).unwrap(); }
+            (*client.cast::<UClient>()).set_native_text(false);
+            assert!(!(*client.cast::<UClient>()).native_text());
+            ptr::addr_of_mut!((*client.cast::<USDLClient>()).ui_scale).write_unaligned(1.);
+            let viewport = player.cast::<UViewport>();
+            ptr::addr_of_mut!((*viewport).ren_dev).write_unaligned(device.cast());
+            ptr::addr_of_mut!((*viewport).size_x).write_unaligned(640);
+            ptr::addr_of_mut!((*viewport).size_y).write_unaligned(480);
+            ptr::addr_of_mut!((*device.cast::<URenderDevice>()).viewport).write_unaligned(player.cast());
+            let mut frame: FSceneNode = std::mem::zeroed();
+            frame.viewport = player.cast();
+            frame.level = world.cast();
+            frame.x = 640; frame.y = 480; frame.fx = 640.; frame.fy = 480.;
+            frame.fx2 = 320.; frame.fy2 = 240.;
+            if gpu {
+                frame.effective_fov_angle = (*harry.cast::<hp2_abi::engine::generated::APlayerPawn>()).base.fov_angle;
+                frame.coords.x_axis.x = 1.; frame.coords.y_axis.y = 1.; frame.coords.z_axis.z = 1.;
+                frame.uncoords = frame.coords;
+            }
+            let cv = canvas.cast::<UCanvas>();
+            ptr::addr_of_mut!((*cv).viewport).write_unaligned(player.cast());
+            ptr::addr_of_mut!((*cv).frame).write_unaligned((&raw mut frame).cast());
+            (*cv).x = 640; (*cv).y = 480; (*cv).clip_x = 640.; (*cv).clip_y = 480.;
+            // Glyph lookup/lock precedes horizontal clipping in DrawString.
+            // Keep it offscreen so even the deferred error cannot submit to
+            // an uninitialized GPU after the collecting callback returns.
+            (*cv).org_x = if gpu { 0. } else { -4096. };
+            let bitmap = font.cast::<UFont>();
+            let font_name = ptr::addr_of!((*bitmap).font_name).read_unaligned();
+            assert!(font_name.num == 0 || (font_name.num == 1 && !font_name.data.is_null()
+                && font_name.data.cast::<u32>().read_unaligned() == 0),
+                "the selected retail font must use bitmap pages");
+            let cpp = ptr::addr_of!((*bitmap).characters_per_page).read_unaligned();
+            assert!(cpp > 0);
+            let mut glyph = u32::from(b'A');
+            if ptr::addr_of!((*bitmap).is_remapped).read_unaligned() != 0 {
+                let map = ptr::addr_of!((*bitmap).char_remap).cast::<TMapCharChar>();
+                let pairs = ptr::addr_of!((*map).pairs).read_unaligned();
+                let hash_count = ptr::addr_of!((*map).hash_count).read_unaligned();
+                let hash = ptr::addr_of!((*map).hash).read_unaligned().cast::<i32>();
+                assert!(hash_count > 0 && !hash.is_null() && !pairs.data.is_null());
+                let first = hash.add((glyph as i32 & (hash_count - 1)) as usize).read_unaligned();
+                let entries = pairs.data.cast::<TMapCharCharPair>();
+                let index = hp2_core::map_storage::find_index_with(first,
+                    |i| Ok::<bool, ()>(i >= 0 && i < pairs.num && (*entries.add(i as usize)).key == glyph),
+                    |i| Ok::<i32, ()>((*entries.add(i as usize)).hash_next)).unwrap();
+                assert!(index >= 0 && index < pairs.num, "retail A glyph must be mapped");
+                glyph = (*entries.add(index as usize)).value;
+            }
+            let pages = ptr::addr_of!((*bitmap).pages).read_unaligned();
+            let page_index = glyph as i32 / cpp;
+            assert!(page_index >= 0 && page_index < pages.num && !pages.data.is_null());
+            let page = pages.data.cast::<FFontPage>().add(page_index as usize);
+            let chars = ptr::addr_of!((*page).characters).read_unaligned();
+            let char_index = glyph as i32 % cpp;
+            assert!(char_index < chars.num && !chars.data.is_null());
+            let metric = chars.data.cast::<FFontCharacter>().add(char_index as usize).read_unaligned();
+            assert!(metric.u_size > 0 && metric.u_size < 100 && metric.v_size > 0 && metric.v_size < 100,
+                "retail A glyph needs concrete metrics fitting the fixture");
+            let original_texture = ptr::addr_of!((*page).texture).read_unaligned().cast::<UObject>();
+            assert!(!original_texture.is_null());
+            for object in [world, canvas, client, player, console, device, font, texture, original_texture] {
+                a.add_root(object);
+            }
+            if !original_notify.is_null() { a.add_root(original_notify); }
+            ptr::addr_of_mut!((*page).texture).write_unaligned(texture.cast());
+            let parent = find_function(a, parent_class_name, "Core.Class", parent_name).unwrap();
+            let render = find_function(a, "HGame.CeremonySTextures", "Core.Class", "RenderTexture").unwrap();
+            let query = crate::ui_console_views::resolved(a, manager, "GetStatusGroup").unwrap();
+            assert!(!parent.is_null() && !render.is_null() && !query.is_null());
+            assert_eq!(crate::ui_console_views::resolved(a, hud, parent_name).unwrap(), parent);
+            for function in [parent, render, query] { a.add_root(function.cast()); }
+            let scope = a.install_script_scope_observer("popup-lesson-canvas-font-gc", &[parent], body_scope).unwrap();
+            for modern in [false, true] {
+                if gpu { crate::canvas_owner::update(a, cv, &raw mut frame).unwrap(); }
+                let saved_font = construct(a.native_class("Engine.Font").unwrap());
+                let sentinel = construct(a.native_class("Core.Object").unwrap());
+                set_object(canvas, "Font", saved_font);
+                ptr::addr_of_mut!((*texture.cast::<UScriptedTexture>()).base.base.__last_update_time)
+                    .write_unaligned(0i64.to_ne_bytes());
+                ptr::addr_of_mut!((*viewport).current_time)
+                    .write_unaligned(hp2_core::time::from_double(1.0).to_ne_bytes());
+                let call = CollectingCall {
+                    parent, render, query, ceremony, manager, canvas, drawing_font: font, saved_font,
+                    font_index: (*saved_font).index, sentinel_index: (*sentinel).index,
+                    body_entries: 0, render_entries: 0, query_entries: 0,
+                    drawing_font_installed: false, font_survived: false, sentinel_collected: false,
+                    fail_query: !gpu,
+                };
+                CALL.with(|state| state.set(Some(call)));
+                let before = crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap();
+                a.set_vm_observer(Some(collect_at_query));
+                let invoke = || crate::ui_vm::invoke_resolved(a, hud, parent,
+                    &[("Canvas", crate::ui_vm::V::Obj(canvas))], &[], ptr::null_mut());
+                let paint = || {
+                    if lesson {
+                        let guard = if modern { super::super::spell_lesson::install(a).unwrap() } else { None };
+                        assert!(!modern || guard.is_some());
+                        invoke().map(|_| ())
+                    } else {
+                        let guard = if modern { install(a).unwrap() } else { None };
+                        assert!(!modern || guard.is_some());
+                        invoke().map(|_| ())
+                    }
+                };
+                #[cfg(feature = "renderer-wgpu")]
+                let result = if gpu {
+                    crate::render_device_owner::contract_offscreen_frame(a, device.cast(), 640, 480, || {
+                        crate::render_device_owner::set_scene_node(a, device.cast(), &raw mut frame)?;
+                        paint()
+                    }).map(|pixels| {
+                        let mut ppm = BufWriter::new(fs::File::create(
+                            root.join(format!("paint-{modern}.ppm"))).unwrap());
+                        ppm.write_all(b"P6\n640 480\n255\n").unwrap();
+                        for pixel in pixels.chunks_exact(4) {
+                            ppm.write_all(&pixel[..3]).unwrap();
+                        }
+                        ppm.flush().unwrap();
+                        images.push(pixels);
+                    })
+                } else { paint() };
+                #[cfg(not(feature = "renderer-wgpu"))]
+                let result = paint();
+                a.clear_vm_observer(collect_at_query);
+                let observed = CALL.with(|state| state.replace(None)).unwrap();
+                if gpu {
+                    let depth = ptr::addr_of!((*cv).z).read_unaligned();
+                    let style = ptr::addr_of!((*cv).style).read_unaligned();
+                    let fov = frame.effective_fov_angle;
+                    let stats = crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap();
+                    fs::write(root.join(format!("callback-{modern}.txt")), format!(
+                        "modern={modern}\nresult_ok={}\nparent_bodies={}\nrender_entries={}\nquery_entries={}\ndrawing_font_installed={}\nfont_survived={}\nsentinel_collected={}\nCanvas_Z={depth}\nCanvas_Style={style}\neffective_fov={fov}\ndraw_stats={stats:?}\n",
+                        result.is_ok(), observed.body_entries, observed.render_entries, observed.query_entries,
+                        observed.drawing_font_installed, observed.font_survived, observed.sentinel_collected,
+                    )).unwrap();
+                }
+                if gpu {
+                    result.expect("the actual collecting text paint must complete");
+                    let after = crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap();
+                    assert!(after.set_scene_node > before.set_scene_node
+                        && after.draw_tile - before.draw_tile >= if lesson { 1 } else { 2 },
+                        "the actual driver must draw the glyph and, for a warning, its background");
+                }
+                else { result.expect_err("the inner script query must unwind the bitmap draw"); }
+                assert_eq!(observed.body_entries, usize::from(!modern), "stock body without replay");
+                assert!(observed.render_entries >= 1 && observed.query_entries >= 1,
+                    "real nested ceremony and manager query must run");
+                if !gpu { assert_eq!((observed.render_entries, observed.query_entries), (1, 1)); }
+                assert!(observed.drawing_font_installed, "Canvas.Font changed to the separate retail font before GC");
+                assert!(observed.sentinel_collected, "nested GC must collect the unrooted sentinel");
+                if !gpu {
+                    assert_eq!(crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap(), before,
+                        "offscreen glyph must not reach the uninitialized GPU");
+                } else {
+                    assert_eq!(object(a, canvas, "Font").unwrap(), saved_font,
+                        "successful stock and native paints restore the incoming font");
+                }
+                assert_eq!(object(a, texture, "NotifyActor").unwrap(), ceremony);
+                assert_eq!(object(a, ceremony, "stexGryffindor").unwrap(), texture);
+                if !modern && !gpu {
+                    assert_eq!(object(a, canvas, "Font").unwrap(), font,
+                        "stock error unwinds before restoring the font assignment");
+                }
+                // Clear Canvas.Font before testing release after unwind.
+                set_object(canvas, "Font", ptr::null_mut());
+                a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
+                outcomes.push((modern, observed.font_survived, a.object_at(call.font_index).is_null()));
+            }
+            #[cfg(feature = "renderer-wgpu")]
+            if gpu {
+                assert!(images[0].chunks_exact(4).any(|pixel| pixel[..3].iter().any(|&channel| channel != 0)),
+                    "the completed stock bitmap text must produce visible foreground pixels");
+                let changed = images[0].chunks_exact(4).zip(images[1].chunks_exact(4))
+                    .filter(|(a, b)| a != b).count();
+                assert_eq!(changed, 0, "completed native bitmap pixels must match the stock producer");
+            }
+            drop(scope);
+            ptr::addr_of_mut!((*page).texture).write_unaligned(original_texture.cast());
+            set_object(texture, "NotifyActor", original_notify);
+            ptr::addr_of_mut!((*texture.cast::<UScriptedTexture>()).base.base.__last_update_time)
+                .write_unaligned(original_time);
+            ptr::addr_of_mut!((*cv).frame).write_unaligned(ptr::null_mut());
+            ptr::addr_of_mut!((*viewport).ren_dev).write_unaligned(ptr::null_mut());
+            ptr::addr_of_mut!((*device.cast::<URenderDevice>()).viewport).write_unaligned(ptr::null_mut());
+        }
+        owner.shutdown().unwrap();
+        assert!(outcomes.iter().all(|(_, survived, released)| *survived && *released),
+            "saved Canvas.Font must survive its caller and release after unwind; (modern, survived, released)={outcomes:?}");
+    }
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_warning_saved_canvas_font_survives_indirect_scripted_texture_gc() {
+        witness(false, false);
+    }
+
+    #[test]
+    #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_lesson_saved_canvas_font_survives_indirect_scripted_texture_gc() {
+        witness(true, false);
+    }
+
+    #[cfg(feature = "renderer-wgpu")]
+    #[test]
+    #[ignore = "requires real GPU, verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_warning_collecting_bitmap_paint_completes_on_gpu() {
+        witness(false, true);
+    }
+
+    #[cfg(feature = "renderer-wgpu")]
+    #[test]
+    #[ignore = "requires real GPU, verified retail data and HP2_ARTIFACT_DIR"]
+    fn retail_lesson_collecting_bitmap_paint_completes_on_gpu() {
+        witness(true, true);
+    }
 }

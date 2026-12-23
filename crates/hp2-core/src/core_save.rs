@@ -1057,16 +1057,45 @@ impl<'a> PackageSaveOps for DirectSaveOps<'a> {
     }
 }
 fn fill_guid(guid: &mut [u32; 4]) -> RuntimeResult<()> {
-    use std::io::Read;
-    let mut source = fs::File::open("/dev/urandom")
-        .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
     let mut bytes = [0; 16];
-    source.read_exact(&mut bytes)
-        .map_err(|error| RuntimeError::new("Failed to generate package GUID").with_context(&error.to_string()))?;
+    if let Some(sequence) = crate::guid::deterministic_entropy() {
+        bytes = sequence;
+    } else {
+        fill_guid_entropy(&mut bytes)?;
+    }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     for (word, bytes) in guid.iter_mut().zip(bytes.chunks_exact(4)) {
         *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn fill_guid_entropy(bytes: &mut [u8; 16]) -> RuntimeResult<()> {
+    use std::io::Read;
+
+    fs::File::open("/dev/urandom")
+        .and_then(|mut source| source.read_exact(bytes))
+        .map_err(|error| save_error("Failed to generate package GUID").with_context(&error.to_string()))
+}
+
+#[cfg(windows)]
+fn fill_guid_entropy(bytes: &mut [u8; 16]) -> RuntimeResult<()> {
+    #[link(name = "bcrypt")]
+    unsafe extern "system" {
+        fn BCryptGenRandom(algorithm: *mut std::ffi::c_void, buffer: *mut u8, length: u32, flags: u32) -> i32;
+    }
+
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    // SAFETY: System-preferred RNG mode requires a null algorithm handle.
+    // The buffer is writable for the supplied length throughout the call.
+    let status = unsafe {
+        BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), bytes.len() as u32, BCRYPT_USE_SYSTEM_PREFERRED_RNG)
+    };
+    if status < 0 {
+        return Err(save_error("Failed to generate package GUID")
+            .with_context(&format!("BCryptGenRandom returned NTSTATUS {status:#010x}")));
     }
     Ok(())
 }

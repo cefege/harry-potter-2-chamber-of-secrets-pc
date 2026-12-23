@@ -9,6 +9,7 @@ fn production_console_string_arguments_consume_one_token_and_preserve_the_remain
     fs::write(root.join("System/System.ini"), "").unwrap();
     fs::write(root.join("System/User.ini"), "").unwrap();
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/System.ini"),
         user_ini: root.join("System/User.ini"),
@@ -38,5 +39,39 @@ fn production_console_string_arguments_consume_one_token_and_preserve_the_remain
         assert_eq!(actual, expected);
         assert_eq!(input[actual_consumed], u32::from(' '));
     }
+    owner.shutdown().unwrap();
+}
+
+#[test]
+fn owned_fstring_copy_preserves_counted_units_and_self_assignment() {
+    let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+        .join(format!("core-counted-string-copy-{}", std::process::id()));
+    fs::create_dir_all(root.join("System")).unwrap();
+    fs::write(root.join("System/System.ini"), "").unwrap();
+    fs::write(root.join("System/User.ini"), "").unwrap();
+    let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(), system_ini: root.join("System/System.ini"),
+        user_ini: root.join("System/User.ini"), command_line: Vec::new(),
+        output: |_, _, _| Ok(()), log_file: None,
+    }).unwrap();
+    let access = owner.access();
+    let mut destination = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
+    for mut units in [vec![65_u32, 0, 66, 0], vec![0], vec![]] {
+        let source = TArrayRaw { data: units.as_mut_ptr().cast(), num: units.len() as i32, max: units.len() as i32 };
+        // SAFETY: the source is a live counted buffer and destination owns its storage.
+        unsafe { access.copy_owned_fstring(&mut destination, &source).unwrap(); }
+        assert_eq!(destination.num, units.len() as i32);
+        if !units.is_empty() {
+            assert_eq!(unsafe { std::slice::from_raw_parts(destination.data.cast::<u32>(), units.len()) }, units);
+            assert_ne!(destination.data, source.data);
+        }
+        let original = destination.data;
+        // SAFETY: exact object self-assignment is explicitly supported.
+        unsafe { access.copy_owned_fstring(&raw mut destination, &raw const destination).unwrap(); }
+        assert_eq!(destination.data, original);
+        assert_eq!(destination.num, units.len() as i32);
+    }
+    unsafe { access.destroy_owned_fstring(&mut destination).unwrap(); }
     owner.shutdown().unwrap();
 }

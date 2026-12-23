@@ -912,7 +912,7 @@ pub(crate) unsafe fn input_event_core(
                         }
                         class = unsafe { (*class).super_field.cast::<UClass>() };
                     }
-                    let upper = found.then(|| hp2_core::name::to_upper(key) as u32);
+                    let upper = found.then(|| hp2_core::name::to_upper(key as hp2_core::ansi::Tchar) as u32);
                     key = remap_yes_no_key(key, found, upper);
                 }
             }
@@ -923,6 +923,7 @@ pub(crate) unsafe fn input_event_core(
             state,
             || {
                 if console.is_null() { return Ok(false); }
+                if crate::ui_mirror::key_event(access, console.cast(), key, state)? { return Ok(true); }
                 #[repr(C)]
                 struct Params { key: u8, state: u8, delta: f32, result: u32 }
                 let mut params = Params { key: key as u8, state: state as u8, delta, result: 0 };
@@ -936,7 +937,14 @@ pub(crate) unsafe fn input_event_core(
                 if function.is_null() {
                     return Err(hp2_core::core_access::RuntimeError::new("Canonical Console KeyEvent function is missing"));
                 }
+                let _frontend_escape = crate::retail_frontend::install_escape_input(access, object, key, state)?;
+                if key == 27 {
+                    trace_console_ui(access, object, state, "before");
+                }
                 access.execute_event(object, function, (&mut params as *mut Params).cast(), ptr::null_mut())?;
+                if key == 27 {
+                    trace_console_ui(access, object, state, "after");
+                }
                 Ok(params.result != 0)
             },
             || Ok(!input.is_null() && crate::input::pre_process(input, key, state) != 0),
@@ -946,6 +954,77 @@ pub(crate) unsafe fn input_event_core(
                 run_core_input(access, viewport, input, key, state, delta)
             },
         )
+    }
+}
+
+/// Optional boundary evidence: observing a menu must not open, close or unlock it.
+unsafe fn trace_console_ui(
+    access: hp2_core::core_access::CoreAccess<'_>,
+    console: *mut hp2_abi::engine::generated::UObject,
+    action: i32,
+    phase: &str,
+) {
+    if std::env::var_os("HP2_UI_DEBUG").is_none() {
+        return;
+    }
+    let snapshot = (|| -> hp2_core::core_access::RuntimeResult<String> {
+        use crate::{
+            stock_graphics_menu::{live, object, read_boolean},
+            ui_host::{class_name_of, name_of},
+        };
+        use hp2_core::name_owner::FindName;
+        let root = unsafe { object(access, console, "Root")? };
+        let book = unsafe { object(access, console, "menuBook")? };
+        let visible = |window| -> hp2_core::core_access::RuntimeResult<bool> {
+            if live(access, window) {
+                unsafe { read_boolean(access, window, "bWindowVisible") }
+            } else {
+                Ok(false)
+            }
+        };
+        let modal = if live(access, root) {
+            unsafe { object(access, root, "ModalWindow")? }
+        } else {
+            ptr::null_mut()
+        };
+        let current = if live(access, book) {
+            unsafe { object(access, book, "curPage")? }
+        } else {
+            ptr::null_mut()
+        };
+        let name = access.intern_str("PostRender", FindName::Find)?;
+        let post_render = unsafe { access.find_object_function_by_name(console, name, false)? };
+        let post_owner = if post_render.is_null() {
+            String::from("missing")
+        } else {
+            let outer = unsafe { (*post_render.cast::<hp2_abi::engine::generated::UObject>()).outer.cast() };
+            if live(access, outer) {
+                format!("{}:{}", class_name_of(access, outer), name_of(access, outer))
+            } else {
+                String::from("unavailable")
+            }
+        };
+        unsafe {
+            Ok(format!(
+                "HP2_UI_CONSOLE action={action} phase={phase} active={} quick={} locked={} created={} root_visible={} root_active={} book_visible={} book_open={} page={} page_visible={} modal_live={} modal_visible={} post_owner={post_owner}",
+                read_boolean(access, console, "bUWindowActive")?,
+                read_boolean(access, console, "bQuickKeyEnable")?,
+                read_boolean(access, console, "bLocked")?,
+                read_boolean(access, console, "bCreatedRoot")?,
+                visible(root)?,
+                live(access, root) && read_boolean(access, root, "bUWindowActive")?,
+                visible(book)?,
+                live(access, book) && read_boolean(access, book, "bIsOpen")?,
+                if live(access, current) { class_name_of(access, current) } else { String::from("none") },
+                visible(current)?,
+                live(access, modal),
+                visible(modal)?,
+            ))
+        }
+    })();
+    match snapshot {
+        Ok(line) => eprintln!("{line}"),
+        Err(error) => eprintln!("HP2_UI_CONSOLE incomplete action={action} phase={phase}: {error}"),
     }
 }
 
@@ -999,7 +1078,7 @@ fn remap_yes_no_key(key: i32, found_menu: bool, upper_key: Option<u32>) -> i32 {
 fn ascii_name_eq(text: &[u32], expected: &str) -> bool {
     text.len() == expected.len()
         && text.iter().zip(expected.bytes()).all(|(left, right)| {
-            hp2_core::name::to_upper(*left as i32) == hp2_core::name::to_upper(u32::from(right) as i32)
+            hp2_core::name::to_upper(*left as hp2_core::ansi::Tchar) == hp2_core::name::to_upper(right as hp2_core::ansi::Tchar)
         })
 }
 

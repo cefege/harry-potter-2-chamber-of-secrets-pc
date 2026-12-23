@@ -1,0 +1,32 @@
+tick 0.033333335
+idle 40
+mouse 145 161.25
+press LeftMouse
+idle 25
+mouse 522.5 161.25
+press LeftMouse
+idle 150
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press Enter
+idle 100
+press F5
+idle 100

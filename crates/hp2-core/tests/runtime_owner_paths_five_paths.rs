@@ -96,6 +96,7 @@ fn five_paths_fail_before_save_publication() {
     assert_eq!(read_user_dir(), expected_user);
 
     let owner = CoreOwner::new(CoreOptions {
+        content_profile: None,
         data_root: data.clone(),
         system_ini: base.join("HP.ini"),
         user_ini: base.join("User.ini"),

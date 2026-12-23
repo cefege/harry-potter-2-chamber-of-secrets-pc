@@ -8,6 +8,8 @@ use hp2_core::{
     name_owner::FindName,
 };
 use hp2_engine::EngineOwner;
+#[path = "s5b_declared_natives/mod.rs"]
+mod declared;
 use std::{
     ffi::c_void,
     fs,
@@ -53,25 +55,8 @@ unsafe fn set_array<T: Copy>(raw: *mut TArrayRaw, values: &[T]) {
     }
 }
 unsafe fn native_function(access: CoreAccess<'_>, class: &str, name: &str) -> *mut UFunction {
-    unsafe {
-        let class = access.native_class(class).unwrap();
-        let function = access
-            .construct_object(
-                access.native_class("Core.Function").unwrap(),
-                class.cast(),
-                access.intern_str(name, FindName::Add).unwrap(),
-                0,
-                ptr::null_mut(),
-            )
-            .unwrap()
-            .cast::<UFunction>();
-        (*function).function_flags = 0x400;
-        (*function).return_value_offset = u16::MAX;
-        (*function.cast::<UStruct>()).properties_align = 1;
-        (*function.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD;
-        access.conditional_post_load(function.cast()).unwrap();
-        function
-    }
+    // Frame-free natives are called through their retail-shaped declarations.
+    unsafe { declared::declared(access, class, name) }
 }
 unsafe fn call(
     access: CoreAccess<'_>,
@@ -314,14 +299,16 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
     fs::create_dir_all(root.join("System")).unwrap();
     fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    let owner = EngineOwner::new(CoreOptions {
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
         data_root: root.clone(),
         system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"),
         command_line: Vec::new(),
         output,
         log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
-    })
+    }) }
     .unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode {
@@ -711,4 +698,128 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
     }
     owner.shutdown().unwrap();
     fs::write(root.join("contract.txt"), "data_profile=data-none\nnatives=16\nlocal=UTF16LE+CRLF\nworld=XOR-A7\nchecksums=source-MD5\nevents=real-ProcessEvent-reentry\nprocesses=real-Unix-kernel\n").unwrap();
+}
+
+/// Both callers of the frame-free stat-log natives: the interpreted bridge (`call*` helpers above)
+/// and a compiled caller through `execute_script_function` observe the same strings, file bytes
+/// and checksum out-strings.
+#[test]
+fn stat_log_natives_match_through_interpreted_and_compiled_callers() {
+    use hp2_core::script_call::CallValue;
+    let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifacts"))
+        .join(format!("statlog-both-callers-{}", std::process::id()));
+    fs::create_dir_all(root.join("System")).unwrap();
+    fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
+    fs::write(root.join("System/DefUser.ini"), "").unwrap();
+    // SAFETY: This isolated test executes only its own constructed script fixtures.
+    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(),
+        system_ini: root.join("System/Default.ini"),
+        user_ini: root.join("System/DefUser.ini"),
+        command_line: Vec::new(),
+        output,
+        log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
+    }) }
+    .unwrap();
+    let access = owner.access();
+    access.set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_server: true,
+        is_scriptable: true,
+        ..access.process_mode()
+    });
+    let units = |text: &str| text.chars().map(u32::from).collect::<Vec<_>>();
+    let to_text = |units: Vec<u32>| units.iter().map(|&unit| char::from_u32(unit).unwrap()).collect::<String>();
+    unsafe {
+        let level = construct(access, "Engine.Level", access.transient_package()).cast::<ULevel>();
+        let info = construct(access, "Engine.LevelInfo", level.cast()).cast::<ALevelInfo>();
+        let game = construct(access, "Engine.GameInfo", level.cast()).cast::<AGameInfo>();
+        let log = construct(access, "Engine.StatLogFile", level.cast()).cast::<AStatLogFile>();
+        let pawn = construct(access, "Engine.PlayerPawn", level.cast()).cast::<APlayerPawn>();
+        let pri = construct(access, "Engine.PlayerReplicationInfo", level.cast()).cast::<APlayerReplicationInfo>();
+        let actors = [info.cast::<AActor>(), game.cast(), log.cast(), pawn.cast(), pri.cast()];
+        set_array(ptr::addr_of_mut!((*level).base.actors).cast(), &actors);
+        for actor in actors {
+            (*actor).level = info.cast();
+            (*actor).x_level = level.cast();
+        }
+        (*info).game = game.cast();
+        (*info).set_b_begun_play(true);
+        access.assign_fstring(ptr::addr_of_mut!((*level).base.url.map), &wide("B6Entry.unr")).unwrap();
+
+        let bridged = string_result(access, log.cast(), "GetMapFileName");
+        let compiled = declared::compiled(
+            access, log.cast(), "Engine.StatLog", "GetMapFileName", &[], &[], |_| {},
+            |call| to_text(call.string(CallValue::Return, 0).unwrap()),
+        )
+        .unwrap();
+        assert_eq!((bridged.as_str(), compiled.as_str()), ("B6Entry.unr", "B6Entry.unr"));
+        let bridged = string_result(access, log.cast(), "GetGMTRef");
+        let compiled = declared::compiled(
+            access, log.cast(), "Engine.StatLog", "GetGMTRef", &[], &[], |_| {},
+            |call| to_text(call.string(CallValue::Return, 0).unwrap()),
+        )
+        .unwrap();
+        assert_eq!((bridged.as_str(), compiled.as_str()), ("0.0", "0.0"), "TZ=UTC numeric timezone reference");
+
+        // Local log file: the same UTF-16LE CRLF bytes through both callers.
+        let bridged_file = root.join("bridged.tmp");
+        let compiled_file = root.join("compiled.tmp");
+        let bridged_final = root.join("bridged.log");
+        let compiled_final = root.join("compiled.log");
+        for (file, final_file) in [(&bridged_file, &bridged_final), (&compiled_file, &compiled_final)] {
+            access.assign_fstring(ptr::addr_of_mut!((*log).stat_log_file), &wide(file.to_str().unwrap())).unwrap();
+            access.assign_fstring(ptr::addr_of_mut!((*log).stat_log_final), &wide(final_file.to_str().unwrap())).unwrap();
+            if file == &bridged_file {
+                call_void(access, log.cast(), "Engine.StatLogFile", "OpenLog", &[]);
+                call_void(access, log.cast(), "Engine.StatLogFile", "FileLog", &string_arg("frag Ω"));
+                call_void(access, log.cast(), "Engine.StatLogFile", "FileFlush", &[]);
+            } else {
+                declared::compiled(access, log.cast(), "Engine.StatLogFile", "OpenLog", &[], &[], |_| {}, |_| ()).unwrap();
+                declared::compiled(
+                    access, log.cast(), "Engine.StatLogFile", "FileLog", &[true], &[],
+                    |call| call.set_string(CallValue::Argument(0), 0, &units("frag Ω")).unwrap(), |_| (),
+                )
+                .unwrap();
+                declared::compiled(access, log.cast(), "Engine.StatLogFile", "FileFlush", &[], &[], |_| {}, |_| ()).unwrap();
+            }
+            assert_eq!(fs::read(file).unwrap(), encoded("frag Ω"), "Flush exposes exact UTF-16LE CRLF bytes before CloseLog");
+            if file == &bridged_file {
+                call_void(access, log.cast(), "Engine.StatLogFile", "CloseLog", &[]);
+            } else {
+                declared::compiled(access, log.cast(), "Engine.StatLogFile", "CloseLog", &[], &[], |_| {}, |_| ()).unwrap();
+            }
+            assert!(!file.exists());
+            assert_eq!(fs::read(final_file).unwrap(), encoded("frag Ω"));
+        }
+
+        // Checksum out-string: the call's slot is replaced, the object argument is read first.
+        access.assign_fstring(ptr::addr_of_mut!((*pawn).ng_world_secret), &wide("sëcret")).unwrap();
+        access.assign_fstring(ptr::addr_of_mut!((*pri).player_name), &wide("Harry")).unwrap();
+        for (replication, expected) in [(pri.cast(), "82390281e05529fbc969bf8db9ff81f4"), (ptr::null_mut(), "5ba5057cc91d2e7c72caf90151ae32b2")] {
+            (*pawn.cast::<APawn>()).player_replication_info = replication;
+            let bridged = out_string(access, log.cast(), "Engine.StatLog", "GetPlayerChecksum", &object_arg(pawn.cast()), "overwrite");
+            let compiled = declared::compiled(
+                access, log.cast(), "Engine.StatLog", "GetPlayerChecksum", &[true, true], &[],
+                |call| {
+                    call.set_object(CallValue::Argument(0), 0, pawn.cast()).unwrap();
+                    call.set_string(CallValue::Argument(1), 0, &units("overwrite")).unwrap();
+                },
+                |call| to_text(call.string(CallValue::Argument(1), 0).unwrap()),
+            )
+            .unwrap();
+            assert_eq!((bridged.as_str(), compiled.as_str()), (expected, expected));
+        }
+        let compiled = declared::compiled(
+            access, log.cast(), "Engine.StatLog", "GetPlayerChecksum", &[true, true], &[],
+            |call| {
+                call.set_object(CallValue::Argument(0), 0, ptr::null_mut()).unwrap();
+                call.set_string(CallValue::Argument(1), 0, &units("overwrite")).unwrap();
+            },
+            |call| to_text(call.string(CallValue::Argument(1), 0).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(compiled, "NoChecksum");
+    }
 }

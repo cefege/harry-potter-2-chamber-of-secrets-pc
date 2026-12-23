@@ -275,7 +275,7 @@ fn name_string(access: CoreAccess<'_>, index: [u8; 4]) -> RuntimeResult<String> 
 fn cache_status(access: CoreAccess<'_>) -> RuntimeResult<String> {
     let owner = access.owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Canonical Engine owner context is unavailable"))?;
-    let mut out = vec![0i32; 1024];
+    let mut out = vec![0 as hp2_core::ansi::Tchar; 1024];
     {
         let mut cache = owner.cache.borrow_mut();
         let cache = cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical Engine cache owner is unavailable"))?;

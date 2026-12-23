@@ -1,0 +1,23 @@
+[package]
+name = "hp2-browser-boot-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+hp2-abi = { path = "../../crates/hp2-abi" }
+hp2-audio = { path = "../../crates/hp2-audio" }
+hp2-bootstrap-paths = { path = "../../crates/hp2-bootstrap-paths" }
+hp2-core = { path = "../../crates/hp2-core" }
+hp2-engine = { path = "../../crates/hp2-engine", default-features = false, features = ["renderer-wgpu", "compiled-script-catalog"] }
+log = "=0.4.34"
+
+[workspace]
+
+[patch.crates-io]
+hrtf = { path = "../../ThirdParty/rust/hrtf" }
+wgpu = { path = "../../out/web-rust-build/deps/wgpu-30.0.1" }
+wgpu-hal = { path = "../../out/web-rust-build/deps/wgpu-hal-30.0.1" }
+
+[profile.release]
+panic = "abort"

@@ -5,7 +5,7 @@
 
 use crate::ansi::{self, Tchar};
 use crate::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
-use crate::{vm_frame, vm_registry::Hp2VmNativeHandler, vm_state::NAME_NONE};
+use crate::{vm_frame, vm_registry::Hp2VmNativeHandler};
 use hp2_abi::engine::generated::{FFrame, TArrayRaw};
 use std::ffi::c_void;
 use std::ptr;
@@ -84,65 +84,6 @@ impl VmStringStorage for LegacyStringStorage {
     }
 }
 
-/// Execute the shared FString argument/operation kernel with a direct VM stepper.
-///
-/// # Safety
-/// OP and raw storage obey [`execute`]'s contract. `step` consumes one direct bytecode expression.
-pub unsafe fn execute_with<const OP: u32, S, E>(
-    frame: *mut FFrame,
-    result: *mut c_void,
-    storage: &S,
-    mut step: impl FnMut(u8, *mut c_void, *mut FFrame, *mut c_void) -> Result<(), E>,
-) -> Result<(), E>
-where
-    S: VmStringStorage<Error = E>,
-{
-    unsafe {
-        let mut a = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-        let mut b = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-        let mut index = 0_i32;
-        let mut count = if OP == 127 { 65535_i32 } else { 0_i32 };
-        let a = &raw mut a;
-        let b = &raw mut b;
-        let index = &raw mut index;
-        let count = &raw mut count;
-        let operation = (|| {
-            if OP == 236 {
-                vm_frame::step_argument_with(frame, index.cast(), &mut step)?;
-            } else {
-                vm_frame::step_argument_with(frame, a.cast(), &mut step)?;
-                match OP {
-                    112 | 168 | 115 | 116 | 120 | 121 | 122 | 123 | 124 | 126 => {
-                        vm_frame::step_argument_with(frame, b.cast(), &mut step)?;
-                    }
-                    127 => {
-                        vm_frame::step_argument_with(frame, index.cast(), &mut step)?;
-                        vm_frame::step_argument_with(frame, count.cast(), &mut step)?;
-                    }
-                    128 | 234 => vm_frame::step_argument_with(frame, count.cast(), &mut step)?,
-                    125 | 235 | 237 => {}
-                    _ => unreachable!("invalid string native"),
-                }
-            }
-            vm_frame::finish_arguments_with(frame, &mut step)?;
-            let a_view = view(a);
-            let b_view = view(b);
-            match OP {
-                112 | 168 | 127 | 128 | 234 | 235 | 236 => {
-                    string_with(OP, a_view, b_view, index.read(), count.read(), result.cast(), storage)
-                }
-                _ => {
-                    scalar(OP, a_view, b_view, result.cast());
-                    Ok(())
-                }
-            }
-        })();
-        let destroy_b = storage.release(slots(b));
-        let destroy_a = storage.release(slots(a));
-        preserve_first(operation, destroy_b, destroy_a)
-    }
-}
-
 /// Evaluate and discard one owning FString with the direct VM stepper.
 ///
 /// # Safety
@@ -167,37 +108,6 @@ where
             (Err(error), _) => Err(error),
             (Ok(()), result) => result,
         }
-    }
-}
-
-fn preserve_first<E>(first: Result<(), E>, second: Result<(), E>, third: Result<(), E>) -> Result<(), E> {
-    match first {
-        Err(error) => { let _ = second; let _ = third; Err(error) }
-        Ok(()) => match second {
-            Err(error) => { let _ = third; Err(error) }
-            Ok(()) => third,
-        },
-    }
-}
-/// Evaluate owning FString arguments, finish/debug, publish, then destroy in
-/// reverse declaration order. Every cleanup runs, preserving the first error.
-///
-/// # Safety
-/// OP selects one of the 17 string operators. Frame/table satisfy step_raw;
-/// result is a writable INT or initialized FString according to OP. Allocation
-/// leaves own all argument/result storage and cannot unwind. Argument slots
-/// remain live through debug and cleanup reentry; no references span callbacks.
-pub unsafe fn execute<const OP: u32>(
-    frame: *mut FFrame,
-    result: *mut c_void,
-    native_table: *const Hp2VmNativeHandler,
-    arrays: Hp2ArrayServices,
-) -> Result<(), i32> {
-    unsafe {
-        execute_with::<OP, _, i32>(frame, result, &LegacyStringStorage(arrays), |opcode, context, frame, result| {
-            let handler = native_table.add(opcode as usize).read();
-            status(handler(context, frame.cast(), result))
-        })
     }
 }
 
@@ -273,63 +183,6 @@ pub fn identity(op: u32, a: usize, b: usize) -> u32 {
         255 | 119 => a != b,
         _ => unreachable!("invalid identity native"),
     })
-}
-
-/// Evaluate non-owning name/object operands, finish/debug, then publish a DWORD.
-///
-/// # Safety
-/// OP is 254/255 (32-bit name indices) or 114/119 (full-width object pointers).
-/// Frame/table satisfy step_raw and result is a writable DWORD. Operand storage
-/// remains live through callbacks; debug may update previously evaluated slots.
-pub unsafe fn execute_identity<const OP: u32>(
-    frame: *mut FFrame,
-    result: *mut u32,
-    native_table: *const Hp2VmNativeHandler,
-) -> Result<(), i32> {
-    unsafe {
-        execute_identity_with::<OP, i32>(frame, result, |opcode, context, frame, value| {
-            let handler = native_table.add(opcode as usize).read();
-            status(handler(context, frame.cast(), value))
-        })
-    }
-}
-
-/// Evaluate identity operands through the same frame stepping and comparison kernel.
-///
-/// # Safety
-/// OP is 254/255 or 114/119; result and operand storage meet `execute_identity`'s contract.
-pub unsafe fn execute_identity_with<const OP: u32, E>(
-    frame: *mut FFrame,
-    result: *mut u32,
-    mut step: impl FnMut(u8, *mut c_void, *mut FFrame, *mut c_void) -> Result<(), E>,
-) -> Result<(), E> {
-    unsafe {
-        let value = match OP {
-            254 | 255 => {
-                let mut a = NAME_NONE;
-                let mut b = NAME_NONE;
-                let a = &raw mut a;
-                let b = &raw mut b;
-                vm_frame::step_argument_with(frame, a.cast(), &mut step)?;
-                vm_frame::step_argument_with(frame, b.cast(), &mut step)?;
-                vm_frame::finish_arguments_with(frame, &mut step)?;
-                identity(OP, a.read() as usize, b.read() as usize)
-            }
-            114 | 119 => {
-                let mut a: *mut c_void = ptr::null_mut();
-                let mut b: *mut c_void = ptr::null_mut();
-                let a = &raw mut a;
-                let b = &raw mut b;
-                vm_frame::step_argument_with(frame, a.cast(), &mut step)?;
-                vm_frame::step_argument_with(frame, b.cast(), &mut step)?;
-                vm_frame::finish_arguments_with(frame, &mut step)?;
-                identity(OP, a.read() as usize, b.read() as usize)
-            }
-            _ => unreachable!("invalid identity native"),
-        };
-        result.write(value);
-        Ok(())
-    }
 }
 
 /// # Safety

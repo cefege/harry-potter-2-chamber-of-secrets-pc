@@ -800,7 +800,7 @@ impl State {
             return;
         }
         let document = self.serialize();
-        match write_report(self.report_path.as_bytes(), &document) {
+        match write_report(std::ffi::OsStr::new(&self.report_path), &document) {
             Ok(()) => {
                 if self.error.is_empty() {
                     println!(

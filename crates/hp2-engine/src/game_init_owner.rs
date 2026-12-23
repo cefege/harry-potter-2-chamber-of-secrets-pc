@@ -364,7 +364,7 @@ impl InitOps for CoreInitOps<'_> {
                 self.parm.fill(0);
                 Ok(i32::from(unsafe {
                     {
-                        let mut cursor: *const i32 = self.cursor.cast();
+                        let mut cursor: *const hp2_core::ansi::Tchar = self.cursor.cast();
                         let parsed = hp2_core::tokenize::parse_token(
                             &mut cursor,
                             self.parm.as_mut_ptr().cast(),
@@ -485,7 +485,13 @@ impl InitOps for CoreInitOps<'_> {
                 Ok(i32::from(self.last_action_result))
             }
             InvalidUrl => Err(RuntimeError::new("Invalid startup URL")),
-            FailedBrowse => Err(RuntimeError::new("Failed to browse startup URL")),
+            FailedBrowse => {
+                let detail = unsafe { hp2_core::native_text::fstring_units(&self.error) };
+                let error = RuntimeError::new("Failed to browse startup URL");
+                Err(if detail.is_empty() { error } else {
+                    error.with_utf32_context(detail.iter().map(|&unit| unit as u32).collect())
+                })
+            }
             FailedEntry => Err(RuntimeError::new("Failed to browse Entry map")),
             InvalidLoadSlot => Err(RuntimeError::new("Invalid startup load slot")),
             InitInputSystem => {
@@ -568,6 +574,20 @@ impl InitOps for CoreInitOps<'_> {
                         self.access, level, player, 2, &mut self.url, &mut self.play_error,
                     )?
                 };
+                // The retail console initializes its book closed. Normal Startup must open the
+                // frontend explicitly; direct-map/replay checks retain -NOFRONTEND behavior.
+                // SAFETY: Init owns the live URL FString and the viewport's console.
+                let startup = unsafe { hp2_core::native_text::fstring_units(&self.url.map) }
+                    .iter().copied().take_while(|&unit| unit != 0)
+                    .map(|unit| char::from_u32(unit as u32).map(|c| c.to_ascii_lowercase()))
+                    .eq("startup.unr".chars().map(Some));
+                if !actor.is_null() && startup && !unsafe {
+                    hp2_core::search::parse_param(self.access.command_line().as_ptr().cast(), hp2_core::lit!("NOFRONTEND").as_ptr().cast())
+                } {
+                    let console = std::ptr::NonNull::new(unsafe { (*self.viewport).base.console.cast() })
+                        .ok_or_else(|| RuntimeError::new("Startup frontend has no console"))?;
+                    crate::console_owner::state(self.access)?.request_startup_menu(console);
+                }
                 Ok(i32::from(!actor.is_null()))
             }
             FailedPlayActor => {

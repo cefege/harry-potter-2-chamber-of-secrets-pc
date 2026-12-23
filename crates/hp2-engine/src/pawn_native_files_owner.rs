@@ -7,7 +7,9 @@ use hp2_core::{
     name_owner::FindName,
 };
 use hp2_core::native_path::{from_utf32, from_utf16_units, path_from_units, path_to_units, to_utf16};
-use std::{ffi::CStr, os::unix::ffi::OsStrExt, path::PathBuf, ptr};
+use std::{ffi::CStr, path::PathBuf, ptr};
+#[cfg(not(windows))]
+use std::os::unix::ffi::OsStrExt;
 
 
 struct CoreMapNameOps<'a> {
@@ -681,7 +683,10 @@ fn command_line_cd_path(access: CoreAccess<'_>) -> RuntimeResult<Option<Vec<u32>
 
 unsafe fn bytes_path(path: *const u8) -> PathBuf {
     let bytes = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
-    PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
+    #[cfg(not(windows))]
+    return PathBuf::from(std::ffi::OsStr::from_bytes(bytes));
+    #[cfg(windows)]
+    return PathBuf::from(std::str::from_utf8(bytes).unwrap_or(""));
 }
 
 unsafe fn tchar_string(text: *const std::ffi::c_void) -> RuntimeResult<String> {

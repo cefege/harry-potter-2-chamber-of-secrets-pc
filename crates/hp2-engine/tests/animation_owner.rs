@@ -22,6 +22,7 @@ fn root() -> PathBuf {
 }
 fn options(root: &Path) -> CoreOptions {
     CoreOptions {
+        content_profile: None,
         data_root: root.to_path_buf(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
     }

@@ -177,12 +177,13 @@ impl crate::expression_archive::ExpressionOps for DirectExpressionContext<'_, '_
     fn version(&self) -> i32 { self.archive.flags().version as i32 }
     fn tell(&self) -> RuntimeResult<i32> {
         if self.archive.mode() == ArchiveMode::MemoryCount { return Ok(-1); }
-        if self.archive.mode() == ArchiveMode::Reference { return Ok(0); }
+        // Taggers walk in-memory expressions without a backing byte stream.
+        if matches!(self.archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) { return Ok(0); }
         i32::try_from(self.archive.tell()?).map_err(|_| RuntimeError::new("Expression archive position exceeds INT"))
     }
     fn seek(&self, position: i32) -> RuntimeResult<()> {
         if self.archive.mode() == ArchiveMode::MemoryCount { return Ok(()); }
-        if self.archive.mode() == ArchiveMode::Reference { return Ok(()); }
+        if matches!(self.archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) { return Ok(()); }
         let position = usize::try_from(position).map_err(|_| RuntimeError::new("Negative expression archive position"))?;
         self.archive.seek(position)
     }
@@ -235,20 +236,27 @@ impl CoreAccess<'_> {
         kind: Kind,
     ) -> RuntimeResult<()> {
         let ops = DirectMetadataOps { access: self };
+        let loading = archive.is_loading();
+        if loading { self.invalidate_reflection_caches(); }
         // SAFETY: the archive is only erased for this synchronous generic policy call.
-        unsafe {
-            class_metadata::serialize_with(
-                self.metadata_storage(),
-                object.cast(),
-                (archive as *const ObjectArchive<'_>).cast_mut().cast(),
-                kind,
-                &ops,
-            )?;
-            if kind == Kind::MetadataFunction && archive.is_loading() {
-                crate::stock_input_fix::fix(self, object)?;
-            }
-            Ok(())
-        }
+        let result = unsafe {
+            (|| {
+                class_metadata::serialize_with(
+                    self.metadata_storage(),
+                    object.cast(),
+                    (archive as *const ObjectArchive<'_>).cast_mut().cast(),
+                    kind,
+                    &ops,
+                )?;
+                if kind == Kind::MetadataFunction && loading {
+                    crate::stock_input_fix::fix(self, object)?;
+                }
+                Ok(())
+            })()
+        };
+        // Reentrant archive callbacks may have cached an incomplete layout.
+        if loading { self.invalidate_reflection_caches(); }
+        result
     }
 
     /// Links a UStruct's owned fields, publishing exact inherited property chains.
@@ -262,7 +270,11 @@ impl CoreAccess<'_> {
         archive: Option<&ObjectArchive<'_>>,
         link_properties: bool,
     ) -> RuntimeResult<()> {
-        unsafe { crate::property_link::link_struct_owned(self, structure, archive, link_properties) }
+        self.invalidate_reflection_caches();
+        let result = unsafe { crate::property_link::link_struct_owned(self, structure, archive, link_properties) };
+        // Archive callbacks may have populated caches while this layout was incomplete.
+        self.invalidate_reflection_caches();
+        result
     }
 }
 
@@ -796,6 +808,7 @@ mod tests {
         std::fs::write(root.join("System/Default.ini"), "").unwrap();
         std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
         let owner = CoreOwner::new(CoreOptions {
+            content_profile: None,
             data_root: root.clone(), system_ini: root.join("System/Default.ini"),
             user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
         }).unwrap();

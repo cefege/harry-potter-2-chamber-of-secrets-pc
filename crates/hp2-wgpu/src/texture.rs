@@ -655,7 +655,10 @@ pub fn create_gpu_texture_levels(
 fn write_rgba8_chain(created: &crate::CreatedDevice, texture: &wgpu::Texture, width: u32, height: u32, rgba8_bytes: &[u8], srgb: bool) {
     write_rgba8_level(created, texture, 0, width, height, rgba8_bytes);
     if texture.mip_level_count() > 1 {
-        for (level, (w, h, bytes)) in crate::mipmaps::generate(width, height, rgba8_bytes, srgb).iter().enumerate().take(texture.mip_level_count() as usize - 1) {
+        let started = crate::cold_trace::start();
+        let levels = crate::mipmaps::generate(width, height, rgba8_bytes, srgb);
+        crate::cold_trace::mipmaps(started);
+        for (level, (w, h, bytes)) in levels.iter().enumerate().take(texture.mip_level_count() as usize - 1) {
             write_rgba8_level(created, texture, level as u32 + 1, *w, *h, bytes);
         }
     }

@@ -3,6 +3,42 @@
 //! The platform host supplies the 16 random bytes; Rust owns the GUID version
 //! and variant bits.
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static DETERMINISTIC: AtomicBool = AtomicBool::new(false);
+static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Replace the operating system's entropy for package GUIDs with a fixed sequence.
+///
+/// Called once at process start under `HP2_DETERMINISTIC_VERIFICATION=1` so two runs of the same
+/// route write byte-identical saves. Normal play keeps random GUIDs: a GUID's only job is to be
+/// unique, which a counter does not provide across processes.
+pub fn use_deterministic_sequence() {
+    DETERMINISTIC.store(true, Ordering::Relaxed);
+}
+
+/// The next 16 bytes of the deterministic sequence, or `None` in normal operation.
+pub(crate) fn deterministic_entropy() -> Option<[u8; 16]> {
+    if !DETERMINISTIC.load(Ordering::Relaxed) {
+        return None;
+    }
+    Some(sequence_entropy(SEQUENCE.fetch_add(1, Ordering::Relaxed)))
+}
+
+fn sequence_entropy(counter: u64) -> [u8; 16] {
+    let mut state = counter ^ 0x4850_325f_4755_4944;
+    let mut bytes = [0; 16];
+    for chunk in bytes.chunks_exact_mut(8) {
+        // SplitMix64.
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        chunk.copy_from_slice(&(z ^ (z >> 31)).to_le_bytes());
+    }
+    bytes
+}
+
 /// Host entropy provider required by GUID generation.
 #[repr(C)]
 pub struct Hp2GuidServices {
@@ -30,6 +66,12 @@ pub unsafe fn generate(guid: *mut u8, services: &Hp2GuidServices) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn deterministic_sequence_is_stable_and_distinct() {
+        assert_eq!(super::sequence_entropy(0), super::sequence_entropy(0));
+        assert_ne!(super::sequence_entropy(0), super::sequence_entropy(1));
+    }
+
     use super::{Hp2GuidServices, generate};
 
     unsafe extern "C" fn fill_sequence(bytes: *mut u8) {

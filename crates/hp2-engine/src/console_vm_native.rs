@@ -1,48 +1,66 @@
 //! Canonical console, platform, and miscellaneous script-native entry points.
-use hp2_abi::{FVector, engine::generated::{FFrame, TArrayRaw, UGesture, UObject}};
-use hp2_core::{array_storage, canonical_vm_native::{finish_arguments, step_argument, VmNativeSpec}, core_access::{CoreAccess, RuntimeError, RuntimeResult}, vm_string};
+//!
+//! Every entry is a frame-free `NativeCall` handler. The call owner constructs and releases
+//! FString/TArray parameter storage on success and on error; handlers only borrow the slots
+//! and write raw FString returns, publishing them with `mark_return_initialized`.
+use hp2_abi::{FVector, engine::generated::{TArrayRaw, UGesture, UObject}};
+use hp2_core::{canonical_vm_native::FrameFreeNativeSpec, core_access::{CoreAccess, RuntimeResult}, script_call::{CallValue, NativeCall}, vm_string};
 use std::{ffi::c_void, ptr};
 
-pub(crate) const NATIVE_FUNCTIONS: [VmNativeSpec; 27] = [
-    VmNativeSpec { class_name: "Engine.Wind", function_name: "GetWind", native_index: Some(425), handler: get_wind },
-    VmNativeSpec { class_name: "Engine.Gesture", function_name: "CompareGesture", native_index: Some(426), handler: compare_gesture },
-    VmNativeSpec { class_name: "Engine.Gesture", function_name: "CompareGesturePoint", native_index: Some(427), handler: compare_gesture_point },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "ConsoleCommand", native_index: None, handler: actor_console_command },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "Error", native_index: Some(233), handler: actor_error },
-    VmNativeSpec { class_name: "Engine.LevelInfo", function_name: "GetLocalURL", native_index: None, handler: local_url },
-    VmNativeSpec { class_name: "Engine.LevelInfo", function_name: "GetAddressURL", native_index: None, handler: address_url },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ClientTravel", native_index: None, handler: client_travel },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "GetPlayerNetworkAddress", native_index: None, handler: network_address },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "CopyToClipboard", native_index: None, handler: copy_clipboard },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "PasteFromClipboard", native_index: None, handler: paste_clipboard },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "ClientHearSound", native_index: None, handler: client_hear_sound },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "GetCurrentKeyState", native_index: Some(330), handler: current_key_state },
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "AutonomousPhysics", native_index: Some(3971), handler: autonomous_physics },
-    VmNativeSpec { class_name: "Engine.Console", function_name: "ConsoleCommand", native_index: None, handler: console_command },
-    VmNativeSpec { class_name: "Engine.Console", function_name: "CreateNativeFont", native_index: None, handler: create_native_font },
-    VmNativeSpec { class_name: "Engine.Console", function_name: "SaveTimeDemo", native_index: None, handler: save_time_demo },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ConsoleCommand", native_index: None, handler: player_console_command },
-    VmNativeSpec { class_name: "Engine.Pawn", function_name: "CheckValidSkinPackage", native_index: None, handler: check_valid_skin_package },
-    VmNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ScreenToWorld", native_index: Some(542), handler: screen_to_world },
-    crate::scripted_texture_vm_native::NATIVE_FUNCTIONS[0],
-    crate::scripted_texture_vm_native::NATIVE_FUNCTIONS[1],
-    crate::scripted_texture_vm_native::NATIVE_FUNCTIONS[2],
-    crate::scripted_texture_vm_native::NATIVE_FUNCTIONS[3],
-    crate::scripted_texture_vm_native::NATIVE_FUNCTIONS[4],
-    VmNativeSpec { class_name: "Engine.Actor", function_name: "MoveCacheEntry", native_index: None, handler: move_cache_entry },
-    crate::trace_texture_vm_native::NATIVE_FUNCTIONS[0],
+pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 21] = [
+    FrameFreeNativeSpec { class_name: "Engine.Wind", function_name: "GetWind", native_index: Some(425), handler: get_wind, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Gesture", function_name: "CompareGesture", native_index: Some(426), handler: compare_gesture, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Gesture", function_name: "CompareGesturePoint", native_index: Some(427), handler: compare_gesture_point, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "ConsoleCommand", native_index: None, handler: actor_console_command, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "Error", native_index: Some(233), handler: actor_error, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.LevelInfo", function_name: "GetLocalURL", native_index: None, handler: local_url, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.LevelInfo", function_name: "GetAddressURL", native_index: None, handler: address_url, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ClientTravel", native_index: None, handler: client_travel, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "GetPlayerNetworkAddress", native_index: None, handler: network_address, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "CopyToClipboard", native_index: None, handler: copy_clipboard, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "PasteFromClipboard", native_index: None, handler: paste_clipboard, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "ClientHearSound", native_index: None, handler: client_hear_sound, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "GetCurrentKeyState", native_index: Some(330), handler: current_key_state, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "AutonomousPhysics", native_index: Some(3971), handler: autonomous_physics, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Console", function_name: "ConsoleCommand", native_index: None, handler: console_command, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Console", function_name: "CreateNativeFont", native_index: None, handler: create_native_font, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Console", function_name: "SaveTimeDemo", native_index: None, handler: save_time_demo, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ConsoleCommand", native_index: None, handler: player_console_command, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Pawn", function_name: "CheckValidSkinPackage", native_index: None, handler: check_valid_skin_package, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.PlayerPawn", function_name: "ScreenToWorld", native_index: Some(542), handler: screen_to_world, default_for: None },
+    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "MoveCacheEntry", native_index: None, handler: move_cache_entry, default_for: None },
 ];
 
-unsafe fn get_wind(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+/// The call's FString argument slot (a canonical `TArrayRaw` owned by the call).
+fn string_slot(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<*mut TArrayRaw> {
+    Ok(call.value_address(CallValue::Argument(argument), 0)?.address.cast())
+}
+/// NUL-terminated TCHAR data of a string argument (`vm_string::view` keeps empty strings readable).
+unsafe fn string_text(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<*const c_void> {
+    Ok(unsafe { vm_string::view(string_slot(call, argument)?).data })
+}
+/// Code units of a string argument, as the file owners take them.
+unsafe fn string_units<'a>(call: &NativeCall<'_>, argument: usize) -> RuntimeResult<&'a [u32]> {
+    let slot = string_slot(call, argument)?;
+    Ok(hp2_core::native_text::code_units(unsafe { hp2_core::native_text::fstring_units(slot.cast_const().cast()) }))
+}
+/// The return FString slot, which the call owner holds as a constructed (empty) string.
+fn string_return(call: &NativeCall<'_>) -> RuntimeResult<*mut c_void> {
+    Ok(call.value_address(CallValue::Return, 0)?.address.cast())
+}
+/// Publishes a raw return the native assigned completely.
+fn publish_return(call: &NativeCall<'_>) {
+    // SAFETY: callers invoke this only after a complete canonical write to the effective return.
+    unsafe { call.mark_return_initialized() }
+}
+
+unsafe fn get_wind(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut location = FVector { x: 0., y: 0., z: 0. };
-        step_argument(access, frame, (&raw mut location).cast())?;
-        finish_arguments(access, frame)?;
+        let location = call.vector(CallValue::Argument(0), 0)?;
         let value = crate::wind_owner::get_wind(access, object.cast(), &location, |level, end, start| {
             crate::collision_owner::model_fast_line_check((*level.as_ptr()).model.cast(), *end, *start)
         })?;
-        result.cast::<FVector>().write(value);
-        Ok(())
+        call.set_vector(CallValue::Return, 0, value)
     }
 }
 
@@ -51,98 +69,85 @@ unsafe fn vectors<'a>(array: TArrayRaw) -> &'a [FVector] {
     else { unsafe { std::slice::from_raw_parts(array.data.cast(), array.num as usize) } }
 }
 
-unsafe fn compare_gesture_point(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn compare_gesture_point(_: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut point = FVector { x: 0., y: 0., z: 0. };
-        let mut accuracy = 0_f32;
-        step_argument(access, frame, (&raw mut point).cast())?;
-        step_argument(access, frame, (&raw mut accuracy).cast())?;
-        finish_arguments(access, frame)?;
+        let point = call.vector(CallValue::Argument(0), 0)?;
+        let _accuracy = call.float(CallValue::Argument(1), 0)?;
         let points = vectors(ptr::addr_of!((*object.cast::<UGesture>()).points).read_unaligned());
-        result.cast::<f32>().write(crate::gesture::compare_gesture_point(points, point));
-        Ok(())
+        call.set_float(CallValue::Return, 0, crate::gesture::compare_gesture_point(points, point))
     }
 }
 
-unsafe fn compare_gesture(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut mouse = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let mut accuracy = 0_f32;
-        step_argument(access, frame, (&raw mut mouse).cast())?;
-        step_argument(access, frame, (&raw mut accuracy).cast())?;
-        finish_arguments(access, frame)?;
+unsafe fn compare_gesture(_: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let mouse = call.value_address(CallValue::Argument(0), 0)?.address.cast::<TArrayRaw>().read_unaligned();
+        let accuracy = call.float(CallValue::Argument(1), 0)?;
         let points = vectors(ptr::addr_of!((*object.cast::<UGesture>()).points).read_unaligned());
-        result.cast::<f32>().write(crate::gesture::compare_gesture(points, vectors(mouse), accuracy));
-        Ok(())
-    })() };
-    // FVector is POD; unlike FString this array has no element destructors.
-    let release = unsafe { array_storage::release(vm_string::slots(&raw mut mouse), array_storage::system_allocator()) }
-        .map_err(|_| RuntimeError::new("Unable to release Core VM gesture vector argument"));
-    operation.and(release)
+        call.set_float(CallValue::Return, 0, crate::gesture::compare_gesture(points, vectors(mouse), accuracy))
+    }
 }
 
-unsafe fn string_argument(
-    access: CoreAccess<'_>, frame: *mut FFrame,
-    operation: impl FnOnce(*const c_void) -> RuntimeResult<()>,
-) -> RuntimeResult<()> {
-    let mut value = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let result = unsafe { (|| {
-        step_argument(access, frame, (&raw mut value).cast())?;
-        finish_arguments(access, frame)?;
-        operation(vm_string::view(&raw mut value).data)
-    })() };
-    let release = unsafe { access.release_vm_fstring_argument(&raw mut value) };
-    result.and(release)
-}
-unsafe fn actor_console_command(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { string_argument(access, frame, |text| crate::script_console_owner::console_command(access, object.cast(), text, result)) }
-}
-unsafe fn actor_error(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe { string_argument(access, frame, |text| crate::script_console_owner::error(access, object.cast(), frame, text)) }
-}
-unsafe fn copy_clipboard(access: CoreAccess<'_>, _: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    unsafe { string_argument(access, frame, |text| crate::script_console_owner::clipboard_copy(access, text)) }
-}
-unsafe fn paste_clipboard(access: CoreAccess<'_>, _: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; crate::script_console_owner::clipboard_paste(access, result) }
-}
-unsafe fn local_url(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; crate::script_console_owner::level_url(access, object.cast(), result, false) }
-}
-unsafe fn address_url(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; crate::script_console_owner::level_url(access, object.cast(), result, true) }
-}
-unsafe fn network_address(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { finish_arguments(access, frame)?; crate::script_console_owner::network_address(access, object.cast(), result) }
-}
-unsafe fn client_travel(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    let mut url = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let result = unsafe { (|| {
-        let mut travel = 0_u8; let mut items = 0_i32;
-        step_argument(access, frame, (&raw mut url).cast())?;
-        step_argument(access, frame, (&raw mut travel).cast())?;
-        step_argument(access, frame, (&raw mut items).cast())?;
-        finish_arguments(access, frame)?;
-        crate::script_console_owner::client_travel(access, object.cast(), vm_string::view(&raw mut url).data, items, travel)
-    })() };
-    let release = unsafe { access.release_vm_fstring_argument(&raw mut url) };
-    result.and(release)
-}
-unsafe fn client_hear_sound(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
+/// `Actor.ConsoleCommand`: no override initializes Result before the command target runs.
+unsafe fn actor_console_command(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut actor: *mut c_void = ptr::null_mut(); let mut sound: *mut c_void = ptr::null_mut(); let mut id = 0_i32;
-        let mut location = FVector { x: 0., y: 0., z: 0. }; let mut parameters = location;
-        let mut disable = 0_i32; let mut looping = 0_i32;
-        step_argument(access, frame, (&raw mut actor).cast())?; step_argument(access, frame, (&raw mut id).cast())?;
-        step_argument(access, frame, (&raw mut sound).cast())?; step_argument(access, frame, (&raw mut location).cast())?;
-        step_argument(access, frame, (&raw mut parameters).cast())?; step_argument(access, frame, (&raw mut disable).cast())?;
-        step_argument(access, frame, (&raw mut looping).cast())?; finish_arguments(access, frame)?;
+        let text = string_text(call, 0)?;
+        crate::script_console_owner::console_command(access, object.cast(), text, string_return(call)?)?;
+    }
+    publish_return(call);
+    Ok(())
+}
+unsafe fn actor_error(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let text = string_text(call, 0)?;
+        crate::script_console_owner::error(access, object.cast(), call, text)
+    }
+}
+unsafe fn copy_clipboard(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::script_console_owner::clipboard_copy(access, string_text(call, 0)?) }
+}
+unsafe fn paste_clipboard(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::script_console_owner::clipboard_paste(access, string_return(call)?)? };
+    publish_return(call);
+    Ok(())
+}
+unsafe fn local_url(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::script_console_owner::level_url(access, object.cast(), string_return(call)?, false)? };
+    publish_return(call);
+    Ok(())
+}
+unsafe fn address_url(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::script_console_owner::level_url(access, object.cast(), string_return(call)?, true)? };
+    publish_return(call);
+    Ok(())
+}
+unsafe fn network_address(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe { crate::script_console_owner::network_address(access, object.cast(), string_return(call)?)? };
+    publish_return(call);
+    Ok(())
+}
+unsafe fn client_travel(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let url = string_text(call, 0)?;
+        let travel = call.byte(CallValue::Argument(1), 0)?;
+        let items = i32::from(call.boolean(CallValue::Argument(2), 0)?);
+        crate::script_console_owner::client_travel(access, object.cast(), url, items, travel)
+    }
+}
+unsafe fn client_hear_sound(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let actor = call.object(CallValue::Argument(0), 0)?.cast::<c_void>();
+        let id = call.int(CallValue::Argument(1), 0)?;
+        let sound = call.object(CallValue::Argument(2), 0)?.cast::<c_void>();
+        let location = call.vector(CallValue::Argument(3), 0)?;
+        let parameters = call.vector(CallValue::Argument(4), 0)?;
+        let disable = i32::from(call.boolean(CallValue::Argument(5), 0)?);
+        let looping = i32::from(call.boolean(CallValue::Argument(6), 0)?);
         crate::script_console_owner::client_hear_sound(access, object.cast(), actor, id, sound, location, parameters, disable, looping)
     }
 }
-unsafe fn current_key_state(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
+unsafe fn current_key_state(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut key = 0_u8; step_argument(access, frame, (&raw mut key).cast())?; finish_arguments(access, frame)?;
+        let key = call.byte(CallValue::Argument(0), 0)?;
         let value = crate::input::current_key_state_with(key, || -> RuntimeResult<*mut hp2_abi::engine::generated::UViewport> {
             let pawn = access.native_class("Engine.PlayerPawn")?;
             if !hp2_core::object_model::is_a(object.cast(), pawn.cast()) { return Ok(ptr::null_mut()); }
@@ -150,40 +155,36 @@ unsafe fn current_key_state(access: CoreAccess<'_>, object: *mut UObject, frame:
             let viewport = access.native_class("Engine.Viewport")?;
             Ok(if hp2_core::object_model::is_a(player, viewport.cast()) { player.cast() } else { ptr::null_mut() })
         })?;
-        result.cast::<u32>().write(value as u32); Ok(())
+        call.set_boolean(CallValue::Return, 0, value != 0)
     }
 }
-unsafe fn autonomous_physics(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
+unsafe fn autonomous_physics(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut delta = 0_f32; step_argument(access, frame, (&raw mut delta).cast())?; finish_arguments(access, frame)?;
+        let delta = call.float(CallValue::Argument(0), 0)?;
         crate::physic::exec_autonomous_physics_with(object.cast(), delta, |actor, delta| crate::actor_physics_owner::perform_physics(access, actor, delta))
     }
 }
 
-unsafe fn console_command(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { string_argument(access, frame, |text| {
+unsafe fn console_command(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let text = string_text(call, 0)?;
         let value = crate::console_owner::exec_command(access, object.cast(), text.cast())?;
-        result.cast::<i32>().write(i32::from(value)); Ok(())
-    }) }
+        call.set_boolean(CallValue::Return, 0, value)
+    }
 }
-unsafe fn create_native_font(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    let mut name = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        let mut height = 0_i32;
-        step_argument(access, frame, (&raw mut name).cast())?; step_argument(access, frame, (&raw mut height).cast())?;
-        finish_arguments(access, frame)?;
-        let font = crate::console::create_native_font_with(object.cast(), vm_string::view(&raw mut name).data, height,
+unsafe fn create_native_font(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let name = string_text(call, 0)?;
+        let height = call.int(CallValue::Argument(1), 0)?;
+        let font = crate::console::create_native_font_with(object.cast(), name, height,
             |viewport, name, height| crate::platform_owner::create_native_font(access, viewport.cast(), name.cast(), height))?;
-        result.cast::<*mut c_void>().write(font); Ok(())
-    })() };
-    let release = unsafe { access.release_vm_fstring_argument(&raw mut name) };
-    operation.and(release)
+        call.set_object(CallValue::Return, 0, font.cast())
+    }
 }
-unsafe fn save_time_demo(access: CoreAccess<'_>, _: *mut UObject, frame: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> {
-    let mut value = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let operation = unsafe { (|| {
-        step_argument(access, frame, (&raw mut value).cast())?; finish_arguments(access, frame)?;
-        crate::console::save_time_demo_with((&raw const value).cast(), |string, _filename| {
+unsafe fn save_time_demo(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let value = string_slot(call, 0)?;
+        crate::console::save_time_demo_with(value.cast_const().cast(), |string, _filename| {
             let text = hp2_core::native_text::fstring_units(string.cast());
             let mut filename = access.data_root().join("System");
             filename.push(crate::console::FPS_FILENAME);
@@ -191,58 +192,42 @@ unsafe fn save_time_demo(access: CoreAccess<'_>, _: *mut UObject, frame: *mut FF
             hp2_core::file_persistence::save_text_to_path(&filename, text);
             Ok(())
         })
-    })() };
-    let release = unsafe { access.release_vm_fstring_argument(&raw mut value) };
-    operation.and(release)
-}
-
-unsafe fn player_console_command(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { string_argument(access, frame, |text| {
-        // This override initializes Result before either command target runs.
-        access.write_vm_fstring_result(result.cast(), &[])?;
-        crate::script_console_owner::player_console_command(access, object.cast(), text, result)
-    }) }
-}
-
-unsafe fn two_strings(
-    access: CoreAccess<'_>, frame: *mut FFrame,
-    operation: impl FnOnce(&[u32], &[u32]) -> RuntimeResult<()>,
-) -> RuntimeResult<()> {
-    let mut first = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-    let mut second = first;
-    let result = unsafe { (|| {
-        step_argument(access, frame, (&raw mut first).cast())?;
-        step_argument(access, frame, (&raw mut second).cast())?;
-        finish_arguments(access, frame)?;
-        operation(hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(&raw const first)),
-            hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(&raw const second)))
-    })() };
-    let release_first = unsafe { access.release_vm_fstring_argument(&raw mut first) };
-    let release_second = unsafe { access.release_vm_fstring_argument(&raw mut second) };
-    result.and(release_first).and(release_second)
-}
-unsafe fn check_valid_skin_package(access: CoreAccess<'_>, _: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe { two_strings(access, frame, |package, mesh| {
-        let value = crate::pawn_native_files_owner::check_valid_skin_package(access, package, mesh)?;
-        result.cast::<i32>().write(i32::from(value)); Ok(())
-    }) }
-}
-
-unsafe fn screen_to_world(access: CoreAccess<'_>, object: *mut UObject, frame: *mut FFrame, result: *mut c_void) -> RuntimeResult<()> {
-    unsafe {
-        let mut screen = FVector { x: 0., y: 0., z: 0. };
-        step_argument(access, frame, (&raw mut screen).cast())?; finish_arguments(access, frame)?;
-        crate::pawn_native_files_owner::screen_to_world(access, object.cast(), screen, result.cast())
     }
 }
 
-unsafe fn move_cache_entry(
-    access: CoreAccess<'_>, _: *mut UObject, frame: *mut FFrame, result: *mut c_void,
-) -> RuntimeResult<()> {
-    unsafe { two_strings(access, frame, |guid, filename| {
-        result.cast::<i32>().write(0);
+unsafe fn player_console_command(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let text = string_text(call, 0)?;
+        let result = string_return(call)?;
+        // This override initializes Result before either command target runs.
+        access.write_vm_fstring_result(result.cast(), &[])?;
+        publish_return(call);
+        crate::script_console_owner::player_console_command(access, object.cast(), text, result)
+    }
+}
+
+unsafe fn check_valid_skin_package(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let value = crate::pawn_native_files_owner::check_valid_skin_package(access, string_units(call, 0)?, string_units(call, 1)?)?;
+        call.set_boolean(CallValue::Return, 0, value)
+    }
+}
+
+unsafe fn screen_to_world(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let screen = call.vector(CallValue::Argument(0), 0)?;
+        let result = call.value_address(CallValue::Return, 0)?.address.cast::<FVector>();
+        crate::pawn_native_files_owner::screen_to_world(access, object.cast(), screen, result)?;
+    }
+    publish_return(call);
+    Ok(())
+}
+
+unsafe fn move_cache_entry(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+    unsafe {
+        let (guid, filename) = (string_units(call, 0)?, string_units(call, 1)?);
+        call.set_boolean(CallValue::Return, 0, false)?;
         let moved = crate::pawn_native_files_owner::move_cache_entry(access, guid, filename)?;
-        result.cast::<i32>().write(i32::from(moved));
-        Ok(())
-    }) }
+        call.set_boolean(CallValue::Return, 0, moved)
+    }
 }
