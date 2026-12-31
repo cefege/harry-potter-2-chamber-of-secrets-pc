@@ -61,6 +61,49 @@ include(FetchContent)
     # that archive_static links below, not an unrelated Homebrew installation.
     set(LIBLZMA_INCLUDE_DIR "${hp2_xz_SOURCE_DIR}/src/liblzma/api"
         CACHE PATH "Pinned XZ API headers for libarchive" FORCE)
+    if(WIN32)
+        # libarchive enables each codec only when CMake's FindZLIB, FindBZip2
+        # and FindLibLZMA succeed at configure time. macOS and Linux satisfy
+        # those probes with system copies and relink the pinned archives
+        # below; Windows has no system copies, and the pinned archives do not
+        # exist until build time. Name the pinned headers and stand-in archive
+        # paths so every codec is compiled in. The stand-ins are never linked:
+        # archive_static's link interface is replaced with the pinned targets
+        # below, which also carry their usage requirements (for example
+        # liblzma's LZMA_API_STATIC). Configure-time link probes against the
+        # stand-ins fail and only leave libarchive's optional macro probes
+        # (ZLIB_WINAPI, ZLIB_DLL, USE_BZIP2_DLL, multi-threaded xz encoding)
+        # undefined, which is correct for these static, default-built codecs.
+        set(_hp2_codec_stand_in_dir "${CMAKE_BINARY_DIR}/hp2-codec-stand-ins")
+        set(ZLIB_INCLUDE_DIR "${hp2_zlib_SOURCE_DIR}" CACHE PATH
+            "Pinned zlib headers for libarchive" FORCE)
+        set(ZLIB_LIBRARY "${_hp2_codec_stand_in_dir}/zlib.lib" CACHE FILEPATH
+            "Configure-time stand-in; archive_static links zlibstatic" FORCE)
+        set(BZIP2_INCLUDE_DIR "${hp2_bzip2_SOURCE_DIR}" CACHE PATH
+            "Pinned bzip2 headers for libarchive" FORCE)
+        set(BZIP2_LIBRARY_RELEASE "${_hp2_codec_stand_in_dir}/bzip2.lib" CACHE FILEPATH
+            "Configure-time stand-in; archive_static links hp2_bzip2" FORCE)
+        set(LIBLZMA_LIBRARY "${_hp2_codec_stand_in_dir}/lzma.lib" CACHE FILEPATH
+            "Configure-time stand-in; archive_static links liblzma" FORCE)
+        # FindLibLZMA requires these symbol probes, which cannot link against an
+        # archive that is not built yet. The pinned XZ provides all three.
+        foreach(_hp2_lzma_probe AUTO_DECODER EASY_ENCODER LZMA_PRESET)
+            set(LIBLZMA_HAS_${_hp2_lzma_probe} TRUE CACHE INTERNAL
+                "Pinned XZ provides this liblzma entry point" FORCE)
+        endforeach()
+        unset(_hp2_lzma_probe)
+        unset(_hp2_codec_stand_in_dir)
+        # Matches the static CRT checked in CMakeLists.txt; libarchive applies
+        # it to archive_static itself.
+        set(MSVC_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
+        # The macOS/Linux builds have no XML backend for libarchive (libxml2 and
+        # expat are disabled above); keep the Windows reader set the same.
+        set(ENABLE_WIN32_XMLLITE OFF CACHE BOOL "" FORCE)
+        # Only the disabled bsdtar frontend (tar/subst.c) uses POSIX regex.
+        # Windows has none in its C runtime, and libarchive's fallback search
+        # requires libgcc/PCRE, so do not search.
+        set(POSIX_REGEX_LIB "NONE" CACHE STRING "" FORCE)
+    endif()
     set(ENABLE_LIBB2 OFF CACHE BOOL "" FORCE)
     set(ENABLE_LZO OFF CACHE BOOL "" FORCE)
     set(ENABLE_MBEDTLS OFF CACHE BOOL "" FORCE)
@@ -90,6 +133,11 @@ include(FetchContent)
     set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(hp2_libarchive)
     set(_hp2_compression_links "zlibstatic;hp2_bzip2;liblzma")
+    if(WIN32)
+        # archive_random.c always draws from BCryptGenRandom on Windows, while
+        # libarchive only lists bcrypt when its optional CNG digests are on.
+        list(APPEND _hp2_compression_links bcrypt)
+    endif()
     set_property(TARGET archive_static PROPERTY LINK_LIBRARIES "${_hp2_compression_links}")
     set_property(TARGET archive_static PROPERTY INTERFACE_LINK_LIBRARIES "${_hp2_compression_links}")
 

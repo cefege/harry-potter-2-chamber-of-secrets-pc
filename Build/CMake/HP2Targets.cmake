@@ -48,6 +48,11 @@ corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml"
         foreach(_archive IN LISTS _hp2_import_archives)
             corrosion_add_target_local_rustflags(hp2_import "-Clink-arg=$<TARGET_FILE:${_archive}>")
         endforeach()
+    elseif(WIN32)
+        # MSVC's linker resolves archives in any order. bcrypt is the system
+        # library libarchive's random source needs (HP2Dependencies.cmake).
+        corrosion_link_libraries(hp2_import
+            archive_static zlibstatic hp2_bzip2 liblzma bcrypt)
     else()
         corrosion_link_libraries(hp2_import
             archive_static zlibstatic hp2_bzip2 liblzma)
@@ -142,6 +147,22 @@ function(hp2_add_behavior_test test_name target)
         "HP2_TEST_NAME=${test_name}"
         "HP2_ARTIFACT_DIR=${_hp2_test_artifacts}"
     )
+    if(WIN32)
+        # Windows resolves the profile, temporary and application-data roots
+        # from these variables, not HOME/TMPDIR/XDG. Known-folder APIs
+        # (SHGetKnownFolderPath) ignore the environment; code that uses them
+        # is not isolated by this wrapper.
+        set(_hp2_test_appdata "${_hp2_test_home}/AppData/Roaming")
+        set(_hp2_test_local_appdata "${_hp2_test_home}/AppData/Local")
+        file(MAKE_DIRECTORY "${_hp2_test_appdata}" "${_hp2_test_local_appdata}")
+        list(APPEND _hp2_test_env
+            "USERPROFILE=${_hp2_test_home}"
+            "APPDATA=${_hp2_test_appdata}"
+            "LOCALAPPDATA=${_hp2_test_local_appdata}"
+            "TEMP=${_hp2_test_tmp}"
+            "TMP=${_hp2_test_tmp}"
+        )
+    endif()
     if(HP2_ENABLE_ASAN_UBSAN)
         list(APPEND _hp2_test_env
             "HP2_SANITIZER=asan-ubsan"
@@ -224,6 +245,9 @@ add_custom_target(hp2_state
 find_program(HP2_CARGO_EXECUTABLE cargo REQUIRED)
 if(DEFINED ENV{CARGO_HOME} AND NOT "$ENV{CARGO_HOME}" STREQUAL "")
     set(HP2_CARGO_HOME "$ENV{CARGO_HOME}")
+elseif(CMAKE_HOST_WIN32)
+    # rustup's Windows default; HOME is usually unset outside POSIX shells.
+    file(TO_CMAKE_PATH "$ENV{USERPROFILE}/.cargo" HP2_CARGO_HOME)
 else()
     set(HP2_CARGO_HOME "$ENV{HOME}/.cargo")
 endif()

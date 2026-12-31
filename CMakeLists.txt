@@ -37,8 +37,45 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     else()
         set(HP2_TARGET_ARCH x64 CACHE INTERNAL "Target architecture")
     endif()
+elseif(WIN32)
+    # Windows builds use the MSVC ABI (cl.exe, or clang-cl in its MSVC mode).
+    # The architecture comes from the compiler the developer shell selected,
+    # never from the host processor: an x64 shell on an ARM64 machine builds x64.
+    if(NOT MSVC)
+        message(FATAL_ERROR
+            "HarryPotter2Native supports Windows with the MSVC toolchain only; "
+            "configure from a Visual Studio developer environment (see Docs/BUILDING.md).")
+    endif()
+    if(CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+        set(HP2_TARGET_ARCH x64 CACHE INTERNAL "Target architecture")
+        set(_hp2_windows_rust_target x86_64-pc-windows-msvc)
+    elseif(CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+        set(HP2_TARGET_ARCH arm64 CACHE INTERNAL "Target architecture")
+        set(_hp2_windows_rust_target aarch64-pc-windows-msvc)
+    else()
+        message(FATAL_ERROR
+            "HarryPotter2Native supports Windows on x64 and ARM64 only; the C compiler "
+            "targets '${CMAKE_C_COMPILER_ARCHITECTURE_ID}'.")
+    endif()
+    # The Rust products and the importer's C archive libraries must target the
+    # same architecture, or the importer cannot link.
+    if(DEFINED Rust_CARGO_TARGET AND NOT Rust_CARGO_TARGET STREQUAL _hp2_windows_rust_target)
+        message(FATAL_ERROR
+            "Rust_CARGO_TARGET is '${Rust_CARGO_TARGET}', but the MSVC developer environment "
+            "targets ${HP2_TARGET_ARCH} (${_hp2_windows_rust_target}). Open the matching "
+            "developer shell or use the matching windows-* preset.")
+    endif()
+    set(Rust_CARGO_TARGET "${_hp2_windows_rust_target}" CACHE STRING "Rust target triple")
+    # Static C runtime everywhere: .cargo/config.toml links the Rust products
+    # with +crt-static, and the importer's C libraries must use the same CRT.
+    if(NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreaded")
+        message(FATAL_ERROR
+            "Windows builds link the static C runtime; configure with "
+            "CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded (the windows-* presets set it).")
+    endif()
+    unset(_hp2_windows_rust_target)
 else()
-    message(FATAL_ERROR "HarryPotter2Native supports Darwin and Linux only.")
+    message(FATAL_ERROR "HarryPotter2Native supports Darwin, Linux and Windows only.")
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -77,11 +114,7 @@ hp2_native_free_manifest(
     PRODUCTS hp2_game_rust hp2_ucc_rust hp2_import
 )
 
-if(DEFINED ENV{RUSTUP_HOME} AND NOT "$ENV{RUSTUP_HOME}" STREQUAL "")
-    set(_hp2_native_free_rustup_home "$ENV{RUSTUP_HOME}")
-else()
-    set(_hp2_native_free_rustup_home "$ENV{HOME}/.rustup")
-endif()
+hp2_test_rustup_home(_hp2_native_free_rustup_home)
 hp2_add_behavior_test(native_free_import "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "RUSTUP_HOME=${_hp2_native_free_rustup_home}"
@@ -124,10 +157,18 @@ hp2_add_behavior_test(agent_contracts
     "${PROJECT_SOURCE_DIR}/Tests/AgentContractTests.py"
 )
 get_filename_component(_hp2_agent_cargo_bin "${HP2_CARGO_EXECUTABLE}" DIRECTORY)
+if(CMAKE_HOST_WIN32)
+    # Windows PATH entries are separated by ';', which is also CMake's list
+    # separator: keep the value one argument until the test command is generated.
+    file(TO_NATIVE_PATH "${_hp2_agent_cargo_bin}" _hp2_agent_cargo_bin)
+    string(REPLACE ";" "$<SEMICOLON>" _hp2_agent_path "${_hp2_agent_cargo_bin};$ENV{PATH}")
+else()
+    set(_hp2_agent_path "${_hp2_agent_cargo_bin}:$ENV{PATH}")
+endif()
 hp2_add_behavior_test(agent_navigation_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "RUSTUP_HOME=${_hp2_native_free_rustup_home}"
-    "PATH=${_hp2_agent_cargo_bin}:$ENV{PATH}"
+    "PATH=${_hp2_agent_path}"
     "${Python3_EXECUTABLE}" -B
     "${PROJECT_SOURCE_DIR}/Build/check_agent_contracts.py"
     --repo "${PROJECT_SOURCE_DIR}"

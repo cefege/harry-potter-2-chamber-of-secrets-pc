@@ -216,6 +216,57 @@
         "HP2_ENABLE_TSAN": "OFF",
         "HP2_TEST_DATA_ROOT": "$env{XDG_DATA_HOME}/harry-potter-2/Data/Retail"
       }
+    },
+    {
+      "name": "windows-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "CMAKE_POLICY_VERSION_MINIMUM": "3.5"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
+      "name": "windows-x64",
+      "displayName": "Windows x64 Release (MSVC, run from an x64 developer shell)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/out/windows-x64",
+      "installDir": "${sourceDir}/out/install/windows-x64",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/windows-x64",
+        "Rust_CARGO_TARGET": "x86_64-pc-windows-msvc",
+        "HP2_ENABLE_ASAN_UBSAN": "OFF",
+        "HP2_ENABLE_TSAN": "OFF"
+      }
+    },
+    {
+      "name": "windows-arm64",
+      "displayName": "Windows ARM64 Release (MSVC, run from an ARM64 developer shell)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/out/windows-arm64",
+      "installDir": "${sourceDir}/out/install/windows-arm64",
+      "architecture": {
+        "value": "arm64",
+        "strategy": "external"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/windows-arm64",
+        "Rust_CARGO_TARGET": "aarch64-pc-windows-msvc",
+        "HP2_ENABLE_ASAN_UBSAN": "OFF",
+        "HP2_ENABLE_TSAN": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -270,6 +321,14 @@
     {
       "name": "linux-x64-retail",
       "configurePreset": "linux-x64-retail"
+    },
+    {
+      "name": "windows-x64",
+      "configurePreset": "windows-x64"
+    },
+    {
+      "name": "windows-arm64",
+      "configurePreset": "windows-arm64"
     }
   ],
   "testPresets": [
@@ -373,6 +432,22 @@
       "name": "linux-arm64-retail",
       "displayName": "Linux arm64 retail-only tests",
       "configurePreset": "linux-arm64-retail",
+      "filter": { "exclude": { "label": "smoke-full|parity-full" } },
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "windows-x64",
+      "displayName": "Windows x64 Release tests",
+      "configurePreset": "windows-x64",
+      "filter": { "exclude": { "label": "smoke-full|parity-full" } },
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "windows-arm64",
+      "displayName": "Windows ARM64 Release tests",
+      "configurePreset": "windows-arm64",
       "filter": { "exclude": { "label": "smoke-full|parity-full" } },
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }

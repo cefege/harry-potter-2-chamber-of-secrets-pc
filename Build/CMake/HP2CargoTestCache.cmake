@@ -6,6 +6,9 @@ option(HP2_SHARED_TEST_CARGO_CACHE "Share a Cargo target directory among behavio
 function(hp2_test_rustup_home out_var)
     if(DEFINED ENV{RUSTUP_HOME} AND NOT "$ENV{RUSTUP_HOME}" STREQUAL "")
         set(_home "$ENV{RUSTUP_HOME}")
+    elseif(CMAKE_HOST_WIN32)
+        # rustup's Windows default; HOME is usually unset outside POSIX shells.
+        file(TO_CMAKE_PATH "$ENV{USERPROFILE}/.rustup" _home)
     else()
         set(_home "$ENV{HOME}/.rustup")
     endif()

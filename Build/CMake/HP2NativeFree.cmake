@@ -41,7 +41,14 @@ function(hp2_enable_cargo_provenance target)
 
     # Corrosion's supported per-target executable override replaces its actual
     # cargo command token; the proxy executes the saved Cargo binary once.
-    set_property(TARGET "${target}" PROPERTY INTERFACE_CORROSION_CARGO "${_capture}")
+    # Windows cannot execute a .py file directly, so the proxy is the Python
+    # interpreter followed by the script; Corrosion expands the list in place.
+    if(CMAKE_HOST_WIN32)
+        set_property(TARGET "${target}" PROPERTY INTERFACE_CORROSION_CARGO
+            "${Python3_EXECUTABLE}" "${_capture}")
+    else()
+        set_property(TARGET "${target}" PROPERTY INTERFACE_CORROSION_CARGO "${_capture}")
+    endif()
     corrosion_set_env_vars("${target}"
         "HP2_CARGO_PROVENANCE_TARGET=${target}"
         "HP2_CARGO_PROVENANCE_RECORD=${_record}"

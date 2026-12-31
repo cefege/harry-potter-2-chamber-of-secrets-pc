@@ -1,0 +1,15 @@
+# Windows MSVC products link the C runtime statically, so a clean Windows
+# install needs no Visual C++ Redistributable (VCRUNTIME140.dll,
+# api-ms-win-crt-*). The CMake presets build the importer's C archive
+# libraries with the matching static runtime (CMAKE_MSVC_RUNTIME_LIBRARY);
+# mixing /MD and /MT objects in one link is not supported.
+#
+# These keys apply to plain `cargo`, `cargo xwin` (which merges them into the
+# flags it adds) and Corrosion's builds alike. A RUSTFLAGS or
+# CARGO_ENCODED_RUSTFLAGS environment variable replaces them, as Cargo
+# documents; release packaging must not set either for Windows targets.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
