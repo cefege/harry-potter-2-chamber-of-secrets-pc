@@ -3,6 +3,12 @@
 //! the conversion buffer until the call returns. No child is killed or waited
 //! for on replacement/destruction. Native viewport storage itself remains part
 //! of the object-foundation cutover.
+//!
+//! Speech exists only on Apple targets (`/usr/bin/say`, enabled by the
+//! `MacNativeTextToSpeech` client option). Windows and Linux have no
+//! text-to-speech: `start` and `update` are deliberate no-ops there (no SAPI or
+//! speech-dispatcher backend), and the option has no effect. No production code
+//! calls `start` or `update` at present.
 
 use std::ffi::{c_char, c_void};
 

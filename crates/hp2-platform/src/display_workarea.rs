@@ -68,6 +68,12 @@ fn online_display_index(monitor: &winit::monitor::MonitorHandle) -> Result<usize
 /// Returns the bit depth advertised for the current physical monitor mode.
 pub fn current_depth(handle: *mut c_void) -> Result<i32, String> {
     let window = crate::native_window::window(handle).ok_or("window is unavailable")?;
+    // Windows reports the live mode directly. Adapters such as the Basic Display Adapter list
+    // 8, 16 and 32 bpp modes at the same size and rate, which the match below cannot tell apart.
+    #[cfg(windows)]
+    if let Ok(depth) = win32::current_depth(&window) {
+        return Ok(depth);
+    }
     let monitor = window.current_monitor().ok_or("window monitor is unavailable")?;
     let size = monitor.size();
     let refresh = monitor.refresh_rate_millihertz();
@@ -170,7 +176,89 @@ fn platform_usable_size(window: &winit::window::Window) -> Result<(i32, i32), St
         ((bottom - top) as f64 / scale).floor().min(i32::MAX as f64) as i32))
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(windows)]
+fn platform_usable_size(window: &winit::window::Window) -> Result<(i32, i32), String> {
+    win32::usable_size(window)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 fn platform_usable_size(_: &winit::window::Window) -> Result<(i32, i32), String> {
     Err("usable desktop bounds are unsupported on this platform".into())
+}
+
+/// Logical size of a physical-pixel rectangle (left, top, right, bottom) at `scale`.
+#[cfg(any(windows, test))]
+fn logical_size((left, top, right, bottom): (i32, i32, i32, i32), scale: f64) -> Result<(i32, i32), String> {
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err("window scale factor is invalid".into());
+    }
+    let width = i64::from(right) - i64::from(left);
+    let height = i64::from(bottom) - i64::from(top);
+    if width <= 0 || height <= 0 {
+        return Err("the monitor work area is empty".into());
+    }
+    Ok(((width as f64 / scale).floor().min(i32::MAX as f64) as i32,
+        (height as f64 / scale).floor().min(i32::MAX as f64) as i32))
+}
+
+/// The window's monitor through user32: its work area (the desktop without the taskbar and
+/// docked toolbars) and its live display mode.
+#[cfg(windows)]
+mod win32 {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{
+        DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST,
+        MONITORINFO, MONITORINFOEXW, MonitorFromWindow,
+    };
+    use windows::core::PCWSTR;
+
+    /// The monitor's name and rectangles. Its work area is in physical pixels: the process is
+    /// per-monitor DPI aware (winit and the executable manifest).
+    fn monitor_info(window: &winit::window::Window) -> Result<MONITORINFOEXW, String> {
+        let RawWindowHandle::Win32(handle) = window.window_handle().map_err(|e| e.to_string())?.as_raw() else {
+            return Err("window does not have a Win32 handle".into());
+        };
+        let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        // SAFETY: `hwnd` is winit's live window; `info` is a MONITORINFOEXW whose cbSize says so.
+        let found = unsafe {
+            let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            GetMonitorInfoW(monitor, (&raw mut info).cast::<MONITORINFO>())
+        };
+        if found.as_bool() { Ok(info) } else { Err("the window's monitor is unavailable".into()) }
+    }
+
+    pub(super) fn usable_size(window: &winit::window::Window) -> Result<(i32, i32), String> {
+        let work = monitor_info(window)?.monitorInfo.rcWork;
+        super::logical_size((work.left, work.top, work.right, work.bottom), window.scale_factor())
+    }
+
+    pub(super) fn current_depth(window: &winit::window::Window) -> Result<i32, String> {
+        let info = monitor_info(window)?;
+        let mut mode = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
+        // SAFETY: `szDevice` is the NUL-terminated device name GetMonitorInfoW wrote; `mode`
+        // is a DEVMODEW whose dmSize says so.
+        let found = unsafe { EnumDisplaySettingsW(PCWSTR(info.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut mode) };
+        match i32::try_from(mode.dmBitsPerPel) {
+            Ok(depth) if found.as_bool() && depth > 0 => Ok(depth),
+            _ => Err("the current display mode is unavailable".into()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::logical_size;
+
+    #[test]
+    fn work_areas_are_reported_in_logical_pixels() {
+        // 1920x1080 at 150% with a 72-pixel taskbar along the bottom.
+        assert_eq!(logical_size((0, 0, 1920, 1008), 1.5), Ok((1280, 672)));
+        // A second monitor left of the primary one has negative coordinates.
+        assert_eq!(logical_size((-2560, 0, 0, 1400), 1.0), Ok((2560, 1400)));
+        assert!(logical_size((0, 0, 0, 1080), 1.0).is_err());
+        assert!(logical_size((0, 0, 800, 600), 0.0).is_err());
+    }
 }
