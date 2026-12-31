@@ -82,3 +82,31 @@ on macOS and Windows when every workspace feature is unified. They are
 `pawn_path_vm_native_owner_contracts`, `pawn_reach_owner_contracts` and
 `scripted_texture_vm_native_owner_contracts`. They are not Windows gaps.
 Whether each compiles with the features CTest selects for it was not checked here.
+
+## Native Windows CI evidence before the runtime merge
+
+[CI run 52967834624](https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc/actions/runs/52967834624)
+built and checked the ZIP and installer on both architectures. The data-none
+CTest selection had 144 failures out of 289 on x64 and 143 out of 289 on arm64.
+The workspace test, data-none CTest, and strict Clippy steps all failed.
+
+- **Compile failures:** 120 CTest entries on x64 and 120 on arm64 reported a
+  Rust compile failure, including repeated selections of the same crate test
+  binaries. This includes the two all-platform issues above. Pre-merge Clippy
+  also failed compiling the `hp2-bootstrap-paths` lib tests; the same strict
+  Clippy command passed locally for both MSVC targets after the merge.
+- **Test and tooling portability:** Unix-only Python helpers (`resource`,
+  `os.uname`, and executable-script fixtures), POSIX permission assertions,
+  path spelling assertions, the missing Pillow dependency, and the
+  `native_free_*` Ninja command parser all produced failures. The generated
+  header failures also reproduce on the macOS baseline. The CTest registration
+  for `ucc_help_smoke` now includes the executable suffix.
+- **Importer behavior:** The importer rejected its own generated overlay because
+  `walk_output` in `crates/hp2-import/src/output.rs` used native backslashes for
+  file keys, while `validate_output` expected slash-delimited asset paths.
+  The installer smoke and importer usage check do not exercise an actual import.
+- **Runtime tests needing triage:** The arm64 log reports bit-exact skeletal
+  fixture mismatches and a missing reflected `Object.GetStateName` declaration
+  in `core_script_execution_disabled`. These observations predate the runtime
+  merge. The actor file-transfer test fails earlier on its POSIX-specific
+  `strip_prefix("/")` fixture.
