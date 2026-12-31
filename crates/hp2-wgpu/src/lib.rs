@@ -216,6 +216,7 @@ pub type HeadlessSurfaceCreator =
 /// could ever have been wired together correctly without this
 /// rework, caught on review before anything downstream depended on
 /// it).
+#[cfg(not(windows))]
 async fn request_adapter(
     instance: &wgpu::Instance,
     compatible_surface: Option<&wgpu::Surface<'_>>,
@@ -228,6 +229,111 @@ async fn request_adapter(
         })
         .await
         .ok()
+}
+
+/// Windows picks explicitly: wgpu ranks adapters only by device type, so OpenGL on the
+/// Direct3D 12 software rasterizer ("Other") would beat WARP ("Cpu"), and nothing keeps a
+/// hardware GPU's Direct3D 12 adapter ahead of its Vulkan one. Every adapter the instance
+/// offers is listed on stderr (`<HP2_GPU_ADAPTER>`), and the best surface-compatible one
+/// by [`windows_adapter_rank`] is used; ties keep wgpu's (high-performance first) order.
+#[cfg(windows)]
+async fn request_adapter(
+    instance: &wgpu::Instance,
+    compatible_surface: Option<&wgpu::Surface<'_>>,
+) -> Option<wgpu::Adapter> {
+    let mut best: Option<(AdapterRank, wgpu::Adapter)> = None;
+    for adapter in instance.enumerate_adapters(wgpu::Backends::all()).await {
+        let info = adapter.get_info();
+        let usable = compatible_surface.is_none_or(|surface| adapter.is_surface_supported(surface));
+        let rank = windows_adapter_rank(
+            &info.name,
+            info.vendor,
+            info.device,
+            info.device_type,
+            info.backend,
+        );
+        eprintln!(
+            "<HP2_GPU_ADAPTER> candidate name=\"{}\" backend={} type={:?} software={} surface={}",
+            info.name,
+            backend_name(info.backend),
+            info.device_type,
+            u8::from(rank.software),
+            u8::from(usable),
+        );
+        if usable && best.as_ref().is_none_or(|(best_rank, _)| rank < *best_rank) {
+            best = Some((rank, adapter));
+        }
+    }
+    let (_, adapter) = best?;
+    let info = adapter.get_info();
+    eprintln!(
+        "<HP2_GPU_ADAPTER> selected name=\"{}\" backend={} type={:?}",
+        info.name,
+        backend_name(info.backend),
+        info.device_type
+    );
+    Some(adapter)
+}
+
+/// Sort key for [`windows_adapter_rank`]; smaller is preferred. Fields compare in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AdapterRank {
+    /// Software rasterizers (WARP, llvmpipe, SwiftShader, ...) only after every hardware GPU.
+    pub software: bool,
+    /// Discrete, integrated, virtual, other, CPU (0 for every software renderer).
+    pub device_type: u8,
+    /// Direct3D 12, Vulkan, OpenGL, anything else.
+    pub backend: u8,
+}
+
+/// The Windows adapter preference: a hardware GPU before any software renderer; among
+/// those, discrete before integrated before virtual; for one device, Direct3D 12 before
+/// Vulkan before OpenGL. WARP and OpenGL-over-WARP remain the last resort, so a machine
+/// without a usable GPU driver still starts.
+pub fn windows_adapter_rank(
+    name: &str,
+    vendor: u32,
+    device: u32,
+    device_type: wgpu::DeviceType,
+    backend: wgpu::Backend,
+) -> AdapterRank {
+    // PCI IDs of the Microsoft Basic Render Driver (WARP).
+    const MICROSOFT: u32 = 0x1414;
+    const WARP: u32 = 0x008C;
+    const SOFTWARE_NAMES: [&str; 5] = [
+        "basic render driver",
+        "llvmpipe",
+        "lavapipe",
+        "softpipe",
+        "swiftshader",
+    ];
+    let lower = name.to_ascii_lowercase();
+    let software = device_type == wgpu::DeviceType::Cpu
+        || (vendor == MICROSOFT && device == WARP)
+        || SOFTWARE_NAMES
+            .iter()
+            .any(|software| lower.contains(software));
+    // Software renderers report assorted types (WARP is "Cpu", OpenGL over WARP "Other");
+    // among them only the backend matters.
+    let device_type = match device_type {
+        _ if software => 0,
+        wgpu::DeviceType::DiscreteGpu => 0,
+        wgpu::DeviceType::IntegratedGpu => 1,
+        wgpu::DeviceType::VirtualGpu => 2,
+        wgpu::DeviceType::Other => 3,
+        wgpu::DeviceType::Cpu => 4,
+    };
+    let backend = match backend {
+        wgpu::Backend::Dx12 => 0,
+        wgpu::Backend::Vulkan => 1,
+        wgpu::Backend::Gl => 2,
+        _ => 3,
+    };
+    AdapterRank {
+        software,
+        device_type,
+        backend,
+    }
 }
 
 fn request_adapter_raw(
@@ -6634,6 +6740,122 @@ mod tests {
              multiple record() calls instead of dropping the excess, on adapter {:?} backend {}",
             created.adapter_name,
             backend_name(created.backend)
+        );
+    }
+
+    #[test]
+    fn windows_prefers_hardware_dx12_then_vulkan_and_keeps_software_renderers_last() {
+        use wgpu::{Backend, DeviceType};
+        let rank = |name: &str, vendor, device, kind, backend| {
+            windows_adapter_rank(name, vendor, device, kind, backend)
+        };
+        let mut adapters = [
+            (
+                "Microsoft Basic Render Driver",
+                rank(
+                    "Microsoft Basic Render Driver",
+                    0x1414,
+                    0x8c,
+                    DeviceType::Cpu,
+                    Backend::Dx12,
+                ),
+            ),
+            // OpenGL over the D3D12 software rasterizer reports itself as "Other".
+            (
+                "GL on WARP",
+                rank(
+                    "D3D12 (Microsoft Basic Render Driver)",
+                    0,
+                    0,
+                    DeviceType::Other,
+                    Backend::Gl,
+                ),
+            ),
+            (
+                "integrated Vulkan",
+                rank(
+                    "Intel(R) UHD Graphics",
+                    0x8086,
+                    0x9a49,
+                    DeviceType::IntegratedGpu,
+                    Backend::Vulkan,
+                ),
+            ),
+            (
+                "discrete GL",
+                rank(
+                    "NVIDIA GeForce RTX 4070/PCIe/SSE2",
+                    0x10de,
+                    0x2786,
+                    DeviceType::Other,
+                    Backend::Gl,
+                ),
+            ),
+            (
+                "discrete Vulkan",
+                rank(
+                    "NVIDIA GeForce RTX 4070",
+                    0x10de,
+                    0x2786,
+                    DeviceType::DiscreteGpu,
+                    Backend::Vulkan,
+                ),
+            ),
+            (
+                "integrated DX12",
+                rank(
+                    "Intel(R) UHD Graphics",
+                    0x8086,
+                    0x9a49,
+                    DeviceType::IntegratedGpu,
+                    Backend::Dx12,
+                ),
+            ),
+            (
+                "discrete DX12",
+                rank(
+                    "NVIDIA GeForce RTX 4070",
+                    0x10de,
+                    0x2786,
+                    DeviceType::DiscreteGpu,
+                    Backend::Dx12,
+                ),
+            ),
+            (
+                "virtual DX12",
+                rank(
+                    "Parallels Display Adapter (WDDM)",
+                    0x1ab8,
+                    0x10,
+                    DeviceType::VirtualGpu,
+                    Backend::Dx12,
+                ),
+            ),
+        ];
+        adapters.sort_by_key(|(_, rank)| *rank);
+        let order: Vec<&str> = adapters.iter().map(|(label, _)| *label).collect();
+        assert_eq!(
+            order,
+            [
+                "discrete DX12",
+                "discrete Vulkan",
+                "integrated DX12",
+                "integrated Vulkan",
+                "virtual DX12",
+                "discrete GL",
+                "Microsoft Basic Render Driver",
+                "GL on WARP",
+            ]
+        );
+        assert!(
+            rank(
+                "llvmpipe (LLVM 17.0.6, 256 bits)",
+                0x10005,
+                0,
+                DeviceType::Other,
+                Backend::Vulkan
+            )
+            .software
         );
     }
 

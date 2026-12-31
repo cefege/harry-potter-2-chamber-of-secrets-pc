@@ -3694,7 +3694,25 @@ impl CorePolicy<'_> {
     }
     fn log_adapter(&self) -> RuntimeResult<()> {
         let name = self.with_resources(|resources| Ok(resources.created.as_ref().map_or_else(|| "unknown adapter".to_owned(), |created| created.adapter_name.clone())))?;
-        self.log("Log", &format!("WgpuDrv: selected adapter {name}"))
+        self.log("Log", &format!("WgpuDrv: selected adapter {name}"))?;
+        // Separate line: harnesses parse the adapter line above as `selected adapter (.+)$`.
+        // The backend and device type tell a real GPU from WARP or OpenGL in player logs.
+        let kind = self.with_resources(|resources| {
+            Ok(resources
+                .created
+                .as_ref()
+                .map(|created| (created.backend, created.adapter.get_info().device_type)))
+        })?;
+        match kind {
+            Some((backend, device_type)) => self.log(
+                "Log",
+                &format!(
+                    "WgpuDrv: selected backend {} ({device_type:?})",
+                    hp2_wgpu::backend_name(backend)
+                ),
+            ),
+            None => Ok(()),
+        }
     }
     fn log_counts(&self) -> RuntimeResult<()> {
         let counts = self.with_resources(|resources| Ok(resources.loop_state.counts()))?;
