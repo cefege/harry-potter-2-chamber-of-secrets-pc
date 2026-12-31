@@ -7,6 +7,9 @@ pub mod client_policy;
 pub mod clipboard;
 #[cfg(all(unix, not(target_family = "wasm")))]
 pub mod crash_reporter;
+#[cfg(windows)]
+#[path = "crash_reporter_windows.rs"]
+pub mod crash_reporter;
 pub mod cursor;
 pub mod display_mode;
 #[cfg(feature = "native-window")]

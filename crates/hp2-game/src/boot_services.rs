@@ -220,7 +220,7 @@ impl BootHost {
             None => format!("launcher service failed ({status})"),
         };
         eprintln!("hp2_game: {message}");
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         hp2_platform::crash_reporter::report_fatal_error(&message);
         1
     }
@@ -402,7 +402,7 @@ impl BootHost {
     }
 
     fn install_crash_reporter(&mut self) {
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             static PROCESS: &[u8] = b"hp2_game\0";
             static LOG: &[u8] = b"HarryPotter2.log\0";
@@ -448,7 +448,7 @@ impl BootHost {
             .as_ref()
             .ok_or_else(|| RuntimeError::new("User root was not initialized"))?
             .join("HarryPotter2.log");
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         hp2_platform::crash_reporter::set_engine_log(&log_path);
         let mut log = fs::File::create(log_path)
             .map_err(|e| RuntimeError::new(&format!("could not open game log: {e}")))?;

@@ -1,18 +1,26 @@
 //! Timestamped, human-readable crash logs for players.
 //!
 //! Complements the machine-readable `crash-report.json`: on a Rust panic, a fatal startup/run
-//! error, or a fatal signal, `<app support>/Logs/crash-<UTC>-<pid>.log` is written with the
-//! message, a backtrace, the version and the tail of the engine log. The directory is
-//! `~/Library/Application Support/Harry Potter 2/Logs` on macOS and
-//! `$XDG_DATA_HOME/harry-potter-2/Logs` (default `~/.local/share/...`) elsewhere;
+//! error, a fatal signal (POSIX) or an unhandled exception (Windows),
+//! `<app support>/Logs/crash-<UTC>-<pid>.log` is written with the message, a backtrace, the
+//! version and the tail of the engine log. The directory is
+//! `~/Library/Application Support/Harry Potter 2/Logs` on macOS,
+//! `%APPDATA%\harry-potter-2\Logs` (beside the `User` folder holding the engine log) on
+//! Windows and `$XDG_DATA_HOME/harry-potter-2/Logs` (default `~/.local/share/...`) elsewhere;
 //! `HP2_CRASH_LOG_DIR` overrides it. Old logs beyond `KEEP_LOGS` are pruned at install.
 //!
-//! The signal path follows the parent module's rules: static buffers, no allocation, no locks,
-//! only async-signal-safe libc calls. Panics and fatal errors run in ordinary context and use std.
+//! The fault path follows the parent module's rules: static buffers, no allocation, no locks,
+//! only async-signal-safe calls (`raw_io`). Panics and fatal errors run in ordinary context and
+//! use std.
 
-use super::{Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_TAIL, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME};
-use std::ffi::{c_int, OsStr};
-use std::os::unix::ffi::OsStrExt;
+use super::raw_io::{self, Created};
+use super::shared::{
+    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_HINT_CAPACITY, LOG_TAIL, LOG_TAIL_BYTES,
+    LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME,
+};
+#[cfg(unix)]
+use std::ffi::c_int;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
@@ -24,6 +32,7 @@ const KEEP_LOGS: usize = 20;
 /// Logs one process may write, so a panic caught in a loop cannot fill the disk.
 const MAX_LOGS: u32 = 8;
 /// A SIGABRT this soon after a panic log is the panic's own abort, already covered by that log.
+#[cfg(unix)]
 const PANIC_ABORT_WINDOW_SECONDS: i64 = 5;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -32,9 +41,33 @@ static LOG_PATH: Bytes<LOG_PATH_CAPACITY> = Bytes::new();
 static TEXT: Bytes<TEXT_CAPACITY> = Bytes::new();
 static WRITTEN: AtomicU32 = AtomicU32::new(0);
 static LAST_PANIC_LOG: AtomicI64 = AtomicI64::new(i64::MIN);
+/// Separator between the logs directory and a log name on the fault path.
+const SEPARATOR: &[u8] = if cfg!(windows) { b"\\" } else { b"/" };
+
+/// A path as kept in static storage: the OS bytes on POSIX; UTF-8 on Windows, where the fault
+/// path widens it again. `None` when Windows cannot spell it as Unicode.
+#[cfg(unix)]
+fn path_bytes(path: &Path) -> Option<&[u8]> {
+    Some(std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str()))
+}
+#[cfg(windows)]
+fn path_bytes(path: &Path) -> Option<&[u8]> {
+    path.to_str().map(str::as_bytes)
+}
+
+/// Inverse of [`path_bytes`].
+#[cfg(unix)]
+fn stored_path(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(<OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes))
+}
+#[cfg(windows)]
+fn stored_path(bytes: &[u8]) -> PathBuf {
+    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+}
 
 /// The player-data root: `app_support` is `~/Library/Application Support/Harry Potter 2` on
 /// macOS and `<XDG data home>/harry-potter-2` elsewhere (the `hp2-bootstrap-paths` layout).
+#[cfg(any(not(windows), test))]
 pub(super) fn app_root(home: &Path, xdg_data_home: Option<&Path>, macos: bool) -> PathBuf {
     if macos {
         home.join("Library/Application Support/Harry Potter 2")
@@ -50,16 +83,31 @@ fn default_logs_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("HP2_CRASH_LOG_DIR").filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
-    let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
-    Some(app_root(&home, xdg.as_deref(), cfg!(target_os = "macos")).join("Logs"))
+    #[cfg(windows)]
+    {
+        let roaming = PathBuf::from(std::env::var_os("APPDATA").filter(|dir| !dir.is_empty())?);
+        roaming.is_absolute().then(|| windows_logs_dir(&roaming))
+    }
+    #[cfg(not(windows))]
+    {
+        let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
+        let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
+        Some(app_root(&home, xdg.as_deref(), cfg!(target_os = "macos")).join("Logs"))
+    }
+}
+
+/// `%APPDATA%\harry-potter-2\Logs`: beside the `User` folder that holds saves, settings and
+/// the engine log (`hp2-bootstrap-paths`).
+#[cfg(any(windows, test))]
+pub(super) fn windows_logs_dir(roaming: &Path) -> PathBuf {
+    roaming.join("harry-potter-2").join("Logs")
 }
 
 /// Creates the log directory, records it for the signal handler and prunes old logs.
 /// Returns the directory when logging is available.
 pub(super) fn configure() -> Option<PathBuf> {
     let dir = default_logs_dir()?;
-    let bytes = dir.as_os_str().as_bytes();
+    let bytes = path_bytes(&dir)?;
     if bytes.len() >= LOGS_DIR_CAPACITY - 1 || bytes.contains(&0) || std::fs::create_dir_all(&dir).is_err() {
         return None;
     }
@@ -92,8 +140,8 @@ pub(super) fn prune(dir: &Path, keep: usize) {
 
 /// Points the tail embedded in crash reports at the engine's actual log file.
 pub fn set_engine_log(path: &Path) {
-    let bytes = path.as_os_str().as_bytes();
-    if bytes.is_empty() || bytes.len() >= super::LOG_HINT_CAPACITY - 1 || bytes.contains(&0) {
+    let Some(bytes) = path_bytes(path) else { return };
+    if bytes.is_empty() || bytes.len() >= LOG_HINT_CAPACITY - 1 || bytes.contains(&0) {
         return;
     }
     for (index, &byte) in bytes.iter().enumerate() {
@@ -153,20 +201,13 @@ fn stamp_iso(secs: i64) -> [u8; 20] {
     out
 }
 
-fn now_unix() -> i64 {
-    // SAFETY: time(2) with a null out-pointer is async-signal-safe.
-    i64::from(unsafe { libc::time(std::ptr::null_mut()) })
-}
-
 // ---- std-context logs: panics and fatal errors -----------------------------------------------
 
 fn engine_log_tail() -> String {
     if LOG_HINT.at(0) == 0 {
         return String::new();
     }
-    // SAFETY: LOG_HINT is NUL-terminated static storage.
-    let path = Path::new(OsStr::from_bytes(unsafe { std::slice::from_raw_parts(LOG_HINT.ptr(), LOG_HINT.c_len()) }));
-    tail_of_file(path, super::LOG_TAIL_BYTES)
+    tail_of_file(&stored_path(LOG_HINT.text()), LOG_TAIL_BYTES)
 }
 
 /// Last `max` bytes of a text log, decoded when it is UTF-16LE (the engine log is).
@@ -232,8 +273,7 @@ fn write_text_log(secs: i64, text: &str) -> Option<PathBuf> {
     if LOGS_DIR.at(0) == 0 || WRITTEN.fetch_add(1, Ordering::SeqCst) >= MAX_LOGS {
         return None;
     }
-    // SAFETY: LOGS_DIR is NUL-terminated static storage.
-    let dir = Path::new(OsStr::from_bytes(unsafe { std::slice::from_raw_parts(LOGS_DIR.ptr(), LOGS_DIR.c_len()) })).to_path_buf();
+    let dir = stored_path(LOGS_DIR.text());
     let _ = std::fs::create_dir_all(&dir);
     let base = format!("crash-{}-{}", String::from_utf8_lossy(&stamp_file(secs)), std::process::id());
     for attempt in 0..16 {
@@ -261,7 +301,7 @@ fn announce(path: Option<PathBuf>) {
 
 /// Records a fatal (non-signal, non-panic) error: message, current backtrace, version, log tail.
 pub fn report_fatal_error(message: &str) -> Option<PathBuf> {
-    let secs = now_unix();
+    let secs = raw_io::now_unix();
     let backtrace = std::backtrace::Backtrace::force_capture().to_string();
     let path = write_text_log(secs, &render("fatal error", secs, &format!("message: {message}\n"), &backtrace));
     announce(path.clone());
@@ -283,7 +323,7 @@ pub(super) fn install_panic_hook() {
     std::panic::set_hook(Box::new(move |info| {
         thread_local! { static IN_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
         if !IN_HOOK.replace(true) {
-            let secs = now_unix();
+            let secs = raw_io::now_unix();
             let location = info.location().map_or_else(|| "<unknown>".to_owned(), ToString::to_string);
             let backtrace = std::backtrace::Backtrace::force_capture().to_string();
             let fields = format!("message: {}\nlocation: {location}\n", panic_message(info));
@@ -376,7 +416,7 @@ impl Text {
 
     /// Engine-log tail as UTF-8 text (UTF-16LE is narrowed).
     fn tail(&mut self) {
-        let total = LOG_TAIL_LEN.load(Ordering::SeqCst).min(super::LOG_TAIL_BYTES);
+        let total = LOG_TAIL_LEN.load(Ordering::SeqCst).min(LOG_TAIL_BYTES);
         if LOG_TAIL_UTF16.load(Ordering::SeqCst) {
             let mut i = 0;
             while i + 1 < total {
@@ -400,6 +440,20 @@ impl Text {
     }
 }
 
+/// What stopped the process on the fault path.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Fault {
+    /// A fatal POSIX signal.
+    #[cfg(unix)]
+    Signal(c_int),
+    /// An unhandled Windows structured exception: its NTSTATUS code and symbolic name.
+    #[cfg(windows)]
+    Exception { code: u32, name: &'static [u8] },
+    /// The wall-clock watchdog expired.
+    Watchdog,
+}
+
+#[cfg(unix)]
 fn signal_name(signal: c_int) -> &'static [u8] {
     match signal {
         libc::SIGSEGV => b"SIGSEGV",
@@ -411,27 +465,44 @@ fn signal_name(signal: c_int) -> &'static [u8] {
     }
 }
 
-/// Writes the signal/watchdog crash log. Async-signal-safe; called by `write_report` after the
-/// JSON report and the engine-log tail are in their static buffers.
+/// How to turn the logged return addresses into symbols on this platform.
+const SYMBOLICATE_HINT: &[u8] = if cfg!(windows) {
+    b"\n\nbacktrace (return addresses; subtract image_base and resolve the offsets with the matching .pdb):\n"
+} else {
+    b"\n\nbacktrace (return addresses; symbolicate with `atos -o <image_path> -l <image_base> <addr>`):\n"
+};
+
+/// Writes the signal/exception/watchdog crash log and returns its path. Async-signal-safe;
+/// called by `write_report` after the JSON report and the engine-log tail are in their static
+/// buffers.
 ///
 /// # Safety
 /// Latched single writer (`write_report`'s `REPORT_WRITTEN`); `frame_count <= MAX_FRAMES`
 /// frames are valid in `FRAMES`.
-pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_count: usize) {
+pub(super) unsafe fn write_fault_log(reason_code: &[u8], fault: Fault, frame_count: usize) -> Option<&'static [u8]> {
     if LOGS_DIR.at(0) == 0 {
-        return;
+        return None;
     }
-    let secs = now_unix();
-    if signal == libc::SIGABRT && secs.saturating_sub(LAST_PANIC_LOG.load(Ordering::SeqCst)) <= PANIC_ABORT_WINDOW_SECONDS {
-        return;
+    let secs = raw_io::now_unix();
+    #[cfg(unix)]
+    if matches!(fault, Fault::Signal(libc::SIGABRT))
+        && secs.saturating_sub(LAST_PANIC_LOG.load(Ordering::SeqCst)) <= PANIC_ABORT_WINDOW_SECONDS
+    {
+        return None;
     }
     if WRITTEN.fetch_add(1, Ordering::SeqCst) >= MAX_LOGS {
-        return;
+        return None;
     }
 
     let mut t = Text { len: 0, last: 0 };
     t.put(b"HP2 crash log\nkind: ");
-    t.put(if signal > 0 { b"signal" } else { b"watchdog" });
+    t.put(match fault {
+        #[cfg(unix)]
+        Fault::Signal(_) => b"signal",
+        #[cfg(windows)]
+        Fault::Exception { .. } => b"exception",
+        Fault::Watchdog => b"watchdog",
+    });
     t.put(b"\nversion: hp2 ");
     t.put(VERSION.as_bytes());
     t.put(b" (");
@@ -440,27 +511,35 @@ pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_c
     t.put(std::env::consts::ARCH.as_bytes());
     t.put(b")\nprocess: ");
     if PROCESS_NAME.at(0) != 0 {
-        // SAFETY: PROCESS_NAME is NUL-terminated static storage.
-        t.put(unsafe { std::slice::from_raw_parts(PROCESS_NAME.ptr(), PROCESS_NAME.c_len()) });
+        t.put(PROCESS_NAME.text());
     } else {
         t.put(b"unknown");
     }
-    // SAFETY: getpid(2) is async-signal-safe.
-    let pid = unsafe { libc::getpid() };
+    let pid = raw_io::pid();
     t.put(b" (pid ");
-    t.num(pid as u64);
+    t.num(pid);
     t.put(b")\ntime: ");
     t.put(&stamp_iso(secs));
     t.put(b"\nreason: ");
     t.put(reason_code);
-    if signal > 0 {
-        t.put(b"\nmessage: fatal signal ");
-        t.num(signal as u64);
-        t.put(b" (");
-        t.put(signal_name(signal));
-        t.put(b")");
-    } else {
-        t.put(b"\nmessage: watchdog deadline exceeded");
+    match fault {
+        #[cfg(unix)]
+        Fault::Signal(signal) => {
+            t.put(b"\nmessage: fatal signal ");
+            t.num(signal as u64);
+            t.put(b" (");
+            t.put(signal_name(signal));
+            t.put(b")");
+        }
+        #[cfg(windows)]
+        Fault::Exception { code, name } => {
+            t.put(b"\nmessage: unhandled exception ");
+            t.hex(code as usize);
+            t.put(b" (");
+            t.put(name);
+            t.put(b")");
+        }
+        Fault::Watchdog => t.put(b"\nmessage: watchdog deadline exceeded"),
     }
     let fault_addr = FAULT_ADDR.load(Ordering::SeqCst);
     if fault_addr != 0 {
@@ -478,17 +557,16 @@ pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_c
         t.hex(image_base as usize);
         t.put(b"\nimage_path: ");
         if IMAGE_PATH.at(0) != 0 {
-            // SAFETY: IMAGE_PATH is NUL-terminated static storage.
-            t.put(unsafe { std::slice::from_raw_parts(IMAGE_PATH.ptr(), IMAGE_PATH.c_len()) });
+            t.put(IMAGE_PATH.text());
         }
     }
-    t.put(b"\n\nbacktrace (return addresses; symbolicate with `atos -o <image_path> -l <image_base> <addr>`):\n");
-    let frames: *mut *mut libc::c_void = FRAMES.0.get().cast();
+    t.put(SYMBOLICATE_HINT);
+    let frames: *mut *mut std::ffi::c_void = FRAMES.0.get().cast();
     for i in 0..frame_count.min(MAX_FRAMES) {
         t.put(b"  #");
         t.num(i as u64);
         t.put(b" ");
-        // SAFETY: `i < frame_count <= MAX_FRAMES`, all written by `backtrace`.
+        // SAFETY: `i < frame_count <= MAX_FRAMES`, all written by the backtrace capture.
         t.hex(unsafe { *frames.add(i) } as usize);
         t.put(b"\n");
     }
@@ -499,20 +577,20 @@ pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_c
 
     // <logs dir>/crash-<stamp>-<pid><suffix>
     let mut path_len = 0;
-    let mut push = |bytes: &[u8], len: &mut usize| {
+    let push = |bytes: &[u8], len: &mut usize| {
         for &byte in bytes {
             LOG_PATH.set(*len, byte);
             *len += 1;
         }
     };
-    // SAFETY: LOGS_DIR is NUL-terminated static storage.
-    push(unsafe { std::slice::from_raw_parts(LOGS_DIR.ptr(), LOGS_DIR.c_len()) }, &mut path_len);
-    push(b"/crash-", &mut path_len);
+    push(LOGS_DIR.text(), &mut path_len);
+    push(SEPARATOR, &mut path_len);
+    push(b"crash-", &mut path_len);
     push(&stamp_file(secs), &mut path_len);
     push(b"-", &mut path_len);
     let mut digits = [0u8; 20];
     let mut at = digits.len();
-    let mut value = pid as u64;
+    let mut value = pid;
     loop {
         at -= 1;
         digits[at] = b'0' + (value % 10) as u8;
@@ -523,7 +601,7 @@ pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_c
     }
     push(&digits[at..], &mut path_len);
     let base_len = path_len;
-    let mut fd = -1;
+    let mut file = None;
     for attempt in 0..16u8 {
         path_len = base_len;
         if attempt > 0 {
@@ -532,42 +610,24 @@ pub(super) unsafe fn write_signal_log(reason_code: &[u8], signal: c_int, frame_c
         }
         push(b".log", &mut path_len);
         LOG_PATH.set(path_len, 0);
-        // SAFETY: LOG_PATH is NUL-terminated static storage.
-        fd = unsafe {
-            libc::open(
-                LOG_PATH.ptr().cast(),
-                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC,
-                0o644 as libc::c_uint,
-            )
-        };
-        if fd >= 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST) {
-            break;
+        match raw_io::create(LOG_PATH.text_z(), true) {
+            Created::File(created) => {
+                file = Some(created);
+                break;
+            }
+            Created::Exists => continue,
+            Created::Failed => break,
         }
     }
-    if fd < 0 {
-        return;
-    }
-    let mut off = 0;
-    while off < t.len {
-        // SAFETY: `off..t.len` lies inside TEXT.
-        let wrote = unsafe { libc::write(fd, TEXT.ptr().add(off).cast(), t.len - off) };
-        if wrote <= 0 {
-            break;
-        }
-        off += wrote as usize;
-    }
-    // SAFETY: `fd` is an open descriptor.
-    unsafe {
-        libc::fsync(fd);
-        libc::close(fd);
-    }
-    const PREFIX: &[u8] = b"HP2_CRASH_LOG ";
-    // SAFETY: static and LOG_PATH ranges are readable.
-    unsafe {
-        libc::write(2, PREFIX.as_ptr().cast(), PREFIX.len());
-        libc::write(2, LOG_PATH.ptr().cast(), path_len);
-        libc::write(2, b"\n".as_ptr().cast(), 1);
-    }
+    let file = file?;
+    // SAFETY: `t.len` bytes of TEXT were written above.
+    file.write_all(unsafe { std::slice::from_raw_parts(TEXT.ptr(), t.len) });
+    file.sync();
+    drop(file);
+    raw_io::stderr(b"HP2_CRASH_LOG ");
+    raw_io::stderr(LOG_PATH.text());
+    raw_io::stderr(b"\n");
+    Some(LOG_PATH.text())
 }
 
 #[cfg(test)]
@@ -618,6 +678,11 @@ mod tests {
             "a relative XDG_DATA_HOME is ignored"
         );
         assert_eq!(app_root(home, None, false), Path::new("/Users/someone/.local/share/harry-potter-2"));
+        assert_eq!(
+            windows_logs_dir(Path::new("C:/Users/Zoë/AppData/Roaming")),
+            Path::new("C:/Users/Zoë/AppData/Roaming").join("harry-potter-2").join("Logs"),
+            "Windows keeps logs beside the User folder"
+        );
     }
 
     #[test]
@@ -682,9 +747,17 @@ mod tests {
             "fatal" => {
                 report_fatal_error("deliberate fatal error");
             }
+            #[cfg(unix)]
             "signal" => {
                 // SAFETY: raising a synchronous fatal signal is the point of this child.
                 unsafe { libc::raise(libc::SIGSEGV) };
+            }
+            #[cfg(windows)]
+            "signal" => {
+                use windows::Win32::Foundation::EXCEPTION_ACCESS_VIOLATION;
+                use windows::Win32::System::Diagnostics::Debug::RaiseException;
+                // SAFETY: raising a noncontinuable access violation is the point of this child.
+                unsafe { RaiseException(EXCEPTION_ACCESS_VIOLATION.0 as u32, 1, None) };
             }
             _ => unreachable!(),
         }
@@ -753,12 +826,20 @@ mod tests {
         let files = crash_logs(&logs);
         assert_eq!(files.len(), 1, "{files:?}\n{}", String::from_utf8_lossy(&output.stderr));
         let text = std::fs::read_to_string(&files[0]).unwrap();
+        #[cfg(unix)]
+        let fault = ["kind: signal", "reason: crash.signal", "message: fatal signal 11 (SIGSEGV)"];
+        #[cfg(windows)]
+        let fault = [
+            "kind: exception",
+            "reason: crash.exception",
+            "message: unhandled exception 0xc0000005 (EXCEPTION_ACCESS_VIOLATION)",
+        ];
+        for needle in fault {
+            assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+        }
         for needle in [
-            "kind: signal",
             &format!("version: hp2 {VERSION}"),
             "process: hp2_test",
-            "reason: crash.signal",
-            "message: fatal signal 11 (SIGSEGV)",
             "backtrace (return addresses",
             "  #0 0x",
             "Log: engine started",
