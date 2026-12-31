@@ -138,7 +138,7 @@ fn saved_package_contains_presave_mirror_not_postsave_live_state() {
             max: &raw mut (*actors).max }, 1, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap();
         (*actors).data.cast::<*mut AActor>().write(actor);
 
-        save_with_events(access, engine, || {
+        save_with_events(access, engine, &mut super::save_perf::Timing::start(0), |_| {
             access.save_package(package, actor.cast(), 4, &path, None)
         }).unwrap();
         post_save_value = (*actor).special_tag;
