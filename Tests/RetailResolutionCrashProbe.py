@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Kill an isolated retail process during a 1280x720 preview and restart it."""
 from __future__ import annotations
-import argparse, json, os, signal, shutil, subprocess, time
+import argparse, json, os, shutil, subprocess, time
 from pathlib import Path
 import InputScriptSmoke as replay
 import RetailStockSettingsSmoke as stock
@@ -35,9 +35,11 @@ def main():
     cmd.append(f'-INI="{ini}"');(art/'preview-command.json').write_text(json.dumps(cmd,indent=2))
     env=os.environ.copy();env.update(HOME=str(home),CFFIXED_USER_HOME=str(home),TMPDIR=str(home/'tmp')+'/',XDG_CONFIG_HOME=str(home/'.config'),XDG_CACHE_HOME=str(home/'.cache'),XDG_DATA_HOME=str(home/'.local/share'),LC_ALL='C',TZ='UTC',HP2_ARTIFACT_DIR=str(art),HP2_CAPTURE_FRAMES=str(directory),HP2_CAPTURE_FRAME_INDICES='220,245,270',SDL_MAC_BACKGROUND_APP='1')
     for path in (home/'tmp',home/'.config',home/'.cache'):path.mkdir(parents=True,exist_ok=True)
+    env.update(replay.hp2_proc.isolated_profile_environment(home))  # Windows only; empty on POSIX
+    proc_control=replay.hp2_proc
     killed=False;reason=None
     with (art/'preview.log').open('wb') as out:
-        proc=replay.hp2_proc.popen_group(cmd,cwd=str(ROOT),env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
+        proc=proc_control.popen_group(cmd,cwd=str(ROOT),env=env,stdin=subprocess.DEVNULL,stdout=out,stderr=subprocess.STDOUT)
         deadline=time.monotonic()+120
         while time.monotonic()<deadline and proc.poll() is None:
             if shot.is_file() and shot.stat().st_size>24:
@@ -46,14 +48,15 @@ def main():
                     if not shot.read_bytes().endswith(b'\x00\x00\x00\x00IEND\xaeB`\x82'):
                         time.sleep(0.005)
                         continue
-                    os.killpg(proc.pid,signal.SIGKILL);killed=True
+                    proc_control.killpg(proc.pid,proc_control.SIGKILL);killed=True
                 except (OSError,ValueError):pass
                 if killed:break
             time.sleep(0.005)
         if proc.poll() is None and not killed:
-            reason='preview checkpoint not observed before deadline';os.killpg(proc.pid,signal.SIGTERM)
+            reason='preview checkpoint not observed before deadline';proc_control.killpg(proc.pid,proc_control.SIGTERM)
         try:status=proc.wait(timeout=8)
-        except subprocess.TimeoutExpired:os.killpg(proc.pid,signal.SIGKILL);status=proc.wait();reason='process needed forced cleanup'
+        except subprocess.TimeoutExpired:proc_control.killpg(proc.pid,proc_control.SIGKILL);status=proc.wait();reason='process needed forced cleanup'
+        proc_control.release_group(proc.pid)
     shutil.copy2(ini,art/'Game-after-kill.ini');between=stock.sha256(engine);stem='Fullscreen' if a.mode=='fullscreen-desktop' else 'Windowed'
     def dims():return [stock.read_value(ini,'SDLDrv.SDLClient',stem+'ViewportX'),stock.read_value(ini,'SDLDrv.SDLClient',stem+'ViewportY')]
     killed_config=dims();restart=None;restart_log=''
@@ -67,7 +70,7 @@ def main():
         (art/'restart.log').write_bytes(out);restart_log=out.decode('utf-8',errors='replace');restart={'exit':rc,'timed_out':timed,'error':error,'prune_errors':prune,'video_frame_exists':(directory/'frame_000240.png').exists()}
     shutil.copy2(ini,art/'Game-after-restart.ini');after_config=dims();after_hash=stock.sha256(engine);after=stock.identity(data,inventory);(art/'inventory-after.json').write_text(json.dumps(after,indent=2))
     preview_log=(art/'preview.log').read_text(errors='replace');problems=[]
-    if not killed or status!=-signal.SIGKILL or reason:problems.append('intentional kill not established')
+    if not killed or status!=proc_control.KILLED_RETURNCODE or reason:problems.append('intentional kill not established')
     if 'HPMessageBox Setup' not in preview_log:problems.append('preview confirmation not established')
     if killed_config!=['800','600'] or after_config!=['800','600']:problems.append('confirmed resolution changed')
     if restart is None or restart['exit']!=0 or restart['timed_out'] or restart['error'] or restart['prune_errors'] or not restart['video_frame_exists'] or 'ChangePage Transient.FESoundVideoPage' not in restart_log:problems.append('restart settings page not established')
