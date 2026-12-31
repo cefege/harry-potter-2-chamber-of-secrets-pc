@@ -112,6 +112,10 @@ mod ffi {
     pub type LaModeT = u16;
     #[cfg(target_os = "linux")]
     pub type LaModeT = u32;
+    /// `__LA_MODE_T` is `unsigned short` for MSVC builds of libarchive 3.x
+    /// (archive_entry.h).
+    #[cfg(windows)]
+    pub type LaModeT = u16;
 
     pub const ARCHIVE_OK: c_int = 0;
     pub const ARCHIVE_EOF: c_int = 1;
