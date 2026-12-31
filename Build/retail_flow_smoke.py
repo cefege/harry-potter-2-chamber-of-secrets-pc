@@ -53,6 +53,15 @@ SAVE_FILE_NAME = "Save0.usa"
 USER_SAVE_DIRECTORY = Path(
     "~/Library/Application Support/Harry Potter 2/User/Save"
 )
+if sys.platform == "win32":
+    # Imported data under %LOCALAPPDATA%, the user tree under %APPDATA%
+    # (hp2-bootstrap-paths); pass --app with the game .exe.
+    DEFAULT_DATA_ROOT = Path(
+        os.environ.get("LOCALAPPDATA", "~/AppData/Local"), "Harry Potter 2", "Data", "Retail"
+    )
+    USER_SAVE_DIRECTORY = Path(
+        os.environ.get("APPDATA", "~/AppData/Roaming"), "harry-potter-2", "User", "Save"
+    )
 # Headroom over HP2_RUN_SECONDS before run_command's SIGTERM/SIGKILL ladder
 # may fire; the app should always close itself first.
 SELF_EXIT_HEADROOM_SECONDS = 20.0
@@ -167,7 +176,7 @@ def _run_step(
         extra_env={"HP2_RUN_SECONDS": repr(float(seconds_per_step))},
     )
     status, detail = _classify(result, seconds_per_step)
-    return {
+    step = {
         "step": name,
         "status": status,
         "detail": detail,
@@ -178,6 +187,9 @@ def _run_step(
         "resources": result["resources"],
         "failure_markers": result["failure_markers"],
     }
+    if "process_control" in result:  # Windows only: job-object evidence
+        step["process_control"] = result["process_control"]
+    return step
 
 
 def _manual_instructions(save_file: Path | None) -> list[str]:
@@ -244,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"retail_flow_smoke: blocked: {error}", file=sys.stderr)
         return 2
     executable = game_test._bundle_executable(app)
-    game_test._validate_native_executable(executable)
+    identity = game_test._validate_native_executable(executable)
 
     if arguments.artifact_dir is not None:
         artifact_dir = game_test._resolve_path(
@@ -287,6 +299,8 @@ def main(argv: list[str] | None = None) -> int:
         "steps": steps,
         "manual_instructions": _manual_instructions(save_file),
     }
+    if identity is not None:  # Windows only: native vs x64 emulation
+        report["executable_identity"] = identity
     report_path = artifact_dir / "retail-flow-smoke.json"
     game_test._write_atomic(
         report_path, json.dumps(report, indent=2).encode("utf-8")

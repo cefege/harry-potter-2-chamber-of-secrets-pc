@@ -148,6 +148,8 @@ pub fn last_error() -> *const std::ffi::c_char { ERROR.with(|slot| slot.borrow()
 
 pub(crate) fn create(attributes: WindowAttributes, flags: u32) -> Result<*mut c_void, String> {
     initialize()?;
+    #[cfg(windows)]
+    let attributes = with_executable_icon(attributes);
     let active = ACTIVE.with(Cell::get);
     let window = if !active.is_null() {
         // SAFETY: active is installed only for the duration of the winit callback.
@@ -161,6 +163,21 @@ pub(crate) fn create(attributes: WindowAttributes, flags: u32) -> Result<*mut c_
     let token = NEXT.with(|next| { let id = next.get(); next.set(id.checked_add(1).expect("window token exhausted")); id });
     WINDOWS.with(|windows| { windows.borrow_mut().insert(token, Entry { window: Arc::new(window), flags, occluded: false }); });
     Ok(token as *mut c_void)
+}
+
+/// Uses the executable's own icon for the title bar and taskbar. `hp2-game`'s build script
+/// embeds it as icon group 1; executables without one (tools, tests) keep the system default.
+#[cfg(windows)]
+fn with_executable_icon(attributes: WindowAttributes) -> WindowAttributes {
+    use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+    const ICON_GROUP_ID: u16 = 1;
+    if attributes.window_icon.is_some() {
+        return attributes;
+    }
+    match winit::window::Icon::from_resource(ICON_GROUP_ID, None) {
+        Ok(icon) => attributes.with_window_icon(Some(icon.clone())).with_taskbar_icon(Some(icon)),
+        Err(_) => attributes,
+    }
 }
 
 pub fn window(handle: *mut c_void) -> Option<Arc<Window>> {

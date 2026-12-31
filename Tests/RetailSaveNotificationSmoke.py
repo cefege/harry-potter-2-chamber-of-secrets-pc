@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 import re
-import signal
 import subprocess
 import time
 
@@ -125,28 +124,30 @@ def run_process(command: list[str], env: dict[str, str], log: Path, timeout: int
 
     with log.open('wb') as output:
         try:
-            process = subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                       stdout=output, stderr=subprocess.STDOUT,
-                                       start_new_session=True)
+            process = replay.hp2_proc.popen_group(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                                  stdout=output, stderr=subprocess.STDOUT)
         except OSError as error:
             return None, False, str(error), time.monotonic() - started, observations, setup
-        while process.poll() is None and time.monotonic() - started < timeout:
-            observe()
-            time.sleep(0.02)
-        timed_out = process.poll() is None
-        if timed_out:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+        try:
+            while process.poll() is None and time.monotonic() - started < timeout:
+                observe()
+                time.sleep(0.02)
+            timed_out = process.poll() is None
+            if timed_out:
                 try:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    replay.hp2_proc.killpg(process.pid, replay.hp2_proc.SIGTERM)
                 except ProcessLookupError:
                     pass
-                process.wait()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        replay.hp2_proc.killpg(process.pid, replay.hp2_proc.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+        finally:
+            replay.hp2_proc.release_group(process.pid)
         observe()
         return process.returncode, timed_out, None, time.monotonic() - started, observations, setup
 
@@ -214,6 +215,10 @@ def main() -> int:
         'HP2_CAPTURE_FRAMES': str(captures),
         'HP2_CAPTURE_FRAME_INDICES': ','.join(map(str, indices)),
     }
+    # Windows only (empty on POSIX): system variables a process needs and the
+    # per-user directories (APPDATA, LOCALAPPDATA, TEMP, ...) inside the sandbox.
+    env.update(replay.hp2_proc.windows_system_environment())
+    env.update(replay.hp2_proc.isolated_profile_environment(home))
     if args.scenario in ('sync', 'failure'):
         env['HP2_SYNC_SAVE'] = '1'
     # Use the existing replay launch protocol, but not inherited HP2 flags.

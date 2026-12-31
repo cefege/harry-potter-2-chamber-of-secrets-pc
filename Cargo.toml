@@ -59,6 +59,9 @@ x11-dl = "=2.21.0"
 objc2-game-controller = { version = "=0.3.2", default-features = false, features = ["std", "GCMouse", "GCMouseInput", "GCPhysicalInputProfile", "block2"] }
 block2 = "=0.6.2"
 objc2 = "=0.6.4"
+# Win32 dialogs, crash handling and monitor queries (hp2-platform, Windows only). The same
+# version winit, cpal, gilrs-core and wgpu-hal already lock; pinned for direct use.
+windows = "=0.62.2"
 
 [patch.crates-io]
 # Expose raw metadata from the same controller owner; never pair HID managers.

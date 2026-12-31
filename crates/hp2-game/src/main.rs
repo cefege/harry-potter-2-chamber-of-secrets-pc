@@ -1,9 +1,15 @@
+// Players start the Windows game from Explorer or a shortcut: no console window. Console
+// runs still see stderr (`windows_console`); unit tests keep the console subsystem.
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
 mod first_run;
 mod boot_services;
 mod fire_probe;
 mod gate_reporters;
 mod reporters;
 mod runtime_trace;
+#[cfg(any(windows, test))]
+mod windows_dialogs;
 
 mod main_loop_services;
 use boot_services::BootHost;
@@ -71,6 +77,8 @@ fn run_boot_with_events(host: *mut BootHost, services: &boot::Hp2LauncherBootSer
 }
 
 fn main() {
+    #[cfg(windows)]
+    hp2_platform::windows_console::attach_parent_console();
     let trace_boot = std::env::var_os("HP2_BOOT_TRACE").is_some();
     if trace_boot {
         eprintln!("HP2_BOOT_TRACE entered main");

@@ -147,22 +147,6 @@ function(hp2_add_behavior_test test_name target)
         "HP2_TEST_NAME=${test_name}"
         "HP2_ARTIFACT_DIR=${_hp2_test_artifacts}"
     )
-    if(WIN32)
-        # Windows resolves the profile, temporary and application-data roots
-        # from these variables, not HOME/TMPDIR/XDG. Known-folder APIs
-        # (SHGetKnownFolderPath) ignore the environment; code that uses them
-        # is not isolated by this wrapper.
-        set(_hp2_test_appdata "${_hp2_test_home}/AppData/Roaming")
-        set(_hp2_test_local_appdata "${_hp2_test_home}/AppData/Local")
-        file(MAKE_DIRECTORY "${_hp2_test_appdata}" "${_hp2_test_local_appdata}")
-        list(APPEND _hp2_test_env
-            "USERPROFILE=${_hp2_test_home}"
-            "APPDATA=${_hp2_test_appdata}"
-            "LOCALAPPDATA=${_hp2_test_local_appdata}"
-            "TEMP=${_hp2_test_tmp}"
-            "TMP=${_hp2_test_tmp}"
-        )
-    endif()
     if(HP2_ENABLE_ASAN_UBSAN)
         list(APPEND _hp2_test_env
             "HP2_SANITIZER=asan-ubsan"
@@ -174,6 +158,26 @@ function(hp2_add_behavior_test test_name target)
         list(APPEND _hp2_test_env
             "HP2_SANITIZER=tsan"
             "TSAN_OPTIONS=halt_on_error=1"
+        )
+    endif()
+    if(WIN32)
+        # Windows resolves the profile, per-user data (%APPDATA% user/saves,
+        # %LOCALAPPDATA% imported data) and temporary files from these variables,
+        # not HOME/TMPDIR/XDG: point them into the same per-test tree so a test
+        # never reads or writes the real profile. PYTHONUTF8=1 matches the UTF-8
+        # mode Python already uses under LC_ALL=C on macOS/Linux. TEMP/TMP follow
+        # TMPDIR; the AppData layout under Home matches
+        # hp2_proc.windows_profile_environment for harness children.
+        set(_hp2_test_appdata "${_hp2_test_home}/AppData/Roaming")
+        set(_hp2_test_localappdata "${_hp2_test_home}/AppData/Local")
+        file(MAKE_DIRECTORY "${_hp2_test_appdata}" "${_hp2_test_localappdata}")
+        list(APPEND _hp2_test_env
+            "USERPROFILE=${_hp2_test_home}"
+            "APPDATA=${_hp2_test_appdata}"
+            "LOCALAPPDATA=${_hp2_test_localappdata}"
+            "TEMP=${_hp2_test_tmp}"
+            "TMP=${_hp2_test_tmp}"
+            "PYTHONUTF8=1"
         )
     endif()
     # Every test gets a data-profile label by default. CI selects with
@@ -4129,6 +4133,11 @@ hp2_add_behavior_test(data_identity_contracts "${CMAKE_COMMAND}" -E env
 hp2_add_behavior_test(game_test_contract "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/GameTestTests.py"
 )
+# Harness process ownership (Build/hp2_proc.py): real process-group/job checks on
+# the host, plus mock-backed Windows Job Object policy that runs on every host.
+hp2_add_behavior_test(harness_process_contract "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/Tests/HarnessProcessTests.py"
+)
 hp2_add_behavior_test(port_progress_contract "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/PortProgressTests.py"
 )
@@ -4395,7 +4404,8 @@ endif()
 # the labels assigned in the smoke block above.
 set_tests_properties(command_line_load
     compact_index fstring_archive ftime_archive dxt1_codec eaxa_decoder
-    game_test_contract repair_save_contract ucc_smoke_contract prototype_archive_contract
+    game_test_contract harness_process_contract repair_save_contract ucc_smoke_contract
+    prototype_archive_contract
     PROPERTIES LABELS "fast;data-none"
 )
 if(HP2_TEST_DATA_PRESENT)

@@ -32,6 +32,8 @@ for name in a.maps.split(","):
                                extra_env={"HP2_RNG_TRACE": str(trace), "HP2_RNG_TRACE_LIMIT": "5000000"}, ini_file=ini, fixed_dt=1 / 60)
         if r.get("exit_status") != 0 or r.get("failure_markers"):
             raise SystemExit(f"{name}/{label}: unclean run")
+        if "executable_identity" in r:  # Windows only: native vs x64 emulation
+            print(f"IDENTITY {name}/{label} {r['executable_identity']}", flush=True)
         data = trace.read_bytes()
         digests.append((hashlib.sha256(data).hexdigest(), len(data)))
     same = digests[0] == digests[1]

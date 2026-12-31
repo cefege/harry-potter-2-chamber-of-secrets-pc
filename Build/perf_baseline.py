@@ -31,7 +31,10 @@ import math
 import os
 import platform
 import re
-import resource
+try:
+    import resource
+except ImportError:  # Windows: peak memory comes from the job-object leader instead.
+    resource = None
 import statistics
 import subprocess
 import sys
@@ -135,9 +138,16 @@ def one(args: argparse.Namespace) -> int:
     sample["frame_rate_limit"] = re.search(r"^FrameRateLimit=(.*)$", ini.read_text(), re.MULTILINE).group(1)
     # game_test runs hidden unless HP2_BACKGROUND=0: every frame renders off screen, none presents.
     sample["offscreen"] = os.environ.get("HP2_BACKGROUND", "1") == "1"
-    # macOS reports bytes; Linux kilobytes.
-    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    sample["peak_rss_mb"] = peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    if resource is not None:
+        # macOS reports bytes; Linux kilobytes.
+        peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        sample["peak_rss_mb"] = peak / (1024 * 1024 if sys.platform == "darwin" else 1024)
+    else:
+        # Windows: the game leader's PeakWorkingSetSize, read before its job closed.
+        sample["peak_rss_mb"] = game_test.hp2_proc.children_peak_rss_bytes() / (1024 * 1024)
+        sample["peak_rss_source"] = "leader PeakWorkingSetSize (Windows job object)"
+    if "executable_identity" in result:
+        sample["executable_identity"] = result["executable_identity"]
     print("PERF_SAMPLE " + json.dumps(sample))
     return 0 if valid_sample(sample, args.deterministic_clock) else 1
 
@@ -191,6 +201,18 @@ def evaluate(summary: dict, target_fps: float = TARGET_FPS) -> list[dict]:
                      "p99_ms": row["tick_p99"]["median"], "fps_p50": 1000.0 / row["tick_p50"]["median"],
                      "meets_target": p95 <= budget, "speedup_needed": max(1.0, p95 / budget)})
     return rows
+
+
+def cpu_brand() -> str:
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                return str(winreg.QueryValueEx(key, "ProcessorNameString")[0]).strip()
+        except OSError:
+            return platform.processor()
+    return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
 
 
 def spread(values: list[float]) -> dict[str, float]:
@@ -287,13 +309,18 @@ def main() -> int:
         "data_root": str(args.data_root), "ticks": args.ticks, "repeats": args.repeats,
         "renderer": args.renderer, "deterministic_clock": args.deterministic_clock,
         "machine": platform.platform(), "processor": platform.processor(),
-        "cpu": subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip(),
+        "cpu": cpu_brand(),
         "summary": summary, "target": evaluate(summary, args.target_fps), "samples": samples,
         "caps": "FrameRateLimit=1000 and UseVSync=Off forced via the engine ini; idle-fraction detector enforced",
         "limits": ["single machine and data root", "tick cost includes any GPU/present waits inside the engine tick",
                    "no physical display or input latency",
                    "offline Rust mixer audio only" if args.deterministic_clock else "no audio"],
     }
+    # Windows only: whether the samples ran native or under x64 emulation.
+    identities = [row["executable_identity"] for rows in samples.values() for row in rows
+                  if "executable_identity" in row]
+    if identities:
+        report["executable_identity"] = identities[0]
     args.output.write_text(json.dumps(report, indent=2) + "\n")
     print_table(report["target"], args.target_fps)
     print(f"wrote {args.output}")

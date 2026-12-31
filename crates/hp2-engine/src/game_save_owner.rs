@@ -336,13 +336,17 @@ pub(crate) fn save_slot_file_path(access: CoreAccess<'_>, leaf: &Path) -> Runtim
 /// `engine` is a live canonical `UGameEngine` record.
 pub(crate) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<()> {
     if engine.is_null() { return Err(RuntimeError::new("Null canonical UGameEngine")); }
+    let mut timing = save_perf::Timing::start(position);
     finish_pending_save(access)?;
+    timing.mark(save_perf::Phase::WaitPrevious);
     unsafe {
-        save_with_events(access, engine, || {
+        save_with_events(access, engine, &mut timing, |timing| {
             #[cfg(unix)]
             if std::env::var_os("HP2_SYNC_SAVE").is_none() {
+                timing.set_mode("fork");
                 return forked::save_game(access, engine, position);
             }
+            let _ = timing;
             save_game_sync(access, engine, position)
         })
     }
@@ -352,16 +356,183 @@ pub(crate) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine,
 /// PostSaveGame returns the parent to gameplay; the separate commit/reap path owns
 /// the success notification and must never report an uncommitted background save.
 unsafe fn save_with_events(
-    access: CoreAccess<'_>, engine: *mut UGameEngine,
-    save: impl FnOnce() -> RuntimeResult<bool>,
+    access: CoreAccess<'_>, engine: *mut UGameEngine, timing: &mut save_perf::Timing,
+    save: impl FnOnce(&mut save_perf::Timing) -> RuntimeResult<bool>,
 ) -> RuntimeResult<()> {
     unsafe { save_actor_event(access, engine, "PreSaveGame")?; }
-    let committed = save()?;
+    timing.mark(save_perf::Phase::PreEvents);
+    let committed = save(timing)?;
+    timing.mark(save_perf::Phase::Serialize);
     unsafe { save_actor_event(access, engine, "PostSaveGame")?; }
+    timing.mark(save_perf::Phase::PostEvents);
     if committed {
         crate::save_notification::notify(access);
     }
+    timing.report(access, committed);
     Ok(())
+}
+
+/// `HP2_FRAME_TIMING=1` save timing: one `<HP2_PERF> save_game` engine-log line per save with
+/// the phases the game stalls for, like `load_map`'s profile. `mode` is `sync` (Windows always,
+/// or `HP2_SYNC_SAVE=1`), `fork` (POSIX background save: `serialize` is the fork plus the
+/// parent's state updates) or `retry` (the foreground save after a failed background child).
+/// POSIX also reports each reaped background child (`<HP2_PERF> save_background`). Timing
+/// only observes: it changes no save step, order or result.
+mod save_perf {
+    use hp2_core::core_access::CoreAccess;
+    use std::sync::LazyLock;
+    use std::time::{Duration, Instant};
+
+    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
+        std::env::var_os("HP2_FRAME_TIMING").as_deref() == Some(std::ffi::OsStr::new("1"))
+    });
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(super) enum Phase {
+        WaitPrevious,
+        PreEvents,
+        Serialize,
+        PostEvents,
+    }
+
+    impl Phase {
+        fn key(self) -> &'static str {
+            match self {
+                Phase::WaitPrevious => "wait_previous_ms",
+                Phase::PreEvents => "pre_events_ms",
+                Phase::Serialize => "serialize_ms",
+                Phase::PostEvents => "post_events_ms",
+            }
+        }
+    }
+
+    /// Phase clock for one save; inert unless `HP2_FRAME_TIMING=1`.
+    pub(super) struct Timing {
+        clock: Option<(Instant, Instant)>,
+        mode: &'static str,
+        slot: i32,
+        phases: Vec<(Phase, Duration)>,
+    }
+
+    impl Timing {
+        pub(super) fn start(slot: i32) -> Self {
+            Self::with_mode(slot, "sync")
+        }
+
+        pub(super) fn with_mode(slot: i32, mode: &'static str) -> Self {
+            let now = Instant::now();
+            Self {
+                clock: ENABLED.then_some((now, now)),
+                mode,
+                slot,
+                phases: Vec::new(),
+            }
+        }
+
+        #[cfg_attr(
+            not(unix),
+            allow(dead_code, reason = "only POSIX forks background saves")
+        )]
+        pub(super) fn set_mode(&mut self, mode: &'static str) {
+            self.mode = mode;
+        }
+
+        /// Ends `phase` now.
+        pub(super) fn mark(&mut self, phase: Phase) {
+            if let Some((_, last)) = &mut self.clock {
+                let now = Instant::now();
+                self.phases.push((phase, now - *last));
+                *last = now;
+            }
+        }
+
+        pub(super) fn report(&self, access: CoreAccess<'_>, committed: bool) {
+            if let Some((started, _)) = self.clock {
+                emit(
+                    access,
+                    &save_line(
+                        self.mode,
+                        self.slot,
+                        &self.phases,
+                        started.elapsed(),
+                        committed,
+                    ),
+                );
+            }
+        }
+    }
+
+    fn ms(duration: Duration) -> f64 {
+        duration.as_secs_f64() * 1000.0
+    }
+
+    pub(super) fn save_line(
+        mode: &str,
+        slot: i32,
+        phases: &[(Phase, Duration)],
+        total: Duration,
+        committed: bool,
+    ) -> String {
+        let mut line = format!("<HP2_PERF> save_game mode={mode} slot={slot}");
+        for (phase, spent) in phases {
+            line.push_str(&format!(" {}={:.1}", phase.key(), ms(*spent)));
+        }
+        line.push_str(&format!(
+            " total_ms={:.1} committed={}",
+            ms(total),
+            u8::from(committed)
+        ));
+        line
+    }
+
+    /// A reaped background save child: how long it ran and how it ended.
+    #[cfg_attr(
+        not(unix),
+        allow(dead_code, reason = "only POSIX forks background saves")
+    )]
+    pub(super) fn report_background(
+        access: CoreAccess<'_>,
+        slot: i32,
+        ran: Duration,
+        outcome: &str,
+    ) {
+        if *ENABLED {
+            emit(
+                access,
+                &format!(
+                    "<HP2_PERF> save_background slot={slot} child_ms={:.1} outcome={outcome}",
+                    ms(ran)
+                ),
+            );
+        }
+    }
+
+    fn emit(access: CoreAccess<'_>, line: &str) {
+        let Ok(category) = access.intern_str("Log", hp2_core::name_owner::FindName::Add) else {
+            return;
+        };
+        let _ = access.emit_log(category, &line.chars().map(u32::from).collect::<Vec<_>>());
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn save_lines_list_each_phase_then_the_total() {
+            let phases = [
+                (Phase::WaitPrevious, Duration::from_micros(0)),
+                (Phase::PreEvents, Duration::from_micros(1_260)),
+                (Phase::Serialize, Duration::from_micros(842_060)),
+                (Phase::PostEvents, Duration::from_micros(400)),
+            ];
+            assert_eq!(
+                save_line("sync", 9, &phases, Duration::from_micros(843_800), true),
+                "<HP2_PERF> save_game mode=sync slot=9 wait_previous_ms=0.0 pre_events_ms=1.3 \
+                 serialize_ms=842.1 post_events_ms=0.4 total_ms=843.8 committed=1"
+            );
+        }
+    }
 }
 
 unsafe fn save_actor_event(access: CoreAccess<'_>, engine: *mut UGameEngine, event: &str) -> RuntimeResult<()> {
@@ -594,6 +765,11 @@ mod forked {
         };
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
         PENDING_PID.store(0, Ordering::Release);
+        save_perf::report_background(access, pending.position, pending.started.elapsed(), match outcome {
+            ChildOutcome::Saved => "saved",
+            ChildOutcome::Uncommitted => "uncommitted",
+            ChildOutcome::Failed => "failed",
+        });
         match outcome {
             ChildOutcome::Saved => {
                 crate::save_notification::notify(access);
@@ -607,7 +783,10 @@ mod forked {
         // SAFETY: the engine pointer was live when the save started and the owner outlives it.
         unsafe {
             let engine = pending.engine as *mut UGameEngine;
-            save_with_events(access, engine, || save_game_sync(access, engine, pending.position))
+            let mut timing = save_perf::Timing::with_mode(pending.position, "retry");
+            save_with_events(access, engine, &mut timing, |_| {
+                save_game_sync(access, engine, pending.position)
+            })
         }
     }
 
