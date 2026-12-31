@@ -93,19 +93,90 @@ sudo dnf install clang make cmake ninja-build pkgconf-pkg-config git \
 (`libarchive-tools` on Debian/Ubuntu, `bsdtar` on Fedora) when running the full
 Linux test suite.
 
-### Windows x64 development build
+### Windows (x64 and arm64) — preview
 
-Use the MSVC toolchain on Windows or `cargo-xwin` with a Windows SDK on another
-host. The executable uses a native window, wgpu, and WASAPI. Install Microsoft's
-[x64 Visual C++ Redistributable](https://aka.ms/vc14/vc_redist.x64.exe) on the
-Windows machine before launching; a clean install may lack `VCRUNTIME140.dll`.
-Point the game at a prepared `retail-only` overlay.
+Windows 10/11 builds use MSVC and produce a ZIP and a per-user installer. They are
+built and smoke-tested in CI on GPU-less runners only; rendering on real GPU
+hardware is not qualified yet, and the executables are not code-signed.
+
+Requirements on the build machine:
+- Windows 10 or 11 on x64 or arm64 (build for the machine's own architecture)
+- Visual Studio 2022 or its Build Tools with *Desktop development with C++*:
+  MSVC v143 (*x64/x86* or *ARM64* build tools) and a Windows 10/11 SDK
+- CMake 3.24+ and Ninja (Visual Studio's bundled copies are fine), Git, Python 3
+- [rustup](https://rustup.rs); the toolchain pinned in `rust-toolchain.toml`
+  installs on first use
+- [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3+ only for the installer
+
+Clone without line-ending conversion. Fixtures, hashes and generated sources are
+byte-exact, and Git for Windows converts to CRLF by default:
+
+```powershell
+git clone -c core.autocrlf=false https://github.com/cefege/harry-potter-2-chamber-of-secrets-pc.git
+```
+
+Build in a shell with the MSVC environment for the target architecture. Use a
+*Developer PowerShell for VS*, or dot-source the repository helper. The helper also
+gives Cargo an absolute `link.exe` path, so Git's POSIX `link` cannot shadow it:
+
+```powershell
+. .\Build\windows\msvc_env.ps1 -Arch x64 -Apply      # or -Arch arm64
+cmake --preset windows-x64                           # or windows-arm64
+cmake --build --preset windows-x64
+ctest --preset windows-x64 --no-tests=error -L data-none --output-on-failure
+cmake --build --preset windows-x64 --target hp2_windows_package
+```
+
+`hp2_windows_package` writes, for `<arch>` = `x64` or `arm64`:
+
+```
+dist/windows-<arch>/HP2-Windows-<arch>/           staged package (what the ZIP and installer contain)
+dist/windows-<arch>/HP2-Windows-<arch>.zip        hp2_game_rust.exe, hp2_import.exe, README.txt, licenses/
+dist/windows-<arch>/HP2-Windows-<arch>-Setup.exe  per-user installer (no administrator rights)
+```
+
+The installer (`Build/windows/HarryPotter2.iss`) installs into
+`%LOCALAPPDATA%\Programs`. It adds a Start-menu shortcut *Harry Potter and the
+Chamber of Secrets* and registers an uninstaller for the current user. The x64
+installer also runs on Windows 11 on Arm under emulation. `hp2_windows_zip` and
+`hp2_windows_installer` build each package alone. Without Inno Setup, the
+installer target fails and says so. Check the result, and on Windows exercise
+the installer:
+
+```powershell
+python Build\check_windows_package.py --arch x64 --launch --output out\windows-package.json `
+  --zip dist\windows-x64\HP2-Windows-x64.zip --installer dist\windows-x64\HP2-Windows-x64-Setup.exe
+pwsh -File Build\windows\smoke_installer.ps1 -Installer dist\windows-x64\HP2-Windows-x64-Setup.exe `
+  -PackageDir dist\windows-x64\HP2-Windows-x64 -ArtifactDir out\installer-smoke
+```
+
+**Static C runtime.** Packages need no Visual C++ Redistributable. Rust links the
+static CRT through `+crt-static` in `.cargo/config.toml`. The importer's C
+libraries (libarchive, zlib, bzip2, xz) use `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`,
+and configure fails for any other runtime. A `RUSTFLAGS` or
+`CARGO_ENCODED_RUSTFLAGS` environment variable replaces the config file's flags. It
+drops `+crt-static` without warning, so leave both unset.
+`Build/check_windows_package.py` rejects any executable that imports
+`vcruntime*`, `msvcp*`, `ucrtbase*` or `api-ms-win-crt-*`.
+
+**Icon.** `Build/windows/AppIcon.ico` is checked in. It is regenerated on macOS from
+the app icon artwork with `python3 Build/make_windows_icon.py` (after
+`Build/make_app_icon.py`). The installer uses it, and the game's own resources may too.
+
+**Licenses.** `ThirdParty/rust/RUNTIME-LICENSES-WINDOWS.txt` adds the notices of
+the Windows-only Rust packages to `RUNTIME-LICENSES.txt`. Regenerate it with
+`python3 Build/windows_runtime_licenses.py` after a dependency change. `--check`
+reports a stale file.
+
+Cross-compiling the game from macOS or Linux with
+[cargo-xwin](https://github.com/rust-cross/cargo-xwin) also links the static CRT:
 
 ```sh
 cargo xwin build --locked --release --target x86_64-pc-windows-msvc -p hp2-game --bin hp2_game_rust
 ```
 
-On Windows, run the resulting executable with:
+Run the game against a prepared `retail-only` overlay (see `Build/windows/README.txt`
+for the importer command):
 
 ```bat
 hp2_game_rust.exe -datadir="C:\Games\HP2\Retail"
@@ -164,6 +235,8 @@ Packaged builds:
 dist/macos-arm64/HarryPotter2.app   # macOS
 dist/linux-arm64/                   # Linux arm64 (Rust game/import helper and fonts)
 dist/linux-x64/                     # Linux x86_64 (Rust game/import helper and fonts)
+dist/windows-x64/                   # Windows x64 ZIP and installer (hp2_windows_package)
+dist/windows-arm64/                 # Windows arm64 ZIP and installer (hp2_windows_package)
 ```
 
 ## Import game data from a checkout
@@ -223,6 +296,8 @@ Use the stock New Game / Load menus and Options pages in game.
 | `linux-x64` | Linux x86_64 | Release build with optimizations |
 | `linux-x64-asan-ubsan` | Linux x86_64 | AddressSanitizer + UndefinedBehaviorSanitizer |
 | `linux-x64-retail` | Linux x86_64 | Release build against retail-only test data |
+| `windows-x64` | Windows x64 | Release build (MSVC, static CRT) from an x64 developer shell |
+| `windows-arm64` | Windows arm64 | Release build (MSVC, static CRT) from an ARM64 developer shell |
 
 Example:
 ```sh
@@ -283,5 +358,7 @@ Bump `VERSION` in `CMakeLists.txt`, then
 `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z`.
 `.github/workflows/release.yml` builds the DMG, publishes the GitHub release,
 and stamps the checksum into `Casks/harry-potter-2.rb` on the default branch.
+It also builds the Windows x64 and arm64 ZIPs and installers and attaches them
+with `HP2-Windows-SHA256SUMS.txt` once the macOS release exists.
 Never hand-edit the cask's `version` or `sha256`. Full details:
 [OPERATIONS.md](OPERATIONS.md#distribution).
