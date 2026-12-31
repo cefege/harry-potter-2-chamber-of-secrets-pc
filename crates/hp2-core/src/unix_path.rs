@@ -207,19 +207,49 @@ pub(crate) unsafe fn canonical_root(
         // Retain the spelling on failure, matching realpath's legacy fallback.
         return Ok(unsafe { normalize_root_text(dir) });
     };
-    // Windows canonicalize returns an extended-length path. The engine's
-    // path syntax uses forward slashes, which that namespace would reject.
-    let path = if let Some(network) = resolved.strip_prefix(r"\\?\UNC\") {
-        format!(r"\\{network}")
-    } else if let Some(volume) = resolved.strip_prefix(r"\\?\") {
-        if volume.as_bytes().get(1) != Some(&b':') {
-            return Ok(unsafe { normalize_root_text(dir) });
-        }
-        volume.to_owned()
-    } else {
-        resolved.to_owned()
+    let Some(path) = without_extended_length_prefix(resolved) else {
+        return Ok(unsafe { normalize_root_text(dir) });
     };
     let units: Vec<Tchar> = path.chars().map(|character| character as Tchar).chain([0]).collect();
     // SAFETY: `units` has an explicit terminator and remains live during the copy.
     Ok(unsafe { normalize_root_text(units.as_ptr()) })
+}
+
+/// Windows canonicalize returns an extended-length path. The engine's path
+/// syntax uses forward slashes, which that namespace would reject, so
+/// `\\?\C:\x` becomes `C:\x` and `\\?\UNC\server\share` becomes
+/// `\\server\share`. `None` for other extended forms (volume GUIDs), which
+/// have neither spelling: the caller then keeps the directory as given.
+#[cfg(any(windows, test))]
+fn without_extended_length_prefix(resolved: &str) -> Option<String> {
+    if let Some(network) = resolved.strip_prefix(r"\\?\UNC\") {
+        Some(format!(r"\\{network}"))
+    } else if let Some(volume) = resolved.strip_prefix(r"\\?\") {
+        (volume.as_bytes().get(1) == Some(&b':')).then(|| volume.to_owned())
+    } else {
+        Some(resolved.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod windows_root_tests {
+    use super::without_extended_length_prefix as plain;
+
+    #[test]
+    fn canonical_windows_roots_lose_the_extended_length_prefix() {
+        let retail = r"C:\Users\Zoë Ångström\AppData\Local\Harry Potter 2\Data\Retail";
+        assert_eq!(plain(&format!(r"\\?\{retail}")).as_deref(), Some(retail));
+        assert_eq!(
+            plain(r"\\?\UNC\nas\Jeux\Harry Potter 2").as_deref(),
+            Some(r"\\nas\Jeux\Harry Potter 2")
+        );
+        assert_eq!(plain(retail).as_deref(), Some(retail));
+        assert_eq!(
+            plain(r"\\?\Volume{0b7e2b2c-0000-0000-0000-100000000000}\Games"),
+            None
+        );
+        let deep = format!(r"\\?\D:\{}Retail", r"Données de jeu 🎮\".repeat(24));
+        assert!(deep.chars().count() > 260, "longer than MAX_PATH");
+        assert_eq!(plain(&deep).as_deref(), Some(&deep[4..]));
+    }
 }

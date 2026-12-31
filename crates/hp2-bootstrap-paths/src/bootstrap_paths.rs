@@ -86,15 +86,27 @@ fn bytes(p: &Path) -> Bytes {
 fn bytes(p: &Path) -> Bytes {
     p.to_str().unwrap_or("").as_bytes().to_vec()
 }
+/// A path that is not valid Unicode cannot be spelled for the engine and yields no bytes,
+/// which every caller treats as an unusable directory.
 #[cfg(windows)]
 fn bytes(p: &Path) -> Bytes {
-    let Some(path) = p.to_str() else { return Vec::new() };
+    p.to_str().map_or_else(Vec::new, windows_path_bytes)
+}
+/// The engine's spelling of a Windows path: forward slashes, without the verbatim prefix
+/// `fs::canonicalize` adds (`\\?\C:\x` becomes `C:/x`, `\\?\UNC\server\share` becomes
+/// `//server/share`). Other verbatim forms keep their prefix. Text is otherwise unchanged,
+/// so accented user names and spaces survive.
+#[cfg(any(windows, test))]
+fn windows_path_bytes(path: &str) -> Bytes {
     let path = path.replace('\\', "/");
     if let Some(network) = path.strip_prefix("//?/UNC/") {
         return ["//", network].concat().into_bytes();
     }
-    path.strip_prefix("//?/").filter(|path| path.as_bytes().get(1) == Some(&b':'))
-        .unwrap_or(&path).as_bytes().to_vec()
+    path.strip_prefix("//?/")
+        .filter(|path| path.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or(&path)
+        .as_bytes()
+        .to_vec()
 }
 fn join(a: &[u8], b: &[u8]) -> Bytes {
     cat(&[
@@ -253,6 +265,73 @@ fn app_suffix() -> &'static [u8] {
 }
 fn conventional(home: &[u8], leaf: &[u8]) -> Bytes {
     join(&join(home, app_suffix()), leaf)
+}
+
+/// Windows keeps imported game data (hundreds of megabytes) in the machine-local
+/// `%LOCALAPPDATA%\Harry Potter 2`, named like the macOS folder, rather than in the
+/// roaming `%APPDATA%`. Saves and settings stay in `%APPDATA%\harry-potter-2\User`.
+#[cfg(any(windows, test))]
+const WINDOWS_DATA_FOLDER: &[u8] = b"Harry Potter 2";
+
+/// Application folders that may hold imported `Data/...` roots, in lookup order: where
+/// `hp2_import` installs, then an older location that is still read when data exists there.
+#[derive(Debug, PartialEq, Eq)]
+struct DataHomes {
+    install: Bytes,
+    legacy: Option<Bytes>,
+}
+
+impl DataHomes {
+    /// `home` is the user base from [`home`] (`%APPDATA%` on Windows).
+    fn new(home: &[u8]) -> Self {
+        #[cfg(windows)]
+        {
+            let local = env("LOCALAPPDATA").filter(|directory| path(directory).is_absolute());
+            Self::windows(home, local.as_deref())
+        }
+        #[cfg(not(windows))]
+        {
+            Self {
+                install: join(home, app_suffix()),
+                legacy: None,
+            }
+        }
+    }
+
+    /// Windows policy: `%LOCALAPPDATA%\Harry Potter 2`, falling back to the folder earlier
+    /// builds used under `%APPDATA%`. Without a usable `%LOCALAPPDATA%` the earlier folder
+    /// remains the only location, so nothing is installed where it would never be read.
+    #[cfg(any(windows, test))]
+    fn windows(roaming: &[u8], local: Option<&[u8]>) -> Self {
+        let legacy = join(roaming, b"harry-potter-2");
+        match local {
+            Some(local) => Self {
+                install: join(local, WINDOWS_DATA_FOLDER),
+                legacy: Some(legacy),
+            },
+            None => Self {
+                install: legacy,
+                legacy: None,
+            },
+        }
+    }
+
+    fn install_dir(&self, leaf: &[u8]) -> Bytes {
+        join(&self.install, leaf)
+    }
+
+    fn dirs(&self, leaf: &[u8]) -> impl Iterator<Item = Bytes> {
+        std::iter::once(&self.install)
+            .chain(&self.legacy)
+            .map(move |home| join(home, leaf))
+    }
+}
+
+/// Where `hp2_import --profile retail-only` should install the player's retail data:
+/// the first location ordinary startup reads, and the one its guidance names.
+pub fn retail_install_dir() -> Option<PathBuf> {
+    let homes = DataHomes::new(&home()?);
+    os_path(&homes.install_dir(b"Data/Retail")).map(PathBuf::from)
 }
 fn launcher(home: &[u8]) -> Option<Bytes> {
     let app = join(home, app_suffix());
@@ -1009,10 +1088,13 @@ fn discover(suffixes: &[&[u8]]) -> Option<Bytes> {
     }
 }
 fn external(home: &[u8], suffixes: &[&[u8]]) -> Option<Bytes> {
+    let homes = DataHomes::new(home);
     for suffix in suffixes {
-        let mut out = validate(&conventional(home, suffix));
-        if out.success {
-            return Some(std::mem::take(&mut out.text[0]));
+        for candidate in homes.dirs(suffix) {
+            let mut out = validate(&candidate);
+            if out.success {
+                return Some(std::mem::take(&mut out.text[0]));
+            }
         }
     }
     None
@@ -1020,9 +1102,11 @@ fn external(home: &[u8], suffixes: &[&[u8]]) -> Option<Bytes> {
 // Ordinary startup admits only checksummed retail-only overlays. Development
 // roots remain available through an explicit -datadir, never as a fallback.
 fn default_retail(home: &[u8]) -> Option<Outcome> {
-    let installed = validate(&conventional(home, b"Data/Retail"));
-    if installed.success && installed.profile == 4 {
-        return Some(installed);
+    for candidate in DataHomes::new(home).dirs(b"Data/Retail") {
+        let installed = validate(&candidate);
+        if installed.success && installed.profile == 4 {
+            return Some(installed);
+        }
     }
     let mut current = std::env::current_dir().ok()?;
     loop {
@@ -1115,14 +1199,11 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
         5 | 6 => {
             if let Some(home) = home() {
                 out.success = true;
-                out.text[0] = conventional(
-                    &home,
-                    if operation == 5 {
-                        b"Data/Retail"
-                    } else {
-                        b"Data/Prototype"
-                    },
-                );
+                out.text[0] = DataHomes::new(&home).install_dir(if operation == 5 {
+                    b"Data/Retail"
+                } else {
+                    b"Data/Prototype"
+                });
             }
         }
         7 | 8 => {
@@ -1152,9 +1233,10 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
                 stderr(b"hp2: local application data directory is unavailable\n");
                 return out;
             };
-            out.text[2] = conventional(&home, b"Data/Retail");
-            out.text[3] = conventional(&home, b"Data/Unreal");
-            out.text[4] = conventional(&home, b"Data/Prototype");
+            let data = DataHomes::new(&home);
+            out.text[2] = data.install_dir(b"Data/Retail");
+            out.text[3] = data.install_dir(b"Data/Unreal");
+            out.text[4] = data.install_dir(b"Data/Prototype");
             let Some(user) = launcher(&home).and_then(|u| active(&u)) else {
                 stderr(&cat(&[
                     b"hp2: could not create writable user directory '",
@@ -1281,7 +1363,6 @@ fn initialize_active_ini(default: &Path, active: &Path, force: bool) -> Result<b
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::fd::AsRawFd;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
     struct Tree(PathBuf);
@@ -1384,7 +1465,9 @@ mod tests {
     }
 
     // CaptureStderr() from DataIdentityTests.cpp:260.
+    #[cfg(unix)]
     fn capture_stderr<F: FnOnce()>(body: F) -> Bytes {
+        use std::os::fd::AsRawFd;
         let file = std::env::temp_dir().join(format!(
             "hp2-bootstrap-stderr-{}-{}",
             std::process::id(),
@@ -1409,25 +1492,34 @@ mod tests {
         text
     }
 
-    // HOME/XDG/cwd restoration for the PrepareHP2Paths contracts below.
+    /// Every platform's user-base variable: HOME/XDG (macOS, Linux) and the Windows
+    /// roaming and local application-data folders.
+    const BASE_VARIABLES: [&str; 4] = ["HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA"];
+
+    // HOME/XDG/APPDATA/cwd restoration for the PrepareHP2Paths contracts below.
     struct ProcessEnvironment {
-        saved_home: Option<std::ffi::OsString>,
-        saved_xdg_data_home: Option<std::ffi::OsString>,
+        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
         saved_cwd: PathBuf,
     }
     impl ProcessEnvironment {
         fn new() -> Self {
             Self {
-                saved_home: std::env::var_os("HOME"),
-                saved_xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
+                saved: BASE_VARIABLES
+                    .iter()
+                    .map(|name| (*name, std::env::var_os(name)))
+                    .collect(),
                 saved_cwd: std::env::current_dir().unwrap(),
             }
         }
+        /// Points every platform base at `home`. Windows' local data base is `home/Local`,
+        /// so data placed under `home/harry-potter-2` exercises its roaming fallback.
         fn set_home(home: &Path) {
             // Linux uses explicit XDG data home; both platform bases are fixture-owned.
             unsafe {
                 std::env::set_var("HOME", home);
                 std::env::set_var("XDG_DATA_HOME", home);
+                std::env::set_var("APPDATA", home);
+                std::env::set_var("LOCALAPPDATA", home.join("Local"));
             }
         }
         fn set_cwd(cwd: &Path) {
@@ -1436,15 +1528,170 @@ mod tests {
     }
     impl Drop for ProcessEnvironment {
         fn drop(&mut self) {
-            match &self.saved_home {
-                Some(home) => unsafe { std::env::set_var("HOME", home) },
-                None => unsafe { std::env::remove_var("HOME") },
-            }
-            match &self.saved_xdg_data_home {
-                Some(home) => unsafe { std::env::set_var("XDG_DATA_HOME", home) },
-                None => unsafe { std::env::remove_var("XDG_DATA_HOME") },
+            for (name, value) in &self.saved {
+                match value {
+                    Some(value) => unsafe { std::env::set_var(name, value) },
+                    None => unsafe { std::env::remove_var(name) },
+                }
             }
             let _ = std::env::set_current_dir(&self.saved_cwd);
+        }
+    }
+
+    /// The application folder under a fixture home, as `conventional` spells it.
+    fn app_folder(home: &Path) -> PathBuf {
+        home.join(std::str::from_utf8(app_suffix()).expect("ASCII application folder"))
+    }
+
+    /// Writes a consistent retail-only overlay of `standard_files()` into `root`.
+    fn put_retail(root: &Path) {
+        let files = standard_files();
+        for (relative, content) in files {
+            let destination = root.join(relative);
+            fs::create_dir_all(destination.parent().unwrap()).unwrap();
+            fs::write(destination, content).unwrap();
+        }
+        fs::write(
+            root.join("overlay-manifest.json"),
+            manifest_json(&files, "retail-only", 3),
+        )
+        .unwrap();
+        fs::write(root.join("overlay-checksums.txt"), checksums_text(&files)).unwrap();
+    }
+
+    /// The System directory `run(0)` publishes for a fixture home, or `None` on failure.
+    fn startup_system(home: &Path) -> Option<Bytes> {
+        let environment = ProcessEnvironment::new();
+        ProcessEnvironment::set_home(home);
+        ProcessEnvironment::set_cwd(home);
+        let mut selected = None;
+        let outcome = run(0, b"", b"", &[b"hp2-game"], |system, _| {
+            selected = Some(cbytes(system).to_vec());
+            1
+        });
+        drop(environment);
+        selected.filter(|_| outcome.success && outcome.verified_retail.is_some())
+    }
+
+    fn system_of(root: &Path) -> Bytes {
+        join(&bytes(&fs::canonicalize(root.join("System")).unwrap()), b"")
+    }
+
+    #[test]
+    fn windows_data_prefers_local_app_data_and_still_reads_the_roaming_folder() {
+        let homes = DataHomes::windows(
+            "C:/Users/Zoë Ångström/AppData/Roaming".as_bytes(),
+            Some("C:/Users/Zoë Ångström/AppData/Local".as_bytes()),
+        );
+        assert_eq!(
+            homes.install_dir(b"Data/Retail"),
+            "C:/Users/Zoë Ångström/AppData/Local/Harry Potter 2/Data/Retail".as_bytes()
+        );
+        assert_eq!(
+            homes.dirs(b"Data/Retail").collect::<Vec<_>>(),
+            [
+                "C:/Users/Zoë Ångström/AppData/Local/Harry Potter 2/Data/Retail".as_bytes(),
+                "C:/Users/Zoë Ångström/AppData/Roaming/harry-potter-2/Data/Retail".as_bytes(),
+            ],
+            "install location first, earlier location second"
+        );
+        let without_local = DataHomes::windows(b"C:/Users/x/AppData/Roaming", None);
+        assert_eq!(
+            without_local.install_dir(b"Data/Retail"),
+            b"C:/Users/x/AppData/Roaming/harry-potter-2/Data/Retail"
+        );
+        assert_eq!(
+            without_local.dirs(b"Data/Retail").count(),
+            1,
+            "no duplicate lookup without LOCALAPPDATA"
+        );
+    }
+
+    #[test]
+    fn windows_path_spelling_drops_only_the_canonical_verbatim_prefix() {
+        let cases: [(&str, &str); 7] = [
+            (
+                r"\\?\C:\Users\Zoë Ångström\AppData\Local\Harry Potter 2",
+                "C:/Users/Zoë Ångström/AppData/Local/Harry Potter 2",
+            ),
+            (
+                r"\\?\UNC\server\share\Harry Potter 2",
+                "//server/share/Harry Potter 2",
+            ),
+            (
+                r"C:\Program Files\Harry Potter 2\",
+                "C:/Program Files/Harry Potter 2/",
+            ),
+            (r"\\server\share\x", "//server/share/x"),
+            // A volume GUID path has no drive letter: it keeps its prefix.
+            (r"\\?\Volume{0b1c2d3e}\Games", "//?/Volume{0b1c2d3e}/Games"),
+            (r"D:\長い名前\ゲーム", "D:/長い名前/ゲーム"),
+            ("relative\\Data", "relative/Data"),
+        ];
+        for (native, engine) in cases {
+            assert_eq!(windows_path_bytes(native), engine.as_bytes(), "{native}");
+        }
+    }
+
+    #[test]
+    fn retail_install_dir_is_the_first_startup_location_and_import_guidance() {
+        let _serial = serial();
+        let tree = Tree::new();
+        let home = tree.0.join("Hôme with spaces");
+        fs::create_dir_all(&home).unwrap();
+        let environment = ProcessEnvironment::new();
+        ProcessEnvironment::set_home(&home);
+        let guidance = run(5, b"", b"", &[], |_, _| 0);
+        let install = retail_install_dir().expect("retail install directory");
+        let failed = run(0, b"", b"", &[b"hp2-game"], |_, _| 1);
+        drop(environment);
+        assert!(guidance.success);
+        assert_eq!(bytes(&install), guidance.text[0]);
+        assert_eq!(
+            failed.text[2], guidance.text[0],
+            "startup guidance names the install directory"
+        );
+        // macOS resolves HOME; Linux and Windows use their base variables as given.
+        let base = if cfg!(target_os = "macos") {
+            fs::canonicalize(&home).unwrap()
+        } else {
+            home.clone()
+        };
+        let expected = if cfg!(windows) {
+            base.join("Local")
+                .join("Harry Potter 2")
+                .join("Data")
+                .join("Retail")
+        } else {
+            app_folder(&base).join("Data").join("Retail")
+        };
+        assert_eq!(bytes(&install), bytes(&expected));
+    }
+
+    #[test]
+    fn startup_reads_the_installed_and_earlier_data_folders_in_order() {
+        let _serial = serial();
+        let tree = Tree::new();
+        let home = tree.0.join("Ünïcode home");
+        fs::create_dir_all(&home).unwrap();
+        // Data where earlier Windows builds installed it (the only location elsewhere).
+        let earlier = app_folder(&home).join("Data/Retail");
+        put_retail(&earlier);
+        assert_eq!(startup_system(&home), Some(system_of(&earlier)));
+        if cfg!(windows) {
+            let local = home
+                .join("Local")
+                .join("Harry Potter 2")
+                .join("Data")
+                .join("Retail");
+            put_retail(&local);
+            assert_eq!(
+                startup_system(&home),
+                Some(system_of(&local)),
+                "the install location wins"
+            );
+            fs::remove_dir_all(&earlier).unwrap();
+            assert_eq!(startup_system(&home), Some(system_of(&local)));
         }
     }
 
@@ -1778,14 +2025,18 @@ mod tests {
         tree.put("Maps/Entry.unr", &corrupted);
         tree.put("overlay-checksums.txt", &checksums_text(&files));
         tree.put("overlay-manifest.json", &manifest_json(&files, "safe", 3));
-        let root = bytes(&tree.0);
-        let reject_line = capture_stderr(|| {
-            validate(&root);
-        });
-        assert!(
-            reject_line.starts_with(b"HP2_DATA_IDENTITY_REJECT data.hash_mismatch "),
-            "stderr carries 'HP2_DATA_IDENTITY_REJECT data.hash_mismatch <detail>'"
-        );
+        // Descriptor redirection is POSIX-only; Windows checks the structured status below.
+        #[cfg(unix)]
+        {
+            let root = bytes(&tree.0);
+            let reject_line = capture_stderr(|| {
+                validate(&root);
+            });
+            assert!(
+                reject_line.starts_with(b"HP2_DATA_IDENTITY_REJECT data.hash_mismatch "),
+                "stderr carries 'HP2_DATA_IDENTITY_REJECT data.hash_mismatch <detail>'"
+            );
+        }
         // Re-run outside capture to check the structured status too.
         let status_tree = Tree::new();
         status_tree.put("System/Default.ini", DEFAULT_INI);
@@ -1880,7 +2131,7 @@ mod tests {
     fn ordinary_startup_prefers_installed_retail_over_checkout_data() {
         let _serial = serial();
         let tree = Tree::new();
-        let installed = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Retail");
+        let installed = app_folder(&tree.0.join("Home")).join("Data/Retail");
         fs::create_dir_all(&installed).unwrap();
         let files = standard_files();
         for (relative, content) in files {
@@ -1919,8 +2170,8 @@ mod tests {
         let environment = ProcessEnvironment::new();
         ProcessEnvironment::set_home(&tree.0.join("Home"));
         ProcessEnvironment::set_cwd(&tree.0);
-        let installed = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Retail");
-        let prototype = tree.0.join("Home").join(OsStr::from_bytes(app_suffix())).join("Data/Prototype/System");
+        let installed = app_folder(&tree.0.join("Home")).join("Data/Retail");
+        let prototype = app_folder(&tree.0.join("Home")).join("Data/Prototype/System");
         fs::create_dir_all(&prototype).unwrap();
         fs::write(prototype.join("Default.ini"), b"[Prototype]\n").unwrap();
         let files = standard_files();
@@ -1946,5 +2197,5 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod runtime_configuration_contracts;

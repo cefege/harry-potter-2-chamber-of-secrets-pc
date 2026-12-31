@@ -8,11 +8,10 @@
 //! an Objective-C++ translation unit; `objc_msgSend` itself is safe to call
 //! this way on arm64, which has no separate `objc_msgSend_stret` ABI for
 //! non-struct-returning methods (every method used here returns a pointer or
-//! `BOOL`). The real C++'s `_WIN32` `ShellExecuteW` branch has no
-//! replacement here: this port's finish line is macOS/Linux only
-//! (`local://round8-contract.md`), so a target that is neither macOS nor
-//! Linux falls into the real C++'s own catch-all `#else (void)Path;`
-//! branch, i.e. a no-op, same as the original on any such platform.
+//! `BOOL`). Windows restores the real C++'s `_WIN32` branch: `ShellExecuteW`
+//! with the "open" verb, which opens a folder in Explorer (and a file with its
+//! default program), like `openURL:` and `xdg-open`. Any other target keeps the
+//! real C++'s catch-all `#else (void)Path;` branch, a no-op.
 
 
 /// `RevealPath`'s `if (Path.empty()) return;` early return, shared by the
@@ -20,7 +19,7 @@
 /// (`HP2LauncherPlatformMac.mm:9`, same check verbatim). A pure predicate so
 /// the no-op case is directly testable without spawning a process or
 /// touching the Objective-C runtime.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn should_reveal(path: &[u8]) -> bool {
     !path.is_empty()
 }
@@ -201,12 +200,39 @@ pub fn reveal_path(path: &[u8]) {
     }
 }
 
-/// No-op on every target reachable from this crate that is neither Linux
-/// nor macOS (this port's finish line is macOS/Linux only).
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// `RevealPath`'s `_WIN32` body: `ShellExecuteW(nullptr, L"open", path, ...)`.
+/// `path` is UTF-8 (the engine's `std::string`); invalid UTF-8 is ignored like
+/// macOS's nil `NSString`, and text after an embedded NUL is dropped like a C
+/// string read. Returns without waiting; a failure is logged like Linux's.
+#[cfg(windows)]
+pub fn reveal_path(path: &[u8]) {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    if !should_reveal(path) {
+        return;
+    }
+    let nul_at = path.iter().position(|&b| b == 0).unwrap_or(path.len());
+    let Ok(text) = std::str::from_utf8(&path[..nul_at]) else {
+        return;
+    };
+    let file = HSTRING::from(text);
+    // SAFETY: both strings are NUL-terminated and outlive this synchronous call.
+    let result = unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    // Values above 32 mean success; smaller ones are the documented error codes.
+    let code = result.0 as isize;
+    if code <= 32 {
+        eprintln!("HP2Launcher: could not reveal path {text} (error {code})");
+    }
+}
+
+/// No-op on every target that is neither Linux, macOS nor Windows, as in the
+/// original's catch-all branch.
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 pub fn reveal_path(_path: &[u8]) {}
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos", windows)))]
 mod tests {
     use super::*;
 

@@ -136,7 +136,8 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     let mode = match buttons {
         ["OK"] => MB_OK,
         ["Yes", "No"] => MB_YESNO,
-        _ => return None,
+        // Other button sets need a task dialog (Common Controls 6; None without it).
+        _ => return crate::task_dialog::choose(title, message, buttons, cancel, error),
     };
     if cancel >= buttons.len() || title.contains('\0') || message.contains('\0') {
         return None;

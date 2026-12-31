@@ -28,19 +28,60 @@ archive of it. The bundled importer prepares
 straight to the retail title. Use **New Game**, **Load Game**, and **Options**
 there. Saves live in `~/Library/Application Support/Harry Potter 2/User/Save`.
 
-## Linux and Windows
+## Windows
 
-The desktop downloads target x64 on both platforms.
+Extract `HP2-Windows-x64.zip` and double-click `hp2_game_rust.exe`. If
+`VCRUNTIME140.dll` is missing, install the
+[Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
-- **Linux:** Extract `HP2-Linux-x64.tar.gz`. From the `linux-x64` directory,
-  launch `./bin/hp2_game_rust "-datadir=/absolute/path/to/Retail"`.
-- **Windows:** Extract `HP2-Windows-x64.zip`. In PowerShell in the extracted
-  directory, launch `.\hp2_game_rust.exe '-datadir=C:\Games\HP2\Retail'`.
-  If `VCRUNTIME140.dll` is missing, install the
-  [Microsoft Visual C++ x64 Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+**First launch.** When the game finds no prepared data and `hp2_import.exe` is in
+the same folder as `hp2_game_rust.exe`, it asks for your copy of the original game.
+Pick **Choose Game Folder…** for the installed game folder, the one containing
+`Maps`, `System`, and `Textures`, or **Choose Archive…** for a `.zip`, `.7z`, or
+`.tar` archive of it. A progress window stays open while the game imports;
+**Cancel** stops the import and returns to the welcome. The game then opens
+straight to the retail title. If `hp2_import.exe` is not beside the game, a message
+shows the importer command to run instead (see below).
+
+Where the game keeps its files:
+
+| What | Folder |
+| --- | --- |
+| Prepared game data | `%LOCALAPPDATA%\Harry Potter 2\Data\Retail` |
+| Saves and settings | `%APPDATA%\harry-potter-2\User` (saves in `User\Save`) |
+| Crash logs | `%APPDATA%\harry-potter-2\Logs` |
+
+Data prepared by earlier builds in `%APPDATA%\harry-potter-2\Data\Retail` is still
+found. After a crash, the game names its crash log; include that file when you
+report the problem.
+
+To play from another data folder, name it with `-datadir`. That also skips the
+first-launch import. In PowerShell in the extracted directory:
+
+```powershell
+.\hp2_game_rust.exe '-datadir=C:\Games\HP2\Retail'
+```
+
+The game opens no console window. Started from PowerShell or Command Prompt, it
+writes its messages to that console, but the prompt returns at once. To wait for
+the game to exit, use
+`Start-Process .\hp2_game_rust.exe -NoNewWindow -Wait` in PowerShell or
+`start /wait hp2_game_rust.exe` in Command Prompt. For automated checks,
+`HP2_FIRST_RUN_SOURCE=<game folder>` replaces the folder chooser, and
+`HP2_BACKGROUND=1` or `HP2_ARTIFACT_DIR` suppresses the error dialogs.
+
+## Linux
+
+The Linux download targets x64. Extract `HP2-Linux-x64.tar.gz`. From the
+`linux-x64` directory, launch
+`./bin/hp2_game_rust "-datadir=/absolute/path/to/Retail"`.
+
+## Preparing data yourself
 
 The Linux package's importer is available as `./bin/hp2_import` after extracting
-the archive. Use it or the macOS app to prepare data for Windows and the browser:
+the archive. Use it or the macOS app to prepare data for the browser. On Windows,
+run `hp2_import.exe` the same way, with `--output` set to the prepared-data folder
+above:
 
 ```sh
 ./bin/hp2_import --retail-root "/path/to/your/EA installation" \

@@ -202,19 +202,47 @@ fn parts(input: &[u8]) -> impl Iterator<Item = &[u8]> {
 
 fn root_and_tail(input: &[u8]) -> (&[u8], &[u8]) {
     #[cfg(windows)]
-    {
-        if let Some(network) = input.strip_prefix(b"//") {
-            let mut separators = network.iter().enumerate().filter(|(_, byte)| **byte == b'/');
-            if let Some((_, _)) = separators.next() {
-                let end = separators.next().map_or(input.len(), |(index, _)| index + 2);
-                return input.split_at(end);
-            }
-        }
-        if matches!(input, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic()) {
-            return input.split_at(3);
-        }
+    if let Some(end) = windows_root_length(input) {
+        return input.split_at(end);
     }
     if input.starts_with(b"/") { input.split_at(1) } else { (b".", input) }
+}
+/// Length of the Windows root that case recovery never searches: a UNC
+/// `//server/share` (or `//server/` while the share is missing) or a drive's
+/// `C:/`. `None` leaves the POSIX rules: `/` is the root, otherwise `.`.
+#[cfg(any(windows, test))]
+fn windows_root_length(input: &[u8]) -> Option<usize> {
+    if let Some(network) = input.strip_prefix(b"//") {
+        let mut separators = network
+            .iter()
+            .enumerate()
+            .filter(|(_, byte)| **byte == b'/');
+        if let Some((_, _)) = separators.next() {
+            return Some(
+                separators
+                    .next()
+                    .map_or(input.len(), |(index, _)| index + 2),
+            );
+        }
+    }
+    if matches!(input, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic()) {
+        return Some(3);
+    }
+    None
+}
+/// Removes the extended-length prefix from a normalized (forward-slash) path:
+/// `//?/C:/x` becomes `C:/x` and `//?/UNC/server/share` becomes
+/// `//server/share`, because that namespace would reject the engine's slashes.
+/// Other `//?/` forms (volume GUIDs) have no such spelling and stay as given.
+#[cfg(any(windows, test))]
+fn strip_extended_length_prefix(buffer: &mut Vec<u8>) {
+    if let Some(path) = buffer.strip_prefix(b"//?/UNC/") {
+        *buffer = [b"//", path].concat();
+    } else if let Some(path) = buffer.strip_prefix(b"//?/")
+        && matches!(path, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic())
+    {
+        buffer.drain(..4);
+    }
 }
 unsafe fn to_path(input: *const c_void) -> Option<Path> {
     let input = input.cast::<Tchar>();
@@ -231,15 +259,7 @@ unsafe fn to_path(input: *const c_void) -> Option<Path> {
         buffer.set_len(written);
     }
     #[cfg(windows)]
-    {
-        if let Some(path) = buffer.strip_prefix(b"//?/UNC/") {
-            buffer = [b"//", path].concat();
-        } else if let Some(path) = buffer.strip_prefix(b"//?/")
-            && matches!(path, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic())
-        {
-            buffer.drain(..4);
-        }
-    }
+    strip_extended_length_prefix(&mut buffer);
     buffer.push(0);
     Some(Path(buffer))
 }
@@ -1067,4 +1087,91 @@ pub unsafe fn execute(
         _ => unreachable!(),
     };
     Ok(result)
+}
+
+#[cfg(test)]
+mod windows_path_tests {
+    //! Windows path forms as `native_path_to_utf8` hands them over there:
+    //! backslashes already slashes and a leading `\\` kept as `//`.
+    use super::{root_and_tail, strip_extended_length_prefix, windows_root_length};
+
+    fn stripped(path: &str) -> String {
+        let mut buffer = path.as_bytes().to_vec();
+        strip_extended_length_prefix(&mut buffer);
+        String::from_utf8(buffer).unwrap()
+    }
+
+    fn windows_split(path: &str) -> Option<(&str, &str)> {
+        windows_root_length(path.as_bytes()).map(|end| path.split_at(end))
+    }
+
+    #[test]
+    fn extended_length_prefixes_become_drive_and_unc_paths() {
+        let saves = "C:/Users/Zoë Ångström/AppData/Roaming/harry-potter-2/Save/Save1.usa";
+        assert_eq!(stripped(&format!("//?/{saves}")), saves);
+        assert_eq!(
+            stripped("//?/UNC/nas/Games/Harry Potter 2/Maps"),
+            "//nas/Games/Harry Potter 2/Maps"
+        );
+        // Volume GUID paths have no drive or UNC spelling; already plain paths are untouched.
+        let volume = "//?/Volume{0b7e2b2c-0000-0000-0000-100000000000}/Games";
+        assert_eq!(stripped(volume), volume);
+        assert_eq!(stripped(saves), saves);
+        assert_eq!(stripped("//nas/Games"), "//nas/Games");
+        assert_eq!(stripped("//?/"), "//?/");
+    }
+
+    #[test]
+    fn windows_roots_are_drives_and_unc_shares() {
+        assert_eq!(
+            windows_split("C:/Program Files (x86)/Harry Potter 2"),
+            Some(("C:/", "Program Files (x86)/Harry Potter 2"))
+        );
+        assert_eq!(
+            windows_split("d:/Jeux/Données"),
+            Some(("d:/", "Jeux/Données"))
+        );
+        assert_eq!(
+            windows_split("//nas/Games/Harry Potter 2"),
+            Some(("//nas/Games", "/Harry Potter 2"))
+        );
+        assert_eq!(windows_split("//nas/Games"), Some(("//nas/Games", "")));
+        assert_eq!(windows_split("//nas/"), Some(("//nas/", "")));
+        // A bare host, a drive-relative path and POSIX forms keep the POSIX rules.
+        assert_eq!(windows_split("//nas"), None);
+        assert_eq!(windows_split("C:Maps"), None);
+        assert_eq!(windows_split("/Maps"), None);
+        assert_eq!(windows_split("Maps/Entry.unr"), None);
+        assert_eq!(windows_split("1:/Maps"), None);
+    }
+
+    #[test]
+    fn long_non_ascii_paths_keep_every_byte() {
+        let deep = "Données de jeu 🎮/".repeat(24);
+        let path = format!("C:/Users/Zoë/{deep}Save1.usa");
+        assert!(path.chars().count() > 260, "longer than MAX_PATH");
+        assert_eq!(stripped(&format!("//?/{path}")), path);
+        assert_eq!(
+            windows_split(&path).map(|(root, tail)| root.len() + tail.len()),
+            Some(path.len())
+        );
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn posix_roots_are_unchanged() {
+        assert_eq!(
+            root_and_tail(b"/Users/zo\xc3\xab/Library"),
+            (&b"/"[..], &b"Users/zo\xc3\xab/Library"[..])
+        );
+        assert_eq!(
+            root_and_tail(b"Maps/Entry.unr"),
+            (&b"."[..], &b"Maps/Entry.unr"[..])
+        );
+        // On POSIX a leading double slash is not a network root.
+        assert_eq!(
+            root_and_tail(b"//nas/Games"),
+            (&b"/"[..], &b"/nas/Games"[..])
+        );
+    }
 }
