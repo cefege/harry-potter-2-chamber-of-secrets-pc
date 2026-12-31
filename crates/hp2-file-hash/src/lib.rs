@@ -145,6 +145,17 @@ mod tests {
         );
     }
 
+    /// Windows does not open a directory as a file, so the failure is reported at open.
+    #[cfg(windows)]
+    #[test]
+    fn directory_reports_open_failure() {
+        let fixture = Fixture::new();
+        assert_eq!(
+            hash(&fixture.0),
+            Err(format!("cannot hash {}: cannot open file", fixture.0.display()))
+        );
+    }
+
     #[test]
     fn copy_retries_interrupted_reader() {
         struct InterruptedOnce<'a> {
