@@ -369,6 +369,7 @@ jobs:
           python -B Build/check_agent_contracts.py \
             --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
             --require-test agent_contracts \
+            --require-test windows_package_contracts \
             --require-test agent_navigation_contracts \
             --require-test cargo_test_cache_contracts \
             --require-test fractal_ice_alias_contracts \
@@ -526,6 +527,7 @@ jobs:
           python -B Build/check_agent_contracts.py \
             --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
             --require-test agent_contracts \
+            --require-test windows_package_contracts \
             --require-test agent_navigation_contracts \
             --require-test cargo_test_cache_contracts \
             --require-test fractal_ice_alias_contracts \
