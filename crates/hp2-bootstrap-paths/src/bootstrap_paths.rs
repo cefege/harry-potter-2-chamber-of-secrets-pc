@@ -1492,6 +1492,45 @@ mod tests {
         text
     }
 
+    // CaptureStderr() for Windows: `std::io::stderr()` looks the standard-error handle
+    // up on every write, so replacing the process handle captures the reject line.
+    #[cfg(windows)]
+    fn capture_stderr<F: FnOnce()>(body: F) -> Bytes {
+        use std::ffi::c_void;
+        use std::os::windows::io::AsRawHandle;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetStdHandle(kind: u32) -> *mut c_void;
+            fn SetStdHandle(kind: u32, handle: *mut c_void) -> i32;
+        }
+        const STD_ERROR_HANDLE: u32 = -12_i32 as u32;
+        const INVALID_HANDLE_VALUE: *mut c_void = -1_isize as *mut c_void;
+        let file = std::env::temp_dir().join(format!(
+            "hp2-bootstrap-stderr-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let handle = fs::File::create(&file).unwrap();
+        // SAFETY: GetStdHandle only reads the process parameter block.
+        let saved = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+        assert!(saved != INVALID_HANDLE_VALUE, "cannot read the stderr handle");
+        // SAFETY: the file handle stays open until the saved handle is restored below.
+        assert!(
+            unsafe { SetStdHandle(STD_ERROR_HANDLE, handle.as_raw_handle()) } != 0,
+            "cannot redirect stderr"
+        );
+        body();
+        // SAFETY: `saved` is the process's own earlier standard-error handle (or null).
+        assert!(
+            unsafe { SetStdHandle(STD_ERROR_HANDLE, saved) } != 0,
+            "cannot restore stderr"
+        );
+        drop(handle);
+        let text = fs::read(&file).unwrap();
+        let _ = fs::remove_file(&file);
+        text
+    }
+
     /// Every platform's user-base variable: HOME/XDG (macOS, Linux) and the Windows
     /// roaming and local application-data folders.
     const BASE_VARIABLES: [&str; 4] = ["HOME", "XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA"];
@@ -2025,8 +2064,7 @@ mod tests {
         tree.put("Maps/Entry.unr", &corrupted);
         tree.put("overlay-checksums.txt", &checksums_text(&files));
         tree.put("overlay-manifest.json", &manifest_json(&files, "safe", 3));
-        // Descriptor redirection is POSIX-only; Windows checks the structured status below.
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         {
             let root = bytes(&tree.0);
             let reject_line = capture_stderr(|| {
@@ -2197,5 +2235,5 @@ mod tests {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod runtime_configuration_contracts;
