@@ -11,6 +11,12 @@ name = "hp2_core"
 [features]
 # Bytecode evaluator and native-call adapters, also used by differential tests.
 script-reference = []
+# Select the dedicated shipping-authority test in an invocation without script-reference.
+retail-no-vm-contract = []
+
+[[test]]
+name = "retail_script_no_vm"
+required-features = ["retail-no-vm-contract"]
 
 [dependencies]
 libc.workspace = true

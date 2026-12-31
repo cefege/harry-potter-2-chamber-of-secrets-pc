@@ -914,6 +914,17 @@ than evaluating the package bytecode. Reflected roots, local lifetime, callback
 order, error contexts and parameter copyback remain owned by the call runtime.
 `retail_script_no_vm` runs Core without the reference feature against authenticated
 retail Core.u; reference-based Core/Engine CTests explicitly enable the feature.
+The workspace test invocation unifies `script-reference` through test
+dependencies. Run the no-VM contract as a second, strict invocation with
+`cargo test --locked -p hp2-core --no-default-features --features retail-no-vm-contract --test retail_script_no_vm`
+under the verified retail fixture environment (`HP2_CORE_DATA_ROOT` and
+`HP2_ARTIFACT_DIR`), or run the dedicated `retail_script_no_vm` CTest. The
+selector only enrolls that test target; its compile-time check still rejects
+any invocation that also enables `script-reference`.
+`core_script_let_snapshot_contracts` exercises the real VM using fixture-owned
+bytecode and a test-local byte RHS. The old lesson-style callback had no
+tracked owner, so the test compares Core assignment behavior against its stock
+VM path without depending on a retail UI policy or package.
 The compiled-only cutover still requires its recorded behavioral and linked-product
 qualification; earlier native-event contracts alone do not prove that cutover.
 The game accepts only unset or `production` for `HP2_SCRIPT_MODE`; obsolete
