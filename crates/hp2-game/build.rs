@@ -16,7 +16,8 @@ fn main() {
     // The game loads retail maps on the main thread. The default MSVC
     // reserve is only 1 MiB; Startup.unr overflows it during level loading.
     println!("cargo::rustc-link-arg-bin=hp2_game_rust=/STACK:16777216");
-    let res = resources::write().unwrap_or_else(|error| panic!("cannot build Windows resources: {error}"));
+    let res = resources::write()
+        .unwrap_or_else(|error| panic!("cannot build Windows resources: {error}"));
     println!("cargo::rustc-link-arg-bin=hp2_game_rust={}", res.display());
 }
 
@@ -42,7 +43,8 @@ mod resources {
 
     /// Writes `hp2_game.res` into `OUT_DIR` and returns its path.
     pub(super) fn write() -> Result<PathBuf, String> {
-        let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?);
+        let manifest_dir =
+            PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?);
         let source = manifest_dir.join("windows");
         let manifest = read(&source.join("hp2_game.manifest"))?;
         let icon = read(&source.join("hp2_game.ico"))?;
@@ -51,11 +53,26 @@ mod resources {
         let mut out = Vec::new();
         // A .res file starts with an empty resource entry that marks the 32-bit format.
         entry(&mut out, 0, 0, 0, 0, &[]);
-        entry(&mut out, RT_MANIFEST, MANIFEST_ID, LANGUAGE, MEMORY_FLAGS, &manifest);
+        entry(
+            &mut out,
+            RT_MANIFEST,
+            MANIFEST_ID,
+            LANGUAGE,
+            MEMORY_FLAGS,
+            &manifest,
+        );
         icon_group(&mut out, &icon)?;
-        entry(&mut out, RT_VERSION, VERSION_ID, LANGUAGE, MEMORY_FLAGS, &version_info(&version)?);
+        entry(
+            &mut out,
+            RT_VERSION,
+            VERSION_ID,
+            LANGUAGE,
+            MEMORY_FLAGS,
+            &version_info(&version)?,
+        );
 
-        let path = PathBuf::from(std::env::var("OUT_DIR").map_err(|e| e.to_string())?).join("hp2_game.res");
+        let path = PathBuf::from(std::env::var("OUT_DIR").map_err(|e| e.to_string())?)
+            .join("hp2_game.res");
         std::fs::write(&path, out).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(path)
     }
@@ -74,7 +91,11 @@ mod resources {
     /// One `RESOURCEHEADER` (type and name as ordinals) followed by DWORD-aligned data.
     fn entry(out: &mut Vec<u8>, kind: u16, name: u16, language: u16, flags: u16, data: &[u8]) {
         const HEADER_SIZE: u32 = 32;
-        out.extend_from_slice(&u32::try_from(data.len()).expect("resource fits in 4 GiB").to_le_bytes());
+        out.extend_from_slice(
+            &u32::try_from(data.len())
+                .expect("resource fits in 4 GiB")
+                .to_le_bytes(),
+        );
         out.extend_from_slice(&HEADER_SIZE.to_le_bytes());
         for ordinal in [kind, name] {
             out.extend_from_slice(&0xFFFF_u16.to_le_bytes());
@@ -90,7 +111,10 @@ mod resources {
     }
 
     fn u16_at(bytes: &[u8], offset: usize) -> Result<u16, String> {
-        bytes.get(offset..offset + 2).map(|b| u16::from_le_bytes([b[0], b[1]])).ok_or_else(|| "truncated .ico".to_owned())
+        bytes
+            .get(offset..offset + 2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .ok_or_else(|| "truncated .ico".to_owned())
     }
 
     fn u32_at(bytes: &[u8], offset: usize) -> Result<u32, String> {
@@ -117,14 +141,23 @@ mod resources {
             let directory = ico.get(at..at + 16).ok_or("truncated .ico directory")?;
             let size = usize::try_from(u32_at(ico, at + 8)?).map_err(|e| e.to_string())?;
             let offset = usize::try_from(u32_at(ico, at + 12)?).map_err(|e| e.to_string())?;
-            let image = ico.get(offset..offset + size).ok_or("icon image outside the .ico file")?;
+            let image = ico
+                .get(offset..offset + size)
+                .ok_or("icon image outside the .ico file")?;
             let id = index + 1;
             entry(out, RT_ICON, id, LANGUAGE, ICON_MEMORY_FLAGS, image);
             // GRPICONDIRENTRY: the first 12 bytes of ICONDIRENTRY, then a 16-bit resource ID.
             group.extend_from_slice(&directory[..12]);
             group.extend_from_slice(&id.to_le_bytes());
         }
-        entry(out, RT_GROUP_ICON, ICON_GROUP_ID, LANGUAGE, ICON_MEMORY_FLAGS, &group);
+        entry(
+            out,
+            RT_GROUP_ICON,
+            ICON_GROUP_ID,
+            LANGUAGE,
+            ICON_MEMORY_FLAGS,
+            &group,
+        );
         Ok(())
     }
 
@@ -134,7 +167,9 @@ mod resources {
         let mut numbers = [0_u16; 4];
         let mut parts = core.split('.');
         for (slot, part) in numbers.iter_mut().zip(parts.by_ref()) {
-            *slot = part.parse().map_err(|_| format!("version {version:?} is not numeric"))?;
+            *slot = part
+                .parse()
+                .map_err(|_| format!("version {version:?} is not numeric"))?;
         }
         if parts.next().is_some() {
             return Err(format!("version {version:?} has more than four parts"));
@@ -143,7 +178,10 @@ mod resources {
     }
 
     fn utf16z(text: &str) -> Vec<u8> {
-        text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
+        text.encode_utf16()
+            .chain([0])
+            .flat_map(u16::to_le_bytes)
+            .collect()
     }
 
     /// One VERSIONINFO block: header, key, value and DWORD-aligned children.
@@ -193,7 +231,10 @@ mod resources {
             string("FileDescription", "Harry Potter and the Chamber of Secrets"),
             string("FileVersion", version),
             string("InternalName", "hp2_game_rust"),
-            string("LegalCopyright", "Copyright (c) 2026 the hp2 authors. MIT License; game data not included."),
+            string(
+                "LegalCopyright",
+                "Copyright (c) 2026 the hp2 authors. MIT License; game data not included.",
+            ),
             string("OriginalFilename", "hp2_game_rust.exe"),
             string("ProductName", "Harry Potter and the Chamber of Secrets"),
             string("ProductVersion", version),
@@ -203,6 +244,11 @@ mod resources {
         let string_info = block("StringFileInfo", &[], true, &[table]);
         let translation = block("Translation", &[0x09, 0x04, 0xB0, 0x04], false, &[]);
         let var_info = block("VarFileInfo", &[], true, &[translation]);
-        Ok(block("VS_VERSION_INFO", &fixed, false, &[string_info, var_info]))
+        Ok(block(
+            "VS_VERSION_INFO",
+            &fixed,
+            false,
+            &[string_info, var_info],
+        ))
     }
 }

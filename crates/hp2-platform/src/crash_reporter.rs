@@ -31,10 +31,10 @@ mod shared;
 pub use log::{report_fatal_error, set_engine_log};
 pub use shared::Hp2CrashReporterConfig;
 use shared::{
-    append_bytes, append_c, append_hex, append_log_tail_json, append_u64, copy_into, str_len, Bytes, FAULT_ADDR,
-    FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, IMAGE_PATH_CAPACITY, LOG_HINT, LOG_HINT_CAPACITY, LOG_TAIL,
-    LOG_TAIL_BYTES, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME, PROCESS_NAME_CAPACITY, REPORT,
-    STR_SCAN_CAP,
+    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, IMAGE_PATH_CAPACITY, LOG_HINT,
+    LOG_HINT_CAPACITY, LOG_TAIL, LOG_TAIL_BYTES, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES,
+    PROCESS_NAME, PROCESS_NAME_CAPACITY, REPORT, STR_SCAN_CAP, append_bytes, append_c, append_hex,
+    append_log_tail_json, append_u64, copy_into, str_len,
 };
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -80,7 +80,6 @@ fn now_monotonic() -> f64 {
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 * 1e-9
 }
-
 
 fn append_signal_name(signal: c_int) {
     match signal {
@@ -327,7 +326,11 @@ unsafe fn write_report(exit_reason: &[u8], reason_code: &[u8], signal: c_int) {
     write_fd(2, REPORT_PATH.ptr(), REPORT_PATH.c_len());
     write_fd(2, b"\n".as_ptr(), 1);
 
-    let fault = if signal > 0 { log::Fault::Signal(signal) } else { log::Fault::Watchdog };
+    let fault = if signal > 0 {
+        log::Fault::Signal(signal)
+    } else {
+        log::Fault::Watchdog
+    };
     // SAFETY: still the latched single writer; frames and log tail are in their statics.
     unsafe { log::write_fault_log(reason_code, fault, frame_count) };
 }

@@ -157,7 +157,12 @@ pub(super) unsafe fn str_len(s: *const c_char, cap: usize) -> usize {
 ///
 /// # Safety
 /// `src` must be readable for `n` bytes.
-pub(super) unsafe fn copy_into<const N: usize>(dst: &Bytes<N>, offset: usize, src: *const u8, n: usize) {
+pub(super) unsafe fn copy_into<const N: usize>(
+    dst: &Bytes<N>,
+    offset: usize,
+    src: *const u8,
+    n: usize,
+) {
     for i in 0..n {
         // SAFETY: caller guarantees `src` readable for `n` bytes.
         dst.set(offset + i, unsafe { *src.add(i) });
