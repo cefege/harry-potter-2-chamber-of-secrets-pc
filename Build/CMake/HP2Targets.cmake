@@ -992,7 +992,7 @@ if(HP2_ENABLE_RETAIL_RESOLUTION_VISUAL)
     hp2_add_behavior_test(stock_resolution_retail_visual "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/Tests/RetailModernResolutionSmoke.py"
         "--data-root=${HP2_TEST_DATA_ROOT}"
-        "--engine-bin=${CMAKE_BINARY_DIR}/hp2_game_rust"
+        "--engine-bin=${CMAKE_BINARY_DIR}/hp2_game_rust${CMAKE_EXECUTABLE_SUFFIX}"
         --allow-window)
     set_tests_properties(stock_resolution_retail_visual PROPERTIES LABELS "data-retail;renderer;visual-review" RUN_SERIAL TRUE TIMEOUT 300)
 endif()
@@ -4184,7 +4184,7 @@ hp2_add_behavior_test(ucc_smoke_contract "${Python3_EXECUTABLE}"
 if(TARGET hp2_ucc_rust)
     hp2_add_behavior_test(ucc_help_smoke "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/Tests/UccSmokeTests.py"
-        --smoke "--ucc-binary=${CMAKE_BINARY_DIR}/hp2_ucc_rust"
+        --smoke "--ucc-binary=${CMAKE_BINARY_DIR}/hp2_ucc_rust${CMAKE_EXECUTABLE_SUFFIX}"
         "--data-root=${HP2_TEST_DATA_ROOT}"
     )
 endif()
@@ -4287,7 +4287,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/dist/macos-arm64/HarryPotter2.app"
         AND EXISTS "${HP2_TEST_DATA_ROOT}/System/Default.ini")
     hp2_add_behavior_test(determinism_double_run "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/Tests/DeterminismDoubleRunTests.py"
-        --app "${CMAKE_BINARY_DIR}/hp2_game_rust"
+        --app "${CMAKE_BINARY_DIR}/hp2_game_rust${CMAKE_EXECUTABLE_SUFFIX}"
         --ticks=300
     )
     set_tests_properties(determinism_double_run PROPERTIES
@@ -4357,7 +4357,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/dist/macos-arm64/HarryPotter2.app"
     hp2_add_behavior_test(renderer_smoke_maps "${Python3_EXECUTABLE}"
         "${PROJECT_SOURCE_DIR}/Build/smoke_maps.py"
         "--renderer=wgpu"
-        "--app=${CMAKE_BINARY_DIR}/hp2_game_rust"
+        "--app=${CMAKE_BINARY_DIR}/hp2_game_rust${CMAKE_EXECUTABLE_SUFFIX}"
         "--maps=PrivetDr,Entry,Ch2Skurge"
         "--ticks=120"
         "--timeout=90"
@@ -4368,7 +4368,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/dist/macos-arm64/HarryPotter2.app"
         hp2_add_behavior_test(renderer_smoke_full "${Python3_EXECUTABLE}"
             "${PROJECT_SOURCE_DIR}/Build/smoke_maps.py"
             "--renderer=wgpu"
-            "--app=${CMAKE_BINARY_DIR}/hp2_game_rust"
+            "--app=${CMAKE_BINARY_DIR}/hp2_game_rust${CMAKE_EXECUTABLE_SUFFIX}"
             "--ticks=300"
             "--output=${CMAKE_BINARY_DIR}/Testing/HP2/renderer_smoke_full/smoke-maps.json"
             "--data-root=${HP2_TEST_DATA_ROOT}"
