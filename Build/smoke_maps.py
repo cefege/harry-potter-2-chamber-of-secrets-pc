@@ -43,12 +43,20 @@ else:
 SmokeError = game_test.GameTestError
 
 
-def _windows_default_app() -> Path:
-    # Mirrors the Linux layout; pass --app/--engine-bin explicitly until the
-    # Windows packaging layout is settled.
+def _windows_default_app(repo_root: Path | None = None) -> Path:
+    """The host CPU's staged Windows package executable, else its build-tree one.
+
+    Both layouts are flat: ``dist/windows-<arch>/HP2-Windows-<arch>/`` (staged
+    package) and ``out/windows-<arch>/`` (build tree). ``<arch>`` is arm64 on an
+    ARM64 host and x64 otherwise. Paths are repository-relative like the other
+    defaults; ``--app``/``--engine-bin`` override them.
+    """
     native = game_test.hp2_proc.windows_native_machine()
     architecture = "arm64" if native == game_test.hp2_proc.IMAGE_FILE_MACHINE_ARM64 else "x64"
-    return Path(f"dist/windows-{architecture}/bin/hp2_game.exe")
+    package = Path(f"dist/windows-{architecture}/HP2-Windows-{architecture}/hp2_game_rust.exe")
+    build_tree = Path(f"out/windows-{architecture}/hp2_game_rust.exe")
+    root = game_test._repo_root() if repo_root is None else repo_root
+    return package if (root / package).is_file() else build_tree
 
 
 DEFAULT_APP = (
@@ -989,7 +997,7 @@ def _arguments() -> argparse.Namespace:
         "--app",
         type=Path,
         default=DEFAULT_APP,
-        help=".app bundle or direct Mach-O executable, relative to the repository",
+        help=".app bundle or direct executable (Windows: hp2_game_rust.exe), relative to the repository",
     )
     parser.add_argument(
         "--engine-bin",

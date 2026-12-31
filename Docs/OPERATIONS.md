@@ -136,11 +136,16 @@ scripts and skip on Windows.
 
 - **Python**: use a native Python for the host. Set `PYTHONUTF8=1` (or run
   `python -X utf8`) so text files are UTF-8, as on macOS/Linux.
-- **Executable**: always name it: `--engine-bin <path>\hp2_game_rust.exe`
-  (game_test, InputScriptSmoke, perf_baseline, frame_equiv; `--a`/`--b` for
-  rng_equiv; the first argument of saveload_bench) or `--app <path>\...exe`
-  (smoke_maps, retail_flow_smoke). Windows default paths are guesses until the
-  Windows package layout exists. The harness reads the PE header and accepts
+- **Executable**: the Windows layouts are flat. The staged package is
+  `dist\windows-<arch>\HP2-Windows-<arch>\hp2_game_rust.exe` and the build tree
+  is `out\windows-<arch>\hp2_game_rust.exe` (next to `hp2_import.exe`), with
+  `<arch>` `x64` or `arm64`. smoke_maps defaults to the staged package for the
+  host CPU (`arm64` on an ARM64 host, otherwise `x64`) and falls back to the
+  build-tree path when the package is absent. It never picks the other
+  architecture, so name an x64 build on ARM64 explicitly. Every other
+  harness needs the path: `--engine-bin` (game_test, InputScriptSmoke,
+  perf_baseline, frame_equiv), `--a`/`--b` (rng_equiv), the first argument
+  (saveload_bench) or `--app` (retail_flow_smoke). The harness reads the PE header and accepts
   only a 64-bit executable for x64 or ARM64. A host-native image is
   `"execution": "native"`. An x64 image on an ARM64 host runs under emulation
   and is labelled `"execution": "x64-emulation-on-arm64"` with a note: it is
@@ -149,9 +154,10 @@ scripts and skip on Windows.
   machine, execution); rng_equiv prints it as an `IDENTITY` line.
 - **Data**: import retail data (see `PLAYING.md`) into `<repo>\out\retail-data`
   and pass `--data-root out\retail-data`. Reports label a `retail-data`
-  directory `data-retail`. The runtime default
-  `%LOCALAPPDATA%\Harry Potter 2\Data\Retail` works but is labelled
-  `data-none`, the same as the macOS default location.
+  directory `data-retail`. Only the imported game data uses the runtime
+  default `%LOCALAPPDATA%\Harry Potter 2\Data\Retail`; it works but is
+  labelled `data-none`, the same as the macOS default location. The
+  user/config tree stays under `%APPDATA%` (see Isolation).
 - **Isolation**: every launch gets an isolated home under its artifact
   directory. `HOME`/`XDG_*` are set as on POSIX. `USERPROFILE`,
   `HOMEDRIVE`/`HOMEPATH`, `APPDATA` (`<home>\AppData\Roaming`), `LOCALAPPDATA`
@@ -186,7 +192,7 @@ sent, the members still alive at release, and the leader's peak working set
 
 ```powershell
 $env:PYTHONUTF8 = "1"
-$game = "C:\path\to\hp2_game_rust.exe"
+$game = "dist\windows-arm64\HP2-Windows-arm64\hp2_game_rust.exe"  # or out\windows-arm64\hp2_game_rust.exe
 $env:HP2_CAPTURE_FRAMES = "$PWD\out\win-smoke\frames"; $env:HP2_CAPTURE_FRAME_INDICES = "60,119"
 python -B Tests\InputScriptSmoke.py --smoke --engine-bin $game --data-root out\retail-data --map Entry --ticks 120 --timeout 180 --artifact-dir out\win-smoke\run
 Remove-Item Env:HP2_CAPTURE_FRAMES, Env:HP2_CAPTURE_FRAME_INDICES

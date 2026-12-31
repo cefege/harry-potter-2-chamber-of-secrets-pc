@@ -156,8 +156,9 @@ def isolated_profile_environment(home: Path) -> dict[str, str]:
 def windows_profile_environment(home: Path) -> dict[str, str]:
     """Point every Windows per-user location the game reads inside *home*.
 
-    The game resolves its user tree from ``%APPDATA%`` and imported data from
-    ``%LOCALAPPDATA%`` (falling back to ``%APPDATA%``); temporary files follow
+    The game keeps its user/config tree (INIs, saves, replays) under
+    ``%APPDATA%\\harry-potter-2`` and only its imported game data under
+    ``%LOCALAPPDATA%\\Harry Potter 2\\Data\\Retail``; temporary files follow
     ``TEMP``/``TMP``. Shell known-folder lookups (``SHGetKnownFolderPath``)
     read the registry, not these variables, so drivers and OS components that
     use them are not redirected; the game itself only reads the variables.

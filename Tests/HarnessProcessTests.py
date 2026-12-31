@@ -771,13 +771,53 @@ class WindowsHarnessBranchContracts(unittest.TestCase):
         self.assertEqual(result["process_control"], record)
         self.assertTrue(result["passed"])
 
-    def test_smoke_maps_windows_default_app_follows_the_native_machine(self) -> None:
-        for machine, expected in (
-            (hp2_proc.IMAGE_FILE_MACHINE_ARM64, "dist/windows-arm64/bin/hp2_game.exe"),
-            (hp2_proc.IMAGE_FILE_MACHINE_AMD64, "dist/windows-x64/bin/hp2_game.exe"),
+    def test_smoke_maps_windows_default_prefers_the_staged_package_for_the_host_cpu(self) -> None:
+        for machine, architecture in (
+            (hp2_proc.IMAGE_FILE_MACHINE_ARM64, "arm64"),
+            (hp2_proc.IMAGE_FILE_MACHINE_AMD64, "x64"),
+            (None, "x64"),  # unknown host: x64
         ):
-            with patch.object(hp2_proc, "windows_native_machine", return_value=machine):
-                self.assertEqual(smoke_maps._windows_default_app(), Path(expected))
+            package = Path(f"dist/windows-{architecture}/HP2-Windows-{architecture}/hp2_game_rust.exe")
+            build_tree = Path(f"out/windows-{architecture}/hp2_game_rust.exe")
+            with self.subTest(architecture=architecture, machine=machine), \
+                    tempfile.TemporaryDirectory(prefix="hp2-windows-layout-") as directory, \
+                    patch.object(hp2_proc, "windows_native_machine", return_value=machine):
+                root = Path(directory)
+                # Nothing staged or built: the build-tree path (the error names it).
+                self.assertEqual(smoke_maps._windows_default_app(root), build_tree)
+                (root / build_tree).parent.mkdir(parents=True)
+                (root / build_tree).write_bytes(b"MZ")
+                self.assertEqual(smoke_maps._windows_default_app(root), build_tree)
+                (root / package).parent.mkdir(parents=True)
+                (root / package).write_bytes(b"MZ")
+                self.assertEqual(smoke_maps._windows_default_app(root), package)
+                # A directory with the executable's name is not a staged package.
+                (root / package).unlink()
+                (root / package).mkdir()
+                self.assertEqual(smoke_maps._windows_default_app(root), build_tree)
+
+    def test_smoke_maps_windows_default_never_crosses_architectures(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="hp2-windows-layout-") as directory, \
+                patch.object(hp2_proc, "windows_native_machine",
+                             return_value=hp2_proc.IMAGE_FILE_MACHINE_ARM64):
+            root = Path(directory)
+            x64_package = root / "dist/windows-x64/HP2-Windows-x64/hp2_game_rust.exe"
+            x64_package.parent.mkdir(parents=True)
+            x64_package.write_bytes(b"MZ")
+            self.assertEqual(smoke_maps._windows_default_app(root),
+                             Path("out/windows-arm64/hp2_game_rust.exe"))
+
+    def test_smoke_maps_windows_default_is_repository_relative(self) -> None:
+        with patch.object(hp2_proc, "windows_native_machine",
+                          return_value=hp2_proc.IMAGE_FILE_MACHINE_ARM64), \
+                patch.object(smoke_maps.game_test, "_repo_root", return_value=self.root):
+            self.assertEqual(smoke_maps._windows_default_app(),
+                             Path("out/windows-arm64/hp2_game_rust.exe"))
+            staged = self.root / "dist/windows-arm64/HP2-Windows-arm64/hp2_game_rust.exe"
+            staged.parent.mkdir(parents=True)
+            staged.write_bytes(b"MZ")
+            self.assertEqual(smoke_maps._windows_default_app(),
+                             Path("dist/windows-arm64/HP2-Windows-arm64/hp2_game_rust.exe"))
 
     def test_perf_cpu_brand_reads_the_windows_registry(self) -> None:
         winreg = types.ModuleType("winreg")
