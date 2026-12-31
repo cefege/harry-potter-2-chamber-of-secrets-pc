@@ -38,7 +38,7 @@ import sys
 import tempfile
 import time
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Union
 
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
@@ -337,11 +337,13 @@ def build_launch_command(executable: Path, data_root: Path, ticks: int) -> list[
 
 
 def _supervised_run(
-    command: list[str], *, home: Path, cwd: Path, timeout_seconds: float
+    command: list[str], *, home: Path, cwd: Path, timeout_seconds: float,
+    process_control: dict | None = None,
 ) -> tuple[bytes, int | None, bool, str | None]:
     """Run one supervised process group with an explicit sandbox HOME.
 
     Returns (captured output, exit status or None, timed_out, launch_error).
+    On Windows the job-object evidence is merged into *process_control*.
     """
     environment = game_test._isolated_environment(home)
     try:
@@ -356,29 +358,35 @@ def _supervised_run(
             None, False, message,
         )
     try:
-        output, _ = process.communicate(timeout=timeout_seconds)
-        return output, process.returncode, False, None
-    except subprocess.TimeoutExpired:
         try:
-            os.killpg(process.pid, 15)
-        except OSError:
-            pass
-        try:
-            output, _ = process.communicate(timeout=game_test.TERMINATION_GRACE_SECONDS)
+            output, _ = process.communicate(timeout=timeout_seconds)
+            return output, process.returncode, False, None
         except subprocess.TimeoutExpired:
             try:
-                os.killpg(process.pid, 9)
+                hp2_proc.killpg(process.pid, hp2_proc.SIGTERM)
             except OSError:
                 pass
             try:
-                output, _ = process.communicate(timeout=game_test.KILL_GRACE_SECONDS)
-            except subprocess.TimeoutExpired as error:
-                output = error.output or b""
-        return output, process.returncode, True, None
+                output, _ = process.communicate(timeout=game_test.TERMINATION_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                try:
+                    hp2_proc.killpg(process.pid, hp2_proc.SIGKILL)
+                except OSError:
+                    pass
+                try:
+                    output, _ = process.communicate(timeout=game_test.KILL_GRACE_SECONDS)
+                except subprocess.TimeoutExpired as error:
+                    output = error.output or b""
+            return output, process.returncode, True, None
+    finally:
+        record = hp2_proc.release_group(process.pid)
+        if record is not None and process_control is not None:
+            process_control.update(record)
 
 
 def classify_data_profile(data_root: Path) -> str:
-    resolved = str(data_root)
+    # Forward slashes on every host, so Windows paths classify like POSIX ones.
+    resolved = data_root.as_posix() if isinstance(data_root, PurePath) else str(data_root)
     if resolved.endswith("out/retail-data") or "/retail-data" in resolved:
         return "data-retail"
     if resolved.endswith("HarryPotter2/Unreal"):
@@ -431,11 +439,14 @@ def run_input_script_smoke(
 ) -> dict:
     """Run the live smoke and return a report-schema-v1 dict."""
     profile = classify_data_profile(data_root) if data_root else "data-none"
+    # Windows-only evidence (PE identity, job-object control); never set on POSIX.
+    identity: dict | None = None
+    process_control: dict = {}
 
     def report(status: str, reason_code: str = "", exit_reason: str = "",
                command: list[str] | None = None,
                artifacts: list[dict] | None = None) -> dict:
-        return {
+        result = {
             "schema": REPORT_SCHEMA_VERSION,
             "name": SMOKE_NAME,
             "status": status,
@@ -446,6 +457,11 @@ def run_input_script_smoke(
             "command": command or [],
             "exit_reason": exit_reason,
         }
+        if identity is not None:
+            result["executable_identity"] = identity
+        if process_control:
+            result["process_control"] = dict(process_control)
+        return result
 
     root = resolve_data_root(data_root)
     if root is None:
@@ -459,6 +475,9 @@ def run_input_script_smoke(
     else:
         bundle = discover_app(app)
         if bundle is None:
+            if sys.platform == "win32":
+                return report("blocked", "binary_missing",
+                              "game executable not found; pass --engine-bin <hp2_game_rust.exe>")
             return report("blocked", "binary_missing",
                           "app bundle not found; build and install dist/macos-arm64 first")
         executable = game_test._bundle_executable(bundle)
@@ -494,7 +513,7 @@ def run_input_script_smoke(
     artifacts.append({"kind": "probe_user_ini", "path": str(user_dir / "User.ini")})
 
     if validate_binary:
-        game_test._validate_native_executable(executable)
+        identity = game_test._validate_native_executable(executable)
     command = build_launch_command(executable, root, ticks)
     # Select the staged system INI on both owners; a missing native default
     # would refresh User.ini and discard the scenario's input bindings.
@@ -507,6 +526,7 @@ def run_input_script_smoke(
     started = time.monotonic()
     output, exit_status, timed_out, launch_error = _supervised_run(
         command, home=sandbox_home, cwd=REPOSITORY_ROOT, timeout_seconds=timeout_seconds,
+        process_control=process_control,
     )
     duration = time.monotonic() - started
     game_test._write_atomic(log_path, output)
@@ -732,6 +752,11 @@ class InputScriptContracts(unittest.TestCase):
 
 
     def _stub_binary(self, body: str) -> Path:
+        if os.name != "posix":
+            # The stub engine is a shell script; process control itself is
+            # covered portably by the sys.executable tests here and in
+            # Tests/HarnessProcessTests.py.
+            self.skipTest("stub engine is a POSIX shell script")
         stub = self.root / "stub-binary"
         stub.write_text(f"#!/bin/sh\n{body}\n")
         stub.chmod(0o755)

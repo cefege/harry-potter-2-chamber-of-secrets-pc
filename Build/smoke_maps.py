@@ -43,12 +43,32 @@ else:
 SmokeError = game_test.GameTestError
 
 
-DEFAULT_APP = Path(
-    "dist/macos-arm64/HarryPotter2.app"
-    if sys.platform == "darwin"
-    else "dist/linux-arm64/bin/hp2_game"
-    if platform.machine() in ("aarch64", "arm64")
-    else "dist/linux-x64/bin/hp2_game"
+def _windows_default_app(repo_root: Path | None = None) -> Path:
+    """The host CPU's staged Windows package executable, else its build-tree one.
+
+    Both layouts are flat: ``dist/windows-<arch>/HP2-Windows-<arch>/`` (staged
+    package) and ``out/windows-<arch>/`` (build tree). ``<arch>`` is arm64 on an
+    ARM64 host and x64 otherwise. Paths are repository-relative like the other
+    defaults; ``--app``/``--engine-bin`` override them.
+    """
+    native = game_test.hp2_proc.windows_native_machine()
+    architecture = "arm64" if native == game_test.hp2_proc.IMAGE_FILE_MACHINE_ARM64 else "x64"
+    package = Path(f"dist/windows-{architecture}/HP2-Windows-{architecture}/hp2_game_rust.exe")
+    build_tree = Path(f"out/windows-{architecture}/hp2_game_rust.exe")
+    root = game_test._repo_root() if repo_root is None else repo_root
+    return package if (root / package).is_file() else build_tree
+
+
+DEFAULT_APP = (
+    _windows_default_app()
+    if sys.platform == "win32"
+    else Path(
+        "dist/macos-arm64/HarryPotter2.app"
+        if sys.platform == "darwin"
+        else "dist/linux-arm64/bin/hp2_game"
+        if platform.machine() in ("aarch64", "arm64")
+        else "dist/linux-x64/bin/hp2_game"
+    )
 )
 DEFAULT_DATA_ROOT = Path("HarryPotter2/Unreal")
 DEFAULT_TICKS = 300
@@ -977,7 +997,7 @@ def _arguments() -> argparse.Namespace:
         "--app",
         type=Path,
         default=DEFAULT_APP,
-        help=".app bundle or direct Mach-O executable, relative to the repository",
+        help=".app bundle or direct executable (Windows: hp2_game_rust.exe), relative to the repository",
     )
     parser.add_argument(
         "--engine-bin",
@@ -1106,7 +1126,7 @@ def main() -> int:
             if arguments.engine_bin is not None
             else game_test._bundle_executable(app)
         )
-        game_test._validate_native_executable(executable)
+        identity = game_test._validate_native_executable(executable)
         maps = _select_maps(game_test._enumerate_maps(data_root), arguments.maps)
         super_by_class = _class_catalog(data_root)
         inspections = [
@@ -1280,6 +1300,9 @@ def main() -> int:
             },
             "maps": records,
         }
+        if identity is not None:
+            # Windows only: PE machine/subsystem and any x64-emulation note.
+            report["executable_identity"] = identity
         encoded = (
             json.dumps(
                 report,

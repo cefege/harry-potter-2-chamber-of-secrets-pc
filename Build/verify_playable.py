@@ -42,6 +42,18 @@ SHUTDOWN_TIMEOUT = 10.0
 MIN_FULL_CAPTURE_BYTES = 200_000
 CF_ENCODING_UTF8 = 0x08000100
 K_CF_NUMBER_SINT32 = 3
+BLOCKED_EXIT_CODE = 3
+
+if sys.platform == "win32":
+    # LaunchServices, screencapture, lsof and CoreGraphics have no Windows
+    # equivalent here; report blocked instead of failing to load them.
+    print(json.dumps({
+        "passed": False, "status": "blocked",
+        "reason": "verify_playable.py drives macOS LaunchServices/screencapture/lsof; "
+                  "on Windows use Build/smoke_maps.py --capture-frames or "
+                  "Tests/InputScriptSmoke.py --smoke with HP2_CAPTURE_FRAMES",
+    }, indent=2))
+    sys.exit(BLOCKED_EXIT_CODE)
 
 # ------------------------------------------------------------------ tooling
 #

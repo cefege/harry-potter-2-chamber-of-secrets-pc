@@ -159,6 +159,7 @@ partition the suite.
 | `fstring_archive` | data-none | fast | `Tests/AbiTests.cpp` |
 | `ftime_archive` | data-none | fast | `Tests/AbiTests.cpp` — native eight-byte FTime representation and archive compatibility; scalar arithmetic/conversion policy is Rust-owned in `crates/hp2-core/src/time.rs`. Complete native-consumer differential evidence is recorded below. |
 | `game_test_contract` | data-none | fast | `Tests/GameTestTests.py` |
+| `harness_process_contract` | data-none | fast | `Tests/HarnessProcessTests.py` — `Build/hp2_proc.py` process-group ownership with real children on the host; Windows Job Object policy, ctypes layouts, PE identity and profile isolation through fakes (mock-only off Windows; real Job Object checks run only on Windows) |
 | `input_axis_order` | data-prototype | integration | `Tests/InputContractTests.cpp` |
 | `input_edge_contracts` | data-prototype | integration | `Tests/InputContractTests.cpp` |
 | `input_release_all` | data-prototype | integration | `Tests/InputContractTests.cpp` |

@@ -36,7 +36,6 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -490,14 +489,14 @@ def main():
             action = 'none'
             if process.poll() is None:
                 action = 'sigterm'
-                error = game_test._signal_group(process.pid, signal.SIGTERM)
+                error = game_test._signal_group(process.pid, smoke.hp2_proc.SIGTERM)
                 if error:
                     cleanup_errors.append(error)
                 try:
                     process.wait(timeout=game_test.TERMINATION_GRACE_SECONDS)
                 except subprocess.TimeoutExpired:
                     action = 'sigkill'
-                    error = game_test._signal_group(process.pid, signal.SIGKILL)
+                    error = game_test._signal_group(process.pid, smoke.hp2_proc.SIGKILL)
                     if error:
                         cleanup_errors.append(error)
                     try:
@@ -511,6 +510,7 @@ def main():
                     action = remaining_action
                 if error:
                     cleanup_errors.append(error)
+            smoke.hp2_proc.release_group(process.pid)
             report['process_group_cleanup'] = action
             report['exit_status'] = process.returncode
             if cleanup_errors:

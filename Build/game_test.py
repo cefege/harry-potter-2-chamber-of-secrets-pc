@@ -83,11 +83,20 @@ _ACTOR_SLOT_NON_SEMANTIC_FIELDS = frozenset((
 _CUTSCRIPT_COMMANDS = frozenset((
     "talk", "playanim", "sleep", "triggerchangelevel", "animate", "waitfor", "release",
 ))
-_REPLAY_USER_DIRECTORY = (
-    Path("Library/Application Support/Harry Potter 2/User")
-    if sys.platform == "darwin"
-    else Path(".local/share/harry-potter-2/User")
-)
+def _replay_user_directory(platform_name: str) -> Path:
+    """The game's writable user tree relative to the isolated home.
+
+    Windows follows ``%APPDATA%`` (``hp2-bootstrap-paths``), which the
+    isolated environment points at ``<home>/AppData/Roaming``.
+    """
+    if platform_name == "darwin":
+        return Path("Library/Application Support/Harry Potter 2/User")
+    if platform_name == "win32":
+        return Path("AppData/Roaming/harry-potter-2/User")
+    return Path(".local/share/harry-potter-2/User")
+
+
+_REPLAY_USER_DIRECTORY = _replay_user_directory(sys.platform)
 REPLAY_STEM_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
 REPLAY_CONSUMPTION_MARKER_PREFIX = "<HP2_REPLAY>"
 REPLAY_CONSUMPTION_MARKER = re.compile(
@@ -290,13 +299,94 @@ def _thin_header_cpu(stream: BinaryIO, offset: int, size: int) -> int:
     return struct.unpack(f"{endian}I", header[4:8])[0]
 
 
-def _validate_native_executable(executable: Path) -> None:
+IMAGE_FILE_EXECUTABLE_IMAGE = 0x0002
+IMAGE_FILE_DLL = 0x2000
+PE32_PLUS_MAGIC = 0x20B
+PE_SUBSYSTEMS = {2: "windows", 3: "console"}
+X64_EMULATION_NOTE = (
+    "x64 executable running under Windows on Arm x64 emulation: this is emulated-x64 "
+    "evidence, not native arm64 evidence (performance, timing and GPU-driver results "
+    "especially)"
+)
+
+
+def _pe_header(stream: BinaryIO, file_size: int, executable: Path) -> tuple[int, int, int, int]:
+    """Return (machine, optional-header magic, subsystem, characteristics)."""
+    stream.seek(0)
+    dos_header = stream.read(64)
+    if len(dos_header) != 64 or dos_header[:2] != b"MZ":
+        raise GameTestError(f"app executable is not a PE (MZ) image: {executable}")
+    pe_offset = struct.unpack_from("<I", dos_header, 0x3C)[0]
+    if pe_offset > file_size - 24:
+        raise GameTestError(f"PE header offset points past the end of the file: {executable}")
+    stream.seek(pe_offset)
+    file_header = stream.read(24)
+    if len(file_header) != 24 or file_header[:4] != b"PE\0\0":
+        raise GameTestError(f"app executable has no PE signature: {executable}")
+    machine, _sections, _stamp, _symbols, _count, optional_size, characteristics = struct.unpack_from(
+        "<HHIIIHH", file_header, 4
+    )
+    if optional_size < 70:
+        raise GameTestError(f"PE optional header is too small to name a subsystem: {executable}")
+    optional_header = stream.read(70)
+    if len(optional_header) != 70:
+        raise GameTestError(f"cannot read the PE optional header: {executable}")
+    magic = struct.unpack_from("<H", optional_header, 0)[0]
+    subsystem = struct.unpack_from("<H", optional_header, 68)[0]
+    return machine, magic, subsystem, characteristics
+
+
+def _windows_executable_identity(
+    stream: BinaryIO, file_size: int, executable: Path, host_machine: int | None,
+) -> dict[str, object]:
+    """Validate a Windows game image and describe how it will execute."""
+    machine, magic, subsystem, characteristics = _pe_header(stream, file_size, executable)
+    if characteristics & IMAGE_FILE_DLL or not characteristics & IMAGE_FILE_EXECUTABLE_IMAGE:
+        raise GameTestError(f"app executable is not an executable PE image: {executable}")
+    if magic != PE32_PLUS_MAGIC:
+        raise GameTestError(f"app executable is not a 64-bit PE32+ image: {executable}")
+    if machine not in (hp2_proc.IMAGE_FILE_MACHINE_AMD64, hp2_proc.IMAGE_FILE_MACHINE_ARM64):
+        raise GameTestError(
+            f"app executable is not an x64 or arm64 PE image (machine 0x{machine:04x}): {executable}"
+        )
+    if machine == host_machine:
+        execution = "native"
+    elif machine == hp2_proc.IMAGE_FILE_MACHINE_AMD64 and host_machine == hp2_proc.IMAGE_FILE_MACHINE_ARM64:
+        execution = "x64-emulation-on-arm64"
+    else:
+        raise GameTestError(
+            f"app executable does not match {hp2_proc.machine_name(host_machine)} host "
+            f"(PE machine 0x{machine:04x}): {executable}"
+        )
+    identity: dict[str, object] = {
+        "format": "PE32+",
+        "machine": hp2_proc.machine_name(machine),
+        "machine_code": f"0x{machine:04x}",
+        "subsystem": PE_SUBSYSTEMS.get(subsystem, f"other:{subsystem}"),
+        "host_machine": hp2_proc.machine_name(host_machine),
+        "execution": execution,
+    }
+    if execution != "native":
+        identity["note"] = X64_EMULATION_NOTE
+    return identity
+
+
+def _validate_native_executable(executable: Path) -> dict[str, object] | None:
+    """Reject images this host cannot run natively.
+
+    Returns the executable identity on Windows (PE machine, subsystem and
+    whether it runs under x64 emulation); POSIX hosts return ``None``.
+    """
     try:
         file_size = executable.stat().st_size
         with executable.open("rb") as stream:
             header = stream.read(8)
             if len(header) != 8:
                 raise GameTestError(f"app executable is too small to contain an executable header: {executable}")
+            if sys.platform == "win32":
+                return _windows_executable_identity(
+                    stream, file_size, executable, hp2_proc.windows_native_machine(),
+                )
             magic = header[:4]
             if magic == b"\x7fELF":
                 # ELF header: ei_class at byte 4 (2 = ELFCLASS64), ei_data at
@@ -550,7 +640,7 @@ def _write_atomic(path: Path, contents: bytes) -> None:
 
 def _group_exists(process_group: int) -> bool:
     try:
-        os.killpg(process_group, 0)
+        hp2_proc.killpg(process_group, 0)
         return True
     except ProcessLookupError:
         return False
@@ -558,9 +648,10 @@ def _group_exists(process_group: int) -> bool:
         return True
 
 
-def _signal_group(process_group: int, requested_signal: signal.Signals) -> str | None:
+def _signal_group(process_group: int, requested_signal: signal.Signals | int) -> str | None:
+    """Send SIGTERM/SIGKILL (Windows: graceful stop / job kill) to the group."""
     try:
-        os.killpg(process_group, requested_signal)
+        hp2_proc.killpg(process_group, requested_signal)
         return None
     except ProcessLookupError:
         return None
@@ -580,10 +671,10 @@ def _wait_for_group_exit(process_group: int, seconds: float) -> bool:
 def _stop_remaining_group(process_group: int) -> tuple[str, str | None]:
     if not _group_exists(process_group):
         return "none", None
-    error = _signal_group(process_group, signal.SIGTERM)
+    error = _signal_group(process_group, hp2_proc.SIGTERM)
     if error is None and _wait_for_group_exit(process_group, TERMINATION_GRACE_SECONDS):
         return "sigterm", None
-    kill_error = _signal_group(process_group, signal.SIGKILL)
+    kill_error = _signal_group(process_group, hp2_proc.SIGKILL)
     errors = [message for message in (error, kill_error) if message]
     if _wait_for_group_exit(process_group, KILL_GRACE_SECONDS):
         return "sigkill", "; ".join(errors) or None
@@ -630,6 +721,8 @@ def _isolated_environment(home: Path) -> dict[str, str]:
         "XDG_CACHE_HOME": str(cache), "XDG_DATA_HOME": str(data),
         "LANG": "C", "LC_ALL": "C", "TZ": "UTC",
     })
+    # Windows: USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP inside home too.
+    environment.update(hp2_proc.isolated_profile_environment(home))
     return environment
 
 
@@ -664,6 +757,7 @@ def run_command(
     cleanup_action = "none"
     cleanup_error: str | None = None
     orphaned_process_group = False
+    process_control: dict[str, object] | None = None
     if home_parent is not None:
         home_parent.mkdir(parents=True, exist_ok=True)
     home_context = (
@@ -695,13 +789,13 @@ def run_command(
                 timed_out = True
                 partial_output = error.output or b""
                 cleanup_action = "sigterm"
-                cleanup_error = _signal_group(process.pid, signal.SIGTERM)
+                cleanup_error = _signal_group(process.pid, hp2_proc.SIGTERM)
                 try:
                     output, _ = process.communicate(timeout=TERMINATION_GRACE_SECONDS)
                 except subprocess.TimeoutExpired as term_error:
                     partial_output = term_error.output or partial_output
                     cleanup_action = "sigkill"
-                    kill_error = _signal_group(process.pid, signal.SIGKILL)
+                    kill_error = _signal_group(process.pid, hp2_proc.SIGKILL)
                     if kill_error:
                         cleanup_error = "; ".join(item for item in (cleanup_error, kill_error) if item)
                     try:
@@ -727,7 +821,7 @@ def run_command(
             if process is not None and process.poll() is None:
                 orphaned_process_group = True
                 cleanup_action = "sigterm"
-                final_error = _signal_group(process.pid, signal.SIGTERM)
+                final_error = _signal_group(process.pid, hp2_proc.SIGTERM)
                 if final_error:
                     cleanup_error = "; ".join(item for item in (cleanup_error, final_error) if item)
                 try:
@@ -736,7 +830,7 @@ def run_command(
                 except subprocess.TimeoutExpired as error:
                     cleanup_action = "sigkill"
                     partial_output = error.output or output
-                    kill_error = _signal_group(process.pid, signal.SIGKILL)
+                    kill_error = _signal_group(process.pid, hp2_proc.SIGKILL)
                     if kill_error:
                         cleanup_error = "; ".join(item for item in (cleanup_error, kill_error) if item)
                     try:
@@ -753,6 +847,9 @@ def run_command(
                         cleanup_action = remaining_action
                     if remaining_error:
                         cleanup_error = "; ".join(item for item in (cleanup_error, remaining_error) if item)
+            if process is not None:
+                # Windows: closes the kill-on-close job (POSIX: no-op, None).
+                process_control = hp2_proc.release_group(process.pid)
         markers = _failure_markers(output, repo_root, isolated_home)
     _write_atomic(log_path, output)
     result: dict[str, object] = {
@@ -766,6 +863,8 @@ def run_command(
     }
     if home_parent is not None:
         result["isolated_home"] = _display_path(isolated_home, repo_root)
+    if process_control is not None:
+        result["process_control"] = process_control
     result["passed"] = _passed(result)
     return result
 
@@ -789,7 +888,7 @@ def run_game(
         executable = _bundle_executable(app)
     else:
         executable = _resolve_path(engine_bin, repo_root, strict=True)
-    _validate_native_executable(executable)
+    identity = _validate_native_executable(executable)
     map_path, map_token = _resolve_map(data_root, selected_map)
     if ini_file is None:
         ini_file = render_device_engine_ini(
@@ -806,6 +905,8 @@ def run_game(
     ]
     result = run_command(command, repo_root=repo_root, timeout_seconds=timeout_seconds, log_path=log_path, displayed_command=displayed_command, extra_env=extra_env)
     result.update({"map": selected_map, "map_token": map_token})
+    if identity is not None:
+        result["executable_identity"] = identity
     return result
 
 
