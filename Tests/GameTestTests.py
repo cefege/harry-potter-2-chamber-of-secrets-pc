@@ -97,6 +97,7 @@ class GameTestContracts(unittest.TestCase):
             },
         }
 
+    @unittest.skipIf(sys.platform == "win32", "os.uname is POSIX-only; Windows PE rules: HarnessProcessTests.py")
     def test_elf_images_must_match_the_supported_linux_host(self) -> None:
         executable = self.root / "game.elf"
         header = bytearray(64)
@@ -404,10 +405,15 @@ class GameTestContracts(unittest.TestCase):
         worker_pid = int(child_pid_path.read_text())
         deadline = time.monotonic() + 2.0
         while True:
-            try:
-                os.kill(worker_pid, 0)
-            except ProcessLookupError:
-                break
+            if sys.platform == "win32":
+                # os.kill(pid, 0) would terminate the worker on Windows; ask the OS instead.
+                if not game_test.hp2_proc._win32().process_alive(worker_pid):
+                    break
+            else:
+                try:
+                    os.kill(worker_pid, 0)
+                except ProcessLookupError:
+                    break
             if time.monotonic() >= deadline:
                 self.fail("timed-out child process group left its worker alive")
             time.sleep(0.05)

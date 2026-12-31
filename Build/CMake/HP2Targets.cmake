@@ -4105,6 +4105,11 @@ hp2_add_behavior_test(data_identity_contracts "${CMAKE_COMMAND}" -E env
 hp2_add_behavior_test(game_test_contract "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/GameTestTests.py"
 )
+# Harness process ownership (Build/hp2_proc.py): real process-group/job checks on
+# the host, plus mock-backed Windows Job Object policy that runs on every host.
+hp2_add_behavior_test(harness_process_contract "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/Tests/HarnessProcessTests.py"
+)
 hp2_add_behavior_test(port_progress_contract "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/PortProgressTests.py"
 )
@@ -4371,7 +4376,8 @@ endif()
 # the labels assigned in the smoke block above.
 set_tests_properties(command_line_load
     compact_index fstring_archive ftime_archive dxt1_codec eaxa_decoder
-    game_test_contract repair_save_contract ucc_smoke_contract prototype_archive_contract
+    game_test_contract harness_process_contract repair_save_contract ucc_smoke_contract
+    prototype_archive_contract
     PROPERTIES LABELS "fast;data-none"
 )
 if(HP2_TEST_DATA_PRESENT)
