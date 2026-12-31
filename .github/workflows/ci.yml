@@ -421,6 +421,9 @@ jobs:
         run: python -B Build/refresh_native_provenance.py --preset windows-x64 --build-dir out/windows-x64
 
       - name: Rust workspace tests
+        # Strict, like the Linux jobs: it fails until the test code listed in
+        # Docs/WINDOWS_TEST_GAPS.md is ported. Later steps run under their own
+        # conditions instead of continue-on-error, so the job stays red meanwhile.
         # Same isolation as CTest: Windows code that resolves known folders through
         # SHGetKnownFolderPath ignores these variables and is not isolated by them.
         if: (success() || failure()) && steps.msvc.outcome == 'success'
@@ -579,6 +582,9 @@ jobs:
         run: python -B Build/refresh_native_provenance.py --preset windows-arm64 --build-dir out/windows-arm64
 
       - name: Rust workspace tests
+        # Strict, like the Linux jobs: it fails until the test code listed in
+        # Docs/WINDOWS_TEST_GAPS.md is ported. Later steps run under their own
+        # conditions instead of continue-on-error, so the job stays red meanwhile.
         # Same isolation as CTest: Windows code that resolves known folders through
         # SHGetKnownFolderPath ignores these variables and is not isolated by them.
         if: (success() || failure()) && steps.msvc.outcome == 'success'
