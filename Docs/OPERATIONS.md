@@ -115,6 +115,85 @@ On Windows (`if(WIN32)`) the same per-test tree also backs `USERPROFILE`,
 `TEMP`/`TMP` (= `TMPDIR`), and `PYTHONUTF8=1` gives Python the UTF-8 mode it
 already has under `LC_ALL=C` elsewhere.
 
+## Running the harnesses on Windows
+
+Status: the Windows branches are covered on macOS/Linux only by the
+mock-backed `harness_process_contract`; they become evidence once a Windows
+host runs them. On the Windows machine, first run
+`python -B Tests\HarnessProcessTests.py`, whose real Job Object checks are
+skipped elsewhere.
+
+`Build/game_test.py`, `Tests/InputScriptSmoke.py` (and `Build/saveload_bench.py`
+through it), `Build/smoke_maps.py`, `Build/perf_baseline.py`,
+`Build/frame_equiv.py`, `Build/rng_equiv.py` and `Build/retail_flow_smoke.py`
+launch the game through `Build/hp2_proc.py`. macOS-only tools stay macOS-only:
+`Build/verify_playable.py` exits 3 (`blocked`); game_test's `paired` run needs
+the independent native oracle, which exists only on macOS; and
+`RetailNativeMenuSmoke`, the bundle checks and the `Tests/Retail*Smoke.py`
+scripts that default to `.app`/Application Support paths need explicit Windows
+paths before use. The InputScriptSmoke stub-engine contracts are `/bin/sh`
+scripts and skip on Windows.
+
+- **Python**: use a native Python for the host. Set `PYTHONUTF8=1` (or run
+  `python -X utf8`) so text files are UTF-8, as on macOS/Linux.
+- **Executable**: always name it: `--engine-bin <path>\hp2_game_rust.exe`
+  (game_test, InputScriptSmoke, perf_baseline, frame_equiv; `--a`/`--b` for
+  rng_equiv; the first argument of saveload_bench) or `--app <path>\...exe`
+  (smoke_maps, retail_flow_smoke). Windows default paths are guesses until the
+  Windows package layout exists. The harness reads the PE header and accepts
+  only a 64-bit executable for x64 or ARM64. A host-native image is
+  `"execution": "native"`. An x64 image on an ARM64 host runs under emulation
+  and is labelled `"execution": "x64-emulation-on-arm64"` with a note: it is
+  not native ARM64 evidence. An ARM64 image on an x64 host is rejected. Reports
+  record this as `executable_identity` (format, machine, subsystem, host
+  machine, execution); rng_equiv prints it as an `IDENTITY` line.
+- **Data**: import retail data (see `PLAYING.md`) into `<repo>\out\retail-data`
+  and pass `--data-root out\retail-data`. Reports label a `retail-data`
+  directory `data-retail`. The runtime default
+  `%LOCALAPPDATA%\Harry Potter 2\Data\Retail` works but is labelled
+  `data-none`, the same as the macOS default location.
+- **Isolation**: every launch gets an isolated home under its artifact
+  directory. `HOME`/`XDG_*` are set as on POSIX. `USERPROFILE`,
+  `HOMEDRIVE`/`HOMEPATH`, `APPDATA` (`<home>\AppData\Roaming`), `LOCALAPPDATA`
+  (`<home>\AppData\Local`) and `TEMP`/`TMP` (`<home>\tmp`) are added on
+  Windows. Replays, INIs and saves are staged in
+  `%APPDATA%\harry-potter-2\User`, so the real profile is never read or
+  written.
+- **Display/capture**: `HP2_BACKGROUND` (default 1), `HP2_CAPTURE_FRAMES`,
+  `HP2_CAPTURE_FRAME_INDICES` and the `Tests/Fixtures` replays are unchanged.
+  Off-screen rendering on Windows is the runtime's responsibility; check the
+  captured frames, not just the exit code.
+
+Process control. The game starts suspended (`CREATE_NEW_PROCESS_GROUP`, plus
+`CREATE_NO_WINDOW` when the harness has no console), joins a Job Object with
+`KILL_ON_JOB_CLOSE` and `DIE_ON_UNHANDLED_EXCEPTION`, and only then resumes,
+so every helper it spawns is in the job. The harness also sets an inherited
+error mode that suppresses crash dialogs, so a crash ends the run with its
+exception code instead of hanging until the timeout.
+
+| POSIX | Windows |
+| --- | --- |
+| new session (`start_new_session`) | new process group + Job Object |
+| `killpg(pgid, 0)` | any job member still running, else `ProcessLookupError` |
+| `SIGTERM` to the group | `CTRL_BREAK_EVENT` (only with a shared console; the game treats it as SIGTERM) and `WM_CLOSE` to the job's top-level windows |
+| `SIGKILL` to the group | `TerminateJobObject`, exit code 137 |
+| reaping | closing the job; `KILL_ON_JOB_CLOSE` ends survivors |
+
+Reports keep the `process_group_cleanup` values `sigterm`/`sigkill`, with these
+meanings. Windows reports add `process_control`: the flags, the stop requests
+sent, the members still alive at release, and the leader's peak working set
+(perf_baseline's `peak_rss_source`). POSIX reports are unchanged.
+
+```powershell
+$env:PYTHONUTF8 = "1"
+$game = "C:\path\to\hp2_game_rust.exe"
+$env:HP2_CAPTURE_FRAMES = "$PWD\out\win-smoke\frames"; $env:HP2_CAPTURE_FRAME_INDICES = "60,119"
+python -B Tests\InputScriptSmoke.py --smoke --engine-bin $game --data-root out\retail-data --map Entry --ticks 120 --timeout 180 --artifact-dir out\win-smoke\run
+Remove-Item Env:HP2_CAPTURE_FRAMES, Env:HP2_CAPTURE_FRAME_INDICES
+python -B Build\smoke_maps.py --renderer=wgpu --app $game --data-root out\retail-data --ticks=300 --timeout=120 --capture-frames --capture-keep-last --output out\win-sweep\smoke-maps.json
+python -B Build\saveload_bench.py $game out\retail-data out\win-saveload 1 Adv1Willow
+```
+
 ## Artifact layout
 
 Per test, under the configured binary directory:

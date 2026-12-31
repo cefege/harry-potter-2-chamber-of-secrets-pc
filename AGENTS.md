@@ -187,7 +187,9 @@ instrumented. Inspect the actual compiler/link flags and reports.
 
 Test harnesses (`Build/game_test.py`, `Tests/InputScriptSmoke.py`, `Build/perf_baseline.py`)
 run the game hidden by default (`HP2_BACKGROUND=1`: no window, no mouse grab, frames render
-off screen and still capture); set `HP2_BACKGROUND=0` to see the window.
+off screen and still capture); set `HP2_BACKGROUND=0` to see the window. They own their
+process groups through `Build/hp2_proc.py` (Windows: Job Objects, isolated `%APPDATA%`/
+`%LOCALAPPDATA%`, PE identity); see "Running the harnesses on Windows" in `Docs/OPERATIONS.md`.
 
 UI, HUD and rendering changes need pictures, not just tests: drive the game with
 `Tests/InputScriptSmoke.py --smoke` fixtures, capture frames with `HP2_CAPTURE_FRAMES` /
