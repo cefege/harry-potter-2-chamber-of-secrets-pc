@@ -715,7 +715,9 @@ class WindowsHarnessBranchContracts(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(Path(environment[name]), path)
                 self.assertTrue(path.is_dir())
-        self.assertEqual(environment["HOMEPATH"], str(home))
+        windows_home = PureWindowsPath(home)
+        self.assertEqual(environment["HOMEDRIVE"], windows_home.drive)
+        self.assertEqual(environment["HOMEPATH"], str(home)[len(windows_home.drive):])
         # The replay staging directory is where the game resolves %APPDATA%.
         self.assertEqual(
             home / game_test._replay_user_directory("win32"),
