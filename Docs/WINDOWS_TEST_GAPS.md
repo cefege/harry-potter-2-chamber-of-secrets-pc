@@ -1,0 +1,84 @@
+# Windows test gaps (known failures)
+
+The Windows CI jobs (`windows-x64`, `windows-arm64` in `.github/workflows/ci.yml`)
+run the same strict `cargo test --locked --workspace` as the Linux jobs. Until the
+test code below is ported, that step fails. It is not skipped, filtered or marked
+`continue-on-error`. Later steps run under their own conditions, so the packages and
+the data-none CTest evidence are still produced, and the job stays red.
+
+This list records the state when the Windows build track landed. Remove entries as
+the port lands; add an entry only with the evidence that shows it.
+
+## Test targets that do not compile for `*-pc-windows-msvc`
+
+Evidence: `cargo build --locked --workspace --tests --keep-going` for
+`x86_64-pc-windows-msvc` (cargo-xwin 0.23.1, Rust 1.99.1), compared with the same
+command on the macOS arm64 host. The Windows-specific causes are Unix-only test
+code: `std::os::unix` (symlinks, permission modes, `OsStrExt`, `ExitStatusExt`),
+`std::os::fd`, `libc` signals, `STDERR_FILENO`, `pipe` and `swprintf`. They also
+include 16-bit `TCHAR` (`u16` on Windows, `u32` on macOS/Linux) in the
+`console_ini_*` helpers.
+
+Fail only on Windows (17):
+
+| Package | Target | Errors |
+| --- | --- | --- |
+| hp2-bootstrap-paths | lib test | 15 |
+| hp2-core | lib test | 6 |
+| hp2-core | test `unix_signal_contracts` | 9 |
+| hp2-core | test `vm_string_contracts` | 1 |
+| hp2-engine | lib test | 36 |
+| hp2-engine | test `console_ini_hgame_research` | 1 |
+| hp2-engine | test `console_ini_hgame_save_failure` | 1 |
+| hp2-engine | test `console_ini_hgame_transaction` | 1 |
+| hp2-engine | test `engine_package_load` | 1 |
+| hp2-engine | test `lumos_probe` | 1 |
+| hp2-engine | test `native_context_result_contracts` | 1 |
+| hp2-engine | test `native_script_frame_free_engine_native_contracts` | 1 |
+| hp2-engine | test `s4_retail_pawn_animation_natives` | 1 |
+| hp2-engine | test `settings_config_contracts` | 3 |
+| hp2-engine | test `spell_runtime_contracts` | 1 |
+| hp2-engine | test `stock_display_mode_retail_metadata` | 1 |
+| hp2-engine | test `stock_fps_menu_retail_metadata` | 1 |
+
+Fail on macOS too, with additional Windows-only errors (12). The macOS count comes
+from the feature-unified workspace build; CTest selects features per test:
+
+| Package | Target | macOS → Windows errors |
+| --- | --- | --- |
+| hp2-engine | test `console_ini_hgame_loaded_get` | 1 → 2 |
+| hp2-engine | test `console_ini_hgame_real_vm` | 1 → 2 |
+| hp2-engine | test `console_ini_hgame_vm_global_set` | 1 → 2 |
+| hp2-engine | test `console_ini_hgame_vm_other_options` | 1 → 2 |
+| hp2-engine | test `console_ini_retail_numeric_enum` | 7 → 10 |
+| hp2-engine | test `console_ini_retail_restart` | 4 → 6 |
+| hp2-engine | test `console_ini_retail_selectors` | 1 → 2 |
+| hp2-engine | test `console_ini_transactional_runtime` | 7 → 10 |
+| hp2-engine | test `native_script_gameplay_contracts` | 1 → 3 |
+| hp2-engine | test `script_aot_allocation` | 1 → 3 |
+| hp2-engine | test `script_binding_differential` | 1 → 3 |
+| hp2-engine | test `stat_log_vm_native_owner_contracts` | 2 → 5 |
+
+## Broken on every platform (not Windows-specific)
+
+These also stop `cargo test --workspace` on macOS and Linux:
+
+- `hp2-core` test `script_post_call_hook`:
+  `tests/script_post_call_hook/assignment_value.rs` includes
+  `crates/hp2-engine/src/ui_sports_style.rs` through `#[path]`, and that file is not
+  in the repository.
+- `hp2-core` test `retail_script_no_vm`: its `compile_error!("retail_script_no_vm
+  must run without script-reference")` fires when workspace feature unification
+  enables `script-reference`, as `cargo test --workspace` does.
+
+A further 15 `hp2-engine` integration tests fail to compile with the same error count
+on macOS and Windows when every workspace feature is unified. They are
+`actor_audio_vm_native_owner_contracts`, `actor_file_transfer_owner_contracts`,
+`actor_file_vm_native_owner_contracts`, `actor_iterator_owner_contracts`,
+`actor_screenshot_vm_native_owner_contracts`, `actor_script_vm_native_owner_contracts`,
+`console_ini_routing`, `console_vm_native_owner_contracts`,
+`decal_vm_native_owner_contracts`, `native_script_frame_free_actor_contracts`,
+`pawn_move_vm_native_owner_contracts`, `pawn_native_ai_owner_contracts`,
+`pawn_path_vm_native_owner_contracts`, `pawn_reach_owner_contracts` and
+`scripted_texture_vm_native_owner_contracts`. They are not Windows gaps.
+Whether each compiles with the features CTest selects for it was not checked here.
