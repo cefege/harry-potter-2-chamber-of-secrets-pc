@@ -75,11 +75,11 @@ pub(crate) fn wanted(data_ready: bool, args: &[&[u8]]) -> bool {
             .any(|arg| arg.to_ascii_lowercase().starts_with(b"-datadir"))
 }
 
-/// Walks the player through importing their game. Returns whether data is now installed.
-/// `false` when this platform or installation has no first-run import.
-pub(crate) fn run() -> bool {
-    platform::host()
-        .is_some_and(|mut host| walk(&mut host, || std::env::var_os("HP2_FIRST_RUN_SOURCE")))
+/// Walks the player through importing their game: `Some(true)` once data is installed,
+/// `Some(false)` when they quit, `None` when this platform or installation has no first-run
+/// import.
+pub(crate) fn run() -> Option<bool> {
+    platform::host().map(|mut host| walk(&mut host, || std::env::var_os("HP2_FIRST_RUN_SOURCE")))
 }
 
 /// The shared flow. `scripted` is read each time the player asks for the folder chooser.

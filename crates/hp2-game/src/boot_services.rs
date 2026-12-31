@@ -221,7 +221,9 @@ impl BootHost {
         };
         eprintln!("hp2_game: {message}");
         #[cfg(any(unix, windows))]
-        hp2_platform::crash_reporter::report_fatal_error(&message);
+        let _log = hp2_platform::crash_reporter::report_fatal_error(&message);
+        #[cfg(windows)]
+        crate::windows_dialogs::fatal_error(&message, _log.as_deref());
         1
     }
     fn call(
@@ -387,13 +389,21 @@ impl BootHost {
         // First run (macOS app, Windows installation): welcome the player and import their
         // game, then try again.
         let data_ready = outcome.success && outcome.verified_retail.is_some();
-        if failure.is_none()
-            && crate::first_run::wanted(data_ready, &args)
-            && crate::first_run::run()
-        {
+        let imported = if failure.is_none() && crate::first_run::wanted(data_ready, &args) {
+            crate::first_run::run()
+        } else {
+            None
+        };
+        if imported == Some(true) {
             (outcome, installed, failure) = attempt(&args);
         }
         if let Some(error) = failure { return Err(error); }
+        // Startup is about to exit with only a stderr diagnostic, which a Windows player never
+        // sees; say it in a dialog unless they just chose Quit in the first-run welcome.
+        #[cfg(windows)]
+        if !outcome.success && imported.is_none() {
+            crate::windows_dialogs::missing_data(&args);
+        }
         out.integer = i32::from(outcome.success);
         if outcome.success {
             let (data, user) = installed.ok_or_else(|| RuntimeError::new("bootstrap path installer did not publish roots"))?;

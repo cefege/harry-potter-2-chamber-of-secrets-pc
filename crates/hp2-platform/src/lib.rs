@@ -49,6 +49,8 @@ pub mod viewport;
 pub mod viewport_policy;
 pub mod window_chrome;
 pub mod window_lifecycle;
+#[cfg(windows)]
+pub mod windows_console;
 
 /// `HP2_BACKGROUND=1`: run without activating the app or touching the desktop.
 /// Boot skips native video and splash initialization, and the viewport uses an
