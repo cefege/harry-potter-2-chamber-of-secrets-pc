@@ -250,6 +250,7 @@ jobs:
           python -B Build/refresh_native_provenance.py --preset windows-x64 --build-dir out/windows-x64
           cmake --build --preset windows-x64 --target hp2_windows_package
           python -B Build/check_windows_package.py --arch x64 --launch \
+            --expect-version "$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)" \
             --zip dist/windows-x64/HP2-Windows-x64.zip \
             --installer dist/windows-x64/HP2-Windows-x64-Setup.exe
 
@@ -330,6 +331,7 @@ jobs:
           python -B Build/refresh_native_provenance.py --preset windows-arm64 --build-dir out/windows-arm64
           cmake --build --preset windows-arm64 --target hp2_windows_package
           python -B Build/check_windows_package.py --arch arm64 --launch \
+            --expect-version "$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)" \
             --zip dist/windows-arm64/HP2-Windows-arm64.zip \
             --installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe
 

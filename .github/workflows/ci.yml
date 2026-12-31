@@ -370,6 +370,8 @@ jobs:
             --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
             --require-test agent_contracts \
             --require-test windows_package_contracts \
+            --require-test core_windows_path_forms \
+            --require-test core_windows_root_forms \
             --require-test agent_navigation_contracts \
             --require-test cargo_test_cache_contracts \
             --require-test fractal_ice_alias_contracts \
@@ -393,6 +395,7 @@ jobs:
           set -euo pipefail
           cmake --build --preset windows-x64 --target hp2_windows_package
           python -B Build/check_windows_package.py --arch x64 --launch \
+            --expect-version "$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)" \
             --zip dist/windows-x64/HP2-Windows-x64.zip \
             --installer dist/windows-x64/HP2-Windows-x64-Setup.exe
 
@@ -531,6 +534,8 @@ jobs:
             --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
             --require-test agent_contracts \
             --require-test windows_package_contracts \
+            --require-test core_windows_path_forms \
+            --require-test core_windows_root_forms \
             --require-test agent_navigation_contracts \
             --require-test cargo_test_cache_contracts \
             --require-test fractal_ice_alias_contracts \
@@ -554,6 +559,7 @@ jobs:
           set -euo pipefail
           cmake --build --preset windows-arm64 --target hp2_windows_package
           python -B Build/check_windows_package.py --arch arm64 --launch \
+            --expect-version "$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)" \
             --zip dist/windows-arm64/HP2-Windows-arm64.zip \
             --installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe
 
