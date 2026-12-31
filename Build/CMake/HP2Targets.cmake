@@ -53,6 +53,10 @@ corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml"
         # library libarchive's random source needs (HP2Dependencies.cmake).
         corrosion_link_libraries(hp2_import
             archive_static zlibstatic hp2_bzip2 liblzma bcrypt)
+        # hp2-game's build.rs writes this into the executable's VERSIONINFO, so the
+        # packaged game carries the release version (the installer uses the same
+        # PROJECT_VERSION) instead of the Cargo workspace version.
+        corrosion_set_env_vars(hp2_game_rust "HP2_PRODUCT_VERSION=${PROJECT_VERSION}")
     else()
         corrosion_link_libraries(hp2_import
             archive_static zlibstatic hp2_bzip2 liblzma)

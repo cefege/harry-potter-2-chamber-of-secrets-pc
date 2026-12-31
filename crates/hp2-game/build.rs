@@ -48,7 +48,13 @@ mod resources {
         let source = manifest_dir.join("windows");
         let manifest = read(&source.join("hp2_game.manifest"))?;
         let icon = read(&source.join("hp2_game.ico"))?;
-        let version = std::env::var("CARGO_PKG_VERSION").map_err(|e| e.to_string())?;
+        // CMake passes the release version (CMakeLists.txt `VERSION`, which release.yml checks
+        // against the tag); plain Cargo builds fall back to the workspace package version.
+        println!("cargo::rerun-if-env-changed=HP2_PRODUCT_VERSION");
+        let version = match std::env::var("HP2_PRODUCT_VERSION") {
+            Ok(version) if !version.is_empty() => version,
+            _ => std::env::var("CARGO_PKG_VERSION").map_err(|e| e.to_string())?,
+        };
 
         let mut out = Vec::new();
         // A .res file starts with an empty resource entry that marks the 32-bit format.
