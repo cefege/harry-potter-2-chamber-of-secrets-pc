@@ -3,18 +3,21 @@ use super::*;
 use hp2_abi::engine::generated::{FFrame, UProperty, UTextBuffer};
 use hp2_core::{
     core_access::{RuntimeError, VmObservation},
+    core_native_catalog::CoreNative,
+    object_owner::CanonicalNativeBinding,
     vm_owner::StepControl,
     ScriptBodyStatements, ScriptCallArguments, ScriptPreCallDecision,
 };
-use std::ffi::c_void;
-
-// Exercise the actual Engine policy source without copying its arithmetic or
-// adding a Cargo dependency from Core to Engine. This file uses only Core/ABI.
-#[path = "../../../hp2-engine/src/ui_sports_style.rs"]
-mod lesson_style;
+use std::{ffi::c_void, mem::MaybeUninit};
 
 const INITIAL: i32 = -31;
 const VALUE: i32 = 123;
+
+#[derive(Clone, Copy)]
+enum ByteRhs {
+    Constant,
+    Conversion,
+}
 
 thread_local! {
     static TARGET: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
@@ -37,7 +40,7 @@ thread_local! {
     static CHILD_RESULT: Cell<usize> = const { Cell::new(0) };
     static CHILD_VALUE: Cell<Option<i32>> = const { Cell::new(None) };
     static EVALUATIONS: Cell<u32> = const { Cell::new(0) };
-    static STYLE: Cell<Option<hp2_core::ScriptAssignmentValue>> = const { Cell::new(None) };
+    static BYTE_RHS: Cell<Option<ByteRhs>> = const { Cell::new(None) };
     static POSTS: Cell<u32> = const { Cell::new(0) };
     static FAIL_POST: Cell<bool> = const { Cell::new(false) };
     static FAIL_WARNING: Cell<bool> = const { Cell::new(false) };
@@ -83,9 +86,65 @@ unsafe fn post(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const 
     Ok(())
 }
 
+/// Synthetic counterpart to the fixture's stock `ByteConst` and `IntToByte`
+/// operands. The former lesson-style policy has no tracked owner; this tests
+/// the Core boundary with a live child conversion, independently of UI policy.
+///
+/// # Safety
+/// This fixture's current RHS is `IntToByte` with a fully writing i32 child, or
+/// a complete byte operand. The frame, context and one-byte destination (or
+/// assignment sink) are live for this synchronous call.
+unsafe fn byte_rhs(
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    context: *mut c_void,
+    destination: *mut c_void,
+    selected: ByteRhs,
+) -> RuntimeResult<()> {
+    const BYTE_CONST: u8 = 0x24;
+    const INT_TO_BYTE: u8 = 0x3e;
+    // SAFETY: the fixture supplies the current, readable RHS opcode. Consume
+    // it exactly once, leaving the canonical executor at the live operand.
+    let opcode = unsafe {
+        let code = (*frame).code;
+        let opcode = code.read();
+        (*frame).code = code.add(1);
+        opcode
+    };
+    if matches!((selected, opcode), (ByteRhs::Constant, BYTE_CONST)) {
+        // SAFETY: the fixture's ByteConst has one immediate byte, and the
+        // original Let destination has room for exactly this byte write.
+        unsafe {
+            let operand = (*frame).code;
+            (*frame).code = operand.add(1);
+            destination.cast::<u8>().write(operand.read());
+        }
+        return Ok(());
+    }
+    if !matches!((selected, opcode), (ByteRhs::Conversion, INT_TO_BYTE)) {
+        // SAFETY: the remaining fixture RHS is a byte operand, already consumed
+        // at its opcode, with the original Let context and destination.
+        return unsafe { args.dispatch_operand(opcode, context, frame, destination) };
+    }
+    let mut integer = MaybeUninit::<i32>::uninit();
+    // SAFETY: the current child expression fully initializes the i32 on success.
+    unsafe { args.step_argument(frame, integer.as_mut_ptr().cast()) }.map_err(|error| {
+        let native = CanonicalNativeBinding::Core(CoreNative::intUObjectexecIntToByte);
+        error.with_context(&format!("Core native {native:?} ({INT_TO_BYTE})"))
+    })?;
+    // SAFETY: successful stepping initialized the temporary; only publish a
+    // byte to the original destination after the entire child completes.
+    unsafe {
+        destination
+            .cast::<u8>()
+            .write(hp2_core::script_aot::cv::int_to_byte(integer.assume_init()));
+    }
+    Ok(())
+}
+
 /// # Safety
 /// The active Let owner supplies the current fully writing typed RHS and its
-/// actual destination: i32 for delegation, one byte for a selected style case.
+/// actual destination: i32 for delegation, one byte for a selected byte case.
 unsafe fn evaluate(access: CoreAccess<'_>, arguments: &ScriptCallArguments<'_>, frame: *mut FFrame, context: *mut c_void, destination: *mut c_void) -> RuntimeResult<()> {
     assert!(!frame.is_null()); assert!(!context.is_null()); assert!(!destination.is_null());
     let expected = (BASE.with(Cell::get) as *const u8, SNAPSHOT_LEN.with(Cell::get));
@@ -109,7 +168,7 @@ unsafe fn evaluate(access: CoreAccess<'_>, arguments: &ScriptCallArguments<'_>, 
     EVALUATIONS.with(|slot| slot.set(slot.get() + 1));
     CONTEXT.with(|slot| slot.set(context as usize));
     DESTINATION.with(|slot| slot.set(destination as usize));
-    // The two fixture RHS values use the current frame object as their context.
+    // Both kinds of fixture RHS use the current frame object as their context.
     // SAFETY: the callback borrows the current live frame synchronously.
     assert_eq!(unsafe { (*frame).object }, context);
     if SINK_CASE.with(Cell::get) {
@@ -119,10 +178,10 @@ unsafe fn evaluate(access: CoreAccess<'_>, arguments: &ScriptCallArguments<'_>, 
         let zero = unsafe { std::slice::from_raw_parts(destination.cast::<u8>(), 16) }.iter().all(|&byte| byte == 0);
         SINK_ZERO.with(|slot| slot.set(zero));
     }
-    let outcome = if let Some(evaluator) = STYLE.with(Cell::get) {
+    let outcome = if let Some(selected) = BYTE_RHS.with(Cell::get) {
         // SAFETY: selected immutable fixture programs publish one byte;
         // conversion children write complete i32 temporaries when successful.
-        unsafe { evaluator(access, arguments, frame, context, destination) }
+        unsafe { byte_rhs(arguments, frame, context, destination, selected) }
     } else {
         // SAFETY: the current RHS is a complete Final child expression
         // returning i32, and Let supplied its actual four-byte destination.
@@ -209,7 +268,7 @@ impl Drop for Cleanup<'_> {
         MASK_FUNCTION.with(|v| v.set(ptr::null_mut())); MASK_LOCAL.with(|v| v.set(ptr::null_mut())); MASK_PROBES.with(|v| v.set(0));
         BASE.with(|v| v.set(0)); SNAPSHOT_LEN.with(|v| v.set(0)); ROOT.with(|v| v.set(0)); RHS.with(|v| v.set(0));
         ACTUAL_TOP.with(|v| v.set(0)); SCRATCH.with(|v| v.set(0)); DESTINATION.with(|v| v.set(0)); CONTEXT.with(|v| v.set(0)); CHILD_RESULT.with(|v| v.set(0));
-        STYLE.with(|v| v.set(None)); FAIL_POST.with(|v| v.set(false)); FAIL_WARNING.with(|v| v.set(false)); SINK_CASE.with(|v| v.set(false));
+        BYTE_RHS.with(|v| v.set(None)); FAIL_POST.with(|v| v.set(false)); FAIL_WARNING.with(|v| v.set(false)); SINK_CASE.with(|v| v.set(false));
     }
 }
 
@@ -232,14 +291,22 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     let root = artifact.join(format!("assignment-value-vm-{}", std::process::id()));
     assert!(!root.exists(), "use a fresh isolated artifact directory");
     fs::create_dir_all(root.join("System")).unwrap();
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../HarryPotter2/Unreal/System");
-    for (from, to) in [("Core.u", "Core.u"), ("Default.ini", "System.ini"), ("DefUser.ini", "User.ini")] { fs::copy(source.join(from), root.join("System").join(to)).unwrap(); }
-    let owner = CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/System.ini"), user_ini: root.join("System/User.ini"), command_line: Vec::new(), output, log_file: None }).unwrap();
+    fs::write(root.join("System/System.ini"), "").unwrap();
+    fs::write(root.join("System/User.ini"), "").unwrap();
+    // SAFETY: all bytecode and declarations are authored by this fixture. The
+    // synthetic authority uses the real VM without loading an unrelated package.
+    let options = CoreOptions {
+        content_profile: None,
+        data_root: root.clone(),
+        system_ini: root.join("System/System.ini"),
+        user_ini: root.join("System/User.ini"),
+        command_line: Vec::new(),
+        output,
+        log_file: None,
+    };
+    let owner = unsafe { CoreOwner::new_for_script_fixtures(options, &[], None) }.unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
-    let name: Vec<u32> = "Core.SimpleCommandlet".chars().map(u32::from).chain([0]).collect();
-    // SAFETY: the owner retains the class and records throughout the fixture.
-    unsafe { access.static_load_class(access.native_class("Commandlet").unwrap(), ptr::null_mut(), &name, 1).unwrap(); }
     let class = access.native_class("Core.TextBuffer").unwrap();
     let object = unsafe { access.construct_object(class, access.transient_package(), 0, 0x4000, ptr::null_mut()).unwrap() };
     let buffer = object.cast::<UTextBuffer>();
@@ -248,8 +315,8 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     let mut normal_code = Vec::new();
     let mut null_code = Vec::new();
     let mut stop_code = vec![hp2_abi::engine::generated::EX_Stop as u8, 0x04, 0x0b];
-    let mut style_codes: [Vec<u8>; 12] = std::array::from_fn(|_| Vec::new());
-    let mut detach = DetachScripts(Vec::with_capacity(4 + style_codes.len()));
+    let mut byte_codes: [Vec<u8>; 12] = std::array::from_fn(|_| Vec::new());
+    let mut detach = DetachScripts(Vec::with_capacity(4 + byte_codes.len()));
     let cleanup = Cleanup(access);
     let child = unsafe { function(access, class, "AssignmentValueChild", &mut child_code) };
     detach.0.push(child);
@@ -287,16 +354,16 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     // SAFETY: the same live four-byte top field permits a one-byte property at
     // its start. Both paths must retain all three neighboring bytes.
     unsafe { (*byte).array_dim = 1; (*byte).element_size = 1; (*byte).offset = std::mem::offset_of!(UTextBuffer, top) as i32; }
-    let mut style_functions = Vec::with_capacity(style_codes.len());
-    let mut style_rhs = Vec::with_capacity(style_codes.len());
-    for (index, code) in style_codes.iter_mut().enumerate() {
+    let mut byte_functions = Vec::with_capacity(byte_codes.len());
+    let mut byte_offsets = Vec::with_capacity(byte_codes.len());
+    for (index, code) in byte_codes.iter_mut().enumerate() {
         code.push(0x0f);
         if index >= 10 {
             // The complete one-byte property expression is skipped on None.
             code.extend([0x19, 0x2a, 5, 0, 1]);
         }
         operand(code, 0x01, byte.cast());
-        style_rhs.push(code.len());
+        byte_offsets.push(code.len());
         match index {
             0 | 8 | 10 => code.extend([0x3e, 0x2c, 255]),
             1 => code.extend([0x3e, 0x2c, 0]),
@@ -310,9 +377,9 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
             _ => unreachable!("all fixture programs enumerated"),
         }
         code.extend([0x04, 0x0b]);
-        let function = unsafe { function(access, class, &format!("AssignmentStyle{index}"), code) };
+        let function = unsafe { function(access, class, &format!("AssignmentByte{index}"), code) };
         detach.0.push(function);
-        style_functions.push(function);
+        byte_functions.push(function);
     }
     let post_guard = unsafe { access.install_script_post_call_hook([child, child], post).unwrap() };
     access.set_vm_observer(Some(observe));
@@ -379,13 +446,19 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     assert_eq!(actual, stock, "warning failure stops before RHS or sink use"); assert_eq!(EVALUATIONS.with(Cell::get), 0);
     assert_eq!(null_return, null_rhs + 6);
 
-    for (index, code) in style_codes.iter_mut().enumerate() {
-        let blue = matches!(index, 3..=5 | 8 | 11);
-        STYLE.with(|slot| slot.set(Some(if blue { lesson_style::lesson_blue_rhs } else { lesson_style::lesson_yellow_rhs })));
+    for (index, code) in byte_codes.iter_mut().enumerate() {
+        // 7 and 8 deliberately select the other shape and dispatch the live
+        // stock operand once instead of taking the synthetic path.
+        let selected = if matches!(index, 3..=5 | 8 | 11) {
+            ByteRhs::Constant
+        } else {
+            ByteRhs::Conversion
+        };
+        BYTE_RHS.with(|slot| slot.set(Some(selected)));
         let sink = index >= 10;
-        let stock = run(style_functions[index], code, false, 0, style_rhs[index], sink, false, false);
-        let actual = run(style_functions[index], code, true, 0, style_rhs[index], sink, false, false);
-        assert_eq!(actual, stock, "actual Rust RGB policy, immutable program {index}");
+        let stock = run(byte_functions[index], code, false, 0, byte_offsets[index], sink, false, false);
+        let actual = run(byte_functions[index], code, true, 0, byte_offsets[index], sink, false, false);
+        assert_eq!(actual, stock, "synthetic byte RHS matches the stock VM in program {index}");
         let value = match index { 0 | 4 | 8 | 10 => 255, 1 | 3 | 9 | 11 => 0, 2 | 5 => 128, 6 => VALUE as u8, 7 => 111, _ => unreachable!() };
         let mut bytes = INITIAL.to_ne_bytes();
         if !sink { bytes[0] = value; }
@@ -396,16 +469,16 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     }
     // Child post errors occur after its i32 temporary write, but before the
     // enclosing conversion can publish a byte. Preserve native62/15/step order.
-    STYLE.with(|slot| slot.set(Some(lesson_style::lesson_yellow_rhs)));
-    let stock = run(style_functions[6], &mut style_codes[6], false, 0, style_rhs[6], false, true, false);
-    let actual = run(style_functions[6], &mut style_codes[6], true, 0, style_rhs[6], false, true, false);
-    assert_eq!(actual, stock, "actual Rust conversion keeps the first child error");
+    BYTE_RHS.with(|slot| slot.set(Some(ByteRhs::Conversion)));
+    let stock = run(byte_functions[6], &mut byte_codes[6], false, 0, byte_offsets[6], false, true, false);
+    let actual = run(byte_functions[6], &mut byte_codes[6], true, 0, byte_offsets[6], false, true, false);
+    assert_eq!(actual, stock, "the staged byte conversion keeps the first child error");
     assert_eq!((SNAPSHOT_BEFORE.with(Cell::get), SNAPSHOT_AFTER.with(Cell::get), SNAPSHOT_AFTER_ERROR.with(Cell::get)), (1, 1, 1));
     assert!(actual.error.is_some()); assert_eq!(actual.top, INITIAL);
     let contexts: Vec<String> = actual.error.as_ref().unwrap().1.iter().map(|c| c.iter().filter_map(|&u| char::from_u32(u)).collect()).collect();
     assert_eq!(contexts.iter().filter(|c| c.contains("intUObjectexecIntToByte") && c.contains("(62)")).count(), 1);
     assert_eq!(contexts.iter().filter(|c| c.contains("intUObjectexecLet") && c.contains("(15)")).count(), 1);
-    STYLE.with(|slot| slot.set(None));
+    BYTE_RHS.with(|slot| slot.set(None));
     // SAFETY: an absent scope must reject this opaque nonmatching address
     // without reading the frame, code or destination.
     let rejected = unsafe { access.execute_script_let_with_rhs(1_usize as *mut FFrame, ptr::null_mut(), ptr::null(), ptr::null(), evaluate) }.unwrap_err();
