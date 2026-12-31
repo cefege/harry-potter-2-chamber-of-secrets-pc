@@ -460,12 +460,14 @@ mod windows_tests {
 
     #[test]
     fn child_exit_code_is_retained_and_consumed_once() {
-        // SAFETY: strdup copies a static NUL-terminated string to the C heap;
-        // create_proc takes ownership of that allocation.
+        let command = c"exit /b 42".to_bytes_with_nul();
+        // SAFETY: the allocation fits the complete C string, including NUL.
+        // create_proc takes ownership of the allocation.
         let pid = unsafe {
-            let command = libc::strdup(c"exit /b 42".as_ptr());
-            assert!(!command.is_null());
-            create_proc(command)
+            let buffer = libc::malloc(command.len()).cast::<u8>();
+            assert!(!buffer.is_null(), "could not allocate the child command");
+            buffer.copy_from_nonoverlapping(command.as_ptr(), command.len());
+            create_proc(buffer.cast())
         };
         assert!(pid > 0, "could not start the child");
         let pid = u64::try_from(pid).unwrap();
