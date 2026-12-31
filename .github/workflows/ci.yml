@@ -307,6 +307,325 @@ jobs:
       - name: Test (data-none profile)
         run: xvfb-run -a ctest --preset linux-arm64 --no-tests=error -L data-none --output-on-failure
 
+  # Windows x64 and arm64 build with MSVC (cl + link from Visual Studio 2022 on the
+  # runner image) and the static C runtime, then package the ZIP and the per-user
+  # installer before any test runs, so a test failure still leaves the packages to
+  # inspect. The runners have no GPU and no game data: the data-none selection is
+  # the CTest scope, and nothing here qualifies rendering on real hardware.
+  windows-x64:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Keep checked-out bytes identical to the repository
+        # Git for Windows defaults to core.autocrlf=true; fixtures, hashes and
+        # generated sources here are byte-exact and the repository has no .gitattributes.
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        # The runner has a stable toolchain only. Pin the host so the toolchain named in
+        # rust-toolchain.toml is the native one for this runner.
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.*)"$').Matches[0].Groups[1].Value
+          rustup set default-host x86_64-pc-windows-msvc
+          rustup toolchain install $channel --profile minimal --component clippy --component llvm-tools
+          rustup show active-toolchain
+          $hostTriple = (rustc -vV | Select-String '^host: (.*)$').Matches[0].Groups[1].Value
+          if ($hostTriple -ne 'x86_64-pc-windows-msvc') { throw "rustc host is $hostTriple" }
+
+      - name: Select the MSVC x64 environment
+        id: msvc
+        shell: pwsh
+        run: ./Build/windows/msvc_env.ps1 -Arch x64
+
+      - name: Runner disk space
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          mkdir -p "out/windows-x64/.cmake/api/v1/query"
+          touch "out/windows-x64/.cmake/api/v1/query/codemodel-v2"
+          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          # Settle libarchive probe sharing and Corrosion cache types before compilation.
+          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+        shell: bash
+
+      - name: Agent and required-test contracts
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/agent_ci/Artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HP2_ARTIFACT_DIR"
+          ctest --preset windows-x64 --show-only=json-v1 > "$HP2_ARTIFACT_DIR/ctest.json"
+          python -B Build/check_agent_contracts.py \
+            --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
+            --require-test agent_contracts \
+            --require-test agent_navigation_contracts \
+            --require-test cargo_test_cache_contracts \
+            --require-test fractal_ice_alias_contracts \
+            --require-test file_hash_contracts \
+            --require-label data-none
+
+      - name: Build
+        id: build
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/native_header_refresh/Artifacts
+        shell: bash
+        run: |
+          python -B Build/refresh_native_provenance.py --record-build-state --preset windows-x64 --build-dir out/windows-x64
+          cmake --build --preset windows-x64
+
+      - name: Package
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/windows_package/Artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build --preset windows-x64 --target hp2_windows_package
+          python -B Build/check_windows_package.py --arch x64 --launch \
+            --zip dist/windows-x64/HP2-Windows-x64.zip \
+            --installer dist/windows-x64/HP2-Windows-x64-Setup.exe
+
+      - name: Install and uninstall the package
+        shell: pwsh
+        run: |
+          ./Build/windows/smoke_installer.ps1 -Installer dist/windows-x64/HP2-Windows-x64-Setup.exe `
+            -PackageDir dist/windows-x64/HP2-Windows-x64 `
+            -ArtifactDir out/windows-x64/Testing/HP2/windows_installer/Artifacts
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: HP2-Windows-x64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/windows-x64/HP2-Windows-x64.zip
+            dist/windows-x64/HP2-Windows-x64-Setup.exe
+
+      - name: Refresh generated-header provenance
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/native_header_refresh/Artifacts
+        shell: bash
+        run: python -B Build/refresh_native_provenance.py --preset windows-x64 --build-dir out/windows-x64
+
+      - name: Rust workspace tests
+        # Same isolation as CTest: Windows code that resolves known folders through
+        # SHGetKnownFolderPath ignores these variables and is not isolated by them.
+        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        shell: pwsh
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}\out\windows-x64\Testing\HP2\workspace_cargo\Artifacts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not $env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo' }
+          if (-not $env:RUSTUP_HOME) { $env:RUSTUP_HOME = Join-Path $env:USERPROFILE '.rustup' }
+          foreach ($name in 'Home', 'Tmp', 'AppData', 'LocalAppData') {
+            New-Item -ItemType Directory -Force -Path (Join-Path $env:HP2_ARTIFACT_DIR $name) | Out-Null
+          }
+          $env:HOME = $env:USERPROFILE = Join-Path $env:HP2_ARTIFACT_DIR 'Home'
+          $env:TEMP = $env:TMP = Join-Path $env:HP2_ARTIFACT_DIR 'Tmp'
+          $env:APPDATA = Join-Path $env:HP2_ARTIFACT_DIR 'AppData'
+          $env:LOCALAPPDATA = Join-Path $env:HP2_ARTIFACT_DIR 'LocalAppData'
+          $env:LC_ALL = 'C'
+          $env:TZ = 'UTC'
+          $env:HP2_TEST_NAME = 'workspace_cargo'
+          cargo test --locked --workspace
+
+      # No game data and no GPU on the runner: see the macOS job for the data-none scope.
+      - name: Test (data-none profile)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifacts="out/windows-x64/Testing/HP2/ci_tests/Artifacts"
+          mkdir -p "$artifacts"
+          ctest --preset windows-x64 --no-tests=error -L data-none --output-on-failure \
+            --output-junit "$PWD/$artifacts/ctest.xml" 2>&1 | tee "$artifacts/ctest.log"
+
+      - name: Rust clippy (qualified crates, strict)
+        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        shell: bash
+        run: cargo clippy --locked -p hp2-ui -p hp2-codecs -p hp2-file-hash -p hp2-bootstrap-paths -p hp2-ini -p hp2-fire --all-targets -- -D warnings
+
+      - name: Retain test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-data-none-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/windows-x64/Testing/Temporary/
+            out/windows-x64/Testing/HP2/*/Artifacts/
+
+  windows-arm64:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-11-arm
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - name: Keep checked-out bytes identical to the repository
+        # Git for Windows defaults to core.autocrlf=true; fixtures, hashes and
+        # generated sources here are byte-exact and the repository has no .gitattributes.
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        # Pin the host as well: an x64 rustup under emulation would otherwise install
+        # an emulated x64 toolchain on this arm64 runner.
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $channel = (Select-String -Path rust-toolchain.toml -Pattern '^channel = "(.*)"$').Matches[0].Groups[1].Value
+          rustup set default-host aarch64-pc-windows-msvc
+          rustup toolchain install $channel --profile minimal --component clippy --component llvm-tools
+          rustup show active-toolchain
+          $hostTriple = (rustc -vV | Select-String '^host: (.*)$').Matches[0].Groups[1].Value
+          if ($hostTriple -ne 'aarch64-pc-windows-msvc') { throw "rustc host is $hostTriple" }
+
+      - name: Select the MSVC arm64 environment
+        id: msvc
+        shell: pwsh
+        run: ./Build/windows/msvc_env.ps1 -Arch arm64
+
+      - name: Runner disk space
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          mkdir -p "out/windows-arm64/.cmake/api/v1/query"
+          touch "out/windows-arm64/.cmake/api/v1/query/codemodel-v2"
+          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          # Settle libarchive probe sharing and Corrosion cache types before compilation.
+          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+        shell: bash
+
+      - name: Agent and required-test contracts
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/agent_ci/Artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HP2_ARTIFACT_DIR"
+          ctest --preset windows-arm64 --show-only=json-v1 > "$HP2_ARTIFACT_DIR/ctest.json"
+          python -B Build/check_agent_contracts.py \
+            --ctest-json "$HP2_ARTIFACT_DIR/ctest.json" \
+            --require-test agent_contracts \
+            --require-test agent_navigation_contracts \
+            --require-test cargo_test_cache_contracts \
+            --require-test fractal_ice_alias_contracts \
+            --require-test file_hash_contracts \
+            --require-label data-none
+
+      - name: Build
+        id: build
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/native_header_refresh/Artifacts
+        shell: bash
+        run: |
+          python -B Build/refresh_native_provenance.py --record-build-state --preset windows-arm64 --build-dir out/windows-arm64
+          cmake --build --preset windows-arm64
+
+      - name: Package
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/windows_package/Artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build --preset windows-arm64 --target hp2_windows_package
+          python -B Build/check_windows_package.py --arch arm64 --launch \
+            --zip dist/windows-arm64/HP2-Windows-arm64.zip \
+            --installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe
+
+      - name: Install and uninstall the package
+        shell: pwsh
+        run: |
+          ./Build/windows/smoke_installer.ps1 -Installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe `
+            -PackageDir dist/windows-arm64/HP2-Windows-arm64 `
+            -ArtifactDir out/windows-arm64/Testing/HP2/windows_installer/Artifacts
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: HP2-Windows-arm64
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            dist/windows-arm64/HP2-Windows-arm64.zip
+            dist/windows-arm64/HP2-Windows-arm64-Setup.exe
+
+      - name: Refresh generated-header provenance
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/native_header_refresh/Artifacts
+        shell: bash
+        run: python -B Build/refresh_native_provenance.py --preset windows-arm64 --build-dir out/windows-arm64
+
+      - name: Rust workspace tests
+        # Same isolation as CTest: Windows code that resolves known folders through
+        # SHGetKnownFolderPath ignores these variables and is not isolated by them.
+        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        shell: pwsh
+        env:
+          HP2_ARTIFACT_DIR: ${{ github.workspace }}\out\windows-arm64\Testing\HP2\workspace_cargo\Artifacts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not $env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $env:USERPROFILE '.cargo' }
+          if (-not $env:RUSTUP_HOME) { $env:RUSTUP_HOME = Join-Path $env:USERPROFILE '.rustup' }
+          foreach ($name in 'Home', 'Tmp', 'AppData', 'LocalAppData') {
+            New-Item -ItemType Directory -Force -Path (Join-Path $env:HP2_ARTIFACT_DIR $name) | Out-Null
+          }
+          $env:HOME = $env:USERPROFILE = Join-Path $env:HP2_ARTIFACT_DIR 'Home'
+          $env:TEMP = $env:TMP = Join-Path $env:HP2_ARTIFACT_DIR 'Tmp'
+          $env:APPDATA = Join-Path $env:HP2_ARTIFACT_DIR 'AppData'
+          $env:LOCALAPPDATA = Join-Path $env:HP2_ARTIFACT_DIR 'LocalAppData'
+          $env:LC_ALL = 'C'
+          $env:TZ = 'UTC'
+          $env:HP2_TEST_NAME = 'workspace_cargo'
+          cargo test --locked --workspace
+
+      # No game data and no GPU on the runner: see the macOS job for the data-none scope.
+      - name: Test (data-none profile)
+        if: (success() || failure()) && steps.build.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifacts="out/windows-arm64/Testing/HP2/ci_tests/Artifacts"
+          mkdir -p "$artifacts"
+          ctest --preset windows-arm64 --no-tests=error -L data-none --output-on-failure \
+            --output-junit "$PWD/$artifacts/ctest.xml" 2>&1 | tee "$artifacts/ctest.log"
+
+      - name: Rust clippy (qualified crates, strict)
+        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        shell: bash
+        run: cargo clippy --locked -p hp2-ui -p hp2-codecs -p hp2-file-hash -p hp2-bootstrap-paths -p hp2-ini -p hp2-fire --all-targets -- -D warnings
+
+      - name: Retain test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64-data-none-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/windows-arm64/Testing/Temporary/
+            out/windows-arm64/Testing/HP2/*/Artifacts/
+
   cask:
     # The tap is this repository, so a broken cask blocks every install
     # command in the README. Exercise the exact path the README documents,

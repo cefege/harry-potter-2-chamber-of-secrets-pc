@@ -99,7 +99,7 @@ class CargoCachePolicyTests(unittest.TestCase):
 
     def test_workflows_seed_file_api_before_first_configure(self):
         cases = [
-            ("ci.yml", {"macos-arm64", "linux-x64", "linux-arm64"}),
+            ("ci.yml", {"macos-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64"}),
             ("release.yml", {"macos-arm64"}),
         ]
         work_root = ARTIFACTS / self.id().split(".")[-1]
