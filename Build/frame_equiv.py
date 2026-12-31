@@ -32,6 +32,8 @@ def run(a):
                                no_sound=True, extra_env=env, ini_file=ini, fixed_dt=1 / 60)
         if r.get("exit_status") != 0 or r.get("failure_markers"):
             raise SystemExit(f"{name}: unclean run {r.get('exit_status')} {r.get('failure_markers')}")
+        if "executable_identity" in r:  # Windows only: native vs x64 emulation
+            result.setdefault("executable_identity", r["executable_identity"])
         shots = {}
         for f in frames:
             p = fdir / f"frame_{f:06}.png"
