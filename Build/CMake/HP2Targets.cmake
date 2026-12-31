@@ -1242,6 +1242,35 @@ hp2_add_behavior_test(core_native_path "${CMAKE_COMMAND}" -E env
     --
     --test-threads=1
 )
+# Windows path forms (drive and UNC roots, extended-length prefixes). The helpers
+# compile for tests on every host, so these run everywhere, not only on Windows.
+# A filter that matches nothing must not pass silently.
+foreach(_hp2_core_windows_paths
+        "core_windows_path_forms|unix_file_manager::windows_path_tests::"
+        "core_windows_root_forms|unix_path::windows_root_tests::")
+    string(REPLACE "|" ";" _hp2_core_windows_paths "${_hp2_core_windows_paths}")
+    list(GET _hp2_core_windows_paths 0 _hp2_core_windows_test)
+    list(GET _hp2_core_windows_paths 1 _hp2_core_windows_filter)
+    hp2_add_behavior_test(${_hp2_core_windows_test} "${CMAKE_COMMAND}" -E env
+        "CARGO_HOME=${HP2_CARGO_HOME}"
+        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_native_path/Cargo"
+        "${HP2_CARGO_EXECUTABLE}" test
+        --locked
+        --offline
+        "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
+        --package=hp2-core
+        --lib
+        "${_hp2_core_windows_filter}"
+        --
+        --test-threads=1
+    )
+    set_tests_properties(${_hp2_core_windows_test} PROPERTIES
+        LABELS "fast;data-none"
+        FAIL_REGULAR_EXPRESSION "running 0 tests")
+endforeach()
+unset(_hp2_core_windows_paths)
+unset(_hp2_core_windows_test)
+unset(_hp2_core_windows_filter)
 hp2_add_behavior_test(core_parse_object "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_parse_object/Cargo"
