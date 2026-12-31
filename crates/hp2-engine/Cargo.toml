@@ -25,6 +25,8 @@ libc.workspace = true
 
 [dev-dependencies]
 hp2-core = { workspace = true, features = ["script-reference"] }
+# Integration tests link this crate as a library, without cfg(test).
+hp2-engine = { workspace = true, features = ["script-reference"] }
 wgpu.workspace = true
 hp2-launcher.workspace = true
 

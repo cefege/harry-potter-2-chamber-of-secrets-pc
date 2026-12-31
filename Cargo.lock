@@ -943,6 +943,7 @@ dependencies = [
  "hp2-bootstrap-paths",
  "hp2-codecs",
  "hp2-core",
+ "hp2-engine",
  "hp2-fire",
  "hp2-ini",
  "hp2-launcher",
