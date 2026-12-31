@@ -244,3 +244,11 @@ hp2_add_behavior_test(bundle_integrity_contracts
 )
 set_tests_properties(bundle_integrity_contracts PROPERTIES LABELS "fast;data-none")
 
+# Windows packaging gate (file list, PE machine, no dynamic C runtime imports),
+# exercised with synthetic PE images so it runs on every host.
+hp2_add_behavior_test(windows_package_contracts
+    "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/Tests/WindowsPackageTests.py"
+)
+set_tests_properties(windows_package_contracts PROPERTIES LABELS "fast;data-none")
+
