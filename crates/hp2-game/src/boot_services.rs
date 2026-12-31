@@ -384,9 +384,12 @@ impl BootHost {
             (outcome, installed, failure)
         };
         let (mut outcome, mut installed, mut failure) = attempt(&args);
-        // First run from the app: welcome the player and import their game, then try again.
-        if failure.is_none() && (!outcome.success || outcome.verified_retail.is_none()) && !args.iter().any(|a| a.to_ascii_lowercase().starts_with(b"-datadir"))
-            && crate::first_run::bundle_dir().is_some() && crate::first_run::run()
+        // First run (macOS app, Windows installation): welcome the player and import their
+        // game, then try again.
+        let data_ready = outcome.success && outcome.verified_retail.is_some();
+        if failure.is_none()
+            && crate::first_run::wanted(data_ready, &args)
+            && crate::first_run::run()
         {
             (outcome, installed, failure) = attempt(&args);
         }

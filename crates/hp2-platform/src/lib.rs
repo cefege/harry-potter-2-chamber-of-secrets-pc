@@ -14,6 +14,8 @@ pub mod cursor;
 pub mod display_mode;
 #[cfg(feature = "native-window")]
 pub mod display_workarea;
+#[cfg(windows)]
+pub mod file_dialog;
 pub mod game_controller;
 pub mod input_event;
 pub mod input_options;
@@ -41,6 +43,8 @@ mod native_mouse_wayland;
 #[path = "sdl_runtime.rs"]
 pub mod native_runtime;
 pub mod speech;
+#[cfg(windows)]
+pub mod task_dialog;
 pub mod viewport;
 pub mod viewport_policy;
 pub mod window_chrome;
