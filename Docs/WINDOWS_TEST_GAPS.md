@@ -12,19 +12,19 @@ the port lands; add an entry only with the evidence that shows it.
 ## Test targets that do not compile for `*-pc-windows-msvc`
 
 Evidence: `cargo build --locked --workspace --tests --keep-going` for
-`x86_64-pc-windows-msvc` (cargo-xwin 0.23.1, Rust 1.99.1), compared with the same
-command on the macOS arm64 host. The Windows-specific causes are Unix-only test
+`x86_64-pc-windows-msvc` (cargo-xwin 0.23.1, Rust 1.99.1) after `windows-support` was
+merged, compared with the same command on the macOS arm64 host. That merge made the
+`hp2-bootstrap-paths` lib tests compile for Windows. The Windows-specific causes are Unix-only test
 code: `std::os::unix` (symlinks, permission modes, `OsStrExt`, `ExitStatusExt`),
 `std::os::fd`, `libc` signals, `STDERR_FILENO`, `pipe` and `swprintf`. They also
 include 16-bit `TCHAR` (`u16` on Windows, `u32` on macOS/Linux) in the
 `console_ini_*` helpers.
 
-Fail only on Windows (17):
+Fail only on Windows (16):
 
 | Package | Target | Errors |
 | --- | --- | --- |
-| hp2-bootstrap-paths | lib test | 15 |
-| hp2-core | lib test | 6 |
+| hp2-core | lib test (blocks `core_windows_path_forms`, `core_windows_root_forms`) | 6 |
 | hp2-core | test `unix_signal_contracts` | 9 |
 | hp2-core | test `vm_string_contracts` | 1 |
 | hp2-engine | lib test | 36 |
