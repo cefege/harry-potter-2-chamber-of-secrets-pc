@@ -36,7 +36,7 @@ fn owner(label: &str) -> EngineOwner {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(directory);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(directory)).unwrap();
+            crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory)).unwrap();
         }
     }
     let mut log = fs::File::create(root.join("runtime.log")).unwrap();

@@ -1,4 +1,7 @@
 //! Metadata contract for the unmodified retail graphics-page extension.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{UClass, UFunction, UProperty};
 use hp2_core::{core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult}, name_owner::FindName};
 use hp2_engine::EngineOwner;
@@ -17,7 +20,7 @@ fn retail_display_control_metadata() {
     let data = PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").unwrap());
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap()).join(format!("display-retail-{}", std::process::id()));
     assert!(!root.exists()); copy_tree(&data.join("System"), &root.join("System"));
-    for dir in ["Maps", "Textures", "Sounds", "Music"] { let src = data.join(dir); if src.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(src).unwrap(), root.join(dir)).unwrap(); } }
+    for dir in ["Maps", "Textures", "Sounds", "Music"] { let src = data.join(dir); if src.is_dir() { crate::fixture_assets::stage(fs::canonicalize(src).unwrap(), root.join(dir)).unwrap(); } }
     let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let a = owner.access(); a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
     unsafe { a.load_package(&root.join("System/Engine.u"), 1).unwrap(); a.load_package(&root.join("System/HGame.u"), 1).unwrap(); }

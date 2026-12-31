@@ -8,12 +8,12 @@ fn retail_menu_numeric_enum_values_use_loaded_vm_and_survive_reload() {
     copy_system(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let (first, pawn, class) = unsafe { boot_restart_world(&root) };
     let access = first.access();
     for (selector, key, number) in [("ini:HGame.Harry", "ObjectDetail", 0u8), ("ini:HGame.Harry", "Difficulty", 2), ("ini:Engine.Engine.ViewportManager", "TextureDetail", 2)] {
-        unsafe { real_console(access, pawn.cast(), &string_arg(&format!("SET {selector} {key} {number}"))); }
+        unsafe { real_console(access, pawn.cast(), &format!("SET {selector} {key} {number}")); }
         if selector == "ini:HGame.Harry" {
             let name = access.intern_str(key, FindName::Find).unwrap();
             let property = unsafe { access.find_field(class.cast(), name, access.native_class("Core.Property").unwrap()).cast::<UProperty>() };
@@ -34,8 +34,8 @@ fn retail_menu_numeric_enum_values_use_loaded_vm_and_survive_reload() {
         let property = unsafe { access.find_field(class.cast(), access.intern_str(key, FindName::Find).unwrap(), access.native_class("Core.Property").unwrap()).cast::<UProperty>() };
         let address = unsafe { access.property_address(pawn.cast(), property) }.unwrap();
         assert_eq!(unsafe { address.read() }, expected, "after reload {key}");
-        let child = unsafe { real_console(access, pawn.cast(), &string_arg(&format!("GET ini:HGame.Harry {key}"))) };
-        let parent = unsafe { real_console(access, pawn.cast(), &string_arg(&format!("GET ini:Engine.PlayerPawn {key}"))) };
+        let child = unsafe { real_console(access, pawn.cast(), &format!("GET ini:HGame.Harry {key}")) };
+        let parent = unsafe { real_console(access, pawn.cast(), &format!("GET ini:Engine.PlayerPawn {key}")) };
         assert_eq!(child, parent, "inherited globalconfig {key}");
     }
     second.shutdown().unwrap();

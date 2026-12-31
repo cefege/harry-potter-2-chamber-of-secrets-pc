@@ -49,14 +49,14 @@ fn stage(compiled: bool, bindings: &[&ScriptBindingDescriptor]) -> PathBuf {
         if entry.file_type().unwrap().is_file() {
             let dest = root.join("System").join(entry.file_name());
             if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-                std::os::unix::fs::symlink(fs::canonicalize(entry.path()).unwrap(), dest).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(entry.path()).unwrap(), dest).unwrap();
             } else { fs::copy(entry.path(), dest).unwrap(); }
         }
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+            crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
         }
     }
     let core = fs::read(root.join("System/Core.u")).expect("frozen Core");

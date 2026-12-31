@@ -346,7 +346,7 @@ pub fn clipboard_copy() {}
 /// caller still builds the empty return value itself.
 pub fn clipboard_paste() {}
 
-#[cfg(all(test, not(windows)))]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::sync::Mutex;
@@ -367,10 +367,26 @@ mod tests {
 
     #[test]
     fn real_fork_exit_code_round_trips_through_the_installed_sigchld_handler() {
-        let _guard = TEST_LOCK.lock().unwrap();
+        const CHILD: &str = "HP2_TEST_SIGCHLD_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "unix_process::tests::real_fork_exit_code_round_trips_through_the_installed_sigchld_handler",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+            return;
+        }
+
+        // The handler reaps all children; installing it in the test runner
+        // would steal subprocesses and fill the status table of other tests.
         install_sigchld_handler();
-        // SAFETY: a plain `fork` call, serialized against the other tests in
-        // this module by `TEST_LOCK` (no other test in this binary forks).
+        // SAFETY: the child branch only calls async-signal-safe `_exit`.
         let pid = unsafe { libc::fork() };
         if pid == 0 {
             // SAFETY: the child only ever calls `_exit`.
@@ -434,5 +450,37 @@ mod tests {
         for offset in 0..MAX_PENDING_CHILDREN as i32 {
             assert_eq!(get_proc_return_code((base + offset) as u64), Some(offset));
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    use super::{create_proc, get_proc_return_code};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn child_exit_code_is_retained_and_consumed_once() {
+        let command = c"exit /b 42".to_bytes_with_nul();
+        // SAFETY: the allocation fits the complete C string, including NUL.
+        // create_proc takes ownership of the allocation.
+        let pid = unsafe {
+            let buffer = libc::malloc(command.len()).cast::<u8>();
+            assert!(!buffer.is_null(), "could not allocate the child command");
+            buffer.copy_from_nonoverlapping(command.as_ptr(), command.len());
+            create_proc(buffer.cast())
+        };
+        assert!(pid > 0, "could not start the child");
+        let pid = u64::try_from(pid).unwrap();
+        assert_eq!(get_proc_return_code(i32::MAX as u64 + 1), None);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let code = loop {
+            if let Some(code) = get_proc_return_code(pid) {
+                break code;
+            }
+            assert!(Instant::now() < deadline, "exit code never arrived");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(code, 42);
+        assert_eq!(get_proc_return_code(pid), None);
     }
 }

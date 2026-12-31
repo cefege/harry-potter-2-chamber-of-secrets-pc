@@ -30,6 +30,8 @@ mod reflect;
 mod synth;
 #[path = "script_binding_differential/world.rs"]
 mod world;
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
 
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::{Path, PathBuf}, process::Command, time::Instant};
 

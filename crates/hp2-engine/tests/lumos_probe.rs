@@ -4,6 +4,9 @@
 //!
 //! Run with `HP2_CORE_DATA_ROOT` pointing at the data root under test
 //! (prototype `HarryPotter2/Unreal` or the retail overlay root).
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{APlayerPawn, UBoolProperty, UClass, UObject, UProperty};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
@@ -61,7 +64,7 @@ fn isolated_root() -> PathBuf {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(directory);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(directory))
+            crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory))
                 .expect("link the package dependency directory");
         }
     }

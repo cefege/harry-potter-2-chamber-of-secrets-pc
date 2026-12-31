@@ -1184,7 +1184,7 @@ pub(crate) mod tests {
         for dir in ["Maps", "Textures", "Sounds", "Music"] {
             let path = source.join(dir);
             if path.is_dir() {
-                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
             }
         }
         let owner = crate::EngineOwner::new(CoreOptions {
@@ -1348,7 +1348,7 @@ mod paint_reentry_witness {
         for dir in ["Maps", "Textures", "Sounds", "Music"] {
             let path = source.join(dir);
             if path.is_dir() {
-                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
             }
         }
         let owner = crate::EngineOwner::new(CoreOptions {

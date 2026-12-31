@@ -1,4 +1,7 @@
 //! Real HGame actor: a failed publication must not run PostEditChange.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{AActor, UBoolProperty, UProperty};
 use hp2_core::{core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult}, name_owner::FindName};
 use hp2_engine::EngineOwner;
@@ -22,7 +25,7 @@ fn external_user_edit_keeps_real_harry_and_defaults_unchanged() {
     copy_tree(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let system = root.join("System/Default.ini");
     let mut text = fs::read_to_string(&system).unwrap();

@@ -305,6 +305,7 @@ fn comparisons_apply_sign_and_case_rules_before_publishing_aliased_result() {
     assert_eq!(alias[0], 1);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn non_ascii_case_equality_tracks_the_current_host_locale() {
     unsafe extern "C" {
@@ -316,6 +317,26 @@ fn non_ascii_case_equality_tracks_the_current_host_locale() {
         let a = wide(a);
         let b = wide(b);
         let expected = i32::from(unsafe { wcscasecmp(a.as_ptr(), b.as_ptr()) } == 0);
+        assert_eq!(scalar(124, view(&a), view(&b)), expected);
+    }
+}
+
+/// Windows keeps 32-bit TCHAR storage, which the host's 16-bit wide CRT cannot
+/// compare; the engine folds case as the C locale does, ASCII letters only.
+#[cfg(windows)]
+#[test]
+fn non_ascii_case_equality_folds_only_ascii_on_windows() {
+    for (a, b) in [
+        ("é", "É"),
+        ("ı", "I"),
+        ("ß", "SS"),
+        ("𐐨", "𐐀"),
+        ("Alpha", "aLPHA"),
+        ("[@`{", "[@`{"),
+        ("[", "{"),
+    ] {
+        let expected = i32::from(a.eq_ignore_ascii_case(b));
+        let (a, b) = (wide(a), wide(b));
         assert_eq!(scalar(124, view(&a), view(&b)), expected);
     }
 }

@@ -18,14 +18,14 @@ fn runtime_transactional_actor_accepts_stock_menu_command_without_manager() {
     copy_system(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let (owner, pawn, class) = unsafe { boot_restart_world(&root) };
     let access = owner.access();
     // ULevel::SpawnActor marks spawned actors RF_Transactional in game mode.
     unsafe { (*pawn.cast::<UObject>()).object_flags |= 1; }
-    unsafe { real_console(access, pawn.cast(), &string_arg("SET ini:HGame.Harry bAutoQuaff False")); }
-    let value = unsafe { real_console(access, pawn.cast(), &string_arg("GET ini:HGame.Harry bAutoQuaff")) };
+    unsafe { real_console(access, pawn.cast(), "SET ini:HGame.Harry bAutoQuaff False"); }
+    let value = unsafe { real_console(access, pawn.cast(), "GET ini:HGame.Harry bAutoQuaff") };
     assert!(value.eq_ignore_ascii_case("False"), "{value}");
     let name = access.intern_str("bAutoQuaff", FindName::Find).unwrap();
     let property = unsafe { access.find_field(class.cast(), name, access.native_class("Core.Property").unwrap()).cast::<UProperty>() };
@@ -40,7 +40,7 @@ fn runtime_transactional_actor_accepts_stock_menu_command_without_manager() {
     assert!(diagnostic.contains("Cannot safely notify this actor"), "{diagnostic}");
     assert_eq!(calls.get(), 0, "transaction must not be notified before a rejected publication");
     assert_eq!(std::fs::read(root.join("System/DefUser.ini")).unwrap(), persisted);
-    let value = unsafe { real_console(access, pawn.cast(), &string_arg("GET ini:HGame.Harry bAutoQuaff")) };
+    let value = unsafe { real_console(access, pawn.cast(), "GET ini:HGame.Harry bAutoQuaff") };
     assert!(value.eq_ignore_ascii_case("False"), "default changed after failed transaction preflight: {value}");
     assert_eq!(unsafe { address.cast::<u32>().read_unaligned() } & mask, 0, "live actor changed after failed preflight");
     access.set_transactions(None);

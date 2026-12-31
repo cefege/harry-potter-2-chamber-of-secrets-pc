@@ -433,6 +433,7 @@ unsafe extern "C" fn host_convert(kind: i32, text: *const c_void, value: *mut c_
     }
 }
 
+#[cfg(not(windows))]
 unsafe extern "C" fn host_format(kind: i32, value: *const c_void, text: *mut c_void) -> i32 {
     unsafe {
         let out = text.cast::<Tchar>();
@@ -442,6 +443,35 @@ unsafe extern "C" fn host_format(kind: i32, value: *const c_void, text: *mut c_v
         } else {
             let format = [37 as Tchar, 102, 0];
             ansi::libc::swprintf(out, 30, format.as_ptr(), *value.cast::<f32>() as f64);
+        }
+        0
+    }
+}
+
+/// Windows has no 32-bit wide `swprintf`; the engine's `%i`/`%f` text comes from
+/// `ansi::format_int`/`format_float`. Like `swprintf(out, 30, ...)`, a result that
+/// does not fit the 30-unit buffer publishes no text.
+#[cfg(windows)]
+unsafe extern "C" fn host_format(kind: i32, value: *const c_void, text: *mut c_void) -> i32 {
+    let mut number = [const { std::mem::MaybeUninit::<Tchar>::uninit() }; 512];
+    unsafe {
+        if kind == 0 {
+            ansi::format_int(*value.cast::<i32>(), &mut number);
+        } else {
+            ansi::format_float(*value.cast::<f32>(), &mut number);
+        }
+        // SAFETY: the formatters initialize a NUL-terminated prefix of `number`.
+        let units: Vec<Tchar> = number
+            .iter()
+            .map(|unit| unit.assume_init_read())
+            .take_while(|&unit| unit != 0)
+            .collect();
+        let out = text.cast::<Tchar>();
+        if units.len() < 30 {
+            out.copy_from_nonoverlapping(units.as_ptr(), units.len());
+            *out.add(units.len()) = 0;
+        } else {
+            *out = 0;
         }
         0
     }

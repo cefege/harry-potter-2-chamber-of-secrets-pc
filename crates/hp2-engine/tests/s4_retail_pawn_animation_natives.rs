@@ -6,6 +6,9 @@
 //! interpreted caller (bytecode through the marshalling bridge) and from a compiled caller
 //! (`execute_script_function`): the Sleep latent starter and its poll resume, PlayAnim with omitted
 //! optional arguments and the describeSpec out parameters.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{self, AActor, ALevelInfo, ANavigationPoint, APawn, FMeshAnimSeq, FReachSpec, FStateFrame, TArrayRaw, UClass, UFunction, ULevel, UMesh, UObject, UProperty, UStruct};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
@@ -124,7 +127,7 @@ fn retail_engine_s4_natives_match_retail_declarations_and_both_callers() {
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = EngineOwner::new(CoreOptions {
         content_profile: None,

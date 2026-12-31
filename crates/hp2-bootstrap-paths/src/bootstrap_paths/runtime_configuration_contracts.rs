@@ -1,13 +1,33 @@
-//! Each fixture runs in a fresh process because bootstrap reads HOME and cwd.
+//! Each fixture runs in a fresh process because bootstrap reads its base
+//! directories (HOME/XDG, Windows APPDATA) and cwd.
 
-use super::{run, runtime_configuration_paths};
+use super::{bytes, os_path, run, runtime_configuration_paths};
 use std::{
-    fs::{self, File, FileTimes},
-    os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
+    fs::{self, FileTimes, OpenOptions},
     path::{Path, PathBuf},
     process::Command,
     time::{Duration, SystemTime},
 };
+
+/// The child's base-directory variables and their private fixture subdirectories.
+#[cfg(unix)]
+const BASES: [(&str, &str); 5] = [
+    ("HOME", "home"),
+    ("TMPDIR", "tmp"),
+    ("XDG_CONFIG_HOME", "config"),
+    ("XDG_CACHE_HOME", "cache"),
+    ("XDG_DATA_HOME", "xdg-data"),
+];
+/// Windows bootstrap reads `APPDATA` (user) and `LOCALAPPDATA` (data); the profile and
+/// temporary directories are isolated as well.
+#[cfg(windows)]
+const BASES: [(&str, &str); 5] = [
+    ("USERPROFILE", "home"),
+    ("APPDATA", "appdata"),
+    ("LOCALAPPDATA", "localappdata"),
+    ("TEMP", "tmp"),
+    ("TMP", "tmp"),
+];
 
 const CASE_ENV: &str = "HP2_RUNTIME_CONFIGURATION_CHILD";
 const CASES: [&str; 7] = [
@@ -24,10 +44,13 @@ const DEFAULT_USER: &[u8] = b"[Sentinel]\nSource=user-default\n";
 const ACTIVE_SYSTEM: &[u8] = b"[Sentinel]\nSource=active-system\n";
 const ACTIVE_USER: &[u8] = b"[Sentinel]\nSource=active-user\n";
 
-fn put(path: &Path, bytes: &[u8], seconds: u64) {
+fn put(path: &Path, contents: &[u8], seconds: u64) {
     fs::create_dir_all(path.parent().expect("fixture file has a parent")).unwrap();
-    fs::write(path, bytes).unwrap();
-    File::open(path)
+    fs::write(path, contents).unwrap();
+    // Windows sets file times only through a handle with write-attribute access.
+    OpenOptions::new()
+        .write(true)
+        .open(path)
         .unwrap()
         .set_times(
             FileTimes::new().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)),
@@ -35,10 +58,20 @@ fn put(path: &Path, bytes: &[u8], seconds: u64) {
         .unwrap();
 }
 
+/// A path in the spelling bootstrap publishes (Windows: no verbatim prefix, `/` separators).
+fn engine_path(spelling: &[u8]) -> PathBuf {
+    PathBuf::from(os_path(spelling).expect("bootstrap path spelling"))
+}
+
+/// `fs::canonicalize`, spelled as bootstrap publishes canonical paths.
+fn canonical(path: &Path, context: &str) -> PathBuf {
+    engine_path(&bytes(&fs::canonicalize(path).expect(context)))
+}
+
 fn fixture_user() -> PathBuf {
     let outcome = run(4, b"", b"", &[], |_, _| 0);
     assert!(outcome.success, "user lookup: {:?}", outcome.text);
-    PathBuf::from(std::ffi::OsStr::from_bytes(&outcome.text[0]))
+    engine_path(&outcome.text[0])
 }
 
 fn checked_child_root(case: &str) -> PathBuf {
@@ -48,7 +81,7 @@ fn checked_child_root(case: &str) -> PathBuf {
         supplied.is_absolute(),
         "child artifact root must be absolute"
     );
-    let root = fs::canonicalize(&supplied).expect("child artifact root must exist");
+    let root = canonical(&supplied, "child artifact root must exist");
     assert_eq!(supplied, root, "parent must supply the canonical case root");
     assert_eq!(root.file_name().and_then(|s| s.to_str()), Some(case));
     let marker = root.join("fixture-authorization.txt");
@@ -57,17 +90,11 @@ fn checked_child_root(case: &str) -> PathBuf {
         fs::read_to_string(marker).unwrap(),
         format!("runtime-configuration-fixture-v1\ncase={case}\n")
     );
-    for (key, sub) in [
-        ("HOME", "home"),
-        ("TMPDIR", "tmp"),
-        ("XDG_CONFIG_HOME", "config"),
-        ("XDG_CACHE_HOME", "cache"),
-        ("XDG_DATA_HOME", "xdg-data"),
-    ] {
+    for (key, sub) in BASES {
         let path = PathBuf::from(std::env::var_os(key).unwrap());
         assert!(path.is_absolute(), "child {key} must be absolute");
         let expected = root.join(sub);
-        assert_eq!(fs::canonicalize(path).unwrap(), expected, "child {key}");
+        assert_eq!(canonical(&path, key), expected, "child {key}");
         assert!(
             fs::symlink_metadata(&expected)
                 .unwrap()
@@ -81,7 +108,7 @@ fn checked_child_root(case: &str) -> PathBuf {
     }
     let cwd = root.join("cwd");
     assert_eq!(
-        fs::canonicalize(std::env::current_dir().unwrap()).unwrap(),
+        canonical(&std::env::current_dir().unwrap(), "child cwd"),
         cwd
     );
     assert!(fs::symlink_metadata(&cwd).unwrap().file_type().is_dir());
@@ -130,8 +157,8 @@ fn child_case(case: &str) {
             let mut published = None;
             let installed = run(
                 3,
-                data.as_os_str().as_bytes(),
-                profile.as_os_str().as_bytes(),
+                &bytes(&data),
+                &bytes(&profile),
                 &[],
                 |base, user| {
                     published = Some((base.to_vec(), user.to_vec()));
@@ -144,9 +171,9 @@ fn child_case(case: &str) {
                 installed.text
             );
             let (base, selected) = published.expect("installer must run");
-            let mut expected_base = data.join("System").as_os_str().as_bytes().to_vec();
+            let mut expected_base = bytes(&data.join("System"));
             expected_base.extend_from_slice(b"/\0");
-            let mut expected_user = profile.as_os_str().as_bytes().to_vec();
+            let mut expected_user = bytes(&profile);
             expected_user.extend_from_slice(b"/\0");
             assert_eq!(base, expected_base);
             assert_eq!(selected, expected_user);
@@ -257,17 +284,24 @@ fn isolated_active_ini_cases() {
             .expect("isolated bootstrap test needs HP2_ARTIFACT_DIR"),
     );
     assert!(artifacts.is_absolute(), "HP2_ARTIFACT_DIR must be absolute");
-    let artifacts = fs::canonicalize(artifacts).expect("HP2_ARTIFACT_DIR must exist");
+    let artifacts = canonical(&artifacts, "HP2_ARTIFACT_DIR must exist");
     let root = artifacts.join(format!("runtime-configuration-{}", std::process::id()));
     // Private fresh directories prevent unrelated users from changing the fixture.
     // Path checks do not defend against a concurrent hostile writer as this user.
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&root)
-        .expect("fixture directory must be new");
+    #[cfg(unix)]
+    let private = {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut builder = fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder
+    };
+    // Windows directories inherit the artifact directory's access control list.
+    #[cfg(windows)]
+    let private = fs::DirBuilder::new();
+    private.create(&root).expect("fixture directory must be new");
     for case in CASES {
         let case_root = root.join(case);
-        for sub in ["home", "cwd", "tmp", "config", "cache", "xdg-data"] {
+        for sub in BASES.iter().map(|(_, sub)| *sub).chain(["cwd"]) {
             fs::create_dir_all(case_root.join(sub)).unwrap();
         }
         fs::write(
@@ -275,7 +309,8 @@ fn isolated_active_ini_cases() {
             format!("runtime-configuration-fixture-v1\ncase={case}\n"),
         )
         .unwrap();
-        let output = Command::new(std::env::current_exe().unwrap())
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
             .args([
                 "--exact",
                 "bootstrap_paths::runtime_configuration_contracts::isolated_active_ini_cases",
@@ -284,12 +319,16 @@ fn isolated_active_ini_cases() {
             ])
             .env_clear()
             .env(CASE_ENV, case)
-            .env("HP2_ARTIFACT_DIR", &case_root)
-            .env("HOME", case_root.join("home"))
-            .env("TMPDIR", case_root.join("tmp"))
-            .env("XDG_CONFIG_HOME", case_root.join("config"))
-            .env("XDG_CACHE_HOME", case_root.join("cache"))
-            .env("XDG_DATA_HOME", case_root.join("xdg-data"))
+            .env("HP2_ARTIFACT_DIR", &case_root);
+        for (key, sub) in BASES {
+            command.env(key, case_root.join(sub));
+        }
+        // The system directory variable belongs to Windows itself, not to the user profile.
+        #[cfg(windows)]
+        if let Some(system_root) = std::env::var_os("SystemRoot") {
+            command.env("SystemRoot", system_root);
+        }
+        let output = command
             .env("LC_ALL", "C")
             .env("TZ", "UTC")
             .current_dir(case_root.join("cwd"))

@@ -4,6 +4,9 @@
 //! (indexed 540, out float plus bool, object return) are called from interpreted bytecode through
 //! the marshalling bridge and from a compiled caller through `execute_script_function`. Both are
 //! compared with verbatim copies of the removed frame handlers.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{self, AActor, ALevelInfo, ANavigationPoint, APawn, FFrame, TArrayRaw, UClass, UFunction, ULevel, UObject, UProperty, UStruct};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::canonical_vm_native::{finish_arguments, step_argument, step_argument_out};
@@ -166,7 +169,7 @@ fn retail_engine_frame_free_natives_match_their_frame_adapters() {
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     // The production frozen-retail owner: the interpreted caller below is a real retail Engine.Actor function.
     let owner = EngineOwner::new(CoreOptions {

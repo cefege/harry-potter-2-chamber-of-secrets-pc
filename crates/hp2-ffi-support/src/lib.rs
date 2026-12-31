@@ -158,6 +158,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn strerror_uses_the_system_message_text_without_errno_suffix() {
+        // Windows owns the code space (here ERROR_FILE_NOT_FOUND) and the message
+        // text, which follows the user's display language, so only its shape is
+        // fixed: a resolved message, trimmed, with no " (os error N)" suffix.
+        const ERROR_FILE_NOT_FOUND: i32 = 2;
+        let text = strerror(ERROR_FILE_NOT_FOUND);
+        assert!(!text.is_empty());
+        assert!(!text.starts_with("OS Error "), "unresolved message: {text}");
+        assert_eq!(text, text.trim_end(), "trailing line break: {text:?}");
+        assert!(!text.contains("os error"), "{text}");
+    }
+
+    #[test]
     fn strerror_never_leaves_the_os_error_suffix_attached() {
         // Platform-independent: whatever the message text is on this
         // platform, io::Error::Display's " (os error N)" suffix must

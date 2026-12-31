@@ -285,6 +285,9 @@ pub use fractal_owner::{fire_texture_probe_step, FireTextureProbeStep};
 #[cfg(test)]
 mod core_script_object_profile_tests;
 #[cfg(test)]
+#[path = "../tests/support/fixture_assets.rs"]
+mod fixture_assets;
+#[cfg(test)]
 mod core_script_commandlet_profile_tests;
 #[cfg(test)]
 mod authored_empty_profile_tests;

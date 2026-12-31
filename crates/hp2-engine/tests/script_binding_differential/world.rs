@@ -104,7 +104,7 @@ fn stage(data: &Path, root: &Path) {
         if !entry.file_type().expect("file type").is_file() { continue; }
         let destination = root.join("System").join(entry.file_name());
         if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-            std::os::unix::fs::symlink(fs::canonicalize(entry.path()).expect("resolve asset"), destination).expect("link immutable asset");
+            crate::fixture_assets::stage(fs::canonicalize(entry.path()).expect("resolve asset"), destination).expect("link immutable asset");
         } else {
             fs::copy(entry.path(), destination).expect("copy isolated configuration");
         }
@@ -112,7 +112,7 @@ fn stage(data: &Path, root: &Path) {
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).expect("resolve directory"), root.join(dir)).expect("link immutable directory");
+            crate::fixture_assets::stage(fs::canonicalize(source).expect("resolve directory"), root.join(dir)).expect("link immutable directory");
         }
     }
 }

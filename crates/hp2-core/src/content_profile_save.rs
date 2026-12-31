@@ -118,26 +118,30 @@ mod tests {
         assert_eq!(fs::read(root.join("user.usa")).unwrap(), b"untouched");
         assert!(!file.exists());
     }
-    #[cfg(unix)]
+    /// Windows distinguishes directory and file links, removes a directory link as a
+    /// directory, and needs the symbolic-link privilege to create either.
     #[test]
     fn content_save_profile_rejects_symlink_components() {
-        use std::os::unix::fs::symlink;
+        #[cfg(unix)]
+        use std::{fs::remove_file as remove_dir_link, os::unix::fs::{symlink as symlink_dir, symlink as symlink_file}};
+        #[cfg(windows)]
+        use std::{fs::remove_dir as remove_dir_link, os::windows::fs::{symlink_dir, symlink_file}};
         let temp = Temp::new();
         let outside = temp.0.join("outside");
         fs::create_dir(&outside).unwrap();
         let p = profile(1, 2, "v");
         let base = temp.0.join("Save");
         fs::create_dir(&base).unwrap();
-        symlink(&outside, base.join("Profiles")).unwrap();
+        symlink_dir(&outside, base.join("Profiles")).unwrap();
         assert!(select(base.clone(), Some(&p)).is_err());
-        fs::remove_file(base.join("Profiles")).unwrap();
+        remove_dir_link(base.join("Profiles")).unwrap();
         fs::create_dir(base.join("Profiles")).unwrap();
         let root = base.join("Profiles").join(p.fingerprint());
-        symlink(&outside, &root).unwrap();
+        symlink_dir(&outside, &root).unwrap();
         assert!(select(base.clone(), Some(&p)).is_err());
-        fs::remove_file(&root).unwrap();
+        remove_dir_link(&root).unwrap();
         fs::create_dir(&root).unwrap();
-        symlink(outside.join("record"), root.join("content.ini")).unwrap();
+        symlink_file(outside.join("record"), root.join("content.ini")).unwrap();
         assert!(select(base, Some(&p)).is_err());
         assert!(!outside.join("record").exists());
     }

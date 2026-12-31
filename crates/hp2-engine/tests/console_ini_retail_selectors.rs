@@ -1,3 +1,6 @@
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 // Exercise loaded PlayerPawn.ConsoleCommand through the frozen-profile call owner.
 include!("console_vm_native_owner_contracts.rs");
 #[path = "console_ini/loaded_command.rs"]
@@ -20,7 +23,7 @@ fn unmodified_retail_selectors_route_through_loaded_vm() {
     copy_system(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let system = root.join("System/Default.ini");
     let user = root.join("System/DefUser.ini");

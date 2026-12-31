@@ -108,10 +108,12 @@ mod tests {
             // Missing extensionless saved requests must not reuse a cached current linker.
             assert!(unsafe { super::super::get_package_linker(access, &path, 1, parent, None) }.is_err());
         }
-        #[cfg(unix)] {
-            std::os::unix::fs::symlink(&outside, save.join("escape")).unwrap();
-            assert!(super::super::package_path(access, &save.join("escape/Outside.usa")).is_err());
-        }
+        // A directory link out of the save root; Windows needs the symbolic-link privilege.
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, save.join("escape")).unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(&outside, save.join("escape")).unwrap();
+        assert!(super::super::package_path(access, &save.join("escape/Outside.usa")).is_err());
         owner.shutdown().unwrap();
         let profile = crate::content_profile::ContentProfile::new([1; 32], [2; 32],
             vec![crate::content_profile::ContentMod { id: "test".into(), version: "1".into() }],

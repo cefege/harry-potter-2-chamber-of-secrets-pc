@@ -1,4 +1,7 @@
 //! Strict canonical Engine package acceptance for the G1 prototype gate.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_engine::EngineOwner;
@@ -39,7 +42,7 @@ fn prototype_owner(label: &str) -> (EngineOwner, PathBuf) {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(directory);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(directory))
+            crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory))
                 .expect("link the prototype package dependency directory");
         }
     }

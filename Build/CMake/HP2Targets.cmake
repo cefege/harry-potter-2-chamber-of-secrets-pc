@@ -1007,7 +1007,7 @@ foreach(_hp2_snapshot_host_case IN ITEMS
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-core --test=script_post_call_hook
+        --package=hp2-core --features=script-reference --test=script_post_call_hook
         "snapshot_host::${_hp2_snapshot_host_case}" -- --exact --test-threads=1
     )
     set_tests_properties("core_${_hp2_snapshot_host_case}" PROPERTIES
@@ -1034,7 +1034,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/HarryPotter2/Unreal/System/Core.u"
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-core --test=script_post_call_hook -- --test-threads=1
+        --package=hp2-core --features=script-reference --test=script_post_call_hook -- --test-threads=1
     )
     set_tests_properties(core_script_post_call_hook PROPERTIES LABELS "fast;data-prototype")
     hp2_add_behavior_test(core_script_argument_snapshot_contracts "${CMAKE_COMMAND}" -E env
@@ -1042,22 +1042,24 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/HarryPotter2/Unreal/System/Core.u"
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-core --test=script_post_call_hook
+        --package=hp2-core --features=script-reference --test=script_post_call_hook
         lazy_arguments::stock_and_scoped_lazy_arguments_preserve_reentry_context_and_failure
         -- --exact --test-threads=1
     )
     set_tests_properties(core_script_argument_snapshot_contracts PROPERTIES LABELS "fast;data-prototype")
-    hp2_add_behavior_test(core_script_let_snapshot_contracts "${CMAKE_COMMAND}" -E env
-        "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
-        "${HP2_CARGO_EXECUTABLE}" test --locked --offline
-        "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-core --test=script_post_call_hook
-        assignment_value::assignment_value_delegation_matches_stock_and_respects_live_destinations
-        -- --exact --test-threads=1
-    )
-    set_tests_properties(core_script_let_snapshot_contracts PROPERTIES LABELS "fast;data-prototype")
 endif()
+
+# The assignment witness uses only fixture-owned bytecode in the real Core VM.
+hp2_add_behavior_test(core_script_let_snapshot_contracts "${CMAKE_COMMAND}" -E env
+    "CARGO_HOME=${HP2_CARGO_HOME}"
+    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "${HP2_CARGO_EXECUTABLE}" test --locked --offline
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
+    --package=hp2-core --features=script-reference --test=script_post_call_hook
+    assignment_value::assignment_value_delegation_matches_stock_and_respects_live_destinations
+    -- --exact --test-threads=1
+)
+set_tests_properties(core_script_let_snapshot_contracts PROPERTIES LABELS "fast;data-none")
 
 hp2_add_behavior_test(stock_fps_replay_contracts "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/RetailStockFpsContracts.py"
@@ -2439,7 +2441,7 @@ hp2_add_behavior_test(retail_script_no_vm "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-core --test retail_script_no_vm
+    --package=hp2-core --no-default-features --features=retail-no-vm-contract --test retail_script_no_vm
     -- --test-threads=1
 )
 set_tests_properties(retail_script_no_vm PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)

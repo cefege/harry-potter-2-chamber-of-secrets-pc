@@ -2067,10 +2067,26 @@ mod direct_trace_tests {
 
 #[cfg(test)]
 mod rng_trace_metadata_tests {
-    use std::os::unix::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
 
     use super::*;
+
+    /// `path` as `getenv("HP2_RNG_TRACE")` hands it to the narrow C `fopen`.
+    #[cfg(unix)]
+    fn narrow_path(path: &Path) -> Vec<u8> {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+
+    /// Windows' narrow `getenv` and `fopen` use the ANSI code page; ASCII is the
+    /// spelling every code page shares, so the fixture path must be ASCII.
+    #[cfg(windows)]
+    fn narrow_path(path: &Path) -> Vec<u8> {
+        let text = path.to_str().filter(|text| text.is_ascii()).unwrap_or_else(|| {
+            panic!("the narrow CRT trace path must be ASCII: {}", path.display())
+        });
+        text.as_bytes().to_vec()
+    }
 
     /// The `HP2_RNG_TRACE` + `HP2_RNG_TRACE_LIMIT=8` startup state from
     /// `Tests/RngTraceMetadataTests.cpp`, built directly so the contract does
@@ -2080,7 +2096,7 @@ mod rng_trace_metadata_tests {
             enabled: true,
             ordinal_enabled: true,
             storage_available: true,
-            path: path.as_os_str().as_bytes().to_vec(),
+            path: narrow_path(path),
             limit: 8,
             samples: (0..8).map(|_| Sample::default()).collect(),
             tick_boundaries: (0..8).map(|_| TickBoundary::default()).collect(),

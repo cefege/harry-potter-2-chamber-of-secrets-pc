@@ -76,11 +76,16 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
     fn layout_paths_preserve_non_unicode_arguments() {
+        #[cfg(unix)]
         use std::os::unix::ffi::OsStringExt;
+        #[cfg(windows)]
+        use std::os::windows::ffi::OsStringExt;
+        #[cfg(unix)]
         let path = OsString::from_vec(vec![b'a', 0xff]);
+        #[cfg(windows)]
+        let path = OsString::from_wide(&[u16::from(b'a'), 0xd800]);
         let args = vec![OsString::from("--data-root"), path.clone(),
             OsString::from("--output"), OsString::from("out.json")];
         assert_eq!(parse_layout_args(&args).map(|pair| pair.0), Ok(PathBuf::from(path)));

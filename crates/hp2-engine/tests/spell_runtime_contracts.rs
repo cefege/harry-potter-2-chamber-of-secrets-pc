@@ -6,6 +6,9 @@
 //! the CMake-side spelling), and a bare `cargo test` falls back to the
 //! checkout's `HarryPotter2/Unreal`. A libtest harness rejects the C++
 //! `-datadir=` argument, so the root is never taken from `argv`.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{ULinkerLoad, UObject, UStruct};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
@@ -85,7 +88,7 @@ fn isolated_root() -> PathBuf {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(directory);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(directory))
+            crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory))
                 .expect("link the prototype package dependency directory");
         }
     }
