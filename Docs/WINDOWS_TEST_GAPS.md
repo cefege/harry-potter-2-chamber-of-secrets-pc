@@ -1,15 +1,18 @@
 # Windows test gaps (known failures)
 
-The Windows CI jobs (`windows-x64`, `windows-arm64` in `.github/workflows/ci.yml`)
-run the same strict `cargo test --locked --workspace` as the Linux jobs. Until the
-test code below is ported, that step fails. It is not skipped, filtered or marked
-`continue-on-error`. Later steps run under their own conditions, so the packages and
-the data-none CTest evidence are still produced, and the job stays red.
+The Windows CI jobs run strict `cargo test --locked --workspace`. Later steps run
+under their own conditions so the artifacts and data-none CTest evidence can still
+be produced when workspace tests fail.
 
-This list records the state when the Windows build track landed. Remove entries as
-the port lands; add an entry only with the evidence that shows it.
+The `win/test-port` track through `ebdfd8b` reported a passing
+`cargo check --locked --workspace --tests` on Windows x64, Windows ARM64, and
+macOS. Native CI still has to run the linked workspace tests after integration.
+`retail_script_no_vm` is selected separately by CTest with
+`--no-default-features --features=retail-no-vm-contract`, retains its compile
+error with `script-reference`, and requires verified retail data. Neither
+workspace compilation nor data-none CI qualifies that test.
 
-## Test targets that do not compile for `*-pc-windows-msvc`
+## Historical test compilation failures before the test port
 
 Evidence: `cargo build --locked --workspace --tests --keep-going` for
 `x86_64-pc-windows-msvc` (cargo-xwin 0.23.1, Rust 1.99.1) after `windows-support` was
@@ -59,9 +62,9 @@ from the feature-unified workspace build; CTest selects features per test:
 | hp2-engine | test `script_binding_differential` | 1 → 3 |
 | hp2-engine | test `stat_log_vm_native_owner_contracts` | 2 → 5 |
 
-## Broken on every platform (not Windows-specific)
+## Historical cross-platform compile blockers
 
-These also stop `cargo test --workspace` on macOS and Linux:
+Before the test port, these also stopped `cargo test --workspace` on macOS and Linux:
 
 - `hp2-core` test `script_post_call_hook`:
   `tests/script_post_call_hook/assignment_value.rs` includes
