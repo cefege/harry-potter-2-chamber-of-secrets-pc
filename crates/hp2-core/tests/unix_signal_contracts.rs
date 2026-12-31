@@ -230,10 +230,7 @@ mod console {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn SetConsoleCtrlHandler(
-            handler: Option<extern "system" fn(u32) -> i32>,
-            add: i32,
-        ) -> i32;
+        fn SetConsoleCtrlHandler(handler: Option<extern "system" fn(u32) -> i32>, add: i32) -> i32;
         fn GenerateConsoleCtrlEvent(event: u32, process_group: u32) -> i32;
     }
 
