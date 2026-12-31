@@ -250,10 +250,11 @@ mod imp {
     pub(in super::super) fn stderr(bytes: &[u8]) {
         // SAFETY: GetStdHandle has no preconditions; a missing console yields an invalid or
         // null handle, which is skipped.
-        if let Ok(handle) = unsafe { GetStdHandle(STD_ERROR_HANDLE) } {
-            if !handle.is_invalid() && !handle.0.is_null() {
-                write_handle(handle, bytes);
-            }
+        if let Ok(handle) = unsafe { GetStdHandle(STD_ERROR_HANDLE) }
+            && !handle.is_invalid()
+            && !handle.0.is_null()
+        {
+            write_handle(handle, bytes);
         }
     }
 

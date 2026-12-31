@@ -173,10 +173,10 @@ unsafe fn write_report(
         }
         append_bytes(b"\"");
     }
-    if LOG_HINT.at(0) != 0 {
-        if let Some(total) = raw_io::read_tail(LOG_HINT.text_z(), &LOG_TAIL) {
-            append_log_tail_json(total);
-        }
+    if LOG_HINT.at(0) != 0
+        && let Some(total) = raw_io::read_tail(LOG_HINT.text_z(), &LOG_TAIL)
+    {
+        append_log_tail_json(total);
     }
 
     let mut frame_count = 0usize;

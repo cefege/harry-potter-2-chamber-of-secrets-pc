@@ -134,7 +134,8 @@ unsafe extern "system" fn progress_events(
         }
         TDN_TIMER if !state.done => {
             // A panic must not unwind into comctl32; treat it as the end of the wait.
-            if catch_unwind(AssertUnwindSafe(|| (state.finished)())).unwrap_or(true) {
+            let finished = catch_unwind(AssertUnwindSafe(|| (state.finished)())).unwrap_or(true);
+            if finished {
                 state.done = true;
                 // SAFETY: `window` is the live task dialog; this closes it like Cancel would.
                 unsafe {
