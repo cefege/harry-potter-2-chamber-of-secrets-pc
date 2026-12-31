@@ -155,6 +155,26 @@ function(hp2_add_behavior_test test_name target)
             "TSAN_OPTIONS=halt_on_error=1"
         )
     endif()
+    if(WIN32)
+        # Windows resolves the profile, per-user data (%APPDATA% user/saves,
+        # %LOCALAPPDATA% imported data) and temporary files from these variables,
+        # not HOME/TMPDIR/XDG: point them into the same per-test tree so a test
+        # never reads or writes the real profile. PYTHONUTF8=1 matches the UTF-8
+        # mode Python already uses under LC_ALL=C on macOS/Linux. TEMP/TMP follow
+        # TMPDIR; the AppData layout under Home matches
+        # hp2_proc.windows_profile_environment for harness children.
+        set(_hp2_test_appdata "${_hp2_test_home}/AppData/Roaming")
+        set(_hp2_test_localappdata "${_hp2_test_home}/AppData/Local")
+        file(MAKE_DIRECTORY "${_hp2_test_appdata}" "${_hp2_test_localappdata}")
+        list(APPEND _hp2_test_env
+            "USERPROFILE=${_hp2_test_home}"
+            "APPDATA=${_hp2_test_appdata}"
+            "LOCALAPPDATA=${_hp2_test_localappdata}"
+            "TEMP=${_hp2_test_tmp}"
+            "TMP=${_hp2_test_tmp}"
+            "PYTHONUTF8=1"
+        )
+    endif()
     # Every test gets a data-profile label by default. CI selects with
     # `ctest -L data-none`, so a test with no LABELS property is silently
     # omitted from the run a data-less checkout can execute. Deriving the

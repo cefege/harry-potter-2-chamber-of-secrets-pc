@@ -110,6 +110,11 @@ Every behavioral test registered through `hp2_add_behavior_test` runs with:
 - a 900-second timeout. A timeout is a first-class failure with retained
   artifacts; deterministic contracts must never hang a verification run.
 
+On Windows (`if(WIN32)`) the same per-test tree also backs `USERPROFILE`,
+`APPDATA=<Home>/AppData/Roaming`, `LOCALAPPDATA=<Home>/AppData/Local` and
+`TEMP`/`TMP` (= `TMPDIR`), and `PYTHONUTF8=1` gives Python the UTF-8 mode it
+already has under `LC_ALL=C` elsewhere.
+
 ## Artifact layout
 
 Per test, under the configured binary directory:
