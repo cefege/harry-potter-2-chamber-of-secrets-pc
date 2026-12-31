@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreOwner, RuntimeResult};
@@ -106,10 +106,26 @@ fn staged_user_conflict_rolls_back_patch_and_keeps_prior_dirty_state() {
     assert!(!text.contains("W=Jump"));
 }
 
-#[cfg(unix)]
+/// Makes publishing `file` fail while `blocked`. Unix denies writes to its
+/// directory, so staging fails. Windows ignores the read-only attribute on
+/// directories; a read-only `file` makes the atomic replacement fail instead.
+fn block_publication(file: &Path, blocked: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if blocked { 0o500 } else { 0o700 };
+        fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(windows)]
+    {
+        let mut permissions = fs::metadata(file).unwrap().permissions();
+        permissions.set_readonly(blocked);
+        fs::set_permissions(file, permissions).unwrap();
+    }
+}
+
 #[test]
 fn staged_user_write_failure_does_not_leak_into_later_shutdown() {
-    use std::os::unix::fs::PermissionsExt;
     let (owner, game, _) = fixture();
     let user_path = game.with_file_name("User.ini");
     fs::write(&user_path, b"[Engine.Input]\nW=MoveForward\n").unwrap();
@@ -118,11 +134,10 @@ fn staged_user_write_failure_does_not_leak_into_later_shutdown() {
     access
         .config_get_units_from(Some(&user), &units("Engine.Input"), &units("W"))
         .unwrap();
-    let dir = game.parent().unwrap();
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o500)).unwrap();
+    block_publication(&user_path, true);
     let result =
         access.config_update_user_staged(&[(units("Engine.Input"), units("W"), units("Jump"))]);
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    block_publication(&user_path, false);
     assert!(result.is_err());
     assert_eq!(
         access
@@ -199,7 +214,7 @@ fn externally_created_file_is_not_overwritten() {
 #[cfg(unix)]
 #[test]
 fn replacement_preserves_permissions_and_rejects_symlinks() {
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::PermissionsExt;
     let (owner, game, filename) = fixture();
     fs::write(&game, b"[Display]\nShowFPS=False\n").unwrap();
     fs::set_permissions(&game, fs::Permissions::from_mode(0o640)).unwrap();
@@ -220,7 +235,21 @@ fn replacement_preserves_permissions_and_rejects_symlinks() {
         0o640
     );
     owner.shutdown().unwrap();
+    symlinked_configuration_is_rejected(|target, link| std::os::unix::fs::symlink(target, link));
+}
 
+/// Windows permissions are only the read-only attribute, and a read-only file cannot
+/// be replaced at all, so only the symlink half applies. Creating the link needs the
+/// symbolic-link privilege (Developer Mode or an elevated process).
+#[cfg(windows)]
+#[test]
+fn replacement_rejects_symlinks() {
+    symlinked_configuration_is_rejected(|target, link| {
+        std::os::windows::fs::symlink_file(target, link)
+    });
+}
+
+fn symlinked_configuration_is_rejected(symlink: fn(&Path, &Path) -> std::io::Result<()>) {
     let (owner, link, filename) = fixture();
     let target = link.with_file_name("target.ini");
     let original = b"[Display]\nShowFPS=False\n";

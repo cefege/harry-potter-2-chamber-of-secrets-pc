@@ -636,11 +636,24 @@ mod tests {
         assert!(copy());
         assert_eq!(std::fs::read(&destination).unwrap(),bytes,"copy spans the 64 KiB archive boundary without truncating the tail");
         std::fs::write(&destination,b"preserve on writer failure").unwrap();
-        std::fs::set_permissions(&destination,std::fs::Permissions::from_mode(0o400)).unwrap();
+        set_read_only(&destination,true);
         assert!(!copy(),"the default Copy does not make a read-only destination writable");
         assert_eq!(std::fs::read(&destination).unwrap(),b"preserve on writer failure");
         assert_eq!(std::fs::read(&source).unwrap(),bytes,"copy failure retains the original source");
-        std::fs::set_permissions(&destination,std::fs::Permissions::from_mode(0o600)).unwrap();
+        set_read_only(&destination,false);
         owner.shutdown().unwrap();
+    }
+
+    /// Owner read-only (mode 0400) or writable (0600); Windows uses the read-only
+    /// attribute, as the Chmod leaf does there.
+    fn set_read_only(path:&std::path::Path,read_only:bool){
+        #[cfg(not(windows))]
+        std::fs::set_permissions(path,std::fs::Permissions::from_mode(if read_only{0o400}else{0o600})).unwrap();
+        #[cfg(windows)]
+        {
+            let mut permissions=std::fs::metadata(path).unwrap().permissions();
+            permissions.set_readonly(read_only);
+            std::fs::set_permissions(path,permissions).unwrap();
+        }
     }
 }
