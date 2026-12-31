@@ -269,7 +269,9 @@ unset(_hp2_program_files_x86)
 if(HP2_ISCC)
     file(TO_NATIVE_PATH "${HP2_WINDOWS_STAGE_DIR}" _hp2_iss_source)
     file(TO_NATIVE_PATH "${HP2_WINDOWS_DIST_DIR}" _hp2_iss_output)
-    file(TO_NATIVE_PATH "${PROJECT_SOURCE_DIR}/Build/windows/AppIcon.ico" _hp2_iss_icon)
+    # The executable embeds the same icon (crates/hp2-game/build.rs), so the setup
+    # program, the Start-menu shortcut and the game look alike.
+    file(TO_NATIVE_PATH "${PROJECT_SOURCE_DIR}/crates/hp2-game/windows/hp2_game.ico" _hp2_iss_icon)
     add_custom_target(hp2_windows_installer
         COMMAND "${CMAKE_COMMAND}" -E rm -f "${HP2_WINDOWS_INSTALLER}"
         COMMAND "${HP2_ISCC}" /Qp

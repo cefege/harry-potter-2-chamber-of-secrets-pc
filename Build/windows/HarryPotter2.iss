@@ -2,7 +2,7 @@
 ;
 ; Built by the hp2_windows_installer CMake target, which passes every input:
 ;   ISCC /DAppVersion=0.2.2 /DArch=x64|arm64 /DPackageDir=<staged package>
-;        /DOutputDir=<dist dir> /DSetupIconFile=<Build/windows/AppIcon.ico>
+;        /DOutputDir=<dist dir> /DSetupIconFile=<crates/hp2-game/windows/hp2_game.ico>
 ;        Build/windows/HarryPotter2.iss
 ; The staged package is the same tree the ZIP contains (HP2Install.cmake).
 ;

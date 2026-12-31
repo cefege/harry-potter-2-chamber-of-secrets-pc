@@ -159,9 +159,13 @@ drops `+crt-static` without warning, so leave both unset.
 `Build/check_windows_package.py` rejects any executable that imports
 `vcruntime*`, `msvcp*`, `ucrtbase*` or `api-ms-win-crt-*`.
 
-**Icon.** `Build/windows/AppIcon.ico` is checked in. It is regenerated on macOS from
-the app icon artwork with `python3 Build/make_windows_icon.py` (after
-`Build/make_app_icon.py`). The installer uses it, and the game's own resources may too.
+**Icon and version.** `crates/hp2-game/build.rs` embeds
+`crates/hp2-game/windows/hp2_game.ico` (regenerated on macOS by
+`crates/hp2-game/windows/make_icon.py` from the app icon artwork), and the installer
+uses the same file. CMake passes `CMakeLists.txt`'s `VERSION` to `build.rs` as
+`HP2_PRODUCT_VERSION` for the executable's VERSIONINFO, and to Inno Setup for the
+installer. A plain Cargo build falls back to the Cargo workspace version.
+`check_windows_package.py --expect-version` verifies both.
 
 **Licenses.** `ThirdParty/rust/RUNTIME-LICENSES-WINDOWS.txt` adds the notices of
 the Windows-only Rust packages to `RUNTIME-LICENSES.txt`. Regenerate it with
