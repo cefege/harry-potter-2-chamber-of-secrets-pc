@@ -294,7 +294,7 @@ pub mod tests {
         for dir in ["Maps", "Textures", "Sounds", "Music"] {
             let path = source.join(dir);
             if path.is_dir() {
-                std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
             }
         }
         let ini = root.join("System/Default.ini");

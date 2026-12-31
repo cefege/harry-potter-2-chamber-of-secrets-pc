@@ -1,4 +1,7 @@
 //! Retail Engine indexed-native return extents in skipped context expressions.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{self, AActor, ALevelInfo, TArrayRaw, UClassProperty, UFunction, ULevel, UObject, UObjectProperty, UProperty, UStruct, UStructProperty};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
@@ -116,7 +119,7 @@ fn retail_external_native_context_result_widths() {
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = EngineOwner::new(CoreOptions {
         content_profile: None,

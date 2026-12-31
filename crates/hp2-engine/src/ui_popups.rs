@@ -376,7 +376,7 @@ mod popup_lesson_gc_witness {
         for dir in ["Maps", "Textures", "Sounds", "Music"] {
             let source = data.join(dir);
             if source.is_dir() {
-                std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
             }
         }
         let owner = crate::EngineOwner::new(CoreOptions {

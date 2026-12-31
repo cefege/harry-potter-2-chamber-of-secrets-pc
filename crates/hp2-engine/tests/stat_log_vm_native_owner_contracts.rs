@@ -13,11 +13,22 @@ mod declared;
 use std::{
     ffi::c_void,
     fs,
-    os::unix::fs::PermissionsExt,
     path::Path,
     ptr,
     time::{Duration, Instant},
 };
+
+fn make_read_only(path: &Path) {
+    let mut permissions = fs::metadata(path).unwrap().permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(0o400);
+    }
+    #[cfg(windows)]
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions).unwrap();
+}
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
     Ok(())
@@ -360,9 +371,9 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
         let local = root.join("local.tmp");
         let final_local = root.join("local.log");
         fs::write(&local, b"old").unwrap();
-        fs::set_permissions(&local, fs::Permissions::from_mode(0o400)).unwrap();
+        make_read_only(&local);
         fs::write(&final_local, b"replace").unwrap();
-        fs::set_permissions(&final_local, fs::Permissions::from_mode(0o400)).unwrap();
+        make_read_only(&final_local);
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*log).stat_log_file),

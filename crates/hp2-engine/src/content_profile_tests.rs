@@ -166,10 +166,14 @@ fn referenced_files_reject_traversal_symlinks_and_wrong_case() {
     for path in ["", "/Textures/A.utx", "Textures//A.utx", "./Textures/A.utx", "Textures/../mod.ini", "Textures\\A.utx", "Textures/a.utx", "Textures/A.utx\0"] {
         assert!(checked_file(&root, path).is_err(), "{path:?}");
     }
-    std::os::unix::fs::symlink(root.join("Textures"), root.join("Linked")).unwrap();
+    #[cfg(unix)]
+    use std::os::unix::fs::{symlink as symlink_dir, symlink as symlink_file};
+    #[cfg(windows)]
+    use std::os::windows::fs::{symlink_dir, symlink_file};
+    symlink_dir(root.join("Textures"), root.join("Linked")).unwrap();
     assert!(checked_file(&root, "Linked/A.utx").unwrap_err().contains("symlink"));
     fs::remove_file(root.join("mod.ini")).unwrap();
-    std::os::unix::fs::symlink(root.join("Textures/A.utx"), root.join("mod.ini")).unwrap();
+    symlink_file(root.join("Textures/A.utx"), root.join("mod.ini")).unwrap();
     assert!(rejection(fixture.load(&[root])).contains("symlink"));
 }
 

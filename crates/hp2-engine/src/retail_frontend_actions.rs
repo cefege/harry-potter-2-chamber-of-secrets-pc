@@ -348,9 +348,12 @@ mod tests {
         assert_eq!(fs::read(saves.join("Entry_pa.usa")).unwrap(), b"legacy actors");
         assert!(has_legacy_save(a).unwrap());
         assert!(saves.join("Slot0/cache").is_dir());
-        #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(saves.join("Slot2"), saves.join("Slot3")).unwrap();
+            #[cfg(unix)]
+            use std::os::unix::fs::symlink as symlink_dir;
+            #[cfg(windows)]
+            use std::os::windows::fs::symlink_dir;
+            symlink_dir(saves.join("Slot2"), saves.join("Slot3")).unwrap();
             assert!(crate::game_save_owner::reset_retail_slot(a, 3).is_err());
             assert_eq!(fs::read(saves.join("Slot2/Save0.usa")).unwrap(), b"");
         }

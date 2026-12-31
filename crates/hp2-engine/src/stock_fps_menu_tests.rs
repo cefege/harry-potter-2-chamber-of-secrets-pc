@@ -123,7 +123,7 @@ fn retail_layout_supports_adapter() {
     copy_tree(&source.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let path = source.join(dir);
-        if path.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap(); }
+        if path.is_dir() { crate::fixture_assets::stage(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = crate::EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"), command_line: vec![], output, log_file: None }).unwrap();
     let access = owner.access();
@@ -181,7 +181,7 @@ fn retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts() {
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let path = source.join(dir);
         if path.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
+            crate::fixture_assets::stage(fs::canonicalize(path).unwrap(), root.join(dir)).unwrap();
         }
     }
     let ini = root.join("System/FpsWitness.ini");

@@ -234,7 +234,7 @@ fn native_frame_free_registry_reconciliation_engine() {
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = EngineOwner::new(CoreOptions {
         content_profile: None,

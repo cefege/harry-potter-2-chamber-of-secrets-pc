@@ -132,7 +132,7 @@ fn stage(data: &Path, root: &Path) {
         if !entry.file_type().expect("file type").is_file() { continue; }
         let destination = root.join("System").join(entry.file_name());
         if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-            std::os::unix::fs::symlink(fs::canonicalize(entry.path()).expect("retail package path"), destination).expect("link package");
+            crate::fixture_assets::stage(fs::canonicalize(entry.path()).expect("retail package path"), destination).expect("link package");
         } else {
             fs::copy(entry.path(), destination).expect("copy private config");
         }
@@ -140,7 +140,7 @@ fn stage(data: &Path, root: &Path) {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(directory);
         if source.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(source).expect("retail directory path"), root.join(directory)).expect("link assets");
+            crate::fixture_assets::stage(fs::canonicalize(source).expect("retail directory path"), root.join(directory)).expect("link assets");
         }
     }
 }

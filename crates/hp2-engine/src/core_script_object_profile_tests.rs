@@ -43,7 +43,7 @@ fn stage(compiled: bool) -> PathBuf {
         if entry.file_type().unwrap().is_file() {
             let destination = root.join("System").join(entry.file_name());
             if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-                std::os::unix::fs::symlink(fs::canonicalize(entry.path()).unwrap(), destination).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(entry.path()).unwrap(), destination).unwrap();
             } else {
                 fs::copy(entry.path(), destination).unwrap();
             }

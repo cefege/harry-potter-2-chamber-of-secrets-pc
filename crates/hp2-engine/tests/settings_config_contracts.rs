@@ -351,9 +351,22 @@ fn write_failure_is_reported_and_invalid_patch_does_not_mutate() {
     access
         .config_set_units_from(None, &units("Other"), &units("Pending"), &units("retained"))
         .unwrap();
-    // A read-only directory prevents staging without changing the cached file.
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o500)).unwrap();
+    #[cfg(unix)]
+    let target = &root;
+    #[cfg(windows)]
+    let target = &root.join("Game.ini");
+    let original_permissions = fs::metadata(target).unwrap().permissions();
+    let mut blocked = original_permissions.clone();
+    // Unix denies staging in the directory. Windows ignores the directory's
+    // read-only attribute, so deny replacement of the destination instead.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        blocked.set_mode(0o500);
+    }
+    #[cfg(windows)]
+    blocked.set_readonly(true);
+    fs::set_permissions(target, blocked).unwrap();
     let result = settings_config::apply(
         access,
         &SettingsPatch {
@@ -361,7 +374,7 @@ fn write_failure_is_reported_and_invalid_patch_does_not_mutate() {
             ..Default::default()
         },
     );
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(target, original_permissions).unwrap();
     assert!(matches!(result, Err(SettingsError::CacheOrFlush(_))));
     assert!(
         fs::read_to_string(root.join("Game.ini"))

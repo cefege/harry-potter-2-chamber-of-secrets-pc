@@ -1,4 +1,7 @@
 //! Real data-prototype HGame reflection and console selector characterization.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{UObject, UProperty};
 use hp2_core::{core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult}, name_owner::FindName};
 use hp2_engine::EngineOwner;
@@ -22,7 +25,7 @@ fn real_hgame_globalconfig_fields_and_selector_route() {
     copy_tree(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     // An isolated selector fixture, not an assertion about the retail ini.
     let system = root.join("System/Default.ini");

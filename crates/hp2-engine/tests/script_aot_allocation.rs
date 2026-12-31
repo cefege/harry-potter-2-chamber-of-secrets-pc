@@ -3,6 +3,9 @@
 //! Runs `HGame.DestroyTrigger.Trigger` (live `AllActors` iteration, nested native calls and
 //! `Destroy`) with `activated by trigger` set under the pure-VM Reference owner and under the
 //! Production owner, counting every heap allocation made inside `execute_event`.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::{FVector, engine::generated::{AActor, ALevelInfo, FName, FRotator, TArrayRaw, UClass, UFunction, ULevel, UModel, UObject}};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
@@ -87,12 +90,12 @@ fn stage(data: &Path, root: &Path) {
         if !entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
             fs::copy(entry.path(), destination).expect("copy isolated configuration");
         } else {
-            std::os::unix::fs::symlink(fs::canonicalize(entry.path()).expect("resolve retail asset"), destination).expect("link immutable retail asset");
+            crate::fixture_assets::stage(fs::canonicalize(entry.path()).expect("resolve retail asset"), destination).expect("link immutable retail asset");
         }
     }
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).expect("resolve retail directory"), root.join(dir)).expect("link immutable directory"); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).expect("resolve retail directory"), root.join(dir)).expect("link immutable directory"); }
     }
 }
 unsafe fn construct(access: CoreAccess<'_>, name: &str, outer: *mut UObject) -> *mut UObject {

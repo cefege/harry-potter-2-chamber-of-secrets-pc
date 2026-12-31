@@ -1,5 +1,8 @@
 //! Retail package metadata prerequisite for a stock-menu FPS control.
 //! This test does not create live windows or verify placement or dispatch.
+#[path = "support/fixture_assets.rs"]
+mod fixture_assets;
+
 use hp2_abi::engine::generated::{UProperty, UStruct};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
@@ -28,7 +31,7 @@ fn retail_stock_menu_reflection_prerequisites() {
     copy_tree(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let owner = EngineOwner::new(CoreOptions {
         content_profile: None,

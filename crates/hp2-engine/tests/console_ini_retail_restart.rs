@@ -37,7 +37,7 @@ fn all_six_retail_menu_controls_survive_new_owner_and_package_reload() {
     copy_system(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { std::os::unix::fs::symlink(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() { crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
     }
     let controls = [("ini:HGame.Harry", "bAutoCenterCamera", "False"), ("ini:HGame.Harry", "bAutoQuaff", "False"),
         ("ini:HGame.Harry", "bMoveWhileCasting", "True"), ("ini:HGame.Harry", "ObjectDetail", "ObjectDetailLow"),
@@ -47,15 +47,15 @@ fn all_six_retail_menu_controls_survive_new_owner_and_package_reload() {
     assert!(access.config_get_units_from(Some(&wide("System")), &wide("HGame"), &wide("Harry")).unwrap().is_none());
     assert!(access.config_get_units_from(Some(&wide("System")), &wide("Engine"), &wide("PlayerPawn")).unwrap().is_none());
     for (selector, key, value) in controls {
-        unsafe { real_console(access, pawn.cast(), &string_arg(&format!("SET {selector} {key} {value}"))) };
-        let got = unsafe { real_console(access, pawn.cast(), &string_arg(&format!("GET {selector} {key}"))) };
+        unsafe { real_console(access, pawn.cast(), &format!("SET {selector} {key} {value}")) };
+        let got = unsafe { real_console(access, pawn.cast(), &format!("GET {selector} {key}")) };
         assert!(got.eq_ignore_ascii_case(value), "before restart {key}: {got}");
     }
     first.shutdown().unwrap();
     let (second, pawn, harry) = unsafe { boot_restart_world(&root) };
     let access = second.access();
     for (selector, key, value) in controls {
-        let got = unsafe { real_console(access, pawn.cast(), &string_arg(&format!("GET {selector} {key}"))) };
+        let got = unsafe { real_console(access, pawn.cast(), &format!("GET {selector} {key}")) };
         assert!(got.eq_ignore_ascii_case(value), "after restart {key}: {got}");
         let name = access.intern_str(key, FindName::Find).unwrap();
         let property = unsafe { access.find_field(harry.cast(), name, access.native_class("Core.Property").unwrap()).cast::<UProperty>() };

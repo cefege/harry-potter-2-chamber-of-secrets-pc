@@ -48,7 +48,7 @@ fn stage(label: &str, compiled: bool) -> PathBuf {
         if entry.file_type().unwrap().is_file() {
             let destination = root.join("System").join(entry.file_name());
             if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-                std::os::unix::fs::symlink(fs::canonicalize(entry.path()).unwrap(), destination).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(entry.path()).unwrap(), destination).unwrap();
             } else {
                 fs::copy(entry.path(), destination).unwrap();
             }
@@ -57,7 +57,7 @@ fn stage(label: &str, compiled: bool) -> PathBuf {
     for directory in ["Maps", "Textures", "Sounds", "Music"] {
         let assets = source.join(directory);
         if assets.is_dir() {
-            std::os::unix::fs::symlink(fs::canonicalize(assets).unwrap(), root.join(directory)).unwrap();
+            crate::fixture_assets::stage(fs::canonicalize(assets).unwrap(), root.join(directory)).unwrap();
         }
     }
     for (file, expected) in [("Core.u", "c480e9a6d7afb8f300c581e79459e28d8611685b8327848898246b056d333d9b"),
