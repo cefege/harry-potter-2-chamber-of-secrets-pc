@@ -194,6 +194,11 @@ jobs:
           python-version: "3.13"
       - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
 
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --component clippy --component llvm-tools
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -302,6 +307,11 @@ jobs:
         with:
           python-version: "3.13"
       - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --component clippy --component llvm-tools
 
       - name: Install build dependencies
         run: |
