@@ -14,6 +14,6 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
-# `cargo xtask lint | lint-targets | check <crate>`: see crates/xtask and Docs/BUILDING.md.
+# `cargo xtask lint | lint-targets | check <crate> | deps`: see crates/xtask and Docs/BUILDING.md.
 [alias]
 xtask = "run --quiet -p xtask --"

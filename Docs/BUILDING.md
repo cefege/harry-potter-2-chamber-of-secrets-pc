@@ -380,7 +380,8 @@ cargo xtask check hp2-ini             # Clippy, library unit tests, then the cra
 cargo xtask check hp2-ini --no-ctest  # without CTest (no configured CMake build needed)
 cargo xtask lint                      # Clippy -D warnings for the hand-written workspace
 cargo xtask lint --target aarch64-unknown-linux-gnu
-cargo xtask lint-targets              # host, aarch64 Linux and x64 Windows
+cargo xtask lint-targets              # host, aarch64 Linux, x64 Windows, iOS and Android
+cargo xtask deps                      # cargo deny check + cargo machete
 ```
 
 - `check <crate>` runs Clippy for the crate (and its extra feature sets), `cargo test
@@ -397,7 +398,19 @@ cargo xtask lint-targets              # host, aarch64 Linux and x64 Windows
 - `lint-targets` cross-checks with `--target` (install the targets with `rustup
   target add`). Without a target sysroot it skips `hp2-wgpu`, `hp2-game`, the
   `renderer-wgpu` configuration and `hp2-platform --features native-window`, and says
-  so; those still need the matching host or CI job.
+  so; those still need the matching host or CI job. It then lints the phone targets
+  `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `aarch64-linux-android` (compile-only:
+  no SDK, NDK or Xcode project needed) for exactly `-p hp2-game` and `-p hp2-import --lib
+  --no-default-features`, without `--all-targets`; CI's `mobile` job (push, or
+  `platform` `all`/`mobile`) runs the same six commands.
+- `deps` runs `cargo deny check` against [`deny.toml`](../deny.toml) (licenses, bans,
+  advisories, sources) and `cargo machete` over the hand-written crates (generated
+  `hp2-script-aot*` crates excluded). Install the tools with `cargo install --locked
+  cargo-deny@0.22.3 cargo-machete@0.10.1` (the versions CI's Linux x64 job pins). The
+  check needs network access for the RustSec database. Do not change pins to satisfy it:
+  add a narrowly scoped, commented exception in `deny.toml` (advisory id or exact
+  `crate@version` plus the reason), or a commented `[package.metadata.cargo-machete]
+  ignored` entry for a dependency used only on another OS or feature.
 
 ## Documentation
 

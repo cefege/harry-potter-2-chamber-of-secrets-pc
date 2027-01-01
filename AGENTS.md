@@ -194,7 +194,11 @@ each name confirmed registered first; `--no-ctest` skips CTest, `--list` prints 
 commands). `cargo xtask lint` is CI's Clippy gate (hand-written workspace plus the
 `renderer-wgpu` and, on Linux, `freetype` configurations); `cargo xtask lint-targets`
 repeats it for aarch64 Linux and x64 Windows, skipping and naming the crates that need a
-target sysroot. See "Checking a change" in [Docs/BUILDING.md](Docs/BUILDING.md).
+target sysroot, then lints `hp2-game` and `hp2-import --lib --no-default-features` for
+iOS, the iOS simulator and Android (compile-only; CI's `mobile` job). `cargo xtask deps`
+runs `cargo deny check` (`deny.toml`) and `cargo machete` over the hand-written crates;
+every exception there is narrow and commented, and pins never change to satisfy it. See
+"Checking a change" in [Docs/BUILDING.md](Docs/BUILDING.md).
 
 Test harnesses (`Build/game_test.py`, `Tests/InputScriptSmoke.py`, `Build/perf_baseline.py`)
 run the game hidden by default (`HP2_BACKGROUND=1`: no window, no mouse grab, frames render

@@ -19,6 +19,7 @@ on:
           - linux-arm64
           - windows-x64
           - windows-arm64
+          - mobile
       ctest_regex:
         description: Run only matching data-none CTests; leave blank for the complete job
         type: string
@@ -254,6 +255,15 @@ jobs:
       - name: Rust clippy (FreeType text path)
         if: inputs.ctest_regex == ''
         run: cargo clippy --locked -p hp2-render --features freetype --all-targets -- -D warnings
+
+      # cargo-deny (deny.toml: licenses, bans, advisories, sources) and cargo-machete over
+      # the hand-written crates. Tool versions are pinned; raise them in a separate change.
+      - name: Dependency hygiene
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo install --locked cargo-deny@0.22.3
+          cargo install --locked cargo-machete@0.10.1
+          cargo xtask deps
 
       - name: Configure
         run: |
@@ -831,6 +841,44 @@ jobs:
           path: |
             out/windows-arm64/Testing/Temporary/
             out/windows-arm64/Testing/HP2/*/Artifacts/
+
+  # Phones are a compile-only milestone: keep the game and the importer library
+  # Clippy-clean for iOS, the iOS simulator and Android. No SDK, NDK or Xcode project is
+  # needed for check/Clippy, and nothing here builds, links or runs a phone app.
+  # `cargo xtask lint-targets` runs the same commands locally.
+  mobile:
+    if: github.event_name != 'workflow_dispatch' || ((inputs.platform == 'all' || inputs.platform == 'mobile') && inputs.ctest_regex == '')
+    runs-on: macos-15
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "${channel}" --profile minimal --component clippy --component llvm-tools
+          rustup target add --toolchain "${channel}" aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android
+          rustup show active-toolchain
+
+      - name: Rust clippy (iOS)
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo clippy --locked --target aarch64-apple-ios -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-apple-ios -p hp2-import --lib --no-default-features -- -D warnings
+
+      - name: Rust clippy (iOS simulator)
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo clippy --locked --target aarch64-apple-ios-sim -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-apple-ios-sim -p hp2-import --lib --no-default-features -- -D warnings
+
+      - name: Rust clippy (Android)
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo clippy --locked --target aarch64-linux-android -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-linux-android -p hp2-import --lib --no-default-features -- -D warnings
 
   cask:
     if: github.event_name != 'workflow_dispatch' || (inputs.platform == 'all' && inputs.ctest_regex == '')

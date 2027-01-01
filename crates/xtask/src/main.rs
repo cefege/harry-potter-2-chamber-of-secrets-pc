@@ -20,10 +20,15 @@ usage:
   cargo xtask lint-targets [--list]
       `lint` for the host, then for aarch64-unknown-linux-gnu,
       x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc, skipping crates
-      that need a target sysroot.
+      that need a target sysroot; then, for aarch64-apple-ios,
+      aarch64-apple-ios-sim and aarch64-linux-android, Clippy for hp2-game
+      and for hp2-import --lib --no-default-features only.
   cargo xtask check <crate> [--no-ctest] [--list]
       Clippy for the crate, its library unit tests, then the CTests that
-      Build/crate_tests.toml maps to it, using the host's CMake preset.";
+      Build/crate_tests.toml maps to it, using the host's CMake preset.
+  cargo xtask deps [--list]
+      cargo deny check (deny.toml) and cargo machete; both tools must be
+      installed with `cargo install --locked`.";
 
 /// Generated crates are excluded from linting.
 const GENERATED_CRATES: &str = "hp2-script-aot*";
@@ -34,6 +39,11 @@ const CROSS_TARGETS: [&str; 3] =
 const CROSS_SKIPPED_CRATES: [&str; 2] = ["hp2-wgpu", "hp2-game"];
 const CROSS_SKIPPED_CONFIGS: [&str; 2] =
     ["hp2-engine --features renderer-wgpu (pulls in hp2-wgpu)", "hp2-platform --features native-window"];
+/// Phone targets: compile-only, so only the game and the importer library are linted
+/// there, without `--all-targets` (the same selections as CI's `mobile` job).
+const MOBILE_TARGETS: [&str; 3] = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android"];
+const MOBILE_SELECTIONS: [&[&str]; 2] =
+    [&["-p", "hp2-game"], &["-p", "hp2-import", "--lib", "--no-default-features"]];
 
 /// One external command, printed the way a shell user would type it.
 struct Step {
@@ -63,7 +73,10 @@ impl Step {
 
     fn command(&self, root: &Path) -> Command {
         let mut command = Command::new(self.program);
-        command.args(&self.args).current_dir(root);
+        // `cargo xtask` runs through `cargo run`, which sets CARGO_PKG_NAME for xtask.
+        // cargo-machete 0.10 reads that variable and then treats its own `machete`
+        // subcommand argument as a path, so child commands must not inherit it.
+        command.args(&self.args).current_dir(root).env_remove("CARGO_PKG_NAME");
         command
     }
 
@@ -88,6 +101,55 @@ fn clippy(selection: &[&str], target: Option<&str>) -> Step {
     }
     step.args.extend(["--all-targets", "--", "-D", "warnings"].map(str::to_owned));
     step
+}
+
+/// Clippy for one phone target: the selection's own targets only, because the
+/// phone builds are compile-only and run no tests.
+fn mobile_clippy(selection: &[&str], target: &str) -> Step {
+    let mut step = Step::new("cargo", &["clippy", "--locked", "--target", target]);
+    step.args.extend(selection.iter().map(|arg| (*arg).to_owned()));
+    step.args.extend(["--", "-D", "warnings"].map(str::to_owned));
+    step
+}
+
+/// Fails with installation guidance unless `cargo <subcommand>` is available.
+fn require_cargo_tool(root: &Path, subcommand: &str, package: &str) -> Result<()> {
+    let probe = Step::new("cargo", &[subcommand, "--version"]).command(root).output();
+    match probe {
+        Ok(output) if output.status.success() => Ok(()),
+        _ => Err(format!(
+            "`cargo {subcommand}` is not installed; install it with `cargo install --locked {package}`"
+        )
+        .into()),
+    }
+}
+
+/// The hand-written crate directories (`crates/<name>`), sorted; generated crates excluded.
+fn hand_written_crate_dirs(root: &Path) -> Result<Vec<String>> {
+    let generated_prefix = GENERATED_CRATES.trim_end_matches('*');
+    let mut dirs = Vec::new();
+    for entry in std::fs::read_dir(root.join("crates"))? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with(generated_prefix) && entry.path().join("Cargo.toml").is_file() {
+            dirs.push(format!("crates/{name}"));
+        }
+    }
+    dirs.sort();
+    Ok(dirs)
+}
+
+fn deps(root: &Path, list_only: bool) -> Result<()> {
+    // cargo-machete scans directories, not the workspace: name the hand-written crates
+    // so generated crates, ThirdParty/ and build output are not scanned.
+    let mut machete = Step::new("cargo", &["machete"]);
+    machete.args.extend(hand_written_crate_dirs(root)?);
+    let steps = [Step::new("cargo", &["deny", "check"]), machete];
+    if !list_only {
+        require_cargo_tool(root, "deny", "cargo-deny")?;
+        require_cargo_tool(root, "machete", "cargo-machete")?;
+    }
+    run_all(root, &steps, list_only)
 }
 
 /// The workspace lint for `target` (the host when `None`). `cross` drops the
@@ -251,6 +313,14 @@ fn lint_targets(root: &Path, list_only: bool) -> Result<()> {
             CROSS_SKIPPED_CONFIGS.join(", ")
         );
     }
+    for target in MOBILE_TARGETS {
+        steps.extend(MOBILE_SELECTIONS.iter().map(|selection| mobile_clippy(selection, target)));
+    }
+    println!(
+        "note: phone targets {} lint only hp2-game and hp2-import --lib --no-default-features, \
+         without --all-targets (compile-only; install them with `rustup target add`)",
+        MOBILE_TARGETS.join(", ")
+    );
     run_all(root, &steps, list_only)
 }
 
@@ -271,6 +341,7 @@ fn run(args: &[String]) -> Result<()> {
         (Some("lint"), []) => run_all(&root, &lint_steps(None, false), list_only),
         (Some("lint"), ["--target", target]) => run_all(&root, &lint_steps(Some(target), false), list_only),
         (Some("lint-targets"), []) => lint_targets(&root, list_only),
+        (Some("deps"), []) => deps(&root, list_only),
         (Some("check"), [krate]) => check(&root, krate, true, list_only),
         (Some("check"), [krate, "--no-ctest"] | ["--no-ctest", krate]) => {
             check(&root, krate, false, list_only)

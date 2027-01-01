@@ -1,0 +1,84 @@
+# cargo-deny policy for the Rust workspace (`cargo deny check`, or `cargo xtask deps`).
+#
+# Tuned to the dependency set actually locked in Cargo.lock: every crate comes from
+# crates.io except the workspace members and the two patched copies under
+# ThirdParty/rust (gilrs, hrtf; see `[patch.crates-io]` in Cargo.toml and
+# ThirdParty/sources.json). Dependency versions and pins are not changed to satisfy
+# this file: a finding that is not a configuration matter gets a narrow, commented
+# exception below, so the check passes today and fails on anything new.
+
+[graph]
+# Check every platform the workspace builds for, including the compile-only phone
+# targets, so a platform-only dependency cannot hide from the check.
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-linux-android",
+]
+# The web build (Build/build_web_rust.sh) uses a custom wasm64-unknown-emscripten
+# target spec that cargo-deny cannot evaluate; it is not covered here.
+all-features = false
+
+[advisories]
+# RustSec advisory database. Every ignored advisory or yanked version names its id or
+# exact crate version and the reason; anything not listed here fails the check.
+yanked = "deny"
+unmaintained = "all"
+ignore = [
+    # rtrb 0.3.2 (pinned `=0.3.2` by hp2-audio): double free when an element's Drop
+    # panics inside `ReadChunk::commit`/`commit_all`. hp2-audio's mixer queues use only
+    # `Producer::push` and `Consumer::pop`, never the chunk API, and the queued
+    # `Command`/`Completion` values have no panicking Drop. Fixed upstream in 0.3.5;
+    # remove this entry when the pin is raised in a separate dependency task.
+    { id = "RUSTSEC-2026-0274", reason = "chunk API unused by hp2-audio; pin bump is a separate task" },
+    # ttf-parser 0.25.1 is unmaintained (no safe upgrade exists). Reached only through
+    # winit's Linux Wayland client-side decorations (winit -> sctk-adwaita -> ab_glyph
+    # -> owned_ttf_parser); the game's own text does not use it.
+    { id = "RUSTSEC-2026-0192", reason = "unmaintained, transitive via winit; no upgrade available" },
+    # Yanked after being locked; reached only through winit's Linux Wayland decorations
+    # (winit -> sctk-adwaita -> ab_glyph). Kept until winit's lock is refreshed.
+    { crate = "owned_ttf_parser@0.25.1", reason = "yanked; transitive via winit, pins unchanged here" },
+    # Yanked after being locked; reached through tracing/polling (winit, softbuffer).
+    { crate = "pin-project-lite@0.2.17", reason = "yanked; transitive via winit/softbuffer, pins unchanged here" },
+]
+
+[licenses]
+# Exactly the licenses the locked dependencies are distributed under (where a crate
+# offers a choice, cargo-deny needs only one acceptable branch).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "Zlib",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "0BSD",
+]
+# Every allowed license must still occur in the graph; an unused one fails.
+unused-allowed-license = "deny"
+confidence-threshold = 0.93
+# Workspace crates are `publish = false` and carry no license field.
+private = { ignore = true }
+
+[bans]
+# Several semver-incompatible copies of some crates arrive through wgpu, winit, cpal
+# and the windows crates; they are reported, not denied, because pins do not change here.
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies (the workspace and the ThirdParty/rust patches) have no version.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

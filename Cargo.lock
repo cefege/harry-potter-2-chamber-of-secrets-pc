@@ -1016,9 +1016,7 @@ name = "hp2-launcher"
 version = "0.1.0"
 dependencies = [
  "hp2-abi",
- "hp2-ffi-support",
  "hp2-ini",
- "libc",
  "sha2",
 ]
 

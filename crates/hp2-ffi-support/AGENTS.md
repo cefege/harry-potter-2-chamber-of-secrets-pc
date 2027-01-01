@@ -22,7 +22,6 @@ or any exported symbol itself; each consumer owns its own exports.
 
 - `hp2-audio` `file_stream.rs` wraps its `extern "C"` stream callbacks in `guard`.
 - `hp2-ini` `lib.rs` and `hp2-import` `util.rs` call `strerror` for error text.
-- `hp2-launcher` declares the dependency but has no call site in its sources.
 - No current caller of `install_log_sink` was found outside this crate.
 
 ## Check your change
