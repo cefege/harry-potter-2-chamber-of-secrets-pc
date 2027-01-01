@@ -158,7 +158,8 @@ pub unsafe fn serialize(
     let text = unsafe { (svc.string_data)(string) }.cast::<Tchar>();
     if saved_num >= 0 {
         for index in 0..length {
-            let mut byte = unsafe { (svc.tchar_to_ansi)(*text.add(index as usize)) };
+            #[allow(clippy::unnecessary_cast, reason = "Tchar is u32 on Linux ARM64 and i32 elsewhere")]
+            let mut byte = unsafe { (svc.tchar_to_ansi)(*text.add(index as usize) as i32) };
             let status = unsafe { (svc.archive_serialize_byte)(ar, &mut byte) };
             if status != 0 {
                 return status;

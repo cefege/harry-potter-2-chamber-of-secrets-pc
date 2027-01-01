@@ -181,7 +181,8 @@ pub unsafe fn scalar(op: u32, a: Hp2VmStringView, b: Hp2VmStringView, result: *m
                     found.offset_from(a_data) as i32
                 }
             }
-            237 => a_data.read(),
+            #[allow(clippy::unnecessary_cast, reason = "Tchar is u32 on Linux ARM64 and i32 elsewhere")]
+            237 => a_data.read() as i32,
             _ => unreachable!("invalid string scalar native"),
         };
         result.write(value);
