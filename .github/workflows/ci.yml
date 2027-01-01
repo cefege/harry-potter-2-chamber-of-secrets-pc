@@ -33,7 +33,7 @@ on:
         default: false
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.ctest_regex != '' && format('focus-{0}', inputs.platform) || 'full' }}
+  group: ci-${{ github.ref }}-${{ inputs.ctest_regex != '' && format('focus-{0}', inputs.platform) || github.event_name }}
   cancel-in-progress: true
 
 env:
@@ -221,7 +221,7 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
             libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
             libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
-            libgtk-3-dev libudev-dev xvfb
+            libgtk-3-dev libudev-dev mesa-vulkan-drivers libvulkan1 xvfb
 
       - name: Rust workspace tests
         if: inputs.ctest_regex == ''
@@ -298,6 +298,9 @@ jobs:
         run: cargo fetch --locked --target host-tuple
 
       - name: Test (data-none profile)
+        env:
+          # The hosted GPU tests use Mesa's Vulkan adapter for WGSL depth loads.
+          WGPU_BACKEND: vulkan
         run: |
           filter=()
           if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
@@ -341,7 +344,7 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
             libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
             libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
-            libgtk-3-dev libudev-dev xvfb
+            libgtk-3-dev libudev-dev mesa-vulkan-drivers libvulkan1 xvfb
 
       - name: Rust workspace tests
         if: inputs.ctest_regex == ''
@@ -418,6 +421,9 @@ jobs:
         run: cargo fetch --locked --target host-tuple
 
       - name: Test (data-none profile)
+        env:
+          # The hosted GPU tests use Mesa's Vulkan adapter for WGSL depth loads.
+          WGPU_BACKEND: vulkan
         run: |
           filter=()
           if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi

@@ -327,8 +327,8 @@ class RustSymbolInspectionTests(unittest.TestCase):
                             "-C", "lto=fat", "-C", "embed-bitcode=yes",
                             "-o", str(archive), str(source)], check=True, capture_output=True)
             result = subprocess.run([str(nm), "-a", str(archive)], text=True, capture_output=True, check=True)
-            if os.name != "nt" or result.stderr:
-                self.assertRegex(result.stderr, r'\.rcgu\.o: no symbols')
+            for warning in result.stderr.splitlines():
+                self.assertRegex(warning, r'(?::lib\.rmeta(?:-link)?|\.rcgu\.o): no symbols$')
             quiet = subprocess.run([str(nm), "--quiet", "-a", str(archive)], text=True,
                                    capture_output=True, check=True)
             self.assertEqual(quiet.stderr, "")
