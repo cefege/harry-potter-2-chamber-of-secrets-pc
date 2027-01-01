@@ -373,7 +373,7 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, vec!["a.tmp".to_string(), "b.tmp".to_string()]);
-        let expired = format!("{}*.uxx", root.display());
+        let expired = format!("{}{}*.uxx", root.display(), std::path::MAIN_SEPARATOR);
         let names: Vec<String> = find_files(&expired)
             .iter()
             .map(|units| units_to_string(units).unwrap())

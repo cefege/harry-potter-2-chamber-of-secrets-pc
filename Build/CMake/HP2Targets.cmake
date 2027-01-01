@@ -1491,6 +1491,71 @@ hp2_add_behavior_test(actor_inline_contracts "${CMAKE_COMMAND}" -E env
     actor_inline_tests::
 )
 set_tests_properties(actor_inline_contracts PROPERTIES LABELS "fast;data-none")
+# These unit tests open a game package before exercising their assertion.
+# The data-none run must leave those to their existing data-backed contracts.
+# List complete test names so mixed modules still run their synthetic cases.
+set(_hp2_engine_data_backed_unit_tests
+    actor_physics_owner::tests::hit_wall_delivers_both_packed_arguments_to_the_active_state_override
+    actor_physics_owner::tests::startup_rebase_preserves_none_physics_until_base_change_is_requested
+    actor_physics_owner::tests::interpolate_end_delivers_manager_and_bool_without_host_tail_padding
+    actor_physics_owner::tests::interpolation_manager_virtual_physics_moves_its_real_owner
+    audio_core_host::stream::sound_stream_owner_contracts::stock_ogg_stream_decodes_native_relative_and_absolute_names
+    binding_live_analysis::tests::ordered_real_aliases_and_hidden_keys_are_included
+    binding_live_analysis::tests::real_alias_cycle_and_release_command_are_indeterminate
+    binding_live_analysis::tests::snapshot_limits_and_candidate_uncertainty_are_indeterminate
+    binding_live_analysis::tests::unknown_live_binding_overrides_previously_found_overlap
+    camera_owner::render_host_contracts::exec_macro_nested_order_and_synchronous_output_reentry
+    camera_owner::render_host_contracts::exec_macro_error_keeps_prior_effects_and_skips_following_lines
+    camera_owner::render_host_contracts::exec_macro_deep_includes_use_constant_native_stack
+    camera_owner::render_host_contracts::viewport_exec_uses_its_own_player_even_without_actor_player_backlink
+    camera_owner::render_host_contracts::package_loaded_viewport_actor_executes_inherited_console_command
+    engine_exec_owner::object_detail_command_tests::retail_menu_mlod_commands_reach_live_renderer_and_reflected_pawn_property
+    engine_exec_owner::object_detail_menu_vm_tests::retail_stock_handler_changes_reflected_player_and_renderer
+    fractal_owner::tests::canonical_parametric_wave_mip_survives_lazy_reload_generation_and_lock
+    fractal_owner::tests::canonical_water_reentry_wet_resample_and_ice_pixels
+    game_load_map_owner::progress_contracts::load_failure_progress_copies_only_localized_title_and_error
+    game_load_map_owner::game_options_contracts::game_override_survives_unrelated_options_and_preserves_class_validation
+    game_load_map_owner::render_host_contracts::game_state_exclusion_matches_single_fstring_substrings
+    input_binding_runtime::rebind_tests::alias_overlap_reports_hidden_key_without_editing_anything
+    input_binding_runtime::rebind_tests::cycle_or_unknown_command_refuses_rebinding_even_if_overlap_exists
+    input_binding_runtime::rebind_tests::existing_destination_command_is_unchanged_or_not_a_self_conflict
+    input_binding_runtime::rebind_tests::safe_rebind_preserves_compound_and_hidden_bindings_in_object_and_disk
+    input_binding_runtime::rebind_tests::stale_cache_and_external_publish_failure_leave_live_input_unchanged
+    input_binding_runtime::tests::failed_publish_preserves_real_object_and_canonical_cache
+    input_binding_runtime::tests::live_transaction_preserves_other_bindings_and_persists_in_user_cache
+    input_binding_runtime::tests::mismatched_cache_and_case_only_changes_are_rejected
+    input_owner::gameplay_tests::prototype_compiled_autojump_and_invert_mouse_save_pawn_config
+    input_owner::inversion_tests::package_inversion_handler_repairs_only_persistence_operand
+    input_owner::inversion_vm_tests::loaded_stock_page_inversion_ignores_auto_center_checkbox
+    input_owner::render_host_contracts::cached_input_scales_only_input_axes_and_survives_eviction_and_reentry
+    input_owner::set_binding_tests::stock_key_commands_edit_live_binding_and_user_cache
+    input_owner::vm_binding_tests::pawn_vm_console_command_routes_to_viewport_and_persists_binding
+    level_move_owner::render_host_contracts::moving_brush_checks_actor_class_not_model_class
+    render_device_owner::render_host_contracts::surface_texture_bias_preserves_native_fused_dot_rounding
+    render_owner::actor::dynamic::render_host_contracts::bsp_solid_planes_admit_front_chunks_independently_of_occlusion_hints
+    render_owner::actor::dynamic::render_host_contracts::high_detail_actor_admission_preserves_the_reflected_high_bit
+    render_owner::actor::sprite::render_host_contracts::weapon_attachment_updates_leave_pawn_movement_and_view_unchanged
+    render_owner::actor::sprite::render_host_contracts::actor_sprite_hit_scopes_preserve_nested_viewport_ownership
+    render_owner::lighting::render_host_contracts::pawn_spotlight_follows_view_rotation_instead_of_actor_rotation
+    render_owner::lighting::render_host_contracts::pulsing_actor_glow_consumes_native_viewport_ftime
+    replay_owner::render_host_contracts::replay_consumption_reports_decoded_frames_only_after_real_eof
+    stock_display_menu::tests::destroyed_viewport_terminates_pending_session_without_claiming_rollback
+    stock_resolution_lifecycle::tests::stock_functions_route_from_bytecode_before_their_bodies
+)
+set(_hp2_engine_unit_profile_args)
+foreach(_test IN LISTS _hp2_engine_data_backed_unit_tests)
+    list(APPEND _hp2_engine_unit_profile_args --skip "${_test}")
+endforeach()
+hp2_add_behavior_test(engine_data_none_owner_contracts "${CMAKE_COMMAND}" -E env
+    "CARGO_HOME=${HP2_CARGO_HOME}"
+    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_data_none_owner_contracts/Cargo"
+    "${HP2_CARGO_EXECUTABLE}" test --locked --offline
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
+    --package=hp2-engine --lib --features=renderer-wgpu
+    -- ${_hp2_engine_unit_profile_args}
+    --test-threads=1
+)
+set_tests_properties(engine_data_none_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(engine_world_collision_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_world_collision_contracts/Cargo"

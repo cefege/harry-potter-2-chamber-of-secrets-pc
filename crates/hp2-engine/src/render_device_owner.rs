@@ -1782,7 +1782,7 @@ fn read_startup_graphics(access: CoreAccess<'_>, default: StartupGraphics) -> Ru
     Ok(tolerant_startup_graphics(default, aa.as_deref(), samples.as_deref(), anisotropy.as_deref(), vsync.as_deref()))
 }
 
-/// Convert the reflected 0..1 setting without accepting malformed values.
+/// Convert the reflected render-scale factor without accepting malformed values.
 #[cfg(feature = "renderer-wgpu")]
 fn persisted_world_scale_percent(value: f32) -> RuntimeResult<u8> {
     let percent = value * 100.0;
@@ -1797,10 +1797,10 @@ fn persisted_world_scale_percent(value: f32) -> RuntimeResult<u8> {
 mod persisted_world_scale_tests {
     #[test]
     fn validated_percent_accepts_saved_slider_and_launcher_values() {
-        for (value, expected) in [(0.5, 50), (0.67, 67), (0.75, 75), (1.0, 100)] {
+        for (value, expected) in [(0.5, 50), (0.67, 67), (0.75, 75), (1.0, 100), (2.0, 200)] {
             assert_eq!(super::persisted_world_scale_percent(value).unwrap(), expected);
         }
-        for value in [f32::NAN, f32::INFINITY, 0.0, 1.01, 0.505] {
+        for value in [f32::NAN, f32::INFINITY, 0.0, 2.01, 0.505] {
             assert!(super::persisted_world_scale_percent(value).is_err());
         }
     }

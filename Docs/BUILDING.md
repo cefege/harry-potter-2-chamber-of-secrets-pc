@@ -337,6 +337,13 @@ Run a single test:
 ctest --preset macos-arm64 -R <test_name>
 ```
 
+For a hosted diagnostic, use the **ci** workflow’s **Run workflow** menu.
+Choose a `platform` and set `ctest_regex` to the failing data-none checks, for
+example `^(core_owner_paths_contracts|native_free_game)$`. This builds the
+verification executables and runs just the matching CTests. A pattern that
+matches no tests fails. Choose `all` and leave the pattern blank for the full
+CI matrix, including workspace tests, Clippy, and packaging.
+
 Commonly useful tests:
 - `game_test_contract` — baseline game behavior
 - `renderer_smoke_wgpu` — renderer correctness

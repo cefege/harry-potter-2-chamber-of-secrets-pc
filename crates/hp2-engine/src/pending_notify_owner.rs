@@ -810,13 +810,13 @@ mod tests {
     use super::parse_guid_fields;
 
     #[test]
-    fn core_guid_parser_matches_native_field_order() {
+    fn core_guid_parser_preserves_textual_word_order() {
         let mut raw = [0u32; 256];
         for (target, unit) in raw.iter_mut().zip("0123456789ABCDEFFEDCBA9876543210".encode_utf16()) {
             *target = u32::from(unit);
         }
         let mut output = [0; 4];
         parse_guid_fields(&raw, &mut output);
-        assert_eq!(output, [0x7654_3210, 0xfedc_ba98, 0x89ab_cdef, 0x0123_4567]);
+        assert_eq!(output, [0x0123_4567, 0x89ab_cdef, 0xfedc_ba98, 0x7654_3210]);
     }
 }

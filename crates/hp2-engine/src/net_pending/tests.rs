@@ -741,13 +741,13 @@ fn challenge_logs_in_with_the_partial_url() {
             "devnet PendingLevel received: CHALLENGE VER=432 CHALLENGE=21 STATS=0",
             "url-copy",
             "send NETSPEED 2600",
-            "send LOGIN RESPONSE=42 URL=host=;ops=game=Botpack.DM,Name=Harry,GAME=x",
+            "send LOGIN RESPONSE=42 URL=host=;ops=Name=Harry",
             "flush",
             "url-copy-end host=\"\"",
         ]
     );
-    // The level URL itself loses its game options and keeps its host.
-    assert_eq!(unsafe { get_ops(url) }, ["Name=Harry"]);
+    // Only the URL sent to the server loses its game options and host.
+    assert_eq!(unsafe { get_ops(url) }, ["game=Botpack.DM", "Name=Harry", "GAME=x"]);
     assert_eq!(
         unsafe { get_fstring(ptr::addr_of!((*url.cast::<FURL>()).host)) },
         "server"

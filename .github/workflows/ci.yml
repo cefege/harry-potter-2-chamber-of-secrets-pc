@@ -1,17 +1,39 @@
 name: ci
+run-name: >-
+  ${{ inputs.ctest_regex != '' && format('CI diagnostics ({0}): {1}', inputs.platform, inputs.ctest_regex) || 'CI' }}
 
 on:
   push:
   pull_request:
   # Linux and web jobs are not maintained for the current macOS release; run them on demand.
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Hosted runner to use
+        type: choice
+        default: all
+        options:
+          - all
+          - macos-arm64
+          - linux-x64
+          - linux-arm64
+          - windows-x64
+          - windows-arm64
+      ctest_regex:
+        description: Run only matching data-none CTests; leave blank for the complete job
+        type: string
+        default: ""
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.ctest_regex != '' && format('focus-{0}', inputs.platform) || 'full' }}
   cancel-in-progress: true
+
+env:
+  HP2_CTEST_REGEX: ${{ inputs.ctest_regex }}
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos-arm64'
     # The macOS preset requires a native Apple silicon host. Linux has
     # separate arm64 and x64 jobs below.
     runs-on: macos-15
@@ -60,6 +82,7 @@ jobs:
       # Keep strict checks per qualified crate; the remaining ported crates still carry a
       # documented backlog of pre-existing warnings (see Docs/RUST_STYLE.md).
       - name: Rust clippy (qualified crates, strict)
+        if: inputs.ctest_regex == ''
         run: cargo clippy --locked -p hp2-ui -p hp2-codecs -p hp2-file-hash -p hp2-bootstrap-paths -p hp2-ini -p hp2-fire --all-targets -- -D warnings
 
       - name: Configure
@@ -97,7 +120,11 @@ jobs:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/macos-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: |
           python3 -B Build/refresh_native_provenance.py --record-build-state --preset macos-arm64 --build-dir out/macos-arm64
-          cmake --build --preset macos-arm64
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then
+            cmake --build --preset macos-arm64 --target hp2_verification_binaries
+          else
+            cmake --build --preset macos-arm64
+          fi
 
       - name: Refresh generated-header provenance
         # Record late outputs, but reject any regeneration that changes their bytes.
@@ -132,10 +159,14 @@ jobs:
           ) > "$artifacts/resources.log" 2>&1 &
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true; wait "$monitor_pid" 2>/dev/null || true' EXIT
+          filter=()
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
           ctest --preset macos-arm64 --no-tests=error -L data-none --output-on-failure \
+            ${filter[@]+"${filter[@]}"} \
             --output-junit "$artifacts/ctest.xml" 2>&1 | tee "$artifacts/ctest.log"
 
       - name: Verify bundle
+        if: inputs.ctest_regex == ''
         run: python3 Build/check_bundle.py
 
       - name: Retain test evidence
@@ -150,7 +181,7 @@ jobs:
             out/macos-arm64/Testing/HP2/*/Artifacts/
 
   linux-x64:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'linux-x64')
     runs-on: ubuntu-24.04
     env:
       CARGO_BUILD_JOBS: "2"
@@ -174,6 +205,7 @@ jobs:
             libgtk-3-dev libudev-dev xvfb
 
       - name: Rust workspace tests
+        if: inputs.ctest_regex == ''
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-x64/Testing/HP2/workspace_cargo/Artifacts
         run: |
@@ -187,14 +219,17 @@ jobs:
           export XDG_DATA_HOME="$HP2_ARTIFACT_DIR/Data"
           export LC_ALL=C TZ=UTC HP2_TEST_NAME=workspace_cargo
           exec > >(tee "$HP2_ARTIFACT_DIR/workspace.log") 2>&1
-          # Data-backed integration targets are selected by the CTest profile below.
-          cargo test --locked --workspace --lib --bins
+          # The engine's unit binary mixes synthetic and retail fixtures.
+          # CTest runs its contracts according to the configured data profile.
+          cargo test --locked --workspace --lib --bins --exclude hp2-engine
           cargo test --locked --workspace --doc
 
       - name: Rust clippy
+        if: inputs.ctest_regex == ''
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Rust clippy (renderer-wgpu feature)
+        if: inputs.ctest_regex == ''
         run: cargo clippy --locked -p hp2-engine --features renderer-wgpu --all-targets -- -D warnings
 
       - name: Configure
@@ -238,10 +273,13 @@ jobs:
         run: python3 -B Build/refresh_native_provenance.py --preset linux-x64 --build-dir out/linux-x64
 
       - name: Test (data-none profile)
-        run: xvfb-run -a ctest --preset linux-x64 --no-tests=error -L data-none --output-on-failure
+        run: |
+          filter=()
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
+          xvfb-run -a ctest --preset linux-x64 --no-tests=error -L data-none --output-on-failure "${filter[@]}"
 
   linux-arm64:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'linux-arm64')
     runs-on: ubuntu-24.04-arm
     env:
       CARGO_BUILD_JOBS: "2"
@@ -265,6 +303,7 @@ jobs:
             libgtk-3-dev libudev-dev xvfb
 
       - name: Rust workspace tests
+        if: inputs.ctest_regex == ''
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-arm64/Testing/HP2/workspace_cargo/Artifacts
         run: |
@@ -278,14 +317,17 @@ jobs:
           export XDG_DATA_HOME="$HP2_ARTIFACT_DIR/Data"
           export LC_ALL=C TZ=UTC HP2_TEST_NAME=workspace_cargo
           exec > >(tee "$HP2_ARTIFACT_DIR/workspace.log") 2>&1
-          # Data-backed integration targets are selected by the CTest profile below.
-          cargo test --locked --workspace --lib --bins
+          # The engine's unit binary mixes synthetic and retail fixtures.
+          # CTest runs its contracts according to the configured data profile.
+          cargo test --locked --workspace --lib --bins --exclude hp2-engine
           cargo test --locked --workspace --doc
 
       - name: Rust clippy
+        if: inputs.ctest_regex == ''
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Rust clippy (renderer-wgpu feature)
+        if: inputs.ctest_regex == ''
         run: cargo clippy --locked -p hp2-engine --features renderer-wgpu --all-targets -- -D warnings
 
       - name: Configure
@@ -329,7 +371,10 @@ jobs:
         run: python3 -B Build/refresh_native_provenance.py --preset linux-arm64 --build-dir out/linux-arm64
 
       - name: Test (data-none profile)
-        run: xvfb-run -a ctest --preset linux-arm64 --no-tests=error -L data-none --output-on-failure
+        run: |
+          filter=()
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
+          xvfb-run -a ctest --preset linux-arm64 --no-tests=error -L data-none --output-on-failure "${filter[@]}"
 
   # Windows x64 and arm64 build with MSVC (cl + link from Visual Studio 2022 on the
   # runner image) and the static C runtime, then package the ZIP and the per-user
@@ -337,7 +382,7 @@ jobs:
   # inspect. The runners have no GPU and no game data: the data-none selection is
   # the CTest scope, and nothing here qualifies rendering on real hardware.
   windows-x64:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows-x64')
     runs-on: windows-2025
     env:
       CARGO_INCREMENTAL: "0"
@@ -413,9 +458,14 @@ jobs:
         shell: bash
         run: |
           python -B Build/refresh_native_provenance.py --record-build-state --preset windows-x64 --build-dir out/windows-x64
-          cmake --build --preset windows-x64
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then
+            cmake --build --preset windows-x64 --target hp2_verification_binaries
+          else
+            cmake --build --preset windows-x64
+          fi
 
       - name: Package
+        if: inputs.ctest_regex == ''
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/windows_package/Artifacts
         shell: bash
@@ -428,6 +478,7 @@ jobs:
             --installer dist/windows-x64/HP2-Windows-x64-Setup.exe
 
       - name: Install and uninstall the package
+        if: inputs.ctest_regex == ''
         shell: pwsh
         run: |
           ./Build/windows/smoke_installer.ps1 -Installer dist/windows-x64/HP2-Windows-x64-Setup.exe `
@@ -435,6 +486,7 @@ jobs:
             -ArtifactDir out/windows-x64/Testing/HP2/windows_installer/Artifacts
 
       - name: Upload packages
+        if: inputs.ctest_regex == ''
         uses: actions/upload-artifact@v4
         with:
           name: HP2-Windows-x64
@@ -455,7 +507,7 @@ jobs:
         # Keep the workspace gate strict. Later evidence steps have their own conditions.
         # Same isolation as CTest: Windows code that resolves known folders through
         # SHGetKnownFolderPath ignores these variables and is not isolated by them.
-        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        if: (success() || failure()) && steps.msvc.outcome == 'success' && inputs.ctest_regex == ''
         shell: pwsh
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}\out\windows-x64\Testing\HP2\workspace_cargo\Artifacts
@@ -473,8 +525,9 @@ jobs:
           $env:LC_ALL = 'C'
           $env:TZ = 'UTC'
           $env:HP2_TEST_NAME = 'workspace_cargo'
-          # Data-backed integration targets are selected by the CTest profile below.
-          cargo test --locked --workspace --lib --bins
+          # The engine's unit binary mixes synthetic and retail fixtures.
+          # CTest runs its contracts according to the configured data profile.
+          cargo test --locked --workspace --lib --bins --exclude hp2-engine
           cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
@@ -485,11 +538,14 @@ jobs:
           set -euo pipefail
           artifacts="out/windows-x64/Testing/HP2/ci_tests/Artifacts"
           mkdir -p "$artifacts"
+          filter=()
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
           ctest --preset windows-x64 --no-tests=error -L data-none --output-on-failure \
+            "${filter[@]}" \
             --output-junit "$PWD/$artifacts/ctest.xml" 2>&1 | tee "$artifacts/ctest.log"
 
       - name: Rust clippy (qualified crates, strict)
-        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        if: (success() || failure()) && steps.msvc.outcome == 'success' && inputs.ctest_regex == ''
         shell: bash
         run: cargo clippy --locked -p hp2-ui -p hp2-codecs -p hp2-file-hash -p hp2-bootstrap-paths -p hp2-ini -p hp2-fire --all-targets -- -D warnings
 
@@ -505,7 +561,7 @@ jobs:
             out/windows-x64/Testing/HP2/*/Artifacts/
 
   windows-arm64:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'windows-arm64')
     runs-on: windows-11-arm
     env:
       CARGO_INCREMENTAL: "0"
@@ -582,9 +638,14 @@ jobs:
         shell: bash
         run: |
           python -B Build/refresh_native_provenance.py --record-build-state --preset windows-arm64 --build-dir out/windows-arm64
-          cmake --build --preset windows-arm64
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then
+            cmake --build --preset windows-arm64 --target hp2_verification_binaries
+          else
+            cmake --build --preset windows-arm64
+          fi
 
       - name: Package
+        if: inputs.ctest_regex == ''
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/windows_package/Artifacts
         shell: bash
@@ -597,6 +658,7 @@ jobs:
             --installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe
 
       - name: Install and uninstall the package
+        if: inputs.ctest_regex == ''
         shell: pwsh
         run: |
           ./Build/windows/smoke_installer.ps1 -Installer dist/windows-arm64/HP2-Windows-arm64-Setup.exe `
@@ -604,6 +666,7 @@ jobs:
             -ArtifactDir out/windows-arm64/Testing/HP2/windows_installer/Artifacts
 
       - name: Upload packages
+        if: inputs.ctest_regex == ''
         uses: actions/upload-artifact@v4
         with:
           name: HP2-Windows-arm64
@@ -624,7 +687,7 @@ jobs:
         # Keep the workspace gate strict. Later evidence steps have their own conditions.
         # Same isolation as CTest: Windows code that resolves known folders through
         # SHGetKnownFolderPath ignores these variables and is not isolated by them.
-        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        if: (success() || failure()) && steps.msvc.outcome == 'success' && inputs.ctest_regex == ''
         shell: pwsh
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}\out\windows-arm64\Testing\HP2\workspace_cargo\Artifacts
@@ -642,8 +705,9 @@ jobs:
           $env:LC_ALL = 'C'
           $env:TZ = 'UTC'
           $env:HP2_TEST_NAME = 'workspace_cargo'
-          # Data-backed integration targets are selected by the CTest profile below.
-          cargo test --locked --workspace --lib --bins
+          # The engine's unit binary mixes synthetic and retail fixtures.
+          # CTest runs its contracts according to the configured data profile.
+          cargo test --locked --workspace --lib --bins --exclude hp2-engine
           cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
@@ -654,11 +718,14 @@ jobs:
           set -euo pipefail
           artifacts="out/windows-arm64/Testing/HP2/ci_tests/Artifacts"
           mkdir -p "$artifacts"
+          filter=()
+          if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
           ctest --preset windows-arm64 --no-tests=error -L data-none --output-on-failure \
+            "${filter[@]}" \
             --output-junit "$PWD/$artifacts/ctest.xml" 2>&1 | tee "$artifacts/ctest.log"
 
       - name: Rust clippy (qualified crates, strict)
-        if: (success() || failure()) && steps.msvc.outcome == 'success'
+        if: (success() || failure()) && steps.msvc.outcome == 'success' && inputs.ctest_regex == ''
         shell: bash
         run: cargo clippy --locked -p hp2-ui -p hp2-codecs -p hp2-file-hash -p hp2-bootstrap-paths -p hp2-ini -p hp2-fire --all-targets -- -D warnings
 
@@ -674,6 +741,7 @@ jobs:
             out/windows-arm64/Testing/HP2/*/Artifacts/
 
   cask:
+    if: github.event_name != 'workflow_dispatch' || (inputs.platform == 'all' && inputs.ctest_regex == '')
     # The tap is this repository, so a broken cask blocks every install
     # command in the README. Exercise the exact path the README documents,
     # without installing: tap the checkout, trust it, load the cask.
@@ -694,7 +762,7 @@ jobs:
           brew info --cask cefege/hp2/harry-potter-2
 
   web:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.platform == 'all' && inputs.ctest_regex == ''
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
