@@ -5,18 +5,23 @@ Read the root [handbook](../../AGENTS.md) and [architecture](../../Docs/ARCHITEC
 This crate turns a player's retail installation or archive into the overlay the game
 reads: it collects and classifies files, plans the assets, materializes them (copy or
 hard link), and writes `overlay-manifest.json` and `overlay-checksums.txt`. It is a
-library plus the `hp2_import` CLI (the binary needs the `archive` feature, which links
-libarchive through CMake). It does not generate the ini text (`hp2-ini`), hash files
+library plus the thin `hp2_import` CLI (the binary needs the `archive` feature, which
+links libarchive through CMake). It does not generate the ini text (`hp2-ini`), hash files
 (`hp2-file-hash`) or verify the overlay at boot (`hp2-bootstrap-paths`).
 
-The importer is planned to become a library used in-app on mobile; `hp2_import` stays a
-thin CLI over it, and its arguments are a pinned contract (the macOS first-run flow runs
-`--profile retail-only --output <data dir>`). Keep logic in the library, not `main.rs`.
+The library is used in-process by the game on iOS and Android (which cannot start a
+helper executable), built without `archive`: folders import, archives fail with
+`ImportError::ArchiveUnavailable`. `hp2_import` is a thin CLI over it, and its arguments,
+messages and exit codes are a pinned contract (desktop first run runs
+`--profile retail-only --output <data dir>`). Keep logic in the library, not `main.rs`;
+the library never prints, never exits and reports failures as `ImportError`.
 
 ## Where things are
 
-- `main.rs`: argument parsing only (`--retail-root`|`--archive`, `--output`,
-  `--profile safe|full|retail-only`, `--link-mode auto|copy|hardlink`, `--check`).
+- `main.rs`: argument parsing, printing and exit code only (`--retail-root`|`--archive`,
+  `--output`, `--profile safe|full|retail-only`, `--link-mode auto|copy|hardlink`, `--check`).
+- `request.rs`: public API `import(&ImportRequest, Option<&Progress>, log)`,
+  `ImportRequest`, `ImportSource`. `error.rs`: `ImportError` (its `Display` is the CLI text).
 - `output.rs`: `Options`, `run_import`, output validation, staging and commit.
 - `plan.rs`: asset plan, link-mode resolution, plan validation.
 - `collect.rs`, `classify.rs`, `files.rs`: source walking, debris/prohibited paths.
@@ -25,8 +30,10 @@ thin CLI over it, and its arguments are a pinned contract (the macOS first-run f
 
 ## Entry points
 
-`hp2_import::output::run_import(&Options, None)`, called by `main.rs`. The game runs the
-bundled binary from `hp2-game/src/first_run.rs`.
+`hp2_import::import(&ImportRequest, progress, log)`, called by `main.rs` and, on iOS and
+Android, by `hp2-game/src/first_run.rs` (`in_process`). `output::run_import(&Options, ..)`
+is the older string-error form of the same pipeline. Desktop first run runs the bundled
+binary from `hp2-game/src/first_run.rs`.
 
 ## Check your change
 
@@ -46,4 +53,8 @@ ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^native_free
 - Manifest JSON bytes match `Build/prepare_retail_data.py`'s output.
 - Archive member paths are validated; no path escapes the output directory.
 - Known divergence: any hard-link probe failure falls back to copy (see `lib.rs`).
-- `cargo test -p hp2-import` must work without libarchive (`archive` off).
+- `cargo test -p hp2-import` must work without libarchive (`archive` off); the three
+  `path_safety_*` unit tests need `HP2_ARTIFACT_DIR` set to an isolated directory.
+- The library must keep compiling without `archive` for mobile:
+  `cargo check --locked --target aarch64-apple-ios -p hp2-import --lib --no-default-features`
+  (and `aarch64-linux-android`).

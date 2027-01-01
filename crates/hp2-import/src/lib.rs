@@ -60,11 +60,35 @@
 //!   link fails for a reason other than `EXDEV` -- expected, not a
 //!   regression to chase down later.
 
+//!
+//! # Library and CLI
+//!
+//! The import pipeline lives here; `hp2_import` (`main.rs`) is a thin CLI
+//! over [`import`] that only parses arguments, prints and chooses the exit
+//! code. The library never writes to stdout/stderr and never exits: it
+//! reports messages through the caller's log sink and failures as
+//! [`ImportError`]. The game calls [`import`] in-process on iOS and
+//! Android, where an app cannot start a helper executable; desktop first
+//! run still launches the bundled `hp2_import`.
+//!
+//! Archive extraction (libarchive FFI) needs the `archive` feature, which
+//! the CLI requires. Without it (the mobile builds, and plain `cargo test`)
+//! only folders import and an archive request fails with
+//! [`ImportError::ArchiveUnavailable`].
+
 pub mod archive;
 pub mod classify;
 pub mod collect;
+mod error;
 pub mod files;
 mod fold_table;
+mod request;
+
+pub use error::ImportError;
+pub use hp2_ini::Profile;
+pub use output::Progress;
+pub use plan::LinkMode;
+pub use request::{ImportRequest, ImportSource, import};
 #[cfg(test)]
 mod hash_tests {
     use hp2_file_hash::{hash, hash_bytes};

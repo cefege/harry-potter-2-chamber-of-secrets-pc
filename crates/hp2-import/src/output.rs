@@ -67,6 +67,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+use crate::ImportError;
 use crate::classify::is_prohibited;
 use crate::collect::Asset;
 use crate::lower::lower;
@@ -447,6 +448,17 @@ pub fn materialize(
     link_mode: LinkMode,
     progress: Option<&Progress>,
 ) -> Result<(), String> {
+    materialize_typed(stage, assets, manifest, link_mode, progress).map_err(|e| e.to_string())
+}
+
+/// [`materialize`] with the cancellation kept distinct ([`ImportError::Cancelled`]).
+fn materialize_typed(
+    stage: &Path,
+    assets: &[Asset],
+    manifest: &str,
+    link_mode: LinkMode,
+    progress: Option<&Progress>,
+) -> Result<(), ImportError> {
     use std::sync::atomic::Ordering;
     for root in ["System", "Maps", "Textures", "Sounds", "Music", "Help"] {
         let dir = stage.join(root);
@@ -462,10 +474,10 @@ pub fn materialize(
         if let Some(p) = progress
             && p.cancel_requested.load(Ordering::Relaxed)
         {
-            return Err(fail("Import cancelled."));
+            return Err(ImportError::Cancelled);
         }
         if !valid_destination(&asset.path) {
-            return Err(fail(format!("invalid planned output path: {}", asset.path)));
+            return Err(fail(format!("invalid planned output path: {}", asset.path)).into());
         }
         let destination = stage.join(&asset.path);
         if let Some(parent) = destination.parent() {
@@ -488,7 +500,8 @@ pub fn materialize(
                         "cannot materialize {}: {}",
                         asset.path,
                         strerror_of(&e)
-                    )));
+                    ))
+                    .into());
                 }
                 Err(_) => {
                     copy_file_no_overwrite(&asset.disk, &destination).map_err(|e| {
@@ -637,22 +650,20 @@ fn lexically_normal(path: &Path) -> PathBuf {
 }
 
 /// Dispatches to the real `crate::archive::extract` when the
-/// `archive` Cargo feature is enabled, or fails with the same
-/// user-facing message the real C++ gave when archive support was
-/// compiled out: "not compiled into this build". This crate has no
-/// platform target that lacks the `archive` feature by necessity --
-/// the fallback exists only for builds that opt out of it.
-fn extract_archive(archive_path: &Path, destination: &Path) -> Result<PathBuf, String> {
+/// `archive` Cargo feature is enabled, or fails with
+/// [`ImportError::ArchiveUnavailable`] (the same user-facing message the
+/// real C++ gave when archive support was compiled out). The `hp2_import`
+/// CLI always has the feature; the in-process library on iOS and Android
+/// is built without it and imports folders only.
+fn extract_archive(archive_path: &Path, destination: &Path) -> Result<PathBuf, ImportError> {
     #[cfg(feature = "archive")]
     {
-        crate::archive::extract(archive_path, destination)
+        Ok(crate::archive::extract(archive_path, destination)?)
     }
     #[cfg(not(feature = "archive"))]
     {
         let _ = (archive_path, destination);
-        Err(fail(
-            "Archives are not supported in this build; extract the archive and choose the folder.",
-        ))
+        Err(ImportError::ArchiveUnavailable)
     }
 }
 
@@ -670,6 +681,14 @@ fn extract_archive(archive_path: &Path, destination: &Path) -> Result<PathBuf, S
 /// of the six C++ call sites does the exact same unconditional cleanup,
 /// not because any of them behaves differently from the others.
 pub fn run_import(options: &Options, progress: Option<&Progress>) -> Result<String, String> {
+    run_import_typed(options, progress).map_err(|e| e.to_string())
+}
+
+/// [`run_import`] with a typed error; the entry point behind [`crate::import`].
+pub(crate) fn run_import_typed(
+    options: &Options,
+    progress: Option<&Progress>,
+) -> Result<String, ImportError> {
     let mut archive_temporary: Option<PathBuf> = None;
     let result = run_import_inner(options, progress, &mut archive_temporary);
     if let Some(temp) = &archive_temporary {
@@ -682,21 +701,17 @@ fn run_import_inner(
     options: &Options,
     progress: Option<&Progress>,
     archive_temporary: &mut Option<PathBuf>,
-) -> Result<String, String> {
+) -> Result<String, ImportError> {
     use std::sync::atomic::Ordering;
 
     if options.retail_root.is_empty() == options.archive.is_empty() {
-        return Err(fail(
-            "exactly one of --retail-root and --archive is required",
-        ));
+        return Err(fail("exactly one of --retail-root and --archive is required").into());
     }
     if options.output.is_empty() {
-        return Err(fail("--output is required"));
+        return Err(fail("--output is required").into());
     }
     if options.profile != Profile::RetailOnly && options.prototype_root.is_empty() {
-        return Err(fail(
-            "--prototype-root is required for safe and full profiles",
-        ));
+        return Err(fail("--prototype-root is required for safe and full profiles").into());
     }
 
     let mut output = PathBuf::from(&options.output);
@@ -722,7 +737,8 @@ fn run_import_inner(
             return Err(fail(format!(
                 "output parent does not exist for --check: {}",
                 display(&parent)
-            )));
+            ))
+            .into());
         }
     } else {
         fs::create_dir_all(&parent).map_err(|e| {
@@ -752,7 +768,8 @@ fn run_import_inner(
             return Err(fail(format!(
                 "retail archive is not a regular file: {}",
                 display(&archive_path)
-            )));
+            ))
+            .into());
         }
         let temp = resolved_parent.join(format!(".hp2-import-archive-{}", random_hex()));
         fs::create_dir(&temp).map_err(|e| {
@@ -777,7 +794,7 @@ fn run_import_inner(
         )?);
     }
     if prototype.as_deref().is_some_and(|p| overlap(&output, p)) || overlap(&output, &retail) {
-        return Err(fail("output and source trees must not overlap"));
+        return Err(fail("output and source trees must not overlap").into());
     }
 
     let assets = crate::plan::plan(
@@ -816,15 +833,15 @@ fn run_import_inner(
             strerror_of(&e)
         ))
     })?;
-    let commit_result: Result<(), String> = (|| {
-        materialize(&stage, &assets, &manifest, options.link_mode, progress)?;
+    let commit_result: Result<(), ImportError> = (|| {
+        materialize_typed(&stage, &assets, &manifest, options.link_mode, progress)?;
         validate_output(&stage, &assets, &manifest)?;
         if let Some(p) = progress
             && p.cancel_requested.load(Ordering::Relaxed)
         {
-            return Err(fail("Import cancelled."));
+            return Err(ImportError::Cancelled);
         }
-        commit_stage(&stage, &output)
+        Ok(commit_stage(&stage, &output)?)
     })();
     if let Err(e) = commit_result {
         let _ = fs::remove_dir_all(&stage);
@@ -834,7 +851,7 @@ fn run_import_inner(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::util::test_support::{tempdir, write};
     use hp2_file_hash::hash_bytes;
@@ -1533,7 +1550,7 @@ mod tests {
     /// correctly: every one of those was, until this test, only ever
     /// exercised indirectly through smaller, deliberately-failing
     /// fixtures.
-    fn complete_retail_only_fixture() -> crate::util::test_support::TempDir {
+    pub(crate) fn complete_retail_only_fixture() -> crate::util::test_support::TempDir {
         let dir = tempdir();
         let root = dir.path().join("retail");
         for sub in [

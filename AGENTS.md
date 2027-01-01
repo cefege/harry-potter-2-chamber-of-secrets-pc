@@ -4,8 +4,11 @@ This is a Rust application workspace for a UE1-derived engine (Harry Potter and 
 Chamber of Secrets, PC). **All first-party code is Rust**: the former C++ engine, its
 `hp2-ffi` static library and the egui launcher are gone; do not recreate them from
 historical guidance. CMake imports the shipping Rust executables through Corrosion.
-The game's window/input/audio middleware is Rust; native archive/compression code
-belongs only to the separate `hp2_import` helper. OS GUI, audio and text APIs remain
+The game's window/input/audio middleware is Rust. The importer is the `hp2-import`
+library (folder import, typed errors, no printing) plus the thin `hp2_import` CLI
+over it; native archive/compression code (libarchive) sits behind that crate's
+`archive` feature, which only the CLI enables. Desktop first run launches the bundled
+CLI; iOS/Android call the library in-process without `archive` (folders only). OS GUI, audio and text APIs remain
 system dependencies.
 
 ## Start with the smallest relevant context

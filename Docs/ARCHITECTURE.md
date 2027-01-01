@@ -8,7 +8,7 @@ This is a map of the current in-place Rust port, not a completion claim. Start w
 
 - `hp2-game` builds the `hp2_game_rust` game executable (no startup launcher UI).
 - `hp2-ucc` builds the `hp2_ucc_rust` tool executable.
-- `hp2-import` builds the `hp2_import` CLI with its `archive` feature, as well as a library.
+- `hp2-import` builds the `hp2_import` CLI with its `archive` feature. The CLI is a thin front end over the crate's library (`hp2_import::import(&ImportRequest, ..)` → `Result<(), ImportError>`), which iOS/Android first run calls in-process without `archive` (folder import only).
 
 The 18 workspace packages, under `crates/`, are:
 
@@ -160,7 +160,7 @@ and the existing `Build/game_test.py` process owner, not another supervisor.
 `CMakePresets.json` contains macOS arm64, Linux arm64 and Linux x64 presets. Configuration and platform prerequisites are in [BUILDING.md](BUILDING.md); verify the relevant preset and installed SDK. Cargo features are not interchangeable with linked runtime support:
 
 - `hp2-engine` exposes `native-window`, `native-window-test-support`, `native-audio`, `renderer-wgpu`, `text-coretext` and `text-freetype`; `hp2-game` requests `native-window`, `native-audio`, `renderer-wgpu` and `text-coretext`. Inspect platform conditionals and actual linkage before claiming a provider works on a platform.
-- `hp2-platform`'s `native-window` enables winit/gilrs and system window/input integration; there is no SDL or nativefiledialog feature. `hp2-audio`'s `native-audio` enables OS output for its Rust mixer, not OpenAL. `hp2-render`'s `coretext` / `freetype` expose system text bindings. `hp2-import`'s `archive` needs libarchive linkage only in that separate helper. CMake supplies importer dependencies; Cargo owns game middleware. Bare Cargo compilation does not establish native runtime behavior; `--all-features` is not a supported portable qualification.
+- `hp2-platform`'s `native-window` enables winit/gilrs and system window/input integration; there is no SDL or nativefiledialog feature. `hp2-audio`'s `native-audio` enables OS output for its Rust mixer, not OpenAL. `hp2-render`'s `coretext` / `freetype` expose system text bindings. `hp2-import`'s `archive` needs libarchive linkage and is enabled only for the `hp2_import` CLI; the library builds without it (and for `aarch64-apple-ios` / `aarch64-linux-android`), where an archive request fails with `ImportError::ArchiveUnavailable`. CMake supplies importer dependencies; Cargo owns game middleware. Bare Cargo compilation does not establish native runtime behavior; `--all-features` is not a supported portable qualification.
 - The CI web job uses the `web-cpp-freeze` checkout, not the current Rust port (`.github/workflows/ci.yml`).
 
 ## Domain to test navigation

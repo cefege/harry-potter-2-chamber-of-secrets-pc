@@ -1,10 +1,15 @@
+//! `hp2_import`: the command-line front end of the `hp2_import` library.
+//!
+//! Only argument parsing, printing and the exit code live here; the import itself is
+//! [`hp2_import::import`]. The arguments, messages and exit codes are a pinned contract
+//! (the desktop first run runs `--profile retail-only --output <data dir>`).
+
 use std::ffi::OsString;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-use hp2_import::output::{Options, run_import};
-use hp2_import::plan::LinkMode;
-use hp2_ini::Profile;
+use hp2_import::{ImportRequest, ImportSource, LinkMode, Profile, import};
 
 fn value(args: &mut impl Iterator<Item = OsString>, name: &str) -> Result<OsString, Vec<u8>> {
     args.next()
@@ -15,7 +20,7 @@ fn path(value: OsString, error: &'static str) -> Result<String, Vec<u8>> {
     value.into_string().map_err(|_| error.as_bytes().to_vec())
 }
 
-fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, Vec<u8>> {
+fn parse(mut args: impl Iterator<Item = OsString>) -> Result<ImportRequest, Vec<u8>> {
     let mut retail_root = OsString::new();
     let mut archive = OsString::new();
     let mut prototype_root = OsString::new();
@@ -89,22 +94,33 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Options, Vec<u8>> {
     // Keep the deleted hp2_rs_import_run's former UTF-8 checks in their
     // original order, independent of the order in which the flags appeared
     // in argv (also matched by hp2-launcher's import_session::run_retail_import).
-    Ok(Options {
-        retail_root: path(retail_root, "retail root path is not valid UTF-8")?,
-        archive: path(archive, "archive path is not valid UTF-8")?,
-        prototype_root: path(prototype_root, "prototype root path is not valid UTF-8")?,
-        output: path(output, "output path is not valid UTF-8")?,
+    let retail_root = path(retail_root, "retail root path is not valid UTF-8")?;
+    let archive = path(archive, "archive path is not valid UTF-8")?;
+    let prototype_root = path(prototype_root, "prototype root path is not valid UTF-8")?;
+    let output = path(output, "output path is not valid UTF-8")?;
+    // Exactly one of the two flags was seen (checked above). An empty value is passed
+    // through so the library reports it exactly as before.
+    let source = if retail_seen {
+        ImportSource::Folder(retail_root.into())
+    } else {
+        ImportSource::Archive(archive.into())
+    };
+    Ok(ImportRequest {
+        source,
+        output: output.into(),
         profile,
+        prototype_root: (!prototype_root.is_empty()).then(|| PathBuf::from(prototype_root)),
         link_mode,
         check_only,
     })
 }
 
 fn main() -> ExitCode {
-    match parse(std::env::args_os().skip(1))
-        .and_then(|options| run_import(&options, None).map_err(String::into_bytes))
-    {
-        Ok(log) => {
+    let mut log = String::new();
+    match parse(std::env::args_os().skip(1)).and_then(|request| {
+        import(&request, None, |line| log.push_str(line)).map_err(|e| e.to_string().into_bytes())
+    }) {
+        Ok(()) => {
             let _ = io::stdout().lock().write_all(log.as_bytes());
             ExitCode::SUCCESS
         }
