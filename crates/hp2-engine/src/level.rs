@@ -1365,6 +1365,11 @@ impl ScreenActorsOps for Hp2LevelCoreServices {
     unsafe fn screen_invalid_token(&self, n: Obj, t: Obj) -> Result<(), ()> { unsafe { self.screen_invalid_token(n, t) } }
 }
 /// `ULevel::ScreenActorsByGameState` (`UnLevel.cpp:154`), native adapter.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` on the engine thread, and `cur_gstate`, `buffer`
+/// and `token` distinct, live, caller-owned `FString` values. Script events may
+/// run. `services` must be the initialized level-core services table.
 pub unsafe fn level_screen_actors_body(
     services: &Hp2LevelCoreServices,
     obj: Obj,
@@ -1375,6 +1380,12 @@ pub unsafe fn level_screen_actors_body(
     unsafe { level_screen_actors_body_with(services, obj, cur_gstate, buffer, token) }
 }
 
+/// `ULevel::ScreenActorsByGameState` policy over `s`.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` understood by `s`, and `cur_gstate`, `buffer` and
+/// `token` must be distinct, live, caller-owned `FString` values. The call runs
+/// `OnResolveGameState` script events, so no Rust borrows of actors may be held.
 pub unsafe fn level_screen_actors_body_with<O: ScreenActorsOps>(
     s: &O,
     obj: Obj,
@@ -1624,6 +1635,12 @@ impl LevelPostLoadOps for NativeLevelPostLoad<'_> {
     }
 }
 
+/// `ULevel::PostLoad` body through the native actor iterator.
+///
+/// # Safety
+/// `obj` must be a live, freshly loaded `ULevel` on the engine thread, and
+/// `iterator` a live native actor iterator over that level that stays valid for
+/// the call. `s` must be the initialized level-core services table.
 pub unsafe fn level_post_load_body(
     s: &Hp2LevelCoreServices,
     obj: Obj,
@@ -2040,6 +2057,13 @@ pub unsafe fn level_trace_visible_objects(
     Ok(())
 }
 
+/// `ULevel::SetActorCollision(1)` body: creates the collision hash and adds every
+/// colliding actor.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` with no collision hash (`Hash` is overwritten
+/// without being freed); actor entries must be null or live.
+/// `s` must be the initialized level-core services table.
 pub unsafe fn level_collision_start(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
     unsafe {
         let level = lv(obj);
@@ -2054,6 +2078,12 @@ pub unsafe fn level_collision_start(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
     Ok(())
 }
 
+/// `ULevel::SetActorCollision(0)` body: removes colliding actors and frees the hash.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` whose `Hash` is the live collision hash created
+/// by [`level_collision_start`]; the hash is freed and cleared. Actor entries must
+/// be null or live. `s` must be the initialized level-core services table.
 pub unsafe fn level_collision_end(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
     unsafe {
         let level = lv(obj);
@@ -2088,6 +2118,13 @@ pub(crate) fn for_colliding_actors<E>(
     Ok(())
 }
 
+/// `ULevel::ReconcileActors`, first pass: binds each client viewport to the
+/// camera actor whose tag matches the viewport name.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` on the engine thread with a live engine client;
+/// its actor entries must be null or live and every viewport must still have no
+/// actor. `s` must be the initialized level-core services table.
 pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
     unsafe {
         // Match Viewports and Viewport-actors with identical names.
@@ -2118,6 +2155,13 @@ pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> R
     Ok(())
 }
 
+/// `ULevel::ReconcileActors`, second pass: spawns a view actor for every client
+/// viewport that still has none.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` on the engine thread with a live engine client
+/// and viewports; spawning may grow the actor array and run script.
+/// `s` must be the initialized level-core services table.
 pub unsafe fn level_reconcile_other(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
     unsafe {
         // Match up all remaining Viewports to actors.
@@ -2133,6 +2177,13 @@ pub unsafe fn level_reconcile_other(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
     Ok(())
 }
 
+/// `ULevel::ReconcileActors`, last pass: restores or destroys view actors left
+/// without a matching viewport.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` on the engine thread whose actor entries are null
+/// or live; destroyed actors become invalid, so no actor pointers may be held
+/// across the call. `s` must be the initialized level-core services table.
 pub unsafe fn level_reconcile_kill(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
     unsafe {
         // Handle remaining unassociated view actors.
@@ -2154,6 +2205,13 @@ pub unsafe fn level_reconcile_kill(s: &Hp2LevelCoreServices, obj: Obj) -> Result
     Ok(())
 }
 
+/// Legacy `ULevel` travel-info serialization: reads the name and item string
+/// arrays and rebuilds the level's `TravelInfo` map from them.
+///
+/// # Safety
+/// `ar` must be a live `FArchive`, `obj` a live `ULevel`, and `names` and
+/// `items` live, distinct `TArray<FString>` values owned by the caller.
+/// `s` must be the initialized level-core services table.
 pub unsafe fn level_legacy_travel(
     s: &Hp2LevelCoreServices,
     ar: Obj,
@@ -2174,6 +2232,13 @@ pub unsafe fn level_legacy_travel(
     Ok(())
 }
 
+/// `ULevel::ScreenActorsByGameState` entry: runs the body inside the native scope
+/// that owns its temporary FStrings.
+///
+/// # Safety
+/// `obj` must be a live `ULevel` on the engine thread; script events may run and
+/// destroy actors, so no Rust borrows of level actors may be held across the call.
+/// `s` must be the initialized level-core services table.
 pub unsafe fn level_screen_actors_by_game_state(
     s: &Hp2LevelCoreServices,
     obj: Obj,

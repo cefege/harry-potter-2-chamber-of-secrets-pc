@@ -171,6 +171,12 @@ pub struct Hp2GameTickServices {
 // All native leaves capture before returning. Never inspect an out value after failure.
 macro_rules! checked_method {
     ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty) => {
+        /// Calls the native leaf of the same name and returns its out value.
+        ///
+        /// # Safety
+        /// Engine thread only. `self` must be the initialized game-tick services
+        /// table, and every pointer argument must point to the live engine object
+        /// (engine, viewport, level, C string, ...) that the C++ leaf expects.
         #[inline]
         pub unsafe fn $name(&self, $($arg: $ty),*) -> Result<$ret, i32> {
             let mut out = core::mem::MaybeUninit::<$ret>::uninit();
@@ -179,6 +185,12 @@ macro_rules! checked_method {
         }
     };
     ($name:ident($($arg:ident: $ty:ty),*)) => {
+        /// Calls the native leaf of the same name.
+        ///
+        /// # Safety
+        /// Engine thread only. `self` must be the initialized game-tick services
+        /// table, and every pointer argument must point to the live engine object
+        /// (engine, viewport, level, C string, ...) that the C++ leaf expects.
         #[inline]
         pub unsafe fn $name(&self, $($arg: $ty),*) -> Result<(), i32> {
             let status = unsafe { (self.$name)($($arg),*) };

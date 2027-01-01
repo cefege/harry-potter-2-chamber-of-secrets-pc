@@ -12,6 +12,18 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
+[workspace.lints.rust]
+# An unsafe fn body is not an unsafe block: every unsafe operation is wrapped
+# and justified where it happens.
+unsafe_op_in_unsafe_fn = "deny"
+unused_unsafe = "deny"
+
+[workspace.lints.clippy]
+# Correctness findings are bugs, never style.
+correctness = { level = "deny", priority = -1 }
+mut_from_ref = "deny"
+not_unsafe_ptr_arg_deref = "deny"
+
 [workspace.dependencies]
 hp2-ffi-support = { path = "crates/hp2-ffi-support" }
 hp2-ini = { path = "crates/hp2-ini" }

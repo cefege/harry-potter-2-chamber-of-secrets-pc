@@ -310,6 +310,11 @@ pub unsafe fn read_token(
 /// The caller provides the original writable token buffer and readable source, including
 /// the legacy two-character escape lookahead. Errors deliberately leave partial output
 /// unterminated. A punctuation token deliberately does not advance the source.
+///
+/// # Safety
+/// `buffer` must point to a NUL-terminated TCHAR string that remains readable two
+/// units past any `\` escape, and `string` must be writable for `maximum` TCHARs
+/// (`maximum >= 1`) and not overlap `buffer`.
 pub unsafe fn read_token_with<O: PropertyTextOps>(
     mut buffer: *const Tchar,
     string: *mut Tchar,

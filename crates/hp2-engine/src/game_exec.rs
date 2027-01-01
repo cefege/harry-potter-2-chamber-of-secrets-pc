@@ -214,14 +214,17 @@ pub struct Hp2GameExecServices {
 macro_rules! checked {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = { ($f)($($arg,)* out.as_mut_ptr()) };
+        #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
+        let status = unsafe { ($f)($($arg,)* out.as_mut_ptr()) };
         if status != 0 { return Err(status); }
-        { out.assume_init() }
+        #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
+        unsafe { out.assume_init() }
     }};
 }
 macro_rules! checked_void {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
-        let status = { ($f)($($arg),*) };
+        #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
+        let status = unsafe { ($f)($($arg),*) };
         if status != 0 { return Err(status); }
     }};
 }

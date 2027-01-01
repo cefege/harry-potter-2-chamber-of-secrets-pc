@@ -153,52 +153,325 @@ pub struct Hp2ParticleFxServices {
 /// Source particle-system operations shared by the SDK adapter and canonical owner.
 /// Pointer arguments remain live for the synchronous call; no backend retains them.
 pub trait ParticleFxOps {
+    /// Draws the next `appFrand` value from the shared engine random stream.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn app_frand(&self) -> Result<f32, i32>;
     fn sin_tab(&self, index: i32) -> f32;
     fn cos_tab(&self, index: i32) -> f32;
+    /// Sums the wind acting at `location` in `level`.
+    ///
+    /// # Safety
+    /// `level` must be null or point to the live `ULevel` that owns the particle system. Call on
+    /// the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn total_wind(&self, level: *mut c_void, location: FVector) -> Result<FVector, i32>;
+    /// Advances one particle by `tick` seconds.
+    ///
+    /// # Safety
+    /// `particle` must point to a live, writable `UParticle`; `level` must point to the live
+    /// `ULevel` and `system` to the live `AParticleFX` that owns the particle. Call on the engine
+    /// thread; for the native table, `self` must be the published `GHp2ParticleFxServices` whose
+    /// function pointers are live.
     unsafe fn update_particle(&self, particle: *mut UParticle, gravity: FVector, damping: f32, wind: FVector, level: *mut c_void, tick: f32, system: *mut c_void) -> Result<bool, i32>;
+    /// Runs `body` once with a temporary particle constructed at `position`.
+    ///
+    /// # Safety
+    /// `position` must be null or point to a readable `FVector`. The particle pointer handed to
+    /// `body` is valid only for that call and must not escape it. Call on the engine thread; for
+    /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
+    /// pointers are live.
     unsafe fn with_particle_scope<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(&self, position: *const FVector, body: F) -> Result<T, i32>;
+    /// Runs `body` once with the owner mesh's vertex array for `fx`.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX` whose `owner` is null or a live `AActor`. The vertex
+    /// array handed to `body` is valid only for that call and must not escape it. Call on the
+    /// engine thread; for the native table, `self` must be the published `GHp2ParticleFxServices`
+    /// whose function pointers are live.
     unsafe fn with_mesh_scope<T, F: FnMut(*mut c_void) -> Result<T, i32>>(&self, fx: *mut AParticleFX, body: F) -> Result<T, i32>;
+    /// `AParticleFX::UpdateParticles` through the owner's shell.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX` with a valid particle list, and no other reference
+    /// to it may be active. Call on the engine thread; for the native table, `self` must be the
+    /// published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn update_particles_shell(&self, fx: *mut c_void, tick: f32) -> Result<(), i32>;
+    /// `AParticleFX::GetSysParams`; returns `fx`, its parent defaults or `buffer`.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX`; `buffer` must be writable, aligned and sized for
+    /// one `AParticleFX`, and must outlive every use of the returned pointer. Call on the engine
+    /// thread; for the native table, `self` must be the published `GHp2ParticleFxServices` whose
+    /// function pointers are live.
     unsafe fn get_sys_params_shell(&self, fx: *mut c_void, buffer: *mut c_void) -> Result<*mut c_void, i32>;
+    /// `AParticleFX::GetParams` into `params`.
+    ///
+    /// # Safety
+    /// `sys` must point to a live `AParticleFX` (or a blended copy from `get_sys_params_shell`);
+    /// `params` must be writable for one `FParams`. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn get_params_shell(&self, sys: *const c_void, params: *mut c_void) -> Result<(), i32>;
+    /// `AParticleFX::AddParticle`; returns nonzero when a particle was added.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX`; `pos` must be null or point to a readable
+    /// `FVector`, and `params` null or a readable `FParticleParams`. Call on the engine thread; for
+    /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
+    /// pointers are live.
     unsafe fn add_particle_shell(&self, fx: *mut c_void, id: i32, pos: *const c_void, params: *const c_void) -> Result<i32, i32>;
+    /// Reads vertex `index` from a mesh vertex array into `out`.
+    ///
+    /// # Safety
+    /// `vertices` must be the array pointer passed to a `with_mesh_scope` body that is still
+    /// running; `out` must be writable for one `FVector`. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn mesh_vertex(&self, vertices: *mut c_void, index: i32, out: *mut FVector) -> Result<(), i32>;
+    /// `appFrandRange(from, to)` on the shared engine random stream.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn app_frand_range(&self, from: f32, to: f32) -> Result<f32, i32>;
+    /// `appRandRange(from, to)` on the shared engine random stream.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn app_rand_range_int(&self, from: i32, to: i32) -> Result<i32, i32>;
+    /// `appExp` with the engine's math library.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn app_exp(&self, value: f64) -> Result<f64, i32>;
+    /// `appSqrtApprox` using the engine lookup table.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn sqrt_approx(&self, value: f32) -> Result<f32, i32>;
+    /// `GMath.SinFloat`.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn sin_float(&self, value: f32) -> Result<f32, i32>;
+    /// `GMath.CosFloat`.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn cos_float(&self, value: f32) -> Result<f32, i32>;
+    /// Writes the world-to-local `FCoords` of `actor` into `out`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`; `out` must be writable for one `FCoords`. Call on the
+    /// engine thread; for the native table, `self` must be the published `GHp2ParticleFxServices`
+    /// whose function pointers are live.
     unsafe fn actor_to_local(&self, actor: *mut c_void, out: *mut c_void) -> Result<(), i32>;
+    /// Writes the zone gravity of `actor` into `out`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` whose `Region.Zone`/`Level` are null or live
+    /// `AZoneInfo`s; `out` must be writable for one `FVector`. Call on the engine thread; for the
+    /// native table, `self` must be the published `GHp2ParticleFxServices` whose function pointers
+    /// are live.
     unsafe fn actor_zone_gravity(&self, actor: *mut c_void, out: *mut c_void) -> Result<(), i32>;
+    /// Returns `actor.LODBias`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. Call on the engine thread; for the native table,
+    /// `self` must be the published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn actor_lod_bias(&self, actor: *mut c_void) -> Result<f32, i32>;
+    /// Returns `actor.Level.TimeSeconds`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` whose `Level` is null or a live `ALevelInfo`. Call on
+    /// the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn level_time_seconds(&self, actor: *mut c_void) -> Result<f64, i32>;
+    /// Destroys `actor` in its level.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` with a valid `XLevel`; the caller must not use `actor`
+    /// afterwards except through null checks the engine performs. Call on the engine thread; for
+    /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
+    /// pointers are live.
     unsafe fn level_destroy_actor(&self, actor: *mut c_void) -> Result<(), i32>;
+    /// Returns nonzero when running in the editor.
+    ///
+    /// # Safety
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn is_editor(&self) -> Result<i32, i32>;
+    /// Copies the owner's transient flag to `actor` when the owner is also its base.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` whose `Owner` is null or a live `UObject`. Call on the
+    /// engine thread; for the native table, `self` must be the published `GHp2ParticleFxServices`
+    /// whose function pointers are live.
     unsafe fn sync_owner_transient(&self, actor: *mut c_void) -> Result<(), i32>;
+    /// Returns the default object of `actor`'s parent class.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `UObject` whose class has a live `SuperField`. Call on the
+    /// engine thread; for the native table, `self` must be the published `GHp2ParticleFxServices`
+    /// whose function pointers are live.
     unsafe fn parent_defaults(&self, actor: *mut c_void) -> Result<*mut c_void, i32>;
+    /// Writes the render bounds of `actor`'s mesh into `out`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` with a non-null mesh; `out` must be writable for the
+    /// bounds record. Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn mesh_render_box(&self, actor: *mut c_void, out: *mut c_void) -> Result<(), i32>;
+    /// Returns the triangle count of `actor`'s mesh.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` with a non-null mesh. Call on the engine thread; for
+    /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
+    /// pointers are live.
     unsafe fn mesh_num_tris(&self, actor: *mut c_void) -> Result<i32, i32>;
+    /// Writes the three vertex indices of triangle `index` into `out`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` with a non-null mesh; `out` must be writable for three
+    /// `i32`s. Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn mesh_tri_verts(&self, actor: *mut c_void, index: i32, out: *mut i32) -> Result<(), i32>;
+    /// Returns the point count of a `UGesture` pattern.
+    ///
+    /// # Safety
+    /// `pattern` must point to a live `UGesture`. Call on the engine thread; for the native table,
+    /// `self` must be the published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn pattern_num_points(&self, pattern: *mut c_void) -> Result<i32, i32>;
+    /// Writes point `index` of a `UGesture` pattern into `out`.
+    ///
+    /// # Safety
+    /// `pattern` must point to a live `UGesture`; `out` must be writable for one `FVector`. Call on
+    /// the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn pattern_point(&self, pattern: *mut c_void, index: i32, out: *mut c_void) -> Result<(), i32>;
+    /// Writes palette entry 0 of `texture` into `out`; returns nonzero when a palette exists.
+    ///
+    /// # Safety
+    /// `texture` must point to a live `UTexture`; `out` must be writable for one `FPlane`. Call on
+    /// the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn palette_color0(&self, texture: *mut c_void, out: *mut c_void) -> Result<i32, i32>;
+    /// Rewinds the particle list and returns its first particle (or null).
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`, with no iteration of
+    /// it active elsewhere. Call on the engine thread; for the native table, `self` must be the
+    /// published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn list_start(&self, list: *mut c_void) -> Result<*mut c_void, i32>;
+    /// Advances the particle list iterator and returns the next particle (or null).
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`, positioned by a prior
+    /// `list_start`. Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn list_next(&self, list: *mut c_void) -> Result<*mut c_void, i32>;
+    /// Copies `particle` into the particle list.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; `particle` must point
+    /// to a readable, initialized `UParticle`. Call on the engine thread; for the native table,
+    /// `self` must be the published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn list_add(&self, list: *mut c_void, particle: *const c_void) -> Result<(), i32>;
+    /// Removes the particle at the list iterator.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; particle pointers
+    /// previously returned from it may dangle afterwards. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn list_remove_current(&self, list: *mut c_void) -> Result<(), i32>;
+    /// Empties the particle list.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; every particle
+    /// pointer previously returned from it dangles afterwards. Call on the engine thread; for the
+    /// native table, `self` must be the published `GHp2ParticleFxServices` whose function pointers
+    /// are live.
     unsafe fn list_remove_all(&self, list: *mut c_void) -> Result<(), i32>;
+    /// Removes the oldest particle from the list.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; particle pointers
+    /// previously returned from it may dangle afterwards. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn list_remove_from_front(&self, list: *mut c_void) -> Result<(), i32>;
+    /// Returns the number of particles in the list.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`. Call on the engine
+    /// thread; for the native table, `self` must be the published `GHp2ParticleFxServices` whose
+    /// function pointers are live.
     unsafe fn list_size(&self, list: *mut c_void) -> Result<i32, i32>;
+    /// Returns the particle with `id`, or null.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; the returned pointer
+    /// is valid only until the list is next modified. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn list_get_particle(&self, list: *mut c_void, id: i32) -> Result<*mut c_void, i32>;
+    /// Recomputes the particle list's bounding box.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`. Call on the engine
+    /// thread; for the native table, `self` must be the published `GHp2ParticleFxServices` whose
+    /// function pointers are live.
     unsafe fn list_update_box(&self, list: *mut c_void) -> Result<(), i32>;
+    /// Writes the particle list's world bounding box into `out`.
+    ///
+    /// # Safety
+    /// `list` must point to the live particle list owned by an `AParticleFX`; `out` must be
+    /// writable for one `FBox`. Call on the engine thread; for the native table, `self` must be the
+    /// published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn list_world_box(&self, list: *mut c_void, out: *mut c_void) -> Result<(), i32>;
+    /// `AParticleFX::EmitParticles` inside its stat clock and trace scope.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX` with a valid particle list, and no other reference
+    /// to it may be active. Call on the engine thread; for the native table, `self` must be the
+    /// published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn emit_particles_shell(&self, fx: *mut c_void, tick: f32) -> Result<i32, i32>;
+    /// `AParticleFX::Update` inside its trace scope.
+    ///
+    /// # Safety
+    /// `fx` must point to a live `AParticleFX` with a valid particle list, and no other reference
+    /// to it may be active. Call on the engine thread; for the native table, `self` must be the
+    /// published `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn update_shell(&self, fx: *mut c_void, tick: f32) -> Result<i32, i32>;
+    /// Starts the particle-update stat clock.
+    ///
+    /// # Safety
+    /// Must be paired with `stat_unclock_update`; the render stats (`GStats`) must be initialized.
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn stat_clock_update(&self) -> Result<(), i32>;
+    /// Stops the particle-update stat clock.
+    ///
+    /// # Safety
+    /// Must follow a matching `stat_clock_update`; the render stats (`GStats`) must be initialized.
+    /// Call on the engine thread; for the native table, `self` must be the published
+    /// `GHp2ParticleFxServices` whose function pointers are live.
     unsafe fn stat_unclock_update(&self) -> Result<(), i32>;
+    /// Adds `count` to the particles-emitted stat.
+    ///
+    /// # Safety
+    /// The render stats (`GStats`) must be initialized. Call on the engine thread; for the native
+    /// table, `self` must be the published `GHp2ParticleFxServices` whose function pointers are
+    /// live.
     unsafe fn stat_particles_emitted(&self, count: i32) -> Result<(), i32>;
 }
 

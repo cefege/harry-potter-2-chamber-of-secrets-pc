@@ -864,6 +864,13 @@ fn append_cluster(out: &mut Layout, p: &Prepared, source: Range) -> Result<(), (
     });
     Ok(())
 }
+/// Lays out one Canvas text request with FreeType faces; `None` on invalid input or failure.
+///
+/// # Safety
+/// `r.text` must be readable for `r.length` units of `r.unit_bytes` bytes, and
+/// `r.name` / `r.family` readable for `r.name_length` / `r.family_length` units of
+/// the same width (they may be dangling only when their length is zero). `s` must
+/// hold valid FreeType service callbacks with a live `context`.
 pub unsafe fn create(
     s: &Hp2TextLayoutFreeTypeServices,
     r: &Hp2TextLayoutFreeTypeRequest,

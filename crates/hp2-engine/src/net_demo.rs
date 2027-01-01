@@ -547,6 +547,12 @@ impl DemoConnectOps for ForwardConnectOps<'_> {
     }
 }
 
+/// `UDemoRecDriver::InitConnect` through the native services table; returns `UBOOL`.
+///
+/// # Safety
+/// `this` must point to a live `UDemoRecDriver` with no open archive, `notify` to
+/// its live `FNetworkNotify`, `url` to a live `FURL`, and `err` to a writable
+/// `FString`. `svc` must be the initialized demo services table.
 pub unsafe fn driver_init_connect(
     svc: &Hp2NetDemoServices,
     this: *mut c_void,
@@ -707,6 +713,13 @@ impl DemoListenOps for ForwardListenOps<'_> {
     }
 }
 
+/// `UDemoRecDriver::InitListen` through the native services table; returns `UBOOL`.
+///
+/// # Safety
+/// `this` must point to a live `UDemoRecDriver` with no open archive, `notify` to
+/// its live `FNetworkNotify`, `url` to a live `FURL`, and `err` to a writable
+/// `FString`. The driver's level must be live. `svc` must be the initialized demo
+/// services table.
 pub unsafe fn driver_init_listen(
     svc: &Hp2NetDemoServices,
     this: *mut c_void,
@@ -756,6 +769,12 @@ impl DemoLowLevelDestroyOps for ForwardDestroyOps<'_> {
     }
 }
 
+/// `UDemoRecDriver::LowLevelDestroy`: logs the close and deletes the demo archive.
+///
+/// # Safety
+/// `this` must point to a live `UDemoRecDriver` whose `FileAr` is null or a live
+/// native archive owned by it; the archive is freed and the slot cleared.
+/// `svc` must be the initialized demo services table.
 pub unsafe fn driver_low_level_destroy(svc: &Hp2NetDemoServices, this: *mut c_void) -> R<()> {
     unsafe { driver_low_level_destroy_with(&ForwardDestroyOps(svc), this) }
 }

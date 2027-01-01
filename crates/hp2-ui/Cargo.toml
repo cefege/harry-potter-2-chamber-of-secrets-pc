@@ -10,3 +10,6 @@ description = "Retained, reactive in-game UI toolkit: signals, flexbox-style lay
 name = "hp2_ui"
 
 [dependencies]
+
+[lints]
+workspace = true

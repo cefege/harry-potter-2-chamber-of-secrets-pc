@@ -23,28 +23,73 @@ pub trait SurfSetupOps {
     type Error;
 
     /// Adds an actor to the current light list.
+    ///
+    /// # Safety
+    /// Renderer thread only, inside a `SetupForSurf` pass. `actor` must be a live
+    /// `AActor`; `mover` must be null or the live mover whose light list is walked.
     unsafe fn add_light(&self, mover: *mut c_void, actor: *mut c_void) -> Result<u32, Self::Error>;
     /// Initializes surface map state for the requested phase.
+    ///
+    /// # Safety
+    /// Renderer thread only. `params` must point to the live, writable
+    /// [`SurfSetupParams`] of the current pass, not borrowed elsewhere during the call.
     unsafe fn surf_map_setup(&self, params: *mut SurfSetupParams, which: u32) -> Result<(), Self::Error>;
     /// Marks a temporary-memory allocation scope.
+    ///
+    /// # Safety
+    /// Renderer thread only. Push (`pop == 0`) and pop (`pop != 0`) calls for the
+    /// same `slot` must pair; popping frees every `GMem` block allocated since the push.
     unsafe fn surf_gmem_mark(&self, slot: u32, pop: u32) -> Result<(), Self::Error>;
     /// Allocates temporary engine memory.
+    ///
+    /// # Safety
+    /// Renderer thread only. The returned block lives only until the enclosing
+    /// [`Self::surf_gmem_mark`] scope is popped.
     unsafe fn surf_gmem(&self, bytes: u64) -> Result<*mut c_void, Self::Error>;
     /// Computes one light for the requested phase.
+    ///
+    /// # Safety
+    /// Renderer thread only, after [`Self::surf_map_setup`] for this pass; `i` must
+    /// be below the active light count.
     unsafe fn surf_light_compute(&self, i: u32, which: u32) -> Result<(), Self::Error>;
     /// Looks up a cached surface allocation.
+    ///
+    /// # Safety
+    /// Renderer thread only. A returned item is locked for this frame and its data
+    /// must not be used after the light manager unlocks it.
     unsafe fn surf_cache_get(&self, id: u64) -> Result<*mut c_void, Self::Error>;
     /// Creates a cached surface allocation.
+    ///
+    /// # Safety
+    /// Renderer thread only. The returned item is valid until the light manager
+    /// unlocks it at the end of the frame; creation may evict unlocked items.
     unsafe fn surf_cache_create(&self, id: u64, size: u64, pad: u64, check: u32) -> Result<*mut c_void, Self::Error>;
     /// Reads the zone ambient color.
+    ///
+    /// # Safety
+    /// Renderer thread only; `out` must be writable for three `f32` values.
     unsafe fn surf_zone_ambient(&self, out: *mut c_void) -> Result<(), Self::Error>;
     /// Generates a light shadow map.
+    ///
+    /// # Safety
+    /// Renderer thread only; `i` must be below the active light count and `dest`
+    /// must be writable for the pass's shadow-map size (`shadow_alloc` bytes).
     unsafe fn surf_shadow_gen(&self, i: u32, use_bits: u32, dest: *mut c_void) -> Result<(), Self::Error>;
     /// Applies the light's spatial effect.
+    ///
+    /// # Safety
+    /// Renderer thread only; `i` must be below the active light count and `shadow`
+    /// must be the shadow map generated for light `i` in this pass.
     unsafe fn surf_light_spatial_fx(&self, i: u32, shadow: *mut c_void) -> Result<(), Self::Error>;
     /// Returns the random-base table used by surface merge.
+    ///
+    /// # Safety
+    /// Renderer thread only; the table is engine-owned and must not be written.
     unsafe fn random_base_data(&self) -> Result<*const f32, Self::Error>;
     /// Returns the random table used by surface merge.
+    ///
+    /// # Safety
+    /// Renderer thread only; the table is engine-owned and must not be written.
     unsafe fn random_data(&self) -> Result<*const f32, Self::Error>;
 }
 
@@ -298,6 +343,11 @@ pub struct SurfActorGeom {
 /// `Model->Lights(Index)`: unchecked `UModel` mirror index, as the oracle's
 /// `TArray::operator()` is in a release (non-debug) build. Returns `None`
 /// when the slot is null, matching `LightSurfModelLight`'s `*Out != NULL`.
+///
+/// # Safety
+/// `model` must point to a live `UModel` and `index` must be in
+/// `0..model.Lights.Num()` (no bounds check is made); a non-null entry must be a
+/// live `AActor`.
 #[inline]
 pub unsafe fn surf_model_light(model: *mut c_void, index: i32) -> Option<SurfActorGeom> {
     unsafe {
@@ -314,6 +364,9 @@ pub unsafe fn surf_model_light(model: *mut c_void, index: i32) -> Option<SurfAct
 
 /// `Actor->Location`/`Actor->bSpecialLit`: direct `AActor` mirror read,
 /// matching `LightSurfActorGeom`.
+///
+/// # Safety
+/// `actor` must be a non-null pointer to a live `AActor`.
 #[inline]
 pub unsafe fn surf_actor_geom(actor: *mut c_void) -> SurfActorGeom {
     unsafe {
@@ -617,6 +670,12 @@ fn cache_id(base: u64, word: i32, byte: u32, frame_index: u32) -> u64 {
     base + ((byte as u64) << 8) + ((word as u32 as u64) << 16) + ((frame_index as u64) << 32)
 }
 
+/// Copies `FirstLight[index]` of the active light-manager state into a snapshot.
+///
+/// # Safety
+/// Must run on the renderer thread with no live Rust borrow of the active
+/// light-manager state; `index` must be below the current light count and that
+/// light's `Actor` must be a live `AActor`.
 #[inline]
 pub unsafe fn surf_light_info(index: u32) -> SurfLightInfo {
     unsafe {

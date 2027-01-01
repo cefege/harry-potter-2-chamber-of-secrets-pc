@@ -386,6 +386,10 @@ impl CoreAccess<'_> {
     }
 
     /// The object and its class remain live through post-load callbacks.
+    ///
+    /// # Safety
+    /// `object` must be a live canonical allocation in this owner, and it and its class must
+    /// stay live while post-load callbacks (which may reenter the owner) run.
     pub unsafe fn conditional_post_load(self, object: *mut UObject) -> RuntimeResult<()> {
         unsafe { self.verify_script_object_profile(object)?; }
         object_lifecycle::conditional_post_load_with(object.cast(), &DirectLifecycle(self))

@@ -264,6 +264,11 @@ macro_rules! dorep_array {
 }
 
 /// AActor::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AActor` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn actor_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AActor,
@@ -822,6 +827,10 @@ pub unsafe fn actor_get_optimized_rep_list(
 }
 
 /// AActor::UpdateFrequency.
+///
+/// # Safety
+/// `this` must point to a live `AActor`; `view_dir` and `view_pos` must each point to a readable
+/// `FVector`. `svc` must be the linked native service table; call on the engine thread.
 pub unsafe fn actor_update_frequency_native(
     svc: &Hp2ActorRepServices,
     this: *const AActor,
@@ -857,6 +866,11 @@ pub unsafe fn actor_update_frequency_native(
 }
 
 /// APawn::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `APawn` and `recent` to that actor's channel `Recent` shadow buffer,
+/// laid out as the same class; `rep` must have been built over the live class replication map with
+/// room for every index this class can push. Call on the engine thread.
 pub unsafe fn pawn_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const APawn,
@@ -1154,6 +1168,11 @@ pub unsafe fn pawn_get_optimized_rep_list(
 }
 
 /// APlayerPawn::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `APlayerPawn` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn player_pawn_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const APlayerPawn,
@@ -1289,6 +1308,11 @@ pub unsafe fn player_pawn_get_optimized_rep_list(
 }
 
 /// AMover::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AMover` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn mover_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AMover,
@@ -1360,6 +1384,11 @@ pub unsafe fn mover_get_optimized_rep_list(
 }
 
 /// AZoneInfo::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AZoneInfo` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn zone_info_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AZoneInfo,
@@ -1501,6 +1530,11 @@ pub unsafe fn zone_info_get_optimized_rep_list(
 }
 
 /// ALevelInfo::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `ALevelInfo` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn level_info_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const ALevelInfo,
@@ -1548,6 +1582,11 @@ pub unsafe fn level_info_get_optimized_rep_list(
 }
 
 /// APlayerReplicationInfo::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `APlayerReplicationInfo` and `recent` to that actor's channel
+/// `Recent` shadow buffer, laid out as the same class; `rep` must have been built over the live
+/// class replication map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn player_replication_info_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const APlayerReplicationInfo,
@@ -1695,6 +1734,11 @@ pub unsafe fn player_replication_info_get_optimized_rep_list(
 }
 
 /// AGameReplicationInfo::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AGameReplicationInfo` and `recent` to that actor's channel `Recent`
+/// shadow buffer, laid out as the same class; `rep` must have been built over the live class
+/// replication map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn game_replication_info_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AGameReplicationInfo,
@@ -1853,6 +1897,11 @@ pub unsafe fn game_replication_info_get_optimized_rep_list(
 }
 
 /// AInventory::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AInventory` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn inventory_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AInventory,
@@ -2229,6 +2278,9 @@ unsafe fn instigator_weapon_is(this: *const AInventory) -> bool {
 }
 
 /// AInventory::ShouldDoScriptReplication.
+///
+/// # Safety
+/// `this` must point to a live `AInventory`.
 pub unsafe fn inventory_should_do_script_replication(this: *const AInventory) -> bool {
     unsafe { (*this).base.b_net_owner() || (*this).base.b_net_initial() }
 }
@@ -2301,6 +2353,10 @@ unsafe fn inventory_update_frequency_core(
 }
 
 /// AInventory::NoVariablesToReplicate.
+///
+/// # Safety
+/// `this` must point to a live `AInventory` and `old_ver` to a readable `AActor` (the channel's
+/// recent copy).
 pub unsafe fn inventory_no_variables_to_replicate(
     this: *const AInventory,
     old_ver: *const AActor,
@@ -2309,6 +2365,11 @@ pub unsafe fn inventory_no_variables_to_replicate(
 }
 
 /// AInventory::UpdateFrequency.
+///
+/// # Safety
+/// `this` must point to a live `AInventory` whose `Owner` is null or a live `AActor`; `viewer` is
+/// compared by address only. `svc` must be the linked native service table; call on the engine
+/// thread.
 pub unsafe fn inventory_update_frequency(
     svc: &Hp2ActorRepServices,
     this: *const AInventory,
@@ -2340,6 +2401,11 @@ pub unsafe fn inventory_update_frequency(
 }
 
 /// AWeapon::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AWeapon` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn weapon_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AWeapon,
@@ -2393,6 +2459,11 @@ pub unsafe fn weapon_get_optimized_rep_list(
 }
 
 /// AAmmo::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `AAmmo` and `recent` to that actor's channel `Recent` shadow buffer,
+/// laid out as the same class; `rep` must have been built over the live class replication map with
+/// room for every index this class can push. Call on the engine thread.
 pub unsafe fn ammo_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const AAmmo,
@@ -2430,6 +2501,11 @@ pub unsafe fn ammo_get_optimized_rep_list(
 }
 
 /// APickup::GetOptimizedRepList.
+///
+/// # Safety
+/// `this` must point to a live `APickup` and `recent` to that actor's channel `Recent` shadow
+/// buffer, laid out as the same class; `rep` must have been built over the live class replication
+/// map with room for every index this class can push. Call on the engine thread.
 pub unsafe fn pickup_get_optimized_rep_list(
     rep: &mut Rep<'_>,
     this: *const APickup,

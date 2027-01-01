@@ -47,8 +47,17 @@ pub trait LoadArrayOps {
     fn open(&mut self) -> Result<i32, Self::Error>;
     fn size(&mut self) -> Result<i32, Self::Error>;
     /// Returns count writable bytes retained until serialize completes.
+    ///
+    /// # Safety
+    /// Must be called after a successful `open`, with `count` equal to the
+    /// non-negative size that `size` reported; the returned buffer must not be used
+    /// after `destroy` or after another call to `binary`.
     unsafe fn binary(&mut self, count: i32) -> Result<*mut u8, Self::Error>;
     /// Initializes the requested bytes or preserves the archive's error state.
+    ///
+    /// # Safety
+    /// `bytes` must be the buffer most recently returned by `binary` and be
+    /// writable for `count` bytes, with `count` no larger than the size passed to `binary`.
     unsafe fn serialize(&mut self, bytes: *mut u8, count: i32) -> Result<(), Self::Error>;
     fn close(&mut self) -> Result<i32, Self::Error>;
     fn destroy(&mut self) -> Result<(), Self::Error>;

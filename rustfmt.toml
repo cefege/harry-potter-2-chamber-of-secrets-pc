@@ -1,0 +1,4 @@
+# Formatting is applied one crate at a time; see Docs/RUST_STYLE.md.
+edition = "2024"
+max_width = 110
+use_small_heuristics = "Max"

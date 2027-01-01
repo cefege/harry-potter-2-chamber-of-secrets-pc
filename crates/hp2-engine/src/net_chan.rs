@@ -23,22 +23,45 @@ pub struct Thrown;
 pub trait ChannelTickOps {
     type Error;
 
+    /// Reports a failed `UnChan.cpp` assertion through the implementation's error channel.
+    ///
+    /// # Safety
+    /// For native services, `self` must hold valid C++ thunks; `expression` is only
+    /// read for the duration of the call.
     unsafe fn check_failed(&self, expression: &std::ffi::CStr, line: i32) -> Result<(), Self::Error>;
+    /// Returns seconds elapsed between the stored `FTime` at `time` and `driver.Time`.
+    ///
+    /// # Safety
+    /// `driver` must be a live `UNetDriver` and `time` must be readable for 8 bytes
+    /// (an `FTime`, possibly unaligned).
     unsafe fn driver_time_since(
         &self,
         driver: *mut UNetDriver,
         time: *const u8,
     ) -> Result<f32, Self::Error>;
+    /// Resends `bunch` through `UNetConnection::SendRawBunch` without merging.
+    ///
+    /// # Safety
+    /// `connection` must be a live `UNetConnection` with initialized packet state
+    /// and `bunch` a live initialized `FOutBunch`.
     unsafe fn send_raw_bunch(
         &self,
         connection: *mut UNetConnection,
         bunch: *mut FOutBunch,
     ) -> Result<(), Self::Error>;
+    /// Returns `UNetConnection::IsNetReady(saturate)`.
+    ///
+    /// # Safety
+    /// `connection` must be a live `UNetConnection` with initialized packet state.
     unsafe fn connection_is_net_ready(
         &self,
         connection: *mut UNetConnection,
         saturate: i32,
     ) -> Result<i32, Self::Error>;
+    /// Returns the number of bits pending in the connection's `Out` writer.
+    ///
+    /// # Safety
+    /// `connection` must be a live `UNetConnection` whose `Out` writer is initialized.
     unsafe fn connection_out_num_bits(
         &self,
         connection: *mut UNetConnection,
@@ -47,25 +70,53 @@ pub trait ChannelTickOps {
 
 /// File-channel send operations around the shared Tick/packet/chunk policy.
 pub trait FileTickOps: ChannelTickOps {
+    /// Returns the file size of the package map entry `package_index`.
+    ///
+    /// # Safety
+    /// `connection` must be a live `UNetConnection` whose package map is live;
+    /// `package_index` is range-checked by the implementation.
     unsafe fn package_file_size(
         &self,
         connection: *mut UNetConnection,
         package_index: i32,
     ) -> Result<i32, Self::Error>;
+    /// Reads `count` bytes from the send-file archive into `data`.
+    ///
+    /// # Safety
+    /// `archive` must be the channel's live send-file archive (`SendFileAr`) and
+    /// `data` must be writable for `count` bytes.
     unsafe fn archive_serialize(
         &self,
         archive: *mut c_void,
         data: *mut u8,
         count: i32,
     ) -> Result<(), Self::Error>;
+    /// Returns whether the send-file archive has failed.
+    ///
+    /// # Safety
+    /// `archive` must be the channel's live send-file archive.
     unsafe fn archive_is_error(&self, archive: *mut c_void) -> Result<bool, Self::Error>;
+    /// Appends `count` bytes from `data` to the outgoing bunch.
+    ///
+    /// # Safety
+    /// `bunch` must be a live initialized `FOutBunch` and `data` readable for
+    /// `count` bytes, not overlapping the bunch buffer.
     unsafe fn bunch_serialize_bytes(
         &self,
         bunch: *mut FOutBunch,
         data: *mut u8,
         count: i32,
     ) -> Result<(), Self::Error>;
+    /// Returns whether the outgoing bunch has overflowed.
+    ///
+    /// # Safety
+    /// `bunch` must be a live initialized `FOutBunch`.
     unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Self::Error>;
+    /// Constructs a scoped outgoing bunch for `channel`, runs `body`, then destroys it.
+    ///
+    /// # Safety
+    /// `channel` must be a live open `UChannel` with a live connection. The bunch
+    /// pointer passed to `body` is valid only inside `body` and must not escape it.
     unsafe fn with_out_bunch<F>(
         &self,
         channel: *mut UChannel,
@@ -74,12 +125,27 @@ pub trait FileTickOps: ChannelTickOps {
     ) -> Result<(), Self::Error>
     where
         F: FnOnce(*mut FOutBunch) -> Result<(), Self::Error>;
+    /// Sends `bunch` on `channel` without merging.
+    ///
+    /// # Safety
+    /// `channel` must be a live open `UChannel` with a live connection, and `bunch`
+    /// a live initialized `FOutBunch` created for that channel.
     unsafe fn send_bunch(
         &self,
         channel: *mut UChannel,
         bunch: *mut FOutBunch,
     ) -> Result<(), Self::Error>;
+    /// Flushes the connection's pending outgoing packet.
+    ///
+    /// # Safety
+    /// `connection` must be a live `UNetConnection` with initialized packet state
+    /// and a live driver.
     unsafe fn flush_net(&self, connection: *mut UNetConnection) -> Result<(), Self::Error>;
+    /// Closes and frees the send-file archive.
+    ///
+    /// # Safety
+    /// `archive` must be a live send-file archive owned by the caller; it is
+    /// dangling afterwards and the channel's `SendFileAr` slot must be cleared.
     unsafe fn delete_archive(&self, archive: *mut c_void) -> Result<(), Self::Error>;
 }
 
@@ -1369,6 +1435,12 @@ impl ChannelReceiveOps for NativeChannelReceiveOps<'_> {
     }
 }
 
+/// `UChannel::ReceivedSequencedBunch`: returns nonzero when the channel was deleted.
+///
+/// # Safety
+/// `ch` must be a live `UChannel` whose connection is live, and `bunch` a live
+/// initialized `FInBunch`. When this returns nonzero `ch` has been deleted and
+/// must not be used. `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn channel_received_sequenced(
     s: &Hp2NetChanServices,
     ch: *mut UChannel,
@@ -1398,6 +1470,11 @@ pub(crate) unsafe fn channel_received_sequenced_with<O: ChannelReceiveOps>(
     }
 }
 
+/// `UChannel::AssertInSequenced`: checks that queued incoming bunches are ordered.
+///
+/// # Safety
+/// `ch` must be a live `UChannel` whose `InRec` list consists of live `FInBunch`
+/// records. `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn channel_assert_in_sequenced(
     s: &Hp2NetChanServices,
     ch: *mut UChannel,
@@ -1422,6 +1499,13 @@ pub(crate) unsafe fn channel_assert_in_sequenced_with<O: ChannelReceiveOps>(
     Ok(())
 }
 
+/// `UChannel::ReceivedRawBunch`: dispatches or queues an incoming bunch.
+///
+/// # Safety
+/// `ch` must be a live `UChannel` whose connection is live and whose `InRec` list
+/// consists of live `FInBunch` records; `bunch` must be a live initialized
+/// `FInBunch`. The channel may be deleted by this call. `s` must be the
+/// initialized `GHp2NetChanServices`.
 pub unsafe fn channel_received_raw(
     s: &Hp2NetChanServices,
     ch: *mut UChannel,
@@ -1488,6 +1572,13 @@ pub(crate) unsafe fn channel_received_raw_with<O: ChannelReceiveOps>(
     Ok(())
 }
 
+/// `UChannel::ReceivedAcks`: retires acknowledged reliable bunches.
+///
+/// # Safety
+/// `ch` must be a live `UChannel` whose connection is live and whose `OutRec` list
+/// consists of live `FOutBunch` records; the channel may be deleted by this call,
+/// so `ch` must not be used afterwards unless it is still in its connection slot.
+/// `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn channel_received_acks(
     s: &Hp2NetChanServices,
     ch: *mut UChannel,
@@ -1601,6 +1692,11 @@ pub unsafe fn channel_tick_core(
 ) -> hp2_core::core_access::RuntimeResult<()> {
     unsafe { channel_tick_with(channel, &CoreChannelTickOps::new(access)) }
 }
+/// `UChannel::ReceivedNak`: resends unacknowledged reliable bunches of packet `id`.
+///
+/// # Safety
+/// `ch` must be a live `UChannel` whose `OutRec` list consists of live `FOutBunch`
+/// records and whose connection is live. `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn channel_received_nak(
     s: &Hp2NetChanServices,
     ch: *mut UChannel,
@@ -1692,6 +1788,12 @@ impl ControlReceiveOps for NativeControlReceiveOps<'_> {
     }
 }
 
+/// `UControlChannel::ReceivedBunch`: dispatches each text message in the bunch.
+///
+/// # Safety
+/// `ch` must point to a live, non-closing `UControlChannel` whose connection is
+/// live, and `bunch` must be a live initialized `FInBunch` not otherwise borrowed.
+/// `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn control_received_bunch(
     s: &Hp2NetChanServices,
     ch: *mut c_void,
@@ -3370,6 +3472,12 @@ impl ActorReplicateOps for NativeActorOps<'_> {
     }
 }
 
+/// `UActorChannel::SetActor`: binds `actor` and builds its replication state.
+///
+/// # Safety
+/// `ch` must be a live, open `UActorChannel` with no actor bound, whose connection
+/// and package map are live; `actor` must be a live actor of a class with valid
+/// defaults and replication metadata. `s` must be the initialized `GHp2NetChanServices`.
 pub unsafe fn actor_set_actor(
     s: &Hp2NetChanServices,
     ch: *mut UActorChannel,

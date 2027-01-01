@@ -64,6 +64,12 @@ pub fn create_launcher_window(title: &std::ffi::CStr, width: i32, height: i32) -
     create(&title.to_string_lossy(), width, height, 0x20, 0)
 }
 
+/// Centers a registered window on the given display.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced,
+/// so an unknown handle is ignored. The function stays `unsafe` for compatibility with its
+/// raw-handle callers; call it on the thread that owns the window registry.
 #[cfg(feature = "native-window")]
 pub unsafe fn center_window_on_display(window: *mut NativeWindow, display: i32) {
     let Some(window) = native_window::window(window.cast()) else { return };
@@ -76,10 +82,21 @@ pub unsafe fn center_window_on_display(window: *mut NativeWindow, display: i32) 
     }
 }
 
+/// Removes a window from the registry and closes it.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers; `window` must
+/// not be used again afterwards.
 #[cfg(feature = "native-window")]
 pub unsafe fn destroy_window(window: *mut NativeWindow) { native_window::remove(window.cast()); }
 /// Request a logical client size. `None` means the window system will report
 /// the applied size asynchronously in a resize event.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced,
+/// so an unknown handle returns an error. The function stays `unsafe` for compatibility with
+/// its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn request_window_size(window: *mut NativeWindow, width: i32, height: i32) -> Result<Option<(i32, i32)>, &'static str> {
     if width <= 0 || height <= 0 { return Err("invalid window size"); }
@@ -89,6 +106,11 @@ pub unsafe fn request_window_size(window: *mut NativeWindow, width: i32, height:
         (logical.width.round() as i32, logical.height.round() as i32)
     }))
 }
+/// Requests a logical client size, ignoring invalid sizes and unknown windows.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_window_size(window: *mut NativeWindow, width: i32, height: i32) {
     if width > 0 && height > 0
@@ -96,13 +118,28 @@ pub unsafe fn set_window_size(window: *mut NativeWindow, width: i32, height: i32
             let _ = window.request_inner_size(LogicalSize::new(width as u32, height as u32));
         }
 }
+/// Switches between windowed and borderless fullscreen.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_window_fullscreen(window: *mut NativeWindow, fullscreen: bool) {
     let mode = if fullscreen { crate::live_display_mode::DisplayMode::BorderlessFullscreen } else { crate::live_display_mode::DisplayMode::Windowed };
     let _ = unsafe { crate::live_display_mode::set_mode(window, mode) };
 }
+/// Enters borderless fullscreen.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn start_fullscreen(window: *mut NativeWindow) { unsafe { set_window_fullscreen(window, true) }; }
+/// Returns the logical client size, or `(0, 0)` for an unknown window.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn get_window_size(window: *mut NativeWindow) -> (i32, i32) {
     native_window::window(window.cast()).map_or((0, 0), |window| {
@@ -111,6 +148,10 @@ pub unsafe fn get_window_size(window: *mut NativeWindow) -> (i32, i32) {
     })
 }
 /// Drawable resolution honoring the viewport's legacy high-DPI flag.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn get_window_drawable_size(window: *mut NativeWindow) -> (i32, i32) {
     if native_window::stored_flags(window.cast()) & 0x2000 == 0 {
@@ -122,6 +163,11 @@ pub unsafe fn get_window_drawable_size(window: *mut NativeWindow) -> (i32, i32) 
     })
 }
 
+/// Returns the logical and physical client sizes.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn launcher_window_sizes(window: *mut NativeWindow) -> ((i32, i32), (i32, i32)) {
     let logical = unsafe { get_window_size(window) };
@@ -130,6 +176,11 @@ pub unsafe fn launcher_window_sizes(window: *mut NativeWindow) -> ((i32, i32), (
     });
     (logical, physical)
 }
+/// Returns the stored window flags refreshed with visibility, focus and fullscreen state.
+///
+/// # Safety
+/// No memory-safety precondition: `handle` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn get_window_flags(handle: *mut NativeWindow) -> u32 {
     let Some(window) = native_window::window(handle.cast()) else { return 0 };
@@ -151,9 +202,19 @@ pub unsafe fn get_window_flags(handle: *mut NativeWindow) -> u32 {
     }
     flags
 }
+/// Returns the window flags; see `get_window_flags`.
+///
+/// # Safety
+/// No memory-safety precondition: `window` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn launcher_window_flags(window: *mut NativeWindow) -> u32 { unsafe { get_window_flags(window) } }
 
+/// Returns the window's outer position.
+///
+/// # Safety
+/// No memory-safety precondition: `handle` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn get_window_position(handle: *mut NativeWindow) -> Result<(i32, i32), String> {
     let window = native_window::window(handle.cast()).ok_or("native window unavailable")?;
@@ -161,6 +222,11 @@ pub unsafe fn get_window_position(handle: *mut NativeWindow) -> Result<(i32, i32
     Ok((position.x, position.y))
 }
 
+/// Moves the window's outer position.
+///
+/// # Safety
+/// No memory-safety precondition: `handle` is only a registry key and is never dereferenced.
+/// The function stays `unsafe` for compatibility with its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_window_position(handle: *mut NativeWindow, x: i32, y: i32) -> Result<(), String> {
     let window = native_window::window(handle.cast()).ok_or("native window unavailable")?;

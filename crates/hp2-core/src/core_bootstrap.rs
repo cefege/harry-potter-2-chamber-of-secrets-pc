@@ -185,7 +185,7 @@ pub(crate) unsafe fn static_constructor(
     let metadata = unsafe { access.class_metadata(class)? };
     let spec = metadata.native_spec
         .ok_or_else(|| RuntimeError::new("Static constructor has no native declaration"))?;
-    (metadata.ops.static_constructor)(access, class, default)?;
+    unsafe { (metadata.ops.static_constructor)(access, class, default) }?;
     // Native class constructors establish referenced structs before enums, and
     // establish all such types before appending this class's property list.
     for declaration in spec.properties {

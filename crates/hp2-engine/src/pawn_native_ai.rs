@@ -292,14 +292,54 @@ pub unsafe fn player_can_see_me(
 /// Actor/level identities and referenced outputs remain live through synchronous reentry.
 pub trait TargetOps {
     type Error;
+    /// Returns the head of the level's pawn list.
+    ///
+    /// # Safety
+    /// `level` must point to a live `ULevel` (a pawn's `XLevel`). Call on the engine thread.
     unsafe fn pawn_list(&self, level: *mut c_void) -> Result<*mut APawn, Self::Error>;
+    /// Reports whether the level's game is a team game.
+    ///
+    /// # Safety
+    /// `level` must point to a live `ULevel` whose `LevelInfo.Game` is a live `AGameInfo`. Call on
+    /// the engine thread.
     unsafe fn team_game(&self, level: *mut c_void) -> Result<bool, Self::Error>;
+    /// Returns the team of a replication info.
+    ///
+    /// # Safety
+    /// `info` must point to a live `APlayerReplicationInfo`. Call on the engine thread.
     unsafe fn team(&self, info: *mut c_void) -> Result<i32, Self::Error>;
+    /// Returns `pawn.Health`.
+    ///
+    /// # Safety
+    /// `pawn` must point to a live `APawn`. Call on the engine thread.
     unsafe fn health(&self, pawn: *mut APawn) -> Result<i32, Self::Error>;
+    /// Returns `actor.bProjTarget`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. Call on the engine thread.
     unsafe fn projectile_target(&self, actor: *mut AActor) -> Result<bool, Self::Error>;
+    /// Reports whether `actor` is an `APawn`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. Call on the engine thread.
     unsafe fn is_pawn(&self, actor: *mut AActor) -> Result<bool, Self::Error>;
+    /// Reports whether `pawn` can see `target`.
+    ///
+    /// # Safety
+    /// `pawn` must point to a live `APawn` and `target` to a live `AActor` in the same level; the
+    /// trace may run script callbacks, so hold no Rust references into either across the call. Call
+    /// on the engine thread.
     unsafe fn line_of_sight(&self, pawn: *mut APawn, target: *mut AActor) -> Result<bool, Self::Error>;
+    /// Returns the length of the level's actor array.
+    ///
+    /// # Safety
+    /// `level` must point to a live `ULevel`. Call on the engine thread.
     unsafe fn actor_count(&self, level: *mut c_void) -> Result<i32, Self::Error>;
+    /// Returns actor `index` of the level's actor array (may be null).
+    ///
+    /// # Safety
+    /// `level` must point to a live `ULevel` and `index` must be in `0..actor_count(level)`. Call
+    /// on the engine thread.
     unsafe fn actor_at(&self, level: *mut c_void, index: i32) -> Result<*mut AActor, Self::Error>;
 }
 

@@ -48,6 +48,12 @@ pub static mut SpecialCoords: FCoords = unsafe { core::mem::zeroed() };
 pub fn storage() -> *mut MeshSharedStorage {
     addr_of_mut!(STORAGE)
 }
+/// Returns the cached texture and `FTextureInfo` view for mesh texture slot `index`
+/// (negative selects the environment map).
+///
+/// # Safety
+/// `index` must be below 16, and that slot must have been filled for the current mesh. Call only on
+/// the rendering (engine) thread: the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn texture(index: i32) -> crate::mesh_lod_pipeline::LodTexture {
     unsafe {
         let s = storage();
@@ -126,6 +132,11 @@ impl MeshSharedInput {
 pub trait MeshSharedOps {
     type Error;
 
+    /// Allocates `bytes` from the frame memory stack.
+    ///
+    /// # Safety
+    /// `memory` must point to the live `FMemStack` of the current frame and `memory_error` must be
+    /// writable. The returned memory is valid only until that stack is popped.
     unsafe fn allocate_bytes(
         &mut self,
         memory: *mut c_void,
@@ -243,6 +254,13 @@ impl MeshSharedOps for LegacyMeshSharedOps<'_> {
         unsafe { service(self.0, 6, bytes) }
     }
 }
+/// Allocates `count` uninitialized `T`s from the frame memory stack via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. The returned memory is uninitialized and valid only until the memory stack
+/// is popped.
 pub unsafe fn allocate<T>(i: &MeshSharedInput, count: usize) -> Result<*mut T, ()> {
     let mut ops = LegacyMeshSharedOps(i);
     let state = MeshSharedState {
@@ -256,6 +274,11 @@ pub unsafe fn allocate<T>(i: &MeshSharedInput, count: usize) -> Result<*mut T, (
 }
 
 /// Allocates mesh storage through typed host memory operations.
+///
+/// # Safety
+/// `state.memory` must point to the live `FMemStack`, `state.memory_error` must be writable and the
+/// geometry pointers in `state` readable. The returned memory is uninitialized and valid only until
+/// the memory stack is popped.
 pub unsafe fn allocate_with_ops<T, O: MeshSharedOps>(
     state: &MeshSharedState,
     ops: &mut O,
@@ -278,6 +301,12 @@ pub unsafe fn allocate_with_ops<T, O: MeshSharedOps>(
         .map(|ptr| ptr.cast())
     }
 }
+/// Starts a new mesh batch over a vertex pool of `count` entries at `base`.
+///
+/// # Safety
+/// `base` must be the start of the live vertex pool used for subsequent `polygon` calls, or null;
+/// `count` must be non-negative. Call only on the rendering (engine) thread: the shared batch and
+/// texture storage are unsynchronized statics.
 pub unsafe fn init(base: *mut FTransTexture, count: i32) {
     unsafe {
         let b = addr_of_mut!(BATCH);
@@ -287,6 +316,10 @@ pub unsafe fn init(base: *mut FTransTexture, count: i32) {
     }
 }
 /// Flushes pending mesh batches through typed host leaves.
+///
+/// # Safety
+/// Every vertex pointer queued since the last flush must still be live. Call only on the rendering
+/// (engine) thread: the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn flush_with_ops<O: MeshSharedOps>(ops: &mut O) -> Result<(), O::Error> {
     unsafe {
         let batch = addr_of_mut!(BATCH);
@@ -310,6 +343,14 @@ pub unsafe fn flush_with_ops<O: MeshSharedOps>(ops: &mut O) -> Result<(), O::Err
     }
 }
 
+/// Flushes pending mesh batches via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. Every vertex pointer queued since the last flush must still be live. Call
+/// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
+/// statics.
 pub unsafe fn flush(i: &MeshSharedInput) -> Result<(), ()> {
     unsafe { flush_with_ops(&mut LegacyMeshSharedOps(i)) }
 }
@@ -345,6 +386,14 @@ unsafe fn process_vertex(p: *mut FTransTexture) -> u16 {
         id as u16
     }
 }
+/// Queues a triangle fan into the shared batch, flushing when the state changes.
+///
+/// # Safety
+/// Every pointer in `geometry` (clip, projection, screen, near-clip and uncoords) must be readable
+/// for the call. `points` must point to at least `count` (3 or more, and no more than the batch
+/// capacity) live, writable `FTransTexture` pointers. They must stay live until the next flush.
+/// Call only on the rendering (engine) thread: the shared batch and texture storage are
+/// unsynchronized statics.
 pub unsafe fn polygon_with_ops<O: MeshSharedOps>(
     geometry: &MeshSharedGeometry,
     ops: &mut O,
@@ -399,6 +448,15 @@ pub unsafe fn polygon_with_ops<O: MeshSharedOps>(
     }
 }
 
+/// Queues a triangle fan via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. `points` must point to at least `count` (3 or more, and no more than the
+/// batch capacity) live, writable `FTransTexture` pointers. They must stay live until the next
+/// flush. Call only on the rendering (engine) thread: the shared batch and texture storage are
+/// unsynchronized statics.
 pub unsafe fn polygon(
     i: &MeshSharedInput,
     texture: *mut c_void,
@@ -410,6 +468,11 @@ pub unsafe fn polygon(
         polygon_with_ops(&i.geometry(), &mut LegacyMeshSharedOps(i), texture, flags, points, count)
     }
 }
+/// Projects `p` to screen space.
+///
+/// # Safety
+/// `p` must point to a live, writable `FTransTexture`; `geometry.projection` and
+/// `geometry.screen[0..2]` must be readable.
 pub unsafe fn project_geometry(p: *mut FTransTexture, geometry: &MeshSharedGeometry) {
     unsafe {
         (*p).transform.rz = *geometry.projection / (*p).transform.point.z;
@@ -426,9 +489,18 @@ pub unsafe fn project_geometry(p: *mut FTransTexture, geometry: &MeshSharedGeome
         (*p).transform.int_y = (*p).transform.screen_y.floor() as i32;
     }
 }
+/// Projects `p` to screen space using the legacy input.
+///
+/// # Safety
+/// `p` must point to a live, writable `FTransTexture`; `i.projection` and `i.screen[0..2]` must be
+/// readable.
 pub unsafe fn project(p: *mut FTransTexture, i: &MeshSharedInput) {
     unsafe { project_geometry(p, &i.geometry()) }
 }
+/// Returns the frustum outcode bits of `p`.
+///
+/// # Safety
+/// All four `geometry.clip` pointers must be readable.
 pub unsafe fn outcode_geometry(p: FVector, geometry: &MeshSharedGeometry) -> u8 {
     unsafe {
         (u8::from((*geometry.clip[0]).mul_add(p.z, p.x) < 0.) << 2)
@@ -437,6 +509,10 @@ pub unsafe fn outcode_geometry(p: FVector, geometry: &MeshSharedGeometry) -> u8 
             | (u8::from((*geometry.clip[3]).mul_add(p.z, -p.y) < 0.) << 5)
     }
 }
+/// Returns the frustum outcode bits of `p` using the legacy input.
+///
+/// # Safety
+/// All four `i.clip` pointers must be readable.
 pub unsafe fn outcode(p: FVector, i: &MeshSharedInput) -> u8 {
     unsafe { outcode_geometry(p, &i.geometry()) }
 }
@@ -497,6 +573,14 @@ fn clip_zero(value: f32, range: f32) -> f32 {
         value
     }
 }
+/// Lights, clips and queues one mesh triangle.
+///
+/// # Safety
+/// `state.memory` must point to the live `FMemStack`, `state.memory_error` must be writable and the
+/// geometry pointers in `state` readable. `points` must point to three live, writable
+/// `FTransTexture` pointers, with a writable pointer array (entries may be swapped). Clipped
+/// vertices are allocated on `state.memory`; all must stay live until the next flush. Call only on
+/// the rendering (engine) thread: the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
     state: &MeshSharedState,
     ops: &mut O,
@@ -609,6 +693,15 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
     }
 }
 
+/// Lights, clips and queues one mesh triangle via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. `points` must point to three live, writable `FTransTexture` pointers, with a
+/// writable pointer array (entries may be swapped). All vertices must stay live until the next
+/// flush. Call only on the rendering (engine) thread: the shared batch and texture storage are
+/// unsynchronized statics.
 pub unsafe fn subsurface(
     i: &MeshSharedInput,
     texture: *mut c_void,
@@ -625,6 +718,12 @@ pub unsafe fn subsurface(
     unsafe { subsurface_with_ops(&state, &mut LegacyMeshSharedOps(i), texture, points, flags) }
 }
 
+/// Starts a new mesh batch inside the surface timer.
+///
+/// # Safety
+/// Same as [`init`]: `base` must be the live vertex pool (or null) and `count` non-negative. Call
+/// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
+/// statics.
 pub unsafe fn timed_init_with_ops<O: MeshSharedOps>(
     ops: &mut O,
     base: *mut FTransTexture,
@@ -635,6 +734,11 @@ pub unsafe fn timed_init_with_ops<O: MeshSharedOps>(
     ops.surface_timer_end()
 }
 
+/// Flushes pending mesh batches inside the surface timer.
+///
+/// # Safety
+/// Every vertex pointer queued since the last flush must still be live. Call only on the rendering
+/// (engine) thread: the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn timed_flush_with_ops<O: MeshSharedOps>(
     ops: &mut O,
 ) -> Result<(), O::Error> {
@@ -643,6 +747,14 @@ pub unsafe fn timed_flush_with_ops<O: MeshSharedOps>(
     ops.surface_timer_end()
 }
 
+/// Starts a new mesh batch inside the surface timer via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. `base` must be the live vertex pool (or null) and `count` non-negative. Call
+/// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
+/// statics.
 pub unsafe fn timed_init(
     i: &MeshSharedInput,
     base: *mut FTransTexture,
@@ -651,16 +763,33 @@ pub unsafe fn timed_init(
     unsafe { timed_init_with_ops(&mut LegacyMeshSharedOps(i), base, count) }
 }
 
+/// Flushes pending mesh batches inside the surface timer via the legacy service table.
+///
+/// # Safety
+/// Every pointer in `i` (frame, span, memory stack, memory services, memory error, clip,
+/// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
+/// accept `i.context`. Every vertex pointer queued since the last flush must still be live. Call
+/// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
+/// statics.
 pub unsafe fn timed_flush(i: &MeshSharedInput) -> Result<(), ()> {
     unsafe { timed_flush_with_ops(&mut LegacyMeshSharedOps(i)) }
 }
 /// Diagnostic access used by existing native consumer probes, never alternate storage.
+///
+/// # Safety
+/// No mutable access to the shared batch may be active. Call only on the rendering (engine) thread:
+/// the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn pending() -> (i32, i32) {
     unsafe {
         let b = addr_of_mut!(BATCH);
         ((*b).count as i32, (*b).index_count as i32)
     }
 }
+/// Drops queued vertices and indices without drawing them.
+///
+/// # Safety
+/// No other access to the shared batch may be active. Call only on the rendering (engine) thread:
+/// the shared batch and texture storage are unsynchronized statics.
 pub unsafe fn discard_pending() {
     unsafe {
         let b = addr_of_mut!(BATCH);

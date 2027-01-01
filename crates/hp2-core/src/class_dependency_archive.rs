@@ -93,7 +93,7 @@ mod tests {
     }
 
     unsafe extern "C" fn serialize_object(ar: *mut c_void, value: *mut c_void) -> i32 {
-        serialize_int(ar, value.cast::<i32>())
+        unsafe { serialize_int(ar, value.cast::<i32>()) }
     }
 
     unsafe extern "C" fn serialize_int(ar: *mut c_void, value: *mut i32) -> i32 {

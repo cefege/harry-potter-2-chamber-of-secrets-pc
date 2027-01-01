@@ -698,6 +698,11 @@ fn build(
     Some(layout)
 }
 /// All pointers and services must remain valid for the synchronous call.
+///
+/// # Safety
+/// `request`'s text, name and family pointers must hold their stated lengths of
+/// `unit_bytes`-wide units, `request.font` must be a live bitmap font that `page_fn` accepts,
+/// and `api`'s callbacks must accept `ctx` for the whole call.
 pub unsafe fn create(
     api: &Hp2TextLayoutCoreTextServices,
     ctx: *mut c_void,
@@ -811,6 +816,11 @@ pub unsafe fn create(
     layout.draw_bridge = core::ptr::null_mut();
     Some(layout)
 }
+/// Returns a retained font for `role` at `size` points, or null.
+///
+/// # Safety
+/// `api`'s callbacks must accept `ctx`. The caller owns a non-null result and must
+/// release it with `api.release`.
 pub unsafe fn role_font(
     api: &Hp2TextLayoutCoreTextServices,
     ctx: *mut c_void,
@@ -854,6 +864,10 @@ pub fn offset(position: [f64; 2], bounds: [f64; 4]) -> [f64; 2] {
         ],
     )
 }
+/// Rasterizes one glyph into an 8-bit coverage bitmap.
+///
+/// # Safety
+/// `font` must be a live font handle from `api` and `api.raster` must accept `ctx`.
 pub unsafe fn raster(
     api: &Hp2TextLayoutCoreTextServices,
     ctx: *mut c_void,

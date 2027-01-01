@@ -7,3 +7,6 @@ publish.workspace = true
 
 [dependencies]
 sha2.workspace = true
+
+[lints]
+workspace = true

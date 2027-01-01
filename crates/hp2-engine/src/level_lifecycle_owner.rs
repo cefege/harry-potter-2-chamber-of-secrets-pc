@@ -478,6 +478,13 @@ pub(crate) unsafe fn set_owner(
     unsafe { crate::actor::set_owner_with_ops(&mut ops, actor, new_owner.cast()) }
 }
 
+/// Canonical `AActor::EndTouch`: clears the mutual touch slots and sends
+/// `UnTouch` events.
+///
+/// # Safety
+/// `actor` and `other` must be live actors owned by `access`'s level. Script
+/// `UnTouch` events may run and destroy actors, so no Rust borrows of either
+/// actor may be held across the call.
 pub unsafe fn end_touch(
     access: CoreAccess<'_>, actor: *mut AActor, other: *mut AActor, no_notify_self: i32,
 ) -> RuntimeResult<()> {

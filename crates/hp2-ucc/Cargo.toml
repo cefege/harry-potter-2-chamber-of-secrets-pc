@@ -11,3 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 hp2-engine = { workspace = true, features = ["compiled-script-catalog"] }
+
+[lints]
+workspace = true

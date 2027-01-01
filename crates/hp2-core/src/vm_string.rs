@@ -22,6 +22,11 @@ pub struct Hp2VmStringView {
 static EMPTY: [Tchar; 1] = [0];
 const WIDTH: i32 = std::mem::size_of::<Tchar>() as i32;
 
+/// Returns raw pointers to the `data`, `num` and `max` fields of an FString's array.
+///
+/// # Safety
+/// `value` must point into a live `TArrayRaw` (an FString) allocation; the returned slots are valid
+/// only while that FString is live and not moved.
 pub unsafe fn slots(value: *mut TArrayRaw) -> Hp2ArraySlots {
     unsafe {
         Hp2ArraySlots {
@@ -32,6 +37,13 @@ pub unsafe fn slots(value: *mut TArrayRaw) -> Hp2ArraySlots {
     }
 }
 
+/// Returns a read-only view of an FString's characters, substituting a static NUL for an
+/// empty string.
+///
+/// # Safety
+/// `value` must point to a live, aligned `TArrayRaw` holding FString storage: when `num` is
+/// nonzero, `data` must point to `num` readable `TCHAR`s ending in NUL. The view is valid only
+/// until the FString is next modified or freed.
 pub unsafe fn view(value: *mut TArrayRaw) -> Hp2VmStringView {
     unsafe {
         let value = slots(value);

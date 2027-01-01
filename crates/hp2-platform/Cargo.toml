@@ -54,3 +54,6 @@ x11-dl = { workspace = true, optional = true }
 objc2-game-controller = { workspace = true, optional = true }
 block2 = { workspace = true, optional = true }
 objc2 = { workspace = true, optional = true }
+
+[lints]
+workspace = true

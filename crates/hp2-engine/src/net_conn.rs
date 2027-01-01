@@ -27,6 +27,10 @@ pub unsafe fn assert_valid(conn: *mut UNetConnection, svc: &Hp2NetConnServices) 
 }
 
 /// Shared protocol/state validity checks for native and canonical connections.
+///
+/// # Safety
+/// `conn` must point to a live `UNetConnection` not mutably aliased for the
+/// duration of the call.
 pub unsafe fn assert_valid_with<O: ConnectionPacketOps>(
     conn: *mut UNetConnection,
     ops: &O,
@@ -815,6 +819,10 @@ const MAX_BUNCH_HEADER_BITS: i32 = 64;
 const USOCK_CLOSED: i32 = 1;
 
 /// `UNetConnection::ReceivedPacket(FBitReader&)` (`UnConn.cpp:362-577`).
+///
+/// # Safety
+/// Same contract as [`received_packet_with`], with `reader` pointing to a live
+/// `FBitReader`; `svc` must be the initialized connection services table.
 pub unsafe fn received_packet(
     conn: *mut UNetConnection,
     reader: *mut c_void,
@@ -824,6 +832,12 @@ pub unsafe fn received_packet(
 }
 
 /// Shared packet ordering, acknowledgement, and bunch dispatch.
+///
+/// # Safety
+/// `conn` must point to a live `UNetConnection` with a live driver and
+/// initialized channel state, and `reader` to a live initialized `FBitReader`
+/// over the packet. Channels may be created or deleted during the call, so no
+/// channel pointers may be held across it.
 pub unsafe fn received_packet_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     reader: *mut FBitReader,
@@ -1180,6 +1194,10 @@ unsafe fn send_header_and_bunch_with<O: ConnectionPacketOps>(
 
 /// `UNetConnection::CreateChannel` (`UnConn.cpp:713-745`). Returns null when
 /// no free channel index exists.
+///
+/// # Safety
+/// Same contract as [`create_channel_with`]; `svc` must be the initialized
+/// connection services table.
 pub unsafe fn create_channel(
     conn: *mut UNetConnection,
     ch_type: i32,
@@ -1194,6 +1212,12 @@ pub unsafe fn create_channel(
 }
 
 /// Shared `UNetConnection::CreateChannel` body.
+///
+/// # Safety
+/// `conn` must point to a live `UNetConnection` whose `Channels` slots and
+/// `OpenChannels` array are initialized and whose driver is live; `ch_index` must
+/// be `-1` or below `UNetConnection::MAX_CHANNELS`. The new channel is owned by
+/// `conn`.
 pub unsafe fn create_channel_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     ch_type: i32,

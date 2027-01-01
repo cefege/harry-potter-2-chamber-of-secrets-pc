@@ -10,3 +10,6 @@ name = "hp2_codecs"
 
 [dependencies]
 lewton.workspace = true
+
+[lints]
+workspace = true

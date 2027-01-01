@@ -1180,8 +1180,10 @@ pub unsafe fn tick<S: CacheServices>(cache: &mut FMemCache, svc: &S) {
 /// `FMemCache::Exec`. Only `DUMPCACHE` is handled. Returns 1 when the command matched.
 /// Frame: `FRAME_OWN`; `Create` maps it to `FRAME_EXEC`.
 ///
+/// # Safety
 /// `cmd` must be a NUL-terminated `TCHAR` string; `ar` must be a live handle
-/// accepted by `svc.logf` for this synchronous call.
+/// accepted by `svc.logf` for this synchronous call. Every item in `cache`'s
+/// linear list, from `cache_items` up to `last_item`, must be live.
 pub unsafe fn exec<S: CacheServices>(
     cache: &FMemCache,
     cmd: *const c_void,

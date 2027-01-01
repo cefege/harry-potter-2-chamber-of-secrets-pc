@@ -21,3 +21,6 @@ native-audio = []
 
 [target.'cfg(any(target_os = "macos", windows))'.dependencies]
 cpal.workspace = true
+
+[lints]
+workspace = true

@@ -47,29 +47,35 @@ pub const fn class_ops(kind: NativeRecordKind) -> ClassOps {
     macro_rules! ops {
         ($kind:ident, $ctor:ident, $destroy:ident, $serialize:ident, $post_load:ident, $visit:ident, $event:ident) => {{
             unsafe fn $ctor(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-                construct(access, object, NativeRecordKind::$kind)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { construct(access, object, NativeRecordKind::$kind) }
             }
             unsafe fn $destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-                destroy(access, object, NativeRecordKind::$kind)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { destroy(access, object, NativeRecordKind::$kind) }
             }
             unsafe fn $serialize(
                 access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
             ) -> RuntimeResult<()> {
-                serialize_record(access, object, archive, NativeRecordKind::$kind)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { serialize_record(access, object, archive, NativeRecordKind::$kind) }
             }
             unsafe fn $post_load(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-                post_load(access, object, NativeRecordKind::$kind)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { post_load(access, object, NativeRecordKind::$kind) }
             }
             unsafe fn $visit(
                 access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
             ) -> RuntimeResult<()> {
-                visit_references(access, object, archive, NativeRecordKind::$kind)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { visit_references(access, object, archive, NativeRecordKind::$kind) }
             }
             unsafe fn $event(
                 access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction,
                 parameters: *mut c_void, result: *mut c_void,
             ) -> RuntimeResult<()> {
-                access.execute_vm_event(object, function, parameters, result)
+                // SAFETY: the class table forwards its own caller contract unchanged.
+                unsafe { access.execute_vm_event(object, function, parameters, result) }
             }
             ClassOps { construct: $ctor, destroy: $destroy, finalize_members, serialize: $serialize,
                 static_constructor, post_load: $post_load, initialize_execution, post_edit_change,
@@ -463,7 +469,7 @@ unsafe fn serialize_record(
         }
         NativeRecordKind::Enum => {
             let record = object.cast::<hp2_abi::engine::generated::UEnum>();
-            serialize_name_array(archive, unsafe { ptr::addr_of_mut!((*record).names) })?;
+            unsafe { serialize_name_array(archive, { ptr::addr_of_mut!((*record).names) }) }?;
         }
         NativeRecordKind::Factory => {
             if !archive.is_loading() && !archive.is_saving() {
@@ -560,7 +566,7 @@ unsafe fn serialize_leaf(
                 StateNode => { unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*frame).state_node).cast())?; } }
                 ProbeMask => {
                     let mut value = unsafe { ptr::addr_of!((*frame).probe_mask).read() };
-                    serialize_u64(archive, &mut value)?;
+                    unsafe { serialize_u64(archive, &mut value) }?;
                     unsafe { ptr::addr_of_mut!((*frame).probe_mask).write(value); }
                 }
                 LatentAction => {

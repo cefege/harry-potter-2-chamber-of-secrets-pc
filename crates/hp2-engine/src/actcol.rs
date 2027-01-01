@@ -54,30 +54,82 @@ pub struct Hp2ActColServices {
 /// retains only raw hash handles, never a mutable borrow, across these calls.
 pub trait ActColOps {
     /// Supplies the engine's next random integer.
+    ///
+    /// # Safety
+    /// `out` must be writable for one `i32`. The implementation may reenter the collision hash, so
+    /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn app_rand(&self, out: *mut i32) -> i32;
     /// Computes the actor's collision bounding box.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`; `out` must be writable for one `FBox`. The
+    /// implementation may reenter the collision hash, so the caller must hold no Rust reference
+    /// into it across the call; engine thread only.
     unsafe fn actor_collision_bounding_box(&self, actor: *mut c_void, out: *mut c_void) -> i32;
     /// Reports whether the actor is a moving brush.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`; `out` must be writable for one `i32`. The
+    /// implementation may reenter the collision hash, so the caller must hold no Rust reference
+    /// into it across the call; engine thread only.
     unsafe fn actor_is_moving_brush(&self, actor: *const c_void, out: *mut i32) -> i32;
     /// Resolves an actor's primitive.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`; `out` must be writable for one pointer. The
+    /// implementation may reenter the collision hash, so the caller must hold no Rust reference
+    /// into it across the call; engine thread only.
     unsafe fn actor_primitive(&self, actor: *mut c_void, out: *mut *mut c_void) -> i32;
     /// Executes the selected primitive's point check.
+    ///
+    /// # Safety
+    /// `primitive` must be the live `UPrimitive` of the live `AActor` `actor`; `result` must be
+    /// writable for one `FCheckResult`; `location` and `size` must each point to a readable
+    /// `FVector`; `no_hit` must be writable. The implementation may reenter the collision hash, so
+    /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn primitive_point_check(
         &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
         location: *const c_void, size: *const c_void, no_hit: *mut i32,
     ) -> i32;
     /// Executes the selected primitive's line check.
+    ///
+    /// # Safety
+    /// `primitive` must be the live `UPrimitive` of the live `AActor` `actor`; `result` must be
+    /// writable for one `FCheckResult`; `end`, `start` and `size` must each point to a readable
+    /// `FVector`; `no_hit` must be writable. The implementation may reenter the collision hash, so
+    /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn primitive_line_check(
         &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
         end: *const c_void, start: *const c_void, size: *const c_void,
         flags: u32, no_hit: *mut i32,
     ) -> i32;
     /// Allocates a check result in the requested memory domain.
+    ///
+    /// # Safety
+    /// `mem` must point to the live `FMemStack` that will own the result; `out` must be writable
+    /// for one pointer. The result is valid only until that stack is popped. The implementation may
+    /// reenter the collision hash, so the caller must hold no Rust reference into it across the
+    /// call; engine thread only.
     unsafe fn alloc_check_result(&self, mem: *mut c_void, out: *mut *mut c_void) -> i32;
     /// Emits the engine diagnostic for an actor moved without hash removal.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. The implementation may reenter the collision hash, so
+    /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn debugf_moved_without_hashing(&self, actor: *const c_void) -> i32;
     /// Reports a failed native-style assertion.
+    ///
+    /// # Safety
+    /// `expression` and `file` must be NUL-terminated strings readable for the call. The
+    /// implementation may reenter the collision hash, so the caller must hold no Rust reference
+    /// into it across the call; engine thread only.
     unsafe fn check_failed(&self, expression: *const c_char, file: *const c_char, line: i32) -> i32;
+    /// Writes `actor`'s collision cylinder extent to `out`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` and `out` must be writable for one `FVector`; the
+    /// actor services must already be published. The implementation may reenter the collision hash,
+    /// so the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn actor_cylinder_extent(&self, actor: *mut c_void, out: *mut FVector) -> i32;
 }
 

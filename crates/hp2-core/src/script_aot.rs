@@ -1106,6 +1106,11 @@ impl<'a, C: Scope> Frame<'a, C> {
     ///
     /// # Errors
     /// Fails when the conversion services are unavailable or the parse reports failure.
+    ///
+    /// # Safety
+    /// `text` needs no pointer guarantees (it is copied into a NUL-terminated buffer). Call only on
+    /// the engine thread: parsing reads, and may lazily initialize, the process-wide ANSI
+    /// conversion services, which are unsynchronized statics.
     pub unsafe fn str_to_int(&self, text: &[u32]) -> RuntimeResult<i32> {
         let text = tchars(text);
         unsafe { crate::vm_convert::parse_string_to_int(text.as_ptr(), ansi_services()?) }
@@ -1115,6 +1120,11 @@ impl<'a, C: Scope> Frame<'a, C> {
     ///
     /// # Errors
     /// As [`Frame::str_to_int`].
+    ///
+    /// # Safety
+    /// `text` needs no pointer guarantees (it is copied into a NUL-terminated buffer). Call only on
+    /// the engine thread: parsing reads, and may lazily initialize, the process-wide ANSI
+    /// conversion services, which are unsynchronized statics.
     pub unsafe fn str_to_float(&self, text: &[u32]) -> RuntimeResult<f32> {
         let text = tchars(text);
         unsafe { crate::vm_convert::parse_string_to_float(text.as_ptr(), ansi_services()?) }
@@ -1124,6 +1134,11 @@ impl<'a, C: Scope> Frame<'a, C> {
     ///
     /// # Errors
     /// As [`Frame::str_to_int`].
+    ///
+    /// # Safety
+    /// `text` needs no pointer guarantees (it is copied into a NUL-terminated buffer). Call only on
+    /// the engine thread: parsing reads, and may lazily initialize, the process-wide ANSI
+    /// conversion services, which are unsynchronized statics.
     pub unsafe fn str_to_bool(&self, text: &[u32]) -> RuntimeResult<bool> {
         let text = tchars(text);
         unsafe { crate::vm_convert::parse_string_to_bool(text.as_ptr(), ansi_services()?) }
@@ -1134,6 +1149,11 @@ impl<'a, C: Scope> Frame<'a, C> {
     ///
     /// # Errors
     /// As [`Frame::str_to_int`].
+    ///
+    /// # Safety
+    /// `text` needs no pointer guarantees (it is copied into a NUL-terminated buffer). Call only on
+    /// the engine thread: parsing reads, and may lazily initialize, the process-wide ANSI
+    /// conversion services, which are unsynchronized statics.
     pub unsafe fn str_to_vector(&self, text: &[u32]) -> RuntimeResult<FVector> {
         let text = tchars(text);
         unsafe { crate::vm_convert::parse_string_to_vector(text.as_ptr(), ansi_services()?) }
@@ -1143,6 +1163,11 @@ impl<'a, C: Scope> Frame<'a, C> {
     ///
     /// # Errors
     /// As [`Frame::str_to_int`].
+    ///
+    /// # Safety
+    /// `text` needs no pointer guarantees (it is copied into a NUL-terminated buffer). Call only on
+    /// the engine thread: parsing reads, and may lazily initialize, the process-wide ANSI
+    /// conversion services, which are unsynchronized statics.
     pub unsafe fn str_to_rotator(&self, text: &[u32]) -> RuntimeResult<FRotator> {
         let text = tchars(text);
         unsafe { crate::vm_convert::parse_string_to_rotator(text.as_ptr(), ansi_services()?) }

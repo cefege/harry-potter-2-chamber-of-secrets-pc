@@ -14,3 +14,6 @@ hp2-ffi-support.workspace = true
 hp2-ini.workspace = true
 libc.workspace = true
 sha2.workspace = true
+
+[lints]
+workspace = true

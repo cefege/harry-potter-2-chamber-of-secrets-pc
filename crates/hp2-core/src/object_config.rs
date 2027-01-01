@@ -544,7 +544,7 @@ impl crate::core_access::CoreAccess<'_> {
             let mut field = unsafe { (*structure).children.cast::<UField>() };
             while !field.is_null() {
                 let property = field.cast::<UProperty>();
-                let kind = self.record_kind(field.cast())?;
+                let kind = unsafe { self.record_kind(field.cast()) }?;
                 if is_property_kind(kind) && unsafe { (*property).property_flags & flags } == flags {
                     let property_name = self.name_text(i32::from_ne_bytes(unsafe { (*field.cast::<hp2_abi::engine::generated::UObject>()).name }))?;
                     let section = if per_object {
@@ -611,7 +611,7 @@ impl crate::core_access::CoreAccess<'_> {
                 if index >= self.object_count() { break; }
                 let candidate = self.object_at(index);
                 if !candidate.is_null()
-                    && self.record_kind(candidate.cast())? == crate::core_class_specs::NativeRecordKind::Class
+                    && unsafe { self.record_kind(candidate.cast()) }? == crate::core_class_specs::NativeRecordKind::Class
                     && class_is_child_of(candidate.cast(), base)
                 {
                     let defaults = unsafe { self.default_object(candidate.cast())? };
@@ -665,7 +665,7 @@ impl crate::core_access::CoreAccess<'_> {
             let mut field = unsafe { (*structure).children.cast::<UField>() };
             while !field.is_null() {
                 let property = field.cast::<UProperty>();
-                if is_property_kind(self.record_kind(field.cast())?)
+                if is_property_kind(unsafe { self.record_kind(field.cast()) }?)
                     && unsafe { (*property).property_flags } & CPF_CONFIG_FLAG != 0
                 {
                     let field_name = self.name_text(i32::from_ne_bytes(unsafe { (*field.cast::<hp2_abi::engine::generated::UObject>()).name }))?;
@@ -677,7 +677,7 @@ impl crate::core_access::CoreAccess<'_> {
                         } else { class };
                         class_path(self, base.cast())?
                     };
-                    let array_kind = self.record_kind(field.cast())?;
+                    let array_kind = unsafe { self.record_kind(field.cast()) }?;
                     if array_kind == crate::core_class_specs::NativeRecordKind::ArrayProperty {
                         let config = unsafe { &mut *self.config_storage() };
                         let section_exists = config.has_section(Some(&filename), &section)?;
@@ -759,7 +759,7 @@ impl crate::core_access::CoreAccess<'_> {
             let mut field = unsafe { (*structure).children.cast::<UField>() };
             while !field.is_null() {
                 let property = field.cast::<UProperty>();
-                if is_property_kind(self.record_kind(field.cast())?)
+                if is_property_kind(unsafe { self.record_kind(field.cast()) }?)
                     && unsafe { (*property).property_flags } & CPF_LOCALIZED as u32 != 0
                 {
                     localized_count += 1;
@@ -851,7 +851,7 @@ impl crate::core_access::CoreAccess<'_> {
             if index >= self.object_count() { break; }
             let candidate = self.object_at(index);
             if candidate.is_null()
-                || self.record_kind(candidate.cast())? != crate::core_class_specs::NativeRecordKind::Class
+                || unsafe { self.record_kind(candidate.cast()) }? != crate::core_class_specs::NativeRecordKind::Class
             {
                 continue;
             }
@@ -874,7 +874,7 @@ impl crate::core_access::CoreAccess<'_> {
             if index >= self.object_count() { break; }
             let candidate = self.object_at(index);
             if candidate.is_null()
-                || self.record_kind(candidate.cast())? == crate::core_class_specs::NativeRecordKind::Class
+                || unsafe { self.record_kind(candidate.cast()) }? == crate::core_class_specs::NativeRecordKind::Class
             {
                 continue;
             }

@@ -772,11 +772,11 @@ impl<'a> ObjectArchive<'a> {
             ArchiveMode::Transaction if self.is_loading() => {
                 let mut bytes = [0; std::mem::size_of::<usize>()];
                 self.read(&mut bytes)?;
-                std::ptr::write_unaligned(object_slot, usize::from_le_bytes(bytes) as *mut UObject);
+                unsafe { std::ptr::write_unaligned(object_slot, usize::from_le_bytes(bytes) as *mut UObject) };
                 Ok(())
             }
             ArchiveMode::Transaction if self.is_saving() => {
-                let object = std::ptr::read_unaligned(object_slot);
+                let object = unsafe { std::ptr::read_unaligned(object_slot) };
                 self.write(&(object as usize).to_le_bytes())
             }
             ArchiveMode::Transaction => Ok(()),
@@ -793,11 +793,11 @@ impl<'a> ObjectArchive<'a> {
                     }
                 }
                 let object = self.mapping.load_object(index)?;
-                std::ptr::write_unaligned(object_slot, object);
+                unsafe { std::ptr::write_unaligned(object_slot, object) };
                 Ok(())
             }
             ArchiveMode::Saving => {
-                let object = std::ptr::read_unaligned(object_slot);
+                let object = unsafe { std::ptr::read_unaligned(object_slot) };
                 let index = if self.uses_index_mapping() { self.mapping.save_object(object)? } else { 0 };
                 self.write_compact(index)
             }
@@ -846,28 +846,28 @@ impl<'a> ObjectArchive<'a> {
         }
         match self.mode {
             ArchiveMode::MemoryCount => Ok(()),
-            ArchiveMode::Reference => self.mapping.visit_name(std::ptr::read_unaligned(name_index)),
-            ArchiveMode::TagImports => self.mapping.visit_name(std::ptr::read_unaligned(name_index)),
+            ArchiveMode::Reference => self.mapping.visit_name(unsafe { std::ptr::read_unaligned(name_index) }),
+            ArchiveMode::TagImports => self.mapping.visit_name(unsafe { std::ptr::read_unaligned(name_index) }),
             ArchiveMode::TagExports => Ok(()),
             ArchiveMode::Transaction if self.is_loading() => {
                 let mut bytes = [0; 4];
                 self.read(&mut bytes)?;
-                std::ptr::write_unaligned(name_index, i32::from_le_bytes(bytes));
+                unsafe { std::ptr::write_unaligned(name_index, i32::from_le_bytes(bytes)) };
                 Ok(())
             }
             ArchiveMode::Transaction if self.is_saving() => {
-                let name = std::ptr::read_unaligned(name_index);
+                let name = unsafe { std::ptr::read_unaligned(name_index) };
                 self.write(&name.to_le_bytes())
             }
             ArchiveMode::Transaction => Ok(()),
             ArchiveMode::Loading => {
                 let local_index = self.read_compact()?;
                 let name = self.mapping.load_name(local_index)?;
-                std::ptr::write_unaligned(name_index, name);
+                unsafe { std::ptr::write_unaligned(name_index, name) };
                 Ok(())
             }
             ArchiveMode::Saving => {
-                let name = std::ptr::read_unaligned(name_index);
+                let name = unsafe { std::ptr::read_unaligned(name_index) };
                 let index = if self.uses_index_mapping() { self.mapping.save_name(name)? } else { 0 };
                 self.write_compact(index)
             }

@@ -837,6 +837,15 @@ unsafe fn chunk<O: DynamicOps + ?Sized>(
     }
     Ok(node)
 }
+/// `FDynamicSprite` construction: allocates a frame-scoped sprite, projects it
+/// and links it (or its chunk) into BSP node `index`.
+///
+/// # Safety
+/// Renderer thread only, inside a [`begin`]/[`end`] frame scope (otherwise this
+/// fails); the returned sprite is valid only until that scope ends. `frame` must
+/// be the live `FSceneNode` being rendered, `index` a valid BSP node of its model,
+/// `actor` a live `AActor`, and `parent` null or a sprite returned by this module
+/// in the same scope.
 pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
     ops: &mut O,
     frame: *mut FSceneNode,
@@ -913,6 +922,10 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
     }
 }
 /// Runs dynamic sprite construction using typed source operations.
+///
+/// # Safety
+/// Same contract as [`create_with_ops`]; `services` must hold the renderer's
+/// valid native thunks.
 pub unsafe fn create(
     services: &DynamicServices,
     frame: *mut FSceneNode,
@@ -924,6 +937,13 @@ pub unsafe fn create(
     let mut ops = DynamicServicesAdapter(services);
     unsafe { create_with_ops(&mut ops, frame, index, actor, kind, parent) }
 }
+/// `FDynamicLight` construction: allocates a frame-scoped light item and links
+/// it into BSP node `index`.
+///
+/// # Safety
+/// Renderer thread only, inside a [`begin`]/[`end`] frame scope (otherwise this
+/// fails). `frame` must be the live `FSceneNode` being rendered, `index` a valid
+/// BSP node of its model, and `actor` a live light actor that outlives the scope.
 pub unsafe fn light_with_ops<O: DynamicOps + ?Sized>(
     ops: &mut O,
     frame: *mut FSceneNode,
@@ -950,6 +970,11 @@ pub unsafe fn light_with_ops<O: DynamicOps + ?Sized>(
         stat(ops, frame, 3, 1)
     }
 }
+/// `FDynamicLight` construction through the native services table.
+///
+/// # Safety
+/// Same contract as [`light_with_ops`]; `services` must hold the renderer's
+/// valid native thunks.
 pub unsafe fn light(
     services: &DynamicServices,
     frame: *mut FSceneNode,
@@ -1214,6 +1239,13 @@ unsafe fn filter_light<O: DynamicOps + ?Sized>(
     }
     Ok(())
 }
+/// `FDynamicItem::Filter`: pushes a chunk or light down the BSP from node `index`.
+///
+/// # Safety
+/// Renderer thread only, inside a [`begin`]/[`end`] frame scope. `frame` must be
+/// the live `FSceneNode` being rendered, `index` a valid BSP node of its model,
+/// and `item` a live item created by this module in the current scope (`CHUNK`
+/// and `LIGHT` kinds are reinterpreted as this module's node types).
 pub unsafe fn dispatch_filter_with_ops<O: DynamicOps + ?Sized>(
     ops: &mut O,
     frame: *mut FSceneNode,
@@ -1230,6 +1262,11 @@ pub unsafe fn dispatch_filter_with_ops<O: DynamicOps + ?Sized>(
     }
 }
 
+/// `FDynamicItem::Filter` through the native services table.
+///
+/// # Safety
+/// Same contract as [`dispatch_filter_with_ops`]; `services` must hold the
+/// renderer's valid native thunks.
 pub unsafe fn dispatch_filter(
     services: &DynamicServices,
     frame: *mut FSceneNode,
@@ -1240,6 +1277,14 @@ pub unsafe fn dispatch_filter(
     let mut ops = DynamicServicesAdapter(services);
     unsafe { dispatch_filter_with_ops(&mut ops, frame, index, outside, item) }
 }
+/// `FDynamicFinalChunk::PreRender`: builds the sprite span buffer and volumetric
+/// list for a final chunk; other item kinds are ignored.
+///
+/// # Safety
+/// Renderer thread only. `frame` must be the live `FSceneNode` being rendered and
+/// `item` a live item created by this module in the current frame scope (a
+/// `FINAL` item must be a `Chunk` whose sprite is live); `span` must be a live
+/// `FSpanBuffer` and `first_volumetric` null or a list of live `FVolActorLink`s.
 pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
     ops: &mut O,
     frame: *mut FSceneNode,
@@ -1355,6 +1400,11 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
     Ok(())
 }
 
+/// `FDynamicFinalChunk::PreRender` through the native services table.
+///
+/// # Safety
+/// Same contract as [`prerender_with_ops`]; `services` must hold the renderer's
+/// valid native thunks.
 pub unsafe fn prerender(
     services: &DynamicServices,
     frame: *mut FSceneNode,

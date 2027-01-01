@@ -509,6 +509,9 @@ pub const fn services() -> Hp2TextLayoutCoreTextServices {
 /// rasterizer_unavailable; the C++ caller maps the code back onto
 /// `Engine/Inc/UnRenDev.h`'s pinned `"text.*"` reason-code strings so those
 /// strings stay defined in exactly one place.
+///
+/// # Safety
+/// `api`'s callbacks, including `release`, must accept `ctx` for the call.
 pub unsafe fn probe_availability(api: &Hp2TextLayoutCoreTextServices, ctx: *mut c_void) -> i32 {
     let families = unsafe { ct::CTFontManagerCopyAvailableFontFamilyNames() };
     if families.is_null() {

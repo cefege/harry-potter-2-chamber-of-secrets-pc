@@ -26,3 +26,6 @@ hp2-engine = { workspace = true, features = ["text-coretext"] }
 default = ["script-interpreter"]
 compiled-scripts = ["hp2-engine/compiled-script-catalog"]
 script-interpreter = ["hp2-engine/retail-bytecode"]
+
+[lints]
+workspace = true

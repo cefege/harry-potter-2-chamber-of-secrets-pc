@@ -65,29 +65,186 @@ const SET: u32 = 0x1000;
 /// Implementations retain any required frame/Core context in `self`.
 pub trait ActorSpriteOps: Sized {
     type Error;
+    /// Reads an integer actor, weapon, texture or frame field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Call only
+    /// on the engine thread, during actor rendering, while the frame, viewport and sprite this
+    /// implementation was built for are live.
     unsafe fn read_i32(&self, object: Object, field: ActorI32Field) -> Result<i32, Self::Error>;
+    /// Writes an integer actor, weapon or scope field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
+    /// reference to that field may be active. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn write_i32(&self, object: Object, field: ActorI32Field, value: i32) -> Result<(), Self::Error>;
+    /// Reads a float actor, weapon, frame or sprite field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Call only
+    /// on the render thread while the frame, viewport and sprite this implementation was built for
+    /// are live.
     unsafe fn read_f32(&self, object: Object, field: ActorF32Field) -> Result<f32, Self::Error>;
+    /// Writes a float actor, weapon or frame field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
+    /// reference to that field may be active. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn write_f32(&self, object: Object, field: ActorF32Field, value: f32) -> Result<(), Self::Error>;
+    /// Reads an object or field-address field; the result may be null.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Returned
+    /// addresses are valid only while that object is live. Call only on the render thread while the
+    /// frame, viewport and sprite this implementation was built for are live.
     unsafe fn read_object(&self, object: Object, field: ActorObjectField) -> Result<Object, Self::Error>;
+    /// Writes an object-reference field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. `value`
+    /// must be null or a live object of the field's class. Call only on the render thread while the
+    /// frame, viewport and sprite this implementation was built for are live.
     unsafe fn write_object(&self, object: Object, field: ActorObjectField, value: Object) -> Result<(), Self::Error>;
+    /// Reads a coordinate-system field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Call only
+    /// on the render thread while the frame, viewport and sprite this implementation was built for
+    /// are live.
     unsafe fn read_coords(&self, object: Object, field: ActorCoordsField) -> Result<FCoords, Self::Error>;
+    /// Reads a rotator field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Call only
+    /// on the render thread while the frame, viewport and sprite this implementation was built for
+    /// are live.
     unsafe fn read_rotator(&self, object: Object, field: ActorRotatorField) -> Result<FRotator, Self::Error>;
+    /// Writes a rotator field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
+    /// reference to that field may be active. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn write_rotator(&self, object: Object, field: ActorRotatorField, value: FRotator) -> Result<(), Self::Error>;
+    /// Reads a vector field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. Call only
+    /// on the render thread while the frame, viewport and sprite this implementation was built for
+    /// are live.
     unsafe fn read_vector(&self, object: Object, field: ActorVectorField) -> Result<FVector, Self::Error>;
+    /// Writes a vector field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live object of the kind `field` names (an
+    /// `AActor`/`APawn` for `Actor*`/`Pawn*` fields, an `AWeapon` for `Weapon*`, a
+    /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
+    /// reference to that field may be active. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn write_vector(&self, object: Object, field: ActorVectorField, value: FVector) -> Result<(), Self::Error>;
+    /// Reads an unsigned texture field.
+    ///
+    /// # Safety
+    /// `object` must be null or point to a live `UTexture`. Call only on the render thread while
+    /// the frame, viewport and sprite this implementation was built for are live.
     unsafe fn read_u32(&self, object: Object, field: ActorU32Field) -> Result<u32, Self::Error>;
+    /// Returns the actor of the sprite being drawn.
+    ///
+    /// # Safety
+    /// Call only on the render thread while the frame, viewport and sprite this implementation was
+    /// built for are live.
     unsafe fn actor(&self) -> Result<Object, Self::Error>;
+    /// Draws `actor`'s mesh with `coords`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor` with a mesh; `coords` must be null or point to a
+    /// readable `FCoords` for the call. Call only on the render thread while the frame, viewport
+    /// and sprite this implementation was built for are live.
     unsafe fn draw_mesh(&self, actor: Object, coords: *const FCoords, flags: u32) -> Result<(), Self::Error>;
+    /// Draws an icon on the canvas.
+    ///
+    /// # Safety
+    /// `icon.canvas` must point to the live frame `UCanvas` and `icon.texture` to a live
+    /// `UTexture`. Call only on the render thread while the frame, viewport and sprite this
+    /// implementation was built for are live.
     unsafe fn draw_icon(&self, icon: &mut Icon) -> Result<(), Self::Error>;
+    /// Pushes an editor hit record for the current sprite actor.
+    ///
+    /// # Safety
+    /// Must be balanced by `pop_actor_hit` in the same frame. Call only on the render thread while
+    /// the frame, viewport and sprite this implementation was built for are live.
     unsafe fn push_actor_hit(&self) -> Result<(), Self::Error>;
+    /// Pops the hit record pushed by `push_actor_hit`.
+    ///
+    /// # Safety
+    /// Must follow a matching `push_actor_hit`. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn pop_actor_hit(&self) -> Result<(), Self::Error>;
+    /// Draws the selection highlight for the current sprite actor.
+    ///
+    /// # Safety
+    /// Call only on the render thread while the frame, viewport and sprite this implementation was
+    /// built for are live.
     unsafe fn render_selected(&self) -> Result<(), Self::Error>;
+    /// Draws `actor`'s collision bounds.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn render_bounds(&self, actor: Object) -> Result<(), Self::Error>;
+    /// Computes the lighting of `actor` into `lighting`.
+    ///
+    /// # Safety
+    /// `actor` must point to a live `AActor`. Call only on the render thread while the frame,
+    /// viewport and sprite this implementation was built for are live.
     unsafe fn render_light(&self, actor: Object, lighting: &mut Lighting) -> Result<(), Self::Error>;
+    /// Draws a circle on the frame.
+    ///
+    /// # Safety
+    /// `circle.center` must point to a readable `FVector` for the call. Call only on the render
+    /// thread while the frame, viewport and sprite this implementation was built for are live.
     unsafe fn draw_circle(&self, circle: &mut Circle) -> Result<(), Self::Error>;
+    /// Draws a line on the frame.
+    ///
+    /// # Safety
+    /// `line.start` and `line.end` must point to readable `FVector`s for the call. Call only on the
+    /// render thread while the frame, viewport and sprite this implementation was built for are
+    /// live.
     unsafe fn draw_line(&self, line: &mut Line) -> Result<(), Self::Error>;
+    /// Draws an editor selection box.
+    ///
+    /// # Safety
+    /// Call only on the render thread while the frame, viewport and sprite this implementation was
+    /// built for are live.
     unsafe fn draw_selection_box(&self, box_draw: &mut BoxDraw) -> Result<(), Self::Error>;
+    /// Draws the third-person weapon and muzzle flash of `weapon`.
+    ///
+    /// # Safety
+    /// `weapon` must point to a live `AWeapon` held by the current sprite actor. Call only on the
+    /// render thread while the frame, viewport and sprite this implementation was built for are
+    /// live.
     unsafe fn render_weapon_animation(&self, weapon: Object) -> Result<(), Self::Error>;
 }
 

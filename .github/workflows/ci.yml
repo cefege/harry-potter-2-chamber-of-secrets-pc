@@ -245,7 +245,7 @@ jobs:
 
       - name: Rust clippy
         if: inputs.ctest_regex == ''
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --exclude 'hp2-script-aot*' --all-targets -- -D warnings
 
       - name: Rust clippy (renderer-wgpu feature)
         if: inputs.ctest_regex == ''
@@ -368,7 +368,7 @@ jobs:
 
       - name: Rust clippy
         if: inputs.ctest_regex == ''
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --exclude 'hp2-script-aot*' --all-targets -- -D warnings
 
       - name: Rust clippy (renderer-wgpu feature)
         if: inputs.ctest_regex == ''

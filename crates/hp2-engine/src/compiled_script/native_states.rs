@@ -31,18 +31,27 @@ unsafe fn sleep(object: *mut UObject, seconds: f32) -> RuntimeResult<StateStep> 
 }
 
 /// HGame export 13070: Sleep(2.0), original return marker 8, then Stop.
+///
+/// # Safety
+/// `object` must be a live `AActor` (a `Basilisk`) whose state frame is `context`.
 pub unsafe fn basilisk_idle_begin(_: CoreAccess<'_>, object: *mut UObject, context: &StateContext) -> RuntimeResult<StateStep> {
     context.publish_next(&IDLE_AFTER_SLEEP)?;
     unsafe { sleep(object, 2.0) }
 }
 
 /// HGame export 5121: Sleep(5.0), original return marker 8.
+///
+/// # Safety
+/// `object` must be a live `AActor` (an `HPawn`) whose state frame is `context`.
 pub unsafe fn thrown_begin(_: CoreAccess<'_>, object: *mut UObject, context: &StateContext) -> RuntimeResult<StateStep> {
     context.publish_next(&THROWN_AFTER_SLEEP)?;
     unsafe { sleep(object, 5.0) }
 }
 
 /// The original GotoLabel consumes its NameConst before reentry (marker 14).
+///
+/// # Safety
+/// `object` must be a live `HPawn` in `access`'s owner whose state frame is `context`.
 pub unsafe fn thrown_after_sleep(access: CoreAccess<'_>, object: *mut UObject, context: &StateContext) -> RuntimeResult<StateStep> {
     context.publish_next(&THROWN_STOP)?;
     let begin = access.intern_str("Begin", FindName::Find)?;
@@ -50,6 +59,11 @@ pub unsafe fn thrown_after_sleep(access: CoreAccess<'_>, object: *mut UObject, c
     Ok(StateStep::Continue)
 }
 
+/// Stops the state code.
+///
+/// # Safety
+/// No precondition: nothing is dereferenced. The function is `unsafe` only to match the
+/// `NativeStateContinuation::body` signature.
 pub unsafe fn state_stop(_: CoreAccess<'_>, _: *mut UObject, _: &StateContext) -> RuntimeResult<StateStep> {
     Ok(StateStep::Stopped)
 }

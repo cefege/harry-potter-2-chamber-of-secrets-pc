@@ -111,7 +111,7 @@ impl CoreAccess<'_> {
             if conform_state.is_none() {
                 fill_guid(&mut summary.guid)?;
             }
-            if crate::object_model::is_a(outer.cast(), access.native_class("Package")?.cast()) {
+            if unsafe { crate::object_model::is_a(outer.cast(), access.native_class("Package")?.cast()) } {
                 let package = outer.cast::<crate::core_records::PackageRecord>();
                 unsafe { (*package).package_flags |= PKG_ALLOW_DOWNLOAD; }
                 summary.package_flags = unsafe { (*package).package_flags };

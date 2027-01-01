@@ -241,6 +241,12 @@ pub struct Lifecycle {
 unsafe extern "C" {
     fn atexit(callback: unsafe extern "C" fn()) -> i32;
 }
+/// Binds the light services, constructs the SDK subobjects once and builds the effect tables.
+///
+/// # Safety
+/// Must be called on the renderer thread with no other light-manager call running, since it
+/// writes the global bindings; the callbacks in `svc`, `leaves` and `render` must stay
+/// callable until the matching `exit` (and `leaves.destroy` until process exit).
 pub unsafe fn init(svc: &Hp2LightServices, leaves: &Lifecycle, render: &Hp2RenderServices) {
     unsafe {
         (*BINDINGS.0.get()).failed = Some(leaves.failed);
@@ -261,6 +267,10 @@ pub unsafe fn init(svc: &Hp2LightServices, leaves: &Lifecycle, render: &Hp2Rende
         callback(|| (leaves.log)(0));
     }
 }
+/// Emits the light manager's shutdown log entry.
+///
+/// # Safety
+/// Must be called on the renderer thread after `init`; `leaves.log` must be callable.
 pub unsafe fn exit(leaves: &Lifecycle) {
     unsafe {
         callback(|| (leaves.log)(1));
@@ -374,6 +384,12 @@ pub unsafe fn spatial_for_effect(effect: u8) -> light::Spatial {
     }
 }
 
+/// `LIGHT_SPATIAL_FUNC` entry point for the no-effect spatial kernel.
+///
+/// # Safety
+/// `init` must have run; `map` must point to the manager's live `FTextureInfo` light map,
+/// `info` to one of its `LightInfo` entries, `src` to `ShadowMaskSpace * 8` readable bytes
+/// and `dest` to `UClamp * VClamp` writable bytes. Renderer thread only.
 pub unsafe extern "C" fn hp2_rs_light_spatial_none(
     map: *const c_void,
     info: *const c_void,
@@ -382,6 +398,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_none(
 ) {
     unsafe { spatial_marshal(light::Spatial::None, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the search-light kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_search_light(
     map: *const c_void,
     info: *const c_void,
@@ -390,6 +412,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_search_light(
 ) {
     unsafe { spatial_marshal(light::Spatial::SearchLight, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the rotor kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_rotor(
     map: *const c_void,
     info: *const c_void,
@@ -398,6 +426,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_rotor(
 ) {
     unsafe { spatial_marshal(light::Spatial::Rotor, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the slow-wave kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_slow_wave(
     map: *const c_void,
     info: *const c_void,
@@ -406,6 +440,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_slow_wave(
 ) {
     unsafe { spatial_marshal(light::Spatial::SlowWave, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the fast-wave kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_fast_wave(
     map: *const c_void,
     info: *const c_void,
@@ -414,6 +454,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_fast_wave(
 ) {
     unsafe { spatial_marshal(light::Spatial::FastWave, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the shock-wave kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_shock(
     map: *const c_void,
     info: *const c_void,
@@ -422,6 +468,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_shock(
 ) {
     unsafe { spatial_marshal(light::Spatial::Shock, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the disco kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_disco(
     map: *const c_void,
     info: *const c_void,
@@ -430,6 +482,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_disco(
 ) {
     unsafe { spatial_marshal(light::Spatial::Disco, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the interference kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_interference(
     map: *const c_void,
     info: *const c_void,
@@ -438,6 +496,11 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_interference(
 ) {
     unsafe { spatial_marshal(light::Spatial::Interference, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the spotlight kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`; in addition `info`'s `Actor` must be live, because
+/// its view vector is read through the light services.
 pub unsafe extern "C" fn hp2_rs_light_spatial_spotlight(
     map: *const c_void,
     info: *const c_void,
@@ -446,6 +509,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_spotlight(
 ) {
     unsafe { spatial_marshal(light::Spatial::Spotlight, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the cylinder kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_cylinder(
     map: *const c_void,
     info: *const c_void,
@@ -454,6 +523,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_cylinder(
 ) {
     unsafe { spatial_marshal(light::Spatial::Cylinder, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the non-incidence kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_non_incidence(
     map: *const c_void,
     info: *const c_void,
@@ -462,6 +537,12 @@ pub unsafe extern "C" fn hp2_rs_light_spatial_non_incidence(
 ) {
     unsafe { spatial_marshal(light::Spatial::NonIncidence, map, info, src, dest) }
 }
+/// `LIGHT_SPATIAL_FUNC` entry point for the shell kernel.
+///
+/// # Safety
+/// Same as `hp2_rs_light_spatial_none`: after `init`, with a live light map `map`, a
+/// `LightInfo` `info`, `ShadowMaskSpace * 8` readable bytes at `src` and `UClamp * VClamp`
+/// writable bytes at `dest`, on the renderer thread.
 pub unsafe extern "C" fn hp2_rs_light_spatial_shell(
     map: *const c_void,
     info: *const c_void,
@@ -519,6 +600,12 @@ pub trait ActorSetupOps {
     fn tail_ops(&mut self) -> &mut Self::Tail;
 }
 
+/// Runs actor light setup into the global light-manager state with typed operations.
+///
+/// # Safety
+/// Must be called on the renderer thread after `init`, with no other light-manager call
+/// running; `input` must point to a writable `ActorInput` whose frame, actor, level, zone and
+/// volumetrics pointers stay live until lighting for this actor finishes.
 pub unsafe fn setup_actor_with_ops<O: ActorSetupOps>(
     ops: &mut O,
     input: *mut ActorInput,
@@ -677,6 +764,11 @@ impl ActorSetupOps for NativeActorSetupOps<'_> {
     fn tail_ops(&mut self) -> &mut Self::Tail { self }
 }
 
+/// Runs actor light setup through the native light services and leaves.
+///
+/// # Safety
+/// Same as `setup_actor_with_ops`; in addition every callback in `svc` and `leaves` must be
+/// callable for the duration of the call.
 pub unsafe fn setup_actor(
     svc: &Hp2LightServices,
     leaves: &ActorLeaves,

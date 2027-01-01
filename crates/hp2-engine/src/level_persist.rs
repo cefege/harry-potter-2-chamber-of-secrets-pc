@@ -11,8 +11,11 @@ use hp2_abi::engine::generated::AActor;
 macro_rules! checked {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = std::mem::MaybeUninit::uninit();
-        if { ($f)($($arg,)* out.as_mut_ptr()) } != 0 { return Err(()); }
-        { out.assume_init() }
+        #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
+        let status = unsafe { ($f)($($arg,)* out.as_mut_ptr()) };
+        if status != 0 { return Err(()); }
+        #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
+        unsafe { out.assume_init() }
     }};
 }
 macro_rules! checked_void {

@@ -670,6 +670,12 @@ impl crate::download_owner::ChannelReceiveOps for NativeChannelReceiveOps<'_> {
     }
 }
 
+/// `UChannelDownload::ReceiveFile` through the native demo service table.
+///
+/// # Safety
+/// `this` must point to a live `UChannelDownload` and `conn` to its live
+/// `UNetConnection`; `params` must be null or a NUL-terminated `TCHAR` string.
+/// `svc` must be the published native demo service table; call on the engine thread.
 pub unsafe fn chdl_receive_file(
     svc: &Hp2NetDemoServices,
     this: *mut c_void,

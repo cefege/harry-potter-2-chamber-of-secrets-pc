@@ -22,3 +22,6 @@ required-features = ["retail-no-vm-contract"]
 libc.workspace = true
 hp2-abi.workspace = true
 hp2-bootstrap-paths.workspace = true
+
+[lints]
+workspace = true

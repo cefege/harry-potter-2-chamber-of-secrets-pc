@@ -195,6 +195,12 @@ impl PendingConstructorOps for NativePendingConstructorOps<'_> {
     }
 }
 
+/// `UDemoPlayPendingLevel` constructor body through the native service table.
+///
+/// # Safety
+/// `this` must point to a live, initialized `UDemoPlayPendingLevel` with no other reference to it
+/// active, and `url` to a live `FURL`. `s` must be the published native demo-pending service table;
+/// call on the engine thread.
 pub unsafe fn constructor(
     s: &Hp2DemoPendingServices,
     this: *mut c_void,
@@ -203,6 +209,11 @@ pub unsafe fn constructor(
     unsafe { constructor_with_ops(&mut NativePendingConstructorOps(s), this, url) }
 }
 
+/// `UDemoPlayPendingLevel::NotifyGetLevel`; a pending demo never has a level.
+///
+/// # Safety
+/// This function dereferences nothing; it is `unsafe` only to match the signature of the other
+/// pending-level entry points it is dispatched alongside, and is always sound to call.
 pub unsafe fn notify_get_level() -> *mut c_void {
     ptr::null_mut()
 }
@@ -405,6 +416,12 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     }
 }
 
+/// `UDemoPlayPendingLevel::NotifyReceivedText` through the native service table.
+///
+/// # Safety
+/// `this` must point to a live `UDemoPlayPendingLevel`, `conn` to its live demo connection, and
+/// `text0` to a NUL-terminated UTF-32 `TCHAR` string that stays valid for the call. `s` must be the
+/// published native demo-pending service table; call on the engine thread.
 pub unsafe fn notify_received_text(
     s: &Hp2DemoPendingServices,
     this: *mut c_void,
@@ -415,6 +432,12 @@ pub unsafe fn notify_received_text(
     notify_received_text_policy(&mut ops, conn, text0)
 }
 
+/// `UDemoPlayPendingLevel::Tick` through the native service table.
+///
+/// # Safety
+/// `this` must point to a live `UDemoPlayPendingLevel`; its driver may be null (reported as a check
+/// failure). Native callbacks may reenter the level, so hold no Rust reference into it across the
+/// call. `s` must be the published native demo-pending service table; call on the engine thread.
 pub unsafe fn tick(s: &Hp2DemoPendingServices, this: *mut c_void, delta: f32) -> R<()> {
     unsafe {
         let demo_driver = driver(this);

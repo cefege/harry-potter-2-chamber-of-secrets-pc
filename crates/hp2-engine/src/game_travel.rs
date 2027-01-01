@@ -383,8 +383,15 @@ pub fn run_with_ops<O: TravelOps>(ops: &O, entry: u32, arg: usize) -> TravelResu
     Policy { ops }.run(entry, arg)
 }
 
-/// The service table and native stack context must remain live for this call.
+/// Runs the source travel policy through the native game-travel service table.
+///
 /// All object handles are re-read at the original evaluation points.
+///
+/// # Safety
+/// `services` must point to the live, initialized `Hp2GameTravelServices` table and
+/// `context` must be the native stack context those services expect; both must
+/// remain live for this call. `out` must be writable for one `usize` (it is
+/// written only on success). Call on the engine thread.
 pub unsafe fn run(
     services: *const Hp2GameTravelServices,
     context: *mut c_void,

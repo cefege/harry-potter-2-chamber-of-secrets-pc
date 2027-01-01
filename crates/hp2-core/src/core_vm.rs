@@ -697,6 +697,12 @@ impl<'a> CoreAccess<'a> {
     /// Temporarily substitute one interpreted function for one live receiver.
     /// The caller must validate semantic and reflected frame compatibility.
     /// The guard must not outlive the owner or any of the supplied records.
+    ///
+    /// # Safety
+    /// `object`, `from` and `to` must each be null or point to a readable object
+    /// (indices are read before ownership is checked) and must stay live records
+    /// of this owner until the guard is dropped. `to` must accept `from`'s
+    /// reflected parameter frame for `object`; this is not checked.
     pub unsafe fn install_script_redirect(self, object: *mut UObject, from: *mut UFunction, to: *mut UFunction) -> RuntimeResult<impl Drop + 'a> {
         if object.is_null() || from.is_null() || to.is_null() { return Err(RuntimeError::new("Null script redirect record")); }
         let indices = unsafe { [(*object).index, (*from.cast::<UObject>()).index, (*to.cast::<UObject>()).index] };
@@ -714,6 +720,12 @@ impl<'a> CoreAccess<'a> {
     /// Surround selected script bodies with paired enter/exit callbacks.
     /// Callbacks must validate receiver and frame and cannot retain parameters.
     /// The thread-bound guard must be dropped before the owner and records.
+    ///
+    /// # Safety
+    /// Every entry of `functions` must be null or point to a readable `UFunction`
+    /// (its object index is read before ownership is checked), and each must stay
+    /// a live record of this owner until the guard is dropped. `callback` must
+    /// validate receiver and frame and must not retain parameter storage.
     pub unsafe fn install_script_scope_observer(self, key: &'static str, functions: &[*mut UFunction], callback: ScriptScopeHook) -> RuntimeResult<impl Drop + 'a + use<'a>> {
         if functions.is_empty() { return Err(RuntimeError::new("Script scope observer requires functions")); }
         let mut entries = Vec::new();
@@ -766,6 +778,13 @@ impl<'a> CoreAccess<'a> {
     /// The callback may consume only a void call whose out parameters it has
     /// handled. It must validate receiver identity and reflected frame layout.
     /// Records must remain live until this thread-bound guard is dropped.
+    ///
+    /// # Safety
+    /// Every entry of `functions` must be null or point to a readable `UFunction`
+    /// (its object index is read before ownership is checked), and each must stay
+    /// a live record of this owner until the guard is dropped. `callback` may
+    /// consume only void calls whose out parameters it fills, and must validate
+    /// receiver identity and frame layout.
     pub unsafe fn install_script_pre_observer(self, key: &'static str, functions: &[*mut UFunction], callback: ScriptPreCallHook) -> RuntimeResult<impl Drop + 'a + use<'a>> {
         if functions.is_empty() { return Err(RuntimeError::new("Script pre-observer requires functions")); }
         let mut entries = Vec::new();
@@ -789,6 +808,12 @@ impl<'a> CoreAccess<'a> {
     /// Install an independent scoped observer alongside the legacy post-call
     /// hook. Callbacks must validate receiver identity and reflected frames.
     /// The owner, functions and callback must outlive the returned guard.
+    ///
+    /// # Safety
+    /// Every entry of `functions` must be null or point to a readable `UFunction`
+    /// (its object index is read before ownership is checked), and each must stay
+    /// a live record of this owner until the guard is dropped. `callback` must
+    /// validate receiver identity and reflected frame layout before reading parameters.
     pub unsafe fn install_script_observer(self, key: &'static str, functions: &[*mut UFunction], callback: ScriptPostCallHook) -> RuntimeResult<impl Drop + 'a + use<'a>> {
         if functions.is_empty() { return Err(RuntimeError::new("Script observer requires functions")); }
         let mut entries = Vec::new();
@@ -825,6 +850,13 @@ impl<'a> CoreAccess<'a> {
 
     /// Install a hook for three live interpreted functions on the engine thread.
     /// The same lifetime and reentrancy rules as `install_script_post_call_hook` apply.
+    ///
+    /// # Safety
+    /// Each entry of `functions` must be null or point to a readable `UFunction`
+    /// (its object index is read before ownership is checked). All three must stay
+    /// live, non-native records of this owner until the guard is dropped, and
+    /// `callback` must validate receiver class and parameter layout and not retain
+    /// raw borrows.
     pub unsafe fn install_script_post_call_hook_three(
         self, functions: [*mut UFunction; 3], callback: ScriptPostCallHook,
     ) -> RuntimeResult<impl Drop + 'a> {

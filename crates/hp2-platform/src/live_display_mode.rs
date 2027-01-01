@@ -107,6 +107,11 @@ impl Transaction {
 }
 
 /// Apply a native fullscreen mode without substituting borderless for exclusive.
+///
+/// # Safety
+/// No memory-safety precondition: `handle` is only a registry key and is never dereferenced,
+/// so an unknown handle returns an error. The function stays `unsafe` for compatibility with
+/// its raw-handle callers.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_mode(handle: *mut crate::window_lifecycle::NativeWindow, mode: DisplayMode) -> Result<(), String> {
     use winit::window::Fullscreen;

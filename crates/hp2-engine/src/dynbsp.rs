@@ -1105,6 +1105,10 @@ pub struct CHost<'a> {
 
 impl<'a> CHost<'a> {
     /// The services and associated level/model remain live for this operation.
+    ///
+    /// # Safety
+    /// `level` and `model` must be a live `ULevel` and its `UModel`, accepted by every
+    /// callback in `svc`, and must stay live and not be resized elsewhere while the host is used.
     pub unsafe fn new(
         svc: &'a Hp2DynBspServices,
         level: *mut c_void,
@@ -1339,6 +1343,11 @@ pub unsafe fn update_moving_brush_tracker_with<E>(
     Ok(())
 }
 
+/// Updates the moving-brush tracker for `actor` through native services.
+///
+/// # Safety
+/// `tracker` and `actor` must each be null or live objects accepted by
+/// `svc.is_moving_brush` and `svc.update`.
 pub unsafe fn update_moving_brush_tracker(
     svc: &Hp2MovingBrushTrackerServices,
     tracker: *mut c_void,

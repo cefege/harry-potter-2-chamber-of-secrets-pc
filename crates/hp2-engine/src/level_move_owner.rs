@@ -606,6 +606,13 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
     Ok(moved)
 }
 
+/// Canonical `ULevel::MoveActor`.
+///
+/// # Safety
+/// `level` must point to a live canonical `ULevel` containing the live `AActor` `actor`,
+/// and `hit` must be writable for one `FCheckResult` (null arguments are rejected).
+/// Touch/bump notifications may run script that moves or destroys actors, so hold no
+/// Rust reference into the level or actor across the call. Engine thread only.
 pub unsafe fn move_actor(
     access: CoreAccess<'_>,
     level: *mut ULevel,

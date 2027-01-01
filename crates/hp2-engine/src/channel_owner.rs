@@ -713,6 +713,13 @@ pub unsafe fn tick(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeRes
 }
 
 /// Handles one canonical unsequenced bunch through the shared reliable queue policy.
+///
+/// # Safety
+/// `channel` must point to a live canonical `UChannel` occupying its connection's channel slot,
+/// with a live connection and an `InRec` list of live `FInBunch` records; `bunch` must point to a
+/// live `FInBunch` for that channel (it is copied when queued). Dispatch may run script callbacks
+/// and delete the channel, so hold no Rust reference into it across the call and re-check the
+/// connection slot before using `channel` afterwards. Engine thread only.
 pub unsafe fn received_raw(
     access: CoreAccess<'_>,
     channel: *mut UChannel,
@@ -722,11 +729,20 @@ pub unsafe fn received_raw(
 }
 
 /// Applies one canonical channel acknowledgement through the shared queue policy.
+///
+/// # Safety
+/// `channel` must point to a live canonical `UChannel` whose connection is live and whose `OutRec`
+/// list consists of live `FOutBunch` records. The channel may be deleted by this call, so `channel`
+/// must not be used afterwards unless it is still in its connection slot. Engine thread only.
 pub unsafe fn received_acks(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeResult<()> {
     unsafe { crate::net_chan::channel_received_acks_with(&CoreChannelReceiveOps { access }, channel) }
 }
 
 /// Applies the base channel resend policy for one NAKed packet.
+///
+/// # Safety
+/// `channel` must point to a live canonical `UChannel` with a live connection and an `OutRec` list
+/// of live `FOutBunch` records. Engine thread only.
 pub unsafe fn received_nak(
     access: CoreAccess<'_>,
     channel: *mut UChannel,

@@ -2284,6 +2284,11 @@ impl LevelTickOps for NativeLevelTickOps<'_> {
     }
 }
 
+/// Runs one `ULevel::Tick` body through the native level-tick services.
+///
+/// # Safety
+/// Must be called on the engine thread; `level` must be a live `ULevel`, `info` its live
+/// `ALevelInfo`, and `mark` / `engine_mark` live memory marks that this call pops.
 pub unsafe fn level_tick_body(
     svc: &Hp2LevTicServices,
     level: *mut c_void,

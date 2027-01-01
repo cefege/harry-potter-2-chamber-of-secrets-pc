@@ -266,11 +266,26 @@ fn capture_transition<B: CaptureBackend>(
     Ok((capture, !capture))
 }
 
+/// Applies a mouse-capture transition to a native window, using the global
+/// deterministic-verification setting.
+///
+/// # Safety
+/// Same contract as [`update_mouse_grab_state_with`]. `window` is only used as a
+/// lookup key and never dereferenced; the function is `unsafe` to match the
+/// raw-handle window API.
 #[cfg(feature = "native-window")]
 pub unsafe fn update_mouse_grab_state(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool) -> Result<(bool, bool), String> {
     unsafe { update_mouse_grab_state_with(window, capture, grabbed, crate::input_pump::deterministic_verification()) }
 }
 
+/// Applies a mouse-capture transition to a native window and returns the
+/// updated grab-state pair.
+///
+/// # Safety
+/// Must run on the thread that owns the native event loop. `window` should be a
+/// handle registered with `native_window`; it is only used as a lookup key and
+/// recorded as the captured window, never dereferenced, so no memory-safety
+/// precondition applies beyond the raw-handle API convention.
 #[cfg(feature = "native-window")]
 pub unsafe fn update_mouse_grab_state_with(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool, verification: bool) -> Result<(bool, bool), String> {
     struct NativeCapture(*mut crate::window_lifecycle::NativeWindow);

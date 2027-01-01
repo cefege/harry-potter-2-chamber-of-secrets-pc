@@ -101,7 +101,17 @@ pub struct MeshEnvironmentMaps {
 
 /// Typed Native/Core operations used by ordinary mesh draw policy.
 pub trait MeshDrawOps: shared::MeshSharedOps {
+    /// Records the current top of the frame memory stack.
+    ///
+    /// # Safety
+    /// `memory` must point to the live `FMemStack` used for this mesh draw; the returned mark must
+    /// be popped with `memory_pop` on that same stack before the stack is released.
     unsafe fn memory_mark(&mut self, memory: *mut c_void) -> Result<FMemMark, Self::Error>;
+    /// Releases frame memory allocated since `mark`.
+    ///
+    /// # Safety
+    /// `mark` must have come from `memory_mark` on a stack that is still live, and marks must be
+    /// popped in LIFO order; every pointer allocated after the mark dangles afterwards.
     unsafe fn memory_pop(&mut self, mark: &FMemMark);
     fn begin_mesh(&mut self) -> Result<(), Self::Error>;
     fn transform_samples(
@@ -184,6 +194,14 @@ unsafe fn allocate<O: MeshDrawOps, T>(
     unsafe { shared::allocate_with_ops(&shared_state, ops, count) }
 }
 
+/// Draws one ordinary (non-LOD) mesh through typed host operations.
+///
+/// # Safety
+/// Every pointer in `i` must be live for the call: `memory`/`memory_error` (the frame
+/// `FMemStack`), `live`, `error_stage`, `frame_verts`, the triangle/connect/link array views,
+/// `editor`, `scale_glow`, `ambient_glow`, `fatness`, `mirror`, `light_count_stat`, `owner` and
+/// the shared geometry. Call on the rendering (engine) thread; it uses the unsynchronized
+/// shared mesh batch and texture storage.
 pub unsafe fn draw_with_ops<O: MeshDrawOps>(
     i: &MeshDrawState,
     ops: &mut O,

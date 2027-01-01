@@ -720,7 +720,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
             }
             crate::property_archive::Hp2PropertyArchiveWarning::ArchiveTypeMismatch => {
                 let actual = unsafe { property_id(self.root.access, property.cast())? };
-                format!("Type mismatch in {tag_name} of {struct_name}: file {}, class {actual}", (*tag).property_type)
+                format!("Type mismatch in {tag_name} of {struct_name}: file {}, class {actual}", unsafe { (*tag).property_type })
             }
             crate::property_archive::Hp2PropertyArchiveWarning::ArchiveArrayBounds => {
                 format!("Array bounds in {tag_name} of {struct_name}: {}/{}", unsafe { (*tag).array_index }, unsafe { (*property.cast::<UProperty>()).array_dim })

@@ -1,0 +1,6 @@
+# Workspace Clippy policy. Lint levels live in [workspace.lints] in Cargo.toml.
+
+# Many engine entry points keep the original engine's parameter lists (trace,
+# clip, draw and replication calls) because their order is part of a table or
+# replay contract. Ten is the ceiling; anything above it takes a params struct.
+too-many-arguments-threshold = 10

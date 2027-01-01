@@ -364,7 +364,7 @@ pub(crate) unsafe fn wire_core(
     }
     let struct_id = unsafe { i32::from_ne_bytes((*access.native_class("StructProperty")?.cast::<hp2_abi::engine::generated::UObject>()).name) };
     if i32::from(unsafe { (*tag).property_type }) == struct_id {
-        archive.serialize_name_slot(unsafe { ptr::addr_of_mut!((*tag).item_name) })?;
+        unsafe { archive.serialize_name_slot({ ptr::addr_of_mut!((*tag).item_name) }) }?;
     }
     let mut size = if loading { 0 } else { unsafe { (*tag).size } };
     match info & 0x70 {

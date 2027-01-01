@@ -569,7 +569,7 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
             MetadataArchiveLoading => i32::from(self.archive(object).is_loading()),
             MetadataArchiveSaving => i32::from(self.archive(object).is_saving()),
             MetadataIsProperty => i32::from(matches!(
-                self.access.record_kind(object.cast())?,
+                unsafe { self.access.record_kind(object.cast()) }?,
                 crate::core_class_specs::NativeRecordKind::Property
                     | crate::core_class_specs::NativeRecordKind::ByteProperty
                     | crate::core_class_specs::NativeRecordKind::IntProperty
@@ -585,7 +585,7 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
                     | crate::core_class_specs::NativeRecordKind::StructProperty
             )),
             MetadataIsStruct => i32::from(matches!(
-                self.access.record_kind(object.cast())?,
+                unsafe { self.access.record_kind(object.cast()) }?,
                 crate::core_class_specs::NativeRecordKind::Struct
                     | crate::core_class_specs::NativeRecordKind::State
                     | crate::core_class_specs::NativeRecordKind::Class

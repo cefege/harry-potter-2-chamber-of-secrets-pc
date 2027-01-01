@@ -19,6 +19,11 @@ pub fn create_system_cursor(slot: i32) -> *mut NativeCursor {
     Box::into_raw(Box::new(icon)).cast()
 }
 
+/// Frees a cursor returned by `create_system_cursor`.
+///
+/// # Safety
+/// `cursor` must be null or a pointer returned by `create_system_cursor` that has not been
+/// freed; it must not be used afterwards.
 #[cfg(feature = "native-window")]
 pub unsafe fn free_cursor(cursor: *mut NativeCursor) {
     if !cursor.is_null() {
@@ -27,6 +32,10 @@ pub unsafe fn free_cursor(cursor: *mut NativeCursor) {
     }
 }
 
+/// Applies a system cursor to every registered window.
+///
+/// # Safety
+/// `cursor` must be null or a live pointer returned by `create_system_cursor`.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_cursor(cursor: *mut NativeCursor) {
     if cursor.is_null() { return; }

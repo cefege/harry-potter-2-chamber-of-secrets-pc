@@ -224,6 +224,11 @@ pub trait OcclusionOps {
     ) -> Result<*mut u8, ()>;
 
     /// Preserves the source checked-size expression before allocation.
+    ///
+    /// # Safety
+    /// The provider's backing state (for the native adapter, the `Hp2ScenePipelineState`
+    /// and its memory services) must be live; a failure is reported to the engine's
+    /// allocation-failure leaf before `Err` is returned.
     unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, ()>;
 }
 
@@ -529,6 +534,11 @@ unsafe fn save_poly(
 
 /// The engine owns every pointer reachable from `s` for this synchronous call.
 /// A zero result means a native leaf failed; the native guard rethrows its first exception.
+///
+/// # Safety
+/// `s` must point to a valid `Hp2ScenePipelineState` used by no one else during the call:
+/// its `data` frame, model arrays and memory stacks, and its `invoke`/memory callbacks
+/// with their `context`, must stay live for the whole synchronous traversal.
 pub unsafe fn occlude_bsp(s: *mut Hp2ScenePipelineState) -> i32 {
     let ops = NativeOcclusionOps { state: s };
     occlude_bsp_with(ptr::addr_of_mut!((*s).data), &ops).is_ok() as i32
@@ -1121,6 +1131,12 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), ()> {
     stat(s, 1, 0)
 }
 
+/// Runs frame occlusion through the native invoke table; returns 1 on success and 0 when a native leaf failed.
+///
+/// # Safety
+/// `s` must point to a valid `Hp2ScenePipelineState` used by no one else during the call;
+/// every pointer in its `data` and its `invoke`/memory callbacks must stay live for this
+/// frame and any recursive child-frame work.
 pub unsafe fn occlude_frame(s: *mut Hp2ScenePipelineState) -> i32 {
     let ops = NativeOcclusionOps { state: s };
     occlude_frame_with(ptr::addr_of_mut!((*s).data), &ops).is_ok() as i32
@@ -1310,8 +1326,14 @@ pub mod helpers_core {
         }
     }
 
-    // Pointer graphs are accessed only for individual loads/stores. No reference into
-    // engine-owned storage survives an allocation callback.
+    /// Pointer graphs are accessed only for individual loads/stores. No reference into
+    /// engine-owned storage survives an allocation callback.
+    ///
+    /// # Safety
+    /// `src` and `dots` must each hold `count` readable entries, every `src` entry pointing
+    /// to a valid `FTransform`; `dest` must have room for `2 * count` pointers, `frame` must
+    /// point to a live `FSceneNode`, `result` must be writable, and `s.stacks[0]` plus
+    /// `s.memory` must be the live stack and services new clip vertices are pushed onto.
     pub unsafe fn clip(
         s: &Hp2ScenePipelineHelperServices,
         frame: *const FSceneNode,
@@ -1350,6 +1372,13 @@ pub mod helpers_core {
         }
     }
 
+    /// Transforms, caches and clips one BSP node polygon against the frame's view planes.
+    ///
+    /// # Safety
+    /// `a.frame` must be a live frame; `a.vertices` must hold `a.count` (at most 24) entries
+    /// whose `p_vertex` indexes `a.points` and `a.cache`; `a.scratch` must hold six rows of
+    /// `a.capacity` pointers; the `num_*` counters may be null. `result` and `count` must be
+    /// writable and `s` must satisfy the requirements of `clip`.
     pub unsafe fn clip_bsp(
         s: &Hp2ScenePipelineHelperServices,
         a: &Hp2ScenePipelineHelperClipBsp,
@@ -1449,6 +1478,12 @@ pub mod helpers_core {
         pub start_x: i32,
         pub end_x: i32,
     }
+    /// Computes a clipped polygon's screen bounds and fills its raster edge table.
+    ///
+    /// # Safety
+    /// `pts` must hold `n` (at least 1) pointers to writable `FTransform`s, whose Y values may
+    /// be clamped in place; `raster` must be writable for rows `0..end_y`; `span` may be null
+    /// or point to a live `FSpanBuffer`; `rejects` and `polys` may be null or writable.
     pub unsafe fn setup_raster(
         pts: *const *mut FTransform,
         n: i32,
@@ -1536,6 +1571,12 @@ pub mod helpers_core {
         pub resize_dynamics:
             unsafe extern "C" fn(*mut c_void, i32, *mut *mut FDynamicsCache) -> i32,
     }
+    /// Grows the stamped-point and dynamics caches to the model's point and node counts.
+    ///
+    /// # Safety
+    /// `a.resize_points` and `a.resize_dynamics` must be callable with `a.context`, and on
+    /// success must return storage for at least `a.point_count` / `a.node_count` elements,
+    /// which this function initializes.
     pub unsafe fn alloc_dynamics(a: &Hp2ScenePipelineHelperCache) -> i32 {
         unsafe {
             if a.point_capacity < a.point_count {
@@ -1598,12 +1639,27 @@ pub mod helpers_core {
     }
     pub trait LeafLightingOps {
         type Error;
+        /// Reads a light actor's location, volume radius and visibility tag.
+        ///
+        /// # Safety
+        /// `actor` must be a live light actor (a Model Lights entry or a dynamic link's actor);
+        /// a non-null `out.tag` must stay writable until the current walk finishes.
         unsafe fn actor(
             &mut self,
             actor: *mut c_void,
             out: &mut Hp2ScenePipelineHelperLightingActor,
         ) -> Result<(), Self::Error>;
+        /// Allocates storage for one volumetric link on the active scene stack.
+        ///
+        /// # Safety
+        /// Must be called inside the caller's active scene-stack mark; the returned storage is
+        /// uninitialized and valid only until that mark is popped.
         unsafe fn allocate_link(&mut self) -> Result<*mut FVolActorLink, Self::Error>;
+        /// Placement-constructs a static volumetric link in `storage`.
+        ///
+        /// # Safety
+        /// `frame` and `actor` must be live, `next` must be null or a live link, and `storage` must
+        /// be unconstructed link storage returned by `allocate_link` in the current mark.
         unsafe fn construct_static(
             &mut self,
             frame: *mut FSceneNode,
@@ -1611,6 +1667,11 @@ pub mod helpers_core {
             next: *mut FVolActorLink,
             storage: *mut FVolActorLink,
         ) -> Result<(), Self::Error>;
+        /// Placement-constructs a copy of a dynamic volumetric link in `storage`.
+        ///
+        /// # Safety
+        /// `link` must be a live dynamic link, `next` must be null or a live link, and `storage`
+        /// must be unconstructed link storage returned by `allocate_link` in the current mark.
         unsafe fn construct_dynamic(
             &mut self,
             link: *mut FVolActorLink,
@@ -1740,6 +1801,12 @@ pub mod helpers_core {
         }
     }
 
+    /// Collects a leaf's visible static and dynamic volumetric lights through native leaves.
+    ///
+    /// # Safety
+    /// `a.frame`, the `a.lights` array header (null-terminated from `a.first_static`), the
+    /// `a.dynamic` list and `a.first` must stay live for the walk; `a.stack` must be the
+    /// active scene stack and the callbacks must accept `a.context`.
     pub unsafe fn leaf_lighting(a: &Hp2ScenePipelineHelperLighting) -> i32 {
         let mut ops = NativeLightingOps(a);
         match unsafe {
@@ -1761,6 +1828,11 @@ pub mod helpers_core {
     /// Core-owned allocation leaf for the renderer's existing BSP clip algorithm.
     /// The allocator chooses the active VectorMem stack and preserves engine errors.
     pub trait CoreClipBspOps {
+        /// Allocates clip scratch memory on the active VectorMem stack.
+        ///
+        /// # Safety
+        /// Must be called while the renderer's active VectorMem mark is held; the returned `bytes`
+        /// bytes, aligned to `align`, are uninitialized and valid only until that mark is popped.
         unsafe fn push(&self, bytes: usize, align: i32, kind: u32) -> Result<*mut u8, ()>;
     }
 
@@ -1930,12 +2002,20 @@ pub mod hp2_scene_pipeline_helper_geometry {
     /// Typed decal leaves required by clipping; Core adapters retain their `CoreAccess` here.
     pub trait DecalClipOps {
         /// Loads the source actor's scale/glow material fields.
+        ///
+        /// # Safety
+        /// `decal` must be a live decal actor and `out` must point to a writable
+        /// `Hp2ScenePipelineHelperDecalMaterial`.
         unsafe fn material(
             &self,
             decal: *mut c_void,
             out: *mut Hp2ScenePipelineHelperDecalMaterial,
         ) -> i32;
         /// Applies the source final-vertex capacity check.
+        ///
+        /// # Safety
+        /// The decal leaf table and context backing this implementation must still be live,
+        /// which holds only during the clip call that supplied them.
         unsafe fn check_capacity(&self, count: i32) -> i32;
     }
 
@@ -1980,8 +2060,12 @@ pub mod hp2_scene_pipeline_helper_geometry {
         }
     }
 
-    // Native pointers have the same validity and aliasing requirements as the
-    // original method. No SDK callbacks occur while these frame/span borrows live.
+    /// Native pointers have the same validity and aliasing requirements as the
+    /// original method. No SDK callbacks occur while these frame/span borrows live.
+    ///
+    /// # Safety
+    /// `frame` and `box_coords` must point to valid values, `span` must be null or point to a
+    /// live `FSpanBuffer`, and `result` and `stats` must be writable for the call.
     pub unsafe fn hp2_scene_pipeline_helper_bound_visible(
         frame: *const FSceneNode,
         box_coords: *const FCoords,
@@ -2427,32 +2511,79 @@ pub mod helper_frames {
     pub trait WorldOps {
         type Error;
 
+        /// Reads the viewport actor, target, canvas and cheat/show flags.
+        ///
+        /// # Safety
+        /// `viewport` must be the live viewport of the frame passed to `world_with`.
         unsafe fn actor(
             &mut self,
             viewport: *mut c_void,
         ) -> Result<Hp2ScenePipelineHelperActor, Self::Error>;
+        /// Forces the viewport's render mode and lighting.
+        ///
+        /// # Safety
+        /// `viewport` must be the live viewport of the frame passed to `world_with`.
         unsafe fn render_mode(
             &mut self,
             viewport: *mut c_void,
             mode: i32,
             lighting: i32,
         ) -> Result<(), Self::Error>;
+        /// Returns the engine audio subsystem, or null.
+        ///
+        /// # Safety
+        /// Must be called inside the `world_with` scope; the returned pointer is valid only for it.
         unsafe fn audio(&mut self) -> Result<*mut c_void, Self::Error>;
+        /// Lets the audio subsystem update from the frame being drawn.
+        ///
+        /// # Safety
+        /// `audio` must be a non-null pointer just returned by `audio`, and `frame` the live
+        /// master frame passed to `world_with`.
         unsafe fn render_audio(
             &mut self,
             audio: *mut c_void,
             frame: *mut FSceneNode,
         ) -> Result<(), Self::Error>;
+        /// Runs occlusion for the master frame.
+        ///
+        /// # Safety
+        /// `frame` must be the live master frame passed to `world_with`, with its stack marks held.
         unsafe fn occlude_frame(&mut self, frame: *mut FSceneNode) -> Result<(), Self::Error>;
+        /// Draws the occluded master frame.
+        ///
+        /// # Safety
+        /// `frame` must be the live master frame passed to `world_with`, with its stack marks held.
         unsafe fn draw_frame(&mut self, frame: *mut FSceneNode) -> Result<(), Self::Error>;
+        /// Reports whether mover-reject debugging is enabled.
+        ///
+        /// # Safety
+        /// Must be called inside the `world_with` scope while its services are live.
         unsafe fn mover_debug_enabled(&mut self) -> Result<bool, Self::Error>;
+        /// Reports this frame's mover rejects.
+        ///
+        /// # Safety
+        /// Must be called inside the `world_with` scope while its services are live.
         unsafe fn mover_report(&mut self, stamp: i32, rejects: i32) -> Result<(), Self::Error>;
+        /// Saves and forces the overlay render flag.
+        ///
+        /// # Safety
+        /// Must be called inside the `world_with` scope and be followed by `overlays_end`, even
+        /// when `overlays` fails.
         unsafe fn overlays_begin(&mut self) -> Result<(), Self::Error>;
+        /// Draws the view actor's HUD overlays.
+        ///
+        /// # Safety
+        /// `actor` must be a live view actor and `canvas` the viewport's live canvas; the call must
+        /// sit between `overlays_begin` and `overlays_end`.
         unsafe fn overlays(
             &mut self,
             actor: *mut c_void,
             canvas: *mut c_void,
         ) -> Result<(), Self::Error>;
+        /// Restores the overlay render flag saved by `overlays_begin`.
+        ///
+        /// # Safety
+        /// Must pair one earlier `overlays_begin` in the same `world_with` scope.
         unsafe fn overlays_end(&mut self) -> Result<(), Self::Error>;
     }
     struct WorldMarks<'a, A: SceneStackOps> {
@@ -2649,6 +2780,12 @@ pub mod helper_frames {
     /// Stack pointers and marks belong to the active scene owner's live arenas; allocation
     /// remains valid until the matching LIFO mark pop.
     pub trait SceneStackOps {
+        /// Allocates scene scratch memory on `stack`.
+        ///
+        /// # Safety
+        /// `context` must be the scene owner's context and `stack` one of its live stacks; the
+        /// returned `size` bytes are uninitialized and valid until the enclosing mark on `stack`
+        /// is popped.
         unsafe fn push(
             &self,
             context: *mut c_void,
@@ -2657,7 +2794,17 @@ pub mod helper_frames {
             alignment: i32,
             kind: u32,
         ) -> Result<*mut u8, i32>;
+        /// Records the current top of `stack` in `mark`.
+        ///
+        /// # Safety
+        /// `stack` must be a live scene stack and `mark` must point to writable `FMemMark` storage;
+        /// the mark must later be popped in LIFO order.
         unsafe fn mark_save(&self, stack: *mut c_void, mark: *mut FMemMark);
+        /// Frees everything allocated on a stack since `mark` was saved.
+        ///
+        /// # Safety
+        /// `mark` must come from `mark_save` on a still-live stack, not yet popped, and every
+        /// later mark on that stack must already be popped.
         unsafe fn mark_pop(&self, mark: *const FMemMark);
     }
     struct NativeStackOps<'a>(&'a Hp2ScenePipelineHelperFrames);
@@ -2759,6 +2906,12 @@ pub mod helper_frames {
         let source = unsafe { src.read() };
         unsafe { span_edit(context, allocator, dst, initial, |a, b| span::merge_with(a, b, &source)) }
     }
+    /// Creates the master scene frame for `viewport` through the native frame services.
+    ///
+    /// # Safety
+    /// `s` (its callbacks, `scene_count`, `master_marks` and `stacks`) and `viewport` must be
+    /// live, `rotation` must point to the rotator the `coords` callback reads, and `out` must be
+    /// writable. After success the caller must call `finish(s)` to pop the master marks.
     pub unsafe fn master(
         s: &Hp2ScenePipelineHelperFrames,
         viewport: *mut c_void,
@@ -2793,6 +2946,12 @@ pub mod helper_frames {
             }
         }
     }
+    /// Creates the master scene frame for `viewport` with a typed stack allocator.
+    ///
+    /// # Safety
+    /// `s.scene_count`, `s.master_marks`, `s.stacks`, the `s` callbacks and `viewport` must be
+    /// live, `rotation` must point to the rotator `s.coords` reads, and `out` must be writable.
+    /// After success the caller must call `finish_with` with the same `s` and `allocator`.
     pub unsafe fn master_with<A: SceneStackOps>(
         s: &MasterFrames,
         allocator: &A,
@@ -2851,6 +3010,11 @@ pub mod helper_frames {
             result
         }
     }
+    /// Ends one master scene and pops the master marks when the last scene closes.
+    ///
+    /// # Safety
+    /// Must pair an earlier successful `master(s, ..)`; `s.scene_count` and `s.master_marks`
+    /// must still be live, and no frame from that scene may be used afterwards.
     pub unsafe fn finish(s: &Hp2ScenePipelineHelperFrames) -> Result<(), ()> {
         let frames = MasterFrames {
             context: s.context,
@@ -2866,6 +3030,11 @@ pub mod helper_frames {
         };
         unsafe { finish_with(&frames, &NativeStackOps(s)) }
     }
+    /// Ends one master scene and pops the master marks when the last scene closes.
+    ///
+    /// # Safety
+    /// Must pair an earlier successful `master_with` using the same `s` and `allocator`;
+    /// no frame from that scene may be used afterwards.
     pub unsafe fn finish_with<A: SceneStackOps>(
         s: &MasterFrames,
         allocator: &A,
@@ -2917,11 +3086,22 @@ pub mod helper_frames {
     }
     /// Placement lifetimes and scene sizing for the shared child-frame algorithm.
     pub trait ChildFrameOps {
-        /// `storage` is aligned frame storage owned by the active scene stack.
+        /// Placement-constructs an `FSceneNode` in `storage`.
+        ///
+        /// # Safety
+        /// `storage` must be unconstructed, aligned `FSceneNode` storage owned by the active
+        /// scene stack and valid until its mark is popped.
         unsafe fn construct_frame(&self, storage: *mut c_void) -> Result<(), ()>;
-        /// `storage` is aligned span-buffer storage owned by the active scene stack.
+        /// Placement-constructs an `FSpanBuffer` in `storage`.
+        ///
+        /// # Safety
+        /// `storage` must be unconstructed, aligned `FSpanBuffer` storage owned by the active
+        /// scene stack and valid until its mark is popped.
         unsafe fn construct_span(&self, storage: *mut c_void) -> Result<(), ()>;
-        /// `frame` is a live child in the current scene scope.
+        /// Computes the child frame's viewport size and projection.
+        ///
+        /// # Safety
+        /// `frame` must be a live child frame in the current scene scope.
         unsafe fn size(&self, frame: *mut FSceneNode) -> Result<(), ()>;
     }
     struct NativeChildFrameOps<'a>(&'a Hp2ScenePipelineHelperFrames);
@@ -2936,6 +3116,12 @@ pub mod helper_frames {
             unsafe { ok((self.0.size)(self.0.context, frame)) }
         }
     }
+    /// Finds or creates a child (mirror/portal) frame through the native frame services.
+    ///
+    /// # Safety
+    /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
+    /// `screen` null or a valid `FScreenBounds`, `out` writable, and `s.stacks[2]` the active
+    /// scene stack.
     pub unsafe fn child(
         s: &Hp2ScenePipelineHelperFrames,
         parent: *mut FSceneNode,
@@ -2956,6 +3142,12 @@ pub mod helper_frames {
             )
         }
     }
+    /// Finds or creates a child (mirror/portal) frame with typed allocator and frame operations.
+    ///
+    /// # Safety
+    /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
+    /// `screen` null or a valid `FScreenBounds`, `out` writable, and `stack` the active scene
+    /// stack that `allocator` and `context` serve.
     pub unsafe fn child_with<A: SceneStackOps, O: ChildFrameOps>(
         allocator: &A,
         ops: &O,
@@ -3025,6 +3217,12 @@ pub mod helper_frames {
             Ok(())
         }
     }
+    /// Collects the BSP surfaces visible from `viewport` in the six axis directions.
+    ///
+    /// # Safety
+    /// `viewport` must be live, `surfaces` must point to a live `TArray<INT>` that the
+    /// `add_surface` callback may grow, and every `s` callback, counter and stack must be live;
+    /// the viewport's rotation and fog are changed by this call.
     pub unsafe fn visible(
         s: &Hp2ScenePipelineHelperFrames,
         viewport: *mut c_void,
@@ -3081,6 +3279,11 @@ pub mod helper_frames {
             Ok(())
         }
     }
+    /// Draws the world for one master frame through the native world services.
+    ///
+    /// # Safety
+    /// `frame` must be a live master frame from `master`, and `s.editor`, `s.frame_stamp`,
+    /// `s.mover_rejects`, `s.ugly_flags`, `s.stacks` and the `s` callbacks must be live.
     pub unsafe fn world(
         s: &Hp2ScenePipelineHelperFrames,
         frame: *mut FSceneNode,
@@ -3146,7 +3349,17 @@ pub mod draw {
     /// Native FFI remains an adapter; canonical Core can implement this without
     /// calling Engine/Core object methods.
     pub trait DrawOps {
+        /// Allocates pointer-aligned draw scratch memory.
+        ///
+        /// # Safety
+        /// The draw stack behind this implementation must be live with the caller's mark held; the
+        /// returned `bytes` bytes are uninitialized and valid until that mark is popped.
         unsafe fn push(&self, bytes: usize) -> core::result::Result<*mut u8, ()>;
+        /// Runs one draw leaf operation.
+        ///
+        /// # Safety
+        /// `frame` must be the live frame being drawn, and `packet` must carry the pointers and
+        /// values that `op` reads, all live for the call.
         unsafe fn call(
             &self,
             op: DrawOperation,

@@ -426,8 +426,14 @@ pub unsafe fn serialize_frame_input_write(access: CoreAccess<'_>, replay: *mut F
 }
 
 /// Returns whether the active archive is recording.
+///
+/// # Safety
+/// `replay` must point to a live, readable `FReplay`.
 pub unsafe fn recording(replay: *const FReplay) -> bool { unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording != 0 } }
 /// Returns whether the active archive is replaying.
+///
+/// # Safety
+/// `replay` must point to a live, readable `FReplay`.
 pub unsafe fn replaying(replay: *const FReplay) -> bool { unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording == 0 } }
 /// Returns whether the current input event belongs to replay playback.
 ///

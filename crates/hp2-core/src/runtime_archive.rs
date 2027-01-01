@@ -711,21 +711,45 @@ unsafe extern "C" fn loading(ar: *mut c_void) -> i32 {
 unsafe extern "C" fn saving(ar: *mut c_void) -> i32 {
     unsafe { (!(*ar.cast::<RuntimeArchive>()).loading) as i32 }
 }
+/// Reads or writes one byte through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to one readable and writable byte.
 pub unsafe extern "C" fn serialize_byte(ar: *mut c_void, value: *mut u8) -> i32 {
     unsafe { serialize_raw(ar.cast(), value.cast(), 1) }
 }
+/// Reads or writes a 16-bit value through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to a readable and writable `u16`.
 pub unsafe extern "C" fn serialize_word(ar: *mut c_void, value: *mut u16) -> i32 {
     unsafe { serialize_raw(ar.cast(), value.cast(), 2) }
 }
+/// Reads or writes a 32-bit signed value through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to a readable and writable `i32`.
 pub unsafe extern "C" fn serialize_int(ar: *mut c_void, value: *mut i32) -> i32 {
     unsafe { serialize_raw(ar.cast(), value.cast(), 4) }
 }
+/// Reads or writes a 32-bit unsigned value through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to a readable and writable `u32`.
 pub unsafe extern "C" fn serialize_dword(ar: *mut c_void, value: *mut u32) -> i32 {
     unsafe { serialize_raw(ar.cast(), value.cast(), 4) }
 }
+/// Reads or writes a 64-bit value through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to a readable and writable `u64`.
 pub unsafe extern "C" fn serialize_qword(ar: *mut c_void, value: *mut u64) -> i32 {
     unsafe { serialize_raw(ar.cast(), value.cast(), 8) }
 }
+/// Reads or writes a compact index through a runtime file archive.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` and `value` to a readable and writable `i32`.
 pub unsafe extern "C" fn serialize_index(ar: *mut c_void, value: *mut i32) -> i32 {
     let status = unsafe { compact_index::serialize(ar, value, &COMPACT) };
     unsafe { record_status(ar.cast(), status) }
@@ -947,6 +971,11 @@ unsafe extern "C" fn save_name_index(linker: *mut c_void, name: i32, output: *mu
 unsafe extern "C" fn bad_name_index(_linker: *mut c_void, _index: i32, _count: i32) -> i32 {
     1
 }
+/// Reads or writes an `FName` as a linker name-map index.
+///
+/// # Safety
+/// `ar` must point to a live `RuntimeArchive` whose linker, if set, is live, and `value`
+/// must point to a readable and writable `FName`.
 pub unsafe extern "C" fn serialize_name(ar: *mut c_void, value: *mut c_void) -> i32 {
     let raw = ar.cast::<RuntimeArchive>();
     let linker = unsafe { (*raw).linker };

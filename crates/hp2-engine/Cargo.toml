@@ -55,3 +55,6 @@ name = "native_display_transactions"
 path = "tests/native_display_transactions.rs"
 harness = false
 required-features = ["native-window-test-support"]
+
+[lints]
+workspace = true

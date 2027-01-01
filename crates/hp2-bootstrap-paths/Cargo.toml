@@ -10,3 +10,6 @@ name = "hp2_bootstrap_paths"
 [dependencies]
 libc.workspace = true
 hp2-file-hash.workspace = true
+
+[lints]
+workspace = true

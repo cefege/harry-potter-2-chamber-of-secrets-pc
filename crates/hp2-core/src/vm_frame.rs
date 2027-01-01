@@ -260,6 +260,13 @@ pub unsafe fn finish_arguments_with<E>(
     Ok(())
 }
 
+/// Consumes one opcode and dispatches it through `services.native_table`.
+///
+/// # Safety
+/// `frame` must be a live, writable `FFrame` whose `code` slot points at a readable
+/// opcode byte; `context` and `result` must satisfy that opcode's contract.
+/// `services.native_table` must point to a live table with a valid handler for every
+/// opcode byte value. Call on the engine thread; handlers may reenter the VM.
 pub unsafe fn step(
     frame: *mut FFrame,
     context: *mut c_void,

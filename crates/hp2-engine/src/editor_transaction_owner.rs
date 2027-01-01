@@ -299,6 +299,10 @@ unsafe fn check_state(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeRe
     Ok(())
 }
 /// Constructs the source MaxMemory variant; the protected default constructor has no state.
+///
+/// # Safety
+/// Must be called on the engine thread with `access` bound to a Core owner in which the
+/// `Editor.TransBuffer` class is registered; the returned object belongs to that owner.
 pub unsafe fn create_buffer(
     access: CoreAccess<'_>,
     max_memory: usize,
@@ -331,6 +335,11 @@ pub unsafe fn create_buffer(
     }
     Ok(object)
 }
+/// Clears the undo history, recording `reason` as the reset reason.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// `reason` must be NUL-terminated.
 pub unsafe fn reset(
     access: CoreAccess<'_>,
     object: *mut UObject,
@@ -347,6 +356,11 @@ pub unsafe fn reset(
         check_state(access, object)
     }
 }
+/// Begins a named transaction.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// `name` must be NUL-terminated.
 pub unsafe fn begin(
     access: CoreAccess<'_>,
     object: *mut UObject,
@@ -358,6 +372,10 @@ pub unsafe fn begin(
         check_state(access, object)
     }
 }
+/// Ends the active transaction.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner.
 pub unsafe fn end(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe { check_state(access, object) }?;
     if hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.checks != 0
@@ -370,6 +388,10 @@ pub unsafe fn end(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult
         check_state(access, object)
     }
 }
+/// Reopens the most recent transaction.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner.
 pub unsafe fn continue_transaction(
     access: CoreAccess<'_>,
     object: *mut UObject,
@@ -380,6 +402,11 @@ pub unsafe fn continue_transaction(
         check_state(access, object)
     }
 }
+/// Reports whether undo is possible, writing the refusal reason into `reason`.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// `reason` must be null or point to a live `FString` owned by that owner.
 pub unsafe fn can_undo(
     access: CoreAccess<'_>,
     object: *mut UObject,
@@ -405,6 +432,11 @@ pub unsafe fn can_undo(
     }
     Ok(code == 0)
 }
+/// Reports whether redo is possible, writing the refusal reason into `reason`.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// `reason` must be null or point to a live `FString` owned by that owner.
 pub unsafe fn can_redo(
     access: CoreAccess<'_>,
     object: *mut UObject,
@@ -424,6 +456,11 @@ pub unsafe fn can_redo(
     }
     Ok(code == 0)
 }
+/// Undoes the latest transaction.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// every object recorded in its history must still be live.
 pub unsafe fn undo(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<bool> {
     unsafe {
         check_state(access, object)?;
@@ -432,6 +469,11 @@ pub unsafe fn undo(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResul
         Ok(result != 0)
     }
 }
+/// Redoes the next transaction.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
+/// every object recorded in its history must still be live.
 pub unsafe fn redo(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<bool> {
     unsafe {
         check_state(access, object)?;
@@ -440,6 +482,10 @@ pub unsafe fn redo(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResul
         Ok(result != 0)
     }
 }
+/// Returns the byte size of the recorded undo data.
+///
+/// # Safety
+/// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner.
 pub unsafe fn undo_data_size(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<usize> {
     unsafe { command(access, object, 9, ptr::null(), None) }
 }

@@ -49,7 +49,11 @@ pub fn set_redraw_callback(callback: Option<fn(WindowId)>) { REDRAW.with(|slot| 
 pub fn event_error() -> Option<i32> { EVENT_ERROR.with(Cell::get) }
 /// Installs an invocation-local event bridge without borrowing its owner across callbacks.
 ///
-/// The caller must keep `context` valid for `body` and contain native exceptions.
+/// # Safety
+/// `context` must stay valid for every `callback(context, event)` invocation made
+/// while `body` runs (events pumped inside `body`), and no Rust borrow of it may be
+/// live across those pumps. `callback` must contain native exceptions and report
+/// failure through its return value rather than unwinding.
 pub unsafe fn with_event_callback<R>(context: *mut c_void, callback: EventCallback, body: impl FnOnce() -> R) -> (R, Option<i32>) {
     struct Restore(Option<(EventCallback, *mut c_void)>, Option<i32>);
     impl Drop for Restore {

@@ -26,42 +26,196 @@ pub type Res<T> = Result<T, Thrown>;
 pub trait ConnectionPacketOps {
     type Error;
 
+    /// Reports a failed `UnConn.cpp` assertion through the implementation's error channel.
+    ///
+    /// # Safety
+    /// For the native services table, `self` must hold valid thunks from the C++
+    /// adapter; `expression` is only read for the duration of the call.
     unsafe fn check_fail(&self, expression: &std::ffi::CStr, line: i32) -> Result<(), Self::Error>;
+    /// Returns the connection's outgoing packet writer (`UNetConnection::Out`).
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; the returned pointer is only
+    /// valid while that connection is alive.
     unsafe fn out(&self, conn: *mut c_void) -> *mut c_void;
+    /// Returns the number of bits written so far.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter` (or an `FOutBunch`, whose base is one).
     unsafe fn writer_num_bits(&self, writer: *mut c_void) -> i32;
+    /// Returns the number of whole bytes written so far.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter`.
     unsafe fn writer_num_bytes(&self, writer: *mut c_void) -> i32;
+    /// Returns the writer's backing byte buffer.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter`; the returned buffer
+    /// is invalidated when the writer is reinitialized, released or destroyed.
     unsafe fn writer_data(&self, writer: *mut c_void) -> *mut c_void;
+    /// Returns whether the writer has overflowed.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter`.
     unsafe fn writer_is_error(&self, writer: *mut c_void) -> bool;
+    /// Appends one bit.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter` not aliased by a Rust reference.
     unsafe fn writer_write_bit(&self, writer: *mut c_void, bit: i32) -> Result<(), Self::Error>;
+    /// Appends `value` encoded against `max`.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter` not aliased by a Rust reference.
     unsafe fn writer_write_int(&self, writer: *mut c_void, value: i32, max: i32) -> Result<(), Self::Error>;
+    /// Appends `bits` bits copied from `data`.
+    ///
+    /// # Safety
+    /// `writer` must point to a live, initialized `FBitWriter`, and `data` must be
+    /// readable for at least `(bits + 7) / 8` bytes and not overlap the writer's buffer.
     unsafe fn writer_serialize_bits(&self, writer: *mut c_void, data: *const c_void, bits: i32) -> Result<(), Self::Error>;
+    /// Clears the connection's `LastEnd` mark.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` with no outstanding Rust references to it.
     unsafe fn reset_last_end(&self, conn: *mut c_void);
+    /// Records the current `Out` position as the connection's `LastStart` mark.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `Out` writer is initialized.
     unsafe fn mark_last_start(&self, conn: *mut c_void);
+    /// Reports that a bunch would overflow the outgoing packet.
+    ///
+    /// # Safety
+    /// No pointer arguments; for the native services table, `self` must hold the
+    /// valid C++ thunk, which is called across the FFI exception boundary.
     unsafe fn pre_send_overflow(&self, num_bits: i32, size_bits: i32, max_bits: i32) -> Result<(), Self::Error>;
+    /// Sends one raw datagram through the connection's transport.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` (a `UDemoRecConnection` for
+    /// the Core owner), and `data` must be readable for `bytes` bytes.
     unsafe fn low_level_send(&self, conn: *mut c_void, data: *const c_void, bytes: i32) -> Result<(), Self::Error>;
     fn random(&self) -> f32;
     fn ceil_log_two(&self, value: u32) -> i32;
     fn seconds(&self) -> i64;
+    /// Releases and reinitializes the connection's `Out` writer at `MaxPacket` bytes.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; any pointer previously returned
+    /// by [`Self::writer_data`] for its `Out` writer becomes dangling.
     unsafe fn init_out(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Flushes the pending outgoing packet.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` with initialized packet state
+    /// and a live owning driver.
     unsafe fn flush_net(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Returns the length of `QueuedAcks`.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`.
     unsafe fn queued_ack_count(&self, conn: *mut c_void) -> i32;
+    /// Reads `QueuedAcks[index]`; an out-of-range index is reported as an error.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`.
     unsafe fn queued_ack(&self, conn: *mut c_void, index: i32) -> Result<i32, Self::Error>;
+    /// Appends `ack` to `QueuedAcks`.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; the append may reallocate the
+    /// array, so no pointers into `QueuedAcks` may be held across the call.
     unsafe fn add_queued_ack(&self, conn: *mut c_void, ack: i32) -> Result<(), Self::Error>;
+    /// Returns the length of `ResendAcks`.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`.
     unsafe fn resend_ack_count(&self, conn: *mut c_void) -> i32;
+    /// Reads `ResendAcks[index]`; an out-of-range index is reported as an error.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`.
     unsafe fn resend_ack(&self, conn: *mut c_void, index: i32) -> Result<i32, Self::Error>;
+    /// Appends `ack` to `ResendAcks`.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; the append may reallocate the
+    /// array, so no pointers into `ResendAcks` may be held across the call.
     unsafe fn add_resend_ack(&self, conn: *mut c_void, ack: i32) -> Result<(), Self::Error>;
+    /// Empties `QueuedAcks`, keeping `slack` elements of capacity.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; no pointers into `QueuedAcks` may be held.
     unsafe fn empty_queued_acks(&self, conn: *mut c_void, slack: i32) -> Result<(), Self::Error>;
+    /// Empties `ResendAcks`, keeping `slack` elements of capacity.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; no pointers into `ResendAcks` may be held.
     unsafe fn empty_resend_acks(&self, conn: *mut c_void, slack: i32) -> Result<(), Self::Error>;
+    /// Appends a default delayed packet and returns a pointer to it.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; the returned pointer is
+    /// invalidated by any later add to or removal from its `Delayed` array.
     unsafe fn delayed_add(&self, conn: *mut c_void) -> Result<*mut c_void, Self::Error>;
+    /// Returns a pointer to `Delayed[index]`; an out-of-range index is reported as an error.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; the returned pointer is
+    /// invalidated by any later add to or removal from its `Delayed` array.
     unsafe fn delayed_at(&self, conn: *mut c_void, index: i32) -> Result<*mut c_void, Self::Error>;
+    /// Grows a delayed packet's data array by `bytes` bytes.
+    ///
+    /// # Safety
+    /// `packet` must be a live delayed-packet element obtained from
+    /// [`Self::delayed_add`] or [`Self::delayed_at`] with its array unchanged since.
     unsafe fn delayed_data_add(&self, packet: *mut c_void, bytes: i32) -> Result<(), Self::Error>;
+    /// Returns a delayed packet's data pointer.
+    ///
+    /// # Safety
+    /// `packet` must be a live delayed-packet element; the returned buffer is
+    /// invalidated by [`Self::delayed_data_add`] or removal of the packet.
     unsafe fn delayed_data(&self, packet: *mut c_void) -> Result<*mut c_void, Self::Error>;
+    /// Returns a delayed packet's data length in bytes.
+    ///
+    /// # Safety
+    /// `packet` must be a live delayed-packet element.
     unsafe fn delayed_data_num(&self, packet: *mut c_void) -> i32;
+    /// Removes and frees `Delayed[index]`.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`; all packet and data pointers
+    /// previously obtained from its `Delayed` array become dangling.
     unsafe fn delayed_remove(&self, conn: *mut c_void, index: i32) -> Result<(), Self::Error>;
+    /// Constructs an empty writer identity in place.
+    ///
+    /// # Safety
+    /// `writer` must be valid, aligned, writable storage for an `FBitWriter` that
+    /// does not currently hold a constructed writer (it is overwritten without drop).
     unsafe fn writer_construct(&self, writer: *mut FBitWriter) -> Result<(), Self::Error>;
+    /// Destroys a writer identity in place.
+    ///
+    /// # Safety
+    /// `writer` must have been constructed by [`Self::writer_construct`] and not
+    /// destroyed since; it must not be used afterwards except to construct again.
     unsafe fn writer_destruct(&self, writer: *mut FBitWriter) -> Result<(), Self::Error>;
+    /// Allocates the writer's buffer for `capacity` bits.
+    ///
+    /// # Safety
+    /// `writer` must be a constructed `FBitWriter` with no buffer currently attached.
     unsafe fn writer_initialize(&self, writer: *mut FBitWriter, capacity: i32) -> Result<(), Self::Error>;
+    /// Frees and detaches the writer's buffer.
+    ///
+    /// # Safety
+    /// `writer` must be a constructed `FBitWriter` whose buffer was allocated by the
+    /// shared bunch allocator; pointers into the buffer become dangling.
     unsafe fn writer_release_buffer(&self, writer: *mut FBitWriter) -> Result<(), Self::Error>;
+    /// Returns whether the outgoing bunch has overflowed.
+    ///
+    /// # Safety
+    /// `bunch` must point to a live, initialized `FOutBunch`.
     unsafe fn out_bunch_is_error(&self, bunch: *mut FOutBunch) -> bool;
 }
 /// Packet receive leaves used by both native shipping and Core records.
@@ -182,14 +336,57 @@ pub(crate) trait ConnectionReceiveFileOps {
 pub trait ConnectionDestroyOps {
     type Error;
 
+    /// Logs the `NetComeGo` close line for the connection.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `UObject` name is valid.
     unsafe fn log_close(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Closes `Channels[0]` when present.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection`, and `Channels[0]` must be null
+    /// or a live channel owned by it.
     unsafe fn close_channel_zero(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Flushes the pending outgoing packet before teardown.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` with initialized packet state
+    /// and a live owning driver.
     unsafe fn flush_net(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Removes the connection from its driver's server or client slot.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `Driver` is a live
+    /// `UNetDriver`; no references into the driver's client array may be held.
     unsafe fn unregister(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Sets the connection state to closed.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` not aliased by a Rust reference.
     unsafe fn set_closed(&self, conn: *mut c_void);
+    /// Destroys and deletes every open channel, last first.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `OpenChannels` entries are
+    /// null or live channel objects; those channel pointers are dangling afterwards.
     unsafe fn delete_open_channels(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Destroys and deletes the connection's package map when present.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `PackageMap` is null or a
+    /// live object that no one else will use after this call.
     unsafe fn delete_package_map(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Destroys and deletes the connection's active download when present.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` whose `Download` is null or a
+    /// live object that no one else will use after this call.
     unsafe fn delete_download(&self, conn: *mut c_void) -> Result<(), Self::Error>;
+    /// Runs the base-class `Destroy` after the connection-specific teardown.
+    ///
+    /// # Safety
+    /// `conn` must point to a live `UNetConnection` that has completed the preceding
+    /// teardown steps; it must not be destroyed again.
     unsafe fn super_destroy(&self, conn: *mut c_void) -> Result<(), Self::Error>;
 }
 

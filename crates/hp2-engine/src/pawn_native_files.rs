@@ -221,6 +221,9 @@ pub unsafe fn publish_services(value: Hp2PawnNativeFilesServices) {
 }
 
 /// Serialized with publication.
+///
+/// # Safety
+/// Must be called on the engine thread, never concurrently with `publish_services`.
 pub unsafe fn published_services() -> Result<Hp2PawnNativeFilesServices, i32> {
     unsafe { (&raw const SERVICES).read().ok_or(1) }
 }

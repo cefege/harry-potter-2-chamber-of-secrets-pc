@@ -126,7 +126,7 @@ pub unsafe fn lazy_array_attach(
     if element_width == 0 {
         return Err(RuntimeError::new("Lazy-array element width is zero"));
     }
-    crate::core_loader::attach_lazy_array(access, owner, slots, archive, element_width, body)
+    unsafe { crate::core_loader::attach_lazy_array(access, owner, slots, archive, element_width, body) }
 }
 
 /// Materializes an attached package-backed array through the original signed SavedPos policy.

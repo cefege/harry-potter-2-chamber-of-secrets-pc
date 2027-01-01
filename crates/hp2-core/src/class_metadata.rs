@@ -124,8 +124,15 @@ pub unsafe trait MetadataOps {
     type Error;
 
     /// Reads archive mode/version or property classification without stashing status.
+    ///
+    /// # Safety
+    /// `object` must be the live archive or metadata object that `selector` queries.
     unsafe fn integer(&self, object: Object, selector: Hp2MetadataInteger) -> Result<i32, Self::Error>;
     /// Runs superclass serialization before this kind's fields.
+    ///
+    /// # Safety
+    /// `object` must be a live metadata object of `kind` (or a subclass) and `archive` a live
+    /// `FArchive`.
     unsafe fn super_serialize(&self, object: Object, archive: Object, kind: Hp2MetadataKind) -> Result<(), Self::Error>;
     /// Direct owners may serialize the source-ordered base payload chain in one
     /// state-machine frame; mixed-runtime adapters retain superclass callbacks.
@@ -133,9 +140,17 @@ pub unsafe trait MetadataOps {
         false
     }
     /// Serializes one live field location and preserves partial mutation on error.
+    ///
+    /// # Safety
+    /// `archive` must be a live `FArchive` and `field` must point to a writable value of the
+    /// type `value` names; `field` may be invalidated by reentry after the call.
     unsafe fn serialize_value(&self, archive: Object, value: Hp2MetadataArchiveValue, field: Object) -> Result<(), Self::Error>;
     /// Object-reference variant kept separate so direct GC recursion does not
     /// retain the full scalar/array serializer frame.
+    ///
+    /// # Safety
+    /// Same as `serialize_value`: `archive` is live and `field` points to a writable reference
+    /// slot of the type `value` names.
     unsafe fn serialize_reference(
         &self,
         archive: Object,
@@ -144,27 +159,94 @@ pub unsafe trait MetadataOps {
     ) -> Result<(), Self::Error> {
         unsafe { self.serialize_value(archive, value, field) }
     }
+    /// Applies one native consistency check to `object`.
+    ///
+    /// # Safety
+    /// `object` must be a live metadata object of the kind `check` applies to.
     unsafe fn check(&self, object: Object, check: Hp2MetadataCheck) -> Result<(), Self::Error>;
     /// Serializes one script expression, updating its live relocation cursor.
+    ///
+    /// # Safety
+    /// `object` must be a live `UStruct` whose script array holds the expression at `*code`,
+    /// `archive` a live `FArchive`, and `code` a writable cursor.
     unsafe fn serialize_expr(&self, object: Object, archive: Object, code: *mut i32) -> Result<(), Self::Error>;
+    /// Reports a script size mismatch after expression serialization.
+    ///
+    /// # Safety
+    /// Must be called during the metadata serialization that produced `actual`, while the
+    /// implementation's services are live.
     unsafe fn script_mismatch(&self, actual: i32, expected: i32) -> Result<(), Self::Error>;
     /// Reallocates/resets the owned script array using the direct allocator and
     /// typed lifetime rules; direct implementations must not call legacy services.
+    ///
+    /// # Safety
+    /// `object` must be a live `UStruct` whose script array is not borrowed elsewhere;
+    /// `size` is the new byte count.
     unsafe fn reset_script(&self, object: Object, size: i32) -> Result<(), Self::Error>;
+    /// Links a loaded struct's properties.
+    ///
+    /// # Safety
+    /// `object` must be a live `UStruct` and `archive` the live archive loading it.
     unsafe fn link(&self, object: Object, archive: Object, props: i32) -> Result<(), Self::Error>;
+    /// Sets object flags on `object`.
+    ///
+    /// # Safety
+    /// `object` must be a live `UObject`.
     unsafe fn set_flags(&self, object: Object, flags: u32) -> Result<(), Self::Error>;
+    /// Applies the legacy system config name to a class.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass`.
     unsafe fn system_config(&self, object: Object) -> Result<(), Self::Error>;
+    /// Initializes the class default object.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` whose defaults were reset.
     unsafe fn initialize_default(&self, object: Object) -> Result<(), Self::Error>;
+    /// Serializes a class's defaults as tagged properties.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` and `archive` a live `FArchive`.
     unsafe fn tagged_defaults(&self, object: Object, archive: Object) -> Result<(), Self::Error>;
+    /// Loads config values into a class's defaults.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` with initialized defaults.
     unsafe fn load_config(&self, object: Object) -> Result<(), Self::Error>;
+    /// Loads localized values into a class's defaults.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` with initialized defaults.
     unsafe fn load_localized(&self, object: Object) -> Result<(), Self::Error>;
+    /// Flushes the localization cache after class loading.
+    ///
+    /// # Safety
+    /// Must be called on the engine thread while no localized-cache borrow is held.
     unsafe fn flush_localized(&self) -> Result<(), Self::Error>;
+    /// Counts the bytes used by a class's defaults.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` and `archive` a live counting `FArchive`.
     unsafe fn count_defaults(&self, object: Object, archive: Object) -> Result<(), Self::Error>;
+    /// Serializes a class's defaults in binary form.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` and `archive` a live `FArchive`.
     unsafe fn binary_defaults(&self, object: Object, archive: Object) -> Result<(), Self::Error>;
+    /// Reads one related metadata pointer (super struct, state, class or root).
+    ///
+    /// # Safety
+    /// `object` must be a live metadata object that has `field`.
     unsafe fn pointer(&self, object: Object, field: Hp2MetadataPointer) -> Result<Object, Self::Error>;
     /// Resets class defaults through the Rust owner and its typed field lifetimes.
+    ///
+    /// # Safety
+    /// `object` must be a live `UClass` whose defaults are not borrowed elsewhere.
     unsafe fn reset_class_defaults(&self, object: Object) -> Result<(), Self::Error>;
     /// Copies the current parameter metadata and next location before returning.
+    ///
+    /// # Safety
+    /// `property` must be a live child field of the function being loaded.
     unsafe fn function_parameter(&self, property: Object) -> Result<Option<FunctionParameterInfo>, Self::Error>;
 }
 /// Stable metadata copied from one reflected function parameter before reentry.
@@ -180,20 +262,78 @@ pub struct FunctionParameterInfo {
 ///
 /// Hooks must re-fetch mutable metadata after reentry; no object or store borrow
 /// may be held while a hook runs.
+///
+/// # Safety
+/// Implementations must treat every `class`/`default` argument as a live `UClass` or
+/// default object for the duration of the call only, and must not keep object or store
+/// borrows across hooks, because hooks can reenter and move metadata.
 pub unsafe trait ClassRegistrationOps {
     type Error;
+    /// Runs the superclass registration step.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` being registered.
     unsafe fn super_register(&self, class: Object) -> Result<(), Self::Error>;
+    /// Restores the class's config name.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` being registered.
     unsafe fn restore_config_name(&self, class: Object) -> Result<(), Self::Error>;
+    /// Resets the class default storage.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` whose defaults are not borrowed elsewhere.
     unsafe fn reset_defaults(&self, class: Object) -> Result<(), Self::Error>;
+    /// Initializes the class default storage.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` whose defaults were reset.
     unsafe fn initialize_default(&self, class: Object) -> Result<(), Self::Error>;
+    /// Returns the class's superclass, or null.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass`.
     unsafe fn superclass(&self, class: Object) -> Object;
+    /// Returns an identity for the class's static constructor.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass`.
     unsafe fn constructor_identity(&self, class: Object) -> usize;
+    /// Returns or creates the class default object.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` with initialized defaults.
     unsafe fn default_object(&self, class: Object) -> Result<Object, Self::Error>;
+    /// Runs the class static constructor on its default object.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` and `default` its live default object from
+    /// `default_object`.
     unsafe fn run_static_constructor(&self, class: Object, default: Object) -> Result<(), Self::Error>;
+    /// Reads the class flags.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass`.
     unsafe fn class_flags(&self, class: Object) -> u32;
+    /// Adds inherited class flags.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` being registered.
     unsafe fn add_class_flags(&self, class: Object, flags: u32) -> Result<(), Self::Error>;
+    /// Links the class's default properties.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` being registered.
     unsafe fn link_defaults(&self, class: Object) -> Result<(), Self::Error>;
+    /// Loads config values into the class defaults.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` with initialized defaults.
     unsafe fn load_config(&self, class: Object) -> Result<(), Self::Error>;
+    /// Loads localized values into the class defaults.
+    ///
+    /// # Safety
+    /// `class` must be a live `UClass` with initialized defaults.
     unsafe fn load_localized(&self, class: Object) -> Result<(), Self::Error>;
 }
 struct LegacyMetadataOps(Hp2ClassMetadataServices);

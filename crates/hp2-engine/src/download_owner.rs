@@ -194,6 +194,11 @@ struct CoreChannelReceiveOps<'a> {
     access: CoreAccess<'a>,
 }
 
+/// Starts a channel download: records the package, opens a file channel and sends the GUID.
+///
+/// # Safety
+/// `download` and `connection` must be live canonical objects in `access`'s owner, and
+/// `params` must be null or a NUL-terminated string.
 pub unsafe fn channel_receive_file(
     access: CoreAccess<'_>,
     download: *mut UChannelDownload,
@@ -268,6 +273,11 @@ struct CoreChannelSkipOps<'a> {
     access: CoreAccess<'a>,
 }
 
+/// Requests an optional file skip over its existing file channel.
+///
+/// # Safety
+/// `download` must be null or a live canonical `UChannelDownload`, and any attached
+/// channel must be a live canonical channel.
 pub unsafe fn channel_try_skip(access: CoreAccess<'_>, download: *mut UChannelDownload) -> RuntimeResult<i32> {
     let mut ops = CoreChannelSkipOps { access };
     unsafe { channel_try_skip_with(&mut ops, download) }
@@ -301,12 +311,6 @@ impl ChannelSkipOps for CoreChannelSkipOps<'_> {
     }
 }
 
-/// Requests an optional file skip over its existing file channel.
-///
-/// # Safety
-/// `download` is live and any attached channel is a live canonical channel.
-/// # Safety
-/// `download` and `connection` must be live; `package_index` indexes the connection package map.
 pub(crate) trait ReceiveFileOps {
     type Error;
     unsafe fn resolve_info(
@@ -368,6 +372,11 @@ impl ReceiveFileOps for CoreReceiveFileOps {
     }
 }
 
+/// Records the package being downloaded over `connection`.
+///
+/// # Safety
+/// `download` and `connection` must be null or live canonical objects; a non-null
+/// connection's package map must be live.
 pub unsafe fn receive_file(
     access: CoreAccess<'_>,
     download: *mut UDownload,
@@ -377,6 +386,11 @@ pub unsafe fn receive_file(
     unsafe { receive_file_with_options(access, download, connection, package_index, ptr::null(), false) }
 }
 
+/// Records the package being downloaded; `params` and `compression` are ignored here.
+///
+/// # Safety
+/// `download` and `connection` must be null or live canonical objects; a non-null
+/// connection's package map must be live. `params` is not read.
 pub unsafe fn receive_file_with_options(
     _access: CoreAccess<'_>,
     download: *mut UDownload,
@@ -427,10 +441,6 @@ pub(crate) fn receive_progress(
     (message, progress)
 }
 
-/// Appends received bytes to the canonical cache temporary file and reports progress.
-///
-/// # Safety
-/// `download` is live and `data` spans `count` readable bytes.
 pub(crate) trait DownloadOps {
     type Error;
 
@@ -474,6 +484,11 @@ pub(crate) unsafe fn receive_data_with<O: DownloadOps>(
     unsafe { ops.report_progress(download) }
 }
 
+/// Appends received bytes to the canonical cache temporary file and reports progress.
+///
+/// # Safety
+/// `download` must be null or a live canonical `UDownload`, and `data` must point to
+/// `count` readable bytes when `count` is positive.
 pub unsafe fn receive_data(
     access: CoreAccess<'_>,
     download: *mut UDownload,
@@ -1102,6 +1117,11 @@ impl DownloadDestroyOps for CoreDestroyOps<'_> {
     }
 }
 
+/// Closes and removes a partial download file and detaches it from its connection.
+///
+/// # Safety
+/// `download` must be null or a live canonical `UDownload`, and its connection, if set, a
+/// live `UNetConnection`.
 pub unsafe fn destroy(access: CoreAccess<'_>, download: *mut UDownload) -> RuntimeResult<()> {
     if download.is_null() { return Err(RuntimeError::new("Null canonical UDownload")); }
     unsafe { destroy_with(&mut CoreDestroyOps { access }, download) }

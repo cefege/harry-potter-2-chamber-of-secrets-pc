@@ -539,6 +539,13 @@ pub(crate) fn reset_after_post_load(mv: &mut AMover) {
     mv.saved_rot = FRotator { pitch: 123, yaw: 456, roll: 789 };
 }
 
+/// `AMover::PostLoad()` through the native mover services; panics if the
+/// legacy brush repair fails.
+///
+/// # Safety
+/// `mv` must be a live engine-owned `AMover` whose `Brush` is a live `UModel`
+/// (polygons are renumbered through it), and `s` the initialized mover services
+/// table; engine thread only.
 pub unsafe fn post_load(mv: &mut AMover, s: &Hp2MoverServices) {
     let mut ops = LegacyMoverOps(s);
     unsafe { post_load_with_ops(ptr::from_mut(mv), &mut ops) }
