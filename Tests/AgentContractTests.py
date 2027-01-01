@@ -309,6 +309,20 @@ jobs:
         self.assertEqual(result.returncode, 1)
         self.assert_failure(report, "unsupported Cargo command")
 
+    def test_excluded_glob_must_match_a_workspace_package(self):
+        workflow = self.repo / ".github/workflows/ci.yml"
+        workflow.write_text("jobs:\n  build:\n    steps:\n"
+                            "      - run: cargo clippy --workspace --exclude 'hp2-c*' --exclude hp2-ffi\n",
+                            encoding="utf-8")
+        result, report = self.run_checker()
+        self.assertEqual(result.returncode, 0, report)
+        workflow.write_text("jobs:\n  build:\n    steps:\n"
+                            "      - run: cargo clippy --workspace --exclude 'hp2-missing*'\n",
+                            encoding="utf-8")
+        result, report = self.run_checker()
+        self.assertEqual(result.returncode, 1)
+        self.assert_failure(report, "unknown excluded workspace package hp2-missing*")
+
     def test_default_report_location_and_missing_output(self):
         metadata = self.root / "metadata.json"
         metadata.write_text(json.dumps(self.metadata), encoding="utf-8")

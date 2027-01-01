@@ -33,7 +33,7 @@ on through `hp2-engine/retail-bytecode` (from `hp2-game`'s default `script-inter
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-core --all-targets -- -D warnings
+cargo xtask check hp2-core  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^core_config_safety$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^vm_dispatch_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^object_serialization_contracts$'

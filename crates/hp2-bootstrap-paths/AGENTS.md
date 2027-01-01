@@ -23,7 +23,7 @@ and `hp2-core/src/core_ucc.rs`.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-bootstrap-paths --all-targets -- -D warnings
+cargo xtask check hp2-bootstrap-paths  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^paths_bootstrap_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^data_identity_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_first_run_contracts$'

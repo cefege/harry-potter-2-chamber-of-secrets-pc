@@ -9,7 +9,7 @@ and `hp2-bootstrap-paths` (verification). It owns nothing else.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-file-hash --all-targets -- -D warnings
+cargo xtask check hp2-file-hash  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^file_hash_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^paths_bootstrap_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^import_library_contracts$'

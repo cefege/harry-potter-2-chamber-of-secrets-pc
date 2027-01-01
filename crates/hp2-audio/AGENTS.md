@@ -29,7 +29,7 @@ file access; `hp2-engine` supplies them through the `host.rs` traits
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-audio --all-targets -- -D warnings
+cargo xtask check hp2-audio  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^audio_lifecycle$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^file_stream_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^verification_audio_contracts$'

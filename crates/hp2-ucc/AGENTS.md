@@ -10,7 +10,7 @@ A five-line binary: `main` passes the process arguments to
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-ucc --all-targets -- -D warnings
+cargo xtask check hp2-ucc  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^ucc_smoke_contract$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^ucc_help_smoke$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^native_free_ucc$'

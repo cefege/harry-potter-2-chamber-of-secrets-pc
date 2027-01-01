@@ -21,7 +21,7 @@ C++ shells or `hp2-ffi` exports describe removed code.
 No CTest runs this crate's own unit tests; the engine owner tests exercise it.
 
 ```sh
-cargo clippy --locked -p hp2-fire --all-targets -- -D warnings
+cargo xtask check hp2-fire  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^fractal_owner_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^fractal_ice_alias_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^oracle_fire_texture_harness_contracts$'

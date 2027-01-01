@@ -185,6 +185,14 @@ Use `linux-arm64` or `linux-x64` on a matching Linux host. Sanitizer and full-ma
 presets are separate qualifications; a preset name does not prove that Rust was
 instrumented. Inspect the actual compiler/link flags and reports.
 
+For a crate change, `cargo xtask check <crate>` runs its Clippy, library unit tests and
+the exact CTests mapped in `Build/crate_tests.toml` (host preset, `--no-tests=error`,
+each name confirmed registered first; `--no-ctest` skips CTest, `--list` prints the
+commands). `cargo xtask lint` is CI's Clippy gate (hand-written workspace plus the
+`renderer-wgpu` and, on Linux, `freetype` configurations); `cargo xtask lint-targets`
+repeats it for aarch64 Linux and x64 Windows, skipping and naming the crates that need a
+target sysroot. See "Checking a change" in [Docs/BUILDING.md](Docs/BUILDING.md).
+
 Test harnesses (`Build/game_test.py`, `Tests/InputScriptSmoke.py`, `Build/perf_baseline.py`)
 run the game hidden by default (`HP2_BACKGROUND=1`: no window, no mouse grab, frames render
 off screen and still capture); set `HP2_BACKGROUND=0` to see the window. They own their

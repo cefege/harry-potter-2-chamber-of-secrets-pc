@@ -1,0 +1,185 @@
+# Crate-to-check mapping read by `cargo xtask check <crate>` (crates/xtask).
+#
+# Generated from the "Check your change" section of each crates/<crate>/AGENTS.md
+# card (hp2-launcher: its "Focused checks" section). Every test name must be
+# registered through `hp2_add_behavior_test` in CMakeLists.txt or
+# Build/CMake/HP2Targets.cmake; `cargo test -p xtask` and every `cargo xtask check`
+# reject a name that is not. Keep this file and the cards in step.
+#
+# Only this TOML subset is read: `[crate]` tables, `key = true|false`, and
+# `key = [ "string", ... ]` arrays that may span lines. `#` starts a comment.
+#
+# Keys (all optional):
+#   tests                 CTests registered on every platform
+#   unix_tests            registered only on macOS and Linux  (`if(APPLE OR Linux)`)
+#   macos_tests           registered only on macOS            (`if(APPLE)`)
+#   data_tests            registered only when the configured build finds game data;
+#                         a build without that data cannot qualify the crate
+#   clippy                false skips Clippy (generated code is not linted)
+#   lib_tests             false skips `cargo test --lib` (CTest runs those contracts)
+#   clippy_features       extra feature sets, one Clippy run each
+#   linux_clippy_features extra feature sets linted only on Linux hosts
+
+[hp2-abi]
+# Consumer tests in hp2-core, hp2-engine and hp2-render; the last needs retail data.
+tests = [
+    "cpp_property_layout_contracts",
+    "property_layout_contracts",
+    "actor_inline_contracts",
+    "render_lumos_contracts",
+    "native_script_vec_bridge",
+]
+
+[hp2-audio]
+tests = [
+    "audio_lifecycle",
+    "file_stream_contracts",
+    "audio_contracts",
+    "actor_audio_contracts",
+]
+unix_tests = ["verification_audio_contracts"]
+
+[hp2-bootstrap-paths]
+tests = ["paths_bootstrap_contracts", "data_identity_contracts"]
+macos_tests = ["game_first_run_contracts"]
+
+[hp2-codecs]
+tests = ["dxt1_codec", "eaxa_decoder", "file_stream_contracts"]
+
+[hp2-core]
+# native_script_vec_bridge and retail_script_no_vm need verified retail data.
+tests = [
+    "core_config_safety",
+    "vm_dispatch_contracts",
+    "object_serialization_contracts",
+    "package_file_contracts",
+    "cpp_property_layout_contracts",
+    "rng_seed_contracts",
+    "native_script_vec_bridge",
+    "retail_script_no_vm",
+]
+
+[hp2-engine]
+# The last three need verified retail data.
+tests = [
+    "actor_inline_contracts",
+    "save_completion_contracts",
+    "ui_hud_contracts",
+    "retail_frontend_contracts",
+    "native_script_state_contracts",
+    "load_game_options_contracts",
+    "native_frame_free_registry_reconciliation",
+]
+# Registered only when the configured Unreal root has Engine.u, HGame.u and UWindow.u.
+data_tests = ["canvas_compatibility_contracts"]
+clippy_features = ["renderer-wgpu"]
+# The unit binary mixes synthetic and retail fixtures (CI excludes it from
+# `cargo test --workspace --lib` too); CTest runs its contracts by data profile.
+lib_tests = false
+
+[hp2-ffi-support]
+# Consumer tests; no CTest runs this crate's own tests.
+tests = [
+    "file_stream_contracts",
+    "audio_lifecycle",
+    "import_library_contracts",
+    "import_path_safety_contracts",
+]
+
+[hp2-file-hash]
+tests = ["file_hash_contracts", "paths_bootstrap_contracts", "import_library_contracts"]
+
+[hp2-fire]
+# fractal_owner_contracts is labelled data-prototype.
+tests = [
+    "fractal_owner_contracts",
+    "fractal_ice_alias_contracts",
+    "oracle_fire_texture_harness_contracts",
+]
+
+[hp2-game]
+tests = [
+    "game_script_interpreter_mode_contracts",
+    "game_script_mode_contracts",
+    "content_mod_argument_contracts",
+]
+unix_tests = ["no_startup_launcher_contracts"]
+macos_tests = ["game_first_run_contracts", "game_boot_unwind_contracts"]
+
+[hp2-import]
+tests = [
+    "import_library_contracts",
+    "import_path_safety_contracts",
+    "import_cli_contracts",
+    "import_path_process_contracts",
+    "importer_parity",
+    "native_free_import",
+]
+
+[hp2-ini]
+tests = [
+    "content_mod_ini_contracts",
+    "importer_parity",
+    "import_library_contracts",
+    "engine_settings_launcher_parity",
+]
+
+[hp2-launcher]
+# From the card's "Focused checks" (settings and render-scale changes).
+tests = [
+    "engine_settings_launcher_parity",
+    "stock_render_scale_policy",
+    "stock_render_scale_control",
+    "stock_render_scale_launcher_parity",
+    "stock_render_scale_replay_contracts",
+]
+unix_tests = ["no_startup_launcher_contracts"]
+
+[hp2-platform]
+tests = [
+    "verification_input_contracts",
+    "game_controller_options_contracts",
+    "mouse_state_round_trip",
+    "crash_log_contracts",
+]
+unix_tests = ["game_controller_native_contracts", "platform_live_display_mode_native"]
+clippy_features = ["native-window"]
+
+[hp2-render]
+tests = [
+    "scene_lighting_contracts",
+    "render_lumos_contracts",
+    "render_console_contracts",
+    "native_typography_contracts",
+    "renderer_light_manager_contracts",
+]
+macos_tests = ["render_lifecycle_failure_contracts"]
+linux_clippy_features = ["freetype"]
+
+[hp2-script-aot]
+# Generated code is excluded from linting. The regeneration and allocation tests
+# need retail data.
+clippy = false
+tests = [
+    "script_aot_regeneration",
+    "script_aot_input_contracts",
+    "script_gameplay_ownership_contracts",
+    "script_aot_allocation_contracts",
+    "game_script_mode_contracts",
+]
+
+[hp2-ucc]
+tests = ["ucc_smoke_contract", "ucc_help_smoke", "native_free_ucc", "ucc_registry_tuple_contracts"]
+
+[hp2-ui]
+tests = ["ui_toolkit_contracts", "ui_host_contracts", "ui_mirror_contracts", "ui_hud_contracts"]
+
+[hp2-wgpu]
+tests = [
+    "wgpu_mipmap_contracts",
+    "wgpu_world_scale_gpu",
+    "wgpu_frame_checkpoint_filter",
+    "renderer_smoke_wgpu",
+]
+unix_tests = ["wgpu_background_capture_contracts"]
+macos_tests = ["texture_p8_upload_round_trip"]

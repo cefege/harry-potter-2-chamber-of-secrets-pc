@@ -354,6 +354,36 @@ Commonly useful tests:
 
 **For complete test documentation, see [BEHAVIOR_MATRIX.md](BEHAVIOR_MATRIX.md).**
 
+### Checking a change
+
+`cargo xtask` (`crates/xtask`) runs the same checks as CI from any directory. Each
+command prints what it runs and stops at the first failure; add `--list` to print
+the commands without running them.
+
+```sh
+cargo xtask check hp2-ini             # Clippy, library unit tests, then the crate's CTests
+cargo xtask check hp2-ini --no-ctest  # without CTest (no configured CMake build needed)
+cargo xtask lint                      # Clippy -D warnings for the hand-written workspace
+cargo xtask lint --target aarch64-unknown-linux-gnu
+cargo xtask lint-targets              # host, aarch64 Linux and x64 Windows
+```
+
+- `check <crate>` runs Clippy for the crate (and its extra feature sets), `cargo test
+  --lib`, then the CTests [`Build/crate_tests.toml`](../Build/crate_tests.toml) maps
+  to it with the host preset (`macos-arm64`, `linux-arm64`, `linux-x64`,
+  `windows-x64`, `windows-arm64`) and `--no-tests=error`. It first confirms that
+  every mapped name is registered in the configured build; a missing name (for
+  example a test that needs game data) fails the check. The mapping follows each
+  crate card's "Check your change" list, and `cargo test -p xtask` rejects a name that
+  is not registered through `hp2_add_behavior_test`.
+- `lint` covers the workspace except the generated `hp2-script-aot*` crates, plus
+  `hp2-engine --features renderer-wgpu` and, for Linux, `hp2-render --features
+  freetype`.
+- `lint-targets` cross-checks with `--target` (install the targets with `rustup
+  target add`). Without a target sysroot it skips `hp2-wgpu`, `hp2-game`, the
+  `renderer-wgpu` configuration and `hp2-platform --features native-window`, and says
+  so; those still need the matching host or CI job.
+
 ## Documentation
 
 - **[OPERATIONS.md](OPERATIONS.md)** — Authoritative build, test, and launch reference

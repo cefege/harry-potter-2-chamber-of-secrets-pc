@@ -7,6 +7,7 @@ is a finding. The web-cpp-freeze checkout is not the current workspace.
 Without CTest options, only Cargo and skills are checked; CTest is not checked.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -187,10 +188,15 @@ def check_cargo(lines, packages):
                 findings.append("line %d: unknown workspace package %s" % (number, name))
         if excluded and not workspace:
             findings.append("line %d: --exclude requires --workspace" % number)
+        excluded_packages = set()
         for name in excluded:
-            if name not in packages:
+            # Cargo accepts glob patterns (`*`, `?`, `[...]`) in --exclude; a pattern
+            # must still name at least one workspace package.
+            matched = {package for package in packages if fnmatch.fnmatchcase(package, name)}
+            if not matched:
                 findings.append("line %d: unknown excluded workspace package %s" % (number, name))
-        targets = set(packages if workspace else selected) - set(excluded)
+            excluded_packages |= matched
+        targets = set(packages if workspace else selected) - excluded_packages
         for feature in features:
             if not feature:
                 findings.append("line %d: empty feature" % number)

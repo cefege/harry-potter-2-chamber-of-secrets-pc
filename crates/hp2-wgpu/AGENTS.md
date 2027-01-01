@@ -30,7 +30,7 @@ comes from the `[WgpuDrv.WgpuRenderDevice]` ini section.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-wgpu --all-targets -- -D warnings
+cargo xtask check hp2-wgpu  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^wgpu_mipmap_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^wgpu_world_scale_gpu$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^wgpu_frame_checkpoint_filter$'

@@ -30,7 +30,7 @@ files in `hp2-engine` supply the service leaves this crate calls back into.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-render --all-targets -- -D warnings
+cargo xtask check hp2-render  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^scene_lighting_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^render_lumos_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^render_console_contracts$'

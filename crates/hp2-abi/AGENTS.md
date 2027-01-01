@@ -26,7 +26,7 @@ No runtime entry point. Consumers read and write through these types, for exampl
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-abi --all-targets -- -D warnings
+cargo xtask check hp2-abi  # Clippy, unit tests, then the CTests below
 cargo test --locked -p hp2-abi
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^cpp_property_layout_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^property_layout_contracts$'

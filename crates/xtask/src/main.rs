@@ -1,0 +1,293 @@
+//! `cargo xtask`: the repository's local lint and per-crate check commands.
+//!
+//! Every command is printed before it runs, and the first failure stops the run
+//! with a non-zero exit status. `--list` prints the commands without running them.
+
+mod mapping;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+use mapping::{CrateChecks, Os};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+const USAGE: &str = "\
+usage:
+  cargo xtask lint [--target <triple>] [--list]
+      Clippy (-D warnings) for the hand-written workspace and the feature
+      configurations that must stay clean.
+  cargo xtask lint-targets [--list]
+      `lint` for the host, then for aarch64-unknown-linux-gnu and
+      x86_64-pc-windows-msvc, skipping crates that need a target sysroot.
+  cargo xtask check <crate> [--no-ctest] [--list]
+      Clippy for the crate, its library unit tests, then the CTests that
+      Build/crate_tests.toml maps to it, using the host's CMake preset.";
+
+/// Generated crates are excluded from linting.
+const GENERATED_CRATES: &str = "hp2-script-aot*";
+const CROSS_TARGETS: [&str; 2] = ["aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+/// Crates (and feature configurations) that need a system sysroot or SDK for the
+/// target and so are not linted by `lint-targets` when cross-compiling.
+const CROSS_SKIPPED_CRATES: [&str; 2] = ["hp2-wgpu", "hp2-game"];
+const CROSS_SKIPPED_CONFIGS: [&str; 2] =
+    ["hp2-engine --features renderer-wgpu (pulls in hp2-wgpu)", "hp2-platform --features native-window"];
+
+/// One external command, printed the way a shell user would type it.
+struct Step {
+    program: &'static str,
+    args: Vec<String>,
+}
+
+impl Step {
+    fn new(program: &'static str, args: &[&str]) -> Step {
+        Step { program, args: args.iter().map(|arg| (*arg).to_owned()).collect() }
+    }
+
+    fn display(&self) -> String {
+        let mut line = self.program.to_owned();
+        for arg in &self.args {
+            line.push(' ');
+            if arg.contains(['*', '^', '$', '(', '|', ' ']) {
+                line.push('\'');
+                line.push_str(arg);
+                line.push('\'');
+            } else {
+                line.push_str(arg);
+            }
+        }
+        line
+    }
+
+    fn command(&self, root: &Path) -> Command {
+        let mut command = Command::new(self.program);
+        command.args(&self.args).current_dir(root);
+        command
+    }
+
+    fn run(&self, root: &Path) -> Result<()> {
+        println!("$ {}", self.display());
+        let status =
+            self.command(root).status().map_err(|e| format!("cannot start {}: {e}", self.program))?;
+        if status.success() { Ok(()) } else { Err(format!("`{}` failed ({status})", self.display()).into()) }
+    }
+}
+
+fn workspace_root() -> PathBuf {
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    manifest_dir.ancestors().nth(2).unwrap_or(manifest_dir).to_path_buf()
+}
+
+fn clippy(selection: &[&str], target: Option<&str>) -> Step {
+    let mut step = Step::new("cargo", &["clippy", "--locked"]);
+    step.args.extend(selection.iter().map(|arg| (*arg).to_owned()));
+    if let Some(target) = target {
+        step.args.extend(["--target".to_owned(), target.to_owned()]);
+    }
+    step.args.extend(["--all-targets", "--", "-D", "warnings"].map(str::to_owned));
+    step
+}
+
+/// The workspace lint for `target` (the host when `None`). `cross` drops the
+/// crates and configurations that cannot build without the target's sysroot.
+fn lint_steps(target: Option<&str>, cross: bool) -> Vec<Step> {
+    let mut workspace = vec!["--workspace", "--exclude", GENERATED_CRATES, "--exclude", "xtask"];
+    if cross {
+        for krate in CROSS_SKIPPED_CRATES {
+            workspace.extend(["--exclude", krate]);
+        }
+    }
+    let mut steps = vec![clippy(&workspace, target)];
+    if !cross {
+        steps.push(clippy(&["-p", "hp2-engine", "--features", "renderer-wgpu"], target));
+    }
+    let linux = target.map_or(Os::host() == Os::Linux, |triple| triple.contains("-linux"));
+    if linux {
+        steps.push(clippy(&["-p", "hp2-render", "--features", "freetype"], target));
+    }
+    steps
+}
+
+fn ctest_preset() -> Result<&'static str> {
+    match (Os::host(), std::env::consts::ARCH) {
+        (Os::Macos, "aarch64") => Ok("macos-arm64"),
+        (Os::Linux, "aarch64") => Ok("linux-arm64"),
+        (Os::Linux, "x86_64") => Ok("linux-x64"),
+        (Os::Windows, "x86_64") => Ok("windows-x64"),
+        (Os::Windows, "aarch64") => Ok("windows-arm64"),
+        (os, arch) => Err(format!("no CMake test preset for {os:?} on {arch}; use --no-ctest").into()),
+    }
+}
+
+fn ctest_regex(tests: &[&str]) -> String {
+    format!("^({})$", tests.join("|"))
+}
+
+/// Fails unless every required name is registered in the configured build:
+/// a combined regular expression with a nonzero match count is not enough.
+fn require_registered(root: &Path, preset: &str, entry: &CrateChecks, tests: &[&str]) -> Result<()> {
+    let list = Step::new("ctest", &["--preset", preset, "-N", "-R", &ctest_regex(tests)]);
+    println!("$ {}", list.display());
+    let output = list.command(root).output().map_err(|e| format!("cannot start ctest: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("`{}` failed ({}):\n{stderr}", list.display(), output.status).into());
+    }
+    let listed = String::from_utf8_lossy(&output.stdout);
+    let found: Vec<&str> =
+        listed.lines().filter_map(|line| line.split_once(": ").map(|(_, name)| name.trim())).collect();
+    let missing: Vec<String> = tests
+        .iter()
+        .filter(|test| !found.contains(test))
+        .map(|test| {
+            if entry.data_tests.iter().any(|data| data == test) {
+                format!("{test} (registered only when the build finds game data)")
+            } else {
+                (*test).to_owned()
+            }
+        })
+        .collect();
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "required CTests are not registered in the `{preset}` build (reconfigure it?):\n  {}",
+            missing.join("\n  ")
+        )
+        .into())
+    }
+}
+
+fn check(root: &Path, krate: &str, run_ctest: bool, list_only: bool) -> Result<()> {
+    let crates = mapping::load(root)?;
+    let entry = crates.iter().find(|entry| entry.name == krate).ok_or_else(|| {
+        let known: Vec<&str> = crates.iter().map(|entry| entry.name.as_str()).collect();
+        format!("{krate} has no entry in {}; known crates: {}", mapping::MAPPING_PATH, known.join(", "))
+    })?;
+    let os = Os::host();
+
+    let mut steps = Vec::new();
+    if entry.clippy {
+        steps.push(clippy(&["-p", krate], None));
+        for features in entry.clippy_features_for(os) {
+            steps.push(clippy(&["-p", krate, "--features", features], None));
+        }
+    } else {
+        println!("note: {krate} is generated code; Clippy is skipped");
+    }
+    if entry.lib_tests {
+        let has_lib = root.join("crates").join(krate).join("src/lib.rs").is_file();
+        let kind = if has_lib { "--lib" } else { "--bins" };
+        steps.push(Step::new("cargo", &["test", "--locked", "-p", krate, kind]));
+    } else {
+        println!("note: {krate} library unit tests are skipped (see {})", mapping::MAPPING_PATH);
+    }
+
+    let tests = entry.tests_for(os);
+    let ctest = if !run_ctest || tests.is_empty() {
+        if tests.is_empty() {
+            println!("note: {krate} maps no CTests on this platform");
+        }
+        None
+    } else {
+        let preset = ctest_preset()?;
+        let regex = ctest_regex(&tests);
+        let run = Step::new(
+            "ctest",
+            &["--preset", preset, "--no-tests=error", "--output-on-failure", "-R", &regex],
+        );
+        Some((preset, run))
+    };
+
+    if list_only {
+        for step in &steps {
+            println!("{}", step.display());
+        }
+        if let Some((preset, run)) = &ctest {
+            println!(
+                "{}",
+                Step::new("ctest", &["--preset", preset, "-N", "-R", &ctest_regex(&tests)]).display()
+            );
+            println!("{}", run.display());
+        }
+        return Ok(());
+    }
+    for step in &steps {
+        step.run(root)?;
+    }
+    if let Some((preset, run)) = ctest {
+        require_registered(root, preset, entry, &tests)?;
+        run.run(root)?;
+    }
+    Ok(())
+}
+
+fn run_all(root: &Path, steps: &[Step], list_only: bool) -> Result<()> {
+    for step in steps {
+        if list_only {
+            println!("{}", step.display());
+        } else {
+            step.run(root)?;
+        }
+    }
+    Ok(())
+}
+
+fn lint_targets(root: &Path, list_only: bool) -> Result<()> {
+    let host = host_triple()?;
+    let mut steps = lint_steps(None, false);
+    let mut cross_targets = Vec::new();
+    for target in CROSS_TARGETS.into_iter().filter(|target| *target != host) {
+        cross_targets.push(target);
+        steps.extend(lint_steps(Some(target), true));
+    }
+    if !cross_targets.is_empty() {
+        println!(
+            "note: cross targets {} skip {} and {}",
+            cross_targets.join(", "),
+            CROSS_SKIPPED_CRATES.join(", "),
+            CROSS_SKIPPED_CONFIGS.join(", ")
+        );
+    }
+    run_all(root, &steps, list_only)
+}
+
+fn host_triple() -> Result<String> {
+    let output = Command::new("rustc").arg("-vV").output().map_err(|e| format!("cannot start rustc: {e}"))?;
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_owned)
+        .ok_or_else(|| "`rustc -vV` printed no host triple".into())
+}
+
+fn run(args: &[String]) -> Result<()> {
+    let root = workspace_root();
+    let list_only = args.iter().any(|arg| arg == "--list");
+    let rest: Vec<&str> = args.iter().skip(1).map(String::as_str).filter(|arg| *arg != "--list").collect();
+    match (args.first().map(String::as_str), rest.as_slice()) {
+        (Some("lint"), []) => run_all(&root, &lint_steps(None, false), list_only),
+        (Some("lint"), ["--target", target]) => run_all(&root, &lint_steps(Some(target), false), list_only),
+        (Some("lint-targets"), []) => lint_targets(&root, list_only),
+        (Some("check"), [krate]) => check(&root, krate, true, list_only),
+        (Some("check"), [krate, "--no-ctest"] | ["--no-ctest", krate]) => {
+            check(&root, krate, false, list_only)
+        }
+        (Some("help" | "--help" | "-h"), _) => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("xtask: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}

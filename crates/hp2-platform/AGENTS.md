@@ -31,8 +31,7 @@ the GPU (`hp2-wgpu`) or audio output (`hp2-audio`).
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-platform --all-targets -- -D warnings
-cargo clippy --locked -p hp2-platform --features native-window --all-targets -- -D warnings
+cargo xtask check hp2-platform  # Clippy (also native-window), unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^verification_input_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_controller_options_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_controller_native_contracts$'

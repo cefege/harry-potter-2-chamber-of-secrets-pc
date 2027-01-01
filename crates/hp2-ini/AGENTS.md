@@ -22,7 +22,7 @@ are not here.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-ini --all-targets -- -D warnings
+cargo xtask check hp2-ini  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^content_mod_ini_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^importer_parity$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^import_library_contracts$'

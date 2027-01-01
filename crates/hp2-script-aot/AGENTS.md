@@ -28,7 +28,7 @@ authored overrides go through `Build/script_gameplay_ownership.json` and `hp2-en
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-script-aot --all-targets -- -D warnings
+cargo xtask check hp2-script-aot  # unit tests, then the CTests below (generated code: no Clippy)
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^script_aot_regeneration$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^script_aot_input_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^script_gameplay_ownership_contracts$'

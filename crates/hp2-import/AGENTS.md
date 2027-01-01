@@ -31,7 +31,7 @@ bundled binary from `hp2-game/src/first_run.rs`.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-import --all-targets -- -D warnings
+cargo xtask check hp2-import  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^import_library_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^import_path_safety_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^import_cli_contracts$'

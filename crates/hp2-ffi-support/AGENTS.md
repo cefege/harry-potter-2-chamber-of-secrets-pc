@@ -28,7 +28,7 @@ or any exported symbol itself; each consumer owns its own exports.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-ffi-support --all-targets -- -D warnings
+cargo xtask check hp2-ffi-support  # Clippy, unit tests, then the CTests below
 cargo test --locked -p hp2-ffi-support
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^file_stream_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^audio_lifecycle$'

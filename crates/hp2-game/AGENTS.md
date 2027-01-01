@@ -32,7 +32,7 @@ inside `hp2_platform::native_window::with_event_callback` → `BootHost::finish`
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-game --all-targets -- -D warnings
+cargo xtask check hp2-game  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_script_interpreter_mode_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_script_mode_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^game_first_run_contracts$'

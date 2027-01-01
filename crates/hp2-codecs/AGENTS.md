@@ -16,7 +16,7 @@ texture upload is in `hp2-wgpu`.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-codecs --all-targets -- -D warnings
+cargo xtask check hp2-codecs  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^dxt1_codec$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^eaxa_decoder$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^file_stream_contracts$'

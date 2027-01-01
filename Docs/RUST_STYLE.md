@@ -21,10 +21,11 @@ Use `Result` for expected failure where the boundary permits it; do not silently
 
 Choose tests by the touched domain and production feature set, not by style alone. Use `cargo fmt --check` rather than a workspace-wide formatting rewrite when checking a bounded task. A generic `--all-features` Cargo invocation may require platform SDKs or incompatible linkage; select supported combinations and report what was not checked. CTest registration, data profiles, artifacts and required behavioral evidence are described in [WORKER_CONTRACTS.md](WORKER_CONTRACTS.md). A compile, clippy run or component test alone is not runtime or retail verification.
 
-## Lint backlog
+## Lints
 
-The ported crates carry a backlog of pre-existing `rustc`/clippy warnings (unused imports,
-redundant `unsafe` blocks, style lints) inherited from the port. CI runs clippy with
-`-D warnings` for `hp2-ui`, `hp2-codecs`, `hp2-file-hash`, `hp2-bootstrap-paths`, `hp2-ini`,
-and `hp2-fire`;
-add another crate to that step once its backlog is cleared and its behavioral checks pass. Do not suppress the backlog with blanket `allow` attributes.
+Every hand-written crate is Clippy-clean with `-D warnings` on macOS, Linux and Windows;
+the generated `hp2-script-aot*` crates are not linted. Workspace lint levels live in
+`[workspace.lints]` in the root `Cargo.toml`. Every CI job runs the workspace Clippy gate;
+locally, `cargo xtask lint` runs it (plus the `renderer-wgpu` and, on Linux, `freetype`
+configurations) and `cargo xtask check <crate>` checks one crate. Keep it clean: fix new
+findings, and do not suppress them with blanket `allow` attributes.

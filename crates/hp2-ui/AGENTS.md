@@ -28,7 +28,7 @@ views; `ui_pages.rs` and `ui_mirror.rs` build the menu pages.
 ## Check your change
 
 ```sh
-cargo clippy --locked -p hp2-ui --all-targets -- -D warnings
+cargo xtask check hp2-ui  # Clippy, unit tests, then the CTests below
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^ui_toolkit_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^ui_host_contracts$'
 ctest --preset macos-arm64 --no-tests=error --output-on-failure -R '^ui_mirror_contracts$'
