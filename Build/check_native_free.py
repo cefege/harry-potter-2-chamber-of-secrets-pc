@@ -2752,7 +2752,9 @@ def main() -> int:
                         f"Cargo capture proxy target differs for {name}: "
                         f"{cargo_proxy_env['HP2_CARGO_PROVENANCE_TARGET']!r}"
                     )
-                proxy_record = absolute_record_path(
+                # CMake emits command paths with forward slashes on Windows.
+                # Resolve both paths before requiring the same record location.
+                proxy_record = cargo_reported_path(
                     cargo_proxy_env["HP2_CARGO_PROVENANCE_RECORD"],
                     "Cargo capture proxy record",
                 )

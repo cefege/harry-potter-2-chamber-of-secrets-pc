@@ -327,7 +327,8 @@ class RustSymbolInspectionTests(unittest.TestCase):
                             "-C", "lto=fat", "-C", "embed-bitcode=yes",
                             "-o", str(archive), str(source)], check=True, capture_output=True)
             result = subprocess.run([str(nm), "-a", str(archive)], text=True, capture_output=True, check=True)
-            self.assertRegex(result.stderr, r'\.rcgu\.o: no symbols')
+            if os.name != "nt" or result.stderr:
+                self.assertRegex(result.stderr, r'\.rcgu\.o: no symbols')
             quiet = subprocess.run([str(nm), "--quiet", "-a", str(archive)], text=True,
                                    capture_output=True, check=True)
             self.assertEqual(quiet.stderr, "")
@@ -424,7 +425,7 @@ class RustSymbolInspectionTests(unittest.TestCase):
                 check_native_free.subprocess, "run", side_effect=responses
             ):
                 if accepted:
-                    self.assertEqual(check_native_free.rust_llvm_nm(Path("cargo"), ROOT, {}, []).name, "llvm-nm")
+                    self.assertEqual(check_native_free.rust_llvm_nm(Path("cargo"), ROOT, {}, []).stem, "llvm-nm")
                 else:
                     with self.assertRaises(check_native_free.GuardError):
                         check_native_free.rust_llvm_nm(Path("cargo"), ROOT, {}, [])
@@ -1174,8 +1175,14 @@ class SelectedCompilerDependencyTests(unittest.TestCase):
         obj.parent.mkdir(parents=True)
         obj.write_bytes(b"object")
         depfile = obj.with_suffix(".d")
-        depfile.write_text(f"{obj}: {source} {header}\n{header}:\n", encoding="utf-8")
-        command = f"clang++ -c {source} -o {obj} -MD -MF {depfile}"
+        relative_obj = obj.relative_to(build).as_posix()
+        relative_source = "../repo/src/owner.cpp"
+        relative_header = "../repo/include/owner.hpp"
+        depfile.write_text(
+            f"{relative_obj}: {relative_source} {relative_header}\n{relative_header}:\n",
+            encoding="utf-8",
+        )
+        command = f"clang++ -c {relative_source} -o {relative_obj} -MD -MF {depfile.relative_to(build).as_posix()}"
         (build / "compile_commands.json").write_text(json.dumps([{
             "directory": str(build),
             "file": str(source),

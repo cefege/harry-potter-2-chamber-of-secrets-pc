@@ -23,6 +23,10 @@ on:
         description: Run only matching data-none CTests; leave blank for the complete job
         type: string
         default: ""
+      skip_verification_build:
+        description: Skip the product build for focused checks that provide their own binaries
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}-${{ inputs.ctest_regex != '' && format('focus-{0}', inputs.platform) || 'full' }}
@@ -116,6 +120,7 @@ jobs:
             --require-label data-none
 
       - name: Build
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/macos-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: |
@@ -127,6 +132,7 @@ jobs:
           fi
 
       - name: Refresh generated-header provenance
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         # Record late outputs, but reject any regeneration that changes their bytes.
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/macos-arm64/Testing/HP2/native_header_refresh/Artifacts
@@ -266,6 +272,7 @@ jobs:
             --require-label data-none
 
       - name: Build verification binaries
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-x64/Testing/HP2/native_header_refresh/Artifacts
         run: |
@@ -273,6 +280,7 @@ jobs:
           cmake --build --preset linux-x64 --target hp2_verification_binaries --parallel 1
 
       - name: Refresh generated-header provenance
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-x64/Testing/HP2/native_header_refresh/Artifacts
         run: python3 -B Build/refresh_native_provenance.py --preset linux-x64 --build-dir out/linux-x64
@@ -380,6 +388,7 @@ jobs:
             --require-label data-none
 
       - name: Build verification binaries
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: |
@@ -387,6 +396,7 @@ jobs:
           cmake --build --preset linux-arm64 --target hp2_verification_binaries --parallel 1
 
       - name: Refresh generated-header provenance
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: python3 -B Build/refresh_native_provenance.py --preset linux-arm64 --build-dir out/linux-arm64
@@ -484,6 +494,7 @@ jobs:
             --require-label data-none
 
       - name: Build
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         id: build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-x64/Testing/HP2/native_header_refresh/Artifacts
@@ -564,7 +575,7 @@ jobs:
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
       - name: Test (data-none profile)
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: ((success() || failure()) && steps.build.outcome == 'success') || (success() && inputs.ctest_regex != '' && inputs.skip_verification_build)
         shell: bash
         run: |
           set -euo pipefail
@@ -664,6 +675,7 @@ jobs:
             --require-label data-none
 
       - name: Build
+        if: inputs.ctest_regex == '' || !inputs.skip_verification_build
         id: build
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/windows-arm64/Testing/HP2/native_header_refresh/Artifacts
@@ -744,7 +756,7 @@ jobs:
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
       - name: Test (data-none profile)
-        if: (success() || failure()) && steps.build.outcome == 'success'
+        if: ((success() || failure()) && steps.build.outcome == 'success') || (success() && inputs.ctest_regex != '' && inputs.skip_verification_build)
         shell: bash
         run: |
           set -euo pipefail

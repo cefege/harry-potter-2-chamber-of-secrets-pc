@@ -252,7 +252,7 @@ def main():
         print("refresh-native-provenance: cannot create evidence directory: " + str(exc), file=sys.stderr)
         return 1
     build = args.build_dir.resolve()
-    command = ["cmake", "--preset", args.preset, "-B", str(build)]
+    command = ["cmake", "--preset", args.preset, "-G", "Ninja", "-B", str(build)]
     report = {"command": ["ninja", "-C", str(build), "-t", "commands"] if args.record_build_state else command,
               "cwd": str(REPO), "build_dir": str(build), "ok": False,
               "mode": "record-build-state" if args.record_build_state else "refresh"}

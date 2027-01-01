@@ -93,8 +93,9 @@ fn global_profile_save_root_is_separate_from_selected_core_ini_files() {
     let system_dir = data.join("System/");
     publish(&system_dir, unix_identity::set_base_dir);
     publish(&profile.join(""), unix_identity::set_user_dir);
-    let expected_user = format!("{}/", profile.display());
-    assert_eq!(read_user_dir(), expected_user);
+    let published_user = read_user_dir();
+    assert!(published_user.ends_with('/'), "published root: {published_user}");
+    assert_eq!(fs::canonicalize(&published_user).unwrap(), profile);
 
     let owner = CoreOwner::new(CoreOptions {
         content_profile: None,
@@ -117,7 +118,9 @@ fn global_profile_save_root_is_separate_from_selected_core_ini_files() {
     let save = profile.join("Save");
     assert!(save.is_dir(), "profile Save directory must be created");
     assert!(!base.join("Save").exists(), "base User must not receive Save");
-    assert_eq!(trimmed(access.config_get_units(lit!("Core.System"), lit!("SavePath")).unwrap()), format!("{}", save.display()));
+    let configured_save = trimmed(access.config_get_units(lit!("Core.System"), lit!("SavePath")).unwrap());
+    assert!(Path::new(&configured_save).is_absolute(), "SavePath: {configured_save}");
+    assert_eq!(fs::canonicalize(configured_save).unwrap(), save);
 
     owner.shutdown().expect("shutdown");
     for (name, before) in ["Game.ini", "User.ini"].iter().zip(&profile_before) {
