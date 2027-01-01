@@ -106,13 +106,12 @@ pub(crate) fn matches(pattern: &str, name: &str) -> bool {
             let negate = matches!(pattern.get(cursor), Some('!' | '^'));
             let start = cursor + usize::from(negate);
             let first_close = start + usize::from(pattern.get(start) == Some(&']'));
-            if let Some(tail) = pattern.get(first_close..) {
-                if let Some(close) = tail.iter().position(|&unit| unit == ']') {
+            if let Some(tail) = pattern.get(first_close..)
+                && let Some(close) = tail.iter().position(|&unit| unit == ']') {
                     let end = first_close + close;
                     class = Some((&pattern[start..end], negate));
                     cursor = end + 1;
                 }
-            }
         }
         for index in (0..name.len()).rev() {
             let unit = name[index];

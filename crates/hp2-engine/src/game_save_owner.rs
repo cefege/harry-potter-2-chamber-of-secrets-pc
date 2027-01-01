@@ -22,6 +22,7 @@ impl<'a> CoreSaveGameOps<'a> {
         Self { access, slow_task: RefCell::new(None), quiet: false, package_saved: Cell::new(false) }
     }
 
+    #[cfg(unix)]
     fn quiet(access: CoreAccess<'a>) -> Self {
         Self { access, slow_task: RefCell::new(None), quiet: true, package_saved: Cell::new(false) }
     }
@@ -565,6 +566,7 @@ unsafe fn save_game_sync(access: CoreAccess<'_>, engine: *mut UGameEngine, posit
     Ok(ops.package_saved.get())
 }
 
+#[cfg(any(unix, test))]
 fn completed_save<E>(result: &std::result::Result<(), E>, package_saved: bool) -> bool {
     result.is_ok() && package_saved
 }

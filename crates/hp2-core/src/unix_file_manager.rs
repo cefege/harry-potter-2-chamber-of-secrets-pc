@@ -1089,7 +1089,9 @@ pub unsafe fn execute(
 mod windows_path_tests {
     //! Windows path forms as `native_path_to_utf8` hands them over there:
     //! backslashes already slashes and a leading `\\` kept as `//`.
-    use super::{root_and_tail, strip_extended_length_prefix, windows_root_length};
+    #[cfg(not(windows))]
+    use super::root_and_tail;
+    use super::{strip_extended_length_prefix, windows_root_length};
 
     fn stripped(path: &str) -> String {
         let mut buffer = path.as_bytes().to_vec();

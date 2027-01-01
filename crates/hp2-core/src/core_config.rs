@@ -533,7 +533,9 @@ fn equal_fold(a: &[u32], b: &[u32]) -> bool {
 fn fold(unit: u32) -> u32 {
     if char::from_u32(unit).is_some() {
         // SAFETY: valid Unicode scalar values are representable as host wint_t.
-        unsafe { towlower(unit as Tchar) as u32 }
+        #[allow(unused_unsafe, reason = "towlower is an extern fn on Unix and a safe wrapper on Windows")]
+        let lowered = unsafe { towlower(unit as Tchar) };
+        lowered as u32
     } else {
         unit
     }

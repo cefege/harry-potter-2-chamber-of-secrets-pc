@@ -324,7 +324,7 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             #[cfg(windows)]
             {
                 set_status(io, crate::windows_files::set_times(&path, io.metadata));
-                return 0;
+                0
             }
             #[cfg(not(windows))]
             {
@@ -350,7 +350,9 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             0
         }
         L::Lower => {
-            io.value = unsafe { crate::ansi::libc::towlower(io.number as crate::ansi::Tchar) } as i64;
+            #[allow(unused_unsafe, reason = "towlower is an extern fn on Unix and a safe wrapper on Windows")]
+            let lowered = unsafe { crate::ansi::libc::towlower(io.number as crate::ansi::Tchar) };
+            io.value = lowered as i64;
             0
         }
         L::AmbiguousWarning => {
@@ -386,7 +388,7 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             #[cfg(windows)]
             {
                 set_status(io, std::fs::create_dir(path));
-                return 0;
+                0
             }
             #[cfg(not(windows))]
             {
