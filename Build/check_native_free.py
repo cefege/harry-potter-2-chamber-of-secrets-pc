@@ -1329,7 +1329,14 @@ def generated_native_header(
             template_proven = (
                 (
                     spec.get("template_sha256") is not None
-                    and template_hash == spec["template_sha256"]
+                    and (
+                        template_hash == spec["template_sha256"]
+                        or (
+                            os.name == "nt"
+                            and hashlib.sha256(template_path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+                            == spec["template_sha256"]
+                        )
+                    )
                 )
                 or (
                     beneath(template_path, source_root)

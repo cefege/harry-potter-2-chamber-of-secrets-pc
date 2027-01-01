@@ -343,8 +343,9 @@ example `^(core_owner_paths_contracts|native_free_game)$`. This builds the
 verification executables and runs just the matching CTests. A pattern that
 matches no tests fails. Enable `skip_verification_build` for checks that build
 their own test executables, such as `core_owner_paths_contracts`. Choose `all`
-and leave the pattern blank for the full
-CI matrix, including workspace tests, Clippy, and packaging.
+and leave the pattern blank for the full CI matrix, including workspace tests,
+Clippy, and packaging. For `^native_free_import$` on Windows, enable
+`windows_importer_only` to avoid building the game and UCC.
 
 Commonly useful tests:
 - `game_test_contract` — baseline game behavior
