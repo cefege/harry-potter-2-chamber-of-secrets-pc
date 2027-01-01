@@ -843,24 +843,21 @@ mod construction {
             }
             LOG.with(|log| {
                 let mut log = log.borrow_mut();
-                if let Some((map, extra, trigger)) = log.grow_source {
-                    if trigger == root {
+                if let Some((map, extra, trigger)) = log.grow_source
+                    && trigger == root {
                         log.grow_source = None;
                         (*map).packages.push(BuildPackage::new(&mut *extra));
                     }
-                }
-                if let Some((map, extra, trigger)) = log.grow_loaders {
-                    if trigger == root {
+                if let Some((map, extra, trigger)) = log.grow_loaders
+                    && trigger == root {
                         log.grow_loaders = None;
                         (*map).loaders.append((*extra).ptr());
                     }
-                }
-                if let Some((owner, name, trigger)) = log.replace_import {
-                    if trigger == root {
+                if let Some((owner, name, trigger)) = log.replace_import
+                    && trigger == root {
                         log.replace_import = None;
                         (&mut (*owner).imports)[0].2 = name;
                     }
-                }
             });
             0
         }

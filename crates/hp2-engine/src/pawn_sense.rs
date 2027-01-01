@@ -927,11 +927,11 @@ pub unsafe fn can_hear(
         }
 
         // FIXME in the original: check PVS.
-        Ok(svc.fast_line_check(
+        svc.fast_line_check(
             (*pawn).base.x_level,
             (&noise_loc as *const FVector).cast(),
             (&raw const (*pawn).base.location).cast(),
-        )?)
+        )
     }
 }
 

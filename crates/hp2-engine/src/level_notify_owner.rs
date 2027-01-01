@@ -403,7 +403,7 @@ fn parse_guid(text: *const u32, key: *const u32) -> [u32; 4] {
 unsafe fn destroy_prelogin_strings(access: CoreAccess<'_>, params: &mut AGameInfoPreLoginParams) -> RuntimeResult<()> {
     let mut first = None;
     for field in [ptr::addr_of_mut!(params.options), ptr::addr_of_mut!(params.address), ptr::addr_of_mut!(params.error), ptr::addr_of_mut!(params.fail_code)] {
-        if let Err(error) = unsafe { access.destroy_owned_fstring(field) } { if first.is_none() { first = Some(error); } }
+        if let Err(error) = unsafe { access.destroy_owned_fstring(field) } && first.is_none() { first = Some(error); }
     }
     first.map_or(Ok(()), Err)
 }

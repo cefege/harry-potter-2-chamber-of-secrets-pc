@@ -78,14 +78,13 @@ pub fn serialize_with<O: FontArchiveOps>(ops: &mut O) -> Result<(), O::Error> {
         let mut character = 0i32;
         let mut page = 0i32;
         while character < 256 {
-            if page < ops.pages_num() {
-                if let Some(texture) = ops.page_texture(page)? {
+            if page < ops.pages_num()
+                && let Some(texture) = ops.page_texture(page)? {
                     let mip_count = ops.texture_mips_num(texture)?;
                     for mip in 0..mip_count {
                         ops.texture_mip_load(texture, mip)?;
                     }
                 }
-            }
             character = character.wrapping_add(characters_per_page);
             page = page.wrapping_add(1);
         }

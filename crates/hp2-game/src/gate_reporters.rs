@@ -105,15 +105,14 @@ impl GateReporters {
                     (&*state) as *const lifecycle_gate::State as *mut lifecycle_gate::State;
                 self.lifecycle = Some(state);
                 self.context.lifecycle.set(state_ptr);
-                if !self.lifecycle_hooks {
-                    if let Err(error) = self.install_lifecycle_hooks() {
+                if !self.lifecycle_hooks
+                    && let Err(error) = self.install_lifecycle_hooks() {
                         if !self.lifecycle_hooks {
                             self.context.lifecycle.set(ptr::null_mut());
                             self.lifecycle = None;
                         }
                         return Err(error);
                     }
-                }
                 Ok(Some(0))
             }
             BootLeaf::WorldCollisionFullEnabled => {
@@ -304,7 +303,7 @@ impl GateReporters {
         self.context.lifecycle.set(ptr::null_mut());
         *self.context.movement.borrow_mut() = None;
         OBSERVER_CONTEXT.with(|active| {
-            if active.get() == (&mut *self.context) as *mut ObserverContext {
+            if std::ptr::eq(active.get(), &*self.context) {
                 active.set(ptr::null_mut());
             }
         });

@@ -481,7 +481,7 @@ fn assignment_value_delegation_matches_stock_and_respects_live_destinations() {
     BYTE_RHS.with(|slot| slot.set(None));
     // SAFETY: an absent scope must reject this opaque nonmatching address
     // without reading the frame, code or destination.
-    let rejected = unsafe { access.execute_script_let_with_rhs(1_usize as *mut FFrame, ptr::null_mut(), ptr::null(), ptr::null(), evaluate) }.unwrap_err();
+    let rejected = unsafe { access.execute_script_let_with_rhs(std::ptr::dangling_mut::<FFrame>(), ptr::null_mut(), ptr::null(), ptr::null(), evaluate) }.unwrap_err();
     assert_eq!(rejected.diagnostic(), "No matching active Core replacement frame".chars().map(u32::from).collect::<Vec<_>>());
 
     drop(post_guard); access.reset_script_runaway();

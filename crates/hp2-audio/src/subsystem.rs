@@ -299,12 +299,11 @@ impl Subsystem {
     pub(crate) fn route_completions(&mut self) {
         let Some(mixer) = self.mixer.as_mut() else { return };
         while let Some(event) = mixer.completion() {
-            if let Some(source) = self.sources.iter().position(|s| s.source == event.voice) {
-                if let Some(index) = self.sources[source].pending.iter().position(|&id| id == event.queue_id) {
+            if let Some(source) = self.sources.iter().position(|s| s.source == event.voice)
+                && let Some(index) = self.sources[source].pending.iter().position(|&id| id == event.queue_id) {
                     self.sources[source].pending.remove(index);
                     self.completions[source].push_back(event.clip.id());
                 }
-            }
         }
     }
 

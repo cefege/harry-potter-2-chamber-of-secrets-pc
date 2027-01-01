@@ -205,7 +205,7 @@ unsafe fn layout_route(a:CoreAccess<'_>,group:*mut UObject)->RuntimeResult<Optio
     unsafe {
         let mut family=None;
         for (i,name) in FAMILIES.into_iter().enumerate(){
-            if let Some(class)=find_class(a,name)? {if is_a(a,group,class.cast()){family=Some(i);break;}}
+            if let Some(class)=find_class(a,name)?&& is_a(a,group,class.cast()){family=Some(i);break;}
         }
         let Some(family)=family else{return Ok(None);};
         let actual=resolved(a,group,"GetGroupCurrXY")?;

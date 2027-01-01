@@ -137,11 +137,10 @@ unsafe extern "C" fn scoped(context: *mut c_void, delta: f32) -> i32 {
 unsafe extern "C" fn poll(context: *mut c_void, delta: f32) -> i32 {
     let context = unsafe { &mut *context.cast::<Context>() };
     let status = context.record(Call::Poll(delta.to_bits()));
-    if status == 0 {
-        if let Some(state) = context.after_latent.take() {
+    if status == 0
+        && let Some(state) = context.after_latent.take() {
             context.state = state;
         }
-    }
     status
 }
 

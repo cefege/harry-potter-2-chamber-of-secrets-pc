@@ -2799,9 +2799,8 @@ pub unsafe fn trace_texture_with_ops<O: TraceTextureOps>(
             while index < ops.decal_count(surf)? {
                 let decal = ops.decal_at(surf, index)?;
                 let vertices = ops.decal_vertices(decal)?;
-                if point_inside_quad(sub_vec(hit_location, *base.cast::<FVector>()), &*vertices, *normal.cast::<FVector>()) {
-                    if !ops.decal_texture(decal)?.is_null() { texture = ops.decal_texture(decal)?; }
-                }
+                if point_inside_quad(sub_vec(hit_location, *base.cast::<FVector>()), &*vertices, *normal.cast::<FVector>())
+                    && !ops.decal_texture(decal)?.is_null() { texture = ops.decal_texture(decal)?; }
                 index += 1;
             }
         }

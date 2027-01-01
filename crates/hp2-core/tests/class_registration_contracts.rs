@@ -55,7 +55,7 @@ unsafe extern "C" fn realloc(_: P, _: P, size: usize, max: *const i32, width: i3
         if error != 0 { return error; }
         // A real Rust allocation backs the raw owner fixture; it is never sent
         // to C++, and no native allocator or C++ object is fabricated here.
-        class(p).defaults = Box::new(*class(p).defaults);
+        *class(p).defaults = *class(p).defaults;
         out.write((&mut *class(p).defaults as *mut Defaults).cast());
         0
     }

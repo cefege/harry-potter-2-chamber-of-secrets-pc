@@ -248,7 +248,7 @@ pub unsafe fn touching_actors_next(
     let actor = actor_ptr.cast::<AActor>();
     while unsafe { *cursor } < TOUCHING_SLOT_COUNT {
         let index = unsafe { *cursor } as usize;
-        unsafe { *cursor = *cursor + 1 };
+        unsafe { *cursor += 1 };
         let candidate = unsafe {
             std::ptr::addr_of!((*actor).touching)
                 .cast::<*mut c_void>()

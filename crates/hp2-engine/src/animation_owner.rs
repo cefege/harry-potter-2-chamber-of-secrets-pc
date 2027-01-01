@@ -254,7 +254,7 @@ pub(crate) unsafe fn serialize_array(
 
 unsafe extern "C" fn array_operation(
     context: *mut c_void, _: *mut c_void, operation: i32, arg: i32, value: *mut c_void,
-) -> i32 {
+) -> i32 { unsafe {
     let context = unsafe { &*context.cast::<ArrayContext<'_, '_>>() };
     let result = (|| -> RuntimeResult<()> {
         let slots = context.slots;
@@ -339,7 +339,7 @@ unsafe extern "C" fn array_operation(
             1
         }
     }
-}
+}}
 
 unsafe fn allocate_zeroed(slots: Hp2ArraySlots, count: i32, width: usize) -> RuntimeResult<()> {
     if count < 0 { return Err(error("Negative animation array count")); }

@@ -220,7 +220,7 @@ pub(crate) unsafe fn notify_accepting_channel_with<O: AcceptChannelOps>(
     ops: &mut O,
     level: *mut ULevel,
     channel: *mut UChannel,
-) -> Result<bool, O::Error> {
+) -> Result<bool, O::Error> { unsafe {
     use hp2_core::native_text::{TextPart as A, fmt};
     use crate::level_net::{CHTYPE_ACTOR, CHTYPE_CONTROL, CHTYPE_FILE};
     ops.check(!channel.is_null(), c"Channel", 1370)?;
@@ -267,7 +267,7 @@ pub(crate) unsafe fn notify_accepting_channel_with<O: AcceptChannelOps>(
         ops.log(&message)?;
         Ok(control || file)
     }) }
-}
+}}
 
 struct CoreAcceptChannelOps<'a>(CoreAccess<'a>);
 

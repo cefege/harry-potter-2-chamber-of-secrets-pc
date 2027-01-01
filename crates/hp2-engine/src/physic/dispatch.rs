@@ -104,10 +104,10 @@ fn smooth_roll(roll: i32, smooth: f32) -> i32 {
 pub unsafe fn find_base(
     this: *mut AActor,
     svc: &Hp2PhysicServices,
-) -> crate::physic::PhysicsResult<()> {
+) -> crate::physic::PhysicsResult<()> { unsafe {
     let actor_svc = crate::actor::published_services().map_err(PhysicsError)?;
     unsafe { crate::actor_physics_owner::find_base_with_ops(&mut NativeFindBaseOps { svc, actor_svc: &actor_svc }, this) }
-}
+}}
 
 struct NativeFindBaseOps<'a> {
     svc: &'a Hp2PhysicServices,
@@ -131,11 +131,11 @@ impl crate::actor_physics_owner::FindBaseOps for NativeFindBaseOps<'_> {
         start: FVector,
         trace: u32,
         extent: FVector,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<(), Self::Error> { unsafe {
         let native_trace = if trace == crate::levact::TRACE_ALL_BLOCKING { TRACE_ALL_BLOCKING } else { trace as i32 };
         let _ = self.svc.single_line_check(actor.cast(), hit, &end, &start, native_trace, &extent)?;
         Ok(())
-    }
+    }}
 
     unsafe fn set_base(
         &mut self,
@@ -248,7 +248,7 @@ pub unsafe fn phys_trailer(
     svc: &Hp2PhysicServices,
     _delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let mut state = super::TrailerState {
                 owner: null_mut(),
@@ -350,7 +350,8 @@ pub unsafe fn phys_trailer(
                 svc.move_actor(this.cast(), &v3(0.01, 0.0, 0.0), &rotation, &mut hit)?;
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AMover` class id for `Hp2PhysicServices::is_a`.
@@ -490,7 +491,7 @@ pub unsafe fn phys_moving_brush(
     svc: &Hp2PhysicServices,
     mut delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             if !is_a(svc, this as *mut c_void, CLASS_MOVER)? {
                 return Ok(());
@@ -625,7 +626,8 @@ pub unsafe fn phys_moving_brush(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AActor::performPhysics(DeltaSeconds)`.
@@ -638,7 +640,7 @@ pub unsafe fn perform_physics_actor(
     svc: &Hp2PhysicServices,
     delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             // change position
             match (*this).physics {
@@ -668,7 +670,8 @@ pub unsafe fn perform_physics_actor(
                 (*old_touch).pending_touch = null_mut();
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// Rounds `Acceleration` to replicated precision (`execAutonomousPhysics`).
@@ -749,7 +752,7 @@ pub unsafe fn perform_physics_pawn(
     svc: &Hp2PhysicServices,
     delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = addr_of_mut!((*this).base);
             let old_velocity = (*actor).velocity;
@@ -796,7 +799,8 @@ pub unsafe fn perform_physics_pawn(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AActor::physicsRotation(DeltaSeconds)`.
@@ -808,7 +812,7 @@ pub unsafe fn physics_rotation_actor(
     svc: &Hp2PhysicServices,
     delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             if (!(*this).b_rotate_to_desired() && !(*this).b_fixed_rotation_dir())
                 || ((*this).b_rotate_to_desired()
@@ -872,7 +876,8 @@ pub unsafe fn physics_rotation_actor(
                 svc.event_ended_rotation(this as *mut c_void)?; //tell thing rotation ended
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `APawn::physicsRotation(deltaTime, OldVelocity)`.
@@ -885,7 +890,7 @@ pub unsafe fn physics_rotation_pawn(
     delta_time: f32,
     old_velocity: FVector,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = addr_of_mut!((*this).base);
 
@@ -993,5 +998,6 @@ pub unsafe fn physics_rotation_pawn(
                 svc.move_actor(actor as *mut c_void, &ZERO, &new_rot, &mut hit)?;
             }
         }
-    })
+    };
+    Ok(())
 }

@@ -468,7 +468,7 @@ impl RenderLoop {
         stats.prior_color += u64::from(prior);
         stats.unavailable += u64::from(scale_unavailable);
         stats.msaa_unavailable += u64::from(msaa_unavailable);
-        if std::env::var_os("HP2_WORLD_SCALE_TRACE").is_some() && (stats.scopes == 1 || stats.scopes % 120 == 0) {
+        if std::env::var_os("HP2_WORLD_SCALE_TRACE").is_some() && (stats.scopes == 1 || stats.scopes.is_multiple_of(120)) {
             // The standalone Rust launcher does not install the FFI log sink.
             // Write the opt-in trace to stderr so replay harnesses can capture it.
             eprintln!("WgpuDrv: world-scale trace scopes={} prior_color={} scaled={} unavailable={} requested={}%", stats.scopes, stats.prior_color, stats.scaled, stats.unavailable, requested);

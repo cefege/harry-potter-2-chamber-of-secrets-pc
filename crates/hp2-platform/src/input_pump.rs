@@ -168,11 +168,10 @@ mod input_trace {
         Some(raw - f32::from_bits(base))
     }
     fn write_line(line: String) {
-        if let Mode::Record { file } = mode() {
-            if let Ok(mut file) = file.lock() {
+        if let Mode::Record { file } = mode()
+            && let Ok(mut file) = file.lock() {
                 let _ = std::io::Write::write_all(&mut *file, line.as_bytes());
             }
-        }
     }
 
     pub fn record_relative(time: f32, dx: i32, dy: i32) {
@@ -438,9 +437,8 @@ fn dispatch_frame<B: UpdateInputBackend>(frame: &mut NativeFrame<'_, B>, event: 
             out.kind = if event.state == ElementState::Pressed { sdl_event::KEYDOWN } else { sdl_event::KEYUP };
             out.key_sym = native_key(event);
             frame.event(out);
-            if event.state == ElementState::Pressed && !IME_ACTIVE.with(std::cell::Cell::get) {
-                if let Some(text) = &event.text { frame.text(text); }
-            }
+            if event.state == ElementState::Pressed && !IME_ACTIVE.with(std::cell::Cell::get)
+                && let Some(text) = &event.text { frame.text(text); }
             return;
         }
         WindowEvent::Ime(Ime::Enabled) => { IME_ACTIVE.with(|active| active.set(true)); return; }
@@ -630,7 +628,7 @@ impl MenuPointer {
         let (x, y) = self.position.get_or_insert((w * 0.5, h * 0.5));
         *x = x.clamp(0.0, (w - 1.0).max(0.0));
         *y = y.clamp(0.0, (h - 1.0).max(0.0));
-        let virtual_left = self.held.iter().any(|key| *key == Some(ik::LEFT_MOUSE));
+        let virtual_left = self.held.contains(&Some(ik::LEFT_MOUSE));
         Action::EngineMousePosition {
             buttons: self.mouse_buttons | u32::from(virtual_left),
             x: *x * ctx.mouse_scale_x,
@@ -723,12 +721,11 @@ fn translate_event_inner(
             }
         }
         sdl_event::MOUSEMOTION if !verification => {
-            if let Some(pointer) = pointer.as_deref_mut() {
-                if !ctx.mouse_is_grabbed {
+            if let Some(pointer) = pointer.as_deref_mut()
+                && !ctx.mouse_is_grabbed {
                     pointer.position = Some((ev.motion_x as f32, ev.motion_y as f32));
                     pointer.mouse_buttons = mouse_state::buttons_from_sdl_state(ev.motion_state);
                 }
-            }
             if !ctx.mouse_is_grabbed && ctx.has_engine {
                 out.push(Action::EngineMousePosition {
                     buttons: mouse_state::buttons_from_sdl_state(ev.motion_state),
@@ -797,11 +794,10 @@ fn translate_event_inner(
             }
         }
         sdl_event::CONTROLLERAXISMOTION if !verification => {
-            if let Some(pointer) = pointer.as_deref_mut() {
-                if (ev.joy_axis as i32) <= game_controller::axis::LEFT_Y {
+            if let Some(pointer) = pointer.as_deref_mut()
+                && (ev.joy_axis as i32) <= game_controller::axis::LEFT_Y {
                     pointer.stick[ev.joy_axis as usize] = (ev.joy_axis_value as f32 / 32767.0).clamp(-1.0, 1.0);
                 }
-            }
             let events = game_controller::translate_axis(
                 ev.joy_axis as i32,
                 ev.joy_axis_value,
@@ -816,12 +812,11 @@ fn translate_event_inner(
         }
         sdl_event::CONTROLLERBUTTONDOWN | sdl_event::CONTROLLERBUTTONUP if !verification => {
             let pressed = ev.kind == sdl_event::CONTROLLERBUTTONDOWN;
-            if menu && pressed && ev.joy_button as i32 == game_controller::button::A && ctx.has_engine {
-                if let Some(pointer) = pointer.as_deref_mut() {
+            if menu && pressed && ev.joy_button as i32 == game_controller::button::A && ctx.has_engine
+                && let Some(pointer) = pointer.as_deref_mut() {
                     out.push(pointer.position_action(ctx));
                 }
-            }
-            let translated = if let Some(pointer) = pointer.as_deref_mut() {
+            let translated = if let Some(pointer) = pointer {
                 pointer.button(ev.joy_button as i32, pressed, menu)
             } else {
                 game_controller::translate_button(ev.joy_button as i32, pressed)
@@ -1123,11 +1118,10 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
     if !verification && backend.mouse_is_grabbed()? && !backend.window()?.is_null() {
         let (dx, dy) = crate::mouse_state::get_relative_mouse_state()
             .map_err(|error| backend.native_error(error))?;
-        if input_trace::recording() {
-            if let Some(now) = input_trace::gameplay_time(backend.game_time()?) {
+        if input_trace::recording()
+            && let Some(now) = input_trace::gameplay_time(backend.game_time()?) {
                 input_trace::record_relative(now, dx, dy);
             }
-        }
         let context = backend.context()?;
         let actions = relative_mouse(&context, dx, dy);
         execute_actions(backend, &actions)?;

@@ -6,7 +6,7 @@
 //! level, actor, connection and channel records.
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, UActorChannel, UChannel, UClient, UGameEngine, ULevel,
+    AActor, UActorChannel, UChannel, UClient, UGameEngine, ULevel,
     UNetConnection, UNetDriver, UObject, UViewport, FActorChannelMapPair, FCheckResult,
 };
 use hp2_abi::render_span::FMemMark;
@@ -779,7 +779,7 @@ pub(crate) unsafe fn tick_net_client(access: CoreAccess<'_>, level: *mut ULevel)
         return Err(RuntimeError::new("Null canonical ULevel in TickNetClient"));
     }
     let mut ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
-    unsafe { crate::lev_tic_net::tick_net_client_with(&mut ops, level.cast()) }
+    unsafe { crate::lev_tic_net::tick_net_client_with(&ops, level.cast()) }
 }
 
 /// Canonical `ULevel::TickNetServer`.
@@ -798,5 +798,5 @@ pub(crate) unsafe fn tick_net_server(
     // The shared policy expects a service table for its native wrapper; drive the
     // typed backend directly instead.
     let mut ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
-    unsafe { crate::lev_tic_net::tick_net_server_with(&mut ops, level.cast(), delta) }
+    unsafe { crate::lev_tic_net::tick_net_server_with(&ops, level.cast(), delta) }
 }

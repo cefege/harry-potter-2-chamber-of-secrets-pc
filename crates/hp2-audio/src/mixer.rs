@@ -288,7 +288,7 @@ impl MixerControl {
     pub fn clip(&mut self, format: PcmFormat, rate: u32, bytes: &[u8]) -> Result<Clip, MixerError> {
         let (channels, width) = match format { PcmFormat::Mono8 => (1, 1), PcmFormat::Stereo8 => (2, 1), PcmFormat::Mono16 => (1, 2), PcmFormat::Stereo16 => (2, 2) };
         let stride = channels * width;
-        if rate == 0 || bytes.is_empty() || bytes.len() % stride != 0 { return Err(MixerError::InvalidPcm); }
+        if rate == 0 || bytes.is_empty() || !bytes.len().is_multiple_of(stride) { return Err(MixerError::InvalidPcm); }
         let next = self.next_clip.checked_add(1).ok_or(MixerError::IdExhausted)?;
         let mut frames = Vec::with_capacity(bytes.len() / stride);
         for frame in bytes.chunks_exact(stride) {

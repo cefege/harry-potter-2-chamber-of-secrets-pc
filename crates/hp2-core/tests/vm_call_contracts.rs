@@ -123,7 +123,7 @@ unsafe fn event(f: *mut Fixture, value: String) -> i32 {
             snapshot(f);
         }
         let fail = (*f).fail == value;
-        (&mut (*f).events).push(value);
+        (*f).events.push(value);
         if fail { 77 } else { 0 }
     }
 }
@@ -508,8 +508,8 @@ fn copyback_failure_preserves_completed_reverse_prefix_and_prevents_destruction(
         (*p).fail = "copy0";
         assert_eq!(call(c), Err(77));
         assert_eq!(&(&(*p).targets)[..2], &[0, 111]);
-        assert_eq!((&(*p).events).last().unwrap(), "copy0");
-        assert!(!(&(*p).events).iter().any(|v| v.starts_with("destroy")));
+        assert_eq!((*p).events.last().unwrap(), "copy0");
+        assert!(!(*p).events.iter().any(|v| v.starts_with("destroy")));
     }
 }
 #[test]
@@ -521,8 +521,8 @@ fn destructor_failure_does_not_undo_output_copyback_or_follow_a_later_constructo
         (*p).fail = "destroy0";
         assert_eq!(call(c), Err(77));
         assert_eq!(&(&(*p).targets)[..2], &[110, 111]);
-        assert_eq!((&(*p).events).last().unwrap(), "destroy0");
-        assert!(!(&(*p).events).iter().any(|v| v == "destroy2"));
+        assert_eq!((*p).events.last().unwrap(), "destroy0");
+        assert!(!(*p).events.iter().any(|v| v == "destroy2"));
     }
 }
 #[test]
@@ -536,7 +536,7 @@ fn maximum_parameter_count_copies_the_last_slot_and_all_outputs_in_reverse() {
             &(&(*p).targets)[..16],
             &(110..126).collect::<Vec<i32>>()[..]
         );
-        let copies = (&(*p).events)
+        let copies = (*p).events
             .iter()
             .filter(|v| v.starts_with("copy"))
             .cloned()
@@ -648,13 +648,13 @@ fn nested_large_call_failure_preserves_live_parent_and_next_call_recovers() {
         // Restart independent invocations without reading expired frame storage.
         for f in [outer, inner] {
             (*f).fail = "";
-            (*f).code = (&mut (*f).bytes).as_mut_ptr();
+            (*f).code = (*f).bytes.as_mut_ptr();
             (*f).arguments = 0;
             (*f).script_offset = 0;
             (*f).initialized = false;
             (*f).locals = [-1; 20];
             (*f).result = 0;
-            (&mut (*f).events).clear();
+            (*f).events.clear();
         }
         call(outer.cast()).unwrap();
         assert_eq!((*outer).publications, 2);
@@ -665,8 +665,8 @@ fn nested_large_call_failure_preserves_live_parent_and_next_call_recovers() {
         assert_eq!((*inner).trailing, 0xa5);
         assert_eq!(&(&(*outer).targets)[..2], &[110, 111]);
         assert_eq!((*inner).targets[0], 110);
-        assert_eq!((&(*outer).events).last().unwrap(), "destroy0");
-        assert_eq!((&(*inner).events).last().unwrap(), "destroy0");
+        assert_eq!((*outer).events.last().unwrap(), "destroy0");
+        assert_eq!((*inner).events.last().unwrap(), "destroy0");
         assert!((*outer).frame.is_null());
         assert!((*inner).frame.is_null());
     }

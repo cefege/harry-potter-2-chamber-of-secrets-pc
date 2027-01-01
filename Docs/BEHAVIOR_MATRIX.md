@@ -146,10 +146,10 @@ partition the suite.
 | `file_stream_contracts` | data-none | fast | `crates/hp2-ffi/src/core_file_stream.rs` — Rust-owned worker/lifecycle, fixed-address stream storage, bounded request/completion rings and regular/Ogg/XA resource/read policy. Contracts cover full-capacity duplicate destinations through wraparound, Leave during shutdown, and source failure slot recovery. Native codec/lifecycle integration is covered by `audio_lifecycle`. |
 | `mem_stack_contracts` | data-none | fast | `crates/hp2-core/src/mem.rs`, `crates/hp2-core/tests/mem_stack_contracts.rs` and existing `mem_replay` — Rust PushBytes alignment/current-chunk/growth and explicit FMemMark capture/Pop, zero-size/exact-fit boundaries, live-byte preservation, first-fitting chunk reuse, unchanged same-chunk End, and allocation/size/slow-check failure publication. Native stack/mark layouts, allocator and guard leaves remain; mark destruction intentionally does not Pop. |
 | `linker_runtime_contracts` | data-none | fast | `crates/hp2-core/src/linker_runtime.rs` — Rust linker load/save setup, fullnames and lookup, import verification/legacy compatibility, recursive export publication, preload flag/position/error order, lifecycle, lazy-loader and object archive policy. Contracts cover compatibility hashing/parents, recursive map growth and mutable-versus-const text cleanup. Native typed fields/constructors, archive/engine leaves, guard and stack-only tag scopes remain. |
-| `math_inline_contracts` | data-none | fast | `crates/hp2-core/src/math.rs` — Rust-owned active native inline scalar/vector/plane/coords/rotator/quaternion/box/geometry policy, aliased updates, clipping short-circuit behavior and native AArch64 floating-point operand/FMA order. Contracts include reciprocal NaN priority, signaling/quiet clamp behavior, shear invalid products and quaternion NaN signs. Rust owns canonical tables and directly addressable WorldMin/WorldMax/UnitCoords/UnitScale/ViewCoords storage; no native FGlobalMath class or GMath instance remains. Native typed ABI declarations and random/platform leaves remain; compiler-constant-folding NaN-sign limits are recorded in `ORACLE_BASELINE.md`. |
+| `math_inline_contracts` | data-none | fast | `crates/hp2-core/src/math.rs` — Rust-owned active native inline scalar/vector/plane/coords/rotator/quaternion/box/geometry policy, aliased updates, clipping short-circuit behavior and native AArch64 floating-point operand/FMA order. Contracts include reciprocal NaN priority, signaling/quiet clamp behavior, shear invalid products and quaternion NaN signs. Rust owns canonical tables and directly addressable WorldMin/WorldMax/UnitCoords/UnitScale/ViewCoords storage; no native FGlobalMath class or GMath instance remains. Native typed ABI declarations and random/platform leaves remain; compiler-constant-folding NaN-sign limits are recorded in `history/ORACLE_BASELINE.md`. |
 | `array_archive_contracts` | data-none | fast | `crates/hp2-core/src/array_archive.rs` — Rust typed-array archive traversal/destruction, transaction mutation/undo order, lazy version/backpatch/load/unload and memory-buffer growth/cursor/copy policy. Native typed element lifetimes/storage, virtual archive calls and guard/assert leaves remain. |
 | `package_flow_contracts` | data-none | fast | `crates/hp2-core/src/package_flow.rs` — Rust object/class lookup, name/config resolution, package/linker/object/class loading, nested load/preload/postload/reset sequencing, recursive tagging and conformal save/mapping/sort orchestration. Contracts include 900-character configuration sections, live/error ordering, and text that does not fit the native filename/partial-name buffers (`text_capacity`, 1024 = PATH_MAX): unresolved name without a copy, `SaveWarning` before any save work; native typed archives, lifetime/exception/comparator/platform leaves remain. |
-| `runtime_init_contracts` | data-none | fast | `crates/hp2-core/src/runtime_init.rs`, `crates/hp2-core/tests/runtime_init_contracts.rs` — Rust startup/teardown and persistent actor-cache orchestration; executable-prefix quote/whitespace parsing, UTF-16/UTF-32 character offsets and zero-versus-negative file-size selection. Actual lifecycle, file/cache operations and first-error identity/order have separate native differential evidence in `ORACLE_BASELINE.md`. Native globals, typed lifetimes, allocator/platform/config/file and diagnostic leaves remain. |
+| `runtime_init_contracts` | data-none | fast | `crates/hp2-core/src/runtime_init.rs`, `crates/hp2-core/tests/runtime_init_contracts.rs` — Rust startup/teardown and persistent actor-cache orchestration; executable-prefix quote/whitespace parsing, UTF-16/UTF-32 character offsets and zero-versus-negative file-size selection. Actual lifecycle, file/cache operations and first-error identity/order have separate native differential evidence in `history/ORACLE_BASELINE.md`. Native globals, typed lifetimes, allocator/platform/config/file and diagnostic leaves remain. |
 | `core_net_archive` | data-none | fast | `crates/hp2-core/src/core_net_archive.rs` |
 | `dxt1_codec` | data-none | fast | `Tests/Dxt1Tests.cpp` |
 | `eaxa_decoder` | data-none | fast | `Tests/EaxaTests.cpp` |
@@ -1755,7 +1755,7 @@ share is claimed as a completion percentage or schedule.
 The deduplicated backlog, dependency scans and count corrections are under
 `out/macos-arm64/Testing/HP2/Manual/Artifacts/native-loadmap-particle-render-cutover/RustCompletionBaseline/`.
 Dependency-ordered milestones, four work lanes, foundation acceptance and
-the native-free build gate are defined in `Docs/RUST_COMPLETION_PLAN.md`.
+the native-free build gate are defined in `Docs/history/RUST_COMPLETION_PLAN.md`.
 
 ### Expression archive and macOS speech lifecycle cutover
 
@@ -3140,7 +3140,7 @@ visual verification is claimed. Evidence:
 `out/macos-arm64/Testing/HP2/Manual/Artifacts/native-loadmap-particle-render-cutover/UnCoreNative/native-lookup-acceptance.json`.
 Superseded: `UnCoreNative.cpp` is deleted. The table and both lookups are now
 Rust-defined SDK symbols; see "Rust-defined FMemStack and static native lookup
-checkpoint" in `Docs/RUST_COMPLETION_PLAN.md`.
+checkpoint" in `Docs/history/RUST_COMPLETION_PLAN.md`.
 
 ## Machine-local goldens
 
@@ -3155,7 +3155,7 @@ cmake --build --preset macos-arm64 --target regenerate_goldens
 will report those two as failing. That is a setup gap, not a behavior
 regression; `Docs/OPERATIONS.md` describes the golden refresh.
 
-See `Docs/ORACLE_BASELINE.md` for the C++ oracle suite baseline and
+See `Docs/history/ORACLE_BASELINE.md` for the C++ oracle suite baseline and
 `Build/game_test.py` for the scenario-report schema.
 
 ## Parallel canonical resources and direct VM ownership checkpoint

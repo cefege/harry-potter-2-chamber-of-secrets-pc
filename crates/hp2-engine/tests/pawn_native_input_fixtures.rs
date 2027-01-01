@@ -146,10 +146,10 @@ unsafe extern "C" fn find_object(
 }
 
 unsafe extern "C" fn property_offset(prop: *mut c_void, out: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         let idx = prop as usize - PROP_BASE;
         (std::mem::size_of::<APlayerPawn>() + BOOL_STRIDE * idx) as i32
-    })();
+    };
     unsafe {
         *out = value;
     }
@@ -157,7 +157,7 @@ unsafe extern "C" fn property_offset(prop: *mut c_void, out: *mut i32) -> i32 {
 }
 
 unsafe extern "C" fn bool_property_mask(_prop: *mut c_void, out: *mut u32) -> i32 {
-    let value = (|| 1)();
+    let value = 1;
     unsafe {
         *out = value;
     }
@@ -165,7 +165,7 @@ unsafe extern "C" fn bool_property_mask(_prop: *mut c_void, out: *mut u32) -> i3
 }
 
 unsafe extern "C" fn object_class(_obj: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (|| with(|w| w.obj_class) as *mut c_void)();
+    let value = with(|w| w.obj_class) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -173,15 +173,13 @@ unsafe extern "C" fn object_class(_obj: *mut c_void, out: *mut *mut c_void) -> i
 }
 
 unsafe extern "C" fn class_super(klass: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (|| {
-        with(|w| {
+    let value = (with(|w| {
             if klass as usize == BASE {
                 w.base_super
             } else {
                 0
             }
-        }) as *mut c_void
-    })();
+        }) as *mut c_void);
     unsafe {
         *out = value;
     }
@@ -189,7 +187,7 @@ unsafe extern "C" fn class_super(klass: *mut c_void, out: *mut *mut c_void) -> i
 }
 
 unsafe extern "C" fn is_a(_obj: *mut c_void, klass: *mut c_void, out: *mut i32) -> i32 {
-    let value = (|| with(|w| (klass as usize == w.obj_class) as i32))();
+    let value = with(|w| (klass as usize == w.obj_class) as i32);
     unsafe {
         *out = value;
     }
@@ -201,10 +199,10 @@ unsafe extern "C" fn class_path_equals(
     path: *const c_char,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         let klass = klass as usize;
         ((klass == HARRY || klass == HARRY2) && cstr(path) == "HGame.Harry") as i32
-    })();
+    };
     unsafe {
         *out = value;
     }
@@ -212,8 +210,7 @@ unsafe extern "C" fn class_path_equals(
 }
 
 unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (|| {
-        with(|w| {
+    let value = (with(|w| {
             let obj = obj as usize;
             if obj == w.pawn {
                 if w.walk { STATE_WALK } else { 0 }
@@ -222,8 +219,7 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
             } else {
                 0
             }
-        }) as *mut c_void
-    })();
+        }) as *mut c_void);
     unsafe {
         *out = value;
     }
@@ -231,13 +227,11 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
 }
 
 unsafe extern "C" fn state_super(state: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (|| {
-        (if state as usize == STATE_WALK {
+    let value = ((if state as usize == STATE_WALK {
             STATE_BASE
         } else {
             0
-        }) as *mut c_void
-    })();
+        }) as *mut c_void);
     unsafe {
         *out = value;
     }

@@ -62,7 +62,7 @@ unsafe extern "C" fn m_is_running(result_out: *mut i32) -> i32 {
         return 79;
     }
     unsafe {
-        result_out.write((|| with(|m| i32::from(m.is_running)))());
+        result_out.write(with(|m| i32::from(m.is_running)));
     }
     0
 }
@@ -73,14 +73,12 @@ unsafe extern "C" fn m_player_actor(p: *mut c_void, result_out: *mut *mut c_void
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if p as usize != PLAYER {
                     m.trace.push("?player".to_owned());
                 }
                 m.player_actor as *mut c_void
-            })
-        })());
+            }));
     }
     0
 }
@@ -107,14 +105,14 @@ unsafe extern "C" fn m_actor_get_level(a: *mut c_void, result_out: *mut *mut c_v
         return 79;
     }
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             with(|m| {
                 if a as usize != ACTOR {
                     m.trace.push("?actor".to_owned());
                 }
             });
             LEVEL as *mut c_void
-        })());
+        });
     }
     0
 }
@@ -160,8 +158,7 @@ unsafe extern "C" fn m_level_exec(
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if l as usize != LEVEL {
                     m.trace.push("?level".to_owned());
                 }
@@ -170,8 +167,7 @@ unsafe extern "C" fn m_level_exec(
                     m.player_actor = 0;
                 }
                 m.lvl_ret
-            })
-        })());
+            }));
     }
     0
 }
@@ -182,14 +178,12 @@ unsafe extern "C" fn m_actor_level(a: *mut c_void, result_out: *mut *mut c_void)
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if a as usize != ACTOR {
                     m.trace.push("?actor".to_owned());
                 }
                 m.actor_level as *mut c_void
-            })
-        })());
+            }));
     }
     0
 }
@@ -200,14 +194,12 @@ unsafe extern "C" fn m_level_game(li: *mut c_void, result_out: *mut *mut c_void)
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if li as usize != LI {
                     m.trace.push("?li".to_owned());
                 }
                 m.game as *mut c_void
-            })
-        })());
+            }));
     }
     0
 }
@@ -224,7 +216,7 @@ unsafe extern "C" fn m_sce(
         return 79;
     }
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let obj = obj as usize;
             let e = i32::from(!executor.is_null());
             // Executor is either absent or the player's actor (object-identity check).
@@ -251,7 +243,7 @@ unsafe extern "C" fn m_sce(
                 }
                 ret
             })
-        })());
+        });
     }
     0
 }
@@ -262,14 +254,12 @@ unsafe extern "C" fn m_actor_hud(a: *mut c_void, result_out: *mut *mut c_void) -
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if a as usize != ACTOR {
                     m.trace.push("?actor".to_owned());
                 }
                 m.hud as *mut c_void
-            })
-        })());
+            }));
     }
     0
 }
@@ -280,8 +270,7 @@ unsafe extern "C" fn m_actor_inventory(a: *mut c_void, result_out: *mut *mut c_v
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if a as usize != ACTOR {
                     m.trace.push("?actor".to_owned());
                 }
@@ -290,8 +279,7 @@ unsafe extern "C" fn m_actor_inventory(a: *mut c_void, result_out: *mut *mut c_v
                 } else {
                     std::ptr::null_mut()
                 }
-            })
-        })());
+            }));
     }
     0
 }
@@ -302,7 +290,7 @@ unsafe extern "C" fn m_inventory_next(inv: *mut c_void, result_out: *mut *mut c_
         return 79;
     }
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let off = (inv as usize).wrapping_sub(INV0);
             let k = off / INV_STRIDE;
             with(|m| {
@@ -315,7 +303,7 @@ unsafe extern "C" fn m_inventory_next(inv: *mut c_void, result_out: *mut *mut c_
                     std::ptr::null_mut()
                 }
             })
-        })());
+        });
     }
     0
 }
@@ -326,14 +314,14 @@ unsafe extern "C" fn m_level_engine(l: *mut c_void, result_out: *mut *mut c_void
         return 79;
     }
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             with(|m| {
                 if l as usize != LEVEL {
                     m.trace.push("?level".to_owned());
                 }
             });
             ENGINE as *mut c_void
-        })());
+        });
     }
     0
 }
@@ -349,15 +337,13 @@ unsafe extern "C" fn m_engine_exec(
         return 79;
     }
     unsafe {
-        result_out.write((|| {
-            with(|m| {
+        result_out.write(with(|m| {
                 if e as usize != ENGINE {
                     m.trace.push("?engine".to_owned());
                 }
                 m.trace.push(format!("EX{}", m.engine_ret));
                 m.engine_ret
-            })
-        })());
+            }));
     }
     0
 }

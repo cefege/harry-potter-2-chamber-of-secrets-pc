@@ -1992,7 +1992,7 @@ unsafe extern "C" fn fixture_tick_actor_scoped(
     actor: *mut c_void,
     delta: f32,
     tick_type: i32,
-    relation: *const c_char,
+    _relation: *const c_char,
     root: *const c_char,
     out: *mut i32,
 ) -> i32 {
@@ -2008,7 +2008,7 @@ unsafe extern "C" fn fixture_server_tick_client_scoped(
     connection: *mut c_void,
     out: *mut i32,
 ) -> i32 {
-    let svc = unsafe { *(&*(SVC.with(|s| s.get()) as *const Hp2LevTicServices)) };
+    let svc = unsafe { *(SVC.with(|s| s.get()) as *const Hp2LevTicServices) };
     let mut mark = [0usize; 3];
     unsafe {
         m_net_mem_mark_save(m_net_gmem(), mark.as_mut_ptr().cast());
@@ -2073,7 +2073,7 @@ unsafe extern "C" fn fixture_level_tick_scoped(
         .map_or_else(|s| s, |()| 0)
     }
 }
-unsafe extern "C" fn fixture_level_tick_net_client(level: *mut c_void, delta: f32) -> i32 {
+unsafe extern "C" fn fixture_level_tick_net_client(level: *mut c_void, _delta: f32) -> i32 {
     let svc = unsafe { &*(SVC.with(|s| s.get()) as *const Hp2LevTicServices) };
     unsafe { hp2_engine::lev_tic_net::tick_net_client(svc, level).map_or_else(|s| s, |_| 0) }
 }

@@ -262,7 +262,7 @@ fn load(path: &Path, identities: &[&'static str]) -> (u128, Vec<UnitResult>) {
             }
             Some("F") => {
                 let key = unesc(parts.next().expect("key"));
-                let value = unesc(&line.splitn(3, '\t').nth(2).expect("value").to_owned());
+                let value = unesc(line.splitn(3, '\t').nth(2).expect("value"));
                 results.last_mut().expect("unit").cases.last_mut().expect("case").fields.push((key, value));
             }
             other => panic!("malformed worker output line {other:?}"),
@@ -441,10 +441,10 @@ fn drive(label: &str, chunk_units: &[Vec<Unit>], production_role: &str, seeds: u
     let mut report = String::new();
     let (core_n, merged_n, aot_n, hand_n, universe_n) = catalog_counts();
     let _ = write!(report, "{{\n\"label\":{},\"platform\":\"macOS arm64 macos-arm64-retail retail data\",\n\"shard\":{},\"catalog\":{{\"core\":{core_n},\"production_merged\":{merged_n},\"aot\":{aot_n},\"handwritten\":{hand_n},\"universe\":{universe_n}}},\n\"bindings_selected\":{selected},\"seeds\":{seeds},\"covered_bindings\":{covered},\"unavailable_bindings\":{unavailable},\"cases_run\":{cases},\"cases_entering_target\":{entered_cases},\n", json(label), json(&std::env::var("HP2_DIFF_SHARD").unwrap_or_else(|_| "0/1".into())));
-    if let Some(map) = coverage::map() { let _ = write!(report, "\"coverage_map_audit_sha256\":{},\n", json(&map.audit_sha256)); }
-    let _ = write!(report, "\"bindings_never_entered\":[{}],\n", never_entered.iter().map(|b| json(b)).collect::<Vec<_>>().join(","));
-    let _ = write!(report, "\"wall_ms\":{wall_ms},\"owner_startup_ms_total_both_modes\":{startup},\"chunks\":{},\n", chunk_units.len());
-    let _ = write!(report, "\"mismatches\":[{}],\n", mismatches.iter().map(|m| format!("{{\"binding\":{},\"seed\":{},\"kind\":{},\"first_differing_field\":{},\"more\":[{}]}}", json(m.identity), m.seed.map_or("null".into(), |s| s.to_string()), json(m.kind), json(&m.first), m.more.iter().map(|d| json(d)).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join(",\n"));
+    if let Some(map) = coverage::map() { let _ = writeln!(report, "\"coverage_map_audit_sha256\":{},", json(&map.audit_sha256)); }
+    let _ = writeln!(report, "\"bindings_never_entered\":[{}],", never_entered.iter().map(|b| json(b)).collect::<Vec<_>>().join(","));
+    let _ = writeln!(report, "\"wall_ms\":{wall_ms},\"owner_startup_ms_total_both_modes\":{startup},\"chunks\":{},", chunk_units.len());
+    let _ = writeln!(report, "\"mismatches\":[{}],", mismatches.iter().map(|m| format!("{{\"binding\":{},\"seed\":{},\"kind\":{},\"first_differing_field\":{},\"more\":[{}]}}", json(m.identity), m.seed.map_or("null".into(), |s| s.to_string()), json(m.kind), json(&m.first), m.more.iter().map(|d| json(d)).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join(",\n"));
     let _ = write!(report, "\"bindings\":[\n{entries}\n]}}\n");
     Run { selected, covered, unavailable, cases, entered_cases, never_entered, mismatches, wall_ms, startup_ms: startup, chunks: chunk_units.len(), report, results: kept, scores, unmapped }
 }

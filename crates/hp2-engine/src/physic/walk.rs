@@ -9,7 +9,7 @@ use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AActor, APawn, APlayerPawn, AZoneInfo, FCheckResult};
 
 use super::{
-    CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, PHYS_WALKING, PhysicsError,
+    CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, PHYS_WALKING,
     TRACE_ALL_BLOCKING, TRACE_VIS_BLOCKING, ZERO, add, app_sqrt, blank_hit, cylinder_extent, div,
     dot, is_a, is_zero, max_f, max_val, move_actor, neg, safe_normal, scale, set_base, size,
     size_sq, sub, v3,
@@ -68,7 +68,7 @@ unsafe fn line_check(
     trace: i32,
     extent: &FVector,
 ) -> crate::physic::PhysicsResult<i32> {
-    Ok({ unsafe { svc.single_line_check(this, hit, &end, &start, trace, extent)? } })
+    Ok(unsafe { svc.single_line_check(this, hit, &end, &start, trace, extent)? })
 }
 
 /// Wall/floor test used after `MoveActor`: `Hit.Time < 1 && Normal.Z > 0.01 && Normal.Z < 0.7`.
@@ -161,7 +161,7 @@ pub unsafe fn phys_walking(
     delta_time: f32,
     mut iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = this as *mut AActor;
             let this_v = this as *mut c_void;
@@ -953,5 +953,6 @@ pub unsafe fn phys_walking(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }

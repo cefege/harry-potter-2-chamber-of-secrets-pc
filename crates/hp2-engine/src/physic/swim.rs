@@ -40,7 +40,7 @@ pub unsafe fn start_swimming(
     mut remaining_time: f32,
     iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = this.cast::<AActor>();
             let mut end = (*actor).location;
@@ -79,7 +79,8 @@ pub unsafe fn start_swimming(
                 svc.call_phys_swimming(this, remaining_time, iterations)?;
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `APawn::physFlying(deltaTime, Iterations)`.
@@ -92,7 +93,7 @@ pub unsafe fn phys_flying(
     delta_time: f32,
     iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             // C++ increments `Iterations` but never reads it again.
             let _ = iterations;
@@ -184,7 +185,8 @@ pub unsafe fn phys_flying(
                 (*actor).velocity = div(sub((*actor).location, (*actor).old_location), delta_time);
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `APawn::Swim(Delta, Hit)`: returns the fraction of `Delta` spent in air.
@@ -256,7 +258,7 @@ pub unsafe fn phys_swimming(
     delta_time: f32,
     iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = this.cast::<AActor>();
             // C++ signed overflow is UB; `Iterations` is < 8 in practice.
@@ -386,5 +388,6 @@ pub unsafe fn phys_swimming(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }

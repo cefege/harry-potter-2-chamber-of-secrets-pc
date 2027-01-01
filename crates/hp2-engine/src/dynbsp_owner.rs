@@ -83,7 +83,7 @@ pub unsafe fn initialize(access: CoreAccess<'_>, level: *mut ULevel) -> RuntimeR
     let mut host = CoreHost { access, level, model, classes };
     let state = boundary(|| unsafe { DynBsp::new(&mut host) })?;
     // SAFETY: a Box is non-null and transfers sole allocation ownership to this owner.
-    let state = unsafe { NonNull::new_unchecked(Box::into_raw(state)) };
+    let state = Box::into_non_null(state);
     let tracker = Rc::new(TrackerOwner { state, level, model, classes });
     // This private Rust handle is never a native FMovingBrushTrackerBase vptr.
     unsafe { (*level).brush_tracker = Rc::into_raw(tracker).cast_mut().cast(); }

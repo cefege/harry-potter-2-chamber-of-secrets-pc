@@ -5,7 +5,7 @@ use std::{cell::Cell, ffi::c_void, mem, ptr, rc::Rc};
 use hp2_abi::{FCoords, FVector};
 use hp2_abi::engine::generated::{
     AMover, AActor, ALevelInfo, APawn, APlayerPawn, AZoneInfo, FCacheItem, FTextureInfo,
-    FMipmap, UClass, ULevel, UModel, UPalette, UTexture, UViewport,
+    FMipmap, UClass, ULevel, UModel, UPalette, UViewport,
 };
 use hp2_abi::render_scene::{FActorLink, FBspDrawList, FLeaf, FSceneNode, FVolActorLink};
 use hp2_abi::render_span::FMemMark;
@@ -95,7 +95,7 @@ unsafe fn setup_surface_selected(
     draw: *mut FBspDrawList,
     merged: i32,
     maps: &mut (*mut FTextureInfo, *mut FTextureInfo),
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let scene = frame.cast::<FSceneNode>();
     let level = unsafe { (*scene).level.cast::<ULevel>() };
     if level.is_null() || unsafe { (*level).model.is_null() } {
@@ -149,7 +149,7 @@ unsafe fn setup_surface_selected(
         unsafe { ptr::addr_of!((*leaf).i_permeating).read_unaligned() }
     };
     let static_light_bits = if mover.is_null() {
-        unsafe { (*active_model).light_bits.data.cast::<u8>().offset((*light_index).data_offset as isize) }
+        unsafe { (*active_model).light_bits.data.cast::<u8>().offset(light_index.data_offset as isize) }
     } else {
         ptr::null_mut()
     };
@@ -177,19 +177,19 @@ unsafe fn setup_surface_selected(
         zone_id: if zone.is_null() { 255 } else { unsafe { (*zone).base.base.region.zone_number as u32 } },
         poly_flags: draw_record.poly_flags,
         merged: u32::from(merged != 0),
-        uclamp: (*light_index).u_clamp,
-        vclamp: (*light_index).v_clamp,
+        uclamp: light_index.u_clamp,
+        vclamp: light_index.v_clamp,
         dims: Default::default(),
-        pan: (*light_index).pan,
-        uscale: (*light_index).u_scale,
-        vscale: (*light_index).v_scale,
+        pan: light_index.pan,
+        uscale: light_index.u_scale,
+        vscale: light_index.v_scale,
         mover_dynamic_light: mover_dynamic,
         mover_leaf,
         mover_special_lit: if mover.is_null() { 0 } else { u32::from(unsafe { (*mover).base.b_special_lit() }) },
         model_has_leaves,
         leaf_permeating,
         zone_fog,
-        static_light_index: (*light_index).i_light_actors,
+        static_light_index: light_index.i_light_actors,
         static_light_bits,
         surf_lights: draw_record.surf_lights.cast(),
         volumetrics: draw_record.volumetrics.cast(),
@@ -218,7 +218,7 @@ unsafe fn setup_surface_selected(
     unsafe { light_surf::setup_for_surf_with(&mut params, &ops, &light::GMath::canonical())? };
     *maps = (light_out.cast(), fog_out.cast());
     Ok(())
-}
+}}
 
 fn finish_surface_inner(access: CoreAccess<'_>, graph: &RenderGraphState) -> RuntimeResult<()> {
     let state = unsafe { light_manager::state() };
@@ -285,11 +285,11 @@ impl light_surf::SurfSetupOps for CoreSurfSetupOps<'_> {
         Ok(pointer.cast())
     }
 
-    unsafe fn surf_light_compute(&self, index: u32, which: u32) -> RuntimeResult<()> {
+    unsafe fn surf_light_compute(&self, index: u32, which: u32) -> RuntimeResult<()> { unsafe {
         let state = light_manager::state();
         let map: *mut FTextureInfo = if which == 0 { ptr::addr_of_mut!((*state).LightMap).cast() } else { ptr::addr_of_mut!((*state).FogMap).cast() };
         unsafe { compute_light_with_map(self.access, index, map.cast()) }
-    }
+    }}
 
     unsafe fn surf_cache_get(&self, id: u64) -> RuntimeResult<*mut c_void> {
         cache_get(self.access, id)
@@ -339,7 +339,7 @@ unsafe fn model_array<T>(array: *const c_void, index: i32) -> RuntimeResult<*mut
     Ok(unsafe { array.data.cast::<T>().add(index as usize) })
 }
 
-unsafe fn write_light_mark(state: *mut light_manager::State, slot: u32, mark: &FMemMark) -> RuntimeResult<()> {
+unsafe fn write_light_mark(state: *mut light_manager::State, slot: u32, mark: &FMemMark) -> RuntimeResult<()> { unsafe {
     let destination = match slot {
         0 => ptr::addr_of_mut!((*state).Mark).cast::<u8>(),
         1 => ptr::addr_of_mut!((*state).SurfLocalMark).cast::<u8>(),
@@ -353,18 +353,18 @@ unsafe fn write_light_mark(state: *mut light_manager::State, slot: u32, mark: &F
         unsafe { (*state).SurfManager = state.cast(); }
     }
     Ok(())
-}
+}}
 
-unsafe fn light_mark_active(state: *mut light_manager::State, slot: u32) -> RuntimeResult<bool> {
+unsafe fn light_mark_active(state: *mut light_manager::State, slot: u32) -> RuntimeResult<bool> { unsafe {
     let bytes = match slot {
         0 => ptr::addr_of!((*state).Mark).cast::<u8>(),
         1 => ptr::addr_of!((*state).SurfLocalMark).cast::<u8>(),
         _ => return Err(RuntimeError::new("Invalid canonical lighting GMem mark slot")),
     };
-    Ok(unsafe { ptr::read_unaligned(bytes.cast::<*mut c_void>()) } != ptr::null_mut())
-}
+    Ok(!unsafe { ptr::read_unaligned(bytes.cast::<*mut c_void>()) }.is_null())
+}}
 
-unsafe fn pop_light_mark(access: CoreAccess<'_>, state: *mut light_manager::State, slot: u32) -> RuntimeResult<()> {
+unsafe fn pop_light_mark(access: CoreAccess<'_>, state: *mut light_manager::State, slot: u32) -> RuntimeResult<()> { unsafe {
     if !unsafe { light_mark_active(state, slot)? } {
         return Err(RuntimeError::new("Canonical lighting GMem mark is not active"));
     }
@@ -380,7 +380,7 @@ unsafe fn pop_light_mark(access: CoreAccess<'_>, state: *mut light_manager::Stat
         unsafe { (*state).SurfManager = ptr::null_mut(); }
     }
     Ok(())
-}
+}}
 
 thread_local! {
     static CORE_CACHE_BUSY: Cell<bool> = const { Cell::new(false) };
@@ -662,7 +662,7 @@ unsafe fn spatial_apply(
     if actor.is_null() {
         return Err(RuntimeError::new("Canonical spatial light has no actor"));
     }
-    let effect = unsafe { u32::from((*actor).light_effect).min((hp2_render::light_info::LE_MAX - 1) as u32) as u8 };
+    let effect = unsafe { u32::from((*actor).light_effect).min(((hp2_render::light_info::LE_MAX - 1))) as u8 };
     let kind = unsafe { light_manager::spatial_for_effect(effect) };
     let map = unsafe { ptr::addr_of!((*state).LightMap).cast::<FTextureInfo>() };
     // SetupForSurf passes FirstLight[I].IlluminationMap as the spatial
@@ -710,7 +710,7 @@ pub(super) unsafe fn leaf_volumetric_lighting(
     frame: *mut hp2_abi::engine::generated::FSceneNode,
     model: *mut UModel,
     leaf: i32,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     if frame.is_null() || model.is_null() {
         return Err(RuntimeError::new("Canonical leaf lighting requires live scene inputs"));
     }
@@ -741,7 +741,7 @@ pub(super) unsafe fn leaf_volumetric_lighting(
             stamp,
         )
     }
-}
+}}
 
 struct CoreLeafLightingOps<'a> {
     graph: &'a RenderGraphState,
@@ -761,7 +761,7 @@ impl hp2_render::scene_pipeline::helpers_core::LeafLightingOps for CoreLeafLight
         let actor = actor.cast::<AActor>();
         unsafe {
             out.location = (*actor).location;
-            out.volume_radius = (*actor).volume_radius as u8;
+            out.volume_radius = (*actor).volume_radius;
             out.tag = ptr::addr_of_mut!((*actor).lighting_tag);
         }
         Ok(())
@@ -1445,8 +1445,8 @@ impl hp2_render::light_info::ComputeOps for CoreComputeOps<'_> {
             return Err(RuntimeError::new("Canonical light owner has no class defaults"));
         }
         let default_actor = unsafe { (*class).defaults.data.cast::<AActor>() };
-        let default_life = unsafe { (*default_actor).life_span as f32 };
-        let life = 1.0 - unsafe { (*owner.cast::<AActor>()).life_span as f32 } / default_life;
+        let default_life = unsafe { (*default_actor).life_span };
+        let life = 1.0 - unsafe { (*owner.cast::<AActor>()).life_span } / default_life;
         Ok(if life < 0.0 { 0.0 } else if life < 1.0 { life } else { 1.0 })
     }
     fn owner_palette(&mut self, owner: *mut c_void) -> RuntimeResult<*mut c_void> {
@@ -1483,14 +1483,13 @@ impl hp2_render::light_info::ComputeOps for CoreComputeOps<'_> {
         Ok(())
     }
     fn stat_unclock(&mut self) -> RuntimeResult<()> {
-        if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
-            if let Some(start) = self.clock_start.take() {
+        if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0
+            && let Some(start) = self.clock_start.take() {
                 let elapsed = hp2_core::unix_clock::cycles().wrapping_sub(start).wrapping_sub(34) as i32;
                 let mut stats = self.graph.stats.get();
                 stats.extra_time = stats.extra_time.wrapping_add(elapsed);
                 self.graph.stats.set(stats);
             }
-        }
         Ok(())
     }
     fn cache_get(&mut self, id: u32, actor: *mut c_void) -> RuntimeResult<Option<*mut c_void>> {

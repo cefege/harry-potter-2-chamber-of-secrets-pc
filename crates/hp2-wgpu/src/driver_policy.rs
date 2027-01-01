@@ -542,7 +542,7 @@ pub fn run_with<A: DriverPolicyAdapter>(
             let count = h.i(OutputCount)?;
             let indexed = h.i(Indexed)? != 0;
             if indexed {
-                for i in 0..count as i64 {
+                for i in 0..count {
                     h.a(FillVertex, i, h.a(ReadIndex, i, 0)?)?;
                 }
             } else {

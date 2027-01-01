@@ -1,6 +1,6 @@
 //! Canonical Core ownership for render devices and their Rust GPU resources.
 
-use hp2_abi::{FColor, FPlane, engine::generated::{self, FSceneNode, FSurfaceFacet, FSurfaceInfo, FTextureInfo, FMipmapBase, FTransTexture, FSavedPoly, FCanvasTextRequest, FCanvasTextLayout, UFont, TArrayRaw, UTexture, UObject, UClient, UViewport, UWgpuRenderDevice, URenderDevice, USDLViewport}};
+use hp2_abi::{FColor, FPlane, engine::generated::{FSceneNode, FSurfaceFacet, FSurfaceInfo, FTextureInfo, FMipmapBase, FTransTexture, FSavedPoly, FCanvasTextRequest, FCanvasTextLayout, UFont, TArrayRaw, UTexture, UObject, UClient, UViewport, UWgpuRenderDevice, URenderDevice, USDLViewport}};
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupDefault, StartupProperty, StartupPropertyKind},
@@ -720,7 +720,7 @@ impl RenderRuntime {
 #[cfg(feature = "renderer-wgpu")]
 fn next_graphics_generation() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    NEXT.fetch_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |n| n.checked_add(1)).expect("render device generations exhausted")
+    NEXT.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |n| n.checked_add(1)).expect("render device generations exhausted")
 }
 
 #[cfg(feature = "renderer-wgpu")]
@@ -858,7 +858,7 @@ unsafe fn construct_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) ->
     Ok(())
 }
 
-unsafe fn destroy_render_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+unsafe fn destroy_render_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     if object.is_null() { return Err(RuntimeError::new("Null canonical RenderDevice")); }
     let device = object.cast::<URenderDevice>();
     if !state(access)?.resources.borrow().contains_key(&(device as usize)) {
@@ -867,9 +867,9 @@ unsafe fn destroy_render_device(access: CoreAccess<'_>, object: *mut UObject) ->
     destroy(access, device)?;
     state(access)?.unregister(device as usize)?;
     unsafe { (BASE.destroy)(access, object) }
-}
+}}
 
-unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     if object.is_null() { return Err(RuntimeError::new("Null canonical WGPU render device")); }
     let device = object.cast::<UWgpuRenderDevice>();
     if state(access)?.resources.borrow().contains_key(&(device as usize)) {
@@ -877,7 +877,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
         state(access)?.unregister(device as usize)?;
     }
     unsafe { (BASE.destroy)(access, object) }
-}
+}}
 
 /// Creates and initializes the canonical RenderDevice for an SDL viewport.
 ///
@@ -890,7 +890,7 @@ pub(crate) unsafe fn create_for_viewport(
     height: i32,
     _color_bytes: i32,
     _fullscreen: bool,
-) -> RuntimeResult<bool> {
+) -> RuntimeResult<bool> { unsafe {
     if viewport.is_null() { return Err(RuntimeError::new("Null canonical SDL viewport")); }
     let class = access.native_class("WgpuDrv.WgpuRenderDevice")?;
     let object = unsafe { access.construct_object(class, viewport.cast(), 0, 0, ptr::null_mut())? }
@@ -912,7 +912,7 @@ pub(crate) unsafe fn create_for_viewport(
             Err(error)
         }
     }
-}
+}}
 
 /// Configures the real renderer surface after viewport sizing has been applied.
 ///
@@ -1407,7 +1407,7 @@ pub(crate) unsafe fn set_scene_node(access: CoreAccess<'_>, device: *mut URender
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         adapter.call.borrow_mut().frame = frame;
         with_policy(adapter, hp2_wgpu::driver_policy::Hp2WgpuDriverAction::SetSceneNode)?;
         Ok(())
@@ -1447,7 +1447,7 @@ indices: *mut u16, num_indices: i32, poly_flags: u32, _span: *mut c_void,) -> Ru
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.frame = frame; call.info = info; call.points = points; call.num_points = num_points;
@@ -1475,7 +1475,7 @@ color: FPlane, _fog: FPlane, poly_flags: u32,) -> RuntimeResult<()> {
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.frame = frame; call.info = info; call.poly_flags = poly_flags; call.upload_poly_flags=poly_flags;
@@ -1513,7 +1513,7 @@ pub(crate) unsafe fn precache_texture(
                 .read_unaligned()
                 .cast::<USDLViewport>()
         };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         adapter.call.borrow_mut().info = info;
         adapter.call.borrow_mut().upload_poly_flags = poly_flags;
         with_policy(
@@ -1539,7 +1539,7 @@ color: FPlane, line_flags: u32, p1: hp2_abi::FVector, p2: hp2_abi::FVector,) -> 
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.frame=frame; call.line_flags=line_flags; call.color=[color.x,color.y,color.z,color.w];
@@ -1564,7 +1564,7 @@ color: FPlane, line_flags: u32, x1: f32, y1: f32, x2: f32, y2: f32, z: f32,) -> 
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.frame=frame; call.line_flags=line_flags; call.color=[color.x,color.y,color.z,color.w];
@@ -1739,11 +1739,10 @@ fn tolerant_startup_graphics(default: StartupGraphics, aa: Option<&str>, samples
         let value = samples.and_then(|text| text.trim().parse::<i32>().ok()).unwrap_or(if samples.is_some() { -1 } else if default.msaa == 0 { 4 } else { default.msaa });
         if [2, 4].contains(&value) { value } else { warnings.msaa = Some(format!("invalid NumAASamples {:?}; using off", samples)); 0 }
     } else {
-        if let Some(text) = samples {
-            if !matches!(text.trim().parse::<i32>(), Ok(0 | 2 | 4)) {
+        if let Some(text) = samples
+            && !matches!(text.trim().parse::<i32>(), Ok(0 | 2 | 4)) {
                 warnings.msaa.get_or_insert_with(|| format!("invalid NumAASamples {text:?}; AA remains off"));
             }
-        }
         0
     };
     let anisotropy = match anisotropy {
@@ -2492,7 +2491,7 @@ surface: *mut FSurfaceInfo, facet: *mut FSurfaceFacet, poly_flags: u32, c_alpha:
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport=unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter=policy(access,device.cast(),viewport,1,1)?;
+        let adapter=policy(access,device.cast(),viewport,1,1)?;
         { let mut call=adapter.call.borrow_mut(); call.frame=frame; call.surface=surface; call.facet=facet; call.poly_flags=poly_flags; call.c_alpha=c_alpha; }
         with_policy(adapter,hp2_wgpu::driver_policy::Hp2WgpuDriverAction::DrawComplexSurface)?;
         Ok(())
@@ -2873,7 +2872,7 @@ pub(crate) unsafe fn create_canvas_text_layout(
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.text_request = request;
@@ -2898,7 +2897,7 @@ pub(crate) unsafe fn destroy_canvas_text_layout(
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         adapter.call.borrow_mut().text_layout = layout;
         with_policy(adapter, hp2_wgpu::driver_policy::Hp2WgpuDriverAction::DestroyCanvasTextLayout)?;
         Ok(())
@@ -2925,7 +2924,7 @@ pub(crate) unsafe fn measure_canvas_text(
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.text_layout = layout;
@@ -2952,7 +2951,7 @@ pub(crate) unsafe fn draw_canvas_text(
     #[cfg(feature = "renderer-wgpu")]
     {
         let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let mut adapter = policy(access, device.cast(), viewport, 1, 1)?;
+        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
         {
             let mut call = adapter.call.borrow_mut();
             call.frame = frame;
@@ -3148,7 +3147,7 @@ impl CorePolicy<'_> {
             uncoords_y_axis:[uncoords.y_axis.x,uncoords.y_axis.y,uncoords.y_axis.z],
             uncoords_z_axis:[uncoords.z_axis.x,uncoords.z_axis.y,uncoords.z_axis.z],
             fx,fy,effective_fov_angle:effective,viewport_fov_angle:unsafe{(*actor).base.fov_angle},
-            is_ortho:matches!(rend_map,13|14|15),
+            is_ortho:matches!(rend_map,13..=15),
             is_wireframe_zfar:self.access.process_mode().is_editor&&rend_map==1,
             far_plane_scale: [1.0, 2.0, 4.0][DRAW_DISTANCE.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize],
             gamma:self.read_f32(unsafe { ptr::addr_of!((*self.device).gamma) }),
@@ -3625,7 +3624,7 @@ impl CorePolicy<'_> {
         })
     }
     fn upload_for_draw(&self) -> RuntimeResult<u64> {
-        let mut nested=self.clone();
+        let nested=self.clone();
         let id=with_policy(nested.clone(),hp2_wgpu::driver_policy::Hp2WgpuDriverAction::UploadTexture)?;
         nested.call.borrow_mut().cache_id=id as u64;
         Ok(id as u64)
@@ -3730,7 +3729,7 @@ impl CorePolicy<'_> {
             if self.viewport.is_null() { return Ok(None); }
             let window = unsafe { ptr::addr_of!((*self.viewport).sdl_window).read_unaligned() };
             if window.is_null() { return Ok(None); }
-            return crate::platform_owner::sdl_window(self.access, self.viewport).map(Some);
+            crate::platform_owner::sdl_window(self.access, self.viewport).map(Some)
         }
         #[cfg(not(feature = "native-window"))]
         { Ok(None) }
@@ -3837,7 +3836,7 @@ impl CorePolicy<'_> {
     fn text_backend(&self) -> RuntimeResult<bool> {
         self.with_resources(|resources| {
             #[cfg(all(feature = "text-coretext", target_os = "macos"))]
-            { return Ok(resources.text.coretext.as_ref().is_some_and(|state| state.ready)); }
+            { Ok(resources.text.coretext.as_ref().is_some_and(|state| state.ready))}
             #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
             { return Ok(resources.text.freetype.as_ref().is_some_and(|state| state.ready)); }
             #[cfg(not(any(all(feature = "text-coretext", target_os = "macos"), all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))))]
@@ -4159,17 +4158,15 @@ impl CorePolicy<'_> {
         if pointer.is_null() { return Ok(0); }
         #[cfg(all(feature = "text-coretext", target_os = "macos"))]
         self.with_resources(|resources| {
-            if let Some(state) = resources.text.coretext.as_mut() {
-                if let Some(mut owned) = state.layouts.remove(&(pointer as usize)) {
-                    if let Some(key) = owned.measure_key.take() {
+            if let Some(state) = resources.text.coretext.as_mut()
+                && let Some(mut owned) = state.layouts.remove(&(pointer as usize))
+                    && let Some(key) = owned.measure_key.take() {
                         const MAX_IDLE_MEASUREMENTS: usize = 128;
                         if state.measure_cache.len() == MAX_IDLE_MEASUREMENTS {
                             state.measure_cache.remove(0);
                         }
                         state.measure_cache.push((key, owned));
                     }
-                }
-            }
             Ok(0)
         })?;
         #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
@@ -4247,7 +4244,7 @@ impl CorePolicy<'_> {
                 let Some(owned) = state.layouts.get_mut(&(pointer as usize)) else { return Ok(None); };
                 if !owned.valid() { return Ok(None); }
                 let cache = Box::new(coretext_draw_cache(&owned.layout)?);
-                let bridge = (&*cache as *const NativeTextDrawCache as *mut c_void);
+                let bridge = &*cache as *const NativeTextDrawCache as *mut c_void;
                 owned.layout.set_draw_bridge(bridge);
                 let view = owned.layout.view();
                 owned.draw_cache = Some(cache);
@@ -4384,7 +4381,7 @@ impl CorePolicy<'_> {
                 ))
             })?;
             self.call.borrow_mut().text_drawn = drawn;
-            return Ok(i64::from(drawn));
+            Ok(i64::from(drawn))
         }
         #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
         {

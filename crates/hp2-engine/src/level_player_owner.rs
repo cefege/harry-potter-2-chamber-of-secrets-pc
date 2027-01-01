@@ -323,7 +323,7 @@ impl Backend for CoreSpawnPlayBackend<'_> {
                 let field=self.scratch.borrow().iterator.cast::<UObject>();
                 let name=unsafe{self.access.name_text(i32::from_ne_bytes((*field).name))?};
                 let variable=self.scratch.borrow().variable.clone();
-                let actual=name.iter().map(|unit|*unit as u32).collect::<Vec<_>>();
+                let actual=name.iter().map(|unit|*unit).collect::<Vec<_>>();
                 usize::from(!Self::text_eq(&actual,&variable))
             }
             Op::ArrayDim => unsafe{(*self.scratch.borrow().property).array_dim as usize},
@@ -370,7 +370,7 @@ impl Backend for CoreSpawnPlayBackend<'_> {
                 let name=self.access.intern_str("PreviousLevelName",FindName::Find)?;
                 (unsafe { self.access.find_field(class.cast(),name,self.access.native_class("StrProperty")?) }) as usize
             }
-            Op::PreviousFlags => unsafe{(*((a as *mut UProperty))).property_flags as usize},
+            Op::PreviousFlags => unsafe{(*(a as *mut UProperty)).property_flags as usize},
             Op::ClearPrevious => {
                 let actor=self.actor.get().cast::<UObject>();
                 let property=a as *mut UProperty;
@@ -519,9 +519,8 @@ impl CoreSpawnPlayBackend<'_> {
             ptr::addr_of_mut!(params.options),
             ptr::addr_of_mut!(params.error),
         ] {
-            if let Err(error)=unsafe{self.access.destroy_owned_fstring(field)} {
-                if cleanup_error.is_none(){cleanup_error=Some(error);}
-            }
+            if let Err(error)=unsafe{self.access.destroy_owned_fstring(field)}
+                && cleanup_error.is_none(){cleanup_error=Some(error);}
         }
         execution?;
         cleanup_error.map_or(Ok(()),Err)

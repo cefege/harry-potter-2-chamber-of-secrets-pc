@@ -268,7 +268,7 @@ fn name_string(access: CoreAccess<'_>, index: [u8; 4]) -> RuntimeResult<String> 
     let index = i32::from_ne_bytes(index);
     let text = access.name_text(index)?;
     Ok(text.iter().take_while(|&&unit| unit != 0)
-        .filter_map(|&unit| char::from_u32(unit as u32))
+        .filter_map(|&unit| char::from_u32(unit))
         .collect())
 }
 

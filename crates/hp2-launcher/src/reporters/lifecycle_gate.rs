@@ -257,11 +257,10 @@ impl State {
     /// `LifecycleGateReporter::OnActorLifecycleEvent`; `event` is `None` for
     /// a null `const TCHAR* Event`.
     pub fn on_actor_lifecycle_event(&mut self, actor: *mut c_void, event: Option<&[u8]>) {
-        if self.is_gate_class(actor) {
-            if let Some(event) = event {
+        if self.is_gate_class(actor)
+            && let Some(event) = event {
                 self.startup_events.push(event.to_vec());
             }
-        }
     }
 
     /// `LifecycleGateReporter::OnActorSpawned`.

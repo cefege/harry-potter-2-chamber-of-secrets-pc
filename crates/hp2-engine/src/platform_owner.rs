@@ -1,5 +1,5 @@
 //! Canonical Rust ownership and typed Core adapter for SDL-backed client/viewports.
-use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, UCanvas, UClient, UEngine, UGameEngine, UInput, UObject, ULevel, UViewport, USDLClient, USDLViewport, UStruct};
+use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, UCanvas, UClient, UEngine, UGameEngine, UInput, UObject, ULevel, UViewport, USDLClient, USDLViewport};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind};
 use hp2_core::object_archive::ObjectArchive;
@@ -812,7 +812,6 @@ pub(crate) unsafe fn update_input(access: CoreAccess<'_>, viewport: *mut USDLVie
         // SAFETY: This call is synchronous; the registered viewport and SDL
         // window remain live while its event pump runs.
         unsafe { hp2_platform::input_pump::update_input_with(&mut backend, reset) }
-            .map_err(|error| error)
     }
     #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
     {
@@ -1273,7 +1272,7 @@ impl CoreInputBackend<'_> {
         viewport.base.color_bytes = state.color_bytes;
         (viewport.mouse_scale_x, viewport.mouse_scale_y) =
             hp2_platform::viewport::mouse_scale(width, height, state.size_x, state.size_y);
-        let render_device = unsafe { ptr::addr_of!((*viewport).base.ren_dev).read_unaligned() };
+        let render_device = unsafe { ptr::addr_of!(viewport.base.ren_dev).read_unaligned() };
         let result = if render_device.is_null() && crate::camera_owner::sdl_display_exec::resize_pending(self.viewport) {
             Err(RuntimeError::new("SDL viewport renderer unavailable"))
         } else if render_device.is_null() {
@@ -1281,7 +1280,7 @@ impl CoreInputBackend<'_> {
         } else if changed || crate::camera_owner::sdl_display_exec::resize_pending(self.viewport) {
             match unsafe {
                 crate::render_device_owner::set_res(
-                    self.access, render_device.cast(), ptr::addr_of_mut!((*viewport).base),
+                    self.access, render_device.cast(), ptr::addr_of_mut!(viewport.base),
                     state.size_x, state.size_y, state.color_bytes, false,
                 )
             } {
@@ -1342,7 +1341,7 @@ impl hp2_platform::input_pump::UpdateInputBackend for CoreInputBackend<'_> {
     }
     fn window(&mut self) -> RuntimeResult<*mut c_void> { Ok(unsafe { (*self.viewport).sdl_window }) }
     fn key_down(&mut self, key: i32) -> RuntimeResult<bool> {
-        if key < 0 || key >= 255 { return Ok(false); }
+        if !(0..255).contains(&key) { return Ok(false); }
         let input = unsafe { (*self.viewport).base.input.cast::<UInput>() };
         if input.is_null() { return Err(RuntimeError::new("SDL viewport has no input")); }
         Ok(unsafe { (*input).key_down_table[key as usize] != 0 })
@@ -1351,7 +1350,7 @@ impl hp2_platform::input_pump::UpdateInputBackend for CoreInputBackend<'_> {
         let input = unsafe { (*self.viewport).base.input.cast::<UInput>() };
         if input.is_null() { return Err(RuntimeError::new("SDL viewport has no input")); }
         let access = self.access;
-        let mut execute_input = || -> RuntimeResult<()> {
+        let execute_input = || -> RuntimeResult<()> {
             let category = access.intern_str("Log", hp2_core::name_owner::FindName::Find)?;
             let mut output = |message: &[u32]| access.emit_log(category, message);
             unsafe { crate::input_owner::process(access, input, key, action, delta, &mut output)?; }

@@ -8,7 +8,7 @@ use hp2_abi::engine::generated::{
     UBoolProperty, UBitmap, UObject, UProperty, UStruct, UTexture, UViewport, UClient,
 };
 use hp2_abi::render_scene::{self, FDynamicSprite};
-use hp2_abi::{FCoords, FPlane, FVector};
+use hp2_abi::{FCoords, FVector};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_render::actor_sprite::{
@@ -78,7 +78,7 @@ impl CoreActorSpriteOps<'_> {
             return Err(RuntimeError::new("Actor-sprite reflected property storage mismatch"));
         }
         let address = unsafe { self.access.property_address(object, property)? };
-        if (address as usize) % std::mem::align_of::<T>() != 0 {
+        if !(address as usize).is_multiple_of(std::mem::align_of::<T>()) {
             return Err(RuntimeError::new("Unaligned actor-sprite reflected property"));
         }
         Ok(unsafe { address.cast::<T>().read() })
@@ -102,7 +102,7 @@ impl CoreActorSpriteOps<'_> {
             return Err(RuntimeError::new("Actor-sprite reflected property storage mismatch"));
         }
         let address = unsafe { self.access.property_address(object, property)? };
-        if (address as usize) % std::mem::align_of::<T>() != 0 {
+        if !(address as usize).is_multiple_of(std::mem::align_of::<T>()) {
             return Err(RuntimeError::new("Unaligned actor-sprite reflected property"));
         }
         unsafe { address.cast::<T>().write(value) };
@@ -120,7 +120,7 @@ impl CoreActorSpriteOps<'_> {
             return Err(RuntimeError::new("Actor-sprite reflected boolean storage mismatch"));
         }
         let address = unsafe { self.access.property_address(object, property.cast())? };
-        if (address as usize) % std::mem::align_of::<u32>() != 0 {
+        if !(address as usize).is_multiple_of(std::mem::align_of::<u32>()) {
             return Err(RuntimeError::new("Unaligned actor-sprite reflected boolean"));
         }
         let storage = unsafe { address.cast::<u32>().read() };
@@ -138,7 +138,7 @@ impl CoreActorSpriteOps<'_> {
             return Err(RuntimeError::new("Actor-sprite reflected boolean storage mismatch"));
         }
         let address = unsafe { self.access.property_address(object, property.cast())? };
-        if (address as usize) % std::mem::align_of::<u32>() != 0 {
+        if !(address as usize).is_multiple_of(std::mem::align_of::<u32>()) {
             return Err(RuntimeError::new("Unaligned actor-sprite reflected boolean"));
         }
         let address = address.cast::<u32>();

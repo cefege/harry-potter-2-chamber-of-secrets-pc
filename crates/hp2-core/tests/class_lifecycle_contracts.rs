@@ -171,11 +171,10 @@ unsafe extern "C" fn realloc(
             ..a
         };
         (*h).prefixes.push((a.num, a.max, bytes(committed)));
-        if (*h).allocations == (*h).mutate_allocation {
-            if let Some(mutate) = (*h).mutate.take() {
+        if (*h).allocations == (*h).mutate_allocation
+            && let Some(mutate) = (*h).mutate.take() {
                 mutate(h);
             }
-        }
         if (*h).allocations == (*h).fail_allocation {
             return 81;
         }

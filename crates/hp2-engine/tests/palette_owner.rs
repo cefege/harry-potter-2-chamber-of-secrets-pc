@@ -71,7 +71,7 @@ impl ArchiveMapping for Mapping<'_> {
         self.0.name_text(index).map(|_| ())
     }
 }
-unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) {
+unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) { unsafe {
     let raw = ptr::addr_of_mut!((*palette).colors);
     let slots = Hp2ArraySlots {
         data: ptr::addr_of_mut!((*raw).data),
@@ -108,7 +108,7 @@ unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) {
     unsafe {
         slots.num.write(count);
     }
-}
+}}
 unsafe fn colors(palette: *mut UPalette) -> Vec<[u8; 4]> {
     let raw = unsafe { ptr::read_unaligned(ptr::addr_of!((*palette).colors)) };
     assert!(raw.num >= 0, "color array count is nonnegative");

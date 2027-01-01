@@ -62,7 +62,7 @@ impl BorrowedArchiveCursor for FileCursor<'_> {
     }
     unsafe fn serialize_name(&self, name_index: *mut i32) -> RuntimeResult<()> {
         let status = unsafe { self.archive.borrow_mut().serialize_name_with(name_index, self.names) };
-        status.map_err(|code| archive_error(code))
+        status.map_err(archive_error)
     }
 }
 
@@ -121,7 +121,7 @@ fn paths(access: CoreAccess<'_>, map_name: *const u32) -> RuntimeResult<PersistP
         raw.push(char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid persistent map TCHAR"))?);
         cursor = unsafe { cursor.add(1) };
     }
-    let leaf = raw.rsplit(|character| character == '/' || character == '\\').next()
+    let leaf = raw.rsplit(['/', '\\']).next()
         .filter(|leaf| !leaf.is_empty())
         .ok_or_else(|| RuntimeError::new("Invalid persistent map filename"))?;
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
@@ -274,7 +274,7 @@ fn log_code(access: CoreAccess<'_>, code: usize, map: &str, pa: &str) -> Runtime
 ///
 /// # Safety
 /// `level` and `map_name` must refer to live canonical Engine storage for this synchronous call.
-pub unsafe fn save_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel, map_name: *const u32) -> RuntimeResult<bool> {
+pub unsafe fn save_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel, map_name: *const u32) -> RuntimeResult<bool> { unsafe {
     if level.is_null() { return Err(RuntimeError::new("Null persistent actor level")); }
     if access.process_mode().is_editor { return Ok(false); }
     let paths = paths(access, map_name)?;
@@ -341,7 +341,7 @@ pub unsafe fn save_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
     close_result?;
     if !had_error { log_code(access, 12, &map_name, &pa_text)?; }
     Ok(had_error)
-}
+}}
 
 /// Loads persistent actor properties and destroys unmatched persistent actors in source order.
 ///
@@ -350,7 +350,7 @@ pub unsafe fn save_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
 ///
 /// # Safety
 /// `level` and `map_name` must refer to live canonical Engine storage for this synchronous call.
-pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel, map_name: *const u32) -> RuntimeResult<bool> {
+pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel, map_name: *const u32) -> RuntimeResult<bool> { unsafe {
     if level.is_null() { return Err(RuntimeError::new("Null persistent actor level")); }
     if access.process_mode().is_editor { return Ok(false); }
     let paths = paths(access, map_name)?;
@@ -471,4 +471,4 @@ pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
     result?;
     close?;
     Ok(error)
-}
+}}

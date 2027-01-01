@@ -479,7 +479,7 @@ pub unsafe fn build_paths(
     optimization: i32,
 ) -> Result<i32, PathScoutThrown> {
     unsafe {
-        let mut elapsed = (build.seconds)() * -1.0;
+        let mut elapsed = -(build.seconds)();
         let mut index = 0;
         while index < (maintenance.actor_count)(level) {
             let mut actor = ptr::null_mut();
@@ -896,7 +896,7 @@ pub unsafe fn find_blocking_normal(
         let down = FVector {
             x: 0.0,
             y: 0.0,
-            z: -1.0 * (*scout).max_step_height,
+            z: -(*scout).max_step_height,
         };
         let end = vec::add(destination, down);
         actor::get_cylinder_extent(

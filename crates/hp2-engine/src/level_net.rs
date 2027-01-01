@@ -1098,7 +1098,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
     level: *mut c_void,
     conn: *mut c_void,
     text0: *const u32,
-) -> Result<(), O::Error> {
+) -> Result<(), O::Error> { unsafe {
     macro_rules! call {
         ($op:ident, $a:expr, $b:expr, $c:expr) => {
             unsafe {
@@ -1450,7 +1450,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         }
     }
     Ok(())
-}
+}}
 
 struct NativeNotifyReceivedTextOps<'a> {
     services: &'a Hp2LevelNetServices,

@@ -375,9 +375,8 @@ unsafe fn finalize_demo_driver(access: CoreAccess<'_>, object: *mut UObject) -> 
 }
 
 fn remember(first: &mut Option<RuntimeError>, result: RuntimeResult<()>) {
-    if first.is_none() {
-        if let Err(error) = result { *first = Some(error); }
-    }
+    if first.is_none()
+        && let Err(error) = result { *first = Some(error); }
 }
 
 /// Resolves the driver's notification object by canonical Level/Pending class identity.

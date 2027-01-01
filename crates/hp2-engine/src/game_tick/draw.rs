@@ -6,8 +6,7 @@
 use std::ffi::{c_char, c_void};
 
 use super::{
-    AXIS_X, AXIS_Y, Hp2GameTickServices as S, LEVACT_NONE, LOCKR_CLEAR_SCREEN,
-    apply_console_ui_scale, clamp, get_console_ui_scale, max, min,
+    AXIS_X, AXIS_Y, Hp2GameTickServices as S, LEVACT_NONE, LOCKR_CLEAR_SCREEN, clamp, get_console_ui_scale, max, min,
 };
 use crate::math::app_round;
 
@@ -357,7 +356,7 @@ unsafe fn draw_locked<O: DrawOps>(
     s: &O,
     e: *mut c_void,
     viewport: *mut c_void,
-    blit: i32,
+    _blit: i32,
     render: *mut c_void,
     rd: *mut c_void,
     view_location: &[f32; 3],

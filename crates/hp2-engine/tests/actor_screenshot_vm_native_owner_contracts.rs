@@ -5,7 +5,7 @@
 use hp2_abi::{
     FColor, FPlane,
     engine::generated::{
-        AActor, ALevelInfo, APlayerPawn, FFrame, FMipmap, UEngine, UFunction, UGameEngine, ULevel,
+        AActor, ALevelInfo, APlayerPawn, FFrame, FMipmap, UEngine, UGameEngine, ULevel,
         UObject, USDLClient, UStruct, UTexture, UViewport,
     },
 };

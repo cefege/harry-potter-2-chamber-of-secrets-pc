@@ -102,12 +102,11 @@ unsafe extern "C" fn destroy(_: *mut c_void, actor: *mut c_void) -> i32 {
         if event(w, Event::Destroy(actor)) {
             return 1;
         }
-        if let Some((trigger, appended)) = w.destroy_append {
-            if actor == trigger {
+        if let Some((trigger, appended)) = w.destroy_append
+            && actor == trigger {
                 w.actors.push(appended);
                 w.destroy_append = None;
             }
-        }
         if w.compact {
             let index = w.actors.iter().position(|a| *a == actor).unwrap();
             w.actors.remove(index);

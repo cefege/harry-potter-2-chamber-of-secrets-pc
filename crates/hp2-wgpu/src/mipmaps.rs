@@ -29,7 +29,7 @@ fn coverage(rgba: &[u8], scale: f32) -> f32 {
     if texels == 0 {
         return 0.;
     }
-    let pass = rgba.chunks_exact(4).filter(|p| f32::from(p[3]) * scale >= 127.5).count();
+    let pass = rgba.as_chunks::<4>().0.iter().filter(|p| f32::from(p[3]) * scale >= 127.5).count();
     pass as f32 / texels as f32
 }
 
@@ -42,7 +42,7 @@ fn preserve_coverage(rgba: &mut [u8], target: f32) {
     }
     // Coverage moves in steps; take whichever bound lands closer to the target.
     let scale = if (coverage(rgba, lo) - target).abs() < (coverage(rgba, hi) - target).abs() { lo } else { hi };
-    for p in rgba.chunks_exact_mut(4) {
+    for p in rgba.as_chunks_mut::<4>().0 {
         p[3] = (f32::from(p[3]) * scale).round().clamp(0., 255.) as u8;
     }
 }
@@ -50,7 +50,7 @@ fn preserve_coverage(rgba: &mut [u8], target: f32) {
 /// Levels 1.. of the chain for a `width` x `height` RGBA8 image (level 0 is the input).
 pub fn generate(width: u32, height: u32, rgba: &[u8], srgb: bool) -> Vec<(u32, u32, Vec<u8>)> {
     assert_eq!(rgba.len(), width as usize * height as usize * 4);
-    let translucent = rgba.chunks_exact(4).any(|p| p[3] < 255);
+    let translucent = rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 255);
     let target = coverage(rgba, 1.);
     static SRGB_DECODE: std::sync::LazyLock<[f32; 256]> =
         std::sync::LazyLock::new(|| std::array::from_fn(|v| srgb_to_linear(v as u8)));

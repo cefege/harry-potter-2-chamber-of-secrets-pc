@@ -212,7 +212,7 @@ unsafe extern "C" fn rotation_vector(rot: *const c_void, out: *mut c_void) -> i3
 
 unsafe extern "C" fn state_latent_action(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_STATE_LATENT_ACTION, &[pid(actor)])[0] as i32 };
+        *out = take(K_STATE_LATENT_ACTION, &[pid(actor)])[0] as i32;
     }
     0
 }
@@ -224,14 +224,14 @@ unsafe extern "C" fn set_state_latent_action(actor: *mut c_void, action: i32) ->
 
 unsafe extern "C" fn level_net_mode(level: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_LEVEL_NET_MODE, &[pid(level)])[0] as i32 };
+        *out = take(K_LEVEL_NET_MODE, &[pid(level)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn level_pawn_list(level: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
-        *out = { ptr_at(take(K_LEVEL_PAWN_LIST, &[pid(level)])[0]) };
+        *out = ptr_at(take(K_LEVEL_PAWN_LIST, &[pid(level)])[0]);
     }
     0
 }
@@ -243,77 +243,77 @@ unsafe extern "C" fn set_level_pawn_list(level: *mut c_void, pawn: *mut c_void) 
 
 unsafe extern "C" fn level_team_game(level: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_LEVEL_TEAM_GAME, &[pid(level)])[0] as i32 };
+        *out = take(K_LEVEL_TEAM_GAME, &[pid(level)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn level_actor_count(level: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_LEVEL_ACTOR_COUNT, &[pid(level)])[0] as i32 };
+        *out = take(K_LEVEL_ACTOR_COUNT, &[pid(level)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn level_actor(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
-        *out = { ptr_at(take(K_LEVEL_ACTOR, &[pid(level), index as u32])[0]) };
+        *out = ptr_at(take(K_LEVEL_ACTOR, &[pid(level), index as u32])[0]);
     }
     0
 }
 
 unsafe extern "C" fn viewport_count(level: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_VIEWPORT_COUNT, &[pid(level)])[0] as i32 };
+        *out = take(K_VIEWPORT_COUNT, &[pid(level)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn viewport_actor(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
-        *out = { ptr_at(take(K_VIEWPORT_ACTOR, &[pid(level), index as u32])[0]) };
+        *out = ptr_at(take(K_VIEWPORT_ACTOR, &[pid(level), index as u32])[0]);
     }
     0
 }
 
 unsafe extern "C" fn actor_net_temporary(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_ACTOR_NET_TEMPORARY, &[pid(actor)])[0] as i32 };
+        *out = take(K_ACTOR_NET_TEMPORARY, &[pid(actor)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn actor_proj_target(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_ACTOR_PROJ_TARGET, &[pid(actor)])[0] as i32 };
+        *out = take(K_ACTOR_PROJ_TARGET, &[pid(actor)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn actor_is_pawn(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_ACTOR_IS_PAWN, &[pid(actor)])[0] as i32 };
+        *out = take(K_ACTOR_IS_PAWN, &[pid(actor)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn pawn_health(pawn: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_PAWN_HEALTH, &[pid(pawn)])[0] as i32 };
+        *out = take(K_PAWN_HEALTH, &[pid(pawn)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn pawn_behind_view(pawn: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_PAWN_BEHIND_VIEW, &[pid(pawn)])[0] as i32 };
+        *out = take(K_PAWN_BEHIND_VIEW, &[pid(pawn)])[0] as i32;
     }
     0
 }
 
 unsafe extern "C" fn replication_team(info: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = { take(K_REPLICATION_TEAM, &[pid(info)])[0] as i32 };
+        *out = take(K_REPLICATION_TEAM, &[pid(info)])[0] as i32;
     }
     0
 }
@@ -328,7 +328,7 @@ unsafe extern "C" fn line_of_sight_to(
     // oracle fixture predates `show_self` and never recorded a value for it.
     assert_eq!(show_self, 0, "line_of_sight_to show_self");
     unsafe {
-        *out = { take(K_LINE_OF_SIGHT_TO, &[pid(pawn), pid(other)])[0] as i32 };
+        *out = take(K_LINE_OF_SIGHT_TO, &[pid(pawn), pid(other)])[0] as i32;
     }
     0
 }

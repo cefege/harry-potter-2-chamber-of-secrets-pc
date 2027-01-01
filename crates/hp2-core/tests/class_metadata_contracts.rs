@@ -204,9 +204,8 @@ unsafe extern "C" fn super_serialize(p: P, ar: P, kind: Hp2MetadataKind) -> i32 
             o(p).nested_class = ptr::null_mut();
             if let Err(error) = metadata::serialize(storage, nested, ar, MetadataClass, &S) { return error; }
         }
-        if kind == MetadataClass && o(p).recurse_struct {
-            if let Err(error) = metadata::serialize(storage, p, ar, MetadataStruct, &S) { return error; }
-        }
+        if kind == MetadataClass && o(p).recurse_struct
+            && let Err(error) = metadata::serialize(storage, p, ar, MetadataStruct, &S) { return error; }
         0
     }
 }

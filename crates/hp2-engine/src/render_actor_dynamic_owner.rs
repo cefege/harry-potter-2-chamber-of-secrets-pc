@@ -3,7 +3,7 @@
 use crate::render_owner::{CoreSceneStackOps, RenderGraphState, URender};
 use hp2_abi::engine::generated::{AActor, AParticleFX, APlayerPawn, FBspSurf, FSceneNode, ULevel, UModel, UTexture, UViewport};
 use hp2_abi::FVector;
-use hp2_abi::render_scene::{FActorLink, FDynamicItem, FDynamicSprite, FScreenBounds, FVolActorLink};
+use hp2_abi::render_scene::{FActorLink, FDynamicItem, FScreenBounds, FVolActorLink};
 use hp2_abi::render_span::{FMemMark, FSpanBuffer};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::mem_owner::MemStackOwner;
@@ -234,9 +234,9 @@ impl<'a> CoreDynamicOps<'a> {
 
     fn allocate_link<T>(&self, value: T, stack: &MemStackOwner) -> Result<*mut T, ()> {
         let size = i32::try_from(std::mem::size_of::<T>())
-            .map_err(|_| { self.record(RuntimeError::new("Dynamic renderer link allocation size overflow")); () })?;
+            .map_err(|_| { self.record(RuntimeError::new("Dynamic renderer link allocation size overflow"));  })?;
         let ptr = unsafe { stack.push_bytes(size, std::mem::align_of::<T>() as i32) }
-            .map_err(|error| { self.record(error.with_context("dynamic renderer link allocation")); () })?;
+            .map_err(|error| { self.record(error.with_context("dynamic renderer link allocation"));  })?;
         let link = ptr.cast::<T>();
         unsafe { link.write(value); }
         Ok(link)
@@ -326,7 +326,7 @@ impl<'a> CoreDynamicOps<'a> {
 }
 
 impl DynamicOps for CoreDynamicOps<'_> {
-    unsafe fn operation(&mut self, frame: *mut hp2_abi::render_scene::FSceneNode, operation: DynamicOperation<'_>) -> Result<(), ()> {
+    unsafe fn operation(&mut self, frame: *mut hp2_abi::render_scene::FSceneNode, operation: DynamicOperation<'_>) -> Result<(), ()> { unsafe {
         let frame = frame.cast::<FSceneNode>();
         use DynamicOperation as Op;
         match operation {
@@ -359,7 +359,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     mesh: draw_type == DRAW_MESH,
                     particles: draw_type == DRAW_PARTICLES,
                     show_actor_icons: icons,
-                    is_ortho: matches!(rend_map, 13 | 14 | 15),
+                    is_ortho: matches!(rend_map, 13..=15),
                     is_realtime: flags & (SHOW_REAL_TIME | SHOW_PLAYER_CTRL) != 0,
                     texture_present: !texture.is_null(),
                     texture_width: if texture.is_null() { 0 } else { unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() } },
@@ -420,14 +420,14 @@ impl DynamicOps for CoreDynamicOps<'_> {
             }
             Op::AllocateRaster { start_y, end_y, raster } => {
                 let line_count = end_y.checked_sub(start_y).filter(|count| *count >= 0)
-                    .ok_or_else(|| { self.record(RuntimeError::new("Invalid dynamic raster line range")); () })? as usize;
+                    .ok_or_else(|| { self.record(RuntimeError::new("Invalid dynamic raster line range"));  })? as usize;
                 let bytes = std::mem::size_of::<FRasterPolyHeader>()
-                    .checked_add(line_count.checked_mul(std::mem::size_of::<hp2_abi::render_span::FRasterSpan>()).ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow")); () })?)
-                    .ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow")); () })?;
-                let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("Dynamic raster exceeds memory stack limit")); () })?;
+                    .checked_add(line_count.checked_mul(std::mem::size_of::<hp2_abi::render_span::FRasterSpan>()).ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow"));  })?)
+                    .ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow"));  })?;
+                let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("Dynamic raster exceeds memory stack limit"));  })?;
                 let memory = self.remember(self.graph.dynamic_memory())?;
                 *raster = unsafe { memory.push_bytes(size, std::mem::align_of::<FRasterPolyHeader>() as i32) }
-                    .map_err(|error| { self.record(error.with_context("dynamic raster allocation")); () })?.cast();
+                    .map_err(|error| { self.record(error.with_context("dynamic raster allocation"));  })?.cast();
                 Ok(())
             }
             Op::BspSplit { index, split } => {
@@ -452,7 +452,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let memory: &hp2_core::mem_owner::MemStackOwner = match &dynamic {
                     Some(memory) => memory,
                     None => {
-                        let engine = engine.ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner")); () })?;
+                        let engine = engine.ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner"));  })?;
                         if self.span_mark.borrow().is_some() { return self.fail("Dynamic span mark is already active"); }
                         let mark = engine.memory.mark();
                         *self.span_mark.borrow_mut() = Some(mark);
@@ -461,7 +461,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     }
                 };
                 let allocated = unsafe { memory.push_bytes(std::mem::size_of::<FSpanBuffer>() as i32, std::mem::align_of::<FSpanBuffer>() as i32) }
-                    .map_err(|error| { self.record(error.with_context("dynamic span allocation")); () })?.cast::<FSpanBuffer>();
+                    .map_err(|error| { self.record(error.with_context("dynamic span allocation"));  })?.cast::<FSpanBuffer>();
                 unsafe { allocated.write(std::mem::zeroed()); }
                 if let Some(field) = destination { unsafe { field.write(allocated); } }
                 let start = unsafe { ptr::addr_of!((*raster).start_y).read_unaligned() };
@@ -469,7 +469,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let stack = memory.as_ptr().cast::<c_void>();
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 unsafe { hp2_render::span::alloc_index(&alloc, &mut *allocated, start, end, stack) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span index allocation failed")); () })?;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span index allocation failed"));  })?;
                 *span = allocated;
                 Ok(())
             }
@@ -479,7 +479,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     self.remember(self.graph.dynamic_memory())?
                 } else {
                     let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                        .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic link has no Engine owner")); () })?;
+                        .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic link has no Engine owner"));  })?;
                     unsafe { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &engine.memory)?); }
                     return Ok(());
                 };
@@ -555,7 +555,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let end = unsafe { ptr::addr_of!((*raster).end_y).read_unaligned() };
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 *drawn = unsafe { hp2_render::span::copy_from_raster(&alloc, &mut *destination, &*source, start, end, raster.add(1).cast()) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic raster span copy failed")); () })? != 0;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic raster span copy failed"));  })? != 0;
                 Ok(())
             }
             Op::ReleaseSpan { span } => {
@@ -568,18 +568,18 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 if destination.is_null() || source.is_null() { return self.fail("Invalid dynamic span merge buffers"); }
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 unsafe { hp2_render::span::merge_with(&alloc, &mut *destination, &*source) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span merge failed")); () })?;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span merge failed"));  })?;
                 Ok(())
             }
             Op::PopSpanMark => {
                 let Some(mark) = self.span_mark.borrow_mut().take() else { return self.fail("Dynamic span-mark cleanup has no active mark"); };
                 let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                    .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner")); () })?;
+                    .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner"));  })?;
                 unsafe { engine.memory.pop(&mark); }
                 Ok(())
             }
         }
-    }
+    }}
 }
 
 struct DynamicSpanAlloc<'a, 'b> {
@@ -661,7 +661,7 @@ pub(super) unsafe fn setup_dynamics(
     render: *mut URender,
     frame: *mut FSceneNode,
     exclude: *mut AActor,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let mut ops = CoreDynamicOps::new(access, render, frame, ptr::null_mut())?;
     let model = ops.model().map_err(|_| {
         ops.error
@@ -862,7 +862,7 @@ pub(super) unsafe fn setup_dynamics(
         unsafe { dynamic_stat_unclock(&mut (*ops.graph.stats_ptr()).filter_time); }
     }
     Ok(())
-}
+}}
 fn create_dynamic_actor(
     ops: &mut CoreDynamicOps<'_>,
     frame: *mut FSceneNode,
@@ -1043,7 +1043,7 @@ fn update_dynamic_shadow(
     let access = ops.access;
     let viewport = unsafe { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
     let view = unsafe { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
-    let perspective = !matches!(unsafe { (*view).rend_map }, 13 | 14 | 15);
+    let perspective = !matches!(unsafe { (*view).rend_map }, 13..=15);
     let shadow =
         unsafe { ptr::addr_of!((*actor).shadow).read_unaligned().cast::<c_void>() };
     crate::live_trace_owner::first_renderer_candidate(access, actor, shadow);

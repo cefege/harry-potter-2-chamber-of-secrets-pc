@@ -7,7 +7,7 @@
 //! and performs the virtual subclass dispatch that the C++ vtable supplied.
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APawn, AParticleFX, AWind, FFrame, FMeshAnimSeq, FStateFrame, TArrayRaw,
+    AActor, ALevelInfo, APawn, AParticleFX, AWind, FMeshAnimSeq, FStateFrame, TArrayRaw,
     UAnimation, UBoolProperty, UClass, UField, UFunction, ULevel, UMesh, UNetDriver, UObject,
     UProperty, USkeletalMesh,
 };
@@ -23,7 +23,7 @@ use crate::lev_tic_actor::{
     ActorTickOps, EVENT_ANIM_END, EVENT_EXPIRED, EVENT_PAIN_TIMER, EVENT_PLAYER_INPUT,
     EVENT_PLAYER_TICK, EVENT_SPEECH_TIMER, EVENT_TICK, EVENT_TIMER, EVENT_UPDATE_EYE_HGT,
     EVENT_UPDATE_TACTICS, KIND_APAWN, KIND_APLAYERPAWN, KIND_ACAMERA, KIND_AWEAPON,
-    PROBE_ENEMY_NOT_VIS, PROBE_TICK,
+    PROBE_ENEMY_NOT_VIS,
 };
 
 /// `STATE_Simulated` (`UnStack.h:45`).
@@ -263,13 +263,13 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         Ok(())
     }
 
-    unsafe fn actor_latent_action(&mut self, actor: *mut c_void) -> Result<i32, RuntimeError> {
+    unsafe fn actor_latent_action(&mut self, actor: *mut c_void) -> Result<i32, RuntimeError> { unsafe {
         let frame = state_frame(actor)?;
         if frame.is_null() {
             return Err(RuntimeError::new("Canonical Actor has no state frame for LatentAction"));
         }
         Ok(unsafe { ptr::addr_of!((*frame).latent_action).read_unaligned() })
-    }
+    }}
 
     unsafe fn actor_show_self(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
         unsafe { show_self(self.access, actor.cast()) }
@@ -609,7 +609,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         }
         let model = unsafe { ptr::addr_of!((*level).model).read_unaligned() }
             .cast::<hp2_abi::engine::generated::UModel>();
-        if model.is_null() || zone_number < 0 || zone_number >= 64 {
+        if model.is_null() || !(0..64).contains(&zone_number) {
             return Err(RuntimeError::new("Actor stasis has invalid zone geometry"));
         }
         let zones = unsafe { ptr::addr_of!((*model).zones).cast::<FZoneProperties>() };
@@ -779,7 +779,7 @@ unsafe fn process_state(
     access: CoreAccess<'_>,
     actor: *mut AActor,
     delta: f32,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let frame = unsafe { state_frame(actor.cast())? };
     if frame.is_null() {
         crate::live_trace_owner::global_tick_process_state(
@@ -844,7 +844,7 @@ unsafe fn process_state(
         }
     }
     Ok(())
-}
+}}
 
 #[derive(Clone, Copy)]
 struct ProcessSnapshot {
@@ -1075,7 +1075,7 @@ unsafe extern "C" fn sense_fast_line_check(
     b: *const c_void,
     out: *mut i32,
 ) -> i32 {
-    let Some(access) = tick_access() else { return 1 };
+    let Some(_access) = tick_access() else { return 1 };
     if level.is_null() || a.is_null() || b.is_null() {
         return tick_error("Canonical FastLineCheck has null arguments");
     }
@@ -1200,7 +1200,7 @@ unsafe extern "C" fn sense_safe_normal(v: *const c_void, out: *mut c_void) -> i3
     0
 }
 
-unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -> i32 {
+unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -> i32 { unsafe {
     if v.is_null() || out.is_null() { return 1; }
     let rotation = hp2_core::math::vector_rotation(*v.cast::<FVector>());
     unsafe {
@@ -1208,7 +1208,7 @@ unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -
             .write(abi_rotator(rotation));
     }
     0
-}
+}}
 
 unsafe extern "C" fn sense_rotation_vector(v: *const c_void, out: *mut c_void) -> i32 {
     if v.is_null() || out.is_null() { return 1; }
@@ -1525,17 +1525,17 @@ unsafe extern "C" fn input_find_bool_property(
     klass: *mut c_void,
     name: *const c_char,
     out: *mut *mut c_void,
-) -> i32 {
+) -> i32 { unsafe {
     input_find_property(klass, name, out, "BoolProperty")
-}
+}}
 
 unsafe extern "C" fn input_find_object_property(
     klass: *mut c_void,
     name: *const c_char,
     out: *mut *mut c_void,
-) -> i32 {
+) -> i32 { unsafe {
     input_find_property(klass, name, out, "ObjectProperty")
-}
+}}
 
 unsafe extern "C" fn input_property_offset(property: *mut c_void, out: *mut i32) -> i32 {
     if property.is_null() || out.is_null() { return 1; }

@@ -640,11 +640,10 @@ unsafe fn preflight(a: CoreAccess<'_>, console: *mut UObject, c: *mut UObject, r
             if !object(a, console, "Root")?.is_null() { need(a, book)?; read_boolean(a, book, "bIsOpen")?; }
             prop(a, p, "Location", "Core.StructProperty", 12)?;
             let locked = resolved(a, console, "DrawE3DemoLockout")?; canvas_parameter(a, locked)?;
-            if let Some(class) = find_class(a, "HGame.harry")? {
-                if is_a(a, p, class) && read_boolean(a, p, "bE3DemoLockout")? && locked == functions.locked {
+            if let Some(class) = find_class(a, "HGame.harry")?
+                && is_a(a, p, class) && read_boolean(a, p, "bE3DemoLockout")? && locked == functions.locked {
                     array_slot(a, object(a, console, "Root")?, "Fonts", "Core.ObjectProperty", size_of::<*mut UObject>(), 10, 0)?;
                 }
-            }
         }
         Ok(())
     }

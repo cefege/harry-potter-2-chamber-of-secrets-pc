@@ -7,7 +7,7 @@
 #[path = "support/fixture_assets.rs"]
 mod fixture_assets;
 
-use hp2_abi::engine::generated::{APlayerPawn, UBoolProperty, UClass, UObject, UProperty};
+use hp2_abi::engine::generated::{APlayerPawn, UBoolProperty, UClass, UProperty};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_core::object_model::is_a;

@@ -232,11 +232,10 @@ unsafe extern "C" fn request(
         }
         let result = match op {
             query::HASH => {
-                if f.rehash_on_hash.replace(false) {
-                    if let Err(code) = f.run(op::REHASH) {
+                if f.rehash_on_hash.replace(false)
+                    && let Err(code) = f.run(op::REHASH) {
                         return code;
                     }
-                }
                 f.hash_key(f.key.get())
             }
             query::KEY_EQ => i32::from(f.pairs.borrow()[i as usize].key == f.key.get()),

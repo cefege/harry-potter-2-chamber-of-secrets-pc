@@ -11,7 +11,6 @@ use hp2_abi::engine::generated::{
     UNetDriver, UObject, UViewport,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use hp2_core::name_owner::FindName;
 use std::{ffi::CStr, ptr};
 
 /// `TRAVEL_Absolute` (`Engine/Inc/UnURL.h`).

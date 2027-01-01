@@ -100,7 +100,7 @@ predicate!(carried_mesh_or_brush_and_authority, |a| {
     ((!carried_item(a) && ((*a).draw_type == DT_MESH || (*a).draw_type == DT_BRUSH)) && initial_or_simulated(a)) && role_authority(a)
 });
 predicate!(simulated_fall_or_proxy_motion, |a| {
-    (*a).b_sim_fall() || (((remote_simulated(a) && (net_initial(a) || simulated_pawn(a))) || (*a).b_is_mover()))
+    (*a).b_sim_fall() || ((remote_simulated(a) && (net_initial(a) || simulated_pawn(a))) || (*a).b_is_mover())
 });
 predicate!(simulated_fall_or_proxy_floor, |a| {
     (*a).b_sim_fall() || ((remote_simulated(a) && net_initial(a)) && !simulated_pawn(a))

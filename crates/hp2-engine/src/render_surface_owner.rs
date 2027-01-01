@@ -69,7 +69,7 @@ impl<'a> SurfaceState<'a> {
         frame: *mut FSceneNode,
         op: DrawOperation,
         packet: &mut Hp2ScenePipelineDrawPacket,
-    ) -> RuntimeResult<()> {
+    ) -> RuntimeResult<()> { unsafe {
         if render.is_null() || frame.is_null() {
             return Err(RuntimeError::new("Canonical surface draw requires live Render and SceneNode records"));
         }
@@ -92,7 +92,7 @@ impl<'a> SurfaceState<'a> {
             DrawOperation::DecalTimeEnd => self.end_decal_time(),
             _ => Err(RuntimeError::new("Non-surface operation reached canonical surface host")),
         }
-    }
+    }}
     /// Finishes traversal-owned surface state and reports the first cleanup error.
     ///
     /// Every outstanding texture lock and hit proxy is still released if an earlier
@@ -103,21 +103,18 @@ impl<'a> SurfaceState<'a> {
 
     fn finish_resources(&mut self) -> RuntimeResult<()> {
         let mut first_error = None;
-        if let Some(start) = self.decal_clock.take() {
-            if let Ok(graph) = self.graph() {
+        if let Some(start) = self.decal_clock.take()
+            && let Ok(graph) = self.graph() {
                 unclock_stat_at(graph.stats_ptr(), std::mem::offset_of!(hp2_abi::engine::generated::FStats, decal_time), start);
             }
-        }
-        if let Some(start) = self.clip_clock.take() {
-            if let Ok(graph) = self.graph() {
+        if let Some(start) = self.clip_clock.take()
+            && let Ok(graph) = self.graph() {
                 unclock_stat_at(graph.stats_ptr(), std::mem::offset_of!(hp2_abi::engine::generated::FStats, decal_clip_time), start);
             }
-        }
-        if let Some(setup) = unsafe { (&mut *self.setup.get()).take() } {
-            if let Err(error) = crate::render_owner::lighting::finish_surface(self.access, setup) {
+        if let Some(setup) = unsafe { (&mut *self.setup.get()).take() }
+            && let Err(error) = crate::render_owner::lighting::finish_surface(self.access, setup) {
                 first_error = Some(error);
             }
-        }
         let mut locked = self.locked_slots.get();
         for slot in 0..4 {
             let mask = 1 << slot;
@@ -141,13 +138,12 @@ impl<'a> SurfaceState<'a> {
             let Some(mut entry) = (unsafe { (&mut *self.hit_stack.get()).pop() }) else {
                 break;
             };
-            if let Some(start) = entry.clock.take() {
-                if let Ok(graph) = self.graph() {
+            if let Some(start) = entry.clock.take()
+                && let Ok(graph) = self.graph() {
                     unclock_stat_at(graph.stats_ptr(), std::mem::offset_of!(hp2_abi::engine::generated::FStats, poly_v_time), start);
                 }
-            }
-            if !entry.device.is_null() {
-                if let Err(error) = unsafe {
+            if !entry.device.is_null()
+                && let Err(error) = unsafe {
                     crate::render_device_owner::pop_hit(self.access, entry.device, std::mem::size_of::<HBspSurf>() as i32, false)
                 } {
                     if first_error.is_none() {
@@ -159,7 +155,6 @@ impl<'a> SurfaceState<'a> {
                         stack.rotate_left(1);
                     }
                 }
-            }
         }
         first_error.map_or(Ok(()), Err)
     }

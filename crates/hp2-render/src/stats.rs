@@ -566,7 +566,7 @@ mod tests {
     fn network_numbers_count_channels_truncate_and_mark_saturation() {
         let channels = [
             std::ptr::null(),
-            1usize as *const c_void,
+            std::ptr::dangling::<c_void>(),
             std::ptr::null(),
             2usize as *const c_void,
         ];

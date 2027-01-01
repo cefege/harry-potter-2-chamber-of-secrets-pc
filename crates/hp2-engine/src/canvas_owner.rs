@@ -474,7 +474,7 @@ impl CanvasTextHost for CanonicalTextHost<'_> {
 
 fn canvas_view(canvas: *mut UCanvas) -> RuntimeResult<Hp2CanvasView> {
     if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let (viewport, frame) = unsafe { (ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>(), ptr::addr_of!((*canvas).frame).read_unaligned().cast::<FSceneNode>()) };
+    let (_viewport, frame) = unsafe { (ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>(), ptr::addr_of!((*canvas).frame).read_unaligned().cast::<FSceneNode>()) };
     let color = unsafe { ptr::addr_of!((*canvas).color).read_unaligned() };
     // `UCanvas::Color` mirrors as its four `FColor` bytes.
     let color = FColor { r: color[0], g: color[1], b: color[2], a: color[3] };

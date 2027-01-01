@@ -88,7 +88,7 @@ impl<'a> CoreDrawOps<'a> {
         op: DrawOperation,
         frame: *mut render_scene::FSceneNode,
         packet: &mut Hp2ScenePipelineDrawPacket,
-    ) -> RuntimeResult<()> {
+    ) -> RuntimeResult<()> { unsafe {
         if frame.is_null() {
             return Err(RuntimeError::new("Canonical scene draw operation has no frame"));
         }
@@ -228,7 +228,7 @@ impl<'a> CoreDrawOps<'a> {
             },
         }
         Ok(())
-    }
+    }}
 
     unsafe fn actor_query(&self, packet: &mut Hp2ScenePipelineDrawPacket) -> RuntimeResult<()> {
         let actor = packet.p[0].cast::<AActor>();

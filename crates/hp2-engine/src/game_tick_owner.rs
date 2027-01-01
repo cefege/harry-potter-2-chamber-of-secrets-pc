@@ -287,9 +287,7 @@ pub(crate) unsafe fn viewport_travel_is_restart(
 // ---------------------------------------------------------------------------
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APawn, APlayerPawn, APlayerReplicationInfo, TArrayRaw, TMapStringString,
-    UActorChannel, UClient, UConsole, UEngine, UField, UGameEngine, ULevel,
-    UNetConnection, UNetDriver, UPendingLevel, UProperty, UStruct, UViewport,
+    AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, TArrayRaw, TMapStringString, UEngine, UField, UGameEngine, ULevel, UPendingLevel, UProperty, UStruct, UViewport,
 };
 use std::cell::RefCell;
 use std::ffi::CStr;
@@ -408,8 +406,8 @@ unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine
                             CPF_TRAVEL,
                         )
                     };
-                    if let Ok(value) = value {
-                        if value.iter().any(|unit| *unit != 0) {
+                    if let Ok(value) = value
+                        && value.iter().any(|unit| *unit != 0) {
                             let name = unsafe {
                                 access.name_text(i32::from_ne_bytes(ptr::addr_of!((*link.cast::<UObject>()).name).read_unaligned()))?
                             };
@@ -470,7 +468,6 @@ unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine
                             }
                             text.extend("\r\n".chars().map(u32::from));
                         }
-                    }
                     index += 1;
                 }
             }
@@ -596,7 +593,7 @@ unsafe fn pending_load_scope(access: CoreAccess<'_>, engine: *mut UGameEngine) -
             &mut error,
         )
     };
-    let allowed = matches!(&result, Ok(_));
+    let allowed = result.is_ok();
     let mut continuation = Ok(());
     if allowed {
         if error.num > 1 && !error.data.is_null() {
@@ -656,7 +653,7 @@ unsafe fn pending_load_scope(access: CoreAccess<'_>, engine: *mut UGameEngine) -
 /// Builds the source `TravelInfo` map for a travel mode.
 unsafe fn build_travel_info(
     access: CoreAccess<'_>,
-    engine: *mut UGameEngine,
+    _engine: *mut UGameEngine,
     level: *mut ULevel,
     mode: i32,
     players: impl Fn() -> RuntimeResult<Vec<(usize, *mut hp2_abi::engine::generated::AActor)>>,
@@ -1025,15 +1022,15 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
     unsafe fn level_info_next_url_is_restart(
         &self,
         info: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    ) -> RuntimeResult<i32> { unsafe {
         level_info_next_url_is_restart(info.cast::<ALevelInfo>())
-    }
+    }}
     unsafe fn viewport_travel_is_restart(
         &self,
         viewport: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    ) -> RuntimeResult<i32> { unsafe {
         viewport_travel_is_restart(viewport.cast::<UViewport>())
-    }
+    }}
     unsafe fn pending_tick(
         &self,
         pending: *mut std::ffi::c_void,
@@ -1203,7 +1200,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         key: i32,
         state: i32,
         delta: f32,
-    ) -> RuntimeResult<()> {
+    ) -> RuntimeResult<()> { unsafe {
         let engine = self.engine(engine)?;
         let replay = ptr::addr_of_mut!((*engine).replay);
 
@@ -1251,7 +1248,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
             crate::uengine::input_event_core(self.access, viewport.cast::<UViewport>(), key, state, delta)?
         };
         Ok(())
-    }
+    }}
     unsafe fn g_ticks_increment(&self) -> RuntimeResult<()> {
         increment_ticks();
         Ok(())

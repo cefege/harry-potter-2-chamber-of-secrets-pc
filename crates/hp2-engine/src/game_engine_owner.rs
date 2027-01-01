@@ -1,7 +1,7 @@
 //! Canonical Rust ClassOps for Engine.GameEngine.
 
 use crate::replay_owner;
-use hp2_abi::engine::generated::{ALevelInfo, APlayerPawn, FURL, TArrayRaw, UClient, UGameEngine, ULevel, UNetDriver, UObject, UPendingLevel, UViewport};
+use hp2_abi::engine::generated::{ALevelInfo, APlayerPawn, TArrayRaw, UClient, UGameEngine, ULevel, UNetDriver, UObject, UPendingLevel, UViewport};
 use hp2_abi::FPlane;
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
@@ -282,34 +282,30 @@ pub unsafe fn tick(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32)
 unsafe fn tick_with_menu_input(access: CoreAccess<'_>, engine: *mut UGameEngine, delta: f32) -> RuntimeResult<()> {
     let _ = unsafe { crate::ui_mirror::tick(access) };
     // Apply what the Rust menus queued, through the same Notify path a stock click takes.
-    if let Err(error) = unsafe { crate::ui_pages::tick(access) } {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = unsafe { crate::ui_pages::tick(access) }
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Rust menu tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     // Mirror the slider into the Controls page's number box before input dispatch.
-    if let Err(error) = unsafe { crate::stock_input_menu::tick(access) } {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = unsafe { crate::stock_input_menu::tick(access) }
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Controls page tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     // Hide unsupported or orphaned graphics controls before input dispatch.
     let graphics_result = unsafe { crate::stock_graphics_menu::tick(access) };
-    if let Err(error) = &graphics_result {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = &graphics_result
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Graphics controls tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     // Suspend orphaned controls before input when the hook is unavailable.
     // Refresh again after the game tick to observe renderer changes made there.
     #[cfg(feature = "renderer-wgpu")]
     let scale_pre_result = unsafe { crate::stock_render_scale_control::tick(access, crate::render_device_owner::world_scale_unavailable(access).ok()) };
     #[cfg(feature = "renderer-wgpu")]
-    if let Err(error) = &scale_pre_result {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = &scale_pre_result
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Render scale pre-tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     // Stock owners may reveal backing controls; only the Rust view accepts input.
     unsafe { crate::ui_pages::hide_stock_controls(access)?; }
     unsafe { crate::live_texture_detail::sync(access, engine)?; }
@@ -329,17 +325,15 @@ unsafe fn tick_with_menu_input(access: CoreAccess<'_>, engine: *mut UGameEngine,
     #[cfg(feature = "renderer-wgpu")]
     let scale_result = unsafe { crate::stock_render_scale_control::tick(access, crate::render_device_owner::world_scale_unavailable(access).ok()) };
     #[cfg(feature = "renderer-wgpu")]
-    if let Err(error) = &scale_result {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = &scale_result
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Render scale tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     #[cfg(feature = "native-window")]
-    if let Err(error) = &display_result {
-        if let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
+    if let Err(error) = &display_result
+        && let Ok(category) = access.intern_str("Warning", hp2_core::name_owner::FindName::Add) {
             let _ = access.emit_log(category, &format!("Display mode tick: {error}").chars().map(u32::from).collect::<Vec<_>>());
         }
-    }
     if result.is_ok() {
         graphics_result?;
         #[cfg(feature = "native-window")]
@@ -575,9 +569,8 @@ unsafe fn serialize(access: CoreAccess<'_>, object: *mut UObject, archive: &Obje
 }
 
 fn remember(first: &mut Option<RuntimeError>, result: RuntimeResult<()>) {
-    if let Err(error) = result {
-        if first.is_none() { *first = Some(error); }
-    }
+    if let Err(error) = result
+        && first.is_none() { *first = Some(error); }
 }
 
 const EMPTY_TEXT: [u32; 1] = [0];

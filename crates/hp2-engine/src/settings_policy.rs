@@ -146,52 +146,47 @@ impl SettingsPlan {
 impl SettingsPatch {
     /// Validate the entire patch before returning any changes.
     pub fn plan(&self) -> Result<SettingsPlan, ValidationError> {
-        if let Some(value) = self.brightness {
-            if !value.is_finite() || !(0.1..=1.0).contains(&value) {
+        if let Some(value) = self.brightness
+            && (!value.is_finite() || !(0.1..=1.0).contains(&value)) {
                 return Err(ValidationError {
                     field: "brightness",
                     message: "must be finite and between 0.1 and 1.0",
                 });
             }
-        }
-        if let Some(value) = self.frame_rate_limit {
-            if ![0, 30, 60, 120, 144].contains(&value) {
+        if let Some(value) = self.frame_rate_limit
+            && ![0, 30, 60, 120, 144].contains(&value) {
                 return Err(ValidationError {
                     field: "frame_rate_limit",
                     message: "must be 0, 30, 60, 120, or 144",
                 });
             }
-        }
         for (field, value, min, max) in [
             ("sound_volume", self.sound_volume, 0.0, 1.0),
             ("music_volume", self.music_volume, 0.0, 1.0),
             ("mouse_sensitivity", self.mouse_sensitivity, 0.2, 10.0),
         ] {
-            if let Some(value) = value {
-                if !value.is_finite() || !(min..=max).contains(&value) {
+            if let Some(value) = value
+                && (!value.is_finite() || !(min..=max).contains(&value)) {
                     return Err(ValidationError {
                         field,
                         message: "outside allowed range or non-finite",
                     });
                 }
-            }
         }
-        if let Some(value) = self.ui_scale {
-            if ![0.75, 1.0, 1.25, 1.5, 1.75, 2.0].contains(&value) {
+        if let Some(value) = self.ui_scale
+            && ![0.75, 1.0, 1.25, 1.5, 1.75, 2.0].contains(&value) {
                 return Err(ValidationError {
                     field: "ui_scale",
                     message: "must match an allowed UI scale",
                 });
             }
-        }
-        if let Some(v) = self.resolution {
-            if !(320..=16384).contains(&v.width) || !(320..=16384).contains(&v.height) {
+        if let Some(v) = self.resolution
+            && (!(320..=16384).contains(&v.width) || !(320..=16384).contains(&v.height)) {
                 return Err(ValidationError {
                     field: "resolution",
                     message: "dimensions must be between 320 and 16384",
                 });
             }
-        }
         if let Some(v) = self.render_scale {
             // Preserve the legacy 67% launcher choice as well as the stock
             // slider's 5% steps. Match launcher validation exactly.
@@ -202,22 +197,20 @@ impl SettingsPatch {
                 });
             }
         }
-        if let Some(v) = self.anti_aliasing_samples {
-            if ![0, 2, 4].contains(&v) {
+        if let Some(v) = self.anti_aliasing_samples
+            && ![0, 2, 4].contains(&v) {
                 return Err(ValidationError {
                     field: "anti_aliasing_samples",
                     message: "must be 0, 2, or 4",
                 });
             }
-        }
-        if let Some(v) = self.anisotropy {
-            if ![0, 4, 8, 16].contains(&v) {
+        if let Some(v) = self.anisotropy
+            && ![0, 4, 8, 16].contains(&v) {
                 return Err(ValidationError {
                     field: "anisotropy",
                     message: "must be 0, 4, 8, or 16",
                 });
             }
-        }
         let mut changes = Vec::new();
         let mut add = |section, key, value: String, mode| {
             changes.push(Change {

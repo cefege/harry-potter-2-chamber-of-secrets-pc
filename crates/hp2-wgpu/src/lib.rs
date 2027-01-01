@@ -1663,11 +1663,10 @@ impl RenderLoop {
     }
 
     fn discard_in_progress_frame(&mut self) {
-        if let Some(frame) = self.in_progress.take() {
-            if matches!(&frame.presentable, FramePresentable::Surface(_)) {
+        if let Some(frame) = self.in_progress.take()
+            && matches!(&frame.presentable, FramePresentable::Surface(_)) {
                 self.configured_size = None;
             }
-        }
         self.encoded_texture_reads.clear();
     }
     /// Reads the last completed scene target as tightly packed top-to-bottom RGBA8.

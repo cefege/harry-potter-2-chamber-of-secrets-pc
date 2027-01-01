@@ -129,7 +129,7 @@ unsafe extern "C" fn move_actor(
     hit: *mut c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(0);
         assert_eq!(level as usize, LEVEL);
         let (delta, rot) = unsafe { (*delta.cast::<FVector>(), *rot.cast::<FRotator>()) };
@@ -152,7 +152,7 @@ unsafe extern "C" fn move_actor(
             (*hit).actor = hit_actor(is_goal);
         }
         ret
-    })();
+    };
     unsafe { *out = value };
     0
 }
@@ -163,7 +163,7 @@ unsafe extern "C" fn far_move_actor(
     dest: *const c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(1);
         assert_eq!(level as usize, LEVEL);
         let dest = unsafe { *dest.cast::<FVector>() };
@@ -173,7 +173,7 @@ unsafe extern "C" fn far_move_actor(
         let ret = take() as i32;
         unsafe { (*actor.cast::<AActor>()).location = dest };
         ret
-    })();
+    };
     unsafe { *out = value };
     0
 }
@@ -183,7 +183,7 @@ unsafe extern "C" fn find_water_line(
     start: *const c_void,
     end: *mut c_void,
 ) -> i32 {
-    let value = (|| {
+    {
         expect_kind(2);
         let _ = pawn;
         let start = unsafe { *start.cast::<FVector>() };
@@ -192,8 +192,8 @@ unsafe extern "C" fn find_water_line(
         let end_in = unsafe { *end };
         expect_vec(end_in, "findWaterLine end-in");
         unsafe { *end = take_vec() };
-    })();
-    let () = value;
+    };
+    let () = ();
     0
 }
 
@@ -205,7 +205,7 @@ unsafe extern "C" fn far_move_actor_flags(
     no_check: i32,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(1);
         assert_eq!(level as usize, LEVEL);
         let dest = unsafe { *dest.cast::<FVector>() };
@@ -215,7 +215,7 @@ unsafe extern "C" fn far_move_actor_flags(
         let ret = take() as i32;
         unsafe { (*actor.cast::<AActor>()).location = dest };
         ret
-    })();
+    };
     unsafe { *out = value };
     0
 }
@@ -227,7 +227,7 @@ unsafe extern "C" fn single_line_check(
     end: *const c_void,
     start: *const c_void,
 ) -> i32 {
-    let value = (|| {
+    {
         expect_kind(3);
         let _ = source;
         assert_eq!(level as usize, LEVEL);
@@ -263,8 +263,8 @@ unsafe extern "C" fn single_line_check(
             (*hit).normal = normal;
             (*hit).actor = actor;
         }
-    })();
-    let () = value;
+    };
+    let () = ();
     0
 }
 
@@ -274,7 +274,7 @@ unsafe extern "C" fn point_region(
     point: *const c_void,
     out: *mut c_void,
 ) -> i32 {
-    let value = (|| {
+    {
         expect_kind(4);
         let _ = actor;
         assert_eq!(level as usize, LEVEL);
@@ -286,8 +286,8 @@ unsafe extern "C" fn point_region(
         let mut region: FPointRegion = unsafe { std::mem::zeroed() };
         region.zone = zone;
         unsafe { *out.cast::<FPointRegion>() = region };
-    })();
-    let () = value;
+    };
+    let () = ();
     0
 }
 
@@ -297,20 +297,20 @@ unsafe extern "C" fn fast_line_check(
     start: *const c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(5);
         assert_eq!(level as usize, LEVEL);
         let (end, start) = unsafe { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
         expect_vec(end, "FastLineCheck end");
         expect_vec(start, "FastLineCheck start");
         take() as i32
-    })();
+    };
     unsafe { *out = value };
     0
 }
 
 unsafe extern "C" fn is_a(object: *mut c_void, kind: i32, out: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         assert!((0..=3).contains(&kind), "IsA kind {kind}");
         CASE.with(|c| {
             let c = c.borrow();
@@ -326,13 +326,13 @@ unsafe extern "C" fn is_a(object: *mut c_void, kind: i32, out: *mut i32) -> i32 
             };
             i32::from(class == kind as u32)
         })
-    })();
+    };
     unsafe { *out = value };
     0
 }
 
 unsafe extern "C" fn is_editor(out: *mut i32) -> i32 {
-    let value = (|| CASE.with(|c| i32::from(c.borrow().editor)))();
+    let value = CASE.with(|c| i32::from(c.borrow().editor));
     unsafe { *out = value };
     0
 }

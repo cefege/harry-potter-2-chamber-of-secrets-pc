@@ -175,7 +175,7 @@ unsafe fn initialize_tables(
                 (*state).Effects[index] = Effect {
                     SpatialFxFunc: spatial_fn_address(kind),
                     IsSpatialDynamic: i32::from(matches!(index, 4 | 5 | 6 | 7 | 9 | 10 | 16 | 18)),
-                    IsMergeDynamic: i32::from(matches!(index, 1 | 2 | 3)),
+                    IsMergeDynamic: i32::from(matches!(index, 1..=3)),
                 };
             }
         }

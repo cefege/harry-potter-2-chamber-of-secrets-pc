@@ -1,4 +1,4 @@
-use hp2_abi::engine::generated::{self, UObject, USound};
+use hp2_abi::engine::generated::{UObject, USound};
 use hp2_core::{
     core_access::{CoreAccess, CoreOptions, RuntimeError, RuntimeResult},
     object_archive::{ArchiveFlags, ArchiveMapping, ObjectArchive},
@@ -76,7 +76,7 @@ impl ArchiveMapping for Mapping {
 }
 
 fn save_sound(access: CoreAccess<'_>, sound: *mut UObject, version: u16) -> Vec<u8> {
-    let mapping = Mapping::default();
+    let mapping = Mapping;
     let archive = ObjectArchive::transaction_saving(
         ArchiveFlags::new(version, 0, true),
         &mapping,

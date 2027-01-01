@@ -54,7 +54,7 @@ unsafe fn float(a: CoreAccess<'_>, o: *mut UObject, name: &str) -> RuntimeResult
 unsafe fn dump(a: CoreAccess<'_>, page: *mut UObject) {
     let f = |p: *mut UObject, n: &str| unsafe { float(a, p, n) }.unwrap_or(f32::NAN);
     let mut lines = Vec::new();
-    if let Ok(root) = unsafe { object(a, page, "Root") } { if live(a, root) { lines.push(format!("root {}x{}", f(root, "WinWidth"), f(root, "WinHeight"))); } }
+    if let Ok(root) = unsafe { object(a, page, "Root") } && live(a, root) { lines.push(format!("root {}x{}", f(root, "WinWidth"), f(root, "WinHeight"))); }
     for (child, class) in unsafe { children(a, page) } {
         lines.push(format!("child {} {class}: {}x{} at {},{}", name_of(a, child), f(child, "WinWidth"), f(child, "WinHeight"), f(child, "WinLeft"), f(child, "WinTop")));
     }
@@ -164,9 +164,8 @@ unsafe fn changed(a: CoreAccess<'_>, page: *mut UObject, sender: *mut UObject, s
         let typed = unsafe { text(a, c.number.p)? };
         // Incomplete or out-of-range text is left alone until it becomes a usable number.
         let Some(value) = parse_speed(&typed) else { return Ok(()) };
-        if std::env::var_os("HP2_INPUT_SELFTEST").is_some() {
-            if let Ok(category) = a.intern_str("Log", FindName::Add) { let _ = a.emit_log(category, &format!("HP2_INPUT_SELFTEST typed={typed} applied={value}").chars().map(u32::from).collect::<Vec<_>>()); }
-        }
+        if std::env::var_os("HP2_INPUT_SELFTEST").is_some()
+            && let Ok(category) = a.intern_str("Log", FindName::Add) { let _ = a.emit_log(category, &format!("HP2_INPUT_SELFTEST typed={typed} applied={value}").chars().map(u32::from).collect::<Vec<_>>()); }
         unsafe {
             prop(a, c.slider.p, "Value", "Core.FloatProperty", 4)?.cast::<f32>().write_unaligned(value);
             prop(a, player, "MouseSensitivity", "Core.FloatProperty", 4)?.cast::<f32>().write_unaligned(value);

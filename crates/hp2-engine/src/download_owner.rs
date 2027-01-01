@@ -506,9 +506,8 @@ impl DownloadOps for CoreDownloadOps<'_> {
         emit_download_log(self.access, "DevNet", &format!("Receiving package '{name}'"))?;
         let (path, file) = loop {
             let path = unsafe { temp_path(self.access, download)? };
-            if let Some(parent) = path.parent() {
-                if fs::create_dir_all(parent).is_err() { return Ok(()); }
-            }
+            if let Some(parent) = path.parent()
+                && fs::create_dir_all(parent).is_err() { return Ok(()); }
             match OpenOptions::new().create_new(true).write(true).open(&path) {
                 Ok(file) => break (path, file),
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -629,11 +628,10 @@ pub(crate) unsafe fn download_done_with<O: DownloadCompletionOps>(
     if !unsafe { ops.has_error(download)? } && unsafe { ops.transferred(download)? == 0 } {
         unsafe { ops.set_error(download, "NetRefused", Some(&name))?; }
     }
-    if !unsafe { ops.has_error(download)? } && unsafe { ops.is_compressed(download)? } {
-        if !unsafe { ops.decompress(download)? } {
+    if !unsafe { ops.has_error(download)? } && unsafe { ops.is_compressed(download)? }
+        && !unsafe { ops.decompress(download)? } {
             unsafe { ops.set_error(download, "NetSize", None)?; }
         }
-    }
     if !unsafe { ops.has_error(download)? } && !unsafe { ops.size_matches(download)? } {
         unsafe { ops.set_error(download, "NetSize", None)?; }
     }
@@ -1002,7 +1000,7 @@ fn decode_codec_stage(
 }
 
 fn decompress_file(
-    access: CoreAccess<'_>,
+    _access: CoreAccess<'_>,
     download: *mut UDownload,
     path: &PathBuf,
 ) -> RuntimeResult<PathBuf> {
@@ -1127,11 +1125,11 @@ pub unsafe fn delete_send_archive(_access: CoreAccess<'_>, archive: *mut std::ff
     Ok(())
 }
 
-unsafe fn destroy_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+unsafe fn destroy_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     unsafe { destroy(access, object.cast())?; }
     (OBJECT.destroy)(access, object)
-}
-unsafe fn destroy_channel_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+}}
+unsafe fn destroy_channel_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     let download = object.cast::<UChannelDownload>();
     unsafe {
         let channel = (*download).ch.cast::<hp2_abi::engine::generated::UFileChannel>();
@@ -1142,7 +1140,7 @@ unsafe fn destroy_channel_download_object(access: CoreAccess<'_>, object: *mut U
         destroy(access, download.cast::<UDownload>())?;
     }
     (OBJECT.destroy)(access, object)
-}
+}}
 unsafe fn close_archive(download: *mut UDownload) -> RuntimeResult<()> {
     let archive = unsafe { (*download).recv_file_ar.cast::<File>() };
     if !archive.is_null() { unsafe { drop(Box::from_raw(archive)); (*download).recv_file_ar = ptr::null_mut(); } }

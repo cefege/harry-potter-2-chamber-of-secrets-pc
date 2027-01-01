@@ -114,9 +114,8 @@ pub unsafe fn set_mode(handle: *mut crate::window_lifecycle::NativeWindow, mode:
     #[cfg(target_os = "macos")]
     {
         use winit::platform::macos::WindowExtMacOS;
-        if window.simple_fullscreen() && mode != DisplayMode::BorderlessFullscreen {
-            if !window.set_simple_fullscreen(false) { return Err("unable to leave simple fullscreen".into()); }
-        }
+        if window.simple_fullscreen() && mode != DisplayMode::BorderlessFullscreen
+            && !window.set_simple_fullscreen(false) { return Err("unable to leave simple fullscreen".into()); }
         if mode == DisplayMode::BorderlessFullscreen && !crate::native_runtime::native_spaces_requested() {
             if window.fullscreen().is_some() { window.set_fullscreen(None); }
             if !window.simple_fullscreen() && !window.set_simple_fullscreen(true) {

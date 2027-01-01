@@ -86,7 +86,7 @@ mod imp {
 
     pub(in super::super) fn now_unix() -> i64 {
         // SAFETY: time(2) with a null out-pointer is async-signal-safe.
-        i64::from(unsafe { libc::time(std::ptr::null_mut()) })
+        unsafe { libc::time(std::ptr::null_mut()) }
     }
 }
 

@@ -206,7 +206,7 @@ unsafe fn aot_caller_body(access: CoreAccess<'_>, object: *mut UObject, function
     use hp2_core::script_aot::{rd_str, Frame, Slot};
     let (leaf, caller) = COUNTS.get(); COUNTS.set((leaf, caller + 1));
     unsafe {
-        let mut f = Frame::enter(access, object, function, call);
+        let f = Frame::enter(access, object, function, call);
         f.step()?;
         let target = f.resolve_exact(object, "ManagedCallFixture.Suite.Leaf")?;
         let input = f.lv(f.local(0), "Input", 0);

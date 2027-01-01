@@ -149,11 +149,10 @@ fn warn(access: CoreAccess<'_>, message: &str) {
     #[cfg(feature = "native-window")]
     {
         let clean = warning.replace('\0', " ");
-        if !hp2_platform::message_box::show_error(b"Display settings could not be restored", clean.as_bytes()) {
-            if let Ok(category) = access.intern_str("Warning", FindName::Add) {
+        if !hp2_platform::message_box::show_error(b"Display settings could not be restored", clean.as_bytes())
+            && let Ok(category) = access.intern_str("Warning", FindName::Add) {
                 let _ = access.emit_log(category, &"Could not show the display-restore warning".chars().map(u32::from).collect::<Vec<_>>());
             }
-        }
     }
 }
 

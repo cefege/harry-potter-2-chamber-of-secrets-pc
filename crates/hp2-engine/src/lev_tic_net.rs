@@ -133,7 +133,7 @@ pub(crate) unsafe fn server_tick_client_with<O: LevelTickNetOps>(
     connection: *mut c_void,
 ) -> Result<i32, O::Error> {
     unsafe {
-        let lv = level.cast::<ULevel>();
+        let _lv = level.cast::<ULevel>();
         ops.check(!connection.is_null(), c"Connection", 718)?;
         let state = ops.conn_state(connection)?;
         ops.check(

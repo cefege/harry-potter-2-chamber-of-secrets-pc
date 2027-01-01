@@ -80,9 +80,8 @@ fn frame() {
 
 pub fn request_frame() {
     let handle = FRAME_WINDOW.with(Cell::get) as *mut c_void;
-    if is_frame_visible(handle) {
-        if let Some(window) = window(handle) { window.request_redraw(); }
-    }
+    if is_frame_visible(handle)
+        && let Some(window) = window(handle) { window.request_redraw(); }
     pump_events();
 }
 
@@ -95,11 +94,10 @@ pub fn pump_events() {
     event_loop.pump_events(Some(Duration::ZERO), |event, active| {
         if matches!(event, Event::NewEvents(_)) {
             let mut current: Vec<_> = active.available_monitors().collect();
-            if let Some(primary) = active.primary_monitor() {
-                if let Some(index) = current.iter().position(|monitor| *monitor == primary) {
+            if let Some(primary) = active.primary_monitor()
+                && let Some(index) = current.iter().position(|monitor| *monitor == primary) {
                     current.swap(0, index);
                 }
-            }
             MONITORS.with(|monitors| *monitors.borrow_mut() = current);
         }
         ACTIVE.with(|a| a.set(active));

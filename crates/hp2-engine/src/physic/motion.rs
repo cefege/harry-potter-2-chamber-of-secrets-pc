@@ -1,7 +1,7 @@
 //! Port of AActor::physProjectile, physRolling; APawn::physSpider, checkFloor, findNewFloor (UnPhysic.cpp).
 
 use super::{
-    Hp2PhysicServices, PHYS_FALLING, PhysicsError, TRACE_VIS_BLOCKING, ZERO, add, cylinder_extent,
+    Hp2PhysicServices, PHYS_FALLING, TRACE_VIS_BLOCKING, ZERO, add, cylinder_extent,
     div, dot, is_zero, neg, safe_normal, scale, set_base, size, size_sq, sub,
 };
 use hp2_abi::{
@@ -36,7 +36,7 @@ pub unsafe fn phys_projectile(
     delta_time: f32,
     mut iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor = this.cast::<c_void>();
             let mut remaining = delta_time;
@@ -87,7 +87,8 @@ pub unsafe fn phys_projectile(
                 (*this).velocity = div(sub((*this).location, (*this).old_location), delta_time);
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// AActor::physRolling.
@@ -100,7 +101,7 @@ pub unsafe fn phys_rolling(
     delta_time: f32,
     mut iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor_svc = crate::actor::published_services().ok();
             let actor = this.cast::<c_void>();
@@ -246,7 +247,8 @@ pub unsafe fn phys_rolling(
                 (*this).velocity = div(sub((*this).location, (*this).old_location), delta_time);
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// APawn::checkFloor.
@@ -343,7 +345,7 @@ pub unsafe fn phys_spider(
     delta_time: f32,
     mut iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor_svc = crate::actor::published_services().ok();
             let actor = this.cast::<AActor>();
@@ -542,7 +544,8 @@ pub unsafe fn phys_spider(
                 (*actor).velocity = div(sub((*actor).location, (*actor).old_location), delta_time);
             }
         }
-    })
+    };
+    Ok(())
 }
 
 #[inline]

@@ -93,11 +93,11 @@ unsafe extern "C" fn fast_line(
     b: *const c_void,
     result: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         let mut x = vwords(unsafe { &*a.cast::<FVector>() }).to_vec();
         x.extend(unsafe { vwords(&*b.cast::<FVector>()) });
         out(1, &x)[0] as i32
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -112,7 +112,7 @@ unsafe extern "C" fn single_line(
     t: u32,
     x: *const c_void,
 ) -> i32 {
-    (|| {
+    {
         let mut a = vec![pid(s)];
         a.extend(unsafe { vwords(&*e.cast::<FVector>()) });
         a.extend(unsafe { vwords(&*b.cast::<FVector>()) });
@@ -128,53 +128,53 @@ unsafe extern "C" fn single_line(
                 z: f32::from_bits(o[3]),
             };
         }
-    })();
+    };
     0
 }
 unsafe extern "C" fn app_frand(result: *mut f32) -> i32 {
-    let value = (|| f32::from_bits(out(3, &[])[0]))();
+    let value = f32::from_bits(out(3, &[])[0]);
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn set_physics(a: *mut c_void, p: u8) -> i32 {
-    (|| {
+    {
         assert!(out(4, &[pid(a), p as u32]).is_empty());
         unsafe { (*a.cast::<AActor>()).physics = p };
-    })();
+    };
     0
 }
 unsafe extern "C" fn probing(a: *mut c_void, name: u32, result: *mut i32) -> i32 {
-    let value = (|| out(6, &[pid(a), name])[0] as i32)();
+    let value = out(6, &[pid(a), name])[0] as i32;
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn hear(a: *mut c_void, l: f32, n: *mut c_void) -> i32 {
-    (|| {
+    {
         let args = [pid(a), fw(l), pid(n)];
         assert!(out(23, &args).is_empty());
-    })();
+    };
     0
 }
 unsafe extern "C" fn not_visible(a: *mut c_void) -> i32 {
-    (|| {
+    {
         let args = [pid(a)];
         assert!(out(24, &args).is_empty());
-    })();
+    };
     0
 }
 unsafe extern "C" fn touch(a: *mut c_void, b: *mut c_void) -> i32 {
-    (|| {
+    {
         let args = [pid(a), pid(b)];
         assert!(out(25, &args).is_empty());
-    })();
+    };
     0
 }
 unsafe extern "C" fn safe_normal(v: *const c_void, o: *mut c_void) -> i32 {
-    (|| {
+    {
         let x = out(10, &vwords(unsafe { &*v.cast::<FVector>() }));
         unsafe {
             *o.cast::<FVector>() = FVector {
@@ -183,11 +183,11 @@ unsafe extern "C" fn safe_normal(v: *const c_void, o: *mut c_void) -> i32 {
                 z: f32::from_bits(x[2]),
             }
         };
-    })();
+    };
     0
 }
 unsafe extern "C" fn vector_rotation(v: *const c_void, o: *mut c_void) -> i32 {
-    (|| {
+    {
         let a = vwords(unsafe { &*v.cast::<FVector>() });
         let x = out(11, &a);
         unsafe {
@@ -197,11 +197,11 @@ unsafe extern "C" fn vector_rotation(v: *const c_void, o: *mut c_void) -> i32 {
                 roll: x[2] as i32,
             }
         }
-    })();
+    };
     0
 }
 unsafe extern "C" fn rotation_vector(v: *const c_void, o: *mut c_void) -> i32 {
-    (|| {
+    {
         hit_kind(12);
         let r = unsafe { &*v.cast::<FRotator>() };
         let trig = |angle: i32| {
@@ -220,7 +220,7 @@ unsafe extern "C" fn rotation_vector(v: *const c_void, o: *mut c_void) -> i32 {
                 z: sp,
             }
         };
-    })();
+    };
     0
 }
 fn super_class(class: u32) -> Option<u32> {
@@ -243,20 +243,20 @@ fn class_is_a(mut class: u32, target: u32) -> bool {
     }
 }
 unsafe extern "C" fn is_a(a: *mut c_void, k: u32, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(13);
         let class = REPLAY.with(|r| r.borrow().classes[pid(a) as usize]);
         let value = class_is_a(class, k) as i32;
         CLASS_RESULTS.with(|r| r.borrow_mut()[0][usize::from(value != 0)] += 1);
         value
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn is_a_class(a: *mut c_void, b: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(14);
         let (object, parent) = REPLAY.with(|r| {
             let r = r.borrow();
@@ -265,47 +265,47 @@ unsafe extern "C" fn is_a_class(a: *mut c_void, b: *mut c_void, result: *mut i32
         let value = class_is_a(object, parent) as i32;
         CLASS_RESULTS.with(|r| r.borrow_mut()[1][usize::from(value != 0)] += 1);
         value
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn pawn_head(a: *mut c_void, result: *mut *mut c_void) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(15);
         assert_eq!(pid(a), 4);
         REPLAY.with(|r| r.borrow().actors[1] as *mut c_void)
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn team_game(a: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(16);
         assert_eq!(pid(a), 4);
         REPLAY.with(|r| r.borrow().team_game as i32)
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn level_time(a: *mut c_void, result: *mut f32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(17);
         assert_eq!(pid(a), 4);
         REPLAY.with(|r| f32::from_bits(r.borrow().time))
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn teams(a: *mut c_void, b: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(18);
         REPLAY.with(|r| {
             let r = r.borrow();
@@ -320,25 +320,25 @@ unsafe extern "C" fn teams(a: *mut c_void, b: *mut c_void, result: *mut i32) -> 
             };
             i32::from(team(pid(a)) != team(pid(b)))
         })
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn gravity(a: *mut c_void, result: *mut f32) -> i32 {
-    let value = (|| {
+    let value = {
         hit_kind(19);
         assert_eq!(pid(a), 3);
         REPLAY.with(|r| f32::from_bits(r.borrow().zone_gravity))
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn reachable(a: *mut c_void, b: *mut c_void, k: i32, result: *mut i32) -> i32 {
-    let value = (|| out(20, &[pid(a), pid(b), k as u32])[0] as i32)();
+    let value = out(20, &[pid(a), pid(b), k as u32])[0] as i32;
     unsafe {
         *result = value;
     }
@@ -352,7 +352,7 @@ unsafe extern "C" fn find_path(
     c: i32,
     result: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         let x = out(
             21,
             &[pid(a), pid(b), s as u32, pid(unsafe { *p }), c as u32],
@@ -367,14 +367,14 @@ unsafe extern "C" fn find_path(
             })
         };
         x[0] as i32
-    })();
+    };
     unsafe {
         *result = value;
     }
     0
 }
 unsafe extern "C" fn special(a: *mut c_void, b: *mut c_void, result: *mut *mut c_void) -> i32 {
-    let value = (|| {
+    let value = {
         let args = [pid(a), pid(b)];
         let x = out(26, &args)[0] as usize;
         REPLAY.with(|r| {
@@ -384,7 +384,7 @@ unsafe extern "C" fn special(a: *mut c_void, b: *mut c_void, result: *mut *mut c
                 r.borrow().actors[x] as *mut c_void
             }
         })
-    })();
+    };
     unsafe {
         *result = value;
     }

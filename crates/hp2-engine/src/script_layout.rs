@@ -1014,12 +1014,11 @@ pub fn run(root: &Path, output: &Path) -> RuntimeResult<()> {
         writer.flush().map_err(output_error)
     })();
     drop(writer);
-    if result.is_err() {
-        if let Err(error) = fs::remove_file(output) {
-            return Err(result.err().expect("result is an error")
+    if result.is_err()
+        && let Err(error) = fs::remove_file(output) {
+            return Err(result.expect_err("result is an error")
                 .with_context(&format!("cannot remove incomplete output {}: {error}", output.display())));
         }
-    }
     result
 }
 

@@ -39,7 +39,7 @@ pub(crate) unsafe fn transform(
     velocity: *mut hp2_abi::FVector,
     rotation: *mut hp2_abi::engine::generated::FRotator,
     transpose: bool,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     if zone.is_null() || location.is_null() || velocity.is_null() || rotation.is_null() {
         return Err(RuntimeError::new("Invalid canonical WarpZoneInfo transform arguments"));
     }
@@ -52,4 +52,4 @@ pub(crate) unsafe fn transform(
         crate::actor::exec_warp_with_coords(coords, location, velocity, rotation, transpose);
     }
     Ok(())
-}
+}}

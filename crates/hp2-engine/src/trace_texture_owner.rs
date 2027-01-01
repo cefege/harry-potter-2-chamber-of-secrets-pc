@@ -7,7 +7,7 @@ pub(crate) unsafe fn trace_texture(access: CoreAccess<'_>, actor: *mut AActor, e
     struct Backend<'a> { access: CoreAccess<'a> }
     impl crate::actor::TraceTextureOps for Backend<'_> {
         type Error = RuntimeError;
-        unsafe fn trace_texture_hit(&mut self, actor: *mut AActor, end: FVector, start: FVector) -> RuntimeResult<(*mut FBspSurf, FVector)> {
+        unsafe fn trace_texture_hit(&mut self, actor: *mut AActor, end: FVector, start: FVector) -> RuntimeResult<(*mut FBspSurf, FVector)> { unsafe {
             let level = unsafe { ptr::addr_of!((*actor).x_level).read_unaligned().cast::<ULevel>() };
             let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
             let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
@@ -23,7 +23,7 @@ pub(crate) unsafe fn trace_texture(access: CoreAccess<'_>, actor: *mut AActor, e
                 return Ok((ptr::null_mut(), hit.location));
             };
             Ok((surf, hit.location))
-        }
+        }}
         unsafe fn actor_level_model(&mut self, actor: *mut AActor) -> RuntimeResult<*mut UModel> {
             let level = unsafe { ptr::addr_of!((*actor).x_level).read_unaligned().cast::<ULevel>() };
             Ok(unsafe { ptr::addr_of!((*level).model).read_unaligned().cast() })

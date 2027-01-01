@@ -211,9 +211,8 @@ impl crate::skeletal::SkelHost for CoreSkelHost<'_, '_> {
                 let end = start.saturating_add(usize::from(index.number)).min(weights.len());
                 for weight in weights.get(start..end).unwrap_or_default() {
                     let point = usize::from(weight.point_index);
-                    if weight.bone_weight != 0 {
-                        if let Some(total) = influences.get_mut(point) { *total = total.saturating_add(1); }
-                    }
+                    if weight.bone_weight != 0
+                        && let Some(total) = influences.get_mut(point) { *total = total.saturating_add(1); }
                 }
             }
             Self::set_array(unsafe { ptr::addr_of_mut!((*mesh).debug_verts) }, &mut influences);
@@ -357,7 +356,7 @@ pub(crate) unsafe fn skeletal_root_movement(
 /// `USkeletalMesh::AdjustRootMovement(Owner, Adjust)` for canonical actor ticking.
 pub(crate) unsafe fn skeletal_adjust_root_movement(
     access: CoreAccess<'_>,
-    mesh: *mut USkeletalMesh,
+    _mesh: *mut USkeletalMesh,
     owner: *mut AActor,
     adjust: FVector,
 ) -> RuntimeResult<()> {
@@ -623,10 +622,10 @@ impl MeshSharedOps for CoreLodDrawOps<'_> {
 
     unsafe fn allocate_bytes(&mut self, memory: *mut c_void, bytes: usize, alignment: i32, slow_checks: bool, memory_error: *mut i32) -> Result<*mut c_void, ()> {
         if memory.is_null() { return self.fail("LOD mesh has no canonical memory stack"); }
-        let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("LOD mesh allocation exceeds engine limits")); () })?;
+        let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("LOD mesh allocation exceeds engine limits"));  })?;
         let _ = (memory, slow_checks);
         let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-            .ok_or_else(|| { self.record(RuntimeError::new("LOD mesh allocation has no Engine owner")); () })?;
+            .ok_or_else(|| { self.record(RuntimeError::new("LOD mesh allocation has no Engine owner"));  })?;
         match unsafe { engine.memory.push_bytes(size, alignment) } {
             Ok(ptr) => Ok(ptr.cast()),
             Err(error) => {
@@ -676,11 +675,11 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
 
     fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, ()> {
         if count < 0 { return self.fail("LOD mesh vertex count is negative"); }
-        let bytes = (count as usize).checked_mul(mem::size_of::<FTransTexture>()).ok_or_else(|| { self.record(RuntimeError::new("LOD mesh vertex allocation overflow")); () })?;
+        let bytes = (count as usize).checked_mul(mem::size_of::<FTransTexture>()).ok_or_else(|| { self.record(RuntimeError::new("LOD mesh vertex allocation overflow"));  })?;
         if bytes > i32::MAX as usize { return self.fail("LOD mesh vertex allocation exceeds engine limits"); }
-        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner")); () })?;
+        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner"));  })?;
         // SAFETY: the enclosing draw mark outlives all vertices allocated here.
-        let ptr = unsafe { engine.memory.push_bytes(bytes as i32, 16) }.map_err(|e| { self.record(e); () })?;
+        let ptr = unsafe { engine.memory.push_bytes(bytes as i32, 16) }.map_err(|e| { self.record(e);  })?;
         if !ptr.is_null() { unsafe { ptr::write_bytes(ptr.cast::<FTransTexture>(), 0, count as usize); } }
         Ok(ptr.cast())
     }
@@ -695,7 +694,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         };
         if unsafe { self.state.as_ref().is_some_and(|state| state.skeletal != 0) } {
             let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                .ok_or_else(|| { self.record(RuntimeError::new("Skeletal mesh draw has no Engine owner")); () })?;
+                .ok_or_else(|| { self.record(RuntimeError::new("Skeletal mesh draw has no Engine owner"));  })?;
             let host = CoreSkelHost {
                 access: self.access,
                 engine,
@@ -755,8 +754,8 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         let sin = |angle| hp2_core::math::sin_tab_inline(angle, trig_table);
         let cos = |angle| hp2_core::math::cos_tab_inline(angle, trig_table);
         let trig = crate::coords::Trig { sin: &sin, cos: &cos };
-        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner")); () })?;
-        let mut cache = engine.cache.try_borrow_mut().map_err(|_| { self.record(RuntimeError::new("Canonical LOD mesh cache is already borrowed")); () })?;
+        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner"));  })?;
+        let mut cache = engine.cache.try_borrow_mut().map_err(|_| { self.record(RuntimeError::new("Canonical LOD mesh cache is already borrowed"));  })?;
         let Some(cache) = cache.as_mut() else { return self.fail("Canonical LOD mesh cache is unavailable"); };
         let mut frame_cache = CoreFrameCache { access: self.access, cache, error: None, fallback: None };
         let key = crate::mesh::CacheKey { id: hp2_core::cache_id::object(0x30, unsafe { (*self.actor).index as u32 }, 0), mesh: self.mesh as usize as u64 };
@@ -931,11 +930,11 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         let sequence = if kind == LodAnimationKind::Skeletal {
             let animation = unsafe { (*owner).skel_anim.cast::<UAnimation>() };
             if animation.is_null() { None } else {
-                let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*animation).anim_seqs) }, "Invalid skeletal animation sequence array").map_err(|error| { self.record(error); () })?;
+                let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*animation).anim_seqs) }, "Invalid skeletal animation sequence array").map_err(|error| { self.record(error);  })?;
                 if count == 0 { None } else { unsafe { std::slice::from_raw_parts(seqs, count).iter().find(|sequence| sequence.name == name).copied() } }
             }
         } else {
-            let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*self.mesh).base.anim_seqs) }, "Invalid LOD animation sequence array").map_err(|error| { self.record(error); () })?;
+            let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*self.mesh).base.anim_seqs) }, "Invalid LOD animation sequence array").map_err(|error| { self.record(error);  })?;
             if count == 0 { None } else { unsafe { std::slice::from_raw_parts(seqs, count).iter().find(|sequence| sequence.name == name).copied() } }
         };
         anim.found_sequence = i32::from(sequence.is_some());
@@ -967,17 +966,17 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
             (*canvas).color = if anim.tween != 0 { [215, 215, 255, 255] } else { [230, 230, 230, 255] };
         }
         let mut text = WideText::default();
-        text.write_char(' ').and_then(|_| text.append_padded(&actor_name, 21)).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
+        text.write_char(' ').and_then(|_| text.append_padded(&actor_name, 21)).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
         if anim.tween != 0 {
-            text.write_str(" tween:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
-            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
-            write!(&mut text, " [  -> /{:2}] rate:{:4.2} verts:{:4} msec:{:4.2} alpha:{:4.2}", anim.frames, unsafe { (*owner).tween_rate }, vertex_count, milliseconds, anim.alpha).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
+            text.write_str(" tween:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            write!(&mut text, " [  -> /{:2}] rate:{:4.2} verts:{:4} msec:{:4.2} alpha:{:4.2}", anim.frames, unsafe { (*owner).tween_rate }, vertex_count, milliseconds, anim.alpha).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
         } else {
-            text.write_str("  anim:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
-            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
-            write!(&mut text, " [{:5.2}/{:2}] rate:{:4.2} verts:{:4} msec:{:4.2}", anim.frame, anim.frames, unsafe { (*owner).anim_rate }, vertex_count, milliseconds).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
+            text.write_str("  anim:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            write!(&mut text, " [{:5.2}/{:2}] rate:{:4.2} verts:{:4} msec:{:4.2}", anim.frame, anim.frames, unsafe { (*owner).anim_rate }, vertex_count, milliseconds).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
         }
-        text.write_str("\n").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); () })?;
+        text.write_str("\n").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
         text.units[text.len] = 0;
         let font = unsafe { (*canvas).small_font.cast() };
         self.stat_result(unsafe { crate::canvas_owner::wrapped_printf(self.access, canvas, font, false, &text.units[..=text.len]) })
@@ -1032,9 +1031,7 @@ impl<'a, 'b> CoreFrameCache<'a, 'b> {
 }
 impl crate::mesh::FrameCache for CoreFrameCache<'_, '_> {
     fn get(&mut self, id: u64, len: usize) -> Option<crate::mesh::CacheBlock> {
-        match unsafe { self.cache.get(self.access, id, 16) } {
-            Some((ptr, item)) => Some(crate::mesh::CacheBlock { ptr, len, item: item.cast() }), None => None,
-        }
+        unsafe { self.cache.get(self.access, id, 16) }.map(|(ptr, item)| crate::mesh::CacheBlock { ptr, len, item: item.cast() })
     }
     fn create(&mut self, id: u64, len: usize) -> crate::mesh::CacheBlock {
         let Ok(size) = i32::try_from(len) else {
@@ -1047,7 +1044,7 @@ impl crate::mesh::FrameCache for CoreFrameCache<'_, '_> {
         }
     }
     fn flush(&mut self, id: u64) { if let Err(error) = self.cache.flush(self.access, id, u32::MAX, 0) { self.error = Some(error); } }
-    fn unlock(&mut self, block: crate::mesh::CacheBlock) { if !block.item.is_null() { if let Err(error) = unsafe { self.cache.unlock(self.access, block.item.cast()) } { self.error = Some(error); } } }
+    fn unlock(&mut self, block: crate::mesh::CacheBlock) { if !block.item.is_null() && let Err(error) = unsafe { self.cache.unlock(self.access, block.item.cast()) } { self.error = Some(error); } }
 }
 
 unsafe fn load_mesh_arrays(access: CoreAccess<'_>, mesh: *mut ULodMesh) -> RuntimeResult<()> {
@@ -1096,7 +1093,7 @@ unsafe fn draw_actor_mesh(
     access: CoreAccess<'_>, render: *mut URender, frame: *mut FSceneNode,
     sprite: *mut FDynamicSprite, actor: *mut AActor, coords: *const FCoords, flags: u32,
     skeletal: bool,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     if render.is_null() || frame.is_null() || sprite.is_null() || actor.is_null() || coords.is_null() {
         return Err(RuntimeError::new("Invalid canonical LOD mesh draw arguments"));
     }
@@ -1251,4 +1248,4 @@ unsafe fn draw_actor_mesh(
     }
     if let Some(error) = ops.take_error() { return Err(error); }
     result.map_err(|_| RuntimeError::new("Canonical typed LOD mesh draw failed"))
-}
+}}

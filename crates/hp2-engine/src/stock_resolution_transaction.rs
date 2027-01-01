@@ -1,7 +1,7 @@
 //! Connect stock script scopes to the SDL resolution preview transaction.
 use hp2_abi::engine::generated::{TArrayRaw, UBoolProperty, UClass, UConsole, UFunction, UObject, UProperty, UViewport};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName, ScriptScopePhase};
-use std::{cell::RefCell, ptr};
+use std::cell::RefCell;
 
 use crate::stock_resolution_lifecycle::{self, Event};
 use crate::camera_owner::sdl_display_exec as backend;
@@ -209,9 +209,8 @@ pub(crate) unsafe fn process_timeouts(a: CoreAccess<'_>) {
         pending
     });
     for (viewport, index) in pending {
-        if viewport_live(a, viewport, index) && backend::preview_pending(viewport) {
-            if let Err(error) = unsafe { backend::rollback_preview(a, viewport) } { warn(a, &format!("timeout rollback: {error}")); }
-        }
+        if viewport_live(a, viewport, index) && backend::preview_pending(viewport)
+            && let Err(error) = unsafe { backend::rollback_preview(a, viewport) } { warn(a, &format!("timeout rollback: {error}")); }
     }
 }
 

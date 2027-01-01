@@ -5,7 +5,7 @@ use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FSceneNode, UC
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_render::scene_pipeline::helper_frames::{self, Hp2ScenePipelineHelperActor, WorldFrames, WorldOps};
-use std::{cell::Cell, ffi::c_void, ptr};
+use std::{ffi::c_void, ptr};
 
 const REN_DYN_LIGHT: i32 = hp2_abi::engine::generated::ENGINE_REN_DYN_LIGHT;
 const SHOW_ACTORS: u32 = 0x8;
@@ -59,11 +59,10 @@ unsafe fn draw_world_in_scope(
         overlay_flag_previous: None,
     };
     let result = unsafe { helper_frames::world_with(&frames, &stacks, &mut ops, frame.cast()) };
-    if let Some(error) = stacks.take_error() {
-        if result.is_ok() {
+    if let Some(error) = stacks.take_error()
+        && result.is_ok() {
             return Err(error);
         }
-    }
     result
 }
 
@@ -75,7 +74,7 @@ pub(super) unsafe fn occlude_frame(
     access: CoreAccess<'_>,
     render: *mut URender,
     frame: *mut FSceneNode,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     if render.is_null() || frame.is_null() {
         return Err(RuntimeError::new("Null canonical OccludeFrame input"));
     }
@@ -85,7 +84,7 @@ pub(super) unsafe fn occlude_frame(
     }
     let stack_ops = CoreSceneStackOps::new(access)?;
     occlude_frame_core(access, &graph, &stack_ops, render, frame)
-}
+}}
 
 unsafe fn occlude_frame_core(
     access: CoreAccess<'_>,

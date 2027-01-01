@@ -487,11 +487,10 @@ unsafe fn snapshot(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<Vec<E
             Item::Combo { color, edit_color, .. } => { *color = crate::ui_theme::TEXT; *edit_color = crate::ui_theme::TEXT; }
             _ => {}
         }
-        if matches!(class.as_str(), "FEQuidPage" | "FEDuelPage" | "FEChallengesPage" | "HPMessageBox") {
-            if let Item::Label { font, at, .. } = &mut item { *font = 1; *at = (0., 0.); }
-        }
-        if class == "FEMapPage" {
-            if let Item::Button { art, .. } = &mut item {
+        if matches!(class.as_str(), "FEQuidPage" | "FEDuelPage" | "FEChallengesPage" | "HPMessageBox")
+            && let Item::Label { font, at, .. } = &mut item { *font = 1; *at = (0., 0.); }
+        if class == "FEMapPage"
+            && let Item::Button { art, .. } = &mut item {
                 for state in [&mut art.up, &mut art.over, &mut art.down, &mut art.disabled].into_iter().flatten() {
                     state.fit = Fit::Stretch;
                     state.size = Some((rect.w, rect.h));
@@ -499,15 +498,13 @@ unsafe fn snapshot(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<Vec<E
                     state.offset.1 *= 388. / 640.;
                 }
             }
-        }
-        if class == "FEQuidPage" {
-            if let Item::Button { art, .. } = &mut item {
+        if class == "FEQuidPage"
+            && let Item::Button { art, .. } = &mut item {
                 for state in [&mut art.up, &mut art.over, &mut art.down, &mut art.disabled].into_iter().flatten() {
                     state.fit = Fit::Stretch;
                     state.size = Some((rect.w, rect.h));
                 }
             }
-        }
         if class == "FEInputPage" {
             match &mut item {
                 Item::Label { font, at, .. } | Item::Slider { font, at, .. } | Item::Combo { font, at, .. } => { *font = 1; *at = (0., 0.); }
@@ -721,9 +718,8 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         let class = class_name_of(a, receiver);
         let kids: Vec<String> = unsafe { children(a, receiver) }.into_iter().map(|(_, c)| c).collect();
         let line = format!("HP2_UI_PAINT {class} {} children={kids:?}", name_of(a, function.cast()));
-        if SEEN.with(|s| { let mut s = s.borrow_mut(); let new = !s.contains(&line); if new { s.push(line.clone()); } new }) {
-            if let Ok(category) = a.intern_str("Log", FindName::Add) { let _ = a.emit_log(category, &line.chars().map(u32::from).collect::<Vec<_>>()); }
-        }
+        if SEEN.with(|s| { let mut s = s.borrow_mut(); let new = !s.contains(&line); if new { s.push(line.clone()); } new })
+            && let Ok(category) = a.intern_str("Log", FindName::Add) { let _ = a.emit_log(category, &line.chars().map(u32::from).collect::<Vec<_>>()); }
     }
     if !is_mirrored(a, receiver) || name_of(a, function.cast()) != "Paint" {
         return Ok(());

@@ -2089,6 +2089,7 @@ struct ArenaDraw<'a> {
 ///   same draws in the same order against the same attachments. Blending that used
 ///   to pass through an 8-bit store and reload between passes now stays in tile
 ///   memory, which changes a few blended pixels (see `Build/frame_equiv.py`).
+#[derive(Default)]
 pub struct DrawArena<'a> {
     vertex_bytes: Vec<u8>,
     param_bytes: Vec<u8>,
@@ -2099,18 +2100,6 @@ pub struct DrawArena<'a> {
     draws: Vec<ArenaDraw<'a>>,
 }
 
-impl Default for DrawArena<'_> {
-    fn default() -> Self {
-        Self {
-            vertex_bytes: Vec::new(),
-            param_bytes: Vec::new(),
-            param_chunks: Vec::new(),
-            params_next: 0,
-            params_required: 0,
-            draws: Vec::new(),
-        }
-    }
-}
 
 impl<'a> DrawArena<'a> {
     pub fn is_empty(&self) -> bool {

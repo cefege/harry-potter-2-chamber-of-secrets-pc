@@ -315,9 +315,9 @@ pub unsafe fn hash_remove(access: CoreAccess<'_>, level: *mut ULevel, actor: *mu
 pub unsafe fn hash_check_actor_not_referenced(
     level: *mut ULevel,
     actor: *mut AActor,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     unsafe { collision_owner(level)? }.check_actor_not_referenced(actor)
-}
+}}
 
 /// Resets native per-tick hash counters without changing actor links.
 ///
@@ -938,12 +938,10 @@ unsafe fn destroy_travel_pair_strings(
     }
     for index in 0..count as usize {
         let pair = unsafe { pairs.add(index) };
-        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*pair).key)) } {
-            if first.is_none() { *first = Some(error); }
-        }
-        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*pair).value)) } {
-            if first.is_none() { *first = Some(error); }
-        }
+        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*pair).key)) }
+            && first.is_none() { *first = Some(error); }
+        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*pair).value)) }
+            && first.is_none() { *first = Some(error); }
     }
     Ok(())
 }
@@ -952,11 +950,10 @@ pub(crate) unsafe fn destroy_travel_map(access: CoreAccess<'_>, map: *mut TMapSt
     let mut first = None;
     unsafe { destroy_travel_pair_strings(access, map, &mut first)?; }
     let allocator = array_storage::system_allocator();
-    if let Err(code) = unsafe { array_storage::release(array_slots(ptr::addr_of_mut!((*map).pairs)), allocator) } {
-        if first.is_none() {
+    if let Err(code) = unsafe { array_storage::release(array_slots(ptr::addr_of_mut!((*map).pairs)), allocator) }
+        && first.is_none() {
             first = Some(RuntimeError::new(&format!("Unable to release Level TravelInfo pairs ({code})")));
         }
-    }
     let hash = unsafe { (*map).hash.cast::<std::ffi::c_void>() };
     if !hash.is_null() && unsafe { (allocator.free)(allocator.context, hash) } != 0 && first.is_none() {
         first = Some(RuntimeError::new("Unable to release Level TravelInfo hash"));

@@ -44,16 +44,15 @@ impl CanonicalHost<'_> {
         } else { texture }
     }
     fn unlock(&self, texture: *mut UTexture) {
-        if !texture.is_null() {
-            if let Err(error) = unsafe { crate::texture_owner::unlock(self.access, texture, &mut *self.info.borrow_mut()) } { self.fail(error); }
-        }
+        if !texture.is_null()
+            && let Err(error) = unsafe { crate::texture_owner::unlock(self.access, texture, &mut *self.info.borrow_mut()) } { self.fail(error); }
     }
     fn mip_data(&self, texture: *mut UTexture) -> *mut u8 {
         if texture.is_null() { return ptr::null_mut(); }
         let mips = unsafe { ptr::addr_of!((*texture).mips).read_unaligned() };
         if mips.num <= 0 || mips.data.is_null() { self.fail(RuntimeError::new("Canonical ScriptedTexture requires mip 0")); return ptr::null_mut(); }
         let mip = unsafe { &*mips.data.cast::<FMipmap>() };
-        let data = unsafe { ptr::addr_of!((*mip).data_array.data).read_unaligned() };
+        let data = unsafe { ptr::addr_of!(mip.data_array.data).read_unaligned() };
         if data.is_null() { self.fail(RuntimeError::new("Canonical ScriptedTexture mip 0 has no pixel storage")); }
         data.cast()
     }

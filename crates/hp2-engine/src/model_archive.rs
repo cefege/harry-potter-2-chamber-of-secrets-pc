@@ -339,14 +339,12 @@ pub unsafe fn serialize_database(object: *mut c_void, archive: *mut c_void, kind
                     let f = if polys { Hp2ModelArchiveField::Polys } else { Hp2ModelArchiveField::Nodes };
                     let raw_array = a.slots.data.cast::<c_void>();
                     let owner = if transaction { raw_array.cast::<TTransArrayRaw>().read_unaligned().owner } else { ptr::null_mut() };
-                    if transaction {
-                        if let Some(save) = s.save_array { checked(save(owner, raw_array, f, 0, a.slots.num.read(), -1))?; }
-                    }
+                    if transaction
+                        && let Some(save) = s.save_array { checked(save(owner, raw_array, f, 0, a.slots.num.read(), -1))?; }
                     model::empty_model_array(a, count, arrays)?;
                     let index = if transaction && count == 0 { a.slots.num.read() } else { array_storage::add(a.slots, count, a.width, ptr::null(), arrays)? };
-                    if transaction && count != 0 {
-                        if let Some(save) = s.save_array { checked(save(owner, raw_array, f, index, count, 1))?; }
-                    }
+                    if transaction && count != 0
+                        && let Some(save) = s.save_array { checked(save(owner, raw_array, f, index, count, 1))?; }
                     if polys || matches!(kind, Hp2ModelDatabaseKind::Nodes | Hp2ModelDatabaseKind::Surfs) {
                         let mut bytes = 0;
                         checked((arrays.checked_int_size)(arrays.context, count as usize * a.width as usize, &mut bytes))?;

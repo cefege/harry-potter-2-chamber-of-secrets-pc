@@ -3,7 +3,7 @@
 use crate::net_conn_abi::{ConnectionPacketOps, ConnectionReceiveFileOps, ConnectionReceiveOps, ConnectionTickOps};
 use hp2_abi::engine::generated::{
     APlayerPawn, DelayedPacket, FBitReader, FBitWriter, FDownloadInfo, FInBunch, FOutBunch, FURL,
-    TArrayRaw, UChannel, UClass, UDownload, UPackageMapLevel, UPlayer, UNetConnection, UNetDriver, UObject,
+    TArrayRaw, UChannel, UClass, UPackageMapLevel, UPlayer, UNetConnection, UNetDriver, UObject,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
@@ -170,7 +170,7 @@ pub(crate) unsafe fn init_out(access: CoreAccess<'_>, conn: *mut UNetConnection)
 
 unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     let conn = object.cast::<UNetConnection>();
-    unsafe { crate::net_conn::destroy_with_ops(conn.cast(), &mut CoreConnectionDestroyOps(access)) }
+    unsafe { crate::net_conn::destroy_with_ops(conn.cast(), &CoreConnectionDestroyOps(access)) }
 }
 
 unsafe fn finalize_connection(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {

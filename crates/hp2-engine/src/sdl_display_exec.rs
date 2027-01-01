@@ -363,13 +363,12 @@ mod sdl {
         fn set(&mut self, mode: Mode) -> Result<SetOutcome, &'static str> {
             let preview = snapshot_for(self.viewport);
             if pending(self.viewport).is_some() {
-                if let Some(p) = preview {
-                    if matches!(p.phase, PreviewPhase::RollbackArmed | PreviewPhase::RollingBack) && mode == p.old {
+                if let Some(p) = preview
+                    && matches!(p.phase, PreviewPhase::RollbackArmed | PreviewPhase::RollingBack) && mode == p.old {
                         set_intent(self.viewport, Intent::Rollback);
                         set_phase(self.viewport, PreviewPhase::RollingBack);
                         return Ok(SetOutcome::Pending);
                     }
-                }
                 return Err("window resize already pending");
             }
             if let Some(p) = preview {
@@ -826,7 +825,7 @@ pub(crate) unsafe fn current_resolution(access: CoreAccess<'_>, viewport: *mut U
         let window = unsafe { (*viewport.cast::<USDLViewport>()).sdl_window };
         if window.is_null() && !hp2_platform::background_mode() { return Ok(None); }
         let mut backend = sdl::Backend { window: window.cast(), access, viewport: viewport.cast() };
-        return Ok(backend.current().ok().map(|mode| (mode.width, mode.height)));
+        Ok(backend.current().ok().map(|mode| (mode.width, mode.height)))
     }
     #[cfg(not(feature = "native-window"))]
     { Ok(None) }
@@ -847,7 +846,7 @@ pub(super) unsafe fn exec(access: CoreAccess<'_>, viewport: *mut UViewport, comm
     {
         let window = unsafe { (*viewport.cast::<USDLViewport>()).sdl_window };
         if window.is_null() && !hp2_platform::background_mode() { return Ok(false); }
-        let verb = text.trim().split_whitespace().next().unwrap_or("");
+        let verb = text.split_whitespace().next().unwrap_or("");
         if (verb.eq_ignore_ascii_case("TOGGLEFULLSCREEN") || verb.eq_ignore_ascii_case("ENDFULLSCREEN"))
             && (preview_pending(viewport) || crate::stock_display_control::display_transition_pending()) {
             output(&"Finish the display confirmation before changing fullscreen mode".chars().map(u32::from).collect::<Vec<_>>())?;

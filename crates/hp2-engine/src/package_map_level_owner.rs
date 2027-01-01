@@ -1,7 +1,7 @@
 //! Direct Core ownership for package maps attached to levels.
 
 use crate::game_save::{self, ServerMasterMapOps};
-use hp2_abi::engine::generated::{TArrayRaw, TTransArrayRaw, UGameEngine, ULevel, UPackageMap, UNetDriver, UObject, ALevelInfo};
+use hp2_abi::engine::generated::{TArrayRaw, UGameEngine, ULevel, UPackageMap, UNetDriver, UObject, ALevelInfo};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
 use std::{ffi::c_void, path::Path, ptr};
 
@@ -83,20 +83,20 @@ impl ServerMasterMapOps for CoreServerMasterMapOps<'_> {
         Ok(raw.num)
     }
 
-    unsafe fn server_package_debugf(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<()> {
+    unsafe fn server_package_debugf(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<()> { unsafe {
         let text = self.server_package_units(engine, index)?;
         let category = self.access.intern_str("Log", FindName::Add)?;
         let mut message = "Server Package: ".chars().map(u32::from).collect::<Vec<_>>();
-        message.extend_from_slice(&text);
+        message.extend_from_slice(text);
         self.access.emit_log(category, &message)
-    }
+    }}
 
-    unsafe fn server_package_linker(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> {
+    unsafe fn server_package_linker(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> { unsafe {
         let units = self.server_package_units(engine, index)?;
         let package: String = units.iter().copied().map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
         let linker = unsafe { self.access.get_package_linker(Path::new(&package), LOAD_NO_FAIL, ptr::null_mut(), None)? };
         Ok(linker.cast())
-    }
+    }}
 
     unsafe fn debugf_server_side_only(&mut self) -> RuntimeResult<()> {
         let category = self.access.intern_str("Log", FindName::Add)?;

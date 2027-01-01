@@ -10,7 +10,6 @@ use hp2_abi::{FVector, engine::generated::{AActor, ALevelInfo, FName, FRotator, 
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
 use hp2_core::name_owner::FindName;
-use hp2_core::script_binding::ScriptBindingDescriptor;
 use hp2_engine::{EngineOwner, level_spawn_actor_owner};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};

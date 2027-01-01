@@ -183,9 +183,9 @@ pub unsafe fn received_nak(
                 }
                 if !found {
                     let slots = Hp2ArraySlots {
-                        data: ptr::addr_of_mut!((*dirty).data).cast(),
-                        num: ptr::addr_of_mut!((*dirty).num),
-                        max: ptr::addr_of_mut!((*dirty).max),
+                        data: ptr::addr_of_mut!(dirty.data).cast(),
+                        num: ptr::addr_of_mut!(dirty.num),
+                        max: ptr::addr_of_mut!(dirty.max),
                     };
                     let added = hp2_core::array_storage::add(
                         slots,
@@ -1208,14 +1208,14 @@ unsafe fn core_optimized_rep_list(
     access: CoreAccess<'_>,
     actor: *mut c_void,
     compare: *mut u8,
-    retirement: *mut c_void,
+    _retirement: *mut c_void,
     reps: *mut i32,
     map: *mut hp2_abi::engine::generated::UPackageMap,
     num_reps: i32,
 ) -> RuntimeResult<(*mut i32, i32)> {
     let backend = CoreRepBackend { access, error: std::cell::RefCell::new(None) };
     let mut rep = unsafe { crate::actor_rep::Rep::new_with_backend(&backend, map.cast(), reps) };
-    let mut dispatch = |name: &str| -> RuntimeResult<bool> {
+    let dispatch = |name: &str| -> RuntimeResult<bool> {
         Ok(unsafe { hp2_core::object_model::is_a(actor, access.native_class(name)?.cast()) })
     };
     let result = unsafe {
@@ -1302,9 +1302,9 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Ok(unsafe { (*array).num })
     }
 
-    unsafe fn retirement_get(&mut self, channel: *mut UActorChannel, index: i32) -> RuntimeResult<*mut c_void> {
+    unsafe fn retirement_get(&mut self, channel: *mut UActorChannel, index: i32) -> RuntimeResult<*mut c_void> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::retirement_get(self, channel, index)
-    }
+    }}
 
     unsafe fn retirement_out_packet(&mut self, retirement: *mut c_void) -> RuntimeResult<i32> {
         if retirement.is_null() { return Err(RuntimeError::new("Null retirement entry")); }
@@ -1335,15 +1335,15 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Ok(())
     }
 
-    unsafe fn actor_is_player_pawn(&mut self, actor: *mut c_void) -> RuntimeResult<bool> {
+    unsafe fn actor_is_player_pawn(&mut self, actor: *mut c_void) -> RuntimeResult<bool> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::actor_is_player_pawn(self, actor)
-    }
-    unsafe fn actor_player(&mut self, actor: *mut c_void) -> RuntimeResult<*mut c_void> {
+    }}
+    unsafe fn actor_player(&mut self, actor: *mut c_void) -> RuntimeResult<*mut c_void> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::actor_player(self, actor)
-    }
-    unsafe fn player_is_viewport(&mut self, player: *mut c_void) -> RuntimeResult<bool> {
+    }}
+    unsafe fn player_is_viewport(&mut self, player: *mut c_void) -> RuntimeResult<bool> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::player_is_viewport(self, player)
-    }
+    }}
 
     unsafe fn driver_recording_demo(&mut self, driver: *mut UNetDriver) -> RuntimeResult<bool> {
         let class = self.access.native_class("Engine.DemoRecDriver")?;
@@ -1379,9 +1379,9 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Ok(())
     }
 
-    unsafe fn actor_roles(&mut self, actor: *mut c_void) -> RuntimeResult<(u8, u8)> {
+    unsafe fn actor_roles(&mut self, actor: *mut c_void) -> RuntimeResult<(u8, u8)> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::actor_roles(self, actor)
-    }
+    }}
 
     unsafe fn mem_new_int(&mut self, count: i32) -> RuntimeResult<*mut i32> {
         if count < 0 { return Err(RuntimeError::new("Negative network scratch count")); }
@@ -1452,13 +1452,13 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Ok((owner, unsafe { (*owner.cast::<UProperty>()).rep_offset } as i32))
     }
 
-    unsafe fn property_owner_class(&mut self, property: *mut UProperty) -> RuntimeResult<*mut UClass> {
+    unsafe fn property_owner_class(&mut self, property: *mut UProperty) -> RuntimeResult<*mut UClass> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::property_owner_class(self, property)
-    }
+    }}
 
-    unsafe fn frame_step_condition(&mut self, actor: *mut c_void, owner_class: *mut UClass, offset: i32) -> RuntimeResult<u32> {
+    unsafe fn frame_step_condition(&mut self, actor: *mut c_void, owner_class: *mut UClass, offset: i32) -> RuntimeResult<u32> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::frame_step_condition(self, actor, owner_class, offset)
-    }
+    }}
 
     unsafe fn class_rep_record(&mut self, class: *mut UClass, index: i32) -> RuntimeResult<*mut c_void> {
         if class.is_null() { return Err(RuntimeError::new("Null replicated actor class")); }
@@ -1505,9 +1505,9 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Err(RuntimeError::new("Field has no replication cache entry"))
     }
 
-    unsafe fn cache_max_index(&mut self, cache: *mut FClassNetCache) -> RuntimeResult<i32> {
+    unsafe fn cache_max_index(&mut self, cache: *mut FClassNetCache) -> RuntimeResult<i32> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::cache_max_index(self, cache)
-    }
+    }}
 
     unsafe fn bunch_write_int(&mut self, bunch: *mut FOutBunch, value: i32, max_index: i32) -> RuntimeResult<()> {
         if max_index < 0 { return Err(RuntimeError::new("Negative replication field bound")); }
@@ -1562,9 +1562,9 @@ impl crate::net_chan::ActorReplicateOps for CoreActorOps<'_> {
         Ok(status != 0)
     }
 
-    unsafe fn property_copy_single(&mut self, property: *mut UProperty, destination: *mut u8, source: *mut u8) -> RuntimeResult<()> {
+    unsafe fn property_copy_single(&mut self, property: *mut UProperty, destination: *mut u8, source: *mut u8) -> RuntimeResult<()> { unsafe {
         <Self as crate::net_chan::ActorReceiveOps>::property_copy_single(self, property, destination, source)
-    }
+    }}
 
     unsafe fn actor_level_num_reps_add(&mut self, actor: *mut c_void) -> RuntimeResult<()> {
         if actor.is_null() { return Err(RuntimeError::new("Null actor level NumReps update")); }
@@ -1851,9 +1851,8 @@ unsafe fn destroy_actor_channel(access: CoreAccess<'_>, object: *mut UObject) ->
                                 Ok(())
                             }
                         });
-                        if let Err(error) = result {
-                            if first_error.is_none() { first_error = Some(error); }
-                        }
+                        if let Err(error) = result
+                            && first_error.is_none() { first_error = Some(error); }
                     }
                     property = (*metadata).constructor_link_next;
                 }

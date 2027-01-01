@@ -79,13 +79,13 @@ pub fn read_texture_rgba8(
         let start = row * padded as usize;
         let bytes = &mapped[start..start + unpadded];
         if half_float {
-            out.extend(bytes.chunks_exact(2).map(|h| unorm8(f16_to_f32(u16::from_le_bytes([h[0], h[1]])))));
+            out.extend(bytes.as_chunks::<2>().0.iter().map(|h| unorm8(f16_to_f32(u16::from_le_bytes([h[0], h[1]])))));
         } else {
             out.extend_from_slice(bytes);
         }
     }
     if swap_rb {
-        for pixel in out.chunks_exact_mut(4) {
+        for pixel in out.as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
         }
     }
@@ -194,7 +194,7 @@ impl FrameCapture {
         assert_eq!(rgba.len(), width as usize * height as usize * 4);
         // The C++ writer emits 3-channel PNGs, so alpha is dropped here.
         let rgb: Vec<u8> = rgba
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
             .collect();
 

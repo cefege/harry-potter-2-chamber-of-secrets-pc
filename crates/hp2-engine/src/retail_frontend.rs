@@ -533,16 +533,15 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
                 let Some(p) = page(a, receiver) else { return Err(RuntimeError::new("Retail frontend page not initialized")); };
                 let event = unsafe { *param(a, function, params, size, "E", "Core.ByteProperty", 1)? };
                 let sender = unsafe { param(a, function, params, size, "C", "Core.ObjectProperty", size_of::<*mut c_void>())?.cast::<*mut UObject>().read_unaligned() };
-                if event == 2 {
-                    if let Some(index) = p.buttons.iter().position(|b| b.p == sender && b.live(a)) { unsafe { choose(a, p, index)?; } }
-                }
+                if event == 2
+                    && let Some(index) = p.buttons.iter().position(|b| b.p == sender && b.live(a)) { unsafe { choose(a, p, index)?; } }
                 return Ok(Consume);
             }
             _ => {}
         }
     }
-    if class == "FEInGamePage" && name == "Notify" {
-        if let Some(p) = pause_page(a, receiver) {
+    if class == "FEInGamePage" && name == "Notify"
+        && let Some(p) = pause_page(a, receiver) {
             let book = unsafe { object(a, receiver, "book")? };
             if live(a, book) && unsafe { read_boolean(a, book, "bGamePlaying")? } {
                 let event = unsafe { *param(a, function, params, size, "E", "Core.ByteProperty", 1)? };
@@ -552,8 +551,8 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
                     return Ok(Consume);
                 }
                 if p.open {
-                    if event == 2 {
-                        if let Some(index) = p.buttons.iter().position(|b| b.p == sender && b.live(a)) {
+                    if event == 2
+                        && let Some(index) = p.buttons.iter().position(|b| b.p == sender && b.live(a)) {
                             if index == 5 {
                                 unsafe { pause_options(a, p, false)?; }
                             } else {
@@ -567,12 +566,10 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
                                 }
                             }
                         }
-                    }
                     return Ok(Consume);
                 }
             }
         }
-    }
     if class == "FEBook" && name == "ChangePage" {
         if let Some(saved) = binding_return(a, receiver) {
             let current = unsafe { object(a, receiver, "curPage")? };
@@ -609,8 +606,8 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
             return Ok(Consume);
         }
         let main = unsafe { object(a, receiver, "MainPage")? };
-        if live(a, main) && current == main && !unsafe { read_boolean(a, receiver, "bGamePlaying")? } {
-            if let Some(p) = page(a, main).filter(|p| p.activated) {
+        if live(a, main) && current == main && !unsafe { read_boolean(a, receiver, "bGamePlaying")? }
+            && let Some(p) = page(a, main).filter(|p| p.activated) {
                 let previous = match p.screen {
                     Screen::Options | Screen::New | Screen::Load | Screen::Quit => Some(Screen::Main),
                     Screen::Confirm(_) => Some(Screen::New),
@@ -620,22 +617,20 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
                     unsafe { configure(a, set_screen(a, main, screen)?)?; }
                 }
             }
-        }
     }
     if class == "FEBook" && name == "CloseBook" {
         let current = unsafe { object(a, receiver, "curPage")? };
-        if let Some(saved) = binding_return(a, receiver) {
-            if current == saved.input.p && unsafe { read_boolean(a, receiver, "bGamePlaying")? } == saved.playing {
+        if let Some(saved) = binding_return(a, receiver)
+            && current == saved.input.p && unsafe { read_boolean(a, receiver, "bGamePlaying")? } == saved.playing {
                 BINDING_RETURN.with(|slot| slot.set(None));
                 select_settings_section(SettingsSection::Input);
                 unsafe { invoke(a, receiver, "ChangePage", &[("Page", V::Obj(saved.settings.p))], &[], ptr::null_mut())?; }
                 return Ok(Consume);
             }
-        }
         let main = unsafe { object(a, receiver, "MainPage")? };
         let in_game = unsafe { object(a, receiver, "InGamePage")? };
-        if live(a, in_game) && unsafe { read_boolean(a, receiver, "bGamePlaying")? } {
-            if let Some(p) = pause_page(a, in_game).filter(|p| p.open) {
+        if live(a, in_game) && unsafe { read_boolean(a, receiver, "bGamePlaying")? }
+            && let Some(p) = pause_page(a, in_game).filter(|p| p.open) {
                 if current == in_game {
                     unsafe { pause_options(a, p, false)?; }
                     return Ok(Consume);
@@ -647,7 +642,6 @@ unsafe fn before(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunc
                     return Ok(Consume);
                 }
             }
-        }
         if live(a, current) && live(a, main) && page(a, main).is_some_and(|p| p.activated) && !unsafe { read_boolean(a, receiver, "bGamePlaying")? } {
             if current != main {
                 unsafe {

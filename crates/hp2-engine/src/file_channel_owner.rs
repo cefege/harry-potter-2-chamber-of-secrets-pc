@@ -240,7 +240,7 @@ impl crate::net_chan::FileReceiveOps for CoreFileReceiveOps<'_> {
     unsafe fn package_has_linker(&mut self, connection: *mut UNetConnection, index: i32) -> RuntimeResult<bool> {
         Ok(!unsafe { (*package_info(connection, index)?).linker }.is_null())
     }
-    unsafe fn remove_package(&mut self, connection: *mut UNetConnection, index: i32) -> RuntimeResult<()> {
+    unsafe fn remove_package(&mut self, connection: *mut UNetConnection, index: i32) -> RuntimeResult<()> { unsafe {
         let map = unsafe { (*connection).package_map.cast::<UPackageMap>() };
         if map.is_null() { return Err(RuntimeError::new("Connection has no package map")); }
         let info = unsafe { package_info(connection, index)? };
@@ -254,7 +254,7 @@ impl crate::net_chan::FileReceiveOps for CoreFileReceiveOps<'_> {
         unsafe {
             array_storage::remove(slots, index, 1, std::mem::size_of::<FPackageInfo>() as i32, b"FPackageInfo\0".as_ptr().cast(), array_storage::system_allocator())
         }.map_err(|_| RuntimeError::new("Unable to remove skipped package metadata"))
-    }
+    }}
     unsafe fn set_source_filename(&mut self, channel: *mut UFileChannel, url: crate::net_chan::FileReceiveUrl, _index: i32) -> RuntimeResult<()> {
         if channel.is_null() { return Err(RuntimeError::new("Null file channel")); }
         let units = unsafe { url.as_slice() };
@@ -409,7 +409,7 @@ pub unsafe fn tick(access: CoreAccess<'_>, channel: *mut UFileChannel, lan_play:
     unsafe { crate::net_chan::file_tick_with(channel, lan_play, &ops) }
 }
 
-unsafe fn destroy_file_channel(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+unsafe fn destroy_file_channel(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     if object.is_null() {
         return Err(RuntimeError::new("Null canonical file channel"));
     }
@@ -426,4 +426,4 @@ unsafe fn destroy_file_channel(access: CoreAccess<'_>, object: *mut UObject) -> 
         }
     }
     crate::channel_owner::destroy_channel_body(access, channel.cast())
-}
+}}

@@ -91,11 +91,10 @@ pub unsafe fn request_window_size(window: *mut NativeWindow, width: i32, height:
 }
 #[cfg(feature = "native-window")]
 pub unsafe fn set_window_size(window: *mut NativeWindow, width: i32, height: i32) {
-    if width > 0 && height > 0 {
-        if let Some(window) = native_window::window(window.cast()) {
+    if width > 0 && height > 0
+        && let Some(window) = native_window::window(window.cast()) {
             let _ = window.request_inner_size(LogicalSize::new(width as u32, height as u32));
         }
-    }
 }
 #[cfg(feature = "native-window")]
 pub unsafe fn set_window_fullscreen(window: *mut NativeWindow, fullscreen: bool) {

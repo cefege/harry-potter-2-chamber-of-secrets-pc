@@ -882,12 +882,12 @@ unsafe fn write_bitmap_headers(
 /// `Ar->Serialize(&Buf[i], 3)`: the first three bytes of a pixel in memory order (R, G, B).
 /// The C++ writes R,G,B despite BMP expecting B,G,R; kept as-is.
 #[inline]
-unsafe fn write_pixel(svc: &CameraServices, ar: *mut c_void, pixel: *const FColor) -> Res<()> {
+unsafe fn write_pixel(svc: &CameraServices, ar: *mut c_void, pixel: *const FColor) -> Res<()> { unsafe {
     write_pixel_with(pixel, |bytes| unsafe {
         checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32));
         Ok(())
     })
-}
+}}
 unsafe fn with_pixels<F: FnMut(*mut FColor) -> Res<()>>(
     svc: &CameraServices,
     vp: *mut UViewport,

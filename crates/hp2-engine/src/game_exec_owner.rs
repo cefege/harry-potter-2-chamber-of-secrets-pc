@@ -475,13 +475,12 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
                 let class = unsafe { self.access.find_object_by_name(class_meta, &name[..=end])? };
                 let actor_class = self.access.native_class("Engine.Actor")?;
                 let game_info_class = self.access.native_class("Engine.GameInfo")?;
-                if let Some(class) = class {
-                    if unsafe { hp2_core::object_model::is_child_of(class.cast(), actor_class.cast()) }
+                if let Some(class) = class
+                    && unsafe { hp2_core::object_model::is_child_of(class.cast(), actor_class.cast()) }
                         && !unsafe { hp2_core::object_model::is_child_of(class.cast(), game_info_class.cast()) }
                     {
                         return Ok(ExecStep::Return(false));
                     }
-                }
                 Ok(ExecStep::Allow)
             }
             SaveGame => {

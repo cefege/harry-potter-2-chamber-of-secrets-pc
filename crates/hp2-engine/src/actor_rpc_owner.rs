@@ -3,7 +3,7 @@
 use crate::actor_rpc::{self, Hp2ActorRpcMode, Hp2ActorRpcServices, Hp2ActorRpcSnapshot};
 use hp2_abi::engine::generated::{
     AActor, ALevelInfo, APlayerPawn, UClass, UField, UFunction, ULevel,
-    UNetConnection, UNetDriver, UObject, UStruct,
+    UNetConnection, UNetDriver, UObject,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::{ffi::c_void, ptr};

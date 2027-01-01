@@ -617,7 +617,7 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
 ///
 /// # Safety
 /// Input pointers and callback behavior must satisfy the Native mesh draw contract.
-pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), ()> {
+pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), ()> { unsafe {
     let mut shared = input.shared.geometry();
     shared.span = *input.span;
     let state = MeshDrawState {
@@ -643,4 +643,4 @@ pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), ()> {
         owner: input.owner.cast(),
     };
     unsafe { draw_with_ops(&state, &mut LegacyMeshDrawOps(input)) }
-}
+}}

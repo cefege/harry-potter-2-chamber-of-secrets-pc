@@ -134,8 +134,8 @@ pub unsafe fn apply(services: &Hp2LauncherConfigServices) -> Result<(), i32> {
     // Any legacy render device binding is rewritten to the shipped portable
     // one (736-745).
     for key in [GameRenderDevice, WindowedRenderDevice] {
-        if let Some(current) = services.get(key)? {
-            if is_legacy_render_device(&current) {
+        if let Some(current) = services.get(key)?
+            && is_legacy_render_device(&current) {
                 services.set(key, b"WgpuDrv.WgpuRenderDevice")?;
                 services.log(&format!(
                     "Migrated [Engine.Engine] {}={} to WgpuDrv.WgpuRenderDevice",
@@ -143,19 +143,17 @@ pub unsafe fn apply(services: &Hp2LauncherConfigServices) -> Result<(), i32> {
                     String::from_utf8_lossy(&current)
                 ))?;
             }
-        }
     }
 
     // ALAudio is the only shipped audio subsystem (747-754).
-    if let Some(current) = services.get(AudioDevice)? {
-        if !current.eq_ignore_ascii_case(b"ALAudio.ALAudioSubsystem") {
+    if let Some(current) = services.get(AudioDevice)?
+        && !current.eq_ignore_ascii_case(b"ALAudio.ALAudioSubsystem") {
             services.set(AudioDevice, b"ALAudio.ALAudioSubsystem")?;
             services.log(&format!(
                 "Migrated [Engine.Engine] AudioDevice={} to ALAudio.ALAudioSubsystem",
                 String::from_utf8_lossy(&current)
             ))?;
         }
-    }
 
     Ok(())
 }
@@ -194,12 +192,12 @@ mod tests {
     }
 
     thread_local! {
-        static STORE: std::cell::RefCell<FakeStore> = std::cell::RefCell::new(FakeStore {
+        static STORE: std::cell::RefCell<FakeStore> = const { std::cell::RefCell::new(FakeStore {
             viewport: None,
             game_render: None,
             windowed_render: None,
             audio: None,
-        });
+        }) };
         static SETS: std::cell::RefCell<Vec<(&'static str, Vec<u8>)>> = const { std::cell::RefCell::new(Vec::new()) };
         static LOGS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }

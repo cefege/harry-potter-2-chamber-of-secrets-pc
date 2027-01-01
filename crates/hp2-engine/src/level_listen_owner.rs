@@ -2,8 +2,7 @@
 
 use crate::level_net::{self, ListenOps};
 use hp2_abi::{FVector, engine::generated::{
-    FName, FRotator, TArrayRaw, UClass, UField, UGameEngine, ULevel,
-    UNetDriver, UObject, UProperty, UStruct,
+    FName, FRotator, TArrayRaw, UClass, UField, UGameEngine, ULevel, UObject, UProperty, UStruct,
 }};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, lit, name_owner::FindName};
 use std::{ffi::{c_void, CStr}, ptr};

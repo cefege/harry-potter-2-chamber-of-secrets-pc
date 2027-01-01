@@ -200,7 +200,7 @@ unsafe fn archive_object(access: CoreAccess<'_>, object: *mut UObject, archive: 
     let io = Hp2ModelArchiveIoServices {
         compact: Hp2CompactIndexServices { archive_is_loading: is_loading, archive_is_saving: is_saving,
             archive_serialize_int: integer, archive_serialize_byte: byte, archive_mismatch: mismatch },
-        bytes: bytes, scalar, object: object_reference, name: name_reference, count_bytes,
+        bytes, scalar, object: object_reference, name: name_reference, count_bytes,
     };
     let structs = Hp2ModelStructArchiveServices { io: &io,
         transient_poly_flags: generated::POLYFLAG_TRANSIENT,

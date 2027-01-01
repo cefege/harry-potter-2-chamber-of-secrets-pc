@@ -106,11 +106,10 @@ unsafe extern "C" fn destroy(_: *mut c_void, a: *mut c_void) -> i32 {
                 *slot = ptr::null_mut();
             }
         }
-        if a != w.scout {
-            if let Some(added) = w.append_on_destroy.take() {
+        if a != w.scout
+            && let Some(added) = w.append_on_destroy.take() {
                 w.actors.push(added);
             }
-        }
         0
     })
 }

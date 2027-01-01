@@ -83,7 +83,7 @@ unsafe fn start_demo_record(
     let mut error = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
     let mut driver = ptr::null_mut();
     let result = (|| {
-        unsafe { access.assign_fstring(ptr::addr_of_mut!((*url).map), &map[..=map_len])?; }
+        unsafe { access.assign_fstring(ptr::addr_of_mut!(url.map), &map[..=map_len])?; }
         let mut attempt = hp2_core::lit!("Attempting to record demo ").to_vec();
         attempt.extend_from_slice(&map[..map_len]);
         let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
@@ -110,7 +110,7 @@ unsafe fn start_demo_record(
             }
             driver = ptr::null_mut();
         } else {
-            let map = unsafe { fstring_units(ptr::addr_of!((*url).map))? };
+            let map = unsafe { fstring_units(ptr::addr_of!(url.map))? };
             let mut message = hp2_core::lit!("Demo recording started to ").to_vec();
             message.extend_from_slice(&map);
             output(&message)?;
@@ -187,7 +187,7 @@ unsafe fn start_demo_play(
             access, &defaults, url, ptr::null_mut(), url_text.as_ptr(), 0,
         )?;
     }
-    let map = unsafe { fstring_units(ptr::addr_of!((*url).map))? };
+    let map = unsafe { fstring_units(ptr::addr_of!(url.map))? };
     let mut attempt = hp2_core::lit!("Attempting to play demo ").to_vec();
     attempt.extend_from_slice(&map);
     let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;

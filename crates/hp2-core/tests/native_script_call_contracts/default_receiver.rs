@@ -137,7 +137,7 @@ fn class_default_nested_static_call_matches_vm_during_collection() {
         let events = LOG.with(|log| log.borrow().clone());
         assert_eq!(events, ["outer-pre", "outer+", "child-pre", "child+", "child-", "outer-"]);
         if compiled { assert_eq!(events, reference); } else { reference = events; }
-        for invalid in [1_usize as *mut UObject, default.cast::<u8>().wrapping_add(1).cast()] {
+        for invalid in [std::ptr::dangling_mut::<UObject>(), default.cast::<u8>().wrapping_add(1).cast()] {
             let mut params = 0_i32; let mut result = 99_i32;
             let mut call = unsafe { NativeCall::new(&child_schema, CallStorage { address: (&raw mut params).cast(), len: 4 },
                 Some(CallStorage { address: (&raw mut result).cast(), len: 4 }), &[], &[]).unwrap() };

@@ -26,14 +26,13 @@ fn arguments_without_seed() -> Vec<OsString> {
         retained.push(program);
     }
     for argument in args {
-        if let Some(text) = argument.to_str() {
-            if let Some(seed) = text.strip_prefix("--rng-seed=") {
+        if let Some(text) = argument.to_str()
+            && let Some(seed) = text.strip_prefix("--rng-seed=") {
                 unsafe {
                     std::env::set_var("HP2_RNG_SEED", seed);
                 }
                 continue;
             }
-        }
         retained.push(argument);
     }
     retained

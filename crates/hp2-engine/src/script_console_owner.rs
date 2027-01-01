@@ -1,6 +1,6 @@
 //! Canonical providers for the source's script console/travel/client-audio policies.
 use crate::script_console::{self, *};
-use hp2_abi::{FVector, engine::generated::{AActor, APlayerPawn, TArrayRaw, UALAudioSubsystem, UEngine, ULevelBase, UObject, UViewport}};
+use hp2_abi::{FVector, engine::generated::{AActor, APlayerPawn, TArrayRaw, UALAudioSubsystem, UEngine, ULevelBase, UObject}};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName, script_call::NativeCall};
 use std::{ffi::c_void, ptr};
 

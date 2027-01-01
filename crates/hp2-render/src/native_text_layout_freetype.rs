@@ -703,8 +703,7 @@ impl Engine {
                 }
                 if let (Some((_, &a)), Some((_, &b))) =
                     (pens.range(a..).next(), pens.range(b..).next())
-                {
-                    if a.is_finite() && b.is_finite() && a != b {
+                    && a.is_finite() && b.is_finite() && a != b {
                         let m = self.faces[base].metrics;
                         out.underlines.push(Hp2TextLayoutFreeTypeUnderline {
                             start: a.min(b),
@@ -714,7 +713,6 @@ impl Engine {
                             thickness: m.underline_thickness.max(1.0),
                         });
                     }
-                }
             }
         }
         for source in ranges {

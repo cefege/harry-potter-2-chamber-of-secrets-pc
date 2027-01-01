@@ -1012,7 +1012,7 @@ pub unsafe fn get_params(
     out: *mut FParams,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let s = sys;
             let o = out;
@@ -1042,7 +1042,8 @@ pub unsafe fn get_params(
                 .mul_add(size_rand, (*s).size_length.base);
             (*o).size_end_scale = rand_value((*s).size_end_scale, svc)?;
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AParticleFX::AddParticle` (TU L936–1050). Returns `false` when `params` is
@@ -1305,8 +1306,8 @@ pub unsafe fn emit_particles(
                             return Ok(());
                         }
 
-                        let world_dir;
-                        if (*fx).distribution == DIST_OWNER_MESH
+                        
+                        let world_dir = if (*fx).distribution == DIST_OWNER_MESH
                             && !(*fx).base.owner.is_null()
                             && !(*(*fx).base.owner.cast::<AActor>()).mesh.is_null()
                         {
@@ -1326,8 +1327,7 @@ pub unsafe fn emit_particles(
                                 vec::add(vec::scale(v0, 1.0 - u), vec::scale(v1, u * (1.0 - v))),
                                 vec::scale(v2, u * v),
                             );
-                            world_dir =
-                                prim::safe_normal(cross(vec::sub(v1, v0), vec::sub(v2, v0)));
+                            prim::safe_normal(cross(vec::sub(v1, v0), vec::sub(v2, v0)))
                         } else {
                             if !(*fx).pattern.is_null() {
                                 let pat = (*fx).pattern;
@@ -1361,8 +1361,8 @@ pub unsafe fn emit_particles(
                                 sin_f(svc, width_variance)? * cos_height,
                                 sin_f(svc, height_variance)?,
                             );
-                            world_dir = prim::transform_vector(local_rot, &to_world);
-                        }
+                            prim::transform_vector(local_rot, &to_world)
+                        };
 
                         let depth = new_params.source_depth;
                         let width = new_params.source_width;
@@ -1676,7 +1676,7 @@ pub unsafe fn update_particles(
     tick: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let max_life = max_lifetime(fx);
             if max_life > 0.0 && tick > max_life {
@@ -1730,7 +1730,8 @@ pub unsafe fn update_particles(
                 tick -= tick_slice;
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AParticleFX::Update` (TU L701–804). The C++ shell supplies the
@@ -1828,7 +1829,7 @@ pub unsafe fn get_render_bounding_box(
     out: *mut FCoords,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let list = (*fx).particle_list;
             let wb = world_box(svc, list)?;
@@ -1900,7 +1901,8 @@ pub unsafe fn get_render_bounding_box(
 
             *out = box_get_coords(&bx);
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AParticleFX::InitExecution` after `Super::InitExecution()`.
@@ -1908,7 +1910,7 @@ pub unsafe fn get_render_bounding_box(
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
 pub unsafe fn init_execution(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let steady = (*fx).particles_max == 0 && (*fx).distribution != DIST_UNIFORM;
             (*fx).set_b_steady_state(steady);
@@ -1920,7 +1922,8 @@ pub unsafe fn init_execution(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> 
             }
             (*fx).elapsed_time = 0.0;
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AParticleFX::Tick` body before `Super::Tick` (TU L673–697). Returns nothing;
@@ -1934,7 +1937,7 @@ pub unsafe fn tick(
     tick_type: i32,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let editor = svc.is_editor()? != 0;
             if tick_type != LEVELTICK_VIEWPORTS_ONLY || editor {
@@ -1952,7 +1955,8 @@ pub unsafe fn tick(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AParticleFX::MaxLifetime` (TU L665–669).
@@ -2105,7 +2109,7 @@ pub unsafe fn exec_add_particle(
     loc: *const FVector,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             (*fx).set_b_steady_state(false);
             let mut buf = MaybeUninit::<AParticleFX>::uninit();
@@ -2116,7 +2120,8 @@ pub unsafe fn exec_add_particle(
             svc.get_params_shell(sys.cast(), (&mut np as *mut FParams).cast())?;
             svc.add_particle_shell(fx.cast(), id, loc.cast(), (&np as *const FParams).cast())?;
         }
-    })
+    };
+    Ok(())
 }
 
 /// `execNumParticles` body (TU L1148–1266): `ParticleList ? Size() : -1`.

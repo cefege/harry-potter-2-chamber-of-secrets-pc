@@ -1060,11 +1060,11 @@ unsafe fn run_core_input(
     key: i32,
     state: i32,
     delta: f32,
-) -> hp2_core::core_access::RuntimeResult<bool> {
+) -> hp2_core::core_access::RuntimeResult<bool> { unsafe {
     let category = access.intern_str("Log", hp2_core::name_owner::FindName::Find)?;
     let mut output = |message: &[u32]| access.emit_log(category, message);
     Ok(crate::input_owner::process(access, input, key, state, delta, &mut output)? != 0)
-}
+}}
 
 fn remap_yes_no_key(key: i32, found_menu: bool, upper_key: Option<u32>) -> i32 {
     if !found_menu { return key; }

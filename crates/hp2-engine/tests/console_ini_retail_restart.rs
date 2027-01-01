@@ -65,7 +65,7 @@ fn all_six_retail_menu_controls_survive_new_owner_and_package_reload() {
             "ObjectDetail" => assert_eq!(unsafe { address.read() }, 3, "live {key}"),
             "Difficulty" => assert_eq!(unsafe { address.read() }, 2, "live {key}"),
             _ => {
-                let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32 };
+                let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask };
                 assert_eq!(unsafe { address.cast::<u32>().read_unaligned() } & mask != 0, value == "True", "live {key}");
             }
         }

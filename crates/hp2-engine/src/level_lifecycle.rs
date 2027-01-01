@@ -468,7 +468,7 @@ struct NativeDestroyActorOps<'a> {
 impl DestroyActorOps for NativeDestroyActorOps<'_> {
     type Error = i32;
 
-    unsafe fn early_result(&mut self) -> Result<Option<bool>, i32> {
+    unsafe fn early_result(&mut self) -> Result<Option<bool>, i32> { unsafe {
         let mut rules = NativeDestroyActorRules {
             ctx: self.ctx,
             services: self.services,
@@ -477,9 +477,9 @@ impl DestroyActorOps for NativeDestroyActorOps<'_> {
         guarded(c"DestroyRules", || unsafe {
             destroy_actor_early_rules(&mut rules, self.actor, self.net_force)
         })
-    }
+    }}
 
-    unsafe fn stage(&mut self, stage: DestroyActorStage) -> Result<Option<bool>, i32> {
+    unsafe fn stage(&mut self, stage: DestroyActorStage) -> Result<Option<bool>, i32> { unsafe {
         let actor = self.actor;
         let context = self.ctx;
         let services = self.services;
@@ -695,7 +695,7 @@ impl DestroyActorOps for NativeDestroyActorOps<'_> {
             }
         }
         Ok(None)
-    }
+    }}
 }
 
 unsafe fn destroy_actor_body(
@@ -779,7 +779,7 @@ unsafe fn cleanup_destroyed_body(
         if ctx.svc.is_editor()? == 0 && !force {
             compact_actors_body(ctx, lsvc)?;
         }
-        if ptr::addr_of!((*ctx.ulevel).first_deleted).read_unaligned() == (ptr::null_mut::<c_void>()) {
+        if ptr::addr_of!((*ctx.ulevel).first_deleted).read_unaligned().is_null() {
             return Ok(());
         }
 

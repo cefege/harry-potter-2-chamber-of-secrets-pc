@@ -508,7 +508,7 @@ impl Reach<'_> {
                 a_point = self.loc(); // adjust destination
                 self.far_move(real_loc)?;
             }
-            Ok(self.call_reachable(a_point, 15.0, null_mut())?)
+            self.call_reachable(a_point, 15.0, null_mut())
         }
     }
 
@@ -516,7 +516,7 @@ impl Reach<'_> {
     fn reachable(&self, a_point: FVector, threshold: f32, goal: *mut AActor) -> PawnResult<i32> {
         unsafe {
             if water(self.region_zone()) {
-                return Ok(self.call_swim_reachable(a_point, threshold, 0, goal)?);
+                return self.call_swim_reachable(a_point, threshold, 0, goal);
             }
             let phys = self.physics();
             if phys == PHYS_WALKING || phys == PHYS_SWIMMING {

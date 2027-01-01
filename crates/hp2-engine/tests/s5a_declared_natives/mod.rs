@@ -289,7 +289,7 @@ unsafe fn probe(access: CoreAccess<'_>, class: *mut UObject, ret: Option<&'stati
 pub unsafe fn invoke(access: CoreAccess<'_>, how: Caller, object: *mut UObject, class: &str, name: &str, args: &[A<'_>], ret: Ret) -> RuntimeResult<Outcome> {
     unsafe {
         let function = declared(access, class, name);
-        let decl = find_decl(class, name).unwrap();
+        let _decl = find_decl(class, name).unwrap();
         let mut outcome = Outcome::default();
         let out_slots = args.iter().filter_map(|arg| if let A::Out(slot) = arg { Some(*slot) } else { None }).collect::<Vec<_>>();
         match how {

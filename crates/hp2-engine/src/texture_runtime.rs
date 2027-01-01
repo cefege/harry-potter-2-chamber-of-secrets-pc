@@ -1039,7 +1039,7 @@ impl TextureArchiveIo for Flow<'_> {
         Ok(())
     }
     fn append_gray_palette_entry(&mut self, gray: u8, alpha: u8) -> Result<()> {
-        let color = usize::from(gray) * 0x010101 | (usize::from(alpha) << 24);
+        let color = (usize::from(gray) * 0x010101) | (usize::from(alpha) << 24);
         self.call(L::PaletteAppend, color, 0)?;
         Ok(())
     }

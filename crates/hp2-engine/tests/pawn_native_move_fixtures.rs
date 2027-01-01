@@ -212,8 +212,8 @@ unsafe fn setup(storage: &mut Storage, case: usize) {
         (*pawn).destination = FVector { x: 200., y: 0., z: (*pawn).base.location.z }; (*pawn).focus = (*pawn).destination;
         (*pawn).move_target = if case%5 == 4 { ptr::null_mut() } else { actor(case%4).cast() };
         (*pawn).face_target = if case%5 == 4 { ptr::null_mut() } else { actor((case+1)%4).cast() };
-        (*pawn).special_goal = if case%3 == 0 { actor(2).cast() } else { ptr::null_mut() };
-        (*pawn).base.instigator = if case%3 == 0 { ptr::null_mut() } else { pawn.cast() };
+        (*pawn).special_goal = if case.is_multiple_of(3) { actor(2).cast() } else { ptr::null_mut() };
+        (*pawn).base.instigator = if case.is_multiple_of(3) { ptr::null_mut() } else { pawn.cast() };
         (*pawn).next_pawn = if case&1 != 0 { actor(3).cast() } else { ptr::null_mut() }; (*info).pawn_list = pawn.cast();
         let first = actor(1).cast::<ANavigationPoint>(); let second = actor(2).cast::<ANavigationPoint>();
         (*info).navigation_point_list = first.cast(); (*first).next_navigation_point = second;
@@ -223,7 +223,7 @@ unsafe fn setup(storage: &mut Storage, case: usize) {
             storage.specs[i].collision_radius = 100; storage.specs[i].collision_height = 100; storage.specs[i].reach_flags = 7;
         }
         (*level).reach_specs.data = storage.specs.as_mut_ptr().cast(); (*level).reach_specs.num = (case%3) as i32; (*level).reach_specs.max = (case%3) as i32;
-        if case%3 > 0 { (*first).paths[0] = 0; (*second).upstream_paths[0] = 0; }
+        if !case.is_multiple_of(3) { (*first).paths[0] = 0; (*second).upstream_paths[0] = 0; }
         if case%3 > 1 { (*second).paths[0] = 1; (*first).upstream_paths[0] = 1; }
         if case&1 == 0 { (*actor(3).cast::<AInventory>()).my_marker = second.cast(); (*second.cast::<AInventorySpot>()).marked_item = actor(3).cast(); }
     }

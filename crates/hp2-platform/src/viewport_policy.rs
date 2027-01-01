@@ -4,7 +4,6 @@
 //! live viewport state, window-flags query, and mouse-grab update callbacks.
 //! Other policies and adapters in this module have their own call contracts.
 use crate::input_pump as pump;
-use crate::viewport;
 use std::ffi::c_void;
 
 /// Runs the source focus-only mouse capture transition against live owner state.

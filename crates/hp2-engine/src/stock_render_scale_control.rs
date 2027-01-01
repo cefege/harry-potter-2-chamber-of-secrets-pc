@@ -129,7 +129,7 @@ unsafe fn show_failure(a: CoreAccess<'_>, page: *mut UObject, failure: Failure) 
     let msg = unsafe { field(a, f.cast(), "msg", "Core.StrProperty", size_of::<TArrayRaw>(), size, true)? };
     let button = unsafe { field(a, f.cast(), "textButton1", "Core.StrProperty", size_of::<TArrayRaw>(), size, true)? };
     unsafe { field(a, f.cast(), "ReturnValue", "Core.ObjectProperty", size_of::<*mut c_void>(), size, true)?; }
-    let mut frame = vec![0u64; (size + 7) / 8];
+    let mut frame = vec![0u64; size.div_ceil(8)];
     let base = frame.as_mut_ptr().cast::<u8>();
     let mut allocated = Vec::new();
     let result = (|| -> RuntimeResult<()> {
@@ -213,7 +213,7 @@ unsafe fn create(a: CoreAccess<'_>, page: *mut UObject, state: &mut State) -> Ru
     let cl = arg("ControlClass", "Core.ClassProperty", size_of::<*mut c_void>())?;
     let x = arg("X", "Core.FloatProperty", 4)?; let y = arg("Y", "Core.FloatProperty", 4)?; let w = arg("W", "Core.FloatProperty", 4)?; let h = arg("H", "Core.FloatProperty", 4)?;
     arg("ReturnValue", "Core.ObjectProperty", size_of::<*mut c_void>())?;
-    let mut frame = vec![0u64; (size + 7) / 8]; let p = frame.as_mut_ptr().cast::<u8>();
+    let mut frame = vec![0u64; size.div_ceil(8)]; let p = frame.as_mut_ptr().cast::<u8>();
     unsafe { p.add(cl).cast::<*mut UClass>().write_unaligned(class); for (off, v) in [(x, 30f32), (y, 220f32), (w, 280f32), (h, 1f32)] { p.add(off).cast::<f32>().write_unaligned(v); } }
     let mut slider: *mut UObject = ptr::null_mut();
     unsafe { a.execute_event(page, f, p.cast(), (&raw mut slider).cast())?; }

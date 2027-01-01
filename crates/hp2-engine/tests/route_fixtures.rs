@@ -477,12 +477,10 @@ fn crosses(w: &WallDef, a: &FVector, b: &FVector) -> bool {
 
 unsafe extern "C" fn svc_app_frand(out: *mut f32) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow_mut(|w| {
+        out.write(WORLD.with_borrow_mut(|w| {
                 w.seed = w.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
                 ((w.seed >> 8) & 0x00FF_FFFF) as f32 / 16_777_216.0
-            })
-        })());
+            }));
     }
     0
 }
@@ -496,10 +494,10 @@ unsafe extern "C" fn svc_far_move_actor(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             let z = unsafe { (*dest.cast::<FVector>()).z };
             WORLD.with_borrow(|w| i32::from(z < w.farz))
-        })());
+        });
     }
     0
 }
@@ -511,10 +509,10 @@ unsafe extern "C" fn svc_point_reachable(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             let y = (*point.cast::<FVector>()).y;
             WORLD.with_borrow(|w| i32::from(y <= w.reachy))
-        })());
+        });
     }
     0
 }
@@ -526,10 +524,10 @@ unsafe extern "C" fn svc_actor_reachable(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             let y = (*other.cast::<AActor>()).location.y;
             WORLD.with_borrow(|w| i32::from(y <= w.reachy))
-        })());
+        });
     }
     0
 }
@@ -541,12 +539,12 @@ unsafe extern "C" fn svc_model_fast_line_check(
     out: *mut u8,
 ) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             let (e, s) = unsafe { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
             WORLD.with_borrow(|w| {
                 u8::from(!w.walls.iter().any(|wd| !wd.mover && crosses(wd, &s, &e)))
             })
-        })());
+        });
     }
     0
 }
@@ -559,7 +557,7 @@ unsafe extern "C" fn svc_single_line_hit_actor(
     out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             let (e, s) = unsafe { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
             WORLD.with_borrow(|w| {
                 let b = w.built.as_ref().expect("world built");
@@ -568,29 +566,26 @@ unsafe extern "C" fn svc_single_line_hit_actor(
                     .position(|wd| crosses(wd, &s, &e))
                     .map_or(ptr::null_mut(), |i| b.mover_of_wall[i])
             })
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn svc_navigation_point_list(_level: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| {
+        out.write(WORLD.with_borrow(|w| {
                 w.built
                     .as_ref()
                     .and_then(|b| b.np.first().copied())
                     .map_or(ptr::null_mut::<c_void>(), |p| p.cast::<c_void>())
-            })
-        })());
+            }));
     }
     0
 }
 
 unsafe extern "C" fn svc_actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| {
+        out.write(WORLD.with_borrow(|w| {
                 let hit = match w.ents.get(&(actor as usize)) {
                     Some(Ent::Node(i)) => {
                         kind == route::CLASS_NAVIGATION_POINT
@@ -601,20 +596,17 @@ unsafe extern "C" fn svc_actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32
                     Some(Ent::Item(_)) | None => false,
                 };
                 i32::from(hit)
-            })
-        })());
+            }));
     }
     0
 }
 
 unsafe extern "C" fn svc_mover_player_only(mover: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| match w.ents.get(&(mover as usize)) {
+        out.write(WORLD.with_borrow(|w| match w.ents.get(&(mover as usize)) {
                 Some(Ent::Mover(i)) => w.walls[*i].po,
                 _ => 0,
-            })
-        })());
+            }));
     }
     0
 }
@@ -625,24 +617,20 @@ unsafe extern "C" fn svc_event_special_cost(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| match w.ents.get(&(node as usize)) {
+        out.write(WORLD.with_borrow(|w| match w.ents.get(&(node as usize)) {
                 Some(Ent::Node(i)) => w.nodes[*i].scost,
                 _ => 0,
-            })
-        })());
+            }));
     }
     0
 }
 
 unsafe extern "C" fn svc_item_is_probing_touch(item: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
+        out.write(WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
                 Some(Ent::Item(i)) => i32::from(w.items[*i].probing != 0),
                 _ => 0,
-            })
-        })());
+            }));
     }
     0
 }
@@ -653,31 +641,27 @@ unsafe extern "C" fn svc_item_bot_desirability(
     out: *mut f32,
 ) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
+        out.write(WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
                 Some(Ent::Item(i)) => w.items[*i].desir,
                 _ => 0.0,
-            })
-        })());
+            }));
     }
     0
 }
 
 unsafe extern "C" fn svc_actor_name_index(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
-        out.write((|| {
-            WORLD.with_borrow(|w| match w.ents.get(&(actor as usize)) {
+        out.write(WORLD.with_borrow(|w| match w.ents.get(&(actor as usize)) {
                 Some(Ent::Node(i)) => NODE_NAME_BASE + *i as i32,
                 _ => -1,
-            })
-        })());
+            }));
     }
     0
 }
 
 unsafe extern "C" fn svc_actor_class(actor: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
-        out.write((|| {
+        out.write({
             // Class identity only: nav 1, spot 2, pawn 3, mover 4, item 5.
             let code: usize = WORLD.with_borrow(|w| match w.ents.get(&(actor as usize)) {
                 Some(Ent::Node(i)) => {
@@ -693,19 +677,19 @@ unsafe extern "C" fn svc_actor_class(actor: *mut c_void, out: *mut *mut c_void) 
                 None => 0,
             });
             code as *mut c_void
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn svc_log_actor(kind: i32, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         let name = refname(actor);
         WORLD.with_borrow_mut(|w| {
             w.log
                 .push(format!("log {} {name}", LOG_KINDS[kind as usize]))
         });
-    })();
+    };
     0
 }
 

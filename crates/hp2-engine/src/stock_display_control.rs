@@ -96,7 +96,7 @@ enum Arg<'a> { Str(&'a str), Float(f32), Int(i32), Bool(bool) }
 unsafe fn call(access: CoreAccess<'_>, object: *mut UObject, name: &str, args: &[(&str, Arg<'_>)], result: *mut c_void) -> RuntimeResult<()> {
     let f = unsafe { function(access, object, name)? };
     let size = usize::from(unsafe { (*f).parms_size });
-    let mut frame = vec![0u64; (size + 7) / 8]; let base = frame.as_mut_ptr().cast::<u8>();
+    let mut frame = vec![0u64; size.div_ceil(8)]; let base = frame.as_mut_ptr().cast::<u8>();
     let mut strings = Vec::new();
     // Validate every parameter before allocating any owned string.
     let mut offsets = Vec::new();
@@ -146,7 +146,7 @@ unsafe fn create(access: CoreAccess<'_>, page: *mut UObject, state: &mut State) 
     let class = unsafe { access.static_load_class(access.native_class("Core.Object")?, ptr::null_mut(), &"HGame.HPMenuOptionCombo\0".chars().map(u32::from).collect::<Vec<_>>(), 2)? };
     if class.is_null() { return Err(RuntimeError::new("Display menu combo class unavailable")); }
     let f = unsafe { function(access, page, "CreateControl")? };
-    let size = usize::from(unsafe { (*f).parms_size }); let mut frame = vec![0u64; (size + 7) / 8]; let p = frame.as_mut_ptr().cast::<u8>();
+    let size = usize::from(unsafe { (*f).parms_size }); let mut frame = vec![0u64; size.div_ceil(8)]; let p = frame.as_mut_ptr().cast::<u8>();
     let a = |name, kind, width| unsafe { field(access, f.cast(), name, kind, width, size, true) };
     let cl = a("ControlClass", "Core.ClassProperty", size_of::<*mut c_void>())?;
     let x = a("X", "Core.FloatProperty", 4)?; let y = a("Y", "Core.FloatProperty", 4)?; let w = a("W", "Core.FloatProperty", 4)?; let h = a("H", "Core.FloatProperty", 4)?;
@@ -240,9 +240,8 @@ unsafe fn notice(access: CoreAccess<'_>, page: *mut UObject, message: &str) -> R
     Ok(())
 }
 fn trace(access: CoreAccess<'_>, message: &str) {
-    if std::env::var_os("HP2_STOCK_DISPLAY_TRACE").as_deref() == Some(std::ffi::OsStr::new("1")) {
-        if let Ok(category) = access.intern_str("Log", FindName::Add) { let _ = access.emit_log(category, &format!("StockDisplayProbe {message}").chars().map(u32::from).collect::<Vec<_>>()); }
-    }
+    if std::env::var_os("HP2_STOCK_DISPLAY_TRACE").as_deref() == Some(std::ffi::OsStr::new("1"))
+        && let Ok(category) = access.intern_str("Log", FindName::Add) { let _ = access.emit_log(category, &format!("StockDisplayProbe {message}").chars().map(u32::from).collect::<Vec<_>>()); }
 }
 fn warn(access: CoreAccess<'_>, error: &impl std::fmt::Display) {
     if let Ok(category) = access.intern_str("Warning", FindName::Add) { let _ = access.emit_log(category, &format!("Display mode: {error}").chars().map(u32::from).collect::<Vec<_>>()); }
@@ -284,27 +283,23 @@ pub(crate) unsafe fn tick(access: CoreAccess<'_>) -> RuntimeResult<()> {
                 match unsafe { state.session.tick(access, now) } {
                     Ok(true) => {
                         trace(access, "timeout restored");
-                        if let Some(d) = &state.dialog {
-                            if d.object.live(access) && !unsafe { bool_prop(access, d.object.object, "bClosing")? } {
-                                if let Err(e) = unsafe { call(access, d.object.object, "Close", &[], ptr::null_mut()) } { warn(access, &e); }
-                            }
-                        }
+                        if let Some(d) = &state.dialog
+                            && d.object.live(access) && !unsafe { bool_prop(access, d.object.object, "bClosing")? }
+                                && let Err(e) = unsafe { call(access, d.object.object, "Close", &[], ptr::null_mut()) } { warn(access, &e); }
                     }
                     Ok(false) => {}
                     Err(e) => warn(access, &e),
                 }
                 if !state.session.pending() {
-                    if let Some(d) = &state.dialog {
-                        if d.object.live(access) && !unsafe { bool_prop(access, d.object.object, "bClosing")? } {
-                            if let Err(e) = unsafe { call(access, d.object.object, "Close", &[], ptr::null_mut()) } { warn(access, &e); }
-                        }
-                    }
+                    if let Some(d) = &state.dialog
+                        && d.object.live(access) && !unsafe { bool_prop(access, d.object.object, "bClosing")? }
+                            && let Err(e) = unsafe { call(access, d.object.object, "Close", &[], ptr::null_mut()) } { warn(access, &e); }
                     state.dialog = None;
                 }
             }
         }
-        if !state.session.pending() {
-            if let Some((vp, mode)) = state.requested.take() {
+        if !state.session.pending()
+            && let Some((vp, mode)) = state.requested.take() {
                 let page = state.controls.iter().find(|c| c.viewport.object == vp.object && c.page.live(access)).map(|c| c.page);
                 if vp.live(access) && unsafe { current(access, vp.object.cast())? } != mode {
                     match unsafe { state.session.begin(access, vp.object.cast(), mode, now) } {
@@ -326,7 +321,6 @@ pub(crate) unsafe fn tick(access: CoreAccess<'_>) -> RuntimeResult<()> {
                     }
                 }
             }
-        }
         for c in &state.controls {
             if let Ok(mode) = unsafe { current(access, c.viewport.object.cast()) } { unsafe { set_edit(access, c.combo.object, label(mode))?; } }
         }

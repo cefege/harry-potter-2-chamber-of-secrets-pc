@@ -985,16 +985,16 @@ impl SendBunchOps for NativeSendBunchOps<'_> {
         if status != 0 { Err(Thrown) } else { Ok(()) }
     }
 
-    unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Thrown> {
+    unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Thrown> { unsafe {
         let mut error = 0;
         call!((self.0.chan_out_bunch_is_error)(bunch, &mut error));
         Ok(error != 0)
-    }
+    }}
 
     unsafe fn out_stats(
         &self,
         connection: *mut UNetConnection,
-    ) -> Result<(i32, i32, *mut c_void), Thrown> {
+    ) -> Result<(i32, i32, *mut c_void), Thrown> { unsafe {
         let mut bits = 0;
         let mut bytes = 0;
         let mut end = ptr::null_mut();
@@ -1002,47 +1002,47 @@ impl SendBunchOps for NativeSendBunchOps<'_> {
         call!((self.0.chan_conn_out_num_bytes)(connection.cast(), &mut bytes));
         call!((self.0.chan_conn_last_end)(connection.cast(), &mut end));
         Ok((bits, bytes, end))
-    }
+    }}
 
-    unsafe fn last_out(&self, connection: *mut UNetConnection) -> Result<*mut FOutBunch, Thrown> {
+    unsafe fn last_out(&self, connection: *mut UNetConnection) -> Result<*mut FOutBunch, Thrown> { unsafe {
         let mut last = ptr::null_mut();
         call!((self.0.chan_conn_last_out)(connection.cast(), &mut last));
         Ok(last)
-    }
+    }}
 
-    unsafe fn bunch_num_bytes(&self, bunch: *mut FOutBunch) -> Result<i32, Thrown> {
+    unsafe fn bunch_num_bytes(&self, bunch: *mut FOutBunch) -> Result<i32, Thrown> { unsafe {
         let mut bytes = 0;
         call!((self.0.chan_out_bunch_num_bytes)(bunch, &mut bytes));
         Ok(bytes)
-    }
+    }}
 
     unsafe fn append_to_last(
         &self,
         last: *mut FOutBunch,
         bunch: *mut FOutBunch,
-    ) -> Result<(), Thrown> {
+    ) -> Result<(), Thrown> { unsafe {
         let mut data = ptr::null();
         let mut bits = 0;
         call!((self.0.chan_out_bunch_data)(bunch, &mut data));
         call!((self.0.chan_out_bunch_num_bits)(bunch, &mut bits));
         call!((self.0.chan_out_bunch_serialize_bits)(last, data, bits));
         Ok(())
-    }
+    }}
 
-    unsafe fn last_out_bunch(&self, connection: *mut UNetConnection) -> Result<*mut FOutBunch, Thrown> {
+    unsafe fn last_out_bunch(&self, connection: *mut UNetConnection) -> Result<*mut FOutBunch, Thrown> { unsafe {
         let mut bunch = ptr::null_mut();
         call!((self.0.chan_conn_last_out_bunch_get)(connection.cast(), &mut bunch));
         Ok(bunch)
-    }
+    }}
 
     unsafe fn pop_last_start(
         &self,
         connection: *mut UNetConnection,
         end: *mut c_void,
-    ) -> Result<(), Thrown> {
+    ) -> Result<(), Thrown> { unsafe {
         call!((self.0.chan_mark_pop_last_start)(connection.cast(), end));
         Ok(())
-    }
+    }}
 
     unsafe fn copy_out(&self, bunch: *mut FOutBunch) -> Result<*mut FOutBunch, Thrown> {
         unsafe { net_bunch::copy_out(&self.0.bunches, bunch) }
@@ -1057,30 +1057,30 @@ impl SendBunchOps for NativeSendBunchOps<'_> {
         &self,
         connection: *mut UNetConnection,
         bunch: *mut FOutBunch,
-    ) -> Result<(), Thrown> {
+    ) -> Result<(), Thrown> { unsafe {
         call!((self.0.chan_conn_last_out_bunch_set)(connection.cast(), bunch));
         Ok(())
-    }
+    }}
 
     unsafe fn send_raw(
         &self,
         connection: *mut UNetConnection,
         bunch: *mut FOutBunch,
-    ) -> Result<i32, Thrown> {
+    ) -> Result<i32, Thrown> { unsafe {
         let mut packet = 0;
         call!((self.0.chan_conn_send_raw_bunch)(connection.cast(), bunch, 1, &mut packet));
         Ok(packet)
-    }
+    }}
 
-    unsafe fn set_closing(&self, channel: *mut UChannel) -> Result<(), Thrown> {
+    unsafe fn set_closing(&self, channel: *mut UChannel) -> Result<(), Thrown> { unsafe {
         call!((self.0.chan_virtual_set_closing_flag)(channel.cast()));
         Ok(())
-    }
+    }}
 
-    unsafe fn set_last_end(&self, connection: *mut UNetConnection) -> Result<(), Thrown> {
+    unsafe fn set_last_end(&self, connection: *mut UNetConnection) -> Result<(), Thrown> { unsafe {
         call!((self.0.chan_mark_set_last_end)(connection.cast(), connection.cast()));
         Ok(())
-    }
+    }}
 }
 /// Canonical Core send path for a live channel and Core-allocated bunch.
 ///
@@ -1814,19 +1814,19 @@ impl ControlSendOps for NativeControlSendOps<'_> {
         &self,
         bunch: *mut FOutBunch,
         text: *const u32,
-    ) -> Result<(), Thrown> {
+    ) -> Result<(), Thrown> { unsafe {
         net_bunch::with_string(|string| {
             net_bunch::assign_string(string, text)?;
             call!((self.0.chan_out_bunch_serialize_string)(bunch, string));
             Ok(())
         })
-    }
+    }}
 
-    unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Thrown> {
+    unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Thrown> { unsafe {
         let mut error = 0;
         call!((self.0.chan_out_bunch_is_error)(bunch, &mut error));
         Ok(error != 0)
-    }
+    }}
 
     fn log_overflow(&self) -> Result<(), Thrown> {
         unsafe { call!((self.0.chan_log_control_overflow)()); }
@@ -2215,11 +2215,11 @@ pub(crate) unsafe fn set_actor_with<O: ActorSetActorOps>(
     unsafe {
         let base = channel.cast::<UChannel>();
         if (*base).closing != 0 {
-            let expression = std::ffi::CStr::from_bytes_with_nul_unchecked(b"!Closing\0");
+            let expression = c"!Closing";
             ops.check_fail(expression, 648)?;
         }
         if !(*channel).actor.is_null() {
-            let expression = std::ffi::CStr::from_bytes_with_nul_unchecked(b"Actor==NULL\0");
+            let expression = c"Actor==NULL";
             ops.check_fail(expression, 649)?;
         }
         (*channel).actor = actor;
@@ -2273,7 +2273,7 @@ pub(crate) unsafe fn actor_received_bunch_with<O: ActorReceiveOps>(
     unsafe {
         let base = channel.cast::<UChannel>();
         if (*base).closing != 0 {
-            let expression = std::ffi::CStr::from_bytes_with_nul_unchecked(b"!Closing\0");
+            let expression = c"!Closing";
             ops.check_fail(expression, 704)?;
         }
         if (*base).broken != 0 { return Ok(()); }
@@ -2395,7 +2395,7 @@ pub(crate) unsafe fn actor_received_bunch_with<O: ActorReceiveOps>(
                 let name = ops.field_name(field)?;
                 let function = ops.function_find((*channel).actor, name)?;
                 if function.is_null() {
-                    let expression = std::ffi::CStr::from_bytes_with_nul_unchecked(b"Function\0");
+                    let expression = c"Function";
                     ops.check_fail(expression, 856)?;
                     return Ok(());
                 }
@@ -2788,289 +2788,289 @@ struct NativeActorOps<'a> {
 
 impl ActorSetActorOps for NativeActorOps<'_> {
     type Error = Thrown;
-    unsafe fn check_fail(&mut self, expression: &'static std::ffi::CStr, line: i32) -> Result<(), Thrown> {
+    unsafe fn check_fail(&mut self, expression: &'static std::ffi::CStr, line: i32) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_check_failed)(expression.as_ptr(), b"UnChan.cpp\0".as_ptr().cast(), line));
         Err(Thrown)
-    }
-    unsafe fn actor_class(&mut self, actor: *mut c_void) -> Result<*mut UClass, Thrown> {
+    }}
+    unsafe fn actor_class(&mut self, actor: *mut c_void) -> Result<*mut UClass, Thrown> { unsafe {
         let mut class = ptr::null_mut();
         call!((self.services.chan_actor_get_class)(actor, &mut class));
         Ok(class.cast())
-    }
-    unsafe fn class_net_cache(&mut self, map: *mut UPackageMap, class: *mut UClass) -> Result<*mut FClassNetCache, Thrown> {
+    }}
+    unsafe fn class_net_cache(&mut self, map: *mut UPackageMap, class: *mut UClass) -> Result<*mut FClassNetCache, Thrown> { unsafe {
         let mut cache = ptr::null_mut();
         call!((self.services.chan_map_class_cache)(map.cast(), class.cast(), &mut cache));
         Ok(cache.cast())
-    }
-    unsafe fn actor_channel_set(&mut self, connection: *mut UNetConnection, actor: *mut c_void, channel: *mut UActorChannel) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_channel_set(&mut self, connection: *mut UNetConnection, actor: *mut c_void, channel: *mut UActorChannel) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_channels_set)(ptr::addr_of_mut!((*connection).actor_channels).cast(), actor, channel.cast()));
         Ok(())
-    }
-    unsafe fn rep_eval_add_zeroed(&mut self, channel: *mut UActorChannel, count: i32) -> Result<(), Thrown> {
+    }}
+    unsafe fn rep_eval_add_zeroed(&mut self, channel: *mut UActorChannel, count: i32) -> Result<(), Thrown> { unsafe {
         let mut start = 0;
         call!((self.services.chan_array_add_zeroed)(ptr::addr_of_mut!((*channel).rep_eval), count, &mut start));
         Ok(())
-    }
-    unsafe fn actor_flags(&mut self, actor: *mut c_void) -> Result<(i32, i32, i32, i32), Thrown> {
+    }}
+    unsafe fn actor_flags(&mut self, actor: *mut c_void) -> Result<(i32, i32, i32, i32), Thrown> { unsafe {
         let (mut valid, mut temporary, mut is_static, mut no_delete) = (0, 0, 0, 0);
         call!((self.services.chan_actor_flags)(actor, &mut valid, &mut temporary, &mut is_static, &mut no_delete));
         Ok((valid, temporary, is_static, no_delete))
-    }
-    unsafe fn recent_add(&mut self, channel: *mut UActorChannel, size: i32) -> Result<*mut u8, Thrown> {
+    }}
+    unsafe fn recent_add(&mut self, channel: *mut UActorChannel, size: i32) -> Result<*mut u8, Thrown> { unsafe {
         let mut start = 0;
         call!((self.services.chan_recent_add)(ptr::addr_of_mut!((*channel).recent), size, &mut start));
         Ok((*channel).recent.data.cast::<u8>().add(start as usize))
-    }
-    unsafe fn object_init_properties(&mut self, data: *mut u8, size: i32, class: *mut UClass) -> Result<(), Thrown> {
+    }}
+    unsafe fn object_init_properties(&mut self, data: *mut u8, size: i32, class: *mut UClass) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_object_init_properties)(data, size, class.cast()));
         Ok(())
-    }
-    unsafe fn property_metadata(&mut self, property: *mut UProperty) -> Result<ActorPropertyMetadata, Thrown> {
+    }}
+    unsafe fn property_metadata(&mut self, property: *mut UProperty) -> Result<ActorPropertyMetadata, Thrown> { unsafe {
         let (mut offset, mut element_size, mut array_dim, mut index, mut flags) = (0, 0, 0, 0, 0);
         call!((self.services.chan_property_metadata)(property.cast(), &mut offset, &mut element_size, &mut array_dim, &mut index, &mut flags));
         Ok(ActorPropertyMetadata { offset, element_size, array_dim, index, flags })
-    }
-    unsafe fn property_bool_mask(&mut self, property: *mut UProperty) -> Result<u32, Thrown> {
+    }}
+    unsafe fn property_bool_mask(&mut self, property: *mut UProperty) -> Result<u32, Thrown> { unsafe {
         Ok((*property.cast::<UBoolProperty>()).bit_mask)
-    }
-    unsafe fn property_is_bool(&mut self, property: *mut UProperty) -> Result<bool, Thrown> {
+    }}
+    unsafe fn property_is_bool(&mut self, property: *mut UProperty) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_property_is_bool)(property.cast(), &mut value));
         Ok(value != 0)
-    }
-    unsafe fn property_destroy_value(&mut self, property: *mut UProperty, data: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn property_destroy_value(&mut self, property: *mut UProperty, data: *mut c_void) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_property_destroy_value)(property.cast(), data.cast()));
         Ok(())
-    }
-    unsafe fn mem_zero(&mut self, data: *mut u8, size: i32) -> Result<(), Thrown> {
+    }}
+    unsafe fn mem_zero(&mut self, data: *mut u8, size: i32) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_mem_zero)(data, size));
         Ok(())
-    }
-    unsafe fn retirement_empty(&mut self, channel: *mut UActorChannel, count: i32) -> Result<(), Thrown> {
+    }}
+    unsafe fn retirement_empty(&mut self, channel: *mut UActorChannel, count: i32) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_retirement_empty)(ptr::addr_of_mut!((*channel).retirement), count));
         Ok(())
-    }
-    unsafe fn retirement_num(&mut self, channel: *mut UActorChannel) -> Result<i32, Thrown> {
+    }}
+    unsafe fn retirement_num(&mut self, channel: *mut UActorChannel) -> Result<i32, Thrown> { unsafe {
         let mut count = 0;
         call!((self.services.chan_array_num)(ptr::addr_of!((*channel).retirement), &mut count));
         Ok(count)
-    }
-    unsafe fn retirement_add(&mut self, channel: *mut UActorChannel) -> Result<(), Thrown> {
+    }}
+    unsafe fn retirement_add(&mut self, channel: *mut UActorChannel) -> Result<(), Thrown> { unsafe {
         let mut index = 0;
         call!((self.services.chan_retirement_add)(ptr::addr_of_mut!((*channel).retirement), &mut index));
         Ok(())
-    }
+    }}
 }
 
 impl ActorReceiveOps for NativeActorOps<'_> {
-    unsafe fn invalid_new_channel_packet(&mut self, bunch: *mut FInBunch) -> Result<(), Thrown> {
+    unsafe fn invalid_new_channel_packet(&mut self, bunch: *mut FInBunch) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_log_invalid_new_channel_packet)((*bunch).b_open as i32, (*bunch).b_close as i32, (*bunch).b_reliable as i32));
         Ok(())
-    }
-    unsafe fn serialize_object(&mut self, bunch: *mut FInBunch) -> Result<*mut c_void, Thrown> {
+    }}
+    unsafe fn serialize_object(&mut self, bunch: *mut FInBunch) -> Result<*mut c_void, Thrown> { unsafe {
         let mut object = ptr::null_mut();
         call!((self.services.chan_bunch_serialize_object)(bunch, &mut object));
         Ok(object)
-    }
-    unsafe fn object_is_actor(&mut self, object: *mut c_void) -> Result<bool, Thrown> {
+    }}
+    unsafe fn object_is_actor(&mut self, object: *mut c_void) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_object_is_actor)(object, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn object_is_class(&mut self, object: *mut c_void) -> Result<bool, Thrown> {
+    }}
+    unsafe fn object_is_class(&mut self, object: *mut c_void) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_object_is_class)(object, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn class_is_actor_subclass(&mut self, class: *mut c_void) -> Result<bool, Thrown> {
+    }}
+    unsafe fn class_is_actor_subclass(&mut self, class: *mut c_void) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_class_is_actor_subclass)(class, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn log_invalid_actor_class(&mut self) -> Result<(), Thrown> {
+    }}
+    unsafe fn log_invalid_actor_class(&mut self) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_log_invalid_actor_class)());
         Ok(())
-    }
-    unsafe fn serialize_vector(&mut self, bunch: *mut FInBunch) -> Result<FVector, Thrown> {
+    }}
+    unsafe fn serialize_vector(&mut self, bunch: *mut FInBunch) -> Result<FVector, Thrown> { unsafe {
         let mut value = FVector { x: 0.0, y: 0.0, z: 0.0 };
         call!((self.services.chan_bunch_serialize_vector)(bunch, (&mut value as *mut FVector).cast()));
         Ok(value)
-    }
-    unsafe fn spawn_actor(&mut self, level: *mut c_void, class: *mut c_void, location: FVector) -> Result<*mut c_void, Thrown> {
+    }}
+    unsafe fn spawn_actor(&mut self, level: *mut c_void, class: *mut c_void, location: FVector) -> Result<*mut c_void, Thrown> { unsafe {
         crate::level_spawn_actor::virtual_spawn_actor(
             level, class, FName { index: 0 }, ptr::null_mut(), ptr::null_mut(), location,
             FRotator { pitch: 0, yaw: 0, roll: 0 }, ptr::null_mut(), 1, 1,
         ).map(|actor| actor as *mut c_void).map_err(|_| Thrown)
-    }
-    unsafe fn log_actor_not_spawned(&mut self) -> Result<(), Thrown> {
+    }}
+    unsafe fn log_actor_not_spawned(&mut self) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_log_actor_not_spawned)());
         Ok(())
-    }
-    unsafe fn actor_pre_net_receive(&mut self, actor: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_pre_net_receive(&mut self, actor: *mut c_void) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_pre_net_receive)(actor));
         Ok(())
-    }
-    unsafe fn actor_post_net_receive(&mut self, actor: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_post_net_receive(&mut self, actor: *mut c_void) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_post_net_receive)(actor));
         Ok(())
-    }
-    unsafe fn actor_post_net_begin_play(&mut self, actor: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_post_net_begin_play(&mut self, actor: *mut c_void) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_post_net_begin_play)(actor));
         Ok(())
-    }
-    unsafe fn actor_is_player_pawn(&mut self, actor: *mut c_void) -> Result<bool, Thrown> {
+    }}
+    unsafe fn actor_is_player_pawn(&mut self, actor: *mut c_void) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_actor_is_player_pawn)(actor, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn actor_player(&mut self, actor: *mut c_void) -> Result<*mut c_void, Thrown> {
+    }}
+    unsafe fn actor_player(&mut self, actor: *mut c_void) -> Result<*mut c_void, Thrown> { unsafe {
         let mut player = ptr::null_mut();
         call!((self.services.chan_actor_player)(actor, &mut player));
         Ok(player)
-    }
-    unsafe fn player_is_viewport(&mut self, player: *mut c_void) -> Result<bool, Thrown> {
+    }}
+    unsafe fn player_is_viewport(&mut self, player: *mut c_void) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_player_is_viewport)(player, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn cache_max_index(&mut self, cache: *mut FClassNetCache) -> Result<i32, Thrown> {
+    }}
+    unsafe fn cache_max_index(&mut self, cache: *mut FClassNetCache) -> Result<i32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_cache_max_index)(cache.cast(), &mut value));
         Ok(value)
-    }
-    unsafe fn bunch_read_int(&mut self, bunch: *mut FInBunch, max_index: i32) -> Result<i32, Thrown> {
+    }}
+    unsafe fn bunch_read_int(&mut self, bunch: *mut FInBunch, max_index: i32) -> Result<i32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_bunch_read_int)(bunch, max_index, &mut value));
         Ok(value)
-    }
-    unsafe fn bunch_is_error(&mut self, bunch: *mut FInBunch) -> Result<bool, Thrown> {
+    }}
+    unsafe fn bunch_is_error(&mut self, bunch: *mut FInBunch) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_bunch_is_error)(bunch, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn cache_from_index(&mut self, cache: *mut FClassNetCache, index: i32) -> Result<*mut FFieldNetCache, Thrown> {
+    }}
+    unsafe fn cache_from_index(&mut self, cache: *mut FClassNetCache, index: i32) -> Result<*mut FFieldNetCache, Thrown> { unsafe {
         let mut field = ptr::null_mut();
         call!((self.services.chan_cache_from_index)(cache.cast(), index, &mut field));
         Ok(field.cast())
-    }
-    unsafe fn field_kind(&mut self, field: *mut c_void) -> Result<i32, Thrown> {
+    }}
+    unsafe fn field_kind(&mut self, field: *mut c_void) -> Result<i32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_field_kind)(field, &mut value));
         Ok(value)
-    }
-    unsafe fn property_owner_class(&mut self, property: *mut UProperty) -> Result<*mut UClass, Thrown> {
+    }}
+    unsafe fn property_owner_class(&mut self, property: *mut UProperty) -> Result<*mut UClass, Thrown> { unsafe {
         let mut class = ptr::null_mut();
         call!((self.services.chan_property_owner_class)(property.cast(), &mut class));
         Ok(class.cast())
-    }
-    unsafe fn actor_roles(&mut self, actor: *mut c_void) -> Result<(u8, u8), Thrown> {
+    }}
+    unsafe fn actor_roles(&mut self, actor: *mut c_void) -> Result<(u8, u8), Thrown> { unsafe {
         let (mut role, mut remote) = (0, 0);
         call!((self.services.chan_actor_get_roles)(actor, &mut role, &mut remote));
         Ok((role as u8, remote as u8))
-    }
-    unsafe fn frame_step_condition(&mut self, actor: *mut c_void, owner_class: *mut UClass, offset: i32) -> Result<u32, Thrown> {
+    }}
+    unsafe fn frame_step_condition(&mut self, actor: *mut c_void, owner_class: *mut UClass, offset: i32) -> Result<u32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_frame_step_condition)(actor, owner_class.cast(), offset, ptr::null_mut(), &mut value));
         Ok(value)
-    }
-    unsafe fn retirement_get(&mut self, channel: *mut UActorChannel, index: i32) -> Result<*mut c_void, Thrown> {
+    }}
+    unsafe fn retirement_get(&mut self, channel: *mut UActorChannel, index: i32) -> Result<*mut c_void, Thrown> { unsafe {
         let mut value = ptr::null_mut();
         call!((self.services.chan_retirement_get)(ptr::addr_of_mut!((*channel).retirement).cast(), index, &mut value));
         Ok(value)
-    }
-    unsafe fn retirement_in_packet(&mut self, retirement: *mut c_void) -> Result<i32, Thrown> {
+    }}
+    unsafe fn retirement_in_packet(&mut self, retirement: *mut c_void) -> Result<i32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_retirement_in_packet)(retirement, &mut value));
         Ok(value)
-    }
-    unsafe fn retirement_set_in_packet(&mut self, retirement: *mut c_void, packet: i32) -> Result<(), Thrown> {
+    }}
+    unsafe fn retirement_set_in_packet(&mut self, retirement: *mut c_void, packet: i32) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_retirement_set_in_packet)(retirement, packet));
         Ok(())
-    }
-    unsafe fn with_network_mem_scope<T>(&mut self, body: impl FnOnce(&mut Self) -> Result<T, Thrown>) -> Result<T, Thrown> {
+    }}
+    unsafe fn with_network_mem_scope<T>(&mut self, body: impl FnOnce(&mut Self) -> Result<T, Thrown>) -> Result<T, Thrown> { unsafe {
         let scope = NetworkMemScope::new((self.services.chan_mem_stack)());
         let result = body(self);
         drop(scope);
         result
-    }
-    unsafe fn mem_new_zeroed(&mut self, size: i32) -> Result<*mut u8, Thrown> {
+    }}
+    unsafe fn mem_new_zeroed(&mut self, size: i32) -> Result<*mut u8, Thrown> { unsafe {
         let mut value = ptr::null_mut();
         call!((self.services.chan_mem_new_zeroed)(size, &mut value));
         Ok(value)
-    }
-    unsafe fn property_net_serialize(&mut self, property: *mut UProperty, bunch: *mut FInBunch, map: *mut UPackageMap, data: *mut u8) -> Result<(), Thrown> {
+    }}
+    unsafe fn property_net_serialize(&mut self, property: *mut UProperty, bunch: *mut FInBunch, map: *mut UPackageMap, data: *mut u8) -> Result<(), Thrown> { unsafe {
         let mut mapped = 0;
         call!((self.services.chan_property_net_serialize)(property.cast(), bunch.cast(), map.cast(), data, &mut mapped));
         Ok(())
-    }
-    unsafe fn property_copy_single(&mut self, property: *mut UProperty, destination: *mut u8, source: *mut u8) -> Result<(), Thrown> {
+    }}
+    unsafe fn property_copy_single(&mut self, property: *mut UProperty, destination: *mut u8, source: *mut u8) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_property_copy_single)(property.cast(), destination, source));
         Ok(())
-    }
-    unsafe fn bunch_serialize_byte(&mut self, bunch: *mut FInBunch) -> Result<u8, Thrown> {
+    }}
+    unsafe fn bunch_serialize_byte(&mut self, bunch: *mut FInBunch) -> Result<u8, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_bunch_serialize_byte)(bunch, &mut value));
         Ok(value)
-    }
-    unsafe fn field_name(&mut self, field: *mut c_void) -> Result<i32, Thrown> {
+    }}
+    unsafe fn field_name(&mut self, field: *mut c_void) -> Result<i32, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_field_name)(field, (&mut value as *mut i32).cast()));
         Ok(value)
-    }
-    unsafe fn function_find(&mut self, actor: *mut c_void, name: i32) -> Result<*mut UFunction, Thrown> {
+    }}
+    unsafe fn function_find(&mut self, actor: *mut c_void, name: i32) -> Result<*mut UFunction, Thrown> { unsafe {
         let mut name = name;
         let mut function = ptr::null_mut();
         call!((self.services.chan_function_find)(actor, (&mut name as *mut i32).cast(), &mut function));
         Ok(function.cast())
-    }
-    unsafe fn function_super(&mut self, function: *mut UFunction) -> Result<*mut UFunction, Thrown> {
+    }}
+    unsafe fn function_super(&mut self, function: *mut UFunction) -> Result<*mut UFunction, Thrown> { unsafe {
         let mut parent = ptr::null_mut();
         call!((self.services.chan_function_super)(function.cast(), &mut parent));
         Ok(parent.cast())
-    }
-    unsafe fn function_metadata(&mut self, function: *mut UFunction) -> Result<(*mut UClass, i32), Thrown> {
+    }}
+    unsafe fn function_metadata(&mut self, function: *mut UFunction) -> Result<(*mut UClass, i32), Thrown> { unsafe {
         let (mut class, mut size) = (ptr::null_mut(), 0);
         let (mut metadata_a, mut metadata_b) = (ptr::null_mut(), ptr::null_mut());
         call!((self.services.chan_function_metadata)(function.cast(), &mut class, &mut size, &mut metadata_a, &mut metadata_b));
         Ok((class.cast(), size))
-    }
-    unsafe fn log_received_unwanted_function(&mut self, name: i32, actor: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn log_received_unwanted_function(&mut self, name: i32, actor: *mut c_void) -> Result<(), Thrown> { unsafe {
         let mut name = name;
         call!((self.services.chan_log_received_unwanted_function)((&mut name as *mut i32).cast(), actor));
         Ok(())
-    }
-    unsafe fn function_param_first(&mut self, function: *mut UFunction) -> Result<*mut UProperty, Thrown> {
+    }}
+    unsafe fn function_param_first(&mut self, function: *mut UFunction) -> Result<*mut UProperty, Thrown> { unsafe {
         let mut parameter = ptr::null_mut();
         call!((self.services.chan_function_param_first)(function.cast(), &mut parameter));
         Ok(parameter.cast())
-    }
-    unsafe fn function_param_next(&mut self, parameter: *mut UProperty) -> Result<*mut UProperty, Thrown> {
+    }}
+    unsafe fn function_param_next(&mut self, parameter: *mut UProperty) -> Result<*mut UProperty, Thrown> { unsafe {
         let mut next = ptr::null_mut();
         call!((self.services.chan_function_param_next)(parameter.cast(), &mut next));
         Ok(next.cast())
-    }
-    unsafe fn object_to_index(&mut self, map: *mut UPackageMap, object: *mut c_void) -> Result<i32, Thrown> {
+    }}
+    unsafe fn object_to_index(&mut self, map: *mut UPackageMap, object: *mut c_void) -> Result<i32, Thrown> { unsafe {
         let mut index = crate::prim::INDEX_NONE;
         call!((self.services.chan_object_to_index)(map.cast(), object, &mut index));
         Ok(index)
-    }
-    unsafe fn bunch_read_bit(&mut self, bunch: *mut FInBunch) -> Result<bool, Thrown> {
+    }}
+    unsafe fn bunch_read_bit(&mut self, bunch: *mut FInBunch) -> Result<bool, Thrown> { unsafe {
         let mut value = 0;
         call!((self.services.chan_bunch_read_bit)(bunch, &mut value));
         Ok(value != 0)
-    }
-    unsafe fn actor_set_client_demo_net_func(&mut self, actor: *mut c_void, value: bool) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_set_client_demo_net_func(&mut self, actor: *mut c_void, value: bool) -> Result<(), Thrown> { unsafe {
         (*actor.cast::<AActor>()).set_b_client_demo_net_func(value);
         Ok(())
-    }
-    unsafe fn actor_process_event(&mut self, actor: *mut c_void, function: *mut UFunction, parameters: *mut u8) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_process_event(&mut self, actor: *mut c_void, function: *mut UFunction, parameters: *mut u8) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_process_event)(actor, function.cast(), parameters));
         Ok(())
-    }
-    unsafe fn actor_handle_client_player(&mut self, connection: *mut UNetConnection, actor: *mut c_void) -> Result<(), Thrown> {
+    }}
+    unsafe fn actor_handle_client_player(&mut self, connection: *mut UNetConnection, actor: *mut c_void) -> Result<(), Thrown> { unsafe {
         call!((self.services.chan_actor_handle_client_player)(connection.cast(), actor));
         Ok(())
-    }
+    }}
 }
 
 
@@ -3754,7 +3754,7 @@ pub unsafe fn file_tick_with<O: FileTickOps>(
                 if ops.bunch_is_error(bunch)? {
                     ops.check_failed(c"!Bunch.IsError()", 1134)?;
                 }
-                let _ = ops.send_bunch(base, bunch)?;
+                ops.send_bunch(base, bunch)?;
                 ops.flush_net(connection)?;
                 if (*bunch).b_close != 0 {
                     ops.delete_archive((*channel).send_file_ar)?;

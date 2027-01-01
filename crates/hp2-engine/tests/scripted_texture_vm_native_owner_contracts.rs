@@ -28,7 +28,7 @@ fn mip_slots(mip: *mut FMipmap) -> LazyArraySlots {
     let lazy = unsafe { ptr::addr_of_mut!((*mip).data_array) };
     LazyArraySlots { array: unsafe { lazy.cast::<u8>().add(generated::TLazyBytes::TARRAY_BYTE_OFFSET).cast() }, loader: unsafe { lazy.cast::<u8>().add(generated::TLazyBytes::FLAZYLOADER_OFFSET).cast() }, saved_archive: unsafe { ptr::addr_of_mut!((*mip).data_array.saved_ar) }, saved_position: unsafe { ptr::addr_of_mut!((*mip).data_array.saved_pos) } }
 }
-unsafe fn set_mip(access: CoreAccess<'_>, texture: *mut UTexture, side: i32, bytes: &[u8]) {
+unsafe fn set_mip(access: CoreAccess<'_>, texture: *mut UTexture, side: i32, bytes: &[u8]) { unsafe {
     let raw = ptr::addr_of_mut!((*texture).mips);
     let slots = Hp2ArraySlots { data: ptr::addr_of_mut!((*raw).data), num: ptr::addr_of_mut!((*raw).num), max: ptr::addr_of_mut!((*raw).max) };
     unsafe { slots.max.write_unaligned(1); array_storage::realloc(slots, size_of::<FMipmap>() as i32, ptr::null(), array_storage::system_allocator()).unwrap(); }
@@ -36,7 +36,7 @@ unsafe fn set_mip(access: CoreAccess<'_>, texture: *mut UTexture, side: i32, byt
     unsafe { mip.write(std::mem::zeroed()); (*mip).base.u_size = side; (*mip).base.v_size = side; (*mip).base.u_bits = (32 - (side - 1).leading_zeros()) as u8; (*mip).base.v_bits = (32 - (side - 1).leading_zeros()) as u8; lazy_array::lazy_array_initialize(access, mip_slots(mip)).unwrap(); }
     let byte_array = unsafe { ptr::addr_of_mut!((*mip).data_array).cast::<u8>().add(generated::TLazyBytes::TARRAY_BYTE_OFFSET).cast::<TArrayRaw>() };
     unsafe { set_values(byte_array, bytes); slots.num.write_unaligned(1); }
-}
+}}
 unsafe fn palette(access: CoreAccess<'_>, outer: *mut UObject) -> *mut UPalette {
     let p = unsafe { construct(access, "Engine.Palette", outer) }.cast::<UPalette>();
     let colors: Vec<FColor> = (0..256).map(|i| FColor { r: i as u8, g: i as u8, b: i as u8, a: 255 }).collect();
@@ -52,7 +52,7 @@ unsafe fn pixels(texture: *mut UTexture) -> Vec<u8> {
     let mips = unsafe { ptr::read_unaligned(ptr::addr_of!((*texture).mips)) };
     let mip = unsafe { &*mips.data.cast::<FMipmap>() };
     let size = unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() as usize * ptr::addr_of!((*texture).base.v_size).read_unaligned() as usize };
-    let data = unsafe { ptr::addr_of!((*mip).data_array.data).read_unaligned().cast::<u8>() };
+    let data = unsafe { ptr::addr_of!(mip.data_array.data).read_unaligned().cast::<u8>() };
     unsafe { std::slice::from_raw_parts(data, size).to_vec() }
 }
 

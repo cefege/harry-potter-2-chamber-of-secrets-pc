@@ -93,7 +93,7 @@ unsafe fn schema(function: *mut UFunction) -> ScriptSignature {
             let is_array = identity.ends_with(".Values");
             let inner = if is_array {
                 let p = (*property.cast::<UArrayProperty>()).inner.cast::<UProperty>();
-                Some(&*INNER.get_or_init(|| ScriptFieldDescriptor { identity: "SavedAotDynamicFixture.Suite.Read.Values.Element",
+                Some(INNER.get_or_init(|| ScriptFieldDescriptor { identity: "SavedAotDynamicFixture.Suite.Read.Values.Element",
                     kind: "Core.IntProperty", offset: (*p).offset as usize, element_size: (*p).element_size as usize,
                     array_dim: (*p).array_dim as usize, property_flags: (*p).property_flags.into(), bit_mask: 0,
                     type_identity: None, inner: None, fixed_count: None }))

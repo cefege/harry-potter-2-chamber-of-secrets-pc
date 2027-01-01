@@ -48,7 +48,7 @@ impl<'a> CoronaState<'a> {
         frame: *mut FSceneNode,
         op: DrawOperation,
         packet: &mut Hp2ScenePipelineDrawPacket,
-    ) -> RuntimeResult<()> {
+    ) -> RuntimeResult<()> { unsafe {
         let state = self.access.owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Corona draw requires canonical Engine state"))?;
         match op {
@@ -167,7 +167,7 @@ impl<'a> CoronaState<'a> {
             _ => return Err(RuntimeError::new("Unexpected operation delegated to Corona draw owner")),
         }
         Ok(())
-    }
+    }}
 
     unsafe fn lumos(&self, frame: *mut FSceneNode, packet: &mut Hp2ScenePipelineDrawPacket) -> RuntimeResult<()> {
         packet.n[1] = 1;
@@ -197,13 +197,12 @@ impl<'a> CoronaState<'a> {
                 let class = self.access.native_class("Engine.PlayerPawn")?;
                 packet.n[3] = i32::from(!actor.is_null() && unsafe { hp2_core::object_model::is_a(actor.cast(), class.cast()) });
             }
-            2 => {
-                if packet.n[3] != 0 {
+            2
+                if packet.n[3] != 0 => {
                     let pawn = actor.cast::<APlayerPawn>();
                     packet.n[4] = i32::from(unsafe { (*pawn).b_lumos_on() });
                     packet.f[0] = unsafe { (*pawn).f_lumos_radius };
                 }
-            }
             _ => {}
         }
         Ok(())
@@ -235,11 +234,10 @@ impl Drop for CoronaState<'_> {
     fn drop(&mut self) {
         let item = self.locked_item.replace(ptr::null_mut());
         if item.is_null() { return; }
-        if let Some(state) = self.access.owner_context::<EngineState>() {
-            if let Some(cache) = state.cache.borrow_mut().as_mut() {
+        if let Some(state) = self.access.owner_context::<EngineState>()
+            && let Some(cache) = state.cache.borrow_mut().as_mut() {
                 // SAFETY: item is the still-locked entry retained from CacheGet/Create; Drop runs before cache teardown.
                 let _ = unsafe { cache.unlock(self.access, item) };
             }
-        }
     }
 }

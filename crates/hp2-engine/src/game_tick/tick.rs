@@ -195,7 +195,7 @@ impl MaxTickRateOps for NativeMaxTickRateOps<'_> {
         net: *mut c_void,
         _demo: *mut c_void,
     ) -> Result<f32, i32> {
-        unsafe { Ok(super::net_driver_lan_server_max_tick_rate(net) as f32) }
+        unsafe { Ok(super::net_driver_lan_server_max_tick_rate(net)) }
     }
 }
 

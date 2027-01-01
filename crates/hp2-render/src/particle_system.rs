@@ -1255,8 +1255,8 @@ unsafe fn setup(
     let dy = unsafe { (*q).length } * 0.5;
     let tx = view.u.wrapping_sub(1) as f32;
     let ty = view.v.wrapping_sub(1) as f32;
-    let clip;
-    if unsafe { (*q).spin_rate } != 0.0 {
+    
+    let clip = if unsafe { (*q).spin_rate } != 0.0 {
         let trig_table = hp2_core::math::trig_table();
         let spin = unsafe { (*q).spin };
         let (cos, sin) = (
@@ -1284,12 +1284,12 @@ unsafe fn setup(
                 particle::set_trans_2d(&mut *vertices.add(i), &center, x, y, u, v);
             }
         }
-        clip = particle::compute_clip_codes_2d(
+        particle::compute_clip_codes_2d(
             &view.frame,
             &center.point,
             madd(cos.abs(), dx, sin.abs() * dy),
             madd(cos.abs(), dy, sin.abs() * dx),
-        );
+        )
     } else {
         for (i, (x, y, u, v)) in [
             (-dx, -dy, 0.0, ty),
@@ -1304,8 +1304,8 @@ unsafe fn setup(
                 particle::set_trans_2d(&mut *vertices.add(i), &center, x, y, u, v);
             }
         }
-        clip = particle::compute_clip_codes_2d(&view.frame, &center.point, dx, dy);
-    }
+        particle::compute_clip_codes_2d(&view.frame, &center.point, dx, dy)
+    };
     if clip != FVF_OUT_ALL {
         let size = unsafe { (*q).width * (*q).length } * (center.rz * center.rz);
         unsafe {

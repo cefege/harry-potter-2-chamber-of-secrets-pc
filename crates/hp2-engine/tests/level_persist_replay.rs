@@ -36,7 +36,7 @@ fn actor_handle(rec: &ActorRec) -> *mut c_void {
 fn actor_lookup(m: &Mock, actor: *mut c_void) -> &ActorRec {
     m.actors
         .iter()
-        .find(|a| actor_handle(a) as usize == actor as usize)
+        .find(|a| std::ptr::eq(actor_handle(a), actor))
         .expect("actor handle installed")
 }
 

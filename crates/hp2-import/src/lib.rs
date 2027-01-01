@@ -69,7 +69,7 @@ mod fold_table;
 mod hash_tests {
     use hp2_file_hash::{hash, hash_bytes};
     use sha2::{Digest, Sha256};
-    use std::path::Path;
+    
     use crate::util::test_support::{TempDir, tempdir, write};
 
     /// Returns the owning `TempDir` alongside the file path: the caller

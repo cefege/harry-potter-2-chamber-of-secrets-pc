@@ -73,7 +73,7 @@ unsafe extern "C" fn move_actor(
     hit: *mut c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(0);
         assert_eq!(level as usize, LEVEL);
         let delta = unsafe { *delta.cast::<FVector>() };
@@ -108,7 +108,7 @@ unsafe extern "C" fn move_actor(
             };
         }
         ret
-    })();
+    };
     unsafe { *out = value };
     0
 }
@@ -119,7 +119,7 @@ unsafe extern "C" fn far_move_actor(
     dest: *const c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         expect_kind(1);
         assert_eq!(level as usize, LEVEL);
         let dest = unsafe { *dest.cast::<FVector>() };
@@ -131,7 +131,7 @@ unsafe extern "C" fn far_move_actor(
         let ret = next_word() as i32;
         unsafe { (*actor.cast::<AActor>()).location = dest };
         ret
-    })();
+    };
     unsafe { *out = value };
     0
 }
@@ -141,7 +141,7 @@ unsafe extern "C" fn find_water_line(
     start: *const c_void,
     end: *mut c_void,
 ) -> i32 {
-    let value = (|| {
+    {
         expect_kind(2);
         let _ = pawn;
         let start = unsafe { *start.cast::<FVector>() };
@@ -154,8 +154,8 @@ unsafe extern "C" fn find_water_line(
             assert_eq!(next_word(), w, "findWaterLine end-in bits");
         }
         unsafe { *end = next_vec() };
-    })();
-    let () = value;
+    };
+    let () = ();
     0
 }
 

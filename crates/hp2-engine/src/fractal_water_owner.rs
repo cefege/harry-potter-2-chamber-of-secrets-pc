@@ -291,7 +291,7 @@ pub(super) unsafe fn try_leaf(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<Option<i64>> {
+) -> RuntimeResult<Option<i64>> { unsafe {
     use FractalLeaf::*;
     let answer = match leaf {
         WaveTablePointer => Some(unsafe { array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64 }),
@@ -677,7 +677,7 @@ pub(super) unsafe fn try_leaf(
         _ => None,
     };
     Ok(answer)
-}
+}}
 
 #[cfg(test)]
 mod ice_resample_tests {

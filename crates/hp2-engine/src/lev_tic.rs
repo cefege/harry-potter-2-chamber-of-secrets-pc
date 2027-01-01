@@ -1691,13 +1691,13 @@ pub(crate) unsafe fn actor_can_see_with<O: crate::lev_tic_net::LevelTickNetOps>(
                 && (*(*a).owner.cast::<AActor>()).b_is_pawn()
                 && actor == (*(*a).owner.cast::<APawn>()).weapon
             {
-                return Ok(actor_can_see_with(
+                return actor_can_see_with(
                     ops,
                     (*a).owner,
                     real_viewer,
                     viewer,
                     src_location,
-                )?);
+                );
             }
             if ((*a).b_hidden() || (*a).b_only_owner_see())
                 && !(*a).b_block_players()

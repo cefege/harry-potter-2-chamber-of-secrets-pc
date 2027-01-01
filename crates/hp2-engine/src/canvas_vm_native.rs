@@ -5,7 +5,7 @@
 //! defaults are resolved in the handler from presence (an omitted slot is zeroed).
 
 use hp2_abi::engine::generated::{
-    AActor, FRotator, FSceneNode, TArrayRaw, UCanvas, UObject, URender, UTexture, UViewport,
+    AActor, FRotator, FSceneNode, TArrayRaw, UCanvas, UObject, URender, UViewport,
 };
 use hp2_abi::FVector;
 use hp2_core::{

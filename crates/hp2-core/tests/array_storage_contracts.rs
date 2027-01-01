@@ -127,11 +127,10 @@ unsafe extern "C" fn reallocate(
         if bytes > u32::MAX as usize {
             return 19;
         }
-        if let Some(count) = f.set_on_realloc.take() {
-            if let Err(code) = array::set(f.slots(), count, 1, tag, f.svc()) {
+        if let Some(count) = f.set_on_realloc.take()
+            && let Err(code) = array::set(f.slots(), count, 1, tag, f.svc()) {
                 return code;
             }
-        }
         // Always move in the fixture so stale-pointer uses cannot pass by luck.
         let next = if bytes == 0 {
             ptr::null_mut()
@@ -167,16 +166,14 @@ unsafe extern "C" fn checked_size(context: *mut c_void, bytes: usize, out: *mut 
         if bytes > i32::MAX as usize {
             return 31;
         }
-        if f.shrink_on_size.replace(false) {
-            if let Err(code) = array::shrink(f.slots(), 1, ptr::null(), f.svc()) {
+        if f.shrink_on_size.replace(false)
+            && let Err(code) = array::shrink(f.slots(), 1, ptr::null(), f.svc()) {
                 return code;
             }
-        }
-        if f.append_on_size.replace(false) {
-            if let Err(code) = array::add(f.slots(), 1, 1, ptr::null(), f.svc()) {
+        if f.append_on_size.replace(false)
+            && let Err(code) = array::add(f.slots(), 1, 1, ptr::null(), f.svc()) {
                 return code;
             }
-        }
         out.write(bytes as i32);
         0
     }

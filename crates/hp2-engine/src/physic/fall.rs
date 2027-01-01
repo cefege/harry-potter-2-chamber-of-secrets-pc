@@ -60,7 +60,7 @@ unsafe fn move_this(
     delta: FVector,
     hit: *mut hp2_abi::engine::generated::FCheckResult,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             svc.move_actor(
                 this as *mut c_void,
@@ -69,7 +69,8 @@ unsafe fn move_this(
                 hit,
             )?;
         }
-    })
+    };
+    Ok(())
 }
 
 /// One velocity update over `timeTick` from `OldVelocity`. Shared by the main
@@ -138,7 +139,7 @@ pub unsafe fn phys_falling(
     delta_time: f32,
     iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let this_v = this as *mut c_void;
             // APawn *ThisPawn = IsA(APawn) ? (APawn*)this : NULL;
@@ -407,5 +408,6 @@ pub unsafe fn phys_falling(
 
             (*this).acceleration = real_acceleration;
         }
-    })
+    };
+    Ok(())
 }

@@ -109,7 +109,7 @@ pub(crate) unsafe fn function(a: CoreAccess<'_>, p: *mut UObject, name: &str) ->
 pub(crate) enum Arg<'a> { Str(&'a str), Int(i32), Bool(bool) }
 pub(crate) unsafe fn call(a: CoreAccess<'_>, p: *mut UObject, name: &str, args: &[(&str,Arg<'_>)], result: *mut c_void) -> RuntimeResult<()> {
     let f = unsafe { function(a,p,name)? }; let size = usize::from(unsafe { (*f).parms_size });
-    let mut frame = vec![0u64;(size+7)/8]; let base = frame.as_mut_ptr().cast::<u8>(); let mut offsets=Vec::new();
+    let mut frame = vec![0u64;size.div_ceil(8)]; let base = frame.as_mut_ptr().cast::<u8>(); let mut offsets=Vec::new();
     for (name,arg) in args { let (kind,width) = match arg { Arg::Str(_) => ("Core.StrProperty",size_of::<TArrayRaw>()), Arg::Int(_) => ("Core.IntProperty",4), Arg::Bool(_) => ("Core.BoolProperty",4) }; offsets.push(unsafe { field(a,f.cast(),name,kind,width,size,true)? }); }
     let mut strings=Vec::new();
     let outcome = (|| -> RuntimeResult<()> {
@@ -193,7 +193,7 @@ const ADVANCED_FIRST_COLUMN: usize = 4;
 /// `font_source` supplies the caption's `Font` and `TextColor` (a stock combo or label) and
 /// `edit_color_source` the value text's `TextColor` (a stock edit box or label).
 pub(crate) unsafe fn create_combo(a:CoreAccess<'_>,page:*mut UObject,class:*mut UClass,geometry:Geometry,label:&str,font_source:*mut UObject,edit_color_source:*mut UObject) -> RuntimeResult<*mut UObject> {
-    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;(size+7)/8]; let p=frame.as_mut_ptr().cast::<u8>();
+    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;size.div_ceil(8)]; let p=frame.as_mut_ptr().cast::<u8>();
     let arg=|n,k,w|unsafe {field(a,f.cast(),n,k,w,size,true)};
     let cl=arg("ControlClass","Core.ClassProperty",size_of::<*mut c_void>())?; let x=arg("X","Core.FloatProperty",4)?; let yy=arg("Y","Core.FloatProperty",4)?; let w=arg("W","Core.FloatProperty",4)?; let h=arg("H","Core.FloatProperty",4)?;
     arg("ReturnValue","Core.ObjectProperty",size_of::<*mut c_void>())?;
@@ -249,13 +249,13 @@ pub(crate) unsafe fn children(a:CoreAccess<'_>,page:*mut UObject)->Vec<(*mut UOb
 unsafe fn dump_layout(a:CoreAccess<'_>,page:*mut UObject) {
     let f=|p:*mut UObject,n:&str|->f32 {unsafe {prop(a,p,n,"Core.FloatProperty",4)}.map(|q|unsafe {q.cast::<f32>().read_unaligned()}).unwrap_or(f32::NAN)};
     let mut lines=Vec::new();
-    if let Ok(root)=unsafe {object(a,page,"Root")} {if live(a,root) {lines.push(format!("root {}x{}",f(root,"WinWidth"),f(root,"WinHeight")));}}
+    if let Ok(root)=unsafe {object(a,page,"Root")}&& live(a,root) {lines.push(format!("root {}x{}",f(root,"WinWidth"),f(root,"WinHeight")));}
     lines.push(format!("page {}x{} at {},{}",f(page,"WinWidth"),f(page,"WinHeight"),f(page,"WinLeft"),f(page,"WinTop")));
     for name in ["VideoLabel","ResolutionCombo","ColorDepthCombo","TextureDetailCombo","ObjectDetailLabel","ObjectDetailSlider","ObjectDetailHiText","ObjectDetailLoText","BrightnessLabel","BrightnessSlider","BrightnessHiText","BrightnessLoText","AudioLabel","MusicVolumeLabel","MusicVolumeSlider","MusicVolumeHiText","MusicVolumeLoText","SoundVolumeLabel","SoundVolumeSlider","SoundVolumeHiText","SoundVolumeLoText","BackPageButton"] {
         let Ok(o)=(unsafe {object(a,page,name)}) else {lines.push(format!("{name}: no property"));continue};
         if !live(a,o) {lines.push(format!("{name}: null"));continue;}
         let mut edit=String::new();
-        if let Ok(e)=unsafe {object(a,o,"EditBox")} {if live(a,e) {edit=format!(" edit {}x{} at {},{}",f(e,"WinWidth"),f(e,"WinHeight"),f(e,"WinLeft"),f(e,"WinTop"));}}
+        if let Ok(e)=unsafe {object(a,o,"EditBox")}&& live(a,e) {edit=format!(" edit {}x{} at {},{}",f(e,"WinWidth"),f(e,"WinHeight"),f(e,"WinLeft"),f(e,"WinTop"));}
         lines.push(format!("{name}: {}x{} at {},{}{edit}",f(o,"WinWidth"),f(o,"WinHeight"),f(o,"WinLeft"),f(o,"WinTop")));
     }
     for (child,class) in unsafe {children(a,page)} {
@@ -280,7 +280,7 @@ pub(crate) unsafe fn place_combo(a:CoreAccess<'_>,page:*mut UObject,name:&str,g:
 }
 unsafe fn create_label(a:CoreAccess<'_>,page:*mut UObject,x:f32,y:f32,text:&str)->RuntimeResult<()> {
     let class=a.native_class("UWindow.UWindowLabelControl")?;
-    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;(size+7)/8]; let p=frame.as_mut_ptr().cast::<u8>();
+    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;size.div_ceil(8)]; let p=frame.as_mut_ptr().cast::<u8>();
     let arg=|n,k,w|unsafe {field(a,f.cast(),n,k,w,size,true)};
     let cl=arg("ControlClass","Core.ClassProperty",size_of::<*mut c_void>())?; let ox=arg("X","Core.FloatProperty",4)?; let oy=arg("Y","Core.FloatProperty",4)?; let ow=arg("W","Core.FloatProperty",4)?; let oh=arg("H","Core.FloatProperty",4)?;
     arg("ReturnValue","Core.ObjectProperty",size_of::<*mut c_void>())?;
@@ -302,7 +302,7 @@ pub(crate) unsafe fn align_left(a:CoreAccess<'_>,combo:*mut UObject)->RuntimeRes
 }
 /// `Page.CreateControl(class, x, y, w, h)`; the new control is returned hidden-state unchanged.
 pub(crate) unsafe fn create_control(a:CoreAccess<'_>,page:*mut UObject,class:*mut UClass,x:f32,y:f32,w:f32,h:f32)->RuntimeResult<*mut UObject> {
-    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;(size+7)/8]; let p=frame.as_mut_ptr().cast::<u8>();
+    let f=unsafe {function(a,page,"CreateControl")?}; let size=usize::from(unsafe {(*f).parms_size}); let mut frame=vec![0u64;size.div_ceil(8)]; let p=frame.as_mut_ptr().cast::<u8>();
     let arg=|n,k,w|unsafe {field(a,f.cast(),n,k,w,size,true)};
     let cl=arg("ControlClass","Core.ClassProperty",size_of::<*mut c_void>())?; let ox=arg("X","Core.FloatProperty",4)?; let oy=arg("Y","Core.FloatProperty",4)?; let ow=arg("W","Core.FloatProperty",4)?; let oh=arg("H","Core.FloatProperty",4)?;
     arg("ReturnValue","Core.ObjectProperty",size_of::<*mut c_void>())?;
@@ -326,9 +326,8 @@ unsafe fn relayout_stock(a:CoreAccess<'_>,page:*mut UObject)->RuntimeResult<()> 
         let kids=children(a,page);
         for name in ["ResolutionCombo","ColorDepthCombo","TextureDetailCombo"] {
             let c=object(a,page,name)?;
-            if let Some(i)=kids.iter().position(|(o,_)|*o==c) {
-                if i>0 && kids[i-1].1=="UWindowLabelControl" {boolean(a,kids[i-1].0,"bWindowVisible",false)?; set_float(a,kids[i-1].0,"WinTop",-100.)?;}
-            }
+            if let Some(i)=kids.iter().position(|(o,_)|*o==c)
+                && i>0 && kids[i-1].1=="UWindowLabelControl" {boolean(a,kids[i-1].0,"bWindowVisible",false)?; set_float(a,kids[i-1].0,"WinTop",-100.)?;}
         }
         let texture=object(a,page,"TextureDetailCombo")?; call(a,texture,"SetText",&[("NewText",Arg::Str("Textures"))],ptr::null_mut())?;
         let color=object(a,page,"ColorDepthCombo")?;
@@ -480,7 +479,8 @@ pub(crate) fn advanced_combos(page:*mut UObject)->Vec<*mut UObject> {
 pub(crate) fn install()->RuntimeResult<stock_menu_extensions::Guard>{stock_menu_extensions::install("advanced-graphics",callback)}
 /// Called before input each tick. Hide controls if notifications are unavailable.
 pub(crate) unsafe fn tick(a:CoreAccess<'_>)->RuntimeResult<()> { STATE.with(|slot| {let mut state=slot.borrow_mut(); owner(a,&mut state)?;
-    for c in &mut state.controls { let valid=c.page.live(a)&&c.client.live(a)&&c.engine.live(a)&&stock_menu_extensions::active() && unsafe {objects(a,c.page.p)}.ok().is_some_and(|(e,client)|e.cast::<UObject>()==c.engine.p && client.cast::<UObject>()==c.client.p); for control in [c.value] {if control.live(a) {unsafe {
+    for c in &mut state.controls { let valid=c.page.live(a)&&c.client.live(a)&&c.engine.live(a)&&stock_menu_extensions::active() && unsafe {objects(a,c.page.p)}.ok().is_some_and(|(e,client)|e.cast::<UObject>()==c.engine.p && client.cast::<UObject>()==c.client.p); {
+    let control = c.value;if control.live(a) {unsafe {
         // Lists are root-owned, so hiding their combo alone does not hide an open list.
         if !valid && read_boolean(a,control.p,"bListVisible")? {call(a,control.p,"CloseUpWithNoSound",&[],ptr::null_mut())?;}
         boolean(a,control.p,"bAcceptsFocus",valid && supported(c.selected))?; boolean(a,control.p,"bWindowVisible",valid)?;
@@ -491,7 +491,7 @@ pub(crate) unsafe fn tick(a:CoreAccess<'_>)->RuntimeResult<()> { STATE.with(|slo
             let actual=stock_graphics_gpu_backend::Live::new(a).msaa_display().unwrap_or_else(|_|"Unavailable".into());
             if !actual.starts_with("Pending") && actual!="Unavailable" {
                 for (event,request) in [("created",c.msaa_created_probe.take()),("applied",c.msaa_applied_probe.take())] {
-                    if let Some(request)=request {if let Some(label)=gpu_label(Value::Msaa(request)) {trace(a,event,Setting::Msaa,label,&actual);}}
+                    if let Some(request)=request&& let Some(label)=gpu_label(Value::Msaa(request)) {trace(a,event,Setting::Msaa,label,&actual);}
                 }
             }
         }

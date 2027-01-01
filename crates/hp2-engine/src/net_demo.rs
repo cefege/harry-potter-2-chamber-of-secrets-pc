@@ -247,14 +247,14 @@ const _: () = {
     assert!(size_of::<Hp2NetDemoServices>() == 118 * size_of::<usize>());
     assert!(align_of::<Hp2NetDemoServices>() == align_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_app_fail_assert) == 0);
-    assert!(offset_of!(Hp2NetDemoServices, demo_app_seconds) == 1 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_app_seconds) == size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_obj_super_destroy) == 2 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_delete) == 3 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_at_end) == 4 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_tell) == 5 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_seek) == 6 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_serialize) == 7 * size_of::<usize>());
-    assert!(offset_of!(Hp2NetDemoServices, demo_ar_write_i32) == 8 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_ar_write_i32) == usize::BITS as usize);
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_write_time) == 9 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_i32) == 10 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_u32) == 11 * size_of::<usize>());

@@ -389,12 +389,11 @@ unsafe fn run_case_inner(world: &World, prepared: &Prepared, seed: u32) -> CaseO
             }
             synth.style = style;
         }
-        if let Some(ret) = &prepared.layout.ret {
-            if seed_return {
+        if let Some(ret) = &prepared.layout.ret
+            && seed_return {
                 if separate_result { let mut at_zero = ret.clone(); at_zero.offset = 0; unsafe { synth.fill(separate_base, &at_zero) }; }
                 else { unsafe { synth.fill(base, ret) }; }
             }
-        }
         if script_route(seed) {
             for (index, arg) in args.iter().enumerate() {
                 if arg.flags & CPF_OUT_PARM == 0 { continue; }

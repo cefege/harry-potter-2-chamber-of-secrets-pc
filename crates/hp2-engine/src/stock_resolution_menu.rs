@@ -79,7 +79,7 @@ pub(crate) unsafe fn populate(access: CoreAccess<'_>, page: *mut UObject) -> Run
     unsafe { field(access, add.cast(), size, "SortWeight", "Core.IntProperty", 4, true)?; }
     let offset = unsafe { (*arg).offset as usize };
     for value in values {
-        let mut frame = vec![0u64; (size + 7) / 8];
+        let mut frame = vec![0u64; size.div_ceil(8)];
         let p = frame.as_mut_ptr().cast::<u8>();
         let mut string: TArrayRaw = unsafe { std::mem::zeroed() };
         let units: Vec<u32> = value.chars().map(u32::from).chain([0]).collect();

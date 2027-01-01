@@ -177,7 +177,7 @@ unsafe fn top_body(access: CoreAccess<'_>, object: *mut UObject, function: *mut 
         let receiver = if LEAF_VIA_EVENT.get() {
             // An event entry gets a fresh slot by design; only the discrimination runs take it.
             let mut parameters = [0_u8; 16];
-            let mut result: *mut UObject = 1 as *mut UObject;
+            let mut result: *mut UObject = std::ptr::dangling_mut::<UObject>();
             access.execute_event(object, callee.function, parameters.as_mut_ptr().cast(), (&raw mut result).cast())?;
             result
         } else {
@@ -421,7 +421,7 @@ fn fixed_array_helper_matches_interpreter_values_and_warning_pcs() {
             assert_eq!(ARRAY_RUNS.get(), usize::from(compiled));
             let warnings: Vec<_> = LOG.with(|log| log.borrow().iter()
                 .filter(|line| line.contains("Accessed array out of bounds")).cloned().collect());
-            assert_eq!(warnings.len(), usize::from(position < 0 || position >= 3));
+            assert_eq!(warnings.len(), usize::from(!(0..3).contains(&position)));
             if compiled {
                 assert_eq!(warnings, baseline.remove(0), "warning and original offset for index {position}");
             } else {

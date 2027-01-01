@@ -134,8 +134,8 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
     unsafe fn at_end(&self, raw: *mut c_void) -> RuntimeResult<bool> {
         let archive = unsafe { archive_from_handle(raw) }.ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
         let ended = archive.file.at_end()?;
-        if ended && archive.seeded && !archive.completion_reported {
-            if let Some(first_tick_bits) = archive.first_tick_bits {
+        if ended && archive.seeded && !archive.completion_reported
+            && let Some(first_tick_bits) = archive.first_tick_bits {
                 let message = format!(
                     "<HP2_REPLAY> url={} frames={} first_tick_bits={first_tick_bits:08x} seed=1 status=consumed",
                     archive.url, archive.consumed_frames,
@@ -145,7 +145,6 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
                 self.0.emit_log(category, &message)?;
                 archive.completion_reported = true;
             }
-        }
         Ok(ended)
     }
     unsafe fn serialize_input(&self, raw: *mut c_void, event: *mut FReplayInputEvent) -> RuntimeResult<()> {
@@ -332,12 +331,10 @@ pub unsafe fn destroy(access: CoreAccess<'_>, replay: *mut FReplay) -> RuntimeRe
                 (*replay).file_ar = ptr::null_mut();
             }
         }
-        if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).url_str)) {
-            if first_error.is_none() { first_error = Some(error); }
-        }
-        if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).file_name)) {
-            if first_error.is_none() { first_error = Some(error); }
-        }
+        if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).url_str))
+            && first_error.is_none() { first_error = Some(error); }
+        if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).file_name))
+            && first_error.is_none() { first_error = Some(error); }
     }
     first_error.map_or(Ok(()), Err)
 }

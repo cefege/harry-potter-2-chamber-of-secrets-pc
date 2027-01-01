@@ -193,7 +193,7 @@ fn null_class_traces_resolution_without_spawning() {
     let location = &mut bytes[2] as *mut u8;
     let mut harness = Harness::new(std::ptr::null_mut());
     let services = services(&mut harness);
-    let mut out = 1_usize as *mut c_void;
+    let mut out = std::ptr::dangling_mut::<c_void>();
     let result = unsafe {
         actor_spawn::exec_spawn(
             actor.cast(),
@@ -221,7 +221,7 @@ fn spawn_failure_stops_later_effects_and_destroy_preserves_result_bits() {
     let mut harness = Harness::new(std::ptr::null_mut());
     harness.fail_at = 3;
     let services = services(&mut harness);
-    let mut out = 1_usize as *mut c_void;
+    let mut out = std::ptr::dangling_mut::<c_void>();
     let result = unsafe {
         actor_spawn::exec_spawn(
             actor.cast(),
@@ -236,7 +236,7 @@ fn spawn_failure_stops_later_effects_and_destroy_preserves_result_bits() {
     };
     assert_eq!(result, Err(19));
     assert_eq!(harness.events(), &[1, 2, 3]);
-    assert_eq!(out, 1_usize as *mut c_void);
+    assert_eq!(out, std::ptr::dangling_mut::<c_void>());
 
     harness.fail_at = 0;
     harness.events = [0; 8];

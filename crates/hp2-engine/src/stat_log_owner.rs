@@ -364,7 +364,7 @@ unsafe extern "C" fn fstr_len(value: *mut c_void) -> i32 {
     }
 }
 unsafe extern "C" fn fstr_assign(value: *mut c_void, text: *const TChar) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if value.is_null() || text.is_null() {
             return Err(RuntimeError::new("Invalid StatLog FString assignment"));
         }
@@ -374,7 +374,7 @@ unsafe extern "C" fn fstr_assign(value: *mut c_void, text: *const TChar) {
     });
 }
 unsafe extern "C" fn fstr_append(value: *mut c_void, text: *const TChar) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if value.is_null() || text.is_null() {
             return Err(RuntimeError::new("Invalid StatLog FString append"));
         }
@@ -445,7 +445,7 @@ unsafe extern "C" fn set_world_error(this: *mut c_void, value: i32) {
     }
 }
 unsafe extern "C" fn save_config(this: *mut c_void) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if this.is_null() {
             return Err(RuntimeError::new("Null StatLog SaveConfig object"));
         }
@@ -517,7 +517,7 @@ fn find_function(
     }
 }
 unsafe extern "C" fn event_special_class(this: *mut c_void, id: *const TChar, target: *mut c_void) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if this.is_null() || id.is_null() || target.is_null() {
             return Err(RuntimeError::new("Invalid StatLog special event"));
         }
@@ -571,7 +571,7 @@ unsafe extern "C" fn event_special2(
     p1: *const TChar,
     p2: *const TChar,
 ) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if this.is_null() || id.is_null() || p1.is_null() || p2.is_null() {
             return Err(RuntimeError::new("Invalid StatLog special event"));
         }
@@ -626,7 +626,7 @@ unsafe extern "C" fn iterate_packages(
     callback: unsafe extern "C" fn(*mut c_void, *mut c_void),
     user: *mut c_void,
 ) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         let class_class = access.native_class("Core.Class")?;
         let package_class = access.native_class("Core.Package")?;
         for index in 0..access.object_count() {
@@ -689,7 +689,7 @@ unsafe extern "C" fn warn_text(text: *const TChar) {
     emit_stat_log_text(text);
 }
 fn emit_stat_log_text(text: *const TChar) {
-    let _ = boundary((), |access| {
+    boundary((), |access| {
         if text.is_null() {
             return Err(RuntimeError::new("Null StatLog diagnostic text"));
         }
@@ -1055,11 +1055,10 @@ unsafe fn finalize_stat_log(access: CoreAccess<'_>, object: *mut UObject) -> Run
     };
     let mut fields_result = Ok(());
     for field in fields {
-        if let Err(error) = unsafe { destroy_string(access, field) } {
-            if fields_result.is_ok() {
+        if let Err(error) = unsafe { destroy_string(access, field) }
+            && fields_result.is_ok() {
                 fields_result = Err(error);
             }
-        }
     }
     runtime.and(fields_result)
 }

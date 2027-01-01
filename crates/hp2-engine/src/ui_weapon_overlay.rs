@@ -12,7 +12,7 @@ use crate::{stock_graphics_menu::{Weak, boolean, field, is_a, live, object, prop
 /// Retail uses this reference width, not the current live MuzzleScale, on every qualifying draw.
 const MUZZLE_REFERENCE_WIDTH: f32 = 640.;
 /// Hand zero is centered with a small lateral bias rather than a zero lateral multiplier.
-const CENTER_HAND: f32 = -0.20000000298023224_f32;
+const CENTER_HAND: f32 = -0.2_f32;
 const ZERO: FVector = FVector { x: 0., y: 0., z: 0. };
 
 #[derive(Clone, Copy)]

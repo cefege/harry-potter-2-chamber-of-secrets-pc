@@ -391,7 +391,7 @@ unsafe fn single_line_hit(
     end: *const FVector,
     start: *const FVector,
 ) -> RouteResult<*mut c_void> {
-    unsafe { Ok(s.single_line_hit_actor(level.cast(), source.cast(), end.cast(), start.cast())?) }
+    unsafe { s.single_line_hit_actor(level.cast(), source.cast(), end.cast(), start.cast()) }
 }
 
 /// `ULevel::FarMoveActor(pawn, dest, test, noCheck)`.
@@ -406,7 +406,7 @@ unsafe fn far_move(
     test: i32,
     no_check: i32,
 ) -> RouteResult<i32> {
-    unsafe { Ok(s.far_move_actor(level.cast(), pawn.cast(), dest.cast(), test, no_check)?) }
+    unsafe { s.far_move_actor(level.cast(), pawn.cast(), dest.cast(), test, no_check) }
 }
 
 /// `ULevel::Model->FastLineCheck(end, start)`.
@@ -985,7 +985,7 @@ unsafe fn find_path_toward_body(
                 &mut dest,
                 0,
             )?;
-            return Ok(find_path_to(s, pawn, dest, single, best_path, clear)?);
+            return find_path_to(s, pawn, dest, single, best_path, clear);
         }
 
         let real = (*pawn).base.location;

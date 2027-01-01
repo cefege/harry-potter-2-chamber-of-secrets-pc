@@ -230,8 +230,8 @@ pub(crate) unsafe fn install(access: CoreAccess<'_>) -> Option<impl Drop + '_> {
                 // The hook is active again. Only show controls if the owning
                 // client and configuration are available for a real action.
                 let client = access.owner_context::<crate::core_owner::EngineState>().and_then(|s| s.bitmap_client.get());
-                if let Some(client) = client.filter(|c| unsafe { live(access, c.as_ptr().cast(), (*c.as_ptr().cast::<UObject>()).index) }) {
-                    if settings_config::read(access).is_ok() {
+                if let Some(client) = client.filter(|c| unsafe { live(access, c.as_ptr().cast(), (*c.as_ptr().cast::<UObject>()).index) })
+                    && settings_config::read(access).is_ok() {
                         let controls = state.borrow().controls.clone();
                         for c in controls {
                             if unsafe { live(access, c.page, c.page_index) && live(access, c.control, c.control_index) } {
@@ -240,7 +240,6 @@ pub(crate) unsafe fn install(access: CoreAccess<'_>) -> Option<impl Drop + '_> {
                         }
                         state.borrow_mut().suspended = false;
                     }
-                }
             }
             Some(guard)
         }
@@ -320,11 +319,9 @@ unsafe fn callback(access: CoreAccess<'_>, page: *mut UObject, function: *mut UF
     if let Some(b) = bindings {
         let event = if function == b.created { Some(crate::stock_menu_extensions::PageEvent::Created) }
             else if function == b.notify { Some(crate::stock_menu_extensions::PageEvent::Notify) } else { None };
-        if let Some(event) = event {
-            if !page.is_null() && unsafe { live(access, page, (*page).index) && hp2_core::object_model::is_a(page.cast(), b.page.cast()) } {
-                if let Err(error) = unsafe { crate::stock_menu_extensions::dispatch(access, page, event, params, size) } { log_error(access, &error); }
-            }
-        }
+        if let Some(event) = event
+            && !page.is_null() && unsafe { live(access, page, (*page).index) && hp2_core::object_model::is_a(page.cast(), b.page.cast()) }
+                && let Err(error) = unsafe { crate::stock_menu_extensions::dispatch(access, page, event, params, size) } { log_error(access, &error); }
     }
     Ok(())
 }
@@ -344,7 +341,7 @@ unsafe fn callback_inner(access: CoreAccess<'_>, page: *mut UObject, function: *
         settings_config::read(access)?;
         let text = label(access)?;
         let n = usize::from(unsafe { (*b.create).parms_size });
-        let mut frame = vec![0u64; (n + 7) / 8];
+        let mut frame = vec![0u64; n.div_ceil(8)];
         let p = frame.as_mut_ptr().cast::<u8>();
         unsafe {
             ptr::write_unaligned(p.add(b.class_arg).cast::<*mut UClass>(), b.checkbox);

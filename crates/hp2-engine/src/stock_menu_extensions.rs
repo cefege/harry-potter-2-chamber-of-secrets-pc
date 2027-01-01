@@ -57,9 +57,8 @@ pub(crate) unsafe fn dispatch(access: CoreAccess<'_>, page: *mut UObject, event:
     let listeners = LISTENERS.with(|slot| slot.borrow().clone());
     let mut first_error = None;
     for (_, listener) in listeners {
-        if let Err(error) = unsafe { listener(access, page, event, params, size) } {
-            if first_error.is_none() { first_error = Some(error); }
-        }
+        if let Err(error) = unsafe { listener(access, page, event, params, size) }
+            && first_error.is_none() { first_error = Some(error); }
     }
     first_error.map_or(Ok(()), Err)
 }

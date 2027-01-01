@@ -22,7 +22,7 @@ use crate::actor;
 use crate::math::app_sqrt;
 use crate::native_guard::guarded;
 use crate::prim::{INDEX_NONE, empty_result};
-use crate::vec::{add, div, scale, size, size_squared, sub, zero};
+use crate::vec::{add, scale, size, size_squared, sub, zero};
 
 /// `ME_*` values of `EMoverEncroachType` (`EngineClasses.h`).
 pub const ME_STOP_WHEN_ENCROACH: u8 = 0;
@@ -1181,11 +1181,11 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         location: FVector,
         extent: FVector,
         extra_flags: u32,
-    ) -> Result<*mut FCheckResult, i32> {
+    ) -> Result<*mut FCheckResult, i32> { unsafe {
         let hash = unsafe { level_hash(self.0) };
         if hash.is_null() { return Ok(ptr::null_mut()); }
         self.0.svc.hash_actor_point_check(hash, memory, &location, &extent, extra_flags)
-    }
+    }}
 
     unsafe fn world_point_check(
         &mut self,
@@ -1203,11 +1203,11 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         &mut self,
         _memory: *mut c_void,
         result: FCheckResult,
-    ) -> Result<*mut FCheckResult, i32> {
+    ) -> Result<*mut FCheckResult, i32> { unsafe {
         let hit = self.0.svc.alloc_check_results(self.0.gmem, 1)?;
         unsafe { hit.write(result); }
         Ok(hit)
-    }
+    }}
 }
 
 struct NativeMultiLineOps<'a>(LevelCtx<'a>);
@@ -1235,19 +1235,19 @@ impl crate::level_trace_owner::MultiLineOps for NativeMultiLineOps<'_> {
         start: FVector,
         extent: FVector,
         flags: u32,
-    ) -> Result<*mut FCheckResult, i32> {
+    ) -> Result<*mut FCheckResult, i32> { unsafe {
         let hash = unsafe { level_hash(self.0) };
         if hash.is_null() { return Ok(ptr::null_mut()); }
         self.0.svc.hash_actor_line_check(hash, memory, &end, &start, &extent, flags)
-    }
+    }}
 
     unsafe fn is_mover(&mut self, actor: *mut AActor) -> Result<bool, i32> {
         Ok(unsafe { self.0.svc.actor_is_a(actor.cast(), ACTOR_KIND_MOVER)? != 0 })
     }
 
-    unsafe fn alloc_results(&mut self, memory: *mut c_void, count: usize) -> Result<*mut FCheckResult, i32> {
+    unsafe fn alloc_results(&mut self, memory: *mut c_void, count: usize) -> Result<*mut FCheckResult, i32> { unsafe {
         self.0.svc.alloc_check_results(memory, count as i32)
-    }
+    }}
 }
 
 /// `ULevel::SingleLineCheck(Hit, SourceActor, End, Start, TraceFlags, Extent,
@@ -1578,7 +1578,7 @@ unsafe fn set_actor_zone_body(
     test: bool,
     force_refresh: bool,
 ) -> Result<(), i32> {
-    Ok(unsafe {
+    let _: () = unsafe {
         unsafe {
             let a = actor.cast::<AActor>();
             if (*a).b_delete_me() {
@@ -1675,7 +1675,8 @@ unsafe fn set_actor_zone_body(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AActor::IsMovingBrush()` as used by the level movement code.
@@ -1787,7 +1788,7 @@ pub(crate) unsafe fn check_encroachment_policy<O: CheckEncroachmentOps>(
                             sub(test_location, actor_location),
                             scale(delta_rotation, 10.0),
                         );
-                        let _ = ops.move_smooth(other, move_dir)?;
+                        ops.move_smooth(other, move_dir)?;
 
                         // Native source deliberately performs this recheck without a Hash-null guard.
                         let recheck = ops.hash_check(actor, test_location, test_rotation)?;
@@ -1804,7 +1805,7 @@ pub(crate) unsafe fn check_encroachment_policy<O: CheckEncroachmentOps>(
                             let real_location = ptr::addr_of!((*actor).location).read_unaligned();
                             ptr::addr_of_mut!((*actor).location).write_unaligned(test_location);
                             let reverse = scale(move_dir, -1.0);
-                            let _ = ops.move_smooth(other, reverse)?;
+                            ops.move_smooth(other, reverse)?;
                             ptr::addr_of_mut!((*actor).location).write_unaligned(real_location);
                         }
                     }
@@ -2239,7 +2240,7 @@ impl crate::level_move_owner::MoveActorOps for NativeMoveActorOps<'_> {
     }
     unsafe fn actor_count(&mut self, level: *mut ULevel) -> Result<i32, i32> { let _ = level; Ok(unsafe { actor_count(self.0) } as i32) }
     unsafe fn actor_at(&mut self, level: *mut ULevel, index: i32) -> Result<*mut AActor, i32> { let _ = level; Ok(unsafe { actor_at(self.0, index as usize) }.cast()) }
-    unsafe fn sin_cos(&mut self, angle: i32) -> Result<(f32, f32), i32> { Ok(((self.0.svc.sin_tab)(angle), (self.0.svc.cos_tab)(angle))) }
+    unsafe fn sin_cos(&mut self, angle: i32) -> Result<(f32, f32), i32> { unsafe { Ok(((self.0.svc.sin_tab)(angle), (self.0.svc.cos_tab)(angle))) }}
     unsafe fn move_actor_recursive(&mut self, level: *mut ULevel, actor: *mut AActor, delta: FVector, rotation: FRotator, hit: *mut FCheckResult, test: bool, ignore_pawns: bool, ignore_bases: bool, no_fail: bool) -> Result<bool, i32> {
         Ok(unsafe { self.0.svc.virtual_move_actor(level.cast(), actor.cast(), &delta, &rotation, hit, test as i32, ignore_pawns as i32, ignore_bases as i32, no_fail as i32)? != 0 })
     }

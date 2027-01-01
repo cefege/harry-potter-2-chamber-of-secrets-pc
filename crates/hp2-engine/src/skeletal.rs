@@ -534,7 +534,7 @@ unsafe extern "C" {
 /// Native `asinf` implementations can cross a truncation boundary on the same input.
 fn asin_anim(x: f32) -> f32 {
     let magnitude = x.abs();
-    if magnitude < 7.450580596923828e-9 {
+    if magnitude < 7.450_581e-9 {
         return x;
     }
     if magnitude <= 0.5 {
@@ -563,7 +563,7 @@ fn asin_anim(x: f32) -> f32 {
 /// polynomial and rounding. The input range is one signed 16-bit component
 /// multiplied by `ANIM_DECODE_SCALE`.
 fn sin_anim(x: f32) -> f32 {
-    if x.abs() < 0.000244140625 {
+    if x.abs() < 0.000_244_140_63 {
         return x;
     }
 

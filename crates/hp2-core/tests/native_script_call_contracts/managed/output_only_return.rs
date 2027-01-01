@@ -12,7 +12,7 @@ thread_local! {
 
 unsafe fn caller(access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let mut frame = Frame::enter(access, object, function, call);
+        let frame = Frame::enter(access, object, function, call);
         frame.step()?;
         let leaf = frame.resolve_exact(object, "ManagedCallFixture.Suite.Leaf")?;
         let input = frame.lv(frame.local(0), "Input", 0);

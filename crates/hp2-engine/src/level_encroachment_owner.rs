@@ -1,7 +1,7 @@
 //! Canonical Core operations for `ULevel::CheckEncroachment`.
 
 use crate::levact::{self, CheckEncroachmentOps};
-use hp2_abi::engine::generated::{AActor, APawn, FCheckResult, FRotator, UClass, UFunction, UObject, ULevel};
+use hp2_abi::engine::generated::{AActor, APawn, FCheckResult, FRotator, UFunction, UObject, ULevel};
 use hp2_abi::FVector;
 use hp2_abi::render_span::FMemMark;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
@@ -63,7 +63,7 @@ impl CanonicalCheckEncroachmentOps<'_> {
         if parameter_size < std::mem::size_of::<*mut AActor>()
             || parameter_size > frame_size
             || return_offset == usize::from(u16::MAX)
-            || return_offset.checked_add(std::mem::size_of::<i32>()).map_or(true, |end| end > parameter_size)
+            || return_offset.checked_add(std::mem::size_of::<i32>()).is_none_or(|end| end > parameter_size)
         {
             return Err(RuntimeError::new("EncroachingOn event has an invalid parameter layout"));
         }
@@ -117,9 +117,9 @@ impl crate::actor::ActorTouchOps for CanonicalCheckEncroachmentOps<'_> {
     unsafe fn is_player(&mut self, actor: *mut AActor) -> RuntimeResult<bool> {
         Ok(unsafe { (*actor.cast::<APawn>()).b_is_player() })
     }
-    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
+    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> { unsafe {
         CanonicalCheckEncroachmentOps::end_touch(self, actor, other, false)
-    }
+    }}
     unsafe fn event_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         crate::core_owner::observe_actor_movement(
             self.access,

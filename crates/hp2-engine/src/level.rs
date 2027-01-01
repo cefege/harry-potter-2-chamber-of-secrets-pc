@@ -1431,14 +1431,13 @@ pub unsafe fn level_screen_actors_body_with<O: ScreenActorsOps>(
                 // See if this actor has an excludeGameState list containing CurGState.
                 let exclude = s.actor_exclude_game_states(act)?;
                 s.screen_trace("actor_exclude", act, exclude, 0);
-                if s.fstring_len(exclude)? != 0 {
-                    if s.exclude_caps_contains(exclude, cur_gstate)? != 0 {
+                if s.fstring_len(exclude)? != 0
+                    && s.exclude_caps_contains(exclude, cur_gstate)? != 0 {
                         // CurGState is in the actor's *exclude* list.
                         has_gstate = true;
                         in_cur_gstate = false;
                         break;
                     }
-                }
                 // Is the GState *keyword* in the group name?
                 let j = s.fstring_instr_chars(buffer, GSTATE.as_ptr())?;
                 if j < 0 {

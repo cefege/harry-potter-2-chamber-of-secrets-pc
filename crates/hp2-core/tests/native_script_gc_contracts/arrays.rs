@@ -218,7 +218,7 @@ fn dynamic_signature(f: *mut UFunction) -> ScriptSignature {
             let inner = if kind == "Core.ArrayProperty" {
                 let item = (*p.cast::<generated::UArrayProperty>()).inner.cast::<UProperty>();
                 assert!(!item.is_null());
-                Some(&*DYN_INNER.get_or_init(|| ScriptFieldDescriptor { identity: "SavedDynamicGc.Suite.Array.Objects.Inner", kind: "Core.ObjectProperty", offset: (*item).offset as usize, element_size: (*item).element_size as usize, array_dim: (*item).array_dim as usize, property_flags: (*item).property_flags.into(), bit_mask: 0, type_identity: Some("Core.Object"), inner: None, fixed_count: None }))
+                Some(DYN_INNER.get_or_init(|| ScriptFieldDescriptor { identity: "SavedDynamicGc.Suite.Array.Objects.Inner", kind: "Core.ObjectProperty", offset: (*item).offset as usize, element_size: (*item).element_size as usize, array_dim: (*item).array_dim as usize, property_flags: (*item).property_flags.into(), bit_mask: 0, type_identity: Some("Core.Object"), inner: None, fixed_count: None }))
             } else { None };
             fields.push(ScriptFieldDescriptor { identity: id, kind, offset: (*p).offset as usize, element_size: (*p).element_size as usize, array_dim: (*p).array_dim as usize, property_flags: (*p).property_flags.into(), bit_mask: 0, type_identity: if inner.is_none() { Some("Core.Object") } else { None }, inner, fixed_count: None });
             if inner.is_some() { DYN_PROPERTY.set(p); }

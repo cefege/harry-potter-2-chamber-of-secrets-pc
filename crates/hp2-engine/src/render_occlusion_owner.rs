@@ -34,7 +34,7 @@ pub(super) unsafe fn occlude_frame(
     let stacks = CoreSceneStackOps::new(access)?;
     let mut state = CoreOcclusionState::new(access, &graph, &stacks, render, frame, model)?;
     let state_ptr = unsafe { Pin::as_mut(&mut state).get_unchecked_mut() as *mut CoreOcclusionState<'_> };
-    let mut ops = CoreOcclusionOps { access, graph: &graph, stacks: &stacks, render, frame, model, state: state_ptr, error: RefCell::new(None), clocks: RefCell::new([0; 2]) };
+    let ops = CoreOcclusionOps { access, graph: &graph, stacks: &stacks, render, frame, model, state: state_ptr, error: RefCell::new(None), clocks: RefCell::new([0; 2]) };
     // SAFETY: state remains pinned and all graph/frame borrows span the synchronous policy.
     let data = unsafe { ptr::addr_of_mut!((*state_ptr).data) };
     let policy = unsafe { scene_pipeline::occlude_frame_with(data, &ops) };
@@ -64,7 +64,7 @@ pub(super) unsafe fn occlude_bsp(
     let stacks = CoreSceneStackOps::new(access)?;
     let mut state = CoreOcclusionState::new(access, &graph, &stacks, render, frame, model)?;
     let state_ptr = unsafe { Pin::as_mut(&mut state).get_unchecked_mut() as *mut CoreOcclusionState<'_> };
-    let mut ops = CoreOcclusionOps { access, graph: &graph, stacks: &stacks, render, frame, model, state: state_ptr, error: RefCell::new(None), clocks: RefCell::new([0; 2]) };
+    let ops = CoreOcclusionOps { access, graph: &graph, stacks: &stacks, render, frame, model, state: state_ptr, error: RefCell::new(None), clocks: RefCell::new([0; 2]) };
     // SAFETY: state remains pinned and all graph/frame borrows span the synchronous policy.
     let data = unsafe { ptr::addr_of_mut!((*state_ptr).data) };
     let policy = unsafe { scene_pipeline::occlude_bsp_with(data, &ops) };
@@ -188,7 +188,7 @@ impl CoreOcclusionOps<'_> {
     fn record(&self, error: RuntimeError) { let mut slot = self.error.borrow_mut(); if slot.is_none() { *slot = Some(error); } }
 
     fn remember<T>(&self, result: RuntimeResult<T>) -> Result<T, ()> {
-        result.map_err(|error| { self.record(error); () })
+        result.map_err(|error| { self.record(error);  })
     }
 
     unsafe fn zone(&self, index: i32) -> *mut hp2_abi::render_scene::FZoneProperties {
@@ -219,7 +219,7 @@ impl CoreOcclusionOps<'_> {
             OcclusionOperation::InitializeSpan => {
                 let span = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
                 unsafe { hp2_render::span::alloc_index(&CoreSpanAlloc(self), &mut *span, 0, 0, (*data).dyn_mem_stack) }
-                    .map_err(|_| { self.record(RuntimeError::new("Core span index allocation failed")); () })
+                    .map_err(|_| { self.record(RuntimeError::new("Core span index allocation failed"));  })
             }
             OcclusionOperation::Clip => self.clip(packet),
             OcclusionOperation::Raster => self.raster(packet),
@@ -669,7 +669,7 @@ impl CoreOcclusionOps<'_> {
         let span = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
         let stack = if packet.integers[0] != 0 { unsafe { (*self.state).data.mem_stack } } else { unsafe { (*self.state).data.dyn_mem_stack } };
         unsafe { hp2_render::span::alloc_index(&CoreSpanAlloc(self), &mut *span, start_y, end_y, stack) }
-            .map_err(|_| { self.record(RuntimeError::new("Core raster span allocation failed")); () })
+            .map_err(|_| { self.record(RuntimeError::new("Core raster span allocation failed"));  })
     }
 
     fn copy_span(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
@@ -707,7 +707,7 @@ impl CoreOcclusionOps<'_> {
         let began = hp2_core::unix_clock::cycles();
         let result = if packet.integers[0] == 0 {
             unsafe { hp2_render::span::merge_with(&CoreSpanAlloc(self), &mut *dst, &*src) }
-                .map_err(|_| { self.record(RuntimeError::new("Core span merge allocation failed")); () })
+                .map_err(|_| { self.record(RuntimeError::new("Core span merge allocation failed"));  })
         } else {
             self.merge_span_copy(dst, src)
         };
@@ -730,7 +730,7 @@ impl CoreOcclusionOps<'_> {
             return Err(());
         }
         let result = unsafe { hp2_render::span::merge_with(&alloc, &mut *dst, &copy) }
-            .map_err(|_| { self.record(RuntimeError::new("Core dynamic span merge allocation failed")); () });
+            .map_err(|_| { self.record(RuntimeError::new("Core dynamic span merge allocation failed"));  });
         unsafe { hp2_render::span::release(&alloc, &mut copy); }
         result
     }

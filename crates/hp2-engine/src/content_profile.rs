@@ -213,9 +213,8 @@ fn checked_file(root: &Path, relative: &str) -> Result<PathBuf, String> {
         let mut matches = 0;
         for entry in fs::read_dir(&path).map_err(|error| format!("{}: {error}", path.display()))? {
             let entry = entry.map_err(|error| error.to_string())?;
-            if let Some(name) = entry.file_name().to_str() {
-                if name.eq_ignore_ascii_case(component) { matches += 1; exact |= name == component; }
-            }
+            if let Some(name) = entry.file_name().to_str()
+                && name.eq_ignore_ascii_case(component) { matches += 1; exact |= name == component; }
         }
         if matches != 1 || !exact { return Err(format!("ambiguous, case-mismatched or missing path component {component:?}")); }
         path.push(component);

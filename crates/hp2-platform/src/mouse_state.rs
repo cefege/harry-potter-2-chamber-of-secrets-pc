@@ -257,12 +257,11 @@ fn capture_transition<B: CaptureBackend>(
         backend.pump_events();
     }
     backend.set_grab(capture)?;
-    if capture && !replay {
-        if let Err(error) = backend.discard_relative() {
+    if capture && !replay
+        && let Err(error) = backend.discard_relative() {
             let _ = backend.set_grab(false);
             return Err(error);
         }
-    }
     backend.set_cursor(capture);
     Ok((capture, !capture))
 }
@@ -282,12 +281,11 @@ pub unsafe fn update_mouse_grab_state_with(window: *mut crate::window_lifecycle:
             let window = crate::native_window::window(self.0.cast()).ok_or("native window is unavailable")?;
             if capture {
                 start_relative(window.clone())?;
-                if let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked) {
-                    if let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined) {
+                if let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked)
+                    && let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined) {
                         stop_relative();
                         return Err(format!("could not capture mouse: {locked}; {confined}"));
                     }
-                }
                 let focused = window.has_focus();
                 STATE.with(|state| { let mut state = state.borrow_mut(); state.captured = self.0 as usize; state.focused = focused; });
                 #[cfg(target_os = "macos")]

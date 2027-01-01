@@ -77,7 +77,7 @@ pub fn rgb8_to_rgba8(rgb_bytes: &[u8]) -> Vec<u8> {
         "rgb_bytes length must be a whole multiple of 3"
     );
     rgb_bytes
-        .chunks_exact(3)
+        .as_chunks::<3>().0.iter()
         .flat_map(|rgb| [rgb[0], rgb[1], rgb[2], 255])
         .collect()
 }
@@ -97,7 +97,7 @@ pub fn rgb16_to_rgba8(packed_bytes: &[u8]) -> Vec<u8> {
         "packed_bytes length must be a whole multiple of 2"
     );
     packed_bytes
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .flat_map(|pair| {
             let value = u16::from_le_bytes([pair[0], pair[1]]);
             let r5 = (value & 0x1F) as u8;

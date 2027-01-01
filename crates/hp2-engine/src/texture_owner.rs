@@ -10,7 +10,7 @@ use crate::{
     animation_owner,
     core_owner::EngineState,
     texture_runtime::{
-        self, TextureArchiveIo, TextureRuntimeArgs, TextureRuntimeField, TextureRuntimeLeaf,
+        self, TextureArchiveIo, TextureRuntimeArgs, TextureRuntimeField,
         TextureRuntimeLock, TextureRuntimeOp, TextureRuntimeServices,
     },
 };
@@ -892,7 +892,7 @@ unsafe fn texture_lock_dispatch(
     leaf: texture_runtime::TextureRuntimeLeaf,
     a: usize,
     b: usize,
-) -> RuntimeResult<usize> {
+) -> RuntimeResult<usize> { unsafe {
     use texture_runtime::TextureRuntimeLeaf as L;
     let texture = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).texture)) };
     let device = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).device)) };
@@ -1167,7 +1167,7 @@ unsafe fn texture_lock_dispatch(
         }
         _ => Err(error("Unsupported Core texture runtime leaf during Lock")),
     }
-}
+}}
 fn is_scripted_texture(access: CoreAccess<'_>, texture: *mut UTexture) -> RuntimeResult<bool> {
     if texture.is_null() { return Ok(false); }
     let scripted = access.native_class("Engine.ScriptedTexture")?.cast::<UClass>();

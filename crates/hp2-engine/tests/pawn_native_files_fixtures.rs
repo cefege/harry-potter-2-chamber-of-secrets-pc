@@ -180,7 +180,7 @@ fn set_ini(w: &mut World, key: &str, value: &str) {
 // ---------------------------------------------------------------- hooks
 
 unsafe extern "C" fn cache_get_string(context: *mut c_void, result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         // The fixture context owns a persistent NUL-terminated GUID.
         let key = unsafe { s16(context.cast()) };
         push(format!("cacheget:{key}"));
@@ -194,7 +194,7 @@ unsafe extern "C" fn cache_get_string(context: *mut c_void, result: *mut *const 
             Some(value) => keep(&value),
             None => ptr::null(),
         }
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -208,46 +208,46 @@ unsafe extern "C" fn cache_clear(context: *mut c_void) -> i32 {
 }
 
 unsafe extern "C" fn cache_path(result: *mut *const u16) -> i32 {
-    let value = (|| keep("Cache"))();
+    let value = keep("Cache");
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn cache_ext(result: *mut *const u16) -> i32 {
-    let value = (|| keep(".tmp"))();
+    let value = keep(".tmp");
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn path_separator(result: *mut *const u16) -> i32 {
-    let value = (|| keep("/"))();
+    let value = keep("/");
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn paths_count(result: *mut i32) -> i32 {
-    let value = (|| WORLD.with_borrow(|w| w.paths.len() as i32))();
+    let value = WORLD.with_borrow(|w| w.paths.len() as i32);
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn path_at(i: i32, result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         let path = WORLD.with_borrow(|w| w.paths[i as usize].clone());
         keep(&path)
-    })();
+    };
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn file_move(dest: *const u16, src: *const u16, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         // SAFETY: the Rust helpers pass NUL-terminated paths.
         let (dest, src) = unsafe { (s16(dest), s16(src)) };
         let ok = WORLD.with_borrow(|w| w.move_ok);
         push(format!("move:{src}->{dest}={}", i32::from(ok != 0)));
         ok
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -267,7 +267,7 @@ unsafe extern "C" fn log_move(src: *const u16, dest: *const u16) -> i32 {
 }
 
 unsafe extern "C" fn url_default_option(option: *const u16, result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated option.
         let opt = unsafe { s16(option) };
         push("loadcfg:DefaultPlayer/User");
@@ -280,7 +280,7 @@ unsafe extern "C" fn url_default_option(option: *const u16, result: *mut *const 
                 .unwrap_or_default()
         });
         keep(&value)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -329,7 +329,7 @@ unsafe extern "C" fn server_packages(result: *mut *const u16) -> i32 {
 }
 
 unsafe extern "C" fn find_files(pattern: *const u16, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated pattern.
         let pattern = unsafe { s16(pattern) };
         push(format!("find:{pattern}"));
@@ -343,31 +343,31 @@ unsafe extern "C" fn find_files(pattern: *const u16, result: *mut i32) -> i32 {
         let count = names.len() as i32;
         WORLD.with_borrow_mut(|w| w.found = names);
         count
-    })();
+    };
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn found_file_at(i: i32, result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         let name = WORLD.with_borrow(|w| w.found[i as usize].clone());
         keep(&name)
-    })();
+    };
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn map_ext(result: *mut *const u16) -> i32 {
-    let value = (|| keep("unr"))();
+    let value = keep("unr");
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn cd_path(result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         let cd = WORLD.with_borrow(|w| w.cd_path.clone());
         keep(&cd)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -379,7 +379,7 @@ unsafe extern "C" fn find_path_toward_best(
     new_path: *mut *mut c_void,
     result: *mut f32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         push(format!(
             "findpath:clear=1,predict={}",
             i32::from(predict != 0)
@@ -388,16 +388,16 @@ unsafe extern "C" fn find_path_toward_best(
         // SAFETY: the Rust helper passes a valid out slot.
         unsafe { *new_path = code_ptr(best) };
         best_weight
-    })();
+    };
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn is_probing_special(_path: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         push("probing");
         WORLD.with_borrow(|w| w.probing)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -408,7 +408,7 @@ unsafe extern "C" fn handle_special(_this: *mut c_void, _path: *mut *mut c_void)
 }
 
 unsafe extern "C" fn keyboard_config_class(_this: *mut c_void, result: *mut *mut c_void) -> i32 {
-    let value = (|| {
+    let value = {
         push("castviewport");
         let (vp, input) = WORLD.with_borrow(|w| (w.has_viewport, w.has_input));
         if vp && input {
@@ -416,7 +416,7 @@ unsafe extern "C" fn keyboard_config_class(_this: *mut c_void, result: *mut *mut
         } else {
             ptr::null_mut()
         }
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -432,13 +432,13 @@ unsafe extern "C" fn player_exec(
     command: *const u16,
     result: *mut *const u16,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated command.
         let cmd = unsafe { s16(command) };
         push(format!("exec_player:{cmd}"));
         let out = WORLD.with_borrow(|w| w.exec_out.clone());
         keep(&out)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -448,13 +448,13 @@ unsafe extern "C" fn engine_exec(
     command: *const u16,
     result: *mut *const u16,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated command.
         let cmd = unsafe { s16(command) };
         push(format!("exec_engine:{cmd}"));
         let out = WORLD.with_borrow(|w| w.exec_out.clone());
         keep(&out)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -470,7 +470,7 @@ unsafe extern "C" fn viewport_size(_this: *mut c_void, size_x: *mut i32, size_y:
 }
 
 unsafe extern "C" fn maintain_vertical_fov(_this: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| WORLD.with_borrow(|w| w.maintain))();
+    let value = WORLD.with_borrow(|w| w.maintain);
     unsafe { *result = value };
     0
 }
@@ -482,13 +482,13 @@ unsafe extern "C" fn effective_fov(
     maintain: i32,
     result: *mut f32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         push(format!(
             "eff:auth={},x={size_x},y={size_y},m={maintain}",
             hf(fov)
         ));
         WORLD.with_borrow(|w| w.eff_fov)
-    })();
+    };
     unsafe { *result = value };
     0
 }
@@ -518,20 +518,20 @@ unsafe extern "C" fn calc_view(_this: *mut c_void, loc: *mut c_void, rot: *mut c
 }
 
 unsafe extern "C" fn last_url_map(_this: *mut c_void, result: *mut *const u16) -> i32 {
-    let value = (|| {
+    let value = {
         push("lasturl");
         let map = WORLD.with_borrow(|w| w.url_map.clone());
         keep(&map)
-    })();
+    };
     unsafe { *result = value };
     0
 }
 
 unsafe extern "C" fn entry_level(_this: *mut c_void, result: *mut *mut c_void) -> i32 {
-    let value = (|| {
+    let value = {
         push("entrylevel");
         code_ptr(CODE_ENTRY_LEVEL)
-    })();
+    };
     unsafe { *result = value };
     0
 }

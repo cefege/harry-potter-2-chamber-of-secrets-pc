@@ -274,11 +274,11 @@ impl crate::download_owner::ReceiveFileOps for NativeDownloadOps<'_> {
         package_index: i32,
         _params: *const u32,
         _compression: bool,
-    ) -> R<*mut hp2_abi::engine::generated::FPackageInfo> {
+    ) -> R<*mut hp2_abi::engine::generated::FPackageInfo> { unsafe {
         out::<*mut c_void>(|p| unsafe {
             (self.services.demo_dl_resolve_info)(connection.cast(), package_index, p)
         }).map(|info| info.cast())
-    }
+    }}
     fn invalid_request(&mut self) -> Thrown { Thrown }
 }
 
@@ -296,7 +296,7 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
     unsafe fn transferred(&mut self, download: *mut UDownload) -> R<i32> {
         Ok(unsafe { (*download).transfered })
     }
-    unsafe fn prepare_receive(&mut self, download: *mut UDownload) -> R<()> {
+    unsafe fn prepare_receive(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let name = unsafe { parent_name(self.services, (*download).info)? };
         let message = wide(&format!("Receiving package '{name}'"));
         st(unsafe { (self.services.demo_debugf_devnet_text)(message.as_ptr().cast()) })?;
@@ -312,7 +312,7 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
             (self.services.demo_fm_create_writer)((*download).temp_filename.as_ptr().cast(), p)
         })?;
         Ok(())
-    }
+    }}
     unsafe fn write_receive_data(
         &mut self,
         download: *mut UDownload,
@@ -331,11 +331,11 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
     unsafe fn open_error(&mut self, download: *mut UDownload) -> R<()> {
         unsafe { open_error(self.services, download.cast()) }
     }
-    unsafe fn write_error(&mut self, download: *mut UDownload) -> R<()> {
+    unsafe fn write_error(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let filename = text(unsafe { (*download).temp_filename.as_ptr().cast() });
         unsafe { localized_error(self.services, download.cast(), c"NetWrite", &[FormatArg::Text(&filename)]) }
-    }
-    unsafe fn report_progress(&mut self, download: *mut UDownload) -> R<()> {
+    }}
+    unsafe fn report_progress(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let flags = out(|p| unsafe { (self.services.demo_info_package_flags)((*download).info, p) })?;
         let key = if flags & PKG_CLIENT_OPTIONAL != 0 { c"ReceiveOptionalFile" } else { c"ReceiveFile" };
         let receive_format = text(out(|p| unsafe {
@@ -357,7 +357,7 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
                 4.0,
             )
         })
-    }
+    }}
     fn invalid_data(&mut self) -> Thrown { Thrown }
 }
 impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
@@ -431,14 +431,14 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
         unsafe { decompress(self.services, download.cast())?; }
         Ok(unsafe { (*download).error[0] == 0 })
     }
-    unsafe fn size_matches(&mut self, download: *mut UDownload) -> R<bool> {
+    unsafe fn size_matches(&mut self, download: *mut UDownload) -> R<bool> { unsafe {
         let size = out(|p| unsafe {
             (self.services.demo_fm_file_size)((*download).temp_filename.as_ptr().cast(), p)
         })?;
         let expected = out(|p| unsafe { (self.services.demo_info_file_size)((*download).info, p) })?;
         Ok(size == expected)
-    }
-    unsafe fn move_to_cache(&mut self, download: *mut UDownload) -> R<bool> {
+    }}
+    unsafe fn move_to_cache(&mut self, download: *mut UDownload) -> R<bool> { unsafe {
         let cache = text(out(|p| unsafe { (self.services.demo_sys_cache_path)(p) })?);
         let guid = unsafe { guid_string(self.services, (*download).info)? };
         let destination = wide(&format!("{cache}/{guid}.uxx"));
@@ -451,8 +451,8 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
             )
         })?;
         Ok(moved != 0)
-    }
-    unsafe fn update_cache(&mut self, download: *mut UDownload) -> R<()> {
+    }}
+    unsafe fn update_cache(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         self.cache_ini = out(|p| unsafe { (self.services.demo_cache_ini_new)(p) })?;
         let cache = text(out(|p| unsafe { (self.services.demo_sys_cache_path)(p) })?);
         let ini_name = wide(&format!("{cache}/cache.ini"));
@@ -471,7 +471,7 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
                 self.cache_ini, section.as_ptr().cast(), guid.as_ptr().cast(), value, ini_name.as_ptr().cast(),
             )
         })
-    }
+    }}
     unsafe fn flush_cache(&mut self, _download: *mut UDownload) -> R<()> {
         if self.cache_ini.is_null() { return Ok(()); }
         let cache_ini = std::mem::replace(&mut self.cache_ini, null_mut());
@@ -489,7 +489,7 @@ impl crate::download_owner::DownloadDestroyOps for NativeDownloadOps<'_> {
         }
         Ok(())
     }
-    unsafe fn clear_connection_download(&mut self, download: *mut UDownload) -> R<()> {
+    unsafe fn clear_connection_download(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let connection = unsafe { (*download).connection };
         if !connection.is_null()
             && out::<*mut c_void>(|p| unsafe { (self.services.demo_conn_download)(connection, p) })?
@@ -499,7 +499,7 @@ impl crate::download_owner::DownloadDestroyOps for NativeDownloadOps<'_> {
         }
         unsafe { (*download).connection = null_mut(); }
         Ok(())
-    }
+    }}
 }
 
 impl Drop for NativeDownloadOps<'_> {
@@ -621,11 +621,11 @@ impl crate::download_owner::ChannelReceiveOps for NativeChannelReceiveOps<'_> {
     unsafe fn create_file_channel(
         &mut self,
         connection: *mut hp2_abi::engine::generated::UNetConnection,
-    ) -> R<*mut hp2_abi::engine::generated::UChannel> {
+    ) -> R<*mut hp2_abi::engine::generated::UChannel> { unsafe {
         out::<*mut c_void>(|p| unsafe {
             (self.services.demo_conn_create_file_channel)(connection.cast(), p)
         }).map(|channel| channel.cast())
-    }
+    }}
     unsafe fn attach(
         &mut self,
         channel: *mut hp2_abi::engine::generated::UChannel,

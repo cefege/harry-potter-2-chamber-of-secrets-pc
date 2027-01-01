@@ -30,7 +30,7 @@ fn runtime_transactional_actor_accepts_stock_menu_command_without_manager() {
     let name = access.intern_str("bAutoQuaff", FindName::Find).unwrap();
     let property = unsafe { access.find_field(class.cast(), name, access.native_class("Core.Property").unwrap()).cast::<UProperty>() };
     let address = unsafe { access.property_address(pawn.cast(), property) }.unwrap();
-    let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32 };
+    let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask };
     assert_eq!(unsafe { address.cast::<u32>().read_unaligned() } & mask, 0, "live actor");
     let persisted = std::fs::read(root.join("System/DefUser.ini")).unwrap();
     let calls = std::rc::Rc::new(std::cell::Cell::new(0));

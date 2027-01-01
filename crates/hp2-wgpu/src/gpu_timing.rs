@@ -120,7 +120,7 @@ impl GpuTiming {
         }
         let frame = self.frame;
         self.frame += 1;
-        if self.failed || frame % 8 != 0 {
+        if self.failed || !frame.is_multiple_of(8) {
             return None;
         }
         let index = self

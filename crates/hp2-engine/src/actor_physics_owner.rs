@@ -774,9 +774,9 @@ unsafe extern "C" fn phys_single_line_check(
     trace: i32,
     extent: *const FVector,
     result: *mut i32,
-) -> i32 {
+) -> i32 { unsafe {
     phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, true)
-}
+}}
 
 unsafe extern "C" fn phys_single_line_check_no_source(
     actor: *mut c_void,
@@ -786,9 +786,9 @@ unsafe extern "C" fn phys_single_line_check_no_source(
     trace: i32,
     extent: *const FVector,
     result: *mut i32,
-) -> i32 {
+) -> i32 { unsafe {
     phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, false)
-}
+}}
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn phys_single_line_check_impl(
@@ -873,7 +873,7 @@ unsafe extern "C" fn phys_point_region_zone(
     let context = unsafe { &*context };
     if location.is_null() { context.ensure_error("Canonical PointRegion has a null location"); return 1; }
     let actor = actor.cast::<AActor>();
-    match context.run(|access| unsafe {
+    match context.run(|_access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
         if level.is_null() { return Err(RuntimeError::new("Canonical PointRegion has no Level")); }
         let model = (*level).model.cast::<hp2_abi::engine::generated::UModel>();
@@ -886,13 +886,13 @@ unsafe extern "C" fn phys_point_region_zone(
     }
 }
 
-unsafe extern "C" fn phys_debugf_flew_out(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_debugf_flew_out(actor: *mut c_void) -> i32 { unsafe {
     phys_debugf(actor, "flew out of the world!")
-}
+}}
 
-unsafe extern "C" fn phys_debugf_fell_out(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_debugf_fell_out(actor: *mut c_void) -> i32 { unsafe {
     phys_debugf(actor, "fell out of the world!")
-}
+}}
 
 unsafe fn phys_debugf(actor: *mut c_void, text: &str) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -917,17 +917,17 @@ unsafe extern "C" fn phys_destroy_actor(actor: *mut c_void) -> i32 {
     }
 }
 
-unsafe extern "C" fn phys_event_falling(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_event_falling(actor: *mut c_void) -> i32 { unsafe {
     phys_simple_event(actor, "Falling", 0)
-}
+}}
 
-unsafe extern "C" fn phys_log_fell_out_of_world(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_log_fell_out_of_world(actor: *mut c_void) -> i32 { unsafe {
     phys_debugf(actor, "fell out of the world!")
-}
+}}
 
-unsafe extern "C" fn phys_event_fell_out_of_world(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_event_fell_out_of_world(actor: *mut c_void) -> i32 { unsafe {
     phys_simple_event(actor, "FellOutOfWorld", 0)
-}
+}}
 
 unsafe fn phys_simple_event(actor: *mut c_void, event: &str, parameter_size: usize) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -958,7 +958,7 @@ unsafe extern "C" fn phys_find_view_target(
     let context = unsafe { &*context };
     if tag.is_null() { context.ensure_error("Canonical FindViewTarget has a null tag"); return 1; }
     let actor = actor.cast::<AActor>();
-    match context.run(|access| unsafe {
+    match context.run(|_access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
         if level.is_null() { return Err(RuntimeError::new("Canonical FindViewTarget has no Level")); }
         let count = crate::level_owner::actor_count(level)?;
@@ -1027,9 +1027,9 @@ unsafe extern "C" fn phys_event_finished_interpolation(manager: *mut c_void) -> 
     }
 }
 
-unsafe extern "C" fn phys_event_key_frame_reached(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_event_key_frame_reached(actor: *mut c_void) -> i32 { unsafe {
     phys_simple_event(actor, "KeyFrameReached", 0)
-}
+}}
 
 unsafe extern "C" fn phys_mover_freeze_log(
     actor: *mut c_void,
@@ -1072,13 +1072,13 @@ unsafe extern "C" fn phys_event_post_touch(touched: *mut c_void, toucher: *mut c
     }
 }
 
-unsafe extern "C" fn phys_is_probing_ended_rotation(actor: *mut c_void, out: *mut i32) -> i32 {
+unsafe extern "C" fn phys_is_probing_ended_rotation(actor: *mut c_void, out: *mut i32) -> i32 { unsafe {
     phys_is_probing_named(actor, "EndedRotation", out)
-}
+}}
 
-unsafe extern "C" fn phys_is_probing_may_fall(actor: *mut c_void, out: *mut i32) -> i32 {
+unsafe extern "C" fn phys_is_probing_may_fall(actor: *mut c_void, out: *mut i32) -> i32 { unsafe {
     phys_is_probing_named(actor, "MayFall", out)
-}
+}}
 
 unsafe fn phys_is_probing_named(actor: *mut c_void, name: &str, out: *mut i32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -1092,9 +1092,9 @@ unsafe fn phys_is_probing_named(actor: *mut c_void, name: &str, out: *mut i32) -
     }
 }
 
-unsafe extern "C" fn phys_event_ended_rotation(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_event_ended_rotation(actor: *mut c_void) -> i32 { unsafe {
     phys_simple_event(actor, "EndedRotation", 0)
-}
+}}
 
 unsafe extern "C" fn phys_sin_tab(index: i32) -> f32 {
     hp2_core::math::sin_tab_inline(index, hp2_core::math::trig_table())
@@ -1104,9 +1104,9 @@ unsafe extern "C" fn phys_cos_tab(index: i32) -> f32 {
     hp2_core::math::cos_tab_inline(index, hp2_core::math::trig_table())
 }
 
-unsafe extern "C" fn phys_event_may_fall(actor: *mut c_void) -> i32 {
+unsafe extern "C" fn phys_event_may_fall(actor: *mut c_void) -> i32 { unsafe {
     phys_simple_event(actor, "MayFall", 0)
-}
+}}
 
 unsafe extern "C" fn phys_event_do_jump(actor: *mut c_void, value: f32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -1120,13 +1120,13 @@ unsafe extern "C" fn phys_event_do_jump(actor: *mut c_void, value: f32) -> i32 {
     }
 }
 
-unsafe extern "C" fn phys_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 {
+unsafe extern "C" fn phys_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 { unsafe {
     phys_far_move_impl(actor, location, false)
-}
+}}
 
-unsafe extern "C" fn phys_trailer_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 {
+unsafe extern "C" fn phys_trailer_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 { unsafe {
     phys_far_move_impl(actor, location, true)
-}
+}}
 
 unsafe extern "C" fn phys_far_move_impl(actor: *mut c_void, location: *const FVector, no_check: bool) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };

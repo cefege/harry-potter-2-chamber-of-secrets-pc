@@ -236,10 +236,9 @@ pub(crate) unsafe fn exec(
             let mut class = [0u32; 256];
             let mut key = [0u32; 256];
             let has_class = unsafe { hp2_core::tokenize::parse_token((&mut cursor as *mut *const u32).cast(), class.as_mut_ptr().cast(), 256, true) };
-            if has_class && eq_ascii_case(&trim_nul(&class), b"Input")
+            if has_class && eq_ascii_case(trim_nul(&class), b"Input")
                 && unsafe { hp2_core::tokenize::parse_token((&mut cursor as *mut *const u32).cast(), key.as_mut_ptr().cast(), 256, true) }
-            {
-                if let Some((index, canonical)) = unsafe { find_key(access, input, &trim_nul(&key))? } {
+                && let Some((index, canonical)) = unsafe { find_key(access, input, trim_nul(&key))? } {
                     while unsafe { *cursor } == b' ' as u32 { cursor = unsafe { cursor.add(1) }; }
                     let mut value = Vec::new();
                     while unsafe { *cursor } != 0 {
@@ -276,7 +275,6 @@ pub(crate) unsafe fn exec(
                     }
                     return Ok(true);
                 }
-            }
         }
     }
 
@@ -371,7 +369,7 @@ pub(crate) unsafe fn exec(
         } {
             return Ok(true);
         }
-        if let Some((key, _)) = unsafe { find_key(access, input, &trim_nul(&token))? } {
+        if let Some((key, _)) = unsafe { find_key(access, input, trim_nul(&token))? } {
             let binding = unsafe { &(*input).bindings[key] };
             if binding.num < 0 || (binding.num > 0 && binding.data.is_null()) {
                 return Err(RuntimeError::new("UInput key binding has invalid FString storage"));
@@ -392,7 +390,7 @@ pub(crate) unsafe fn exec(
             )
         }
     {
-        let alias_name = access.intern(&trim_nul(&token), FindName::Find)?;
+        let alias_name = access.intern(trim_nul(&token), FindName::Find)?;
         if alias_name != 0 {
             for index in 0..40usize {
                 let alias = unsafe { &(*input).aliases[index] };
@@ -426,7 +424,7 @@ unsafe fn find_input_property(
     if actor.is_null() { return Ok(ptr::null_mut()); }
     let actor_object = actor.cast::<UObject>();
     let actor_class = unsafe { (*actor_object).class };
-    let name = access.intern(&trim_nul(name), FindName::Find)?;
+    let name = access.intern(trim_nul(name), FindName::Find)?;
     if name == 0 { return Ok(ptr::null_mut()); }
     let property_class = access.native_class(class_name)?;
     unsafe { with_input_variables(access, actor_class.cast(), |variables| {

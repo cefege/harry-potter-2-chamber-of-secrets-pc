@@ -242,19 +242,18 @@ fn viewport_commands(
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::SaveThumbnail => {
-                    if unsafe { (*viewport).snap_buff.num != 0 } {
-                        if let Some(name) = unsafe { parse_camera_token(&mut tail, 64) } {
+                    if unsafe { (*viewport).snap_buff.num != 0 }
+                        && let Some(name) = unsafe { parse_camera_token(&mut tail, 64) } {
                             let (width, height, pixels) = unsafe { snap_pixels(viewport)? };
                             let path = save_slot_path(context.access, &name)?;
                             let mut file = std::fs::File::create(path).map_err(|_| RuntimeError::new("Unable to create saved thumbnail"))?;
                             write_bmp_pixels(&mut file, width, height, pixels)?;
                         }
-                    }
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::SaveSnap => {
-                    if unsafe { (*viewport).snap_buff.num != 0 } {
-                        if let Some(name) = unsafe { parse_camera_token(&mut tail, 64) } {
+                    if unsafe { (*viewport).snap_buff.num != 0 }
+                        && let Some(name) = unsafe { parse_camera_token(&mut tail, 64) } {
                             let (source_width, source_height, pixels) = unsafe { snap_pixels(viewport)? };
                             let width = next_power_of_two(source_width)?;
                             let height = next_power_of_two(source_height)?;
@@ -262,7 +261,6 @@ fn viewport_commands(
                             let mut file = std::fs::File::create(path).map_err(|_| RuntimeError::new("Unable to create saved snap"))?;
                             write_padded_bmp_pixels(&mut file, width, height, source_width, source_height, pixels)?;
                         }
-                    }
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::ShowActors => {

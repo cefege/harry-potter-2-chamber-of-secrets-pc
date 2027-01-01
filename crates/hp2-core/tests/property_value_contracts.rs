@@ -518,7 +518,7 @@ fn scalar_defaults_masks_nan_and_float_zero() {
 }
 #[test]
 fn packed_object_slots_copy_compare_and_keep_forward_overlap() {
-    use std::{mem, ptr};
+    use std::mem;
     #[repr(align(16))]
     struct Slots([u8; 48]);
     let width = mem::size_of::<Object>();

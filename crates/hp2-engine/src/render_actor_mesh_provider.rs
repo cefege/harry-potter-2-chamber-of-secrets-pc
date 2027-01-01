@@ -501,10 +501,7 @@ impl<'a, 'b> CoreFrameCache<'a, 'b> {
 
 impl mesh::FrameCache for CoreFrameCache<'_, '_> {
     fn get(&mut self, id: u64, len: usize) -> Option<mesh::CacheBlock> {
-        match unsafe { self.cache.get(self.access, id, 16) } {
-            Some((ptr, item)) => Some(mesh::CacheBlock { ptr, len, item: item.cast() }),
-            None => None,
-        }
+        unsafe { self.cache.get(self.access, id, 16) }.map(|(ptr, item)| mesh::CacheBlock { ptr, len, item: item.cast() })
     }
     fn create(&mut self, id: u64, len: usize) -> mesh::CacheBlock {
         let Ok(size) = i32::try_from(len) else {

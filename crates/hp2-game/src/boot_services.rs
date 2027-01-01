@@ -257,19 +257,18 @@ impl BootHost {
         &mut self,
         leaf: Leaf,
         arg: i32,
-        scalar: f32,
+        _scalar: f32,
         out: &mut Hp2LauncherBootValue,
     ) -> RuntimeResult<()> {
         if let Some(value) = crate::fire_probe::boot_leaf(leaf, arg)? {
             out.integer = value;
             return Ok(());
         }
-        if let Some(reporters) = self.reporters.as_mut() {
-            if let Some(value) = reporters.boot_leaf(leaf, arg)? {
+        if let Some(reporters) = self.reporters.as_mut()
+            && let Some(value) = reporters.boot_leaf(leaf, arg)? {
                 out.integer = value;
                 return Ok(());
             }
-        }
         match leaf {
             Leaf::SetIsStarted1 => self.is_started = true,
             Leaf::ArgCount => out.integer = self.args.len() as i32,
@@ -626,7 +625,7 @@ impl BootHost {
     fn parameter_value(&self, parameter: &str) -> Option<&str> {
         self.args.iter().skip(1).find_map(|argument| {
             let argument =
-                argument.trim_start_matches(|character| character == '-' || character == '/');
+                argument.trim_start_matches(['-', '/']);
             let (key, value) = argument.split_at_checked(parameter.len())?;
             key.eq_ignore_ascii_case(parameter).then_some(value)
         })
@@ -682,11 +681,10 @@ impl BootHost {
     }
     pub fn finish(&mut self) -> bool {
         self.hide_splash();
-        if let Some(reporters) = self.reporters.as_mut() {
-            if let Err(error) = reporters.detach() {
+        if let Some(reporters) = self.reporters.as_mut()
+            && let Err(error) = reporters.detach() {
                 self.retain(error);
             }
-        }
         self.reporters.take();
         let result = self.owner.take().map_or(Ok(()), EngineOwner::shutdown);
         if let Err(error) = result {

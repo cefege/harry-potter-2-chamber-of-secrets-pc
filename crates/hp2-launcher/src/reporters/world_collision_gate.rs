@@ -1141,11 +1141,10 @@ impl State {
                 if other == actor {
                     continue;
                 }
-                if let Some(role) = self.role_name(other) {
-                    if role == "probe" || role == "touch_target" || (!self.touch_only && role == "blocker") {
+                if let Some(role) = self.role_name(other)
+                    && (role == "probe" || role == "touch_target" || (!self.touch_only && role == "blocker")) {
                         roles.push(role);
                     }
-                }
             }
         }
         roles.sort_unstable();
@@ -1233,7 +1232,7 @@ impl State {
         if actor.is_null() || other.is_null() {
             return false;
         }
-        actor_touching(actor).iter().any(|&touching| touching == other)
+        actor_touching(actor).contains(&other)
     }
 
     /// `WorldCollisionGateReporter::HasExactBumpEvents`.

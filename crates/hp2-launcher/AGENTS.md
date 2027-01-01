@@ -13,7 +13,7 @@ launcher round and `hp2-game` no longer contains the egui host. Settings belong 
 the stock in-game menus. This crate's remaining launcher-only policy (profiles,
 `Launcher.ini` sources, saves discovery, import sessions, presentation policy) is
 unreachable from boot; retire or migrate it only after proving each caller. Follow
-[the cutover plan](../../Docs/NO_LAUNCHER_CUTOVER.md). Do not restore a startup window
+[the cutover plan](../../Docs/history/NO_LAUNCHER_CUTOVER.md). Do not restore a startup window
 or deleted overlays.
 
 ## Current production boundaries
@@ -49,6 +49,6 @@ Preserve the actual Rust/SDK call path and report conflicting descriptions.
   evidence. Compilation, a pure policy test, or a trace marker is not proof of
   reentry, teardown, ABI, or native parity.
 
-Use [the execution ledger](../../Docs/BEAUTIFUL_RUST_STATUS.md) for current audit
+Use [the execution ledger](../../Docs/history/BEAUTIFUL_RUST_STATUS.md) for current audit
 coverage and unresolved conditions. Full reading, caller review, and runtime
 qualification are separate states; do not mark one complete from another.

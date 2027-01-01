@@ -208,7 +208,7 @@ impl DrawTarget for SelectorTarget {
 unsafe fn paint_phase(
     a: CoreAccess<'_>, receiver: *mut UObject, retained: &mut Option<SelectorUi>,
     target: &SelectorTarget, phase: SelectorPhase,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let retained = retained.get_or_insert_with(|| {
         let store = Store::new();
         let current = store.signal(phase.clone());
@@ -231,7 +231,7 @@ unsafe fn paint_phase(
     // SAFETY: this phase owns its commands and holds no view-registry borrow
     // across the target's synchronous native/script callbacks.
     unsafe { render_commands(target, a, &retained.ui.draw(), &retained.metrics) }
-}
+}}
 
 unsafe fn selector_scale(
     a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UObject, function: *mut UFunction,

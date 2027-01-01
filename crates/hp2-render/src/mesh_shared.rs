@@ -318,7 +318,7 @@ unsafe fn process_vertex(p: *mut FTransTexture) -> u16 {
         let b = addr_of_mut!(BATCH);
         if p.addr() >= (*b).base.addr() {
             let bytes = p.addr() - (*b).base.addr();
-            if bytes % size_of::<FTransTexture>() == 0 {
+            if bytes.is_multiple_of(size_of::<FTransTexture>()) {
                 let id = bytes / size_of::<FTransTexture>();
                 if id < (*b).remap.len() {
                     let slot = (*b).remap.as_mut_ptr().add(id);

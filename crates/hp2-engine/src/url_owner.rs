@@ -351,17 +351,15 @@ impl UrlOwner {
         if let Err(error) = unsafe { access.destroy_owned_fstring_array(ptr::addr_of_mut!((*url).op)) } {
             first = Some(error);
         }
-        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*url).portal)) } {
-            if first.is_none() { first = Some(error); }
-        }
+        if let Err(error) = unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*url).portal)) }
+            && first.is_none() { first = Some(error); }
         for field in [
             unsafe { ptr::addr_of_mut!((*url).map) },
             unsafe { ptr::addr_of_mut!((*url).host) },
             unsafe { ptr::addr_of_mut!((*url).protocol) },
         ] {
-            if let Err(error) = unsafe { access.destroy_owned_fstring(field) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { access.destroy_owned_fstring(field) }
+                && first.is_none() { first = Some(error); }
         }
         match first { Some(error) => Err(error), None => Ok(()) }
     }
@@ -416,10 +414,10 @@ impl<'a> CoreUrlOps<'a> {
             Op::SetChar => { unsafe { *(a as *mut u32) = b as u32 }; 0 },
             Op::Field => unsafe { fstring_data(field(a as *mut FURL, b)?) },
             Op::SetField => { unsafe { self.set_field(a as *mut FURL, b, c as *const u32)?; } 0 },
-            Op::Port => unsafe { (*((a as *const FURL))).port as usize },
-            Op::SetPort => { unsafe { (*((a as *mut FURL))).port = b as i32 }; 0 },
+            Op::Port => unsafe { (*(a as *const FURL)).port as usize },
+            Op::SetPort => { unsafe { (*(a as *mut FURL)).port = b as i32 }; 0 },
             Op::Count => {
-                let count = unsafe { (*((a as *const FURL))).op.num };
+                let count = unsafe { (*(a as *const FURL)).op.num };
                 if count < 0 { return Err(RuntimeError::new("Invalid URL option count")); }
                 count as usize
             },
@@ -427,7 +425,7 @@ impl<'a> CoreUrlOps<'a> {
             Op::Push => { unsafe { self.push_option(a as *mut FURL, b as *const u32)?; } 0 },
             Op::SetOption => { unsafe { self.set_option(a as *mut FURL, b, c as *const u32)?; } 0 },
             Op::Reset => { unsafe { self.reset(a as *mut FURL)?; } 0 },
-            Op::SetValid => { unsafe { (*((a as *mut FURL))).valid = b as i32 }; 0 },
+            Op::SetValid => { unsafe { (*(a as *mut FURL)).valid = b as i32 }; 0 },
             Op::Append => { unsafe { self.append(a as *mut TArrayRaw, b as *const u32)?; } 0 },
             Op::AppendPort => { unsafe { self.append_port(a as *mut TArrayRaw, b as *const FURL)?; } 0 },
             Op::LogDefault => { self.log_default(a as *const u32)?; 0 },

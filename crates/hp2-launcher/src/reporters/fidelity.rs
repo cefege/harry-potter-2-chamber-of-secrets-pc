@@ -956,7 +956,7 @@ impl State {
                 && matches!(&checkpoint.trigger, CheckpointTrigger::Authored { kind, actor, path, thread_slot, line_index }
                     if *kind == locator.kind
                         && actor.as_bytes().eq_ignore_ascii_case(&locator.actor)
-                        && path.as_deref().map_or(true, |path| path.as_bytes() == locator.path.as_slice())
+                        && path.as_deref().is_none_or(|path| path.as_bytes() == locator.path.as_slice())
                         && *thread_slot == locator.thread_slot
                         && *line_index == locator.line_index)
         })

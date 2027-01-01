@@ -198,16 +198,16 @@ fn event(obj: *mut c_void, name: &str, arg: *mut c_void) {
 }
 
 unsafe extern "C" fn s_level_hash_add_actor(_level: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook hash {} AddActor", nm(actor as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_level_hash_remove_actor(_level: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook hash {} RemoveActor", nm(actor as usize)));
-    })();
+    };
     0
 }
 
@@ -243,7 +243,7 @@ unsafe extern "C" fn s_level_far_move_actor(
     out_value: *mut i32,
 ) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             let d = unsafe { ptr::read(dest.cast::<FVector>()) };
             emit(format!(
                 "hook far_move {} {} test={test} no_check={no_check}",
@@ -252,7 +252,7 @@ unsafe extern "C" fn s_level_far_move_actor(
             ));
             unsafe { (*actor.cast::<AActor>()).location = d };
             1
-        })());
+        });
     }
     0
 }
@@ -262,7 +262,7 @@ unsafe extern "C" fn s_level_move_actor_to_rotation(
     actor: *mut c_void,
     rot: *const c_void,
 ) -> i32 {
-    (|| {
+    {
         let r = unsafe { ptr::read(rot.cast::<FRotator>()) };
         emit(format!(
             "hook move_actor {} {}{} rot={},{},{} flags=0,0,0,1",
@@ -274,7 +274,7 @@ unsafe extern "C" fn s_level_move_actor_to_rotation(
             r.roll
         ));
         unsafe { (*actor.cast::<AActor>()).rotation = r };
-    })();
+    };
     0
 }
 
@@ -284,7 +284,7 @@ unsafe extern "C" fn s_actor_move_smooth(
     out_value: *mut i32,
 ) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             let d = unsafe { ptr::read(delta.cast::<FVector>()) };
             emit(format!(
                 "hook move_smooth {}{}",
@@ -296,16 +296,16 @@ unsafe extern "C" fn s_actor_move_smooth(
                 a.location = fv3([a.location.x + d.x, a.location.y + d.y, a.location.z + d.z]);
             }
             1
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn s_actor_set_physics(actor: *mut c_void, phys: u8) -> i32 {
-    (|| {
+    {
         emit(format!("hook set_physics {} {phys}", nm(actor as usize)));
         unsafe { (*actor.cast::<AActor>()).physics = phys };
-    })();
+    };
     0
 }
 
@@ -314,44 +314,44 @@ unsafe extern "C" fn s_actor_perform_physics(_actor: *mut c_void, _delta: f32) -
 }
 
 unsafe extern "C" fn s_actor_event_bump(actor: *mut c_void, other: *mut c_void) -> i32 {
-    (|| {
+    {
         event(actor, "Bump", other);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_detach(base: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         event(base, "Detach", actor);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_attach(base: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         event(base, "Attach", actor);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_base_change(actor: *mut c_void) -> i32 {
-    (|| {
+    {
         event(actor, "BaseChange", ptr::null_mut());
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_lost_child(owner: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         event(owner, "LostChild", actor);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_gained_child(owner: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         event(owner, "GainedChild", actor);
-    })();
+    };
     0
 }
 
@@ -360,57 +360,57 @@ unsafe extern "C" fn s_level_viewport0_actor_pri(
     out_value: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        out_value.write((|| with_st(|s| s.viewport_pri) as *mut c_void)());
+        out_value.write(with_st(|s| s.viewport_pri) as *mut c_void);
     }
     0
 }
 
 unsafe extern "C" fn s_check_failed(expr: *const c_char, line: i32) -> i32 {
-    (|| {
+    {
         let e = unsafe { CStr::from_ptr(expr) }
             .to_string_lossy()
             .into_owned();
         emit(format!("hook check_failed {e} {line}"));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_touch(actor: *mut c_void, other: *mut c_void) -> i32 {
-    (|| {
+    {
         event(actor, "Touch", other);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_untouch(actor: *mut c_void, other: *mut c_void) -> i32 {
-    (|| {
+    {
         event(actor, "UnTouch", other);
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_is_editor(out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| with_st(|s| s.editor))());
+        out_value.write(with_st(|s| s.editor));
     }
     0
 }
 
 unsafe extern "C" fn s_gcache_flush() -> i32 {
-    (|| {
+    {
         emit("hook cache_flush");
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_primitive_validate_actor(prim: *mut c_void, actor: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook validate {} {}",
             nm(prim as usize),
             nm(actor as usize)
         ));
-    })();
+    };
     0
 }
 
@@ -420,7 +420,7 @@ unsafe extern "C" fn s_uobject_process_event(
     parms: *mut c_void,
     result: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook super_process_event {} {} {} {}",
             nm(obj as usize),
@@ -428,56 +428,56 @@ unsafe extern "C" fn s_uobject_process_event(
             nm(parms as usize),
             nm(result as usize)
         ));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_uobject_destroy(obj: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook uobject_destroy {}", nm(obj as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_render_interface_destroy(ri: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook delete_ri {}", nm(ri as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_object_conditional_destroy(obj: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook cond_destroy {}", nm(obj as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_load_localized(actor: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook load_localized {}", nm(actor as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_uobject_post_load(obj: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook uobject_postload {}", nm(obj as usize)));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_event_possess(pawn: *mut c_void) -> i32 {
-    (|| {
+    {
         event(pawn, "Possess", ptr::null_mut());
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_actor_log_possessed(pawn: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!("hook possessed {}", nm(pawn as usize)));
-    })();
+    };
     0
 }
 
@@ -486,14 +486,14 @@ unsafe extern "C" fn s_mesh_collision_extent(
     actor: *mut c_void,
     out: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook collision_extent {} {}",
             nm(mesh as usize),
             nm(actor as usize)
         ));
         unsafe { ptr::write(out.cast::<FVector>(), fv3([16.0, 24.0, 32.0])) };
-    })();
+    };
     0
 }
 
@@ -502,14 +502,14 @@ unsafe extern "C" fn s_brush_collision_extent(
     actor: *mut c_void,
     out: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook collision_extent {} {}",
             nm(brush as usize),
             nm(actor as usize)
         ));
         unsafe { ptr::write(out.cast::<FVector>(), fv3([16.0, 24.0, 32.0])) };
-    })();
+    };
     0
 }
 
@@ -519,14 +519,14 @@ unsafe extern "C" fn s_mesh_render_bounding_box(
     exact: i32,
     out: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook mesh_render_box {} {} exact={exact}",
             nm(mesh as usize),
             nm(actor as usize)
         ));
         unsafe { ptr::write(out.cast::<FCoords>(), zcoords()) };
-    })();
+    };
     0
 }
 
@@ -536,35 +536,35 @@ unsafe extern "C" fn s_brush_render_bounding_box_coords(
     exact: i32,
     out: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook brush_render_box {} {} exact={exact}",
             nm(brush as usize),
             nm(actor as usize)
         ));
         unsafe { ptr::write(out.cast::<FCoords>(), zcoords()) };
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_class_is_uclass_static(cls: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             emit("hook uclass_static");
             i32::from(with_st(|s| s.uclass_static) == cls as usize)
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn s_archive_preload(ar: *mut c_void, obj: *mut c_void) -> i32 {
-    (|| {
+    {
         emit(format!(
             "hook preload {} {}",
             nm(ar as usize),
             nm(obj as usize)
         ));
-    })();
+    };
     0
 }
 
@@ -572,7 +572,7 @@ unsafe extern "C" fn s_object_serialize_tagged_persistent(
     obj: *mut c_void,
     ar: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         let cls = with_st(|s| s.class_ptr);
         emit(format!(
             "hook serialize_tagged {} {} {}",
@@ -580,12 +580,12 @@ unsafe extern "C" fn s_object_serialize_tagged_persistent(
             nm(ar as usize),
             nm(obj as usize)
         ));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_object_serialize_bin(obj: *mut c_void, ar: *mut c_void) -> i32 {
-    (|| {
+    {
         let cls = with_st(|s| s.class_ptr);
         emit(format!(
             "hook serialize_bin {} {} {}",
@@ -593,14 +593,14 @@ unsafe extern "C" fn s_object_serialize_bin(obj: *mut c_void, ar: *mut c_void) -
             nm(ar as usize),
             nm(obj as usize)
         ));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn s_archive_count_bytes(ar: *mut c_void, size: usize) -> i32 {
-    (|| {
+    {
         emit(format!("hook count_bytes {} {size}", nm(ar as usize)));
-    })();
+    };
     0
 }
 
@@ -612,7 +612,7 @@ unsafe extern "C" fn s_trace_line_texture_hit(
     out_value: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             let lvl = unsafe { (*actor.cast::<AActor>()).x_level } as usize;
             emit(format!(
                 "hook single_line_check {} {} flags=4",
@@ -627,14 +627,14 @@ unsafe extern "C" fn s_trace_line_texture_hit(
             } else {
                 ptr::null_mut()
             }
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn s_bsp_surf_decal_count(_surf: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| with_st(|s| s.decal_count))());
+        out_value.write(with_st(|s| s.decal_count));
     }
     0
 }
@@ -663,7 +663,7 @@ unsafe extern "C" fn s_bsp_surf_decal(
     out_value: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        out_value.write((|| with_st(|s| s.decal_ptr) as *mut c_void)());
+        out_value.write(with_st(|s| s.decal_ptr) as *mut c_void);
     }
     0
 }
@@ -692,10 +692,10 @@ unsafe extern "C" fn s_actor_get_primitive(actor: *mut c_void, out_value: *mut *
 
 unsafe extern "C" fn s_object_is_valid(obj: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             emit(format!("hook is_valid {}", nm(obj as usize)));
             i32::from(!obj.is_null())
-        })());
+        });
     }
     0
 }

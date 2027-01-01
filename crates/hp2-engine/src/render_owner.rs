@@ -34,7 +34,7 @@ mod world;
 
 pub(crate) use actor::mesh::{
     bone_coords, particle_mesh_bounds, particle_mesh_frame, particle_mesh_triangle,
-    particle_mesh_triangles, skeletal_adjust_root_movement, skeletal_bone_coords,
+    particle_mesh_triangles, skeletal_adjust_root_movement,
     skeletal_root_movement,
 };
 pub(crate) use world::draw_world;
@@ -714,8 +714,8 @@ unsafe extern "C" fn master_frame_count_failure(raw: *mut std::ffi::c_void) -> i
         .failure("Canonical scene frame count underflow")
 }
 
-fn master_frame_services<'a>(
-    context: &'a mut CoreMasterFrameContext<'_>,
+fn master_frame_services(
+    context: &mut CoreMasterFrameContext<'_>,
     render: *mut URender,
     stacks: [*mut std::ffi::c_void; 4],
 ) -> hp2_render::scene_pipeline::helper_frames::MasterFrames {
@@ -1172,7 +1172,7 @@ unsafe fn next_class_instance(
     access: CoreAccess<'_>,
     expected_class: *mut UClass,
     cursor: &mut i32,
-) -> *mut UObject {
+) -> *mut UObject { unsafe {
     while *cursor < access.object_count() {
         let index = *cursor;
         *cursor += 1;
@@ -1182,7 +1182,7 @@ unsafe fn next_class_instance(
         }
     }
     ptr::null_mut()
-}
+}}
 
 
 unsafe fn class_is_child_of(mut class: *mut UClass, expected: *mut UClass) -> bool {

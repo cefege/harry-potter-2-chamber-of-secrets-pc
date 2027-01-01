@@ -91,13 +91,12 @@ fn observe(access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
     };
     let is_vec = function == VEC_FN.get();
     TRACE.with(|trace| trace.borrow_mut().push((compiled, is_vec, phase)));
-    if is_vec && phase == Phase::FunctionEnter {
-        if let Some((receiver, sentinel)) = GC.take() {
+    if is_vec && phase == Phase::FunctionEnter
+        && let Some((receiver, sentinel)) = GC.take() {
             access.collect_garbage_with(0x0400_0000, 0, false, &|_| Ok(()))?;
             assert_eq!(access.object_at(receiver.0) as usize, receiver.1, "active receiver must survive collecting reentry");
             assert_ne!(access.object_at(sentinel.0) as usize, sentinel.1, "unrooted witness must actually be collected");
         }
-    }
     if is_vec && phase == Phase::FunctionExit {
         if !result.is_null() {
             // SAFETY: successful Vec wrote its complete separate FVector result.

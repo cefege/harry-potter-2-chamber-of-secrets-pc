@@ -292,10 +292,10 @@ fn base_exec(cmd: *const u32) -> i32 {
 // Local model accessors isolate this replay from other service-table migrations.
 unsafe extern "C" fn ex_local_svc_level(engine: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             ptr(model(|m| m.g_level))
-        })());
+        });
     }
     0
 }
@@ -305,20 +305,20 @@ unsafe extern "C" fn ex_local_svc_pending(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             ptr(model(|m| m.g_pending))
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_local_svc_client(engine: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             ptr(model(|m| m.client))
-        })());
+        });
     }
     0
 }
@@ -328,10 +328,10 @@ unsafe extern "C" fn ex_local_svc_client_viewport_count(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(client), CLIENT, "UClient");
             model(|m| m.client_viewports.len() as i32)
-        })());
+        });
     }
     0
 }
@@ -341,10 +341,10 @@ unsafe extern "C" fn ex_local_svc_client_viewport0(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(client), CLIENT, "UClient");
             ptr(model(|m| m.client_viewports[0]))
-        })());
+        });
     }
     0
 }
@@ -354,10 +354,10 @@ unsafe extern "C" fn ex_local_svc_level_net_driver(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(level), LEVEL, "ULevel");
             ptr(model(|m| m.level_net_driver))
-        })());
+        });
     }
     0
 }
@@ -367,10 +367,10 @@ unsafe extern "C" fn ex_local_svc_level_info(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(level), LEVEL, "ULevel");
             ptr(LEVELINFO)
-        })());
+        });
     }
     0
 }
@@ -380,10 +380,10 @@ unsafe extern "C" fn ex_local_svc_pending_net_driver(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(pending), PENDING, "UPendingLevel");
             ptr(model(|m| m.pending_net_driver))
-        })());
+        });
     }
     0
 }
@@ -393,10 +393,10 @@ unsafe extern "C" fn ex_local_svc_connection_channel0(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(conn), CONN, "UNetConnection");
             ptr(model(|m| m.conn_channel0))
-        })());
+        });
     }
     0
 }
@@ -417,43 +417,43 @@ unsafe extern "C" fn ex_local_svc_connection_flush_net(conn: *mut c_void) -> i32
 
 unsafe extern "C" fn ex_is_server(result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| knob(|k| k.gis_server as i32))());
+        result_out.write(knob(|k| k.gis_server as i32));
     }
     0
 }
 
 unsafe extern "C" fn ex_is_client(result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| knob(|k| k.gis_client as i32))());
+        result_out.write(knob(|k| k.gis_client as i32));
     }
     0
 }
 
 unsafe extern "C" fn ex_glog(result_out: *mut *mut c_void) -> i32 {
     unsafe {
-        result_out.write((|| ptr(GLOG))());
+        result_out.write(ptr(GLOG));
     }
     0
 }
 
 unsafe extern "C" fn ex_engine_current_tick_rate(engine: *mut c_void, result_out: *mut f32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             knob(|k| k.tick_rate)
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_engine_get_max_tick_rate(engine: *mut c_void, result_out: *mut f32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             let v = knob(|k| k.max_tick);
             emit(&format!("get_max_tick_rate {}", fbits(v)));
             v
-        })());
+        });
     }
     0
 }
@@ -496,10 +496,10 @@ unsafe extern "C" fn ex_engine_exec(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             base_exec(cmd)
-        })());
+        });
     }
     0
 }
@@ -511,21 +511,21 @@ unsafe extern "C" fn ex_engine_exec_base(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             check_eng(engine);
             base_exec(cmd)
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_browse_error_is_empty(error: *const c_void, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             // SAFETY: handle came owned by `ex_travel_scope`.
             let buf = unsafe { &*(error as *const ErrBuf) };
             (buf.text.len() == 1) as i32
-        })());
+        });
     }
     0
 }
@@ -535,11 +535,11 @@ unsafe extern "C" fn ex_browse_error_text(
     result_out: *mut *const u32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             // SAFETY: handle came owned by `ex_travel_scope`.
             let buf = unsafe { &*(error as *const ErrBuf) };
             buf.text.as_ptr()
-        })());
+        });
     }
     0
 }
@@ -643,12 +643,12 @@ unsafe extern "C" fn ex_level_exec(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(level), LEVEL, "ULevel");
             let r = knob(|k| k.level_exec_ret);
             emit(&format!("level_exec {} ret={r}", pfs(&read_tchar(cmd))));
             r
-        })());
+        });
     }
     0
 }
@@ -658,34 +658,34 @@ unsafe extern "C" fn ex_level_info_next_url_nonempty(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
             knob(|k| k.next_url.as_ref().is_some_and(|v| !v.is_empty()) as i32)
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_level_info_is_net_client(info: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
             knob(|k| (k.netmode == 3) as i32)
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_level_info_game(info: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
             if knob(|k| k.level_game) {
                 ptr(GAME)
             } else {
                 null_mut()
             }
-        })());
+        });
     }
     0
 }
@@ -719,7 +719,7 @@ unsafe extern "C" fn ex_game_script_console_exec(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let r = knob(|k| k.script_exec_ret);
             emit(&format!(
                 "script_console_exec {} {} ret={r}",
@@ -727,19 +727,19 @@ unsafe extern "C" fn ex_game_script_console_exec(
                 pfs(&read_tchar(cmd))
             ));
             r
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_pending_try_skip_file(pending: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(pending), PENDING, "UPendingLevel");
             let r = knob(|k| k.try_skip_ret);
             emit(&format!("try_skip_file {} ret={r}", nm(addr(pending))));
             r
-        })());
+        });
     }
     0
 }
@@ -749,14 +749,14 @@ unsafe extern "C" fn ex_net_driver_server_connection(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let conn = match addr(driver) {
                 PENDNETDRV => model(|m| m.pendnetdrv_conn),
                 NETDRV => knob(|k| k.netdrv_conn),
                 other => panic!("not a net driver: {other:#x}"),
             };
             ptr(conn)
-        })());
+        });
     }
     0
 }
@@ -766,7 +766,7 @@ unsafe extern "C" fn ex_find_class_any_package(
     result_out: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let has = knob(|k| k.has_class);
             emit(&format!(
                 "find_class {} ret={}",
@@ -774,31 +774,31 @@ unsafe extern "C" fn ex_find_class_any_package(
                 has as i32
             ));
             if has { ptr(CLASS) } else { null_mut() }
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_class_is_child_of_actor(cls: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(cls), CLASS, "UClass");
             let r = knob(|k| k.child_actor);
             emit(&format!("is_child_of 0 ret={r}"));
             r
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_class_is_child_of_game_info(cls: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             assert_eq!(addr(cls), CLASS, "UClass");
             let r = knob(|k| k.child_gi);
             emit(&format!("is_child_of 1 ret={r}"));
             r
-        })());
+        });
     }
     0
 }
@@ -809,10 +809,7 @@ unsafe extern "C" fn ex_parse_command(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
-            // SAFETY: `exec` passes a live cursor and NUL-terminated keyword.
-            unsafe { match_command(stream, m) }
-        })());
+        result_out.write(unsafe { match_command(stream, m) });
     }
     0
 }
@@ -825,19 +822,19 @@ unsafe extern "C" fn ex_parse_token(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             // SAFETY: `exec` passes a live cursor and an output buffer of `max_len` units.
             let ok = unsafe { match_token(stream, out, max_len) };
             emit(&format!("parse_token ok={ok} {}", pfs(&read_tchar(out))));
             ok
-        })());
+        });
     }
     0
 }
 
 unsafe extern "C" fn ex_app_atoi(s: *const u32, result_out: *mut i32) -> i32 {
     unsafe {
-        result_out.write((|| c_atoi(&read_tchar(s)))());
+        result_out.write(c_atoi(&read_tchar(s)));
     }
     0
 }
@@ -860,12 +857,12 @@ unsafe extern "C" fn ex_app_launch_url(url: *const u32, parms: *const u32) -> i3
 
 unsafe extern "C" fn ex_localize_progress(key: *const c_char, result_out: *mut *const u32) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             // SAFETY: `exec` passes a NUL-terminated ANSI literal.
             let k = unsafe { CStr::from_ptr(key) }.to_string_lossy();
             emit(&format!("localize_progress {k}"));
             LOCALIZED.as_ptr()
-        })());
+        });
     }
     0
 }
@@ -918,7 +915,7 @@ unsafe extern "C" fn ex_format_load_game_url(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write((|| {
+        result_out.write({
             let r = knob(|k| k.format_ret);
             emit(&format!("format_load_game_url {slot} ret={r}"));
             if r != 0 {
@@ -926,7 +923,7 @@ unsafe extern "C" fn ex_format_load_game_url(
                 unsafe { write_tchar(out, &format!("Load{slot}.usa")) };
             }
             r
-        })());
+        });
     }
     0
 }

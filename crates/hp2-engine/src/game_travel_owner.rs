@@ -71,7 +71,7 @@ unsafe fn text_units<'a>(text: *const u32) -> &'a [u32] {
 
 fn finish<T, const N: usize>(mut result: RuntimeResult<T>, cleanups: [RuntimeResult<()>; N]) -> RuntimeResult<T> {
     for cleanup in cleanups {
-        if let Err(error) = cleanup { if result.is_ok() { result = Err(error); } }
+        if let Err(error) = cleanup && result.is_ok() { result = Err(error); }
     }
     result
 }

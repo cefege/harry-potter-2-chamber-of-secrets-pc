@@ -45,7 +45,7 @@ pub(crate) fn layout(channels: usize) -> Result<SpeakerLayout, String> {
     let mut bytes = 0_u32;
     // SAFETY: the device ID and property address came from CoreAudio.
     let status = unsafe { AudioObjectGetPropertyDataSize(device, &address, 0, std::ptr::null(), &mut bytes) };
-    if status != 0 || bytes < 12 || bytes % 4 != 0 {
+    if status != 0 || bytes < 12 || !bytes.is_multiple_of(4) {
         return Err(format!("cannot query CoreAudio output channel layout ({status})"));
     }
     let mut raw = vec![0_u32; bytes as usize / 4];
@@ -67,7 +67,7 @@ pub(crate) fn layout(channels: usize) -> Result<SpeakerLayout, String> {
         let mut expanded_bytes = 0_u32;
         // SAFETY: AudioFormat expects a pointer to one UInt32 tag or bitmap.
         let status = unsafe { AudioFormatGetPropertyInfo(property, 4, (&specifier as *const u32).cast(), &mut expanded_bytes) };
-        if status != 0 || expanded_bytes < 12 || expanded_bytes % 4 != 0 {
+        if status != 0 || expanded_bytes < 12 || !expanded_bytes.is_multiple_of(4) {
             return Err(format!("cannot expand CoreAudio output layout ({status})"));
         }
         let mut expanded = vec![0_u32; expanded_bytes as usize / 4];

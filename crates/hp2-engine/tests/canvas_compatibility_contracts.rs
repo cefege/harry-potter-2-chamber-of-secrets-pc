@@ -439,7 +439,7 @@ fn font_serialization_round_trips() {
 // `NativeText=False` compatibility mode.
 // ---------------------------------------------------------------------------
 
-const PAGE_FONT: Font = Font(1 as *mut c_void);
+const PAGE_FONT: Font = Font(std::ptr::dangling_mut::<c_void>());
 const NAMED_FONT: Font = Font(2 as *mut c_void);
 const PAGE_TEXTURE: Texture = Texture(3 as *mut c_void);
 

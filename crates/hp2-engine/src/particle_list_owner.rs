@@ -2,7 +2,6 @@
 
 use crate::particle::ParticleList;
 use hp2_abi::engine::generated::{FBox, UObject, UParticleList, UParticleListPriv};
-use hp2_abi::FVector;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
 use hp2_core::object_owner::ClassOps;
@@ -158,7 +157,7 @@ pub(crate) fn remove_from_front(access: CoreAccess<'_>, list: *mut c_void) -> Ru
 }
 
 pub(crate) fn update_box(access: CoreAccess<'_>, list: *mut c_void) -> RuntimeResult<FBox> {
-    let mut state = state_mut(access, list)?;
+    let state = state_mut(access, list)?;
     let mut bounds: FBox = unsafe { std::mem::zeroed() };
     state.particles.update_box(&mut bounds);
     // SAFETY: the owner map admits only compiler-sized canonical particle lists.

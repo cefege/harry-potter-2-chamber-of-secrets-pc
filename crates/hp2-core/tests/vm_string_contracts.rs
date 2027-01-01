@@ -490,7 +490,7 @@ fn table() -> [Hp2VmNativeHandler; NATIVE_COUNT] {
 fn frame(code: &mut [u8], heap: *mut Heap) -> FFrame {
     FFrame {
         node: ptr::null_mut(),
-        object: 1usize as *mut c_void,
+        object: std::ptr::dangling_mut::<c_void>(),
         code: code.as_mut_ptr(),
         locals: heap.cast(),
         parent: ptr::null_mut(),

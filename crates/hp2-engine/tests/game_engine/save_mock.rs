@@ -129,10 +129,10 @@ unsafe extern "C" fn sv_level_info_set_action(engine: *mut c_void, action: i32) 
 }
 
 unsafe extern "C" fn sv_level_info_hub_stack_level(engine: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         check_eng(engine);
         sv(|s| s.hub)
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -152,10 +152,10 @@ unsafe extern "C" fn sv_end_slow_task() -> i32 {
 }
 
 unsafe extern "C" fn sv_level_has_brush_tracker(engine: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         check_eng(engine);
         sv(|s| s.brush as i32)
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -180,7 +180,7 @@ unsafe extern "C" fn sv_level_save_package(
     filename: *const u32,
     result: *mut i32,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         check_eng(engine);
         let ret = sv(|s| s.pkg_ret);
         emit(&format!(
@@ -189,7 +189,7 @@ unsafe extern "C" fn sv_level_save_package(
             pfs(&read_tchar(filename))
         ));
         ret
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -206,7 +206,7 @@ unsafe extern "C" fn sv_file_copy(first: *const u32, second: *const u32) -> i32 
 }
 
 unsafe extern "C" fn sv_file_size(filename: *const u32, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         let name = read_tchar(filename);
         let ret = sv(|s| {
             if s.exist > 0 {
@@ -218,7 +218,7 @@ unsafe extern "C" fn sv_file_size(filename: *const u32, result: *mut i32) -> i32
         });
         emit(&format!("file_size {} ret={ret}", pfs(&name)));
         ret
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -231,10 +231,10 @@ unsafe extern "C" fn sv_file_delete(filename: *const u32) -> i32 {
 }
 
 unsafe extern "C" fn sv_level_actor_count(engine: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         check_eng(engine);
         sv(|s| s.actors.len() as i32)
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -246,10 +246,10 @@ unsafe extern "C" fn sv_level_actor(
     index: i32,
     result: *mut *mut c_void,
 ) -> i32 {
-    let value = (|| {
+    let value = {
         check_eng(engine);
         ptr(sv(|s| s.actors[index as usize]))
-    })();
+    };
     unsafe {
         *result = value;
     }
@@ -257,12 +257,12 @@ unsafe extern "C" fn sv_level_actor(
 }
 
 unsafe extern "C" fn sv_actor_is_mover(actor: *mut c_void, result: *mut i32) -> i32 {
-    let value = (|| {
+    let value = {
         let a = addr(actor);
         let ret = i32::from(a == PAWN);
         emit(&format!("actor_is_mover {} ret={ret}", nm(a)));
         ret
-    })();
+    };
     unsafe {
         *result = value;
     }

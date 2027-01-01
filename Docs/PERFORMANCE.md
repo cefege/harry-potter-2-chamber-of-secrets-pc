@@ -18,7 +18,7 @@ Goal: every retail map at 60 fps or better on Apple Silicon, measured uncapped. 
   (isolated HOME), summarized to main-thread inclusive/self time and subtrees.
 * `Build/frame_equiv.py`: captures PNG frames at fixed indices and compares decoded pixels between
   two builds. Baseline run-to-run noise is up to about 16 pixels on a few frames.
-* Machine: Apple M1 Max, macOS, retail overlay copy (see `NO_LAUNCHER_CUTOVER.md`), 800x600 window,
+* Machine: Apple M1 Max, macOS, retail overlay copy (see `history/NO_LAUNCHER_CUTOVER.md`), 800x600 window,
   `-nosound`. Not measured: other hardware, physical display pacing, audio, input latency.
 
 ## Results

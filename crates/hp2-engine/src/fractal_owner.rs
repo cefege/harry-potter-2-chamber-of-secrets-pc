@@ -207,7 +207,7 @@ unsafe fn serialize_fire(
     access: CoreAccess<'_>,
     object: *mut UObject,
     archive: &ObjectArchive<'_>,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     run_entry_archive(
         access,
         object,
@@ -217,7 +217,7 @@ unsafe fn serialize_fire(
         0,
         archive,
     )
-}
+}}
 
 /// Runs the shared hp2-fire lifecycle state machine with canonical Core leaves.
 ///
@@ -230,7 +230,7 @@ pub(super) unsafe fn run_entry(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     run_entry_inner(
         access,
         object,
@@ -242,7 +242,7 @@ pub(super) unsafe fn run_entry(
         ptr::null_mut(),
         None,
     )
-}
+}}
 
 unsafe fn run_entry_archive(
     access: CoreAccess<'_>,
@@ -252,7 +252,7 @@ unsafe fn run_entry_archive(
     b: i64,
     c: i64,
     archive: &ObjectArchive<'_>,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let archive = archive as *const ObjectArchive<'_> as *const ObjectArchive<'static>;
     run_entry_inner(
         access,
@@ -265,7 +265,7 @@ unsafe fn run_entry_archive(
         ptr::null_mut(),
         None,
     )
-}
+}}
 
 unsafe fn run_entry_inner(
     access: CoreAccess<'_>,
@@ -456,7 +456,7 @@ fn trace_event(raw: *mut c_void, event: crate::core_owner::FireTraceEvent) -> i3
     }
 }
 unsafe fn prepare_fire_state(state: *mut FireTraceState<'_>) -> RuntimeResult<()> {
-    if let Some(arenas) = (unsafe { ptr::read_unaligned(ptr::addr_of!((*state).arenas)) }) {
+    if let Some(arenas) = unsafe { ptr::read_unaligned(ptr::addr_of!((*state).arenas)) } {
         unsafe {
             hp2_fire::sparks::store_spark_state_to_texture(arenas.object.cast(), &*arenas.state);
         }
@@ -516,7 +516,7 @@ unsafe fn dispatch_leaf(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<i64> {
+) -> RuntimeResult<i64> { unsafe {
     use FractalLeaf as L;
     let object = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
     let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
@@ -746,7 +746,7 @@ unsafe fn dispatch_leaf(
         | L::ApplyWetTexture
         | L::RenderIce => Err(error("Water fractal owner declined its native leaf")),
     }
-}
+}}
 
 fn init_tables(access: CoreAccess<'_>) -> RuntimeResult<()> {
     let mut context = InitContext {
@@ -1054,7 +1054,7 @@ unsafe fn copy_color(
     object: *mut UObject,
     destination: *mut UPalette,
     index: i32,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let source =
         unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UTexture>()).base.palette)) }
             .cast::<UPalette>();
@@ -1074,7 +1074,7 @@ unsafe fn copy_color(
             .write_unaligned(color);
     }
     Ok(())
-}
+}}
 unsafe fn set_palette_rgb(palette: *mut UPalette, index: i32, rgb: u32) -> RuntimeResult<()> {
     let color = unsafe { palette_color(palette, index)? };
     unsafe {
@@ -1414,7 +1414,7 @@ unsafe fn lock_source(
     context: *mut FractalContext<'_>,
     selector: u32,
     mode: i32,
-) -> RuntimeResult<()> {
+) -> RuntimeResult<()> { unsafe {
     let source = source_texture(context, selector)?;
     if source.is_null() {
         return Err(error("Fractal source texture is null during Lock"));
@@ -1431,8 +1431,8 @@ unsafe fn lock_source(
     };
     let info = unsafe { ptr::addr_of_mut!((*context).source_info) };
     unsafe { crate::texture_owner::lock(access, source, info, time, 0, ptr::null_mut()) }
-}
-unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<()> {
+}}
+unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<()> { unsafe {
     let source = source_texture(context, selector)?;
     if source.is_null() {
         return Err(error("Fractal source texture is null during Unlock"));
@@ -1440,7 +1440,7 @@ unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> Runt
     let access = unsafe { context_access(context)? };
     let info = unsafe { ptr::addr_of_mut!((*context).source_info) };
     unsafe { crate::texture_owner::unlock(access, source, info) }
-}
+}}
 unsafe fn source_texture(
     context: *mut FractalContext<'_>,
     selector: u32,
@@ -1581,7 +1581,7 @@ pub(crate) unsafe fn lock_virtual(
     time: i64,
     lod: i32,
     device: *mut URenderDevice,
-) -> RuntimeResult<bool> {
+) -> RuntimeResult<bool> { unsafe {
     let object = texture.cast::<UObject>();
     let entry = match class_of(access, object)? {
         Some(FractalClass::Wet) => FractalEntry::WetLock,
@@ -1604,7 +1604,7 @@ pub(crate) unsafe fn lock_virtual(
         Some(LockArgs { info, time, device }),
     )?;
     Ok(true)
-}
+}}
 
 /// Dynamic Init/Prime/Tick/constant-tick target used by Texture's nested virtual leaves.
 pub(crate) unsafe fn virtual_call(
@@ -1616,7 +1616,7 @@ pub(crate) unsafe fn virtual_call(
     time: i64,
     info: *mut FTextureInfo,
     device: *mut URenderDevice,
-) -> RuntimeResult<Option<usize>> {
+) -> RuntimeResult<Option<usize>> { unsafe {
     use crate::texture_runtime::TextureRuntimeOp as O;
     let object = texture.cast::<UObject>();
     let class = class_of(access, object)?;
@@ -1656,7 +1656,7 @@ pub(crate) unsafe fn virtual_call(
     } else {
         Ok(None)
     }
-}
+}}
 /// One real engine operation in SDLLaunch's Fire texture boot probe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FireTextureProbeStep {

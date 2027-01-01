@@ -1,5 +1,5 @@
 use hp2_abi::engine::generated::{
-    AActor, FFrame, FMipmap, TArrayRaw, UFunction, ULevel, UObject, UPalette, UStruct, UTexture,
+    AActor, FFrame, FMipmap, TArrayRaw, ULevel, UObject, UPalette, UStruct, UTexture,
 };
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},

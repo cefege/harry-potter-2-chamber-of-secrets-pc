@@ -457,7 +457,7 @@ unsafe extern "C" fn chan_string_append(out: *mut c_void, base: *mut c_void) -> 
     let mut text = unsafe { string_units(out) };
     text.extend(unsafe { string_units(base) });
     text.push(0);
-    return unsafe { chan_string_set_tchar(out, text.as_ptr()) };
+    unsafe { chan_string_set_tchar(out, text.as_ptr()) }
 }
 
 /// `FInBunch << FString`: the harness hook pops the next scripted value, or sets `ArIsError`.

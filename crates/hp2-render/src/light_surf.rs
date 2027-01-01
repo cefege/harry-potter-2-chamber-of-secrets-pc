@@ -57,16 +57,19 @@ impl SurfSetupOps for NativeSurfSetupOps<'_> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.add_light)(mover, actor)) })
     }
     unsafe fn surf_map_setup(&self, params: *mut SurfSetupParams, which: u32) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_map_setup)(params.cast(), which)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_map_setup)(params.cast(), which)) };
+        Ok(())
     }
     unsafe fn surf_gmem_mark(&self, slot: u32, pop: u32) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_gmem_mark)(slot, pop)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_gmem_mark)(slot, pop)) };
+        Ok(())
     }
     unsafe fn surf_gmem(&self, bytes: u64) -> Result<*mut c_void, Self::Error> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_gmem)(bytes)) })
     }
     unsafe fn surf_light_compute(&self, i: u32, which: u32) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_light_compute)(i, which)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_light_compute)(i, which)) };
+        Ok(())
     }
     unsafe fn surf_cache_get(&self, id: u64) -> Result<*mut c_void, Self::Error> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_cache_get)(id)) })
@@ -75,13 +78,16 @@ impl SurfSetupOps for NativeSurfSetupOps<'_> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_cache_create)(id, size, pad, check)) })
     }
     unsafe fn surf_zone_ambient(&self, out: *mut c_void) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_zone_ambient)(out)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_zone_ambient)(out)) };
+        Ok(())
     }
     unsafe fn surf_shadow_gen(&self, i: u32, use_bits: u32, dest: *mut c_void) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_shadow_gen)(i, use_bits, dest)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_shadow_gen)(i, use_bits, dest)) };
+        Ok(())
     }
     unsafe fn surf_light_spatial_fx(&self, i: u32, shadow: *mut c_void) -> Result<(), Self::Error> {
-        Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_light_spatial_fx)(i, shadow)) })
+        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_light_spatial_fx)(i, shadow)) };
+        Ok(())
     }
     unsafe fn random_base_data(&self) -> Result<*const f32, Self::Error> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.random_base_data)()) })

@@ -127,7 +127,7 @@ pub(super) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Dro
         if !super::enabled() { return Ok(None); }
         let score = find_function(a, "HGame.QuidScoreManager", "Core.Class", "DrawQuidScore")?;
         let tally = find_function(a, "HGame.QuidScoreManager", "Core.Class", "DrawTallyHousepoints")?;
-        let functions: Vec<_> = [score, tally].into_iter().filter(|f| *f != ptr::null_mut()).collect();
+        let functions: Vec<_> = [score, tally].into_iter().filter(|f| !(*f).is_null()).collect();
         if functions.is_empty() { return Ok(None); }
         Ok(Some(a.install_script_pre_observer("ui-quidditch-score", &functions, callback)?))
     }

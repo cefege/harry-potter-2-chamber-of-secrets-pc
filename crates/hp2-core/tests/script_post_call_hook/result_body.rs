@@ -97,9 +97,8 @@ unsafe fn managed_scope(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, p
     Ok(())
 }
 fn managed_observe(_: CoreAccess<'_>, event: hp2_core::core_access::VmObservation) -> RuntimeResult<()> {
-    if let hp2_core::core_access::VmObservation::FunctionExit { function, result, .. } = event {
-        if function == MANAGED_CHILD.with(Cell::get) { OBSERVED_NULL.with(|values| values.borrow_mut().push(("function-exit", result.is_null()))); }
-    }
+    if let hp2_core::core_access::VmObservation::FunctionExit { function, result, .. } = event
+        && function == MANAGED_CHILD.with(Cell::get) { OBSERVED_NULL.with(|values| values.borrow_mut().push(("function-exit", result.is_null()))); }
     Ok(())
 }
 

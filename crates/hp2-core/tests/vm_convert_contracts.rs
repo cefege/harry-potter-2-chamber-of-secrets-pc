@@ -115,7 +115,7 @@ mod dynamic_and_meta_cast {
     }
 
     thread_local! {
-        static CAST_EVENTS: RefCell<Vec<(&'static str, usize, usize)>> = RefCell::new(Vec::new());
+        static CAST_EVENTS: RefCell<Vec<(&'static str, usize, usize)>> = const { RefCell::new(Vec::new()) };
     }
 
     unsafe extern "C" fn log_is_class(object: Object, out: *mut i32) -> i32 {

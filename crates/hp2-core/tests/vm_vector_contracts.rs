@@ -486,7 +486,7 @@ impl ValueInvocation {
         Self {
             frame: FFrame {
                 node: ptr::null_mut(),
-                object: 1usize as *mut c_void,
+                object: std::ptr::dangling_mut::<c_void>(),
                 code: ptr::null_mut(),
                 locals: ptr::null_mut(),
                 parent: ptr::null_mut(),

@@ -18,7 +18,7 @@ use std::{cell::RefCell, collections::HashMap, ffi::c_void, ptr};
 
 use hp2_abi::engine::generated::{UFunction, UObject};
 use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName, ScriptPreCallDecision};
-use hp2_ui::{BlendMode, Color, DrawCmd, Fit, Font, Rect, Size, Store, TextAlign, TextureRef, Ui, col, label};
+use hp2_ui::{BlendMode, Color, Font, Rect, Size, Store, TextAlign, Ui, col, label};
 
 #[path = "ui_spell_selector.rs"]
 mod spell_selector;
@@ -64,7 +64,7 @@ mod ceremony;
 mod weapon_overlay;
 
 use crate::{
-    stock_graphics_menu::{field, is_a, live, object, prop, read_boolean},
+    stock_graphics_menu::{field, live, object, prop, read_boolean},
     ui_host::{find_texture, name_of, render_commands, DrawTarget, HostMetrics},
 };
 

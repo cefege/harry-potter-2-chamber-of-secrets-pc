@@ -248,9 +248,9 @@ impl ActorTickOps for NativeActorTickOps<'_> {
     fn set_skip_reason(&mut self, reason: &'static [u8]) {
         unsafe { (*self.dispatch).skip_reason = reason.as_ptr().cast() };
     }
-    unsafe fn check(&mut self, ok: bool, expr: &std::ffi::CStr, line: i32) -> Result<(), i32> {
+    unsafe fn check(&mut self, ok: bool, expr: &std::ffi::CStr, line: i32) -> Result<(), i32> { unsafe {
         crate::lev_tic::check(self.svc, ok, expr, line)
-    }
+    }}
     unsafe fn actor_is_a(&mut self, actor: *mut c_void, kind: i32) -> Result<i32, i32> {
         unsafe { self.svc.actor_is_a(actor, kind) }
     }

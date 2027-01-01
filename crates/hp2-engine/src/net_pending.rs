@@ -520,7 +520,7 @@ pub(crate) trait NotifyReceivedTextOps {
 /// The pointers and operations must satisfy the native callback contracts.
 pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
     ops: &mut O, this: *mut c_void, conn: *mut c_void, text0: *const u32,
-) -> Result<(), O::Error> {
+) -> Result<(), O::Error> { unsafe {
     ops.check_connection(this, conn)?;
     ops.log_received_text(text0)?;
     let mut text = text0;
@@ -669,7 +669,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         ops.set_success(this);
     }
     Ok(())
-}
+}}
 
 /// `UNetPendingLevel::NotifyReceivedText`: the client handshake.
 ///

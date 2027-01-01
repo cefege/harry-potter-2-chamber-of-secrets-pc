@@ -288,7 +288,7 @@ impl Digest<'_, '_, '_> {
     pub unsafe fn object(&mut self, out: &mut Fields, prefix: &str, object: *mut UObject) {
         let access = self.labels.access;
         if !access.contains_object(object) {
-            out.push((format!("{prefix}"), "<noncanonical>".into()));
+            out.push((prefix.to_string(), "<noncanonical>".into()));
             return;
         }
         let class = unsafe { (*object).class }.cast::<UClass>();

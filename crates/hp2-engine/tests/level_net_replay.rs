@@ -122,11 +122,11 @@ unsafe fn decode(text: *const u32) -> String {
 }
 
 unsafe extern "C" fn debugf_dev_net(text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: forwarded from level_net.
         let s = unsafe { decode(text) };
         DEBUGF.with(|d| d.borrow_mut().push(format!("debugf\tdev_net\t{s}")));
-    })();
+    };
     0
 }
 
@@ -135,13 +135,13 @@ fn wide(text: &str) -> Vec<u32> {
     text.encode_utf16().map(u32::from).chain([0]).collect()
 }
 unsafe extern "C" fn output_device_log(_ar: *mut c_void, text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: level_net forwards a NUL-terminated TCHAR string.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
@@ -176,7 +176,7 @@ unsafe extern "C" fn parse_token_fstring(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 { DEMO_FILE.with(Cell::get) as i32 })();
+        *result = (DEMO_FILE.with(Cell::get) as i32);
     }
     0
 }
@@ -297,43 +297,41 @@ unsafe fn set_level_linker_present(level: &mut ULevel) {
 
 unsafe extern "C" fn fstring_ne_text(h: *mut c_void, text: *const u32, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
-            if DEMO_FILE.with(Cell::get) {
+        *result = (if DEMO_FILE.with(Cell::get) {
                 0
             } else if h == level_info_next_url_ptr() {
                 NEXT_URL_NONEMPTY.with(Cell::get) as i32
             } else {
                 (decode(h.cast()) != decode(text)) as i32
-            }
-        })();
+            });
     }
     0
 }
 
 unsafe extern "C" fn fstring_append_text(_h: *mut c_void, _text: *const u32) -> i32 {
-    (|| {})();
+    {};
     0
 }
 
 unsafe extern "C" fn debugf_log(text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn output_device_logf(_ar: *mut c_void, text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
@@ -343,24 +341,24 @@ unsafe extern "C" fn static_load_class(
     result: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void {
+        *result = {
             // SAFETY: the class name is a NUL-terminated TCHAR string.
             DEBUGF.with(|d| {
                 d.borrow_mut()
                     .push(format!("load_class\t{}", decode(name)))
             });
             0x90 as *mut c_void
-        })();
+        };
     }
     0
 }
 
 unsafe extern "C" fn construct_net_driver(_cls: *mut c_void, result: *mut *mut c_void) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void {
+        *result = {
             DEBUGF.with(|d| d.borrow_mut().push("construct_object\tdemo".to_string()));
             0xA0 as *mut c_void
-        })();
+        };
     }
     0
 }
@@ -373,7 +371,7 @@ unsafe extern "C" fn netdriver_init_listen(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             let result = DEMO_INIT_OK.with(Cell::get) as i32;
             if result == 0 {
                 ERROR_TEXT.with(|error| *error.borrow_mut() = "Port busy".to_string());
@@ -402,7 +400,7 @@ unsafe extern "C" fn netdriver_init_listen(
                     .push(format!("init_listen\t{driver}\t{name}\t{result}"))
             });
             result
-        })();
+        };
     }
     0
 }
@@ -411,10 +409,10 @@ unsafe extern "C" fn static_construct_net_driver(
     result: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void {
+        *result = {
             DEBUGF.with(|d| d.borrow_mut().push("construct_object\tnet".to_string()));
             net_driver_ptr()
-        })();
+        };
     }
     0
 }
@@ -422,7 +420,7 @@ unsafe extern "C" fn static_construct_net_driver(
 
 unsafe extern "C" fn cast_game_engine(_engine: *mut c_void, result: *mut *mut c_void) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void { fake_handle() })();
+        *result = fake_handle();
     }
     0
 }
@@ -432,22 +430,22 @@ unsafe extern "C" fn game_build_server_master_map(
     _drv: *mut c_void,
     _level: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| d.borrow_mut().push("build_master_map".to_string()));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn game_engine_server_actors_num(_ge: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 { (ACTOR_MODE.with(Cell::get) != 0) as i32 })();
+        *result = ((ACTOR_MODE.with(Cell::get) != 0) as i32);
     }
     0
 }
 
 unsafe extern "C" fn engine_client_viewports_num(_client: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 { 1 })();
+        *result = 1;
     }
     0
 }
@@ -458,7 +456,7 @@ unsafe extern "C" fn engine_client_viewport(
     result: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void { fake_handle() })();
+        *result = fake_handle();
     }
     0
 }
@@ -470,9 +468,9 @@ unsafe extern "C" fn engine_set_client_travel(
     _items: i32,
     _travel: i32,
 ) -> i32 {
-    (|| {
+    {
         CLIENT_TRAVEL.with(|travel| *travel.borrow_mut() = unsafe { decode(url) });
-    })();
+    };
     0
 }
 
@@ -486,7 +484,7 @@ unsafe extern "C" fn engine_challenge_response(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             let response = CHALLENGE_RESPONSE.with(Cell::get);
             DEBUGF.with(|records| {
                 records
@@ -494,7 +492,7 @@ unsafe extern "C" fn engine_challenge_response(
                     .push(format!("challenge_response\t{challenge}\t{response}"))
             });
             response
-        })();
+        };
     }
     0
 }
@@ -506,29 +504,29 @@ unsafe extern "C" fn parse_guid(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             for index in 0..4 {
                 *out.add(index) = 0;
             }
             1
-        })();
+        };
     }
     0
 }
 
 unsafe extern "C" fn package_map_list_num(_pm: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 { 0 })();
+        *result = 0;
     }
     0
 }
 
 unsafe extern "C" fn level_get_level_info(_level: *mut c_void, result: *mut *mut c_void) -> i32 {
     unsafe {
-        *result = (|| -> *mut c_void {
+        *result = {
             sync_level_info();
             level_info_ptr()
-        })();
+        };
     }
     0
 }
@@ -541,7 +539,7 @@ unsafe extern "C" fn game_engine_server_actor_text(
     result: *mut *const u32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 { ENGINE_LEVEL.as_ptr() })();
+        *result = ENGINE_LEVEL.as_ptr();
     }
     0
 }
@@ -590,15 +588,13 @@ unsafe extern "C" fn level_spawn_actor_construct(
     out: *mut usize,
 ) -> i32 {
     unsafe {
-        *out = (|| -> usize {
-            if ACTOR_MODE.with(Cell::get) == 1 {
+        *out = (if ACTOR_MODE.with(Cell::get) == 1 {
                 DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tnull".to_string()));
                 0
             } else {
                 DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tactor".to_string()));
                 actor_ptr() as usize
-            }
-        })();
+            });
     }
     0
 }
@@ -622,15 +618,15 @@ unsafe extern "C" fn app_strchr(text: *const u32, ch: u32, result: *mut *const u
 
 unsafe extern "C" fn tfield_iter_valid(_it: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 { FIELD_ITER_VALID.with(Cell::get) as i32 })();
+        *result = (FIELD_ITER_VALID.with(Cell::get) as i32);
     }
     0
 }
 
 unsafe extern "C" fn tfield_iter_next(_it: *mut c_void) -> i32 {
-    (|| {
+    {
         FIELD_ITER_VALID.with(|valid| valid.set(false));
-    })();
+    };
     0
 }
 
@@ -640,7 +636,7 @@ unsafe extern "C" fn uproperty_name_stricmp(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             let name = decode(name);
             let expected_match = ACTOR_MODE.with(Cell::get) != 5;
             if expected_match && name == "Flag" {
@@ -648,14 +644,14 @@ unsafe extern "C" fn uproperty_name_stricmp(
             } else {
                 1
             }
-        })();
+        };
     }
     0
 }
 
 unsafe extern "C" fn uproperty_is_config(_it: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 { (ACTOR_MODE.with(Cell::get) == 3) as i32 })();
+        *result = ((ACTOR_MODE.with(Cell::get) == 3) as i32);
     }
     0
 }
@@ -665,18 +661,18 @@ unsafe extern "C" fn uproperty_import_text(
     text: *const u32,
     _obj: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         // SAFETY: imported text is a NUL-terminated TCHAR string.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("import_text\tFlag\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn netdriver_delete(_drv: *mut c_void) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| {
             d.borrow_mut().push(format!(
                 "delete_driver\t{}",
@@ -687,7 +683,7 @@ unsafe extern "C" fn netdriver_delete(_drv: *mut c_void) -> i32 {
                 }
             ))
         });
-    })();
+    };
     0
 }
 unsafe extern "C" fn level_exec_net(
@@ -697,14 +693,14 @@ unsafe extern "C" fn level_exec_net(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             // SAFETY: command is a NUL-terminated TCHAR string.
             DEBUGF.with(|d| {
                 d.borrow_mut()
                     .push(format!("net_exec\tnet\t{}", decode(cmd)))
             });
             EXEC_NET_RESULT.with(Cell::get)
-        })();
+        };
     }
     0
 }
@@ -716,14 +712,14 @@ unsafe extern "C" fn level_exec_demo(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             // SAFETY: command is a NUL-terminated TCHAR string.
             DEBUGF.with(|d| {
                 d.borrow_mut()
                     .push(format!("net_exec\tdemo\t{}", decode(cmd)))
             });
             EXEC_DEMO_RESULT.with(Cell::get)
-        })();
+        };
     }
     0
 }
@@ -732,7 +728,7 @@ unsafe extern "C" fn localize_error_assign(
     _error: *mut c_void,
     key: *const libc::c_char,
 ) -> i32 {
-    (|| {
+    {
         let key = unsafe { std::ffi::CStr::from_ptr(key) }.to_string_lossy();
         let error = match key.as_ref() {
             "NetAlready" => "Already listening",
@@ -741,21 +737,17 @@ unsafe extern "C" fn localize_error_assign(
         };
         ERROR_TEXT.with(|value| *value.borrow_mut() = error.to_string());
         DEBUGF.with(|d| d.borrow_mut().push(format!("localize_error\t{key}")));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn uobject_get_name(obj: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 {
-            // The outer package is always named "Level" (welcome logs). The level is named only after the
-            // scenario's level_with_levelinfo() (level_harness.cpp:621); begin() zeroes it, so it is "" otherwise.
-            if obj == fake_handle() || LEVEL_NAMED.with(Cell::get) {
+        *result = (if obj == fake_handle() || LEVEL_NAMED.with(Cell::get) {
                 LEVEL_NAME.as_ptr()
             } else {
                 EMPTY_TEXT.as_ptr()
-            }
-        })();
+            });
     }
     0
 }
@@ -763,64 +755,64 @@ unsafe extern "C" fn uobject_get_name(obj: *mut c_void, result: *mut *const u32)
 
 unsafe extern "C" fn app_timestamp(result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 { TIMESTAMP.as_ptr() })();
+        *result = TIMESTAMP.as_ptr();
     }
     0
 }
 
 unsafe extern "C" fn debugf_net_come_go(text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: level_net forwards a NUL-terminated TCHAR string.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("debugf\tnet_come_go\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
 
 
 unsafe extern "C" fn package_map_copy(_pm: *mut c_void, _master: *mut c_void) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| d.borrow_mut().push("package_map_copy".to_string()));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn connection_send_package_map(_conn: *mut c_void) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| d.borrow_mut().push("send_package_map".to_string()));
-    })();
+    };
     0
 }
 
 
 
 unsafe extern "C" fn connection_log(_conn: *mut c_void, text: *const u32) -> i32 {
-    (|| {
+    {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
         DEBUGF.with(|d| {
             d.borrow_mut()
                 .push(format!("conn_log\t{}", unsafe { decode(text) }))
         });
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn connection_flush_net(_conn: *mut c_void) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| d.borrow_mut().push("conn_flush".to_string()));
-    })();
+    };
     0
 }
 
 unsafe extern "C" fn app_atoi(text: *const u32, result: *mut i32) -> i32 {
     unsafe {
-        *result = (|| -> i32 {
+        *result = {
             let text = decode(text);
             text.trim().parse().unwrap_or(0)
-        })();
+        };
     }
     0
 }
@@ -840,9 +832,9 @@ unsafe extern "C" fn app_errorf(text: *const u32) -> i32 {
     0
 }
 unsafe extern "C" fn connection_channel_close(_conn: *mut c_void, _i: i32) -> i32 {
-    (|| {
+    {
         DEBUGF.with(|d| d.borrow_mut().push("channel_close".to_string()));
-    })();
+    };
     0
 }
 
@@ -912,10 +904,10 @@ unsafe extern "C" fn parse_text(
 }
 
 unsafe extern "C" fn connection_set_request_url(_conn: *mut c_void, text: *const u32) -> i32 {
-    (|| {
+    {
         let text = unsafe { decode(text) };
         REQUEST_URL.with(|url| *url.borrow_mut() = wide(&text));
-    })();
+    };
     0
 }
 
@@ -924,7 +916,7 @@ unsafe extern "C" fn connection_request_url_text(
     result: *mut *const u32,
 ) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 { REQUEST_URL.with(|url| url.borrow().as_ptr()) })();
+        *result = REQUEST_URL.with(|url| url.borrow().as_ptr());
     }
     0
 }
@@ -937,7 +929,7 @@ unsafe extern "C" fn game_pre_login(
     error: *mut c_void,
     fail_code: *mut c_void,
 ) -> i32 {
-    (|| {
+    {
         let options = unsafe { decode(options) };
         let address = unsafe { decode(REMOTE_ADDRESS.as_ptr()) };
         DEBUGF.with(|records| {
@@ -951,7 +943,7 @@ unsafe extern "C" fn game_pre_login(
                 assign_wide(fail_code.cast(), "Bad");
             }
         }
-    })();
+    };
     0
 }
 
@@ -977,15 +969,14 @@ unsafe extern "C" fn level_welcome_player(level: *mut c_void, conn: *mut c_void)
 /// Borrows the static `"Engine.Level"` text buffer.
 unsafe extern "C" fn uobject_get_full_name(_obj: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 { ENGINE_LEVEL.as_ptr() })();
+        *result = ENGINE_LEVEL.as_ptr();
     }
     0
 }
 
 unsafe extern "C" fn fstring_text(h: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (|| -> *const u32 {
-            if h == url_map_ptr() {
+        *result = (if h == url_map_ptr() {
                 if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) {
                     DEMO1.as_ptr()
                 } else {
@@ -993,8 +984,7 @@ unsafe extern "C" fn fstring_text(h: *mut c_void, result: *mut *const u32) -> i3
                 }
             } else {
                 h as *const u32
-            }
-        })();
+            });
     }
     0
 }
@@ -1135,13 +1125,13 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
     CLIENT_TRAVEL.with(|travel| travel.borrow_mut().clear());
     NET_SPEED.with(|speed| speed.set(0));
     CHALLENGE_RESPONSE.with(|response| response.set(0));
-    NET_DRIVER_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    CONNECTION_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    CHANNEL_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    GAME_ENGINE_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    LEVEL_INFO_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    URL_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
-    ACTOR_MEM.with(|m| *m.borrow_mut() = Box::new(unsafe { std::mem::zeroed() }));
+    NET_DRIVER_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    CONNECTION_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    CHANNEL_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    GAME_ENGINE_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    LEVEL_INFO_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    URL_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
+    ACTOR_MEM.with(|m| **m.borrow_mut() = unsafe { std::mem::zeroed() });
     let mut level = unsafe { std::mem::zeroed::<ULevel>() };
     let level_ptr = (&mut level as *mut ULevel).cast::<c_void>();
     // `UObject::GetOuter()` always returns a non-null constant in these scenarios.

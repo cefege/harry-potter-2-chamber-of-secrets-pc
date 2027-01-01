@@ -114,12 +114,12 @@ impl ActColOps for Hp2ActColServices {
     unsafe fn check_failed(&self, expression: *const c_char, file: *const c_char, line: i32) -> i32 {
         unsafe { (self.check_failed)(expression, file, line) }
     }
-    unsafe fn actor_cylinder_extent(&self, actor: *mut c_void, out: *mut FVector) -> i32 {
+    unsafe fn actor_cylinder_extent(&self, actor: *mut c_void, out: *mut FVector) -> i32 { unsafe {
         let result = actor::published_services().and_then(|services| unsafe {
             actor::get_cylinder_extent(&services, actor.cast(), out)
         });
         result.err().unwrap_or(0)
-    }
+    }}
 }
 
 #[inline]

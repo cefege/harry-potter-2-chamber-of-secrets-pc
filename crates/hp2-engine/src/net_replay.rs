@@ -159,14 +159,13 @@ pub(crate) unsafe fn serialize_input_with<O: ReplayOps>(
 ) -> Result<bool, O::Error> {
     unsafe {
         if (*replay).file_ar.is_null() { return Ok(false); }
-        if replaying(replay) {
-            if ops.at_end((*replay).file_ar)? {
+        if replaying(replay)
+            && ops.at_end((*replay).file_ar)? {
                 ops.delete((*replay).file_ar)?;
                 (*replay).file_ar = null_mut();
                 (*replay).b_in_replay = 0;
                 return Ok(false);
             }
-        }
         ops.serialize_input((*replay).file_ar, event)?;
         if replaying(replay) && (*event).i_key == IK_PLAY && (*event).state == IST_AXIS {
             (*replay).next_tick = (*event).delta;

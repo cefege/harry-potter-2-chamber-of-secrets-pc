@@ -18,14 +18,12 @@ thread_local! {
 }
 
 unsafe extern "C" fn hash_actor(_: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn actor_is_a(_: *const c_void, class_id: u32, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| {
-            CLASS_MASK.with(|mask| i32::from(mask.get() & (1 << class_id) != 0))
-        })());
+        out_value.write(CLASS_MASK.with(|mask| i32::from(mask.get() & (1 << class_id) != 0)));
     }
     0
 }
@@ -38,25 +36,25 @@ unsafe extern "C" fn far_move(
     out_value: *mut i32,
 ) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             let dest = unsafe { ptr::read(dest.cast::<FVector>()) };
             FAR_MOVE_CALLS.with(|n| n.set(n.get() + 1));
             unsafe { (*actor.cast::<AActor>()).location = dest };
             1
-        })());
+        });
     }
     0
 }
 unsafe extern "C" fn move_rotation(_: *mut c_void, _: *mut c_void, _: *const c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn move_smooth(_: *mut c_void, _: *const c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| {
+        out_value.write({
             SMOOTH_CALLS.with(|n| n.set(n.get() + 1));
             1
-        })());
+        });
     }
     0
 }
@@ -64,39 +62,39 @@ unsafe extern "C" fn perform_physics(_: *mut c_void, _: f32) -> i32 {
     0
 }
 unsafe extern "C" fn set_physics(_: *mut c_void, _: u8) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn event_two(_: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn event_one(_: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn viewport_pri(_: *mut c_void, out_value: *mut *mut c_void) -> i32 {
     unsafe {
-        out_value.write((|| VIEWPORT_PRI.with(Cell::get) as *mut c_void)());
+        out_value.write(VIEWPORT_PRI.with(Cell::get) as *mut c_void);
     }
     0
 }
 unsafe extern "C" fn check_failed(_: *const c_char, _: i32) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn is_editor(out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| 0)());
+        out_value.write(0);
     }
     0
 }
 unsafe extern "C" fn flush() -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn validate(_: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn process_event(
@@ -105,47 +103,47 @@ unsafe extern "C" fn process_event(
     _: *mut c_void,
     _: *mut c_void,
 ) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn destroy(_: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn load(_: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn object_pointer(_: *mut c_void, out_value: *mut *mut c_void) -> i32 {
     unsafe {
-        out_value.write((|| ptr::null_mut())());
+        out_value.write(ptr::null_mut());
     }
     0
 }
 unsafe extern "C" fn extent(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn render_box(_: *mut c_void, _: *mut c_void, _: i32, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn class_static(_: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| 0)());
+        out_value.write(0);
     }
     0
 }
 unsafe extern "C" fn archive_preload(_: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn serialize(_: *mut c_void, _: *mut c_void) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn count_bytes(_: *mut c_void, _: usize) -> i32 {
-    (|| {})();
+    {};
     0
 }
 unsafe extern "C" fn trace(
@@ -156,13 +154,13 @@ unsafe extern "C" fn trace(
     out_value: *mut *mut c_void,
 ) -> i32 {
     unsafe {
-        out_value.write((|| ptr::null_mut())());
+        out_value.write(ptr::null_mut());
     }
     0
 }
 unsafe extern "C" fn surface_i32(_: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| 0)());
+        out_value.write(0);
     }
     0
 }
@@ -172,13 +170,13 @@ unsafe extern "C" fn model_item(_: *mut c_void, _: i32, out_value: *mut *const c
 }
 unsafe extern "C" fn decal_pointer(_: *mut c_void, _: i32, out_value: *mut *mut c_void) -> i32 {
     unsafe {
-        out_value.write((|| ptr::null_mut())());
+        out_value.write(ptr::null_mut());
     }
     0
 }
 unsafe extern "C" fn object_valid(_: *mut c_void, out_value: *mut i32) -> i32 {
     unsafe {
-        out_value.write((|| 1)());
+        out_value.write(1);
     }
     0
 }

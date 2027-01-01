@@ -458,12 +458,11 @@ fn line(
         ranges.sort_unstable_by_key(|r| (r.location, r.length));
         let mut merged: Vec<Range> = Vec::with_capacity(ranges.len());
         for range in ranges {
-            if let Some(previous) = merged.last_mut() {
-                if range.location < end(*previous) {
+            if let Some(previous) = merged.last_mut()
+                && range.location < end(*previous) {
                     previous.length = end(*previous).max(end(range)) - previous.location;
                     continue;
                 }
-            }
             merged.push(range);
         }
         let origin = if request.center != 0 {

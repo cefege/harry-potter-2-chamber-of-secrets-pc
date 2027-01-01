@@ -524,7 +524,7 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = ()> {
     unsafe fn mesh(&self, mut flags: u32) -> Result<()> {
         unsafe {
             self.put(130, NIL, 2i32)?;
-            if matches!(self.int(61, NIL)?, 1 | 2 | 3 | 4) {
+            if matches!(self.int(61, NIL)?, 1..=4) {
                 flags |= 0x40000000;
             }
             let actor = self.actor()?;
@@ -564,12 +564,11 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = ()> {
                     if self.int(32, weapon)? != 0 {
                         self.put(33, weapon, (self.int(33, weapon)? == 0) as i32)?;
                     }
-                    if (self.int(32, weapon)? != 0
+                    if ((self.int(32, weapon)? != 0
                         && (self.int(34, weapon)? == 0 || self.int(33, weapon)? != 0))
                         || (self.int(35, weapon)? == 0
-                            && self.int(36, weapon)? != self.int(37, weapon)?)
-                    {
-                        if !self.ptr(38, weapon)?.is_null() {
+                            && self.int(36, weapon)? != self.int(37, weapon)?))
+                        && !self.ptr(38, weapon)?.is_null() {
                             self.exchange::<Object>(38, 24, weapon)?;
                             self.exchange::<f32>(39, 9, weapon)?;
                             self.exchange::<i32>(0, 40, weapon)?;
@@ -592,7 +591,6 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = ()> {
                             self.exchange::<f32>(39, 9, weapon)?;
                             self.exchange::<i32>(0, 40, weapon)?;
                         }
-                    }
                     self.put(37, weapon, self.int(36, weapon)?)?;
                     self.put(35, weapon, 0i32)?;
                     self.put(63, NIL, mirror)?;

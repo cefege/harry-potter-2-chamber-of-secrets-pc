@@ -14,7 +14,7 @@ const SLIDER_SCALES: [u8; 16] = [50, 55, 60, 65, 67, 70, 75, 80, 85, 90, 95, 100
 
 impl Scale {
     pub(crate) fn new(percent: u8) -> Option<Self> {
-        ((percent >= 50 && percent <= 100 && percent % 5 == 0) || percent == 67 || matches!(percent, 125 | 150 | 175 | 200)).then_some(Self(percent))
+        (((50..=100).contains(&percent) && percent.is_multiple_of(5)) || percent == 67 || matches!(percent, 125 | 150 | 175 | 200)).then_some(Self(percent))
     }
     pub(crate) fn percent(self) -> u8 { self.0 }
     pub(crate) fn config_value(self) -> f64 { f64::from(self.0) / 100.0 }

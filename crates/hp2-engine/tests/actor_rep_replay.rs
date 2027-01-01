@@ -103,14 +103,14 @@ thread_local! {
 // ---- services ------------------------------------------------------------------------------
 
 unsafe extern "C" fn static_class_flags(kind: u32, out: *mut u32) -> i32 {
-    let value = (|| -> u32 {
+    let value = {
         let native = WORLD.with(|w| w.borrow().native);
         if (native >> kind) & 1 != 0 {
             CLASS_NATIVE_REPLICATION
         } else {
             0
         }
-    })();
+    };
     unsafe {
         out.write(value);
     }
@@ -123,7 +123,7 @@ unsafe extern "C" fn find_rep_index(
     _site: u32,
     out: *mut u32,
 ) -> i32 {
-    let value = (|| -> u32 {
+    let value = {
         // Mirrors the harness `StaticFindObjectChecked`: FNV-1a over the name, then
         // `kind * 4096 + hash % 4055 + 1` (per-kind band; the harness asserts no collision).
         let bytes = unsafe { CStr::from_ptr(name) }.to_bytes();
@@ -133,7 +133,7 @@ unsafe extern "C" fn find_rep_index(
             h = h.wrapping_mul(16_777_619);
         }
         (kind * 4096 + h % 4055 + 1) as u16 as u32
-    })();
+    };
     unsafe {
         out.write(value);
     }
@@ -145,10 +145,10 @@ unsafe extern "C" fn can_serialize_object(
     obj: *mut c_void,
     out: *mut i32,
 ) -> i32 {
-    let value = (|| -> i32 {
+    let value = {
         let reject = WORLD.with(|w| w.borrow().reject);
         i32::from(obj as usize != reject)
-    })();
+    };
     unsafe {
         out.write(value);
     }
@@ -156,12 +156,12 @@ unsafe extern "C" fn can_serialize_object(
 }
 
 unsafe extern "C" fn fstring_neq(a: *const c_void, b: *const c_void, out: *mut i32) -> i32 {
-    let value = (|| -> i32 {
+    let value = {
         // TArrayRaw's data pointer is at +0 and num at +8; `FString::operator*` yields "" when num is 0.
         let pa = unsafe { fstring_text(a) };
         let pb = unsafe { fstring_text(b) };
         i32::from(unsafe { stricmp_differs(pa, pb) })
-    })();
+    };
     unsafe {
         out.write(value);
     }
@@ -225,7 +225,7 @@ unsafe extern "C" fn object_is_a(obj: *const c_void, kind: u32, out: *mut i32) -
 }
 
 unsafe extern "C" fn default_actor_of(_actor: *const c_void, out: *mut *const c_void) -> i32 {
-    let value = (|| -> *const c_void { WORLD.with(|w| w.borrow().defaults) as *const c_void })();
+    let value = (WORLD.with(|w| w.borrow().defaults) as *const c_void);
     unsafe {
         out.write(value);
     }

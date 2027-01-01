@@ -430,10 +430,10 @@ impl SpawnActorOps for CanonicalSpawnActorOps<'_> {
                 let address = unsafe { self.access.property_address(info.cast(), field.cast())? };
                 Ok(unsafe { address.cast::<*mut c_void>().read_unaligned() as usize })
             }
-            Op::NotifyClass => Ok(unsafe { self.spawn_notify_field((a as *mut UObject), "ActorClass")? as usize }),
+            Op::NotifyClass => Ok(unsafe { self.spawn_notify_field(a as *mut UObject, "ActorClass")? as usize }),
             Op::IsA => { let class = b as *mut UClass; Ok(usize::from(unsafe { hp2_core::object_model::is_a(actor.cast(), class.cast()) })) }
             Op::Notify => Ok(unsafe { self.notify(a as *mut UObject, b as *mut AActor)? as usize }),
-            Op::NextNotify => Ok(unsafe { self.spawn_notify_field((a as *mut UObject), "Next")? as usize }),
+            Op::NextNotify => Ok(unsafe { self.spawn_notify_field(a as *mut UObject, "Next")? as usize }),
         }
     }
 }

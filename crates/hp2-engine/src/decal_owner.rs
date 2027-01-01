@@ -330,7 +330,7 @@ unsafe extern "C" fn random(raw: *mut c_void, out: *mut FVector) -> i32 {
     }
     let context = unsafe { context(raw) };
     let access = context.access;
-    let result = (|| {
+    let result = {
         let value = loop {
             let unit = || access.rand_range_float(0.0, 1.0) * 2.0 - 1.0;
             let value = FVector {
@@ -343,7 +343,7 @@ unsafe extern "C" fn random(raw: *mut c_void, out: *mut FVector) -> i32 {
             }
         };
         Ok(crate::vec::unsafe_normal(value))
-    })();
+    };
     unsafe { context.output(out, result) }
 }
 

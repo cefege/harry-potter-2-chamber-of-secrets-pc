@@ -3,7 +3,7 @@
 use crate::game_init::{self, InitOp, InitOps};
 use hp2_abi::engine::generated::{
     UObject, UEngine, UGameEngine, UClass, USDLClient, TArrayRaw, FURL, ULevel, UPlayer,
-    UBoolProperty, URenderBase, URenderDevice,
+    UBoolProperty, URenderDevice,
 };
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
@@ -160,39 +160,33 @@ impl CoreInitOps<'_> {
             self.play_error_live = false;
         }
         if self.url_live {
-            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.url) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.url) }
+                && first.is_none() { first = Some(error); }
             self.url_live = false;
         }
         if self.fallback_url_live {
-            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.fallback_url) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.fallback_url) }
+                && first.is_none() { first = Some(error); }
             self.fallback_url_live = false;
         }
         if self.replay_file_live {
-            if let Err(error) = unsafe { self.access.destroy_owned_fstring(&mut self.replay_file) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { self.access.destroy_owned_fstring(&mut self.replay_file) }
+                && first.is_none() { first = Some(error); }
             self.replay_file_live = false;
         }
         if self.default_url_live {
-            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.default_url) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.default_url) }
+                && first.is_none() { first = Some(error); }
             self.default_url_live = false;
         }
         if self.entry_url_live {
-            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.entry_url) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.entry_url) }
+                && first.is_none() { first = Some(error); }
             self.entry_url_live = false;
         }
         if self.error_live {
-            if let Err(error) = unsafe { self.access.destroy_owned_fstring(&mut self.error) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { self.access.destroy_owned_fstring(&mut self.error) }
+                && first.is_none() { first = Some(error); }
             self.error_live = false;
         }
         first.map_or(Ok(()), Err)

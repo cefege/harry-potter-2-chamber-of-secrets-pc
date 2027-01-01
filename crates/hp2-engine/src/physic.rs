@@ -1142,7 +1142,7 @@ unsafe fn is_a(
     obj: *mut c_void,
     class: i32,
 ) -> crate::physic::PhysicsResult<bool> {
-    Ok({ unsafe { svc.is_a(obj, class)? != 0 } })
+    Ok(unsafe { svc.is_a(obj, class)? != 0 })
 }
 
 /// `Actor->GetCylinderExtent()`, reached directly through the actor services
@@ -1221,7 +1221,7 @@ pub unsafe fn calc_velocity(
     b_brake: i32,
     b_buoyant: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let this = pawn as *mut c_void;
             let mut velocity = (*pawn).base.velocity;
@@ -1302,7 +1302,8 @@ pub unsafe fn calc_velocity(
             (*pawn).base.velocity = velocity;
             (*pawn).base.acceleration = acceleration;
         }
-    })
+    };
+    Ok(())
 }
 
 /// `APawn::Mount(MountDir, Hit)`. Returns true when the mount is taken.
@@ -1429,7 +1430,7 @@ pub unsafe fn step_up(
     mut delta: FVector,
     hit: *mut FCheckResult,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             if svc.call_mount(pawn, neg(grav_dir), hit)? {
                 return Ok(());
@@ -1504,7 +1505,8 @@ pub unsafe fn step_up(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `AActor::processHitWall(HitNormal, HitActor)`.
@@ -1517,7 +1519,7 @@ pub unsafe fn process_hit_wall(
     mut hit_normal: FVector,
     hit_actor: *mut c_void,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let this_v = this as *mut c_void;
             if is_a(svc, hit_actor, CLASS_PAWN)? {
@@ -1545,7 +1547,8 @@ pub unsafe fn process_hit_wall(
             }
             svc.event_hit_wall(this_v, &hit_normal, hit_actor)?;
         }
-    })
+    };
+    Ok(())
 }
 
 
@@ -1625,7 +1628,7 @@ pub unsafe fn process_landed(
     remaining_time: f32,
     iterations: i32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    let _: () = {
         unsafe {
             let actor_svc = crate::actor::published_services().ok();
             let this_v = this as *mut c_void;
@@ -1710,7 +1713,8 @@ pub unsafe fn process_landed(
                 }
             }
         }
-    })
+    };
+    Ok(())
 }
 
 /// `Min(A, B)` from `UnTemplate.h` for `INT`.

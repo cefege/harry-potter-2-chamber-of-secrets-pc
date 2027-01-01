@@ -175,7 +175,7 @@ pub(crate) fn lipsync_start(access: CoreAccess<'_>, actor: *mut AActor) -> Runti
     let root = access.intern_str("mouth_root", hp2_core::name_owner::FindName::Add)?;
     let mut out = ptr::null_mut();
     let services = actor_anim::Hp2ActorCreateAnimChannelServices { context: (&mut context as *mut AnimContext<'_>).cast(), mesh_is_skeletal, bone_index, channel_not_replaceable, spawn_channel, destroy_channel, insert_channel, append_channel };
-    let status = unsafe { actor_anim::create_anim_channel(actor.cast(), class.cast(), 0, (&root as *const _ as *mut c_void), 0, 1, &mut out, &services) };
+    let status = unsafe { actor_anim::create_anim_channel(actor.cast(), class.cast(), 0, &root as *const _ as *mut c_void, 0, 1, &mut out, &services) };
     take_error(&mut context, status)?;
     if out.is_null() { return Ok(ptr::null_mut()); }
     let sequence = access.intern_str("mouth_anim", hp2_core::name_owner::FindName::Add)?;
@@ -194,7 +194,7 @@ pub(crate) fn play(access: CoreAccess<'_>, actor: *mut AActor, sequence: FName, 
     let anim_services = actor_anim::Hp2ActorAnimServices { context: (&mut context as *mut AnimContext<'_>).cast(), mesh_is_skeletal, actor_skeletal_animation: linked_animation, mesh_default_animation: default_animation, find_sequence };
     let services = actor_anim::Hp2ActorPlayAnimServices { context: (&mut context as *mut AnimContext<'_>).cast(), animation: &anim_services, root_is_move, bone_index, channel_not_replaceable, load_channel_class: root_channel_class, create_channel: spawn_play_channel, destroy_channel, play_channel: play_subchannel, log: log_anim };
     let mut result = 0;
-    let status = unsafe { actor_anim::play_anim(actor.cast(), (&sequence as *const _ as *mut c_void), looping, rate, tween, min_rate, animation_type, (&root as *const _ as *mut c_void), &mut result, &services) };
+    let status = unsafe { actor_anim::play_anim(actor.cast(), &sequence as *const _ as *mut c_void, looping, rate, tween, min_rate, animation_type, &root as *const _ as *mut c_void, &mut result, &services) };
     take_error(&mut context, status)?;
     Ok(result)
 }

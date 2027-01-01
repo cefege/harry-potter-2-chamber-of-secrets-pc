@@ -257,8 +257,8 @@ impl crate::level::ScreenActorsOps for CoreScreenActorsOps<'_> {
             format!("level={:p} actor={actor:p} name_utf32={name:?} text_utf32={units:?} value={value}", self.level)
         });
     }
-    unsafe fn actors_num(&self, level: *mut std::ffi::c_void) -> RuntimeResult<i32> { crate::level_owner::actor_count(level.cast()) }
-    unsafe fn actors_get(&self, level: *mut std::ffi::c_void, index: i32) -> RuntimeResult<*mut std::ffi::c_void> { Ok(crate::level_owner::actor_at(level.cast(), index).cast()) }
+    unsafe fn actors_num(&self, level: *mut std::ffi::c_void) -> RuntimeResult<i32> { unsafe { crate::level_owner::actor_count(level.cast()) }}
+    unsafe fn actors_get(&self, level: *mut std::ffi::c_void, index: i32) -> RuntimeResult<*mut std::ffi::c_void> { unsafe { Ok(crate::level_owner::actor_at(level.cast(), index).cast()) }}
     unsafe fn actor_is_player(&self, actor: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         if actor.is_null() { return Ok(0); }
         let pawn = self.access.native_class("Engine.Pawn")?;
@@ -711,7 +711,7 @@ impl LoadMapOps for CoreOps<'_> {
                     self.output(usize::from(name.iter().copied().filter(|&c| c != 0).eq("Entry".chars().map(u32::from))))
                 }
                 AssignUrl => {
-                    let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
+                    let _defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
                     crate::url_owner::UrlOwner::assign_copy(
                         self.access, ptr::addr_of_mut!((*level).base.url), self.context.url,
                     )?;
@@ -858,9 +858,7 @@ impl LoadMapOps for CoreOps<'_> {
                 NoDelete => self.output(usize::from((*(a as *mut AActor)).b_no_delete())),
                 ExchangeRoles => {
                     let actor = a as *mut AActor;
-                    let role = (*actor).role;
-                    (*actor).role = (*actor).remote_role;
-                    (*actor).remote_role = role;
+                    std::mem::swap(&mut (*actor).role, &mut (*actor).remote_role);
                     Ok(0)
                 }
                 ScriptInitialized => self.output(usize::from((*(a as *mut AActor)).b_script_initialized())),
@@ -1009,7 +1007,7 @@ impl LoadMapOps for CoreOps<'_> {
                 CatchError => {
                     let caught = self.context.catch_error.get();
                     if caught.is_null() { return Err(RuntimeError::new("LoadMap catch-error scope is absent")); }
-                    self.text(self.context.error, &**caught)?;
+                    self.text(self.context.error, &*caught)?;
                     Ok(0)
                 }
                 DumpAllocs => {
@@ -1288,9 +1286,8 @@ impl LoadMapOps for CoreOps<'_> {
                         options = params.options;
                         error = params.error;
                         event_result.map_err(|error| error.with_context("AGameInfo::eventInitGame"))?;
-                        if !hp2_core::native_text::fstring_is_empty(&error) {
-                            if let Some(target) = self.context.init_error.get().as_mut() { *target = string_units(&error); }
-                        }
+                        if !hp2_core::native_text::fstring_is_empty(&error)
+                            && let Some(target) = self.context.init_error.get().as_mut() { *target = string_units(&error); }
                         Ok(0)
                     })();
                     let options_cleanup = self.access.destroy_owned_fstring(&mut options);

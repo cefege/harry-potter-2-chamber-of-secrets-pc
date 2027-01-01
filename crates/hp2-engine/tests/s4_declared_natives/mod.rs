@@ -9,7 +9,7 @@
 #![allow(dead_code)]
 
 use hp2_abi::engine::generated::{
-    UBoolProperty, UByteProperty, UClass, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty,
+    UBoolProperty, UByteProperty, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty,
     UStruct, UStructProperty,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeResult};

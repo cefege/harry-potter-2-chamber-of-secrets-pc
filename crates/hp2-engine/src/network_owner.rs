@@ -191,9 +191,7 @@ unsafe fn construct_pending(access: CoreAccess<'_>, object: *mut UObject) -> Run
             ptr::addr_of_mut!((*pending).fail_url),
         ]
     } {
-        if let Err(error) = unsafe { access.assign_fstring(string, &[0]) } {
-            return Err(error);
-        }
+        unsafe { access.assign_fstring(string, &[0]) }?;
     }
     unsafe { (*pending).actors.owner = object.cast(); }
     Ok(())
