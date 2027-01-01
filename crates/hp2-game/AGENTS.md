@@ -20,7 +20,8 @@ the generated `hp2-script-aot` catalog as a comparison backend only
 - `main.rs`: argument filtering (`--rng-seed=`), boot phases, event callback, exit code.
 - `boot_services.rs`: `BootHost`, the engine owner, `--mod=PATH`, script mode, teardown.
 - `main_loop_services.rs`: loop services, frame timing (`HP2_FRAME_TIMING=1`).
-- `first_run.rs`: folder/archive chooser and bundled `hp2_import` run when data is missing.
+- `first_run.rs`: folder/archive chooser and bundled `hp2_import` run when data is missing;
+  on iOS/Android `in_process` calls the `hp2-import` library instead (folders only).
 - `reporters.rs`, `gate_reporters.rs`, `runtime_trace.rs`, `fire_probe.rs`: diagnostics.
 - `windows_dialogs.rs`; `build.rs` (MSVC stack size, manifest, icon, version).
 

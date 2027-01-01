@@ -29,6 +29,8 @@ pub mod launcher_display_modes;
 pub mod launcher_splash;
 pub mod live_display_mode;
 pub mod message_box;
+#[cfg(all(feature = "native-window", any(target_os = "ios", target_os = "android")))]
+mod mobile;
 pub mod mouse_capture;
 pub mod mouse_state;
 pub mod reveal;
@@ -53,6 +55,13 @@ pub mod window_chrome;
 pub mod window_lifecycle;
 #[cfg(windows)]
 pub mod windows_console;
+
+/// Whether the app may `fork` itself for a copy-on-write background save. iOS apps may not
+/// (the sandbox denies `fork`) and forking an Android app process with live runtime threads is
+/// unsafe, so both save synchronously like Windows and the browser.
+pub const fn background_save_fork_allowed() -> bool {
+    cfg!(all(unix, not(any(target_os = "ios", target_os = "android"))))
+}
 
 /// `HP2_BACKGROUND=1`: run without activating the app or touching the desktop.
 /// Boot skips native video and splash initialization, and the viewport uses an

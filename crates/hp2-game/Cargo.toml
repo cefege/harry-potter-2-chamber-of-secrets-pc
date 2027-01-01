@@ -22,6 +22,11 @@ libc.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 hp2-engine = { workspace = true, features = ["text-coretext"] }
 
+# iOS and Android apps cannot start the bundled `hp2_import`: first run calls the importer
+# library in-process instead (folder import only; no `archive` feature on mobile).
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+hp2-import.workspace = true
+
 [features]
 default = ["script-interpreter"]
 compiled-scripts = ["hp2-engine/compiled-script-catalog"]

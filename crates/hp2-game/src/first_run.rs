@@ -366,6 +366,32 @@ mod platform {
     }
 }
 
+/// iOS and Android cannot start a helper executable, so the mobile first run imports
+/// in-process through the `hp2_import` library with the same options as the desktop
+/// command line (`retail-only`, default link mode). The library is built without the
+/// `archive` feature there: an archive source fails with a message asking for the folder.
+/// The mobile dialogs ([`Host`]) are not wired yet; their `import` calls this.
+#[cfg(any(target_os = "ios", target_os = "android"))]
+mod in_process {
+    use super::{Imported, Source};
+    use hp2_import::{ImportError, ImportRequest, ImportSource, Progress, import};
+    use std::path::Path;
+
+    /// Imports `source` into `output`; `progress` reports file counts and carries the
+    /// player's cancel request.
+    pub(super) fn run(source: &Source, output: &Path, progress: Option<&Progress>) -> Imported {
+        let source = match source {
+            Source::Folder(path) => ImportSource::Folder(path.clone()),
+            Source::Archive(path) => ImportSource::Archive(path.clone()),
+        };
+        match import(&ImportRequest::retail_only(source, output), progress, |_| {}) {
+            Ok(()) => Imported::Done,
+            Err(ImportError::Cancelled) => Imported::Cancelled,
+            Err(error) => Imported::Failed(error.to_string()),
+        }
+    }
+}
+
 #[cfg(not(any(target_os = "macos", windows)))]
 mod platform {
     /// No first-run import outside the macOS app and Windows installations.

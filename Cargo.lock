@@ -987,6 +987,7 @@ dependencies = [
  "hp2-bootstrap-paths",
  "hp2-core",
  "hp2-engine",
+ "hp2-import",
  "hp2-launcher",
  "hp2-platform",
  "hp2-wgpu",

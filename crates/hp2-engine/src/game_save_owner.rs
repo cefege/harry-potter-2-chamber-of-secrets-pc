@@ -343,7 +343,7 @@ pub(crate) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine,
     unsafe {
         save_with_events(access, engine, &mut timing, |timing| {
             #[cfg(unix)]
-            if std::env::var_os("HP2_SYNC_SAVE").is_none() {
+            if std::env::var_os("HP2_SYNC_SAVE").is_none() && hp2_platform::background_save_fork_allowed() {
                 timing.set_mode("fork");
                 return forked::save_game(access, engine, position);
             }
@@ -374,7 +374,7 @@ unsafe fn save_with_events(
 }
 
 /// `HP2_FRAME_TIMING=1` save timing: one `<HP2_PERF> save_game` engine-log line per save with
-/// the phases the game stalls for, like `load_map`'s profile. `mode` is `sync` (Windows always,
+/// the phases the game stalls for, like `load_map`'s profile. `mode` is `sync` (Windows and iOS always,
 /// or `HP2_SYNC_SAVE=1`), `fork` (POSIX background save: `serialize` is the fork plus the
 /// parent's state updates) or `retry` (the foreground save after a failed background child).
 /// POSIX also reports each reaped background child (`<HP2_PERF> save_background`). Timing

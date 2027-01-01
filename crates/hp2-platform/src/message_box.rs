@@ -27,6 +27,9 @@ pub fn choose(title: &str, message: &str, buttons: &[&str], cancel: usize) -> Op
     dialog(title, message, buttons, cancel, false)
 }
 
+#[cfg(all(feature = "native-window", any(target_os = "ios", target_os = "android")))]
+use crate::mobile::message_box::dialog;
+
 #[cfg(all(feature = "native-window", target_os = "macos"))]
 fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bool) -> Option<usize> {
     use std::ffi::{CString, c_void};

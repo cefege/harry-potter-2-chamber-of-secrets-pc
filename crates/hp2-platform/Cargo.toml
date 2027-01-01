@@ -26,6 +26,11 @@ arboard.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+# winit's Android backend (android-activity) needs one activity glue; NativeActivity needs
+# no Java/C++ build step. Optional like the common entry: only `native-window` pulls it in.
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { workspace = true, optional = true, features = ["android-native-activity"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
     "Win32_Foundation",

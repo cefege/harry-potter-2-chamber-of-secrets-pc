@@ -3,13 +3,23 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::{c_void, CString};
 use std::sync::Arc;
+#[cfg(not(target_os = "ios"))]
 use std::time::Duration;
+#[cfg(not(target_os = "ios"))]
 use winit::event::{Event, WindowEvent};
 pub use winit::event::Event as NativeEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::monitor::MonitorHandle;
+#[cfg(not(target_os = "ios"))]
 use winit::platform::pump_events::EventLoopExtPumpEvents;
 use winit::window::{Window, WindowAttributes, WindowId};
+
+// winit has no `pump_events` on iOS; see the module for the stub and what it needs.
+#[cfg(target_os = "ios")]
+#[path = "mobile/ios_event_loop.rs"]
+mod ios_event_loop;
+#[cfg(target_os = "ios")]
+pub use ios_event_loop::pump_events;
 
 pub type EventCallback = unsafe fn(*mut c_void, &NativeEvent<()>) -> i32;
 struct Entry { window: Arc<Window>, flags: u32, occluded: bool }
@@ -90,6 +100,7 @@ pub fn request_frame() {
 }
 
 /// Dispatches each native event synchronously. Nested calls do not pump winit again.
+#[cfg(not(target_os = "ios"))]
 pub fn pump_events() {
     if PUMPING.with(Cell::get) { return; }
     let Some(mut event_loop) = LOOP.with(|slot| slot.borrow_mut().take()) else { return };

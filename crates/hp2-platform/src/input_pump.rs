@@ -329,7 +329,10 @@ thread_local! {
 #[cfg(feature = "native-window")]
 fn native_key(event: &winit::event::KeyEvent) -> i32 {
     use winit::keyboard::{Key, KeyCode as K, PhysicalKey};
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    use crate::mobile::input::KeyEventExtModifierSupplement;
     let physical = match event.physical_key {
         PhysicalKey::Code(code) => code,
         _ => return 0,
