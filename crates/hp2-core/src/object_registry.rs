@@ -210,9 +210,9 @@ unsafe fn publish(cache: Option<Rc<Cache>>) -> Result {
     let old = unsafe { ptr::replace(&raw mut CACHE, cache) };
     if let Some(old) = old {
         if let Ok(old) = Rc::try_unwrap(old) {
-            let preferences = unsafe { old.preferences.clear() };
-            let drivers = unsafe { old.drivers.clear() };
-            let language = unsafe { old.language.clear() };
+            let preferences = { old.preferences.clear() };
+            let drivers = { old.drivers.clear() };
+            let language = { old.language.clear() };
             return preferences.and(drivers).and(language);
         }
     }
@@ -427,7 +427,7 @@ unsafe fn cache(f: &Flow<'_>, force: i32, arrays: Hp2ArrayServices) -> Result<Rc
         }
         file += 1;
     }
-    unsafe { core.clear()?; }
+    { core.clear()?; }
     Ok(cache)
 }
 

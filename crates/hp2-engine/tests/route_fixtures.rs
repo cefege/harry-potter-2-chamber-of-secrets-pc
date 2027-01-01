@@ -495,7 +495,7 @@ unsafe extern "C" fn svc_far_move_actor(
 ) -> i32 {
     unsafe {
         out.write({
-            let z = unsafe { (*dest.cast::<FVector>()).z };
+            let z = { (*dest.cast::<FVector>()).z };
             WORLD.with_borrow(|w| i32::from(z < w.farz))
         });
     }
@@ -540,7 +540,7 @@ unsafe extern "C" fn svc_model_fast_line_check(
 ) -> i32 {
     unsafe {
         out.write({
-            let (e, s) = unsafe { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
+            let (e, s) = { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
             WORLD.with_borrow(|w| {
                 u8::from(!w.walls.iter().any(|wd| !wd.mover && crosses(wd, &s, &e)))
             })
@@ -558,7 +558,7 @@ unsafe extern "C" fn svc_single_line_hit_actor(
 ) -> i32 {
     unsafe {
         out.write({
-            let (e, s) = unsafe { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
+            let (e, s) = { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
             WORLD.with_borrow(|w| {
                 let b = w.built.as_ref().expect("world built");
                 w.walls

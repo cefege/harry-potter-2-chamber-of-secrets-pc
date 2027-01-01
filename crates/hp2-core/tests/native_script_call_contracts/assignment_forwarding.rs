@@ -509,7 +509,7 @@ fn managed_object_vector_and_bool_assignment_on_exit_failure() {
             }
         }
         drop(guard);
-        unsafe { for value in callers.into_iter().chain(leaves) { access.remove_root(value.cast()); } access.remove_root(object); }
+        { for value in callers.into_iter().chain(leaves) { access.remove_root(value.cast()); } access.remove_root(object); }
         owner.shutdown().unwrap();
     }
 }

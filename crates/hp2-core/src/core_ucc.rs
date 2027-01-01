@@ -580,7 +580,7 @@ where
     let result = unsafe {
         crate::ucc::run_session(&host, argv.len() as i32, argv.as_ptr(), |arg| {
             if arg.is_null() { return false; }
-            let bytes = unsafe { CStr::from_ptr(arg) }.to_bytes();
+            let bytes = { CStr::from_ptr(arg) }.to_bytes();
             hp2_bootstrap_paths::bootstrap_paths::argument(bytes).is_some()
         })
     };

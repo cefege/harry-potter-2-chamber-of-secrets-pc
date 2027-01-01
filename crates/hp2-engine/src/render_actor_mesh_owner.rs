@@ -6,7 +6,7 @@ mod render_actor_lod_provider;
 pub(crate) use render_actor_lod_provider::set_high_detail_models;
 
 pub(crate) use render_actor_lod_provider::{
-    skeletal_adjust_root_movement, skeletal_bone_coords, skeletal_root_movement,
+    skeletal_adjust_root_movement, skeletal_root_movement,
 };
 
 use hp2_abi::engine::generated::{
@@ -535,7 +535,7 @@ pub(super) unsafe fn draw_collision_bounds(
         let class = access.native_class(name)?;
         Ok(unsafe { hp2_core::object_model::is_a(primitive.cast(), class.cast()) })
     };
-    if unsafe { class_is("Engine.Box")? } {
+    if { class_is("Engine.Box")? } {
         let bounds = unsafe { crate::collision_owner::actor_collision_box_local(access, actor)? };
         let bounds = hp2_core::math::FBox {
             min: bounds.min,
@@ -550,11 +550,11 @@ pub(super) unsafe fn draw_collision_bounds(
             2,
         );
     }
-    let oriented = unsafe {
+    let oriented = {
         class_is("Engine.OrientedCylinder")?
             || class_is("Engine.OrientedOvalCylinder")?
     };
-    let oval = unsafe {
+    let oval = {
         class_is("Engine.AlignedOvalCylinder")?
             || class_is("Engine.OrientedOvalCylinder")?
     };

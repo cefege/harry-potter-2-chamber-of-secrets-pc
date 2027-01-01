@@ -241,17 +241,17 @@ impl crate::net_chan::FileReceiveOps for CoreFileReceiveOps<'_> {
         Ok(!unsafe { (*package_info(connection, index)?).linker }.is_null())
     }
     unsafe fn remove_package(&mut self, connection: *mut UNetConnection, index: i32) -> RuntimeResult<()> { unsafe {
-        let map = unsafe { (*connection).package_map.cast::<UPackageMap>() };
+        let map = { (*connection).package_map.cast::<UPackageMap>() };
         if map.is_null() { return Err(RuntimeError::new("Connection has no package map")); }
-        let info = unsafe { package_info(connection, index)? };
-        unsafe { self.access.destroy_owned_fstring(ptr::addr_of_mut!((*info).url))?; }
+        let info = { package_info(connection, index)? };
+        { self.access.destroy_owned_fstring(ptr::addr_of_mut!((*info).url))?; }
         let list = ptr::addr_of_mut!((*map).list);
         let slots = Hp2ArraySlots {
             data: ptr::addr_of_mut!((*list).data).cast(),
             num: ptr::addr_of_mut!((*list).num),
             max: ptr::addr_of_mut!((*list).max),
         };
-        unsafe {
+        {
             array_storage::remove(slots, index, 1, std::mem::size_of::<FPackageInfo>() as i32, b"FPackageInfo\0".as_ptr().cast(), array_storage::system_allocator())
         }.map_err(|_| RuntimeError::new("Unable to remove skipped package metadata"))
     }}
@@ -414,7 +414,7 @@ unsafe fn destroy_file_channel(access: CoreAccess<'_>, object: *mut UObject) -> 
         return Err(RuntimeError::new("Null canonical file channel"));
     }
     let channel = object.cast::<UFileChannel>();
-    unsafe {
+    {
         if !(*channel).send_file_ar.is_null() {
             crate::download_owner::delete_send_archive(access, (*channel).send_file_ar)?;
             (*channel).send_file_ar = ptr::null_mut();

@@ -2223,7 +2223,7 @@ unsafe fn instigator_weapon_is(this: *const AInventory) -> bool {
         }
         // SAFETY: a non-null Instigator is an APawn in the engine's object graph, the same
         // object the C++ dereferences.
-        let weapon = unsafe { (*instigator.cast::<APawn>()).weapon };
+        let weapon = { (*instigator.cast::<APawn>()).weapon };
         weapon.cast_const() == this.cast()
     }
 }
@@ -2286,7 +2286,7 @@ unsafe fn inventory_update_frequency_core(
         let owner = (*this).base.owner;
         if (*this).base.b_hidden() && !owner.is_null() {
             let pawn = access.native_class("Engine.Pawn")?;
-            if unsafe { hp2_core::object_model::is_a(owner, pawn.cast()) } {
+            if { hp2_core::object_model::is_a(owner, pawn.cast()) } {
                 let weapon = (*owner.cast::<APawn>()).weapon;
                 if weapon.cast_const() != this.cast() {
                     return Ok(min_f32((*this).base.net_update_frequency, 4.0));
@@ -2326,7 +2326,7 @@ pub unsafe fn inventory_update_frequency(
             ))?;
             if is_pawn != 0 {
                 // SAFETY: Owner passed the IsA(APawn) check above.
-                let weapon = unsafe { (*(*this).base.owner.cast::<APawn>()).weapon };
+                let weapon = { (*(*this).base.owner.cast::<APawn>()).weapon };
                 if weapon.cast_const() != this.cast() {
                     return Ok(min_f32((*this).base.net_update_frequency, 4.0));
                 }

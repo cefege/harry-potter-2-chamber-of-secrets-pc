@@ -93,7 +93,7 @@ impl RuntimePathServices for NativePaths<'_> {
             match leaf {
                 HasUserDirectory => Ok(i64::from(!crate::unix_identity::user_dir().is_null() && unsafe { *crate::unix_identity::user_dir() != 0 })),
                 UserSavePath => {
-                    let user = unsafe { crate::unix_identity::user_dir() };
+                    let user = { crate::unix_identity::user_dir() };
                     let mut n = 0;
                     while unsafe { user.add(n).read() } != 0 { n += 1; }
                     let root = self.path(unsafe { std::slice::from_raw_parts(user.cast::<u32>(), n + 1) })?;

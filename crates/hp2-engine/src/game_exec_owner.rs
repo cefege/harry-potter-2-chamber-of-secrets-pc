@@ -518,7 +518,7 @@ impl<'access, 'borrow, 'output> ExecOps for CoreExecOps<'access, 'borrow, 'outpu
                 if info.is_null() { return Ok(ExecStep::Return(true)); }
                 let next_url = unsafe { ptr::addr_of!((*info).next_url).read_unaligned() };
                 if next_url.num > 1 { return Ok(ExecStep::Return(true)); }
-                unsafe { crate::game_load_map_owner::load_persistent_actor_cache(self.access)?; }
+                { crate::game_load_map_owner::load_persistent_actor_cache(self.access)?; }
                 let slot = unsafe { crate::game_save_owner::app_atoi(command.tail)? };
                 crate::game_save_owner::make_save_directories(self.access)?;
                 let category = self.access.intern_str("Log", FindName::Add)?;

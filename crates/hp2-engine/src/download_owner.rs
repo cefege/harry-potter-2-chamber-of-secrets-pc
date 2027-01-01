@@ -1126,12 +1126,12 @@ pub unsafe fn delete_send_archive(_access: CoreAccess<'_>, archive: *mut std::ff
 }
 
 unsafe fn destroy_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
-    unsafe { destroy(access, object.cast())?; }
+    { destroy(access, object.cast())?; }
     (OBJECT.destroy)(access, object)
 }}
 unsafe fn destroy_channel_download_object(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
     let download = object.cast::<UChannelDownload>();
-    unsafe {
+    {
         let channel = (*download).ch.cast::<hp2_abi::engine::generated::UFileChannel>();
         if !channel.is_null() && (*channel).download == download.cast() {
             (*channel).download = ptr::null_mut();

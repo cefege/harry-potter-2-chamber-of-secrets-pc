@@ -846,7 +846,7 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
             // read through the same pointer on every pass.
             loop {
                 if (*load_pointer).ended { break; }
-                s.load_tag_scope(context, |tag_context| unsafe {
+                s.load_tag_scope(context, |tag_context| {
                     load_one(tag_context, load_pointer)
                 })?;
             }
@@ -888,7 +888,7 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
                                     property,
                                     index,
                                     value,
-                                    |tag_context| unsafe {
+                                    |tag_context| {
                                         s.write_tag(tag_context)?;
                                         s.tagged_item(tag_context, property, value)
                                     },
@@ -963,6 +963,6 @@ pub unsafe fn tagged_with_defaults<O: PropertyArchiveOps>(
             s,
         };
         let stream_pointer = &raw const stream;
-        s.stream(context, loading, || unsafe { stream_body(stream_pointer) })
+        s.stream(context, loading, || { stream_body(stream_pointer) })
     }
 }

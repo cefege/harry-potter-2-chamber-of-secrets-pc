@@ -290,7 +290,7 @@ unsafe fn destroy_sdl_client(access: CoreAccess<'_>, object: *mut UObject) -> Ru
         (*client).joy_hat_folds_to_buttons = 0;
     }
     #[cfg(feature = "native-window")]
-    unsafe { hp2_platform::launcher_boot_video::quit(); }
+    { hp2_platform::launcher_boot_video::quit(); }
     unsafe { (CLIENT_OPERATIONS.destroy)(access, object) }
 }
 
@@ -490,7 +490,7 @@ pub(crate) unsafe fn exec(
             command.cast(),
             |command| {
                 let mut stream = command;
-                Ok(unsafe {
+                Ok({
                     hp2_core::command::parse_command(
                         &mut stream,
                         BRIGHTNESS.as_ptr(),
@@ -498,24 +498,24 @@ pub(crate) unsafe fn exec(
                 })
             },
             |client, allow| {
-                let engine = unsafe { (*client.cast::<UClient>()).engine.cast::<UEngine>() };
+                let engine = { (*client.cast::<UClient>()).engine.cast::<UEngine>() };
                 if engine.is_null() { return Err(RuntimeError::new("UClient has no Engine for Flush")); }
-                unsafe { crate::engine_owner::flush(access, engine, allow != 0) }
+                { crate::engine_owner::flush(access, engine, allow != 0) }
             },
-            |client| unsafe { access.save_config(client.cast(), 0x4000, None) },
+            |client| { access.save_config(client.cast(), 0x4000, None) },
             |client| {
-                let array = unsafe { (*client.cast::<UClient>()).viewports };
+                let array = { (*client.cast::<UClient>()).viewports };
                 validate_client_viewports(array)?;
                 Ok(array.num)
             },
             |client| {
-                let array = unsafe { (*client.cast::<UClient>()).viewports };
+                let array = { (*client.cast::<UClient>()).viewports };
                 validate_client_viewports(array)?;
                 if array.num == 0 { return Ok(ptr::null_mut()); }
-                let viewport = unsafe { array.data.cast::<*mut UViewport>().read_unaligned() };
-                Ok(if viewport.is_null() { ptr::null_mut() } else { unsafe { (*viewport).actor } })
+                let viewport = { array.data.cast::<*mut UViewport>().read_unaligned() };
+                Ok(if viewport.is_null() { ptr::null_mut() } else { { (*viewport).actor } })
             },
-            |client, level| unsafe { send_brightness_message(access, client.cast(), level) },
+            |client, level| { send_brightness_message(access, client.cast(), level) },
         )
     }?;
     Ok(result != 0)
@@ -577,20 +577,20 @@ pub(crate) unsafe fn flush(
             client.cast(),
             i32::from(allow_precache),
             |client| {
-                let viewports = unsafe { (*client.cast::<UClient>()).viewports };
+                let viewports = { (*client.cast::<UClient>()).viewports };
                 validate_client_viewports(viewports)?;
                 Ok(viewports.num)
             },
             |client, index| {
-                let viewports = unsafe { (*client.cast::<UClient>()).viewports };
+                let viewports = { (*client.cast::<UClient>()).viewports };
                 validate_client_viewports(viewports)?;
                 if index < 0 || index >= viewports.num {
                     return Err(RuntimeError::new("UClient viewport index is outside its live array"));
                 }
-                let viewport = unsafe { viewports.data.cast::<*mut UViewport>().add(index as usize).read_unaligned() };
-                Ok(if viewport.is_null() { ptr::null_mut() } else { unsafe { (*viewport).ren_dev } })
+                let viewport = { viewports.data.cast::<*mut UViewport>().add(index as usize).read_unaligned() };
+                Ok(if viewport.is_null() { ptr::null_mut() } else { { (*viewport).ren_dev } })
             },
-            |device, allow| unsafe { crate::render_device_owner::flush(access, device.cast(), allow != 0) },
+            |device, allow| { crate::render_device_owner::flush(access, device.cast(), allow != 0) },
         )
     }
 }
@@ -686,13 +686,13 @@ pub unsafe fn lock_viewport(
                     hp2_audio::verification::visual_seconds()
                         .unwrap_or_else(hp2_core::unix_clock::seconds_slow),
                 ).to_ne_bytes();
-                unsafe { ptr::addr_of_mut!((*viewport).current_time).write_unaligned(now); }
+                { ptr::addr_of_mut!((*viewport).current_time).write_unaligned(now); }
                 Ok::<(), RuntimeError>(())
             },
             // WgpuDrv.cpp::UWgpuRenderDevice::Lock accepts but does not read
             // RenderLockFlags, HitData, or HitSize; viewport state above is the
             // complete source-side effect for this backend.
-            |device, scale, fog, clear, _flags, _hit_data, _hit_size| unsafe {
+            |device, scale, fog, clear, _flags, _hit_data, _hit_size| {
                 crate::render_device_owner::lock(access, device.cast(), scale, fog, clear)
             },
         )?

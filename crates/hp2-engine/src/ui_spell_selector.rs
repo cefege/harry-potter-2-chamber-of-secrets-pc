@@ -223,14 +223,14 @@ unsafe fn paint_phase(
         retained.metrics.learn(text, hotkey_font(*width), *size);
     }
     retained.model.set(phase);
-    unsafe {
+    {
         retained.ui.resize(int_of(a, target.canvas.canvas, "SizeX")? as f32,
             int_of(a, target.canvas.canvas, "SizeY")? as f32);
     }
     retained.ui.relayout();
     // SAFETY: this phase owns its commands and holds no view-registry borrow
     // across the target's synchronous native/script callbacks.
-    unsafe { render_commands(target, a, &retained.ui.draw(), &retained.metrics) }
+    { render_commands(target, a, &retained.ui.draw(), &retained.metrics) }
 }}
 
 unsafe fn selector_scale(

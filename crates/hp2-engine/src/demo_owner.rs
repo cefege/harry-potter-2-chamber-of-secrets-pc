@@ -221,7 +221,7 @@ impl crate::net_demo::DemoListenOps for CoreDemoOps<'_> {
     }
     unsafe fn open_writer(&self, this: *mut c_void) -> RuntimeResult<bool> {
         let driver = this.cast::<UDemoRecDriver>();
-        let filename = unsafe { demo_filename(driver)? };
+        let filename = { demo_filename(driver)? };
         unsafe { set_archive_ptr(driver, ptr::null_mut()); }
         Ok(unsafe { open_archive(driver, Path::new(&filename), true) }.is_ok())
     }
@@ -242,7 +242,7 @@ impl crate::net_demo::DemoListenOps for CoreDemoOps<'_> {
         Ok(())
     }
     unsafe fn set_write_error(&self, this: *mut c_void, err: *mut c_void) -> RuntimeResult<()> {
-        let filename = unsafe { demo_filename(this.cast())? };
+        let filename = { demo_filename(this.cast())? };
         let message = format!("Couldn't open demo file {filename} for writing");
         let wide: Vec<u32> = message.chars().map(u32::from).chain(std::iter::once(0)).collect();
         unsafe { self.0.assign_fstring(err.cast(), &wide) }

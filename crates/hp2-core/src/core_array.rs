@@ -665,19 +665,19 @@ unsafe fn rehash_map(
             old_hash, hash_count,
             |slots| {
                 let bytes = bytes_for(slots, std::mem::size_of::<i32>())?;
-                let result = unsafe { libc::malloc(bytes) }.cast::<i32>();
+                let result = { libc::malloc(bytes) }.cast::<i32>();
                 if result.is_null() { Err(RuntimeError::new("Out of memory")) } else { Ok(result) }
             },
-            |old| { unsafe { libc::free(old.cast()); } Ok(()) },
+            |old| { { libc::free(old.cast()); } Ok(()) },
             || Ok(count),
             |index| {
-                let pair = unsafe { pairs.add(index as usize * pair_width) };
-                let key = unsafe { ptr::read_unaligned(pair.add(8).cast::<*mut hp2_abi::engine::generated::UObject>()) };
-                Ok(if key.is_null() { 0 } else { unsafe { ptr::addr_of!((*key).index).read_unaligned() } })
+                let pair = { pairs.add(index as usize * pair_width) };
+                let key = { ptr::read_unaligned(pair.add(8).cast::<*mut hp2_abi::engine::generated::UObject>()) };
+                Ok(if key.is_null() { 0 } else { { ptr::addr_of!((*key).index).read_unaligned() } })
             },
             |index, next| {
-                let pair = unsafe { pairs.add(index as usize * pair_width) };
-                unsafe { pair.cast::<i32>().write_unaligned(next); }
+                let pair = { pairs.add(index as usize * pair_width) };
+                { pair.cast::<i32>().write_unaligned(next); }
                 Ok(())
             },
         )?

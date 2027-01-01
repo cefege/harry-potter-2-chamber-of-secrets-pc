@@ -288,7 +288,7 @@ pub unsafe fn tick_flush(
         return Err(RuntimeError::new("Null canonical UNetDriver"));
     }
     unsafe {
-        crate::net_driver::tick_flush_with(driver, |connection| unsafe {
+        crate::net_driver::tick_flush_with(driver, |connection| {
             crate::connection_owner::tick(access, connection.cast())
         })
     }

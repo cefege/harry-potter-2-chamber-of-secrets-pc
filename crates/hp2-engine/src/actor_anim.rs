@@ -779,7 +779,7 @@ pub unsafe fn create_anim_channel(
                 .cast::<*mut AActor>()
                 .add(index as usize)
                 .read_unaligned();
-            let subset = unsafe { bone_is_subset(mesh, (*existing).anim_bone as i32, bone_start) };
+            let subset = { bone_is_subset(mesh, (*existing).anim_bone as i32, bone_start) };
             if subset {
                 let mut protected = 0;
                 let status = (services.channel_not_replaceable)(
@@ -1160,7 +1160,7 @@ unsafe fn clear_anim_channels(
                 .add(i as usize)
                 .read_unaligned();
             if let Some(bone_start) = bone_start {
-                let subset = unsafe { bone_is_subset(mesh, (*channel).anim_bone as i32, bone_start) };
+                let subset = { bone_is_subset(mesh, (*channel).anim_bone as i32, bone_start) };
                 if !subset {
                     i -= 1;
                     continue;

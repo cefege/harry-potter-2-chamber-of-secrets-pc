@@ -397,7 +397,7 @@ impl LoadMapOps for CoreOps<'_> {
             match op {
                 ClearError => { self.set_empty_error()?; Ok(0) }
                 Level => self.output((*engine).g_level as usize),
-                ResetGuard => { unsafe { hp2_core::vm_guard::reset(1) }; Ok(0) }
+                ResetGuard => { { hp2_core::vm_guard::reset(1) }; Ok(0) }
                 SaveHub => { self.context.saved_hub.set(a as i32); Ok(0) }
                 SavedHub => self.output(self.context.saved_hub.get() as usize),
                 Client => self.output((*engine).client as usize),
@@ -613,7 +613,7 @@ impl LoadMapOps for CoreOps<'_> {
                     let linker = ptr::addr_of!((*entries.data.cast::<hp2_abi::engine::generated::FPackageInfo>().add(a)).linker)
                         .read_unaligned().cast::<UObject>();
                     if linker.is_null() { return Err(RuntimeError::new("LoadMap package linker was not created")); }
-                    unsafe { self.access.verify_linker(linker)?; }
+                    { self.access.verify_linker(linker)?; }
                     Ok(0)
                 }
                 MapParent => {
@@ -925,12 +925,12 @@ impl LoadMapOps for CoreOps<'_> {
                     const NAMES: [&[u32]; 5] = [&[108,111,97,100,0], &[112,117,115,104,0], &[112,111,112,0], &[112,101,101,114,0], &[76,105,115,116,101,110,0]];
                     let name = NAMES.get(a).ok_or_else(|| RuntimeError::new("LoadMap URL option index is out of range"))?;
                     let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
-                    self.output(usize::from(unsafe { crate::url_owner::UrlOwner::has_option(self.access, &defaults, self.context.url, name.as_ptr())? }))
+                    self.output(usize::from({ crate::url_owner::UrlOwner::has_option(self.access, &defaults, self.context.url, name.as_ptr())? }))
                 }
                 LoadOption => {
                     const LOAD: [u32; 5] = [108,111,97,100,0];
                     let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
-                    let value = unsafe { crate::url_owner::UrlOwner::get_option(self.access, &defaults, self.context.url, LOAD.as_ptr(), ptr::null())? };
+                    let value = { crate::url_owner::UrlOwner::get_option(self.access, &defaults, self.context.url, LOAD.as_ptr(), ptr::null())? };
                     self.output(value as usize)
                 }
                 ClearLevel => { (*engine).g_level = ptr::null_mut(); Ok(0) }
@@ -999,7 +999,7 @@ impl LoadMapOps for CoreOps<'_> {
                     // Localization returns counted units; SetProgress consumes a NUL-terminated TCHAR string.
                     let mut msg = self.access.localize_text(&section, &key, Some(&[67,111,114,101,0]), None, false)?;
                     msg.push(0);
-                    let error = string_units(unsafe { &*self.context.error });
+                    let error = string_units({ &*self.context.error });
                     let empty = [0u32];
                     crate::game_engine_owner::set_progress(self.access, engine, msg.as_ptr(), if error.is_empty() { empty.as_ptr() } else { error.as_ptr() }, 6.0)?;
                     Ok(0)
@@ -1110,7 +1110,7 @@ impl LoadMapOps for CoreOps<'_> {
                     let driver = (*pending).net_driver.cast::<hp2_abi::engine::generated::UNetDriver>();
                     if driver.is_null() || (*driver).server_connection.is_null() { return Err(RuntimeError::new("LoadMap PendingLevel has no server connection")); }
                     let text: Vec<u32> = format!("HAVE GUID={:08X}{:08X}{:08X}{:08X} GEN={generation}", guid[0], guid[1], guid[2], guid[3]).chars().map(u32::from).collect();
-                    unsafe { crate::level_net_owner::log_connection(self.access, (*driver).server_connection.cast(), &text)?; }
+                    { crate::level_net_owner::log_connection(self.access, (*driver).server_connection.cast(), &text)?; }
                     Ok(0)
                 }
                 VerifyClasses => {
@@ -1133,11 +1133,11 @@ impl LoadMapOps for CoreOps<'_> {
                     let services = hp2_core::unix_text::Hp2UnixTextServices {
                         opaque: ptr::null_mut(), allocate: loadmap_text_allocate, fatal: loadmap_text_fatal,
                     };
-                    let name = unsafe { hp2_core::unix_identity::computer_name(&services) }
+                    let name = { hp2_core::unix_identity::computer_name(&services) }
                         .map_err(|_| RuntimeError::new("appComputerName failed"))?;
                     let mut units = Vec::new();
                     let mut current = name;
-                    unsafe { while !current.is_null() && *current != 0 { units.push(*current as u32); current = current.add(1); } }
+                    { while !current.is_null() && *current != 0 { units.push(*current as u32); current = current.add(1); } }
                     units.push(0);
                     self.text(self.reflected_field(self.context.info.get().cast(), "ComputerName")?.cast(), &units)?;
                     Ok(0)
@@ -1214,7 +1214,7 @@ impl LoadMapOps for CoreOps<'_> {
                     let mut parsed = [0u32; 256];
                     let keyword = [71,65,77,69,61,0];
                     // Parse leaves the previous GAME value intact when this option does not match.
-                    if unsafe { hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32) } {
+                    if { hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32) } {
                         (*name).clear(); (*name).extend(parsed.into_iter().take_while(|&u| u != 0)); (*name).push(0);
                     }
                     Ok(0)
@@ -1379,7 +1379,7 @@ impl LoadMapOps for CoreOps<'_> {
                 }
                 ResetTicks => {
                     if hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.slow_checks != 0 {
-                        unsafe { hp2_core::timing_globals::GTicks = 1; }
+                        { hp2_core::timing_globals::GTicks = 1; }
                     }
                     Ok(0)
                 }
@@ -1417,7 +1417,7 @@ impl LoadMapOps for CoreOps<'_> {
                     const KEYS: [&[u32]; 7] = [&[78,97,109,101,0], &[84,101,97,109,0], &[67,108,97,115,115,0], &[83,107,105,110,0], &[70,97,99,101,0], &[86,111,105,99,101,0], &[79,118,101,114,114,105,100,101,67,108,97,115,115,0]];
                     let key = KEYS.get(a).ok_or_else(|| RuntimeError::new("LoadMap player configuration key is out of range"))?;
                     let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
-                    unsafe { crate::url_owner::UrlOwner::save_config(self.access, &defaults, self.context.url, hp2_core::lit!("DefaultPlayer").as_ptr(), key.as_ptr(), hp2_core::lit!("User").as_ptr())?; }
+                    { crate::url_owner::UrlOwner::save_config(self.access, &defaults, self.context.url, hp2_core::lit!("DefaultPlayer").as_ptr(), key.as_ptr(), hp2_core::lit!("User").as_ptr())?; }
                     Ok(0)
                 }
                 LogTiming => {

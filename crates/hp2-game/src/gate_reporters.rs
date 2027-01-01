@@ -486,7 +486,7 @@ unsafe extern "C" fn lifecycle_stable_actor_key(
         let access = owner.access();
         let property_class = access.native_class("NameProperty")?;
         let property_name = access.intern_str("StableKey", FindName::Find)?;
-        let property = unsafe {
+        let property = {
             access.find_field(
                 class.cast::<UStruct>(),
                 property_name,
@@ -506,12 +506,12 @@ unsafe extern "C" fn lifecycle_stable_actor_key(
             .read_unaligned();
         let class_name =
             i32::from_ne_bytes(ptr::addr_of!((*class.cast::<UObject>()).name).read_unaligned());
-        let mut length = unsafe { output_text(access, class_name, output, capacity)? };
+        let mut length = { output_text(access, class_name, output, capacity)? };
         if length < capacity {
             output.add(length).write(b':');
         }
         length += 1;
-        length += unsafe {
+        length += {
             output_text(
                 access,
                 key,
@@ -552,7 +552,7 @@ unsafe extern "C" fn lifecycle_state_name(
         }
         let name_index =
             i32::from_ne_bytes(ptr::addr_of!((*node.cast::<UObject>()).name).read_unaligned());
-        let length = unsafe { output_text(owner.access(), name_index, output, capacity)? };
+        let length = { output_text(owner.access(), name_index, output, capacity)? };
         i32::try_from(length)
             .map_err(|_| RuntimeError::new("Lifecycle state name exceeds signed length"))
     })

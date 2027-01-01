@@ -80,17 +80,17 @@ unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) { unsafe {
     };
     let count = i32::try_from(colors.len()).expect("color count fits native INT");
     assert_eq!(
-        unsafe { slots.num.read_unaligned() },
+        { slots.num.read_unaligned() },
         0,
         "fresh or emptied palette has no live colors"
     );
     if count == 0 {
         return;
     }
-    unsafe {
+    {
         slots.max.write(count);
     }
-    unsafe {
+    {
         array_storage::realloc(
             slots,
             size_of::<FColor>() as i32,
@@ -99,13 +99,13 @@ unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) { unsafe {
         )
     }
     .expect("allocate colors using Core's paired array allocator");
-    let data = unsafe { slots.data.read_unaligned().cast::<FColor>() };
+    let data = { slots.data.read_unaligned().cast::<FColor>() };
     for (index, color) in colors.iter().copied().enumerate() {
-        unsafe {
+        {
             data.add(index).write(color);
         }
     }
-    unsafe {
+    {
         slots.num.write(count);
     }
 }}

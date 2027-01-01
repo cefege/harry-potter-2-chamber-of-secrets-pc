@@ -47,8 +47,8 @@ pub(crate) unsafe fn transform(
     if !hp2_core::object_model::is_a(zone.cast(), class.cast()) {
         return Err(RuntimeError::new("Warp transform receiver is not a WarpZoneInfo"));
     }
-    let coords = unsafe { std::ptr::addr_of!((*zone).warp_coords).read_unaligned() };
-    unsafe {
+    let coords = { std::ptr::addr_of!((*zone).warp_coords).read_unaligned() };
+    {
         crate::actor::exec_warp_with_coords(coords, location, velocity, rotation, transpose);
     }
     Ok(())

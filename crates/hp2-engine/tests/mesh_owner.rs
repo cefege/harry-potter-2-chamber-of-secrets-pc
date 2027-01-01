@@ -597,7 +597,7 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         .is_empty(),
         "native LOD saving empties inherited triangles before serialization"
     );
-    unsafe {
+    {
         access.remove_root(lod.cast());
         access.remove_root(mesh.cast());
         access.remove_root(package);

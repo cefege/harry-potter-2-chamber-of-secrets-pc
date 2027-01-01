@@ -225,7 +225,7 @@ unsafe extern "C" fn object_is_a(obj: *const c_void, kind: u32, out: *mut i32) -
 }
 
 unsafe extern "C" fn default_actor_of(_actor: *const c_void, out: *mut *const c_void) -> i32 {
-    let value = (WORLD.with(|w| w.borrow().defaults) as *const c_void);
+    let value = WORLD.with(|w| w.borrow().defaults) as *const c_void;
     unsafe {
         out.write(value);
     }

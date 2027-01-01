@@ -23,7 +23,7 @@ pub unsafe fn find_spot(
         return Err(RuntimeError::new("FindSpot received a null Level or location"));
     }
     let level_info = unsafe { first_actor(level)? };
-    let mut hit = unsafe { blank_hit() };
+    let mut hit = { blank_hit() };
     // SAFETY: the caller owns the live Level and writable location for the operation.
     unsafe {
         levact::find_spot_policy(
@@ -31,12 +31,12 @@ pub unsafe fn find_spot(
             location,
             assume_fit,
             &mut hit,
-            |at, result| unsafe {
+            |at, result| {
                 level_trace_owner::single_point_check(
                     access, level, result, at, extent, 0, level_info.cast(), check_actors,
                 )
             },
-            |adjusted, destination, trace_len, result| unsafe {
+            |adjusted, destination, trace_len, result| {
                 let end = destination;
                 let start = *adjusted;
                 let empty_extent = FVector { x: 0.0, y: 0.0, z: 0.0 };
@@ -108,7 +108,7 @@ pub(crate) unsafe fn set_actor_zone(
         crate::collision_owner::CollisionOwner::model_point_region(model, zone, location)?
     };
     let old_region = unsafe { ptr::addr_of!((*actor).region).read_unaligned() };
-    unsafe {
+    {
         levact::zone_transition_policy(
             actor.cast(),
             old_region,

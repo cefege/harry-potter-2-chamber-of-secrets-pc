@@ -337,7 +337,7 @@ unsafe fn serialize_object(
     archive: *mut c_void,
     object: *mut c_void,
 ) -> RuntimeResult<()> {
-    let session = unsafe { session(archive)? };
+    let session = { session(archive)? };
     let names = Names(context.access);
     let mapping = FileArchiveMapping;
     let cursor = FileCursor {
@@ -379,7 +379,7 @@ unsafe fn serialize_info_field(
     info: *mut c_void,
     field: i32,
 ) -> RuntimeResult<()> {
-    let session = unsafe { session(archive)? };
+    let session = { session(archive)? };
     if info.is_null() {
         return Err(RuntimeError::new("Null GameSaveInfo object"));
     }

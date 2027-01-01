@@ -349,7 +349,7 @@ impl Reach<'_> {
 
     /// `APawn::actorReachable(Other, bKnowVisible)`.
     fn actor_reachable(&self, other: *mut AActor, know_visible: i32) -> PawnResult<i32> {
-        unsafe {
+        {
             if other.is_null() {
                 return Ok(0);
             }
@@ -463,9 +463,9 @@ impl Reach<'_> {
 
             // SAFETY: `FPointRegion` is plain old data; all-zero is a valid value and
             // the service overwrites it.
-            let mut new_region: FPointRegion = unsafe { std::mem::zeroed() };
+            let mut new_region: FPointRegion = { std::mem::zeroed() };
             // SAFETY: the out-pointer and `a_point` live for the call.
-            unsafe {
+            {
                 checked((self.svc.point_region)(
                     self.x_level(),
                     self.pawn.cast::<c_void>(),
@@ -488,7 +488,7 @@ impl Reach<'_> {
                     view.z += self.base_eye_height(); // look from eyes
                     // SAFETY: both vectors live for the call.
                     let mut visible = 0;
-                    unsafe {
+                    {
                         checked((self.svc.fast_line_check)(
                             self.x_level(),
                             (&a_point as *const FVector).cast(),
@@ -514,7 +514,7 @@ impl Reach<'_> {
 
     /// `APawn::Reachable(aPoint, Threshold, GoalActor)`.
     fn reachable(&self, a_point: FVector, threshold: f32, goal: *mut AActor) -> PawnResult<i32> {
-        unsafe {
+        {
             if water(self.region_zone()) {
                 return self.call_swim_reachable(a_point, threshold, 0, goal);
             }
@@ -538,7 +538,7 @@ impl Reach<'_> {
         reach_flags: i32,
         goal: *mut AActor,
     ) -> PawnResult<i32> {
-        unsafe {
+        {
             let mut reach_flags = reach_flags | R_FLY;
             let mut success = 0;
             let original_pos = self.loc();
@@ -707,7 +707,7 @@ impl Reach<'_> {
             let mut max_zdiff = self.ch();
             if !goal.is_null() {
                 // SAFETY: `goal` is a live actor (the caller's contract).
-                max_zdiff = max_f(self.ch(), unsafe { (*goal).collision_height });
+                max_zdiff = max_f(self.ch(), { (*goal).collision_height });
             }
             // One `Hit` for the whole loop, as in the original.
             with_hit(&self.svc.pawn, |hit| {
@@ -818,7 +818,7 @@ impl Reach<'_> {
                                     let mut adj_rad = 46.0f32; // Navigation point default
                                     if !goal.is_null() {
                                         // SAFETY: `goal` is a live actor.
-                                        adj_rad = unsafe { (*goal).collision_radius };
+                                        adj_rad = { (*goal).collision_radius };
                                     }
                                     let rhs = f64::from(adj_rad + 15.0 - self.cr())
                                         .mul_add(slope, f64::from(max_zdiff));
@@ -851,7 +851,7 @@ impl Reach<'_> {
         reach_flags: i32,
         goal: *mut AActor,
     ) -> PawnResult<i32> {
-        unsafe {
+        {
             let reach_flags = reach_flags | R_JUMP;
             let original_pos = self.loc();
             let mut landing = vec::zero();
@@ -881,7 +881,7 @@ impl Reach<'_> {
             while !landed {
                 // SAFETY: `Region.Zone` is live (re-read every tick, moves change it).
                 let zone = self.region_zone().cast::<AZoneInfo>();
-                let (friction, gravity, zone_vel) = unsafe {
+                let (friction, gravity, zone_vel) = {
                     (
                         (*zone).zone_fluid_friction,
                         (*zone).zone_gravity,
@@ -978,7 +978,7 @@ impl Reach<'_> {
         landing: *mut FVector,
         move_pawn: i32,
     ) -> PawnResult<i32> {
-        unsafe {
+        {
             let mut vel = vel;
             let real_location = self.loc();
             vel.z = self.jump_z();

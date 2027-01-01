@@ -328,13 +328,13 @@ impl Config<'_> {
             parse_in_place(
                 cursor,
                 |name, _| -> Result<(), i32> {
-                    section.set(unsafe { self.section(file, name.cast(), true)? });
+                    section.set({ self.section(file, name.cast(), true)? });
                     Ok(())
                 },
                 |key, _, value, _| -> Result<(), i32> {
                     let current = section.get();
                     if !current.is_null() {
-                        unsafe { self.insert(SECTION, current, key.cast(), value.cast())?; }
+                        { self.insert(SECTION, current, key.cast(), value.cast())?; }
                     }
                     Ok(())
                 },

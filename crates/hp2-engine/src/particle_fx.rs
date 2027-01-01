@@ -778,19 +778,19 @@ unsafe fn frand(s: &impl ParticleFxOps) -> Result<f32, i32> {
 /// # Safety
 /// `s` must be populated.
 unsafe fn frand_range(s: &impl ParticleFxOps, lo: f32, hi: f32) -> Result<f32, i32> {
-    Ok(unsafe { unsafe { s.app_frand_range(lo, hi)? } })
+    Ok({ unsafe { s.app_frand_range(lo, hi)? } })
 }
 
 /// # Safety
 /// `s` must be populated.
 unsafe fn sin_f(s: &impl ParticleFxOps, x: f32) -> Result<f32, i32> {
-    Ok(unsafe { unsafe { s.sin_float(x)? } })
+    Ok({ unsafe { s.sin_float(x)? } })
 }
 
 /// # Safety
 /// `s` must be populated.
 unsafe fn cos_f(s: &impl ParticleFxOps, x: f32) -> Result<f32, i32> {
-    Ok(unsafe { unsafe { s.cos_float(x)? } })
+    Ok({ unsafe { s.cos_float(x)? } })
 }
 
 /// `FCoords` for `UnitCoords * Location * Rotation`.
@@ -798,7 +798,7 @@ unsafe fn cos_f(s: &impl ParticleFxOps, x: f32) -> Result<f32, i32> {
 /// # Safety
 /// `svc` must implement the synchronous particle operation contract.
 unsafe fn fx_to_world(loc: FVector, rot: FRotator, svc: &impl ParticleFxOps) -> FCoords {
-    unsafe {
+    {
         let sin = |i: i32| svc.sin_tab(i);
         let cos = |i: i32| svc.cos_tab(i);
         let trig = Trig {
@@ -817,7 +817,7 @@ unsafe fn fx_to_world(loc: FVector, rot: FRotator, svc: &impl ParticleFxOps) -> 
 /// # Safety
 /// `fx` must point to a live actor.
 unsafe fn to_local(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<FCoords, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let mut c = zero_coords();
             svc.actor_to_local(fx.cast(), (&mut c as *mut FCoords).cast())?;
@@ -847,7 +847,7 @@ unsafe fn system_gravity(
     fx: *mut AParticleFX,
     svc: &impl ParticleFxOps,
 ) -> Result<FVector, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let mut zg = vec::zero();
             svc.actor_zone_gravity(fx.cast(), (&mut zg as *mut FVector).cast())?;
@@ -861,7 +861,7 @@ unsafe fn system_gravity(
 /// # Safety
 /// `list` must be a live `UParticleList`.
 unsafe fn world_box(svc: &impl ParticleFxOps, list: *mut c_void) -> Result<Aabb, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let mut b: FBox = std::mem::zeroed();
             svc.list_world_box(list, (&mut b as *mut FBox).cast())?;
@@ -883,7 +883,7 @@ unsafe fn pattern_point(
     pat: *mut c_void,
     i: i32,
 ) -> Result<FVector, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let mut v = vec::zero();
             svc.pattern_point(pat, i, (&mut v as *mut FVector).cast())?;
@@ -897,7 +897,7 @@ unsafe fn pattern_point(
 /// # Safety
 /// `s` must be populated.
 unsafe fn rand_value(p: FFloatParams, s: &impl ParticleFxOps) -> Result<f32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             if p.rand != 0.0 {
                 // Fused: Base + Rand*appFrand()
@@ -914,7 +914,7 @@ unsafe fn rand_value(p: FFloatParams, s: &impl ParticleFxOps) -> Result<f32, i32
 /// # Safety
 /// `s` must be populated.
 unsafe fn rand_color(p: FColorParams, s: &impl ParticleFxOps) -> Result<Col, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let rand = p.rand;
             let base = p.base;
@@ -957,7 +957,7 @@ pub unsafe fn get_sys_params(
     buf: *mut AParticleFX,
     svc: &impl ParticleFxOps,
 ) -> Result<*mut AParticleFX, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let pb = (*fx).parent_blend;
             if pb <= 0.0 {
@@ -1012,7 +1012,7 @@ pub unsafe fn get_params(
     out: *mut FParams,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let s = sys;
             let o = out;
@@ -1061,7 +1061,7 @@ pub unsafe fn add_particle(
     params: *const FParams,
     svc: &impl ParticleFxOps,
 ) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             if params.is_null() {
                 return Ok(false);
@@ -1190,7 +1190,7 @@ pub unsafe fn emit_particles(
     tick: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<i32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             (*fx).emit_delay += tick;
 
@@ -1676,7 +1676,7 @@ pub unsafe fn update_particles(
     tick: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let max_life = max_lifetime(fx);
             if max_life > 0.0 && tick > max_life {
@@ -1744,7 +1744,7 @@ pub unsafe fn update(
     step: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             if list.is_null() {
@@ -1829,7 +1829,7 @@ pub unsafe fn get_render_bounding_box(
     out: *mut FCoords,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let list = (*fx).particle_list;
             let wb = world_box(svc, list)?;
@@ -1910,7 +1910,7 @@ pub unsafe fn get_render_bounding_box(
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
 pub unsafe fn init_execution(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let steady = (*fx).particles_max == 0 && (*fx).distribution != DIST_UNIFORM;
             (*fx).set_b_steady_state(steady);
@@ -1937,7 +1937,7 @@ pub unsafe fn tick(
     tick_type: i32,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let editor = svc.is_editor()? != 0;
             if tick_type != LEVELTICK_VIEWPORTS_ONLY || editor {
@@ -1976,7 +1976,7 @@ pub unsafe fn lod(
     screen_frac: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<f32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             if (*fx).distribution == DIST_UNIFORM {
                 1.0
@@ -1997,7 +1997,7 @@ pub unsafe fn lod_particles(
     screen_frac: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<f32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             let count = if list.is_null() {
@@ -2020,7 +2020,7 @@ pub unsafe fn lod_particle_density(
     screen_frac: f32,
     svc: &impl ParticleFxOps,
 ) -> Result<f32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             if list.is_null() {
@@ -2065,7 +2065,7 @@ pub unsafe fn recompute_deltas(
     id: i32,
     svc: &impl ParticleFxOps,
 ) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             if !(*fx).color_palette.is_null() || list.is_null() {
@@ -2109,7 +2109,7 @@ pub unsafe fn exec_add_particle(
     loc: *const FVector,
     svc: &impl ParticleFxOps,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             (*fx).set_b_steady_state(false);
             let mut buf = MaybeUninit::<AParticleFX>::uninit();
@@ -2129,7 +2129,7 @@ pub unsafe fn exec_add_particle(
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
 pub unsafe fn num_particles(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<i32, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             if list.is_null() {
@@ -2151,7 +2151,7 @@ pub unsafe fn get_particle_params(
     out: *mut FParticleParams,
     svc: &impl ParticleFxOps,
 ) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             let list = (*fx).particle_list;
             let p = if list.is_null() {
@@ -2188,7 +2188,7 @@ pub unsafe fn set_particle_params(
     params: *const FParticleParams,
     svc: &impl ParticleFxOps,
 ) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             (*fx).set_b_steady_state(false);
             let list = (*fx).particle_list;

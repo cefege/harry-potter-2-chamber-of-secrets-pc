@@ -255,18 +255,18 @@ pub(crate) unsafe fn serialize_array(
 unsafe extern "C" fn array_operation(
     context: *mut c_void, _: *mut c_void, operation: i32, arg: i32, value: *mut c_void,
 ) -> i32 { unsafe {
-    let context = unsafe { &*context.cast::<ArrayContext<'_, '_>>() };
+    let context = { &*context.cast::<ArrayContext<'_, '_>>() };
     let result = (|| -> RuntimeResult<()> {
         let slots = context.slots;
         match operation {
-            array_wire::LOADING => unsafe { value.cast::<i32>().write(i32::from(context.archive.is_loading())) },
-            array_wire::SAVING => unsafe { value.cast::<i32>().write(i32::from(context.archive.is_saving())) },
-            array_wire::NUM => unsafe { value.cast::<i32>().write(slots.num.read()) },
-            array_wire::FAST => unsafe { value.cast::<i32>().write(i32::from(context.fast)) },
-            array_wire::NEEDS_DESTRUCTOR => unsafe { value.cast::<i32>().write(i32::from(context.destroy.is_some())) },
+            array_wire::LOADING => { value.cast::<i32>().write(i32::from(context.archive.is_loading())) },
+            array_wire::SAVING => { value.cast::<i32>().write(i32::from(context.archive.is_saving())) },
+            array_wire::NUM => { value.cast::<i32>().write(slots.num.read()) },
+            array_wire::FAST => { value.cast::<i32>().write(i32::from(context.fast)) },
+            array_wire::NEEDS_DESTRUCTOR => { value.cast::<i32>().write(i32::from(context.destroy.is_some())) },
             array_wire::COUNT_BYTES => {
-                let count = usize::try_from(unsafe { slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
-                let max = usize::try_from(unsafe { slots.max.read() }).map_err(|_| error("Negative animation array capacity"))?;
+                let count = usize::try_from({ slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
+                let max = usize::try_from({ slots.max.read() }).map_err(|_| error("Negative animation array capacity"))?;
                 let used = count.checked_mul(context.width).ok_or_else(|| error("Animation array size overflow"))?;
                 let capacity = max.checked_mul(context.width).ok_or_else(|| error("Animation array capacity overflow"))?;
                 context.archive.count_bytes(used, capacity)?;
@@ -277,56 +277,56 @@ unsafe extern "C" fn array_operation(
                 if count < 0 { return Err(error("Negative animation array count")); }
                 context.loading_count.set(count);
             }
-            array_wire::COUNT_INDEX => context.archive.serialize_compact_index(unsafe { &mut *slots.num })?,
-            array_wire::COMPACT => context.archive.serialize_compact_index(unsafe { &mut *value.cast::<i32>() })?,
+            array_wire::COUNT_INDEX => context.archive.serialize_compact_index({ &mut *slots.num })?,
+            array_wire::COMPACT => context.archive.serialize_compact_index({ &mut *value.cast::<i32>() })?,
             array_wire::SET_EXACT => {
                 let count = context.loading_count.get();
                 allocate_zeroed(slots, count, context.width)?;
             }
             array_wire::RAW_SERIALIZE => {
-                let count = usize::try_from(unsafe { slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
+                let count = usize::try_from({ slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
                 let bytes = count.checked_mul(context.width).ok_or_else(|| error("Animation array size overflow"))?;
                 let bytes_i32 = i32::try_from(bytes).map_err(|_| error("Animation array exceeds native byte count"))?;
-                let data = unsafe { slots.data.read_unaligned().cast::<u8>() };
+                let data = { slots.data.read_unaligned().cast::<u8>() };
                 if bytes_i32 != 0 && data.is_null() { return Err(error("Nonempty animation array has no storage")); }
                 if context.archive.is_loading() {
-                    unsafe { context.archive.read_raw(data, bytes)?; }
+                    { context.archive.read_raw(data, bytes)?; }
                 } else if context.archive.is_saving() {
-                    let data = if bytes == 0 { &[] } else { unsafe { std::slice::from_raw_parts(data, bytes) } };
+                    let data = if bytes == 0 { &[] } else { { std::slice::from_raw_parts(data, bytes) } };
                     context.archive.write(data)?;
                 }
             }
             array_wire::DESTRUCT => {
                 let destroy = context.destroy.ok_or_else(|| error("Animation array element has no destructor"))?;
-                let count = unsafe { slots.num.read() };
+                let count = { slots.num.read() };
                 if arg < 0 || arg >= count { return Err(error("Animation array destructor index is invalid")); }
-                let data = unsafe { slots.data.read_unaligned().cast::<u8>() };
+                let data = { slots.data.read_unaligned().cast::<u8>() };
                 if data.is_null() { return Err(error("Nonempty animation array has no storage")); }
-                unsafe { destroy(data.add(arg as usize * context.width).cast())?; }
+                { destroy(data.add(arg as usize * context.width).cast())?; }
             }
             array_wire::EMPTY_STORAGE => {
-                unsafe { slots.num.write(0); }
+                { slots.num.write(0); }
                 allocate_zeroed(slots, arg, context.width)?;
-                unsafe { slots.num.write(0); }
+                { slots.num.write(0); }
             }
             array_wire::CONSTRUCT_SERIALIZE => {
                 let item = context.item.ok_or_else(|| error("Animation array element has no serializer"))?;
                 let width = i32::try_from(context.width).map_err(|_| error("Animation element width overflow"))?;
-                let index = unsafe { array_storage::add(slots, 1, width, ptr::null(), ARRAYS) }
+                let index = { array_storage::add(slots, 1, width, ptr::null(), ARRAYS) }
                     .map_err(|status| storage_error(status, "Animation array growth failed"))?;
-                let data = unsafe { slots.data.read_unaligned().cast::<u8>() };
+                let data = { slots.data.read_unaligned().cast::<u8>() };
                 if data.is_null() { return Err(error("Animation array allocation returned null")); }
-                let element = unsafe { data.add(index as usize * context.width) };
-                unsafe { element.write_bytes(0, context.width); }
-                unsafe { item(context.archive, element.cast())?; }
+                let element = { data.add(index as usize * context.width) };
+                { element.write_bytes(0, context.width); }
+                { item(context.archive, element.cast())?; }
             }
             array_wire::ITEM_SERIALIZE => {
                 let item = context.item.ok_or_else(|| error("Animation array element has no serializer"))?;
-                let count = unsafe { slots.num.read() };
+                let count = { slots.num.read() };
                 if arg < 0 || arg >= count { return Err(error("Animation array item index is invalid")); }
-                let data = unsafe { slots.data.read_unaligned().cast::<u8>() };
+                let data = { slots.data.read_unaligned().cast::<u8>() };
                 if data.is_null() { return Err(error("Nonempty animation array has no storage")); }
-                unsafe { item(context.archive, data.add(arg as usize * context.width).cast())?; }
+                { item(context.archive, data.add(arg as usize * context.width).cast())?; }
             }
             _ => return Err(error("Unsupported animation array operation")),
         }

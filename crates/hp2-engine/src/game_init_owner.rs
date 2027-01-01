@@ -340,7 +340,7 @@ impl InitOps for CoreInitOps<'_> {
                 }
                 Ok(0)
             }
-            IsValidUrl => Ok(i32::from(unsafe { self.url.valid != 0 })),
+            IsValidUrl => Ok(i32::from({ self.url.valid != 0 })),
             IsErrorEmpty => Ok(i32::from(self.error.num <= 1)),
             IsDefaultMap => {
                 let local = self.default_local_map()?;
@@ -452,7 +452,7 @@ impl InitOps for CoreInitOps<'_> {
             }
             SetAudioViewport => {
                 let audio = unsafe { (*self.engine.cast::<UEngine>()).audio };
-                unsafe { crate::audio_owner::set_viewport(self.access, audio.cast(), self.viewport.cast())?; }
+                { crate::audio_owner::set_viewport(self.access, audio.cast(), self.viewport.cast())?; }
                 Ok(0)
             }
             Browse => {

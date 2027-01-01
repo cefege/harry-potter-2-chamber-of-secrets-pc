@@ -180,12 +180,12 @@ unsafe fn compute_render_size(
     let mut leaf_error = None;
     let result = unsafe {
         crate::camera::compute_render_size_with(frame, |viewport, frame| {
-            let device = unsafe {
+            let device = {
                 std::ptr::addr_of!((*viewport).ren_dev)
                     .read_unaligned()
                     .cast::<URenderDevice>()
             };
-            match unsafe { crate::render_device_owner::set_scene_node(access, device, frame) } {
+            match { crate::render_device_owner::set_scene_node(access, device, frame) } {
                 Ok(()) => Ok(()),
                 Err(error) => {
                     leaf_error = Some(error);
@@ -451,7 +451,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         audio: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
-        unsafe {
+        {
             crate::audio_owner::update(
                 self.access,
                 audio.cast(),

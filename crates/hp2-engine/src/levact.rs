@@ -1182,7 +1182,7 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         extent: FVector,
         extra_flags: u32,
     ) -> Result<*mut FCheckResult, i32> { unsafe {
-        let hash = unsafe { level_hash(self.0) };
+        let hash = { level_hash(self.0) };
         if hash.is_null() { return Ok(ptr::null_mut()); }
         self.0.svc.hash_actor_point_check(hash, memory, &location, &extent, extra_flags)
     }}
@@ -1205,7 +1205,7 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         result: FCheckResult,
     ) -> Result<*mut FCheckResult, i32> { unsafe {
         let hit = self.0.svc.alloc_check_results(self.0.gmem, 1)?;
-        unsafe { hit.write(result); }
+        { hit.write(result); }
         Ok(hit)
     }}
 }
@@ -1236,7 +1236,7 @@ impl crate::level_trace_owner::MultiLineOps for NativeMultiLineOps<'_> {
         extent: FVector,
         flags: u32,
     ) -> Result<*mut FCheckResult, i32> { unsafe {
-        let hash = unsafe { level_hash(self.0) };
+        let hash = { level_hash(self.0) };
         if hash.is_null() { return Ok(ptr::null_mut()); }
         self.0.svc.hash_actor_line_check(hash, memory, &end, &start, &extent, flags)
     }}
@@ -1578,7 +1578,7 @@ unsafe fn set_actor_zone_body(
     test: bool,
     force_refresh: bool,
 ) -> Result<(), i32> {
-    let _: () = unsafe {
+    let _: () = {
         unsafe {
             let a = actor.cast::<AActor>();
             if (*a).b_delete_me() {
@@ -1684,7 +1684,7 @@ unsafe fn set_actor_zone_body(
 /// # Safety
 /// `actor` and the actor-kind service must be live.
 unsafe fn is_moving_brush(ctx: LevelCtx<'_>, actor: *mut AActor) -> Result<bool, i32> {
-    Ok(unsafe {
+    Ok({
         unsafe {
             !ptr::addr_of!((*actor).brush).read_unaligned().is_null()
                 && ctx.svc.actor_is_a(actor.cast(), ACTOR_KIND_BRUSH)? != 0

@@ -1026,7 +1026,7 @@ unsafe extern "C" fn svc_viewport_cast_set_travel(
     travel_type: i32,
     b_items: i32,
 ) {
-    let text = unsafe { read_tchar(next_url) };
+    let text = { read_tchar(next_url) };
     with(|m| {
         let vp = vp_mut(m, addr(player));
         vp.travel_url = text;

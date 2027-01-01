@@ -8,18 +8,18 @@ pub(crate) unsafe fn trace_texture(access: CoreAccess<'_>, actor: *mut AActor, e
     impl crate::actor::TraceTextureOps for Backend<'_> {
         type Error = RuntimeError;
         unsafe fn trace_texture_hit(&mut self, actor: *mut AActor, end: FVector, start: FVector) -> RuntimeResult<(*mut FBspSurf, FVector)> { unsafe {
-            let level = unsafe { ptr::addr_of!((*actor).x_level).read_unaligned().cast::<ULevel>() };
-            let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
+            let level = { ptr::addr_of!((*actor).x_level).read_unaligned().cast::<ULevel>() };
+            let mut hit: FCheckResult = { std::mem::zeroed() };
             let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
             // TRACE_Level selects the world BSP; movers are excluded, so MoverToLocal is None.
-            let clear = unsafe { crate::level_trace_owner::single_line_check(self.access, level, &mut hit, actor, end, start, 0x04, zero, 0)? };
+            let clear = { crate::level_trace_owner::single_line_check(self.access, level, &mut hit, actor, end, start, 0x04, zero, 0)? };
             if clear { return Ok((ptr::null_mut(), hit.location)); }
             let model_class = self.access.native_class("Engine.Model")?;
             if !hp2_core::object_model::is_a(hit.primitive, model_class.cast()) {
                 return Ok((ptr::null_mut(), hit.location));
             }
             let model = hit.primitive.cast::<UModel>();
-            let Some(surf) = (unsafe { bsp_surface_for_hit(model, &hit)? }) else {
+            let Some(surf) = ({ bsp_surface_for_hit(model, &hit)? }) else {
                 return Ok((ptr::null_mut(), hit.location));
             };
             Ok((surf, hit.location))

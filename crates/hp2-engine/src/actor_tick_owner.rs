@@ -268,7 +268,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         if frame.is_null() {
             return Err(RuntimeError::new("Canonical Actor has no state frame for LatentAction"));
         }
-        Ok(unsafe { ptr::addr_of!((*frame).latent_action).read_unaligned() })
+        Ok({ ptr::addr_of!((*frame).latent_action).read_unaligned() })
     }}
 
     unsafe fn actor_show_self(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
@@ -780,34 +780,34 @@ unsafe fn process_state(
     actor: *mut AActor,
     delta: f32,
 ) -> RuntimeResult<()> { unsafe {
-    let frame = unsafe { state_frame(actor.cast())? };
+    let frame = { state_frame(actor.cast())? };
     if frame.is_null() {
         crate::live_trace_owner::global_tick_process_state(
             access, actor, ptr::null_mut(), c"skip_no_frame".as_ptr(),
         );
         return Ok(());
     }
-    let frame_lifetime = unsafe { access.retain_script_state_frame(frame) };
+    let frame_lifetime = { access.retain_script_state_frame(frame) };
     // Reject unproven code/state owners before trace admission, latent native
     // polling or timing state; a valid frozen/native latent bypass is unchanged.
-    unsafe { access.verify_state_frame_execution(frame)?; }
-    let state_node = unsafe { ptr::addr_of!((*frame).state_node).read_unaligned() };
-    let has_code = !unsafe { ptr::addr_of!((*frame).code).read_unaligned() }.is_null();
+    { access.verify_state_frame_execution(frame)?; }
+    let state_node = { ptr::addr_of!((*frame).state_node).read_unaligned() };
+    let has_code = !{ ptr::addr_of!((*frame).code).read_unaligned() }.is_null();
     if !has_code {
         crate::live_trace_owner::global_tick_process_state(
             access, actor, state_node.cast(), c"skip_no_code".as_ptr(),
         );
         return Ok(());
     }
-    let role = i32::from(unsafe { ptr::addr_of!((*actor).role).read_unaligned() });
+    let role = i32::from({ ptr::addr_of!((*actor).role).read_unaligned() });
     let simulated = !state_node.is_null()
         && role < 4
-        && unsafe {
+        && {
             ptr::addr_of!((*state_node.cast::<hp2_abi::engine::generated::UState>()).state_flags)
                 .read_unaligned()
         } & STATE_SIMULATED
             != 0;
-    let pending_kill = unsafe { crate::actor::is_pending_kill(actor) };
+    let pending_kill = { crate::actor::is_pending_kill(actor) };
     let dispatch = !(role < 4 && !simulated) && !pending_kill;
     let outcome = if role < 4 && !simulated {
         c"skip_role".as_ptr()
@@ -831,7 +831,7 @@ unsafe fn process_state(
     let mut transitions = 0;
     let mut old_state = state.state_node;
     while !state.delete_me && state.has_code && state.latent_action == 0 {
-        if !unsafe { access.execute_discarded_script_state_step(frame)? } {
+        if !{ access.execute_discarded_script_state_step(frame)? } {
             return Ok(());
         }
         state = snapshot(frame, actor);
@@ -1203,7 +1203,7 @@ unsafe extern "C" fn sense_safe_normal(v: *const c_void, out: *mut c_void) -> i3
 unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -> i32 { unsafe {
     if v.is_null() || out.is_null() { return 1; }
     let rotation = hp2_core::math::vector_rotation(*v.cast::<FVector>());
-    unsafe {
+    {
         out.cast::<hp2_abi::engine::generated::FRotator>()
             .write(abi_rotator(rotation));
     }

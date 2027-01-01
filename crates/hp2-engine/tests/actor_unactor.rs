@@ -217,7 +217,7 @@ unsafe extern "C" fn s_actor_is_a(obj: *const c_void, class_id: u32, out_value: 
             let p = obj as usize;
             if class_id == class::ABRUSH {
                 // Oracle IsBrush reads Brush first; with no brush the hook never fires.
-                let brush = unsafe { (*obj.cast::<AActor>()).brush };
+                let brush = { (*obj.cast::<AActor>()).brush };
                 if brush.is_null() {
                     return 0;
                 }
@@ -244,13 +244,13 @@ unsafe extern "C" fn s_level_far_move_actor(
 ) -> i32 {
     unsafe {
         out_value.write({
-            let d = unsafe { ptr::read(dest.cast::<FVector>()) };
+            let d = { ptr::read(dest.cast::<FVector>()) };
             emit(format!(
                 "hook far_move {} {} test={test} no_check={no_check}",
                 nm(level as usize),
                 vec3("dest", arr(&d))
             ));
-            unsafe { (*actor.cast::<AActor>()).location = d };
+            { (*actor.cast::<AActor>()).location = d };
             1
         });
     }
@@ -285,14 +285,14 @@ unsafe extern "C" fn s_actor_move_smooth(
 ) -> i32 {
     unsafe {
         out_value.write({
-            let d = unsafe { ptr::read(delta.cast::<FVector>()) };
+            let d = { ptr::read(delta.cast::<FVector>()) };
             emit(format!(
                 "hook move_smooth {}{}",
                 nm(actor as usize),
                 vec3("delta", arr(&d))
             ));
             if !with_st(|s| s.smooth_noop) {
-                let a = unsafe { &mut *actor.cast::<AActor>() };
+                let a = { &mut *actor.cast::<AActor>() };
                 a.location = fv3([a.location.x + d.x, a.location.y + d.y, a.location.z + d.z]);
             }
             1
@@ -613,14 +613,14 @@ unsafe extern "C" fn s_trace_line_texture_hit(
 ) -> i32 {
     unsafe {
         out_value.write({
-            let lvl = unsafe { (*actor.cast::<AActor>()).x_level } as usize;
+            let lvl = { (*actor.cast::<AActor>()).x_level } as usize;
             emit(format!(
                 "hook single_line_check {} {} flags=4",
                 nm(lvl),
                 nm(actor as usize)
             ));
             let (kind, hit, surf) = with_st(|s| (s.trace_kind, s.hit_loc, s.surf));
-            unsafe { ptr::write(out_location.cast::<FVector>(), fv3(hit)) };
+            { ptr::write(out_location.cast::<FVector>(), fv3(hit)) };
             emit(format!("hook bsp_surf kind={kind}"));
             if kind != 0 {
                 surf as *mut c_void
@@ -674,7 +674,7 @@ unsafe extern "C" fn s_actor_get_primitive(actor: *mut c_void, out_value: *mut *
     unsafe {
         out_value.write((|| {
             let a = actor.cast::<AActor>();
-            let (ct, mesh, brush) = unsafe { ((*a).collide_type, (*a).mesh, (*a).brush) };
+            let (ct, mesh, brush) = { ((*a).collide_type, (*a).mesh, (*a).brush) };
             if ct == actor::CT_SHAPE {
                 if !mesh.is_null() {
                     return mesh;

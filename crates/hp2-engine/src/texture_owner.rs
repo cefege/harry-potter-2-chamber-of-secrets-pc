@@ -894,36 +894,36 @@ unsafe fn texture_lock_dispatch(
     b: usize,
 ) -> RuntimeResult<usize> { unsafe {
     use texture_runtime::TextureRuntimeLeaf as L;
-    let texture = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).texture)) };
-    let device = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).device)) };
-    let info = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).info)) };
+    let texture = { ptr::read_unaligned(ptr::addr_of!((*context).texture)) };
+    let device = { ptr::read_unaligned(ptr::addr_of!((*context).device)) };
+    let info = { ptr::read_unaligned(ptr::addr_of!((*context).info)) };
     match leaf {
-        L::Read => unsafe { texture_lock_read(context, texture, device, info, texture_runtime_field(a)?, b) },
-        L::Write => unsafe { texture_lock_write(context, texture, texture_runtime_field(a)?, b) }.map(|_| 0),
+        L::Read => { texture_lock_read(context, texture, device, info, texture_runtime_field(a)?, b) },
+        L::Write => { texture_lock_write(context, texture, texture_runtime_field(a)?, b) }.map(|_| 0),
         L::MipCount => {
-            let raw = unsafe { ptr::read_unaligned(mip_array(texture, a != 0)) };
+            let raw = { ptr::read_unaligned(mip_array(texture, a != 0)) };
             if raw.num < 0 || raw.max < raw.num || (raw.num > 0 && raw.data.is_null()) {
                 return Err(error("Invalid canonical texture mip array"));
             }
             Ok(raw.num as usize)
         }
         L::MipEmpty => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            unsafe { empty_mips(access, mip_array(texture, a != 0), b as i32)? };
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            { empty_mips(access, mip_array(texture, a != 0), b as i32)? };
             Ok(0)
         }
         L::MipAppend => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            let raw = unsafe { mip_array(texture, a != 0) };
-            unsafe { append_mip(access, raw)? };
-            let count = unsafe { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
-            let mip = unsafe { mip_at(texture, a != 0, count - 1)? };
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            let raw = { mip_array(texture, a != 0) };
+            { append_mip(access, raw)? };
+            let count = { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
+            let mip = { mip_at(texture, a != 0, count - 1)? };
             if b != usize::MAX {
                 let u_bits = ((b >> 8) & 0xff) as u32;
                 let v_bits = (b & 0xff) as u32;
                 let u = 1i32.checked_shl(u_bits).ok_or_else(|| error("Texture mip U bits exceed range"))?;
                 let v = 1i32.checked_shl(v_bits).ok_or_else(|| error("Texture mip V bits exceed range"))?;
-                unsafe {
+                {
                     ptr::addr_of_mut!((*mip).base.u_size).write_unaligned(u);
                     ptr::addr_of_mut!((*mip).base.v_size).write_unaligned(v);
                     ptr::addr_of_mut!((*mip).base.u_bits).write_unaligned(u_bits as u8);
@@ -936,16 +936,16 @@ unsafe fn texture_lock_dispatch(
             Ok(0)
         }
         L::MipAppendSized => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            let raw = unsafe { mip_array(texture, false) };
-            unsafe { append_mip(access, raw)? };
-            let count = unsafe { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
-            let mip = unsafe { mip_at(texture, false, count - 1)? };
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            let raw = { mip_array(texture, false) };
+            { append_mip(access, raw)? };
+            let count = { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
+            let mip = { mip_at(texture, false, count - 1)? };
             let u_bits = ((a >> 8) & 0xff) as u32;
             let v_bits = (a & 0xff) as u32;
             let u = 1i32.checked_shl(u_bits).ok_or_else(|| error("Texture mip U bits exceed range"))?;
             let v = 1i32.checked_shl(v_bits).ok_or_else(|| error("Texture mip V bits exceed range"))?;
-            unsafe {
+            {
                 ptr::addr_of_mut!((*mip).base.u_size).write_unaligned(u);
                 ptr::addr_of_mut!((*mip).base.v_size).write_unaligned(v);
                 ptr::addr_of_mut!((*mip).base.u_bits).write_unaligned(u_bits as u8);
@@ -956,19 +956,19 @@ unsafe fn texture_lock_dispatch(
             Ok(0)
         }
         L::DataClear => {
-            let mip = unsafe { mip_at(texture, false, a as i32)? };
-            let raw = unsafe { mip_slots(mip).array.read_unaligned() };
+            let mip = { mip_at(texture, false, a as i32)? };
+            let raw = { mip_slots(mip).array.read_unaligned() };
             if raw.num < 0 || raw.max < raw.num || (raw.num > 0 && raw.data.is_null()) {
                 return Err(error("Invalid texture mip data during Clear"));
             }
             if raw.num > 0 {
-                crate::tex::mip_clear(unsafe { std::slice::from_raw_parts_mut(raw.data.cast::<u8>(), raw.num as usize) });
+                crate::tex::mip_clear({ std::slice::from_raw_parts_mut(raw.data.cast::<u8>(), raw.num as usize) });
             }
             Ok(0)
         }
         L::CheckInit => {
-            let bitmap = unsafe { ptr::addr_of!((*texture).base) };
-            let (u, v) = unsafe {
+            let bitmap = { ptr::addr_of!((*texture).base) };
+            let (u, v) = {
                 (
                     ptr::read_unaligned(ptr::addr_of!((*bitmap).u_size)),
                     ptr::read_unaligned(ptr::addr_of!((*bitmap).v_size)),
@@ -980,13 +980,13 @@ unsafe fn texture_lock_dispatch(
             Ok(0)
         }
         L::AssignMips => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            unsafe { assign_mips(access, texture, a != 0)? };
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            { assign_mips(access, texture, a != 0)? };
             Ok(0)
         }
         L::VirtualInit => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            if let Some(value) = unsafe {
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            if let Some(value) = {
                 crate::fractal_owner::virtual_call(
                     access, texture, TextureRuntimeOp::Init, a, b, 0, info, device,
                 )?
@@ -999,8 +999,8 @@ unsafe fn texture_lock_dispatch(
         L::DataView | L::MipDimensions => {
             let compressed = a >> 32 != 0;
             let index = a as u32 as i32;
-            let mip = unsafe { mip_at(texture, compressed, index)? };
-            let dimensions = unsafe {
+            let mip = { mip_at(texture, compressed, index)? };
+            let dimensions = {
                 (
                     ptr::read_unaligned(ptr::addr_of!((*mip).base.u_size)),
                     ptr::read_unaligned(ptr::addr_of!((*mip).base.v_size)),
@@ -1013,27 +1013,27 @@ unsafe fn texture_lock_dispatch(
                 v: dimensions.1,
             };
             if matches!(leaf, L::DataView) {
-                let array = unsafe { ptr::read_unaligned(mip_slots(mip).array) };
+                let array = { ptr::read_unaligned(mip_slots(mip).array) };
                 if array.num < 0 || array.max < array.num || (array.num > 0 && array.data.is_null()) {
                     return Err(error("Invalid canonical texture mip bytes"));
                 }
                 data.data = array.data.cast();
                 data.len = array.num;
             }
-            unsafe { (b as *mut texture_runtime::TextureRuntimeData).write_unaligned(data) };
+            { (b as *mut texture_runtime::TextureRuntimeData).write_unaligned(data) };
             Ok(0)
         }
         L::DataLoad => {
-            let mip = unsafe { mip_at(texture, a != 0, b as i32)? };
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            unsafe { lazy_array::lazy_array_load(access, mip_slots(mip))? };
+            let mip = { mip_at(texture, a != 0, b as i32)? };
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            { lazy_array::lazy_array_load(access, mip_slots(mip))? };
             Ok(0)
         }
         L::InfoBegin => {
             if info.is_null() {
                 return Err(error("Texture Lock has no FTextureInfo"));
             }
-            unsafe {
+            {
                 ptr::addr_of_mut!((*info).lod).write_unaligned(a as i32);
                 ptr::addr_of_mut!((*info).texture).write_unaligned(texture.cast());
                 ptr::addr_of_mut!((*info).pan).write_unaligned(hp2_abi::FVector {
@@ -1050,34 +1050,34 @@ unsafe fn texture_lock_dispatch(
             if info.is_null() {
                 return Err(error("Texture Lock has no FTextureInfo"));
             }
-            let lock = unsafe { (a as *const TextureRuntimeLock).read_unaligned() };
+            let lock = { (a as *const TextureRuntimeLock).read_unaligned() };
             if lock.count <= 0 || lock.count as usize > 12 {
                 return Err(error("Texture Lock has an invalid FTextureInfo mip count"));
             }
             if lock.lod < 0 || lock.u <= 0 || lock.v <= 0 || !lock.scale.is_finite() {
                 return Err(error("Texture Lock has invalid canonical mip dimensions"));
             }
-            let palette = unsafe {
+            let palette = {
                 ptr::read_unaligned(ptr::addr_of!((*texture).base.palette)).cast::<UPalette>()
             };
             let palette_colors: *mut c_void = if palette.is_null() {
                 ptr::null_mut()
             } else {
-                let colors = unsafe { ptr::read_unaligned(ptr::addr_of!((*palette).colors)) };
+                let colors = { ptr::read_unaligned(ptr::addr_of!((*palette).colors)) };
                 if colors.num < 0 || colors.max < colors.num || (colors.num > 0 && colors.data.is_null()) {
                     return Err(error("Invalid canonical texture palette"));
                 }
                 colors.data
             };
-            let texture_index = unsafe {
+            let texture_index = {
                 ptr::read_unaligned(ptr::addr_of!((*texture).base.base.index))
             } as u32;
             let palette_index = if palette.is_null() {
                 0
             } else {
-                unsafe { ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).index)) as u32 }
+                { ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).index)) as u32 }
             };
-            unsafe {
+            {
                 ptr::addr_of_mut!((*info).u_scale).write_unaligned(lock.scale);
                 ptr::addr_of_mut!((*info).v_scale).write_unaligned(lock.scale);
                 ptr::addr_of_mut!((*info).palette_cache_id)
@@ -1098,8 +1098,8 @@ unsafe fn texture_lock_dispatch(
             if info.is_null() {
                 return Err(error("Texture Lock has no FTextureInfo"));
             }
-            let texture = unsafe { &*texture };
-            let info = unsafe { &mut *info };
+            let texture = { &*texture };
+            let info = { &mut *info };
             info.set_b_high_color_quality(texture.b_high_color_quality());
             info.set_b_high_texture_quality(texture.b_high_texture_quality());
             info.set_b_realtime(texture.b_realtime());
@@ -1113,21 +1113,21 @@ unsafe fn texture_lock_dispatch(
             }
             let compressed = a >> 32 != 0;
             let index = a as u32 as i32;
-            let mip = unsafe { mip_at(texture, compressed, index)? };
+            let mip = { mip_at(texture, compressed, index)? };
             // Lock loads ordinary mips; parametric bytes belong to their generator.
-            let data_array = unsafe { ptr::read_unaligned(mip_slots(mip).array) };
+            let data_array = { ptr::read_unaligned(mip_slots(mip).array) };
             if data_array.num <= 0 || data_array.data.is_null() {
                 return Err(error("Canonical texture mip data is unavailable"));
             }
-            unsafe {
+            {
                 ptr::addr_of_mut!((*mip).base.data_ptr).write_unaligned(data_array.data.cast());
                 ptr::addr_of_mut!((*info).mips).cast::<*mut c_void>().add(b - 1).write_unaligned(mip.cast());
             }
             Ok(0)
         }
         L::VirtualTick => {
-            let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            if let Some(value) = unsafe {
+            let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+            if let Some(value) = {
                 crate::fractal_owner::virtual_call(
                     access, texture, TextureRuntimeOp::Tick, a, 0, 0, info, device,
                 )?
@@ -1135,9 +1135,9 @@ unsafe fn texture_lock_dispatch(
                 return Ok(value);
             }
             let scripted = is_scripted_texture(access, texture)?;
-            if scripted { unsafe { crate::scripted_texture_owner::begin_tick(texture.cast())?; } }
+            if scripted { { crate::scripted_texture_owner::begin_tick(texture.cast())?; } }
             let result = texture_lock_nested(context, TextureRuntimeOp::Tick, a, 0, 0)?;
-            if scripted { unsafe { crate::scripted_texture_owner::tick(access, texture.cast())?; } }
+            if scripted { { crate::scripted_texture_owner::tick(access, texture.cast())?; } }
             Ok(result)
         }
         L::VirtualUpdate | L::VirtualPrime | L::VirtualConstantTick | L::RippedScope => {
@@ -1147,8 +1147,8 @@ unsafe fn texture_lock_dispatch(
                 _ => None,
             };
             if let Some(operation) = operation {
-                let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-                if let Some(value) = unsafe {
+                let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+                if let Some(value) = {
                     crate::fractal_owner::virtual_call(
                         access, texture, operation, 0, 0, 0, info, device,
                     )?

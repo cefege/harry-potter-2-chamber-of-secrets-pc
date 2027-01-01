@@ -56,7 +56,7 @@ impl<'a> CoronaState<'a> {
                 let mut cache = state.cache.borrow_mut();
                 let cache = cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical cache is unavailable"))?;
                 let id = hp2_core::cache_id::frame(CORONA_CACHE_ID, 0);
-                if let Some((data, item)) = unsafe { cache.get(self.access, id, 4) } {
+                if let Some((data, item)) = { cache.get(self.access, id, 4) } {
                     self.locked_item.set(item);
                     packet.p[0] = data.cast();
                     packet.p[1] = item.cast();
@@ -67,7 +67,7 @@ impl<'a> CoronaState<'a> {
                 let cache = cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical cache is unavailable"))?;
                 let id = hp2_core::cache_id::frame(CORONA_CACHE_ID, 0);
                 // SAFETY: the source cache payload is 32 naturally aligned 16-byte Corona records.
-                let (data, item) = unsafe { cache.create(self.access, id, CORONA_CACHE_BYTES, 4, 0)? };
+                let (data, item) = { cache.create(self.access, id, CORONA_CACHE_BYTES, 4, 0)? };
                 self.locked_item.set(item);
                 packet.p[0] = data.cast();
                 packet.p[1] = item.cast();
@@ -80,7 +80,7 @@ impl<'a> CoronaState<'a> {
                 // Keep the item tracked if unlock fails, so Drop can make a final release attempt.
                 let tracked = self.locked_item.get() == item;
                 if tracked { self.locked_item.set(ptr::null_mut()); }
-                if let Err(error) = unsafe { cache.unlock(self.access, item) } {
+                if let Err(error) = { cache.unlock(self.access, item) } {
                     if tracked { self.locked_item.set(item); }
                     return Err(error);
                 }
@@ -92,9 +92,9 @@ impl<'a> CoronaState<'a> {
             DrawOperation::Trace => {
                 let actor = packet.p[0].cast::<AActor>();
                 if actor.is_null() || frame.is_null() { return Err(RuntimeError::new("Invalid Corona trace arguments")); }
-                let level = unsafe { (*frame).level.cast::<ULevel>() };
+                let level = { (*frame).level.cast::<ULevel>() };
                 let mut hit: FCheckResult = crate::levact::check_result(1.0);
-                let clear = unsafe {
+                let clear = {
                     crate::level_trace_owner::single_line_check(
                         self.access, level, &mut hit, ptr::null_mut(), (*actor).location,
                         (*frame).coords.origin, TRACE_VIS_BLOCKING,
@@ -106,11 +106,11 @@ impl<'a> CoronaState<'a> {
             DrawOperation::ActorIndex => {
                 let actor = packet.p[0].cast::<AActor>();
                 if actor.is_null() { return Err(RuntimeError::new("Invalid Corona actor index argument")); }
-                let level = unsafe { (*actor).x_level.cast::<ULevel>() };
-                let count = unsafe { crate::level_owner::actor_count(level)? };
+                let level = { (*actor).x_level.cast::<ULevel>() };
+                let count = { crate::level_owner::actor_count(level)? };
                 packet.n[0] = -1;
                 for index in 0..count {
-                    if unsafe { crate::level_owner::actor_at(level, index) } == actor {
+                    if { crate::level_owner::actor_at(level, index) } == actor {
                         packet.n[0] = index;
                         break;
                     }
@@ -118,17 +118,17 @@ impl<'a> CoronaState<'a> {
             }
             DrawOperation::CoronaSources => {
                 if frame.is_null() { return Err(RuntimeError::new("Invalid Corona frame")); }
-                let actor = unsafe { (*(*frame).viewport.cast::<UViewport>()).actor.cast::<AActor>() };
+                let actor = { (*(*frame).viewport.cast::<UViewport>()).actor.cast::<AActor>() };
                 if actor.is_null() { return Err(RuntimeError::new("Corona frame has no viewport actor")); }
-                let level = unsafe { (*actor).x_level.cast::<ULevel>() };
+                let level = { (*actor).x_level.cast::<ULevel>() };
                 if level.is_null() { return Err(RuntimeError::new("Corona viewport actor has no Level")); }
-                let model = unsafe { (*level).model.cast::<UModel>() };
-                let leaf_index = unsafe { (*actor).region.i_leaf };
+                let model = { (*level).model.cast::<UModel>() };
+                let leaf_index = { (*actor).region.i_leaf };
                 if leaf_index < 0 { return Err(RuntimeError::new("Invalid Corona source leaf")); }
                 if model.is_null() { return Err(RuntimeError::new("Invalid Corona source model")); }
-                let leaves = unsafe { (*model).leaves };
+                let leaves = { (*model).leaves };
                 if leaves.data.is_null() || leaf_index >= leaves.num { return Err(RuntimeError::new("Corona source leaf is out of range")); }
-                let leaf = unsafe { &*leaves.data.cast::<FLeaf>().add(leaf_index as usize) };
+                let leaf = { &*leaves.data.cast::<FLeaf>().add(leaf_index as usize) };
                 packet.n[0] = leaf.i_permeating;
                 packet.p[0] = ptr::addr_of!((*model).lights).cast_mut().cast();
                 let graph = &state.render_graph;
@@ -137,19 +137,19 @@ impl<'a> CoronaState<'a> {
             }
             DrawOperation::LevelActor => {
                 if frame.is_null() { return Err(RuntimeError::new("Invalid Corona frame")); }
-                let level = unsafe { (*frame).level.cast::<ULevel>() };
+                let level = { (*frame).level.cast::<ULevel>() };
                 if packet.n[1] == 0 {
-                    packet.n[0] = unsafe { crate::level_owner::actor_count(level)? };
+                    packet.n[0] = { crate::level_owner::actor_count(level)? };
                 } else if packet.n[1] == 1 {
-                    let count = unsafe { crate::level_owner::actor_count(level)? };
+                    let count = { crate::level_owner::actor_count(level)? };
                     if packet.n[0] >= 0 && packet.n[0] < count {
-                        packet.p[0] = unsafe { crate::level_owner::actor_at(level, packet.n[0]) }.cast();
+                        packet.p[0] = { crate::level_owner::actor_at(level, packet.n[0]) }.cast();
                     }
                 }
             }
             DrawOperation::Lumos => {
                 if hp2_abi::engine::generated::ENGINE_LUMOS_ENABLED != 0 {
-                    unsafe { self.lumos(frame, packet)?; }
+                    { self.lumos(frame, packet)?; }
                 }
             }
             DrawOperation::Debug => {
@@ -162,7 +162,7 @@ impl<'a> CoronaState<'a> {
                     _ => {}
                 }
             }
-            DrawOperation::Log => unsafe { self.log_mover_lumos(frame, packet)?; },
+            DrawOperation::Log => { self.log_mover_lumos(frame, packet)?; },
             DrawOperation::Flare => { /* LEGEND is never defined in this build; source case 37 is empty. */ }
             _ => return Err(RuntimeError::new("Unexpected operation delegated to Corona draw owner")),
         }

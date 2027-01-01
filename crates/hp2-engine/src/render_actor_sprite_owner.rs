@@ -434,7 +434,7 @@ impl ActorSpriteOps for CoreActorSpriteOps<'_> {
     unsafe fn render_selected(&self) -> Result<(), ()> { self.remember(self.run_particle()) }
     unsafe fn render_bounds(&self, actor: Object) -> Result<(), ()> { self.remember(unsafe { super::mesh::draw_collision_bounds(self.access, self.render, self.frame, actor.cast()) }) }
     unsafe fn render_light(&self, actor: Object, lighting: &mut Lighting) -> Result<(), ()> {
-        self.remember(unsafe {
+        self.remember({
             super::super::lighting::global_lighting(
                 self.access,
                 actor,

@@ -523,7 +523,7 @@ unsafe extern "C" fn ex_browse_error_is_empty(error: *const c_void, result_out: 
     unsafe {
         result_out.write({
             // SAFETY: handle came owned by `ex_travel_scope`.
-            let buf = unsafe { &*(error as *const ErrBuf) };
+            let buf = { &*(error as *const ErrBuf) };
             (buf.text.len() == 1) as i32
         });
     }
@@ -537,7 +537,7 @@ unsafe extern "C" fn ex_browse_error_text(
     unsafe {
         result_out.write({
             // SAFETY: handle came owned by `ex_travel_scope`.
-            let buf = unsafe { &*(error as *const ErrBuf) };
+            let buf = { &*(error as *const ErrBuf) };
             buf.text.as_ptr()
         });
     }
@@ -809,7 +809,7 @@ unsafe extern "C" fn ex_parse_command(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write(unsafe { match_command(stream, m) });
+        result_out.write({ match_command(stream, m) });
     }
     0
 }
@@ -824,7 +824,7 @@ unsafe extern "C" fn ex_parse_token(
     unsafe {
         result_out.write({
             // SAFETY: `exec` passes a live cursor and an output buffer of `max_len` units.
-            let ok = unsafe { match_token(stream, out, max_len) };
+            let ok = { match_token(stream, out, max_len) };
             emit(&format!("parse_token ok={ok} {}", pfs(&read_tchar(out))));
             ok
         });
@@ -859,7 +859,7 @@ unsafe extern "C" fn ex_localize_progress(key: *const c_char, result_out: *mut *
     unsafe {
         result_out.write({
             // SAFETY: `exec` passes a NUL-terminated ANSI literal.
-            let k = unsafe { CStr::from_ptr(key) }.to_string_lossy();
+            let k = { CStr::from_ptr(key) }.to_string_lossy();
             emit(&format!("localize_progress {k}"));
             LOCALIZED.as_ptr()
         });
@@ -920,7 +920,7 @@ unsafe extern "C" fn ex_format_load_game_url(
             emit(&format!("format_load_game_url {slot} ret={r}"));
             if r != 0 {
                 // SAFETY: `exec` passes a buffer of at least `_capacity` units.
-                unsafe { write_tchar(out, &format!("Load{slot}.usa")) };
+                { write_tchar(out, &format!("Load{slot}.usa")) };
             }
             r
         });

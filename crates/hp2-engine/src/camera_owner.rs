@@ -67,10 +67,10 @@ unsafe fn exec_once(
                 }
             },
             |context, viewport, command| {
-                let console = unsafe { (*viewport).console };
+                let console = { (*viewport).console };
                 if console.is_null() { return Ok(false); }
-                let actor = unsafe { (*viewport).actor };
-                unsafe {
+                let actor = { (*viewport).actor };
+                {
                     crate::engine_exec_owner::process_console_exec(
                         context.access,
                         console.cast(),
@@ -81,7 +81,7 @@ unsafe fn exec_once(
                 }
             },
             |context, viewport, command| {
-                unsafe { crate::player_exec_owner::exec(context.access, viewport.cast::<UPlayer>(), command, context.output) }
+                { crate::player_exec_owner::exec(context.access, viewport.cast::<UPlayer>(), command, context.output) }
             },
         )?
     };
@@ -100,7 +100,7 @@ fn viewport_commands(
     command: *const u32,
 ) -> RuntimeResult<bool> {
     let actor = unsafe { (*viewport).actor.cast::<APlayerPawn>() };
-    unsafe {
+    {
         crate::camera_exec::viewport_commands_with(
             command.cast(),
             |cursor, token| Ok(match_command(cursor, token)),
@@ -146,16 +146,16 @@ fn viewport_commands(
                             !driver.is_null(),
                             || {
                                 (*defaults).configured_internet_speed = rate;
-                                unsafe { context.access.save_config(defaults.cast(), 0x4000, None) }
+                                { context.access.save_config(defaults.cast(), 0x4000, None) }
                             },
                             || {
-                                let driver = unsafe { driver.cast::<UNetDriver>() };
-                                Ok(unsafe { ((*driver).server_connection.cast(), (*driver).max_client_rate) })
+                                let driver = { driver.cast::<UNetDriver>() };
+                                Ok({ ((*driver).server_connection.cast(), (*driver).max_client_rate) })
                             },
                             |connection| {
                                 let url_defaults = crate::url_owner::UrlOwner::current_defaults(context.access)?;
                                 let lan_key = [76, 65, 78, 0];
-                                unsafe {
+                                {
                                     crate::url_owner::UrlOwner::has_option(
                                         context.access,
                                         &url_defaults,
@@ -165,7 +165,7 @@ fn viewport_commands(
                                 }
                             },
                             |connection, speed| {
-                                unsafe {
+                                {
                                     (*connection.cast::<UNetConnection>()).current_net_speed = speed;
                                     (*viewport).current_net_speed = speed;
                                 }
@@ -175,7 +175,7 @@ fn viewport_commands(
                                 let text = format!("NETSPEED {rate}");
                                 let mut units = text.chars().map(u32::from).collect::<Vec<_>>();
                                 units.push(0);
-                                unsafe { send_control_text(context.access, connection.cast(), units.as_ptr()) }
+                                { send_control_text(context.access, connection.cast(), units.as_ptr()) }
                             },
                         )?;
                     }
@@ -198,7 +198,7 @@ fn viewport_commands(
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::Report => {
-                    unsafe { report_viewport(context, viewport, cursor.cast())?; }
+                    { report_viewport(context, viewport, cursor.cast())?; }
                     Ok(true)
                 }
                 crate::camera_exec::ViewportCommand::Shot => {
@@ -436,7 +436,7 @@ unsafe fn fill_snap_buffer(
                     .map_err(|_| RuntimeError::new("Unable to grow canonical viewport snap buffer"))
             },
             |pixel| {
-                let pixel = unsafe { &*pixel };
+                let pixel = { &*pixel };
                 Ok::<[i32; 4], RuntimeError>([i32::from(pixel.r), i32::from(pixel.g), i32::from(pixel.b), i32::from(pixel.a)])
             },
         )?;

@@ -1097,7 +1097,7 @@ unsafe fn draw_actor_mesh(
     if render.is_null() || frame.is_null() || sprite.is_null() || actor.is_null() || coords.is_null() {
         return Err(RuntimeError::new("Invalid canonical LOD mesh draw arguments"));
     }
-    let mesh_object = unsafe { (*actor).mesh.cast::<generated::UObject>() };
+    let mesh_object = { (*actor).mesh.cast::<generated::UObject>() };
     if mesh_object.is_null() { return Err(RuntimeError::new("LOD mesh draw requires a mesh")); }
     let skeletal_class = access.native_class("Engine.SkeletalMesh")?;
     let actual_skeletal = hp2_core::object_model::is_a(mesh_object.cast(), skeletal_class.cast());
@@ -1105,108 +1105,108 @@ unsafe fn draw_actor_mesh(
         return Err(RuntimeError::new(if skeletal { "Skeletal mesh draw requires a USkeletalMesh" } else { "LOD mesh draw received a USkeletalMesh" }));
     }
     let mesh = mesh_object.cast::<ULodMesh>();
-    unsafe { load_mesh_arrays(access, mesh)?; }
-    let viewport = unsafe { (*frame).viewport.cast::<UViewport>() };
+    { load_mesh_arrays(access, mesh)?; }
+    let viewport = { (*frame).viewport.cast::<UViewport>() };
     if viewport.is_null() { return Err(RuntimeError::new("LOD mesh draw has no viewport")); }
-    let device = unsafe { (*viewport).ren_dev.cast::<generated::URenderDevice>() };
+    let device = { (*viewport).ren_dev.cast::<generated::URenderDevice>() };
     if device.is_null() { return Err(RuntimeError::new("LOD mesh draw has no render device")); }
-    let engine_object = unsafe { (*render).base.engine.cast::<generated::UEngine>() };
-    let client = if engine_object.is_null() { ptr::null_mut() } else { unsafe { (*engine_object).client.cast::<UClient>() } };
+    let engine_object = { (*render).base.engine.cast::<generated::UEngine>() };
+    let client = if engine_object.is_null() { ptr::null_mut() } else { { (*engine_object).client.cast::<UClient>() } };
     if client.is_null() { return Err(RuntimeError::new("LOD mesh draw has no Engine client")); }
     let engine = access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| RuntimeError::new("LOD mesh draw has no Engine owner"))?;
     let memory = engine.memory.as_ptr().cast::<c_void>();
-    let mark = unsafe { engine.memory.mark() };
+    let mark = { engine.memory.mark() };
     struct MarkGuard<'a> { memory: &'a hp2_core::mem_owner::MemStackOwner, mark: FMemMark }
     impl Drop for MarkGuard<'_> { fn drop(&mut self) { unsafe { self.memory.pop(&self.mark); } } }
     let _mark = MarkGuard { memory: &engine.memory, mark };
     let mut live = LodLiveState {
-        selected: unsafe { i32::from((*actor).b_selected()) },
-        two_sided_bias: unsafe { i32::from((*actor).b_two_sided_bias()) },
-        curvy: unsafe { i32::from((*actor).b_mesh_curvy()) },
-        anim_by_owner: unsafe { i32::from((*actor).b_anim_by_owner()) }, has_owner: unsafe { i32::from(!(*actor).owner.is_null()) },
-        ortho: unsafe { i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| (generated::ENGINE_REN_ORTHXY..=generated::ENGINE_REN_ORTHYZ).contains(&a.rend_map))) },
-        collision_height: unsafe { (*sprite).actor.cast::<AActor>().as_ref().map_or(0.0, |a| a.collision_height) },
-        world_lod: unsafe { (*client).texture_lod_set[generated::ENGINE_LODSET_WORLD as usize] },
-        recommended_lod: unsafe { (*device).recommended_lod },
-        texture_count: unsafe { (*mesh).base.textures.num },
+        selected: { i32::from((*actor).b_selected()) },
+        two_sided_bias: { i32::from((*actor).b_two_sided_bias()) },
+        curvy: { i32::from((*actor).b_mesh_curvy()) },
+        anim_by_owner: { i32::from((*actor).b_anim_by_owner()) }, has_owner: { i32::from(!(*actor).owner.is_null()) },
+        ortho: { i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| (generated::ENGINE_REN_ORTHXY..=generated::ENGINE_REN_ORTHYZ).contains(&a.rend_map))) },
+        collision_height: { (*sprite).actor.cast::<AActor>().as_ref().map_or(0.0, |a| a.collision_height) },
+        world_lod: { (*client).texture_lod_set[generated::ENGINE_LODSET_WORLD as usize] },
+        recommended_lod: { (*device).recommended_lod },
+        texture_count: { (*mesh).base.textures.num },
     };
     let mut shared_error = 0;
     let shared_geometry = MeshSharedGeometry {
-        frame: frame.cast(), span: unsafe { (*sprite).span_buffer.cast() },
-        clip: [unsafe { ptr::addr_of!((*frame).prj_xm) }, unsafe { ptr::addr_of!((*frame).prj_xp) }, unsafe { ptr::addr_of!((*frame).prj_ym) }, unsafe { ptr::addr_of!((*frame).prj_yp) }],
-        projection: unsafe { ptr::addr_of!((*frame).proj.z) },
-        screen: [unsafe { ptr::addr_of!((*frame).fx15) }, unsafe { ptr::addr_of!((*frame).fy15) }, unsafe { ptr::addr_of!((*frame).fx) }, unsafe { ptr::addr_of!((*frame).fy) }],
-        near_clip: unsafe { ptr::addr_of!((*frame.cast::<hp2_abi::render_scene::FSceneNode>()).near_clip) }, uncoords: unsafe { ptr::addr_of!((*frame).uncoords) },
+        frame: frame.cast(), span: { (*sprite).span_buffer.cast() },
+        clip: [{ ptr::addr_of!((*frame).prj_xm) }, { ptr::addr_of!((*frame).prj_xp) }, { ptr::addr_of!((*frame).prj_ym) }, { ptr::addr_of!((*frame).prj_yp) }],
+        projection: { ptr::addr_of!((*frame).proj.z) },
+        screen: [{ ptr::addr_of!((*frame).fx15) }, { ptr::addr_of!((*frame).fy15) }, { ptr::addr_of!((*frame).fx) }, { ptr::addr_of!((*frame).fy) }],
+        near_clip: { ptr::addr_of!((*frame.cast::<hp2_abi::render_scene::FSceneNode>()).near_clip) }, uncoords: { ptr::addr_of!((*frame).uncoords) },
     };
     let shared = mesh_shared::MeshSharedState { geometry: shared_geometry, memory, memory_error: &mut shared_error, alignment: 8, slow_checks: cfg!(debug_assertions) };
     let stats = engine.render_graph.stats_ptr();
-    let light_count_stat = if generated::ENGINE_BUILD_STATS == 0 || stats.is_null() { ptr::null_mut() } else { unsafe { ptr::addr_of_mut!((*stats).mesh_vert_light_count) } };
-    let mut state: LodDrawState = unsafe { mem::zeroed() };
-    let faces = unsafe { ptr::addr_of!((*mesh).faces) };
-    let special_faces = unsafe { ptr::addr_of!((*mesh).special_faces) };
-    let wedges = unsafe { ptr::addr_of!((*mesh).wedges) };
-    let materials = unsafe { ptr::addr_of!((*mesh).materials) };
-    let levels = unsafe { ptr::addr_of!((*mesh).face_level) };
-    let collapse_points = unsafe { ptr::addr_of!((*mesh).collapse_point_thus) };
-    let collapse_wedges = unsafe { ptr::addr_of!((*mesh).collapse_wedge_thus) };
+    let light_count_stat = if generated::ENGINE_BUILD_STATS == 0 || stats.is_null() { ptr::null_mut() } else { { ptr::addr_of_mut!((*stats).mesh_vert_light_count) } };
+    let mut state: LodDrawState = { mem::zeroed() };
+    let faces = { ptr::addr_of!((*mesh).faces) };
+    let special_faces = { ptr::addr_of!((*mesh).special_faces) };
+    let wedges = { ptr::addr_of!((*mesh).wedges) };
+    let materials = { ptr::addr_of!((*mesh).materials) };
+    let levels = { ptr::addr_of!((*mesh).face_level) };
+    let collapse_points = { ptr::addr_of!((*mesh).collapse_point_thus) };
+    let collapse_wedges = { ptr::addr_of!((*mesh).collapse_wedge_thus) };
     let live_ptr = &mut live as *mut LodLiveState;
     let mut shared_stage = 0;
     state.light_count_stat = light_count_stat;
     state.live = live_ptr;
     state.shared = shared;
     state.shared_stage = &mut shared_stage;
-    state.span = unsafe { ptr::addr_of!((*sprite).span_buffer).cast() };
+    state.span = { ptr::addr_of!((*sprite).span_buffer).cast() };
     state.faces = array_view(faces); state.special_faces = array_view(special_faces);
     state.wedges = array_view(wedges); state.materials = array_view(materials); state.levels = array_view(levels);
     state.collapse_points = array_view(collapse_points); state.collapse_wedges = array_view(collapse_wedges);
-    state.model_verts = unsafe { (*mesh).model_verts };
-    state.special_verts = unsafe { ptr::addr_of!((*mesh).special_verts) };
-    state.collapse_count = unsafe { (*mesh).collapse_point_thus.num };
-    state.lod_min = unsafe { (*mesh).lod_min_verts };
-    state.lod_strength = unsafe { (*mesh).lod_strength };
-    state.lod_bias = unsafe { (*actor).lod_bias };
-    state.global_lod = unsafe { (*render).global_shape_lod };
-    state.global_adjust = unsafe { (*render).global_shape_lod_adjust };
-    state.rect = unsafe { [(*sprite).x1, (*sprite).y1, (*sprite).x2, (*sprite).y2] };
-    state.fx = unsafe { (*frame).fx };
+    state.model_verts = { (*mesh).model_verts };
+    state.special_verts = { ptr::addr_of!((*mesh).special_verts) };
+    state.collapse_count = { (*mesh).collapse_point_thus.num };
+    state.lod_min = { (*mesh).lod_min_verts };
+    state.lod_strength = { (*mesh).lod_strength };
+    state.lod_bias = { (*actor).lod_bias };
+    state.global_lod = { (*render).global_shape_lod };
+    state.global_adjust = { (*render).global_shape_lod_adjust };
+    state.rect = { [(*sprite).x1, (*sprite).y1, (*sprite).x2, (*sprite).y2] };
+    state.fx = { (*frame).fx };
     if HIGH_DETAIL_MODELS.load(std::sync::atomic::Ordering::Relaxed) {
         // Fixed mode at full vertex count: every mesh keeps all its detail.
         state.mode = &FULL_DETAIL_LOD_MODE;
         state.fix = 1.0;
     } else {
-        state.mode = unsafe { ptr::addr_of!((*render).shape_lod_mode) };
-        state.fix = unsafe { (*render).shape_lod_fix };
+        state.mode = { ptr::addr_of!((*render).shape_lod_mode) };
+        state.fix = { (*render).shape_lod_fix };
     }
-    state.morph = unsafe { ptr::addr_of!((*mesh).lod_morph) };
+    state.morph = { ptr::addr_of!((*mesh).lod_morph) };
     state.morph_enabled = 0;
-    state.wire = unsafe { (*render).wire_show as i32 };
-    state.rend_wire = unsafe { i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| a.rend_map == 1)) };
+    state.wire = { (*render).wire_show as i32 };
+    state.rend_wire = { i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| a.rend_map == 1)) };
     state.skeletal = i32::from(skeletal);
-    state.bones = unsafe { ptr::addr_of!((*render).bone_show).cast::<i32>() };
-    state.blend = unsafe { ptr::addr_of!((*render).blend_show).cast::<i32>() };
-    state.software = unsafe { i32::from((*device).span_based != 0) };
-    state.not_weapon = unsafe { i32::from((*actor).owner != (*viewport).actor) };
+    state.bones = { ptr::addr_of!((*render).bone_show).cast::<i32>() };
+    state.blend = { ptr::addr_of!((*render).blend_show).cast::<i32>() };
+    state.software = { i32::from((*device).span_based != 0) };
+    state.not_weapon = { i32::from((*actor).owner != (*viewport).actor) };
     let editor = i32::from(access.process_mode().is_editor);
     state.editor = &editor;
-    state.anim_stats = unsafe { ptr::addr_of!((*render).anim_stats).cast::<i32>() };
-    state.scale_glow = unsafe { ptr::addr_of!((*actor).scale_glow) };
-    state.ambient_glow = unsafe { ptr::addr_of!((*actor).ambient_glow) };
-    state.fatness = unsafe { ptr::addr_of!((*actor).fatness) };
-    state.opacity = unsafe { ptr::addr_of!((*actor).opacity) };
-    state.mirror = unsafe { ptr::addr_of!((*frame.cast::<hp2_abi::render_scene::FSceneNode>()).mirror) };
-    state.clip = [unsafe { ptr::addr_of!((*frame).prj_xm) }, unsafe { ptr::addr_of!((*frame).prj_xp) }, unsafe { ptr::addr_of!((*frame).prj_ym) }, unsafe { ptr::addr_of!((*frame).prj_yp) }];
-    state.projection = unsafe { ptr::addr_of!((*frame).proj.z) };
-    state.screen = [unsafe { ptr::addr_of!((*frame).fx15) }, unsafe { ptr::addr_of!((*frame).fy15) }, unsafe { ptr::addr_of!((*frame).fx2) }, unsafe { ptr::addr_of!((*frame).fy2) }];
+    state.anim_stats = { ptr::addr_of!((*render).anim_stats).cast::<i32>() };
+    state.scale_glow = { ptr::addr_of!((*actor).scale_glow) };
+    state.ambient_glow = { ptr::addr_of!((*actor).ambient_glow) };
+    state.fatness = { ptr::addr_of!((*actor).fatness) };
+    state.opacity = { ptr::addr_of!((*actor).opacity) };
+    state.mirror = { ptr::addr_of!((*frame.cast::<hp2_abi::render_scene::FSceneNode>()).mirror) };
+    state.clip = [{ ptr::addr_of!((*frame).prj_xm) }, { ptr::addr_of!((*frame).prj_xp) }, { ptr::addr_of!((*frame).prj_ym) }, { ptr::addr_of!((*frame).prj_yp) }];
+    state.projection = { ptr::addr_of!((*frame).proj.z) };
+    state.screen = [{ ptr::addr_of!((*frame).fx15) }, { ptr::addr_of!((*frame).fy15) }, { ptr::addr_of!((*frame).fx2) }, { ptr::addr_of!((*frame).fy2) }];
     state.coords = coords;
-    state.debug_coords = unsafe { ptr::addr_of!((*frame).coords) };
-    state.location = unsafe { ptr::addr_of!((*actor).location) };
+    state.debug_coords = { ptr::addr_of!((*frame).coords) };
+    state.location = { ptr::addr_of!((*actor).location) };
     state.flags = flags;
     let storage = mesh_shared::storage();
-    state.u_scale = unsafe { ptr::addr_of_mut!((*storage).u_scale) };
-    state.v_scale = unsafe { ptr::addr_of_mut!((*storage).v_scale) };
+    state.u_scale = { ptr::addr_of_mut!((*storage).u_scale) };
+    state.v_scale = { ptr::addr_of_mut!((*storage).v_scale) };
     state.influences = LodArrayView { data: ptr::null(), len: ptr::null() };
     state.weapon_bone = -1;
-    state.weapon_coords = unsafe { (*frame).coords };
+    state.weapon_coords = { (*frame).coords };
     let graph = super::super::super::state(access)?;
     state.randoms = graph.random_values_ptr();
     state.owner = actor;
@@ -1217,10 +1217,10 @@ unsafe fn draw_actor_mesh(
             })
         {
             // SAFETY: the runtime class check above establishes the UGameEngine layout.
-            let replay = unsafe { &(*engine_object.cast::<generated::UGameEngine>()).replay };
+            let replay = { &(*engine_object.cast::<generated::UGameEngine>()).replay };
             (!replay.file_ar.is_null() && replay.b_recording == 0).then_some(replay.frame_num)
         } else { None };
-        crate::render_owner::lighting::ron_trace_draw(access, actor, unsafe { (*viewport).frame_count }, replay_frame)
+        crate::render_owner::lighting::ron_trace_draw(access, actor, { (*viewport).frame_count }, replay_frame)
     } else { None };
     if let Some(trace) = trace {
         // Record the inputs, not a second LOD calculation, before any draw callback.
@@ -1228,7 +1228,7 @@ unsafe fn draw_actor_mesh(
             state.model_verts, state.collapse_count, state.lod_min,
             state.lod_strength.to_bits(), state.lod_bias.to_bits(),
             state.global_lod.to_bits(), state.global_adjust.to_bits(), state.rect,
-            state.fx.to_bits(), unsafe { *state.mode }, state.fix.to_bits());
+            state.fx.to_bits(), { *state.mode }, state.fix.to_bits());
     }
     let mut ops = CoreLodDrawOps {
         access, render, frame, sprite, actor, mesh, viewport, device, client, state: &mut state,
@@ -1242,7 +1242,7 @@ unsafe fn draw_actor_mesh(
         debug_pivots: RefCell::new(Vec::new()), debug_parents: RefCell::new(Vec::new()),
         debug_influences: RefCell::new(Vec::new()), debug_original: RefCell::new(None),
     };
-    let result = unsafe { mesh_lod_pipeline::draw_with_ops(&mut state, &mut ops) };
+    let result = { mesh_lod_pipeline::draw_with_ops(&mut state, &mut ops) };
     if let Some(trace) = ops.trace {
         eprintln!("ron_render stage=draw_end trace={trace:?} result={}", if result.is_ok() { "ok" } else { "error" });
     }

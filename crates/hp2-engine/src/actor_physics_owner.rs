@@ -498,7 +498,7 @@ pub(crate) unsafe fn canonical_cylinder_extent_if_active(
             .run(|access| unsafe {
                 let extent = crate::collision_owner::actor_cylinder_extent(access, actor)?;
                 if !out.is_null() {
-                    unsafe { out.write(extent); }
+                    { out.write(extent); }
                 }
                 Ok(())
             })

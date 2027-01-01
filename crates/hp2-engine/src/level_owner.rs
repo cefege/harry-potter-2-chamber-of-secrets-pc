@@ -316,7 +316,7 @@ pub unsafe fn hash_check_actor_not_referenced(
     level: *mut ULevel,
     actor: *mut AActor,
 ) -> RuntimeResult<()> { unsafe {
-    unsafe { collision_owner(level)? }.check_actor_not_referenced(actor)
+    { collision_owner(level)? }.check_actor_not_referenced(actor)
 }}
 
 /// Resets native per-tick hash counters without changing actor links.

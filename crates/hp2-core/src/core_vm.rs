@@ -3148,22 +3148,22 @@ fn call_marshalled<H: VmHost>(
     let outcome: RuntimeResult<()> = (|| {
         while !field.is_null() {
             let property = field.cast::<hp2_abi::engine::generated::UProperty>();
-            let property_flags = unsafe { (*property).property_flags };
+            let property_flags = { (*property).property_flags };
             if property_flags & 0x80 != 0 && property_flags & 0x400 == 0 {
                 // The VM caller contract guarantees a readable argument opcode.
                 // Do not consume it: omission must survive ordinary evaluation.
-                let opcode = unsafe { (*parent).code.read() };
+                let opcode = { (*parent).code.read() };
                 let present = opcode != hp2_abi::engine::generated::EX_Nothing as u8
                     && opcode != hp2_abi::engine::generated::EX_EndFunctionParms as u8;
                 presence.get_mut(presence_count)
                     .ok_or_else(|| RuntimeError::new("Function has too many arguments"))?
                     .write(present);
                 presence_count += 1;
-                let offset = usize::try_from(unsafe { (*property).offset })
+                let offset = usize::try_from({ (*property).offset })
                     .map_err(|_| RuntimeError::new("Invalid function parameter offset"))?;
-                let destination = unsafe { params.as_ptr().add(offset) };
+                let destination = { params.as_ptr().add(offset) };
                 if property_flags & 0x100 != 0 || (presence_count - 1 < 64 && reference_mask & (1 << (presence_count - 1)) != 0) {
-                    let lvalue = vm.host().reference_argument(vm, parent, destination.cast(), unsafe { (*property).element_size as usize })?;
+                    let lvalue = vm.host().reference_argument(vm, parent, destination.cast(), { (*property).element_size as usize })?;
                     if lvalue.is_null() {
                         return Err(RuntimeError::new("Function out parameter is not an lvalue"));
                     }
@@ -3187,30 +3187,30 @@ fn call_marshalled<H: VmHost>(
                             let word = destination.cast::<u32>().read_unaligned();
                             destination.cast::<u32>().write_unaligned((word & !target_mask) | if value { target_mask } else { 0 });
                         } else {
-                            unsafe { access.property_value(crate::property_value::Hp2ValueOperation::ValueCopyComplete, property, destination.cast(), lvalue.cast(), 0, None)?; }
+                            { access.property_value(crate::property_value::Hp2ValueOperation::ValueCopyComplete, property, destination.cast(), lvalue.cast(), 0, None)?; }
                         }
                     }
                     outputs.push((property, lvalue, destination, bool_mask, presence_count - 1));
                 } else {
-                    let extent = usize::try_from(unsafe { (*property).element_size }).ok()
-                        .and_then(|element| usize::try_from(unsafe { (*property).array_dim }).ok().and_then(|count| element.checked_mul(count)))
+                    let extent = usize::try_from({ (*property).element_size }).ok()
+                        .and_then(|element| usize::try_from({ (*property).array_dim }).ok().and_then(|count| element.checked_mul(count)))
                         .unwrap_or(0);
                     access.with_initialized_lvalue(destination.cast(), extent, || evaluate(vm, function, parent, property, destination.cast()))?;
                     // An omitted optional resolves its receiver default now: after earlier
                     // arguments ran and before later ones can mutate the receiver.
                     if !present {
                         if let Some(hook) = native.and_then(|spec| spec.default_for) {
-                            unsafe { hook(access, object.cast(), presence_count - 1, destination)?; }
+                            { hook(access, object.cast(), presence_count - 1, destination)?; }
                         }
                     }
                 }
             }
-            field = unsafe { (*field).next.cast() };
+            field = { (*field).next.cast() };
         }
-        unsafe { vm.finish_arguments(parent)?; }
+        { vm.finish_arguments(parent)?; }
         with_discarded_return(access, parent, function, result, |result| {
         // Exactly the initialized entries are exposed as bool values.
-        let presence = unsafe { std::slice::from_raw_parts(presence.as_ptr().cast::<bool>(), presence_count) };
+        let presence = { std::slice::from_raw_parts(presence.as_ptr().cast::<bool>(), presence_count) };
         if let Some(spec) = native {
             let (signature, shape) = access.native_signature(function)?;
             let result_storage = match shape.return_field {
@@ -3220,12 +3220,12 @@ fn call_marshalled<H: VmHost>(
                 _ => None,
             };
             // Owns the bytecode foreach loop; independent of the call's storage.
-            let host = |next: &mut dyn FnMut() -> RuntimeResult<bool>| unsafe { run_native_iterator(access, parent, || next()) };
+            let host = |next: &mut dyn FnMut() -> RuntimeResult<bool>| { run_native_iterator(access, parent, || next()) };
             // An absent out argument has no lvalue to commit.
             let destinations = outputs.iter()
                 .filter(|(_, _, _, _, ordinal)| presence[*ordinal])
                 .map(|&(property, lvalue, _, bool_mask, ordinal)| {
-                    let size = unsafe { (*property).element_size as usize * (*property).array_dim as usize };
+                    let size = { (*property).element_size as usize * (*property).array_dim as usize };
                     crate::script_call::OutDestination {
                         argument: ordinal,
                         storage: crate::script_call::CallStorage { address: lvalue.cast(), len: size },
@@ -3236,11 +3236,11 @@ fn call_marshalled<H: VmHost>(
             let parameters = crate::script_call::CallStorage { address: params.as_ptr(), len: size };
             // SAFETY: the signature was reflected from this function; storage is pinned and
             // rooted by the enclosing argument roots until copyback and teardown finish.
-            let mut call = unsafe {
+            let mut call = {
                 crate::script_call::NativeCall::from_validated(signature, shape, parameters, result_storage, presence, &destinations, result_storage.is_none() || access.script_result_initialized(result, result_storage.map_or(0, |slot| slot.len)), reference_mask)?
             };
             // The code pointer now sits after the consumed arguments, as `log_frame` observed it.
-            call.set_caller(unsafe {
+            call.set_caller({
                 let node = (*parent).node.cast::<hp2_abi::engine::generated::UStruct>();
                 crate::script_call::NativeCaller {
                     object: (*parent).object.cast(),
@@ -3250,14 +3250,14 @@ fn call_marshalled<H: VmHost>(
             });
             if rng_scope.is_open() { call.set_trace_scope_open(); }
             call.set_iteration(&host);
-            return unsafe { access.run_frame_free_native(object.cast(), function, spec, &mut call) };
+            return { access.run_frame_free_native(object.cast(), function, spec, &mut call) };
         }
-        let call_result = unsafe {
+        let call_result = {
             vm.execute_event_with_presence(object, function, parent, params.as_ptr(), result, Some(presence))
         };
         call_result?;
         for (property, destination, source, bool_mask, _) in outputs {
-            unsafe {
+            {
                 if bool_mask != 0 {
                     let source_mask = (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask;
                     let value = source.cast::<u32>().read_unaligned() & source_mask != 0;

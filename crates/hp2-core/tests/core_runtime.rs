@@ -1465,7 +1465,7 @@ fn external_native_class_uses_canonical_package_and_layout() {
         restored.construct_object_with_constructor(
             restored_class, restored.transient_package(), failed_name, 0, std::ptr::null_mut(),
             |_, object| {
-                unsafe { (*object.cast::<ExternalObjectRecord>()).payload = EXTERNAL_PAYLOAD; }
+                { (*object.cast::<ExternalObjectRecord>()).payload = EXTERNAL_PAYLOAD; }
                 failed_constructor_slot.set(object);
                 Err(RuntimeError::new("Injected external constructor failure"))
             },

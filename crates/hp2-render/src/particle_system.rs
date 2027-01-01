@@ -1560,7 +1560,7 @@ pub unsafe fn run(
                     let mut ops = AbiParticleSystemOps { call };
                     run_particle_passes(
                         &mut ops,
-                        unsafe { call.scene() }.cast_mut(),
+                        { call.scene() }.cast_mut(),
                         std::ptr::null_mut(),
                         std::ptr::null_mut(),
                     )?;

@@ -651,8 +651,8 @@ unsafe extern "C" fn master_frame_coords(
     let result = unsafe {
         crate::camera::compute_render_coords_with(frame.cast::<FSceneNode>(), location, rotation, |frame| {
             crate::camera::compute_render_size_with(frame, |viewport, frame| {
-                let device = unsafe { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
-                unsafe { crate::render_device_owner::set_scene_node(context.access, device, frame) }
+                let device = { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
+                { crate::render_device_owner::set_scene_node(context.access, device, frame) }
                     .map_err(|error| {
                         context.record(error);
                         -1
@@ -1177,7 +1177,7 @@ unsafe fn next_class_instance(
         let index = *cursor;
         *cursor += 1;
         let object = access.object_at(index);
-        if !object.is_null() && class_is_child_of(unsafe { (*object).class.cast() }, expected_class) {
+        if !object.is_null() && class_is_child_of({ (*object).class.cast() }, expected_class) {
             return object;
         }
     }

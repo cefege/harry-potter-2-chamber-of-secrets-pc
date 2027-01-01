@@ -321,7 +321,7 @@ pub unsafe fn save_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
             write_i32(&cursor, &mut size)?;
             if cursor.is_error()? { log_code(access, 8, &map_name, &pa_text)?; return Ok(true); }
             let payload_position = cursor.tell()?;
-            unsafe { serialize_persistence(access, actor, &borrowed)?; }
+            { serialize_persistence(access, actor, &borrowed)?; }
             if cursor.is_error()? { log_code(access, 9, &map_name, &pa_text)?; return Ok(true); }
             let payload_end = cursor.tell()?;
             cursor.seek(size_position)?;
@@ -424,7 +424,7 @@ pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
             if cursor.is_error()? { log_code(access, 22, &map, &pa_text)?; break; }
             let start = cursor.tell()?;
             let name_index = access.find_name(&name).ok();
-            let found = name_index.and_then(|index| pending.iter().position(|(_, actor)| unsafe {
+            let found = name_index.and_then(|index| pending.iter().position(|(_, actor)| {
                 i32::from_ne_bytes((*actor.cast::<UObject>()).name) == index
             }));
             let Some(index) = found else {
@@ -443,13 +443,13 @@ pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
             crate::game_load_map_owner::game_state_trace("restore_actor_begin", || {
                 format!("level={level:p} actor={actor:p} name_utf32={name:?}")
             });
-            let restored = unsafe { serialize_persistence(access, actor, &borrowed) };
+            let restored = { serialize_persistence(access, actor, &borrowed) };
             crate::game_load_map_owner::game_state_trace("restore_actor_serialize_end", || {
                 format!("level={level:p} actor={actor:p} name_utf32={name:?} returned={}", restored.is_ok())
             });
             restored?;
             if cursor.is_error()? { log_code(access, 25, &map, &pa_text)?; break; }
-            unsafe { (*actor).set_b_script_initialized(false); }
+            { (*actor).set_b_script_initialized(false); }
             crate::game_load_map_owner::game_state_trace("restore_actor_end", || {
                 format!("level={level:p} actor={actor:p} name_utf32={name:?}")
             });
@@ -461,7 +461,7 @@ pub unsafe fn load_persistent_actors(access: CoreAccess<'_>, level: *mut ULevel,
         };
         if eof != [69, 79, 70, 0] { log_code(access, 27, &map, &pa_text)?; return Ok(()); }
         for (_, actor) in pending.drain(..) {
-            unsafe { crate::level_lifecycle_owner::destroy_actor(access, level, actor, false)?; }
+            { crate::level_lifecycle_owner::destroy_actor(access, level, actor, false)?; }
         }
         log_code(access, 28, &map, &pa_text)?;
         Ok(())

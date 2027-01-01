@@ -373,7 +373,7 @@ impl CoreOwner {
         context: T,
     ) -> RuntimeResult<Self> {
         // SAFETY: the caller supplies complete native class operations and context.
-        unsafe {
+        {
             Self::initialize_native_classes(
                 options,
                 declarations,

@@ -118,7 +118,7 @@ impl UrlOwner {
     ) -> RuntimeResult<()> {
         if url.is_null() { return Err(RuntimeError::new("Null FURL")); }
         unsafe { ptr::write_bytes(url.cast::<u8>(), 0, std::mem::size_of::<FURL>()); }
-        let fields = unsafe { field_ptrs(url) };
+        let fields = { field_ptrs(url) };
         let text = [defaults.text(0), defaults.text(5), filename.unwrap_or_else(|| defaults.text(3)), defaults.text(6)];
         for (field, source) in fields.into_iter().zip(text) {
             if let Err(error) = unsafe { access.assign_fstring(field, source) } {

@@ -141,15 +141,15 @@ pub(crate) unsafe fn process(
                 |cursor, line, max| {
                     // SAFETY: command buffers are NUL-terminated TCHAR arrays and have
                     // the source fixed 256-unit output capacity.
-                    Ok(unsafe {
+                    Ok({
                         hp2_core::tokenize::parse_line(cursor.cast(), line.cast(), max, false)
                     })
                 },
                 |cursor, token| {
                     // SAFETY: both command pointers are NUL-terminated TCHAR arrays.
-                    Ok(unsafe { hp2_core::command::parse_command(cursor.cast(), token.cast()) != 0 })
+                    Ok({ hp2_core::command::parse_command(cursor.cast(), token.cast()) != 0 })
                 },
-                |viewport, command| unsafe {
+                |viewport, command| {
                     crate::camera_owner::exec(
                         access,
                         viewport.cast::<UViewport>(),
@@ -157,7 +157,7 @@ pub(crate) unsafe fn process(
                         &mut **output.borrow_mut(),
                     ).map(|_| ())
                 },
-                |input, command| unsafe { exec(access, input, command, &mut **output.borrow_mut()).map(|_| ()) },
+                |input, command| { exec(access, input, command, &mut **output.borrow_mut()).map(|_| ()) },
             )
         })
     }
@@ -778,7 +778,7 @@ pub(crate) unsafe fn zero_input_floats(
                     && unsafe { hp2_core::object_model::is_a(field.cast(), float_class.cast()) }
                 {
                     let offset = unsafe { ptr::addr_of!((*property).offset).read_unaligned() };
-                    let value = unsafe { pawn.cast::<u8>().wrapping_offset(offset as isize).cast::<f32>() };
+                    let value = { pawn.cast::<u8>().wrapping_offset(offset as isize).cast::<f32>() };
                     unsafe { value.write_unaligned(0.0); }
                 }
             }

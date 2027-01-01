@@ -1,6 +1,6 @@
 //! Frozen condition ownership through the actual Actor RPC routing owner.
 use super::*;
-use hp2_abi::engine::generated::TArrayRaw;
+use hp2_abi::engine::generated::{TArrayRaw, UStruct};
 use hp2_core::{array_storage::{self, Hp2ArraySlots}, name_owner::FindName};
 
 struct RestoreRow { object: *mut UObject, row: i32 }

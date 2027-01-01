@@ -139,7 +139,7 @@ pub(crate) unsafe fn health_draw_tile_selected(
     scope: &NativeTileScope<'_>,
 ) -> RuntimeResult<()> {
     if object.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let mut texture = std::ptr::null_mut::<UTexture>();
+    let mut texture = std::ptr::null_mut::<hp2_abi::engine::generated::UTexture>();
     let mut floats = [0.0_f32; 6];
     unsafe {
         scope.step_texture(&raw mut texture)?;

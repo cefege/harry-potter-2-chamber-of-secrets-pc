@@ -862,11 +862,11 @@ unsafe fn destroy_render_device(access: CoreAccess<'_>, object: *mut UObject) ->
     if object.is_null() { return Err(RuntimeError::new("Null canonical RenderDevice")); }
     let device = object.cast::<URenderDevice>();
     if !state(access)?.resources.borrow().contains_key(&(device as usize)) {
-        return unsafe { (BASE.destroy)(access, object) };
+        return { (BASE.destroy)(access, object) };
     }
     destroy(access, device)?;
     state(access)?.unregister(device as usize)?;
-    unsafe { (BASE.destroy)(access, object) }
+    { (BASE.destroy)(access, object) }
 }}
 
 unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
@@ -876,7 +876,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
         destroy(access, device.cast())?;
         state(access)?.unregister(device as usize)?;
     }
-    unsafe { (BASE.destroy)(access, object) }
+    { (BASE.destroy)(access, object) }
 }}
 
 /// Creates and initializes the canonical RenderDevice for an SDL viewport.
@@ -893,22 +893,22 @@ pub(crate) unsafe fn create_for_viewport(
 ) -> RuntimeResult<bool> { unsafe {
     if viewport.is_null() { return Err(RuntimeError::new("Null canonical SDL viewport")); }
     let class = access.native_class("WgpuDrv.WgpuRenderDevice")?;
-    let object = unsafe { access.construct_object(class, viewport.cast(), 0, 0, ptr::null_mut())? }
+    let object = { access.construct_object(class, viewport.cast(), 0, 0, ptr::null_mut())? }
         .cast::<UWgpuRenderDevice>();
-    unsafe { ptr::addr_of_mut!((*object).base.viewport).write_unaligned(viewport.cast()); }
+    { ptr::addr_of_mut!((*object).base.viewport).write_unaligned(viewport.cast()); }
     match init(access, object, viewport, width, height) {
         Ok(true) => {
-            unsafe { ptr::addr_of_mut!((*viewport).base.ren_dev).write_unaligned(object.cast()); }
+            { ptr::addr_of_mut!((*viewport).base.ren_dev).write_unaligned(object.cast()); }
             state(access)?.global_device.set(object.cast());
             Ok(true)
         }
         Ok(false) => {
-            unsafe { access.conditional_destroy(object.cast())?; access.delete_object(object.cast())?; }
+            { access.conditional_destroy(object.cast())?; access.delete_object(object.cast())?; }
             Ok(false)
         }
         Err(error) => {
             let _ = destroy(access, object.cast());
-            unsafe { access.conditional_destroy(object.cast())?; access.delete_object(object.cast())?; }
+            { access.conditional_destroy(object.cast())?; access.delete_object(object.cast())?; }
             Err(error)
         }
     }

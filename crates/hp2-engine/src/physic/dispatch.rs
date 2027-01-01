@@ -106,7 +106,7 @@ pub unsafe fn find_base(
     svc: &Hp2PhysicServices,
 ) -> crate::physic::PhysicsResult<()> { unsafe {
     let actor_svc = crate::actor::published_services().map_err(PhysicsError)?;
-    unsafe { crate::actor_physics_owner::find_base_with_ops(&mut NativeFindBaseOps { svc, actor_svc: &actor_svc }, this) }
+    { crate::actor_physics_owner::find_base_with_ops(&mut NativeFindBaseOps { svc, actor_svc: &actor_svc }, this) }
 }}
 
 struct NativeFindBaseOps<'a> {

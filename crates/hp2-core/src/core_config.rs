@@ -321,7 +321,7 @@ impl CoreConfig {
                 |name, length| -> Result<(), i32> {
                     // SAFETY: parser points into `text` and supplies the exact
                     // length of the current section token.
-                    let spelling = unsafe { std::slice::from_raw_parts(name, length) }
+                    let spelling = { std::slice::from_raw_parts(name, length) }
                         .iter().map(|unit| *unit as u32).collect::<Vec<_>>();
                     let mut sections = sections.borrow_mut();
                     let index = sections.iter().position(|section: &ConfigSection| equal_fold(&section.spelling, &spelling));
@@ -334,9 +334,9 @@ impl CoreConfig {
                 },
                 |key, key_len, value, value_len| -> Result<(), i32> {
                     if let Some(index) = current.get() {
-                        let spelling = unsafe { std::slice::from_raw_parts(key, key_len) }
+                        let spelling = { std::slice::from_raw_parts(key, key_len) }
                             .iter().map(|unit| *unit as u32).collect();
-                        let value = unsafe { std::slice::from_raw_parts(value, value_len) }
+                        let value = { std::slice::from_raw_parts(value, value_len) }
                             .iter().map(|unit| *unit as u32).collect();
                         sections.borrow_mut()[index].values.push(ConfigValue { spelling, value });
                     }

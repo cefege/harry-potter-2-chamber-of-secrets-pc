@@ -1101,7 +1101,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
 ) -> Result<(), O::Error> { unsafe {
     macro_rules! call {
         ($op:ident, $a:expr, $b:expr, $c:expr) => {
-            unsafe {
+            {
                 ops.call(
                     NotifyTextOp::$op,
                     $a as usize,
@@ -1289,7 +1289,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
                 return Ok(());
             }
             let mut options = [0u32; 1024];
-            unsafe {
+            {
                 ops.with_pre_login(|ops, error, fail_code| {
                     ops.call(NotifyTextOp::ParseText, text as usize, lit!("URL=").as_ptr() as usize, options.as_mut_ptr() as usize)?;
                     ops.call(NotifyTextOp::ConnectionSetRequestUrl, conn as usize, options.as_ptr() as usize, 0)?;
@@ -1380,7 +1380,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         {
             let package_map = ptr!(ConnectionPackageMap, conn, 0, 0);
             call!(PackageMapCompute, package_map, 0, 0);
-            unsafe {
+            {
                 ops.with_join_error(|ops, error| {
                     let request_url =
                         ops.call(NotifyTextOp::ConnectionRequestUrlText, conn as usize, 0, 0)? as *const u32;

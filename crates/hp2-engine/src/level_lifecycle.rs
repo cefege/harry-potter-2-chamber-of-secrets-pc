@@ -474,7 +474,7 @@ impl DestroyActorOps for NativeDestroyActorOps<'_> {
             services: self.services,
             channel: ptr::null_mut(),
         };
-        guarded(c"DestroyRules", || unsafe {
+        guarded(c"DestroyRules", || {
             destroy_actor_early_rules(&mut rules, self.actor, self.net_force)
         })
     }}

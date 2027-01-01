@@ -37,9 +37,9 @@ unsafe extern "C" fn far_move(
 ) -> i32 {
     unsafe {
         out_value.write({
-            let dest = unsafe { ptr::read(dest.cast::<FVector>()) };
+            let dest = { ptr::read(dest.cast::<FVector>()) };
             FAR_MOVE_CALLS.with(|n| n.set(n.get() + 1));
-            unsafe { (*actor.cast::<AActor>()).location = dest };
+            { (*actor.cast::<AActor>()).location = dest };
             1
         });
     }

@@ -379,7 +379,7 @@ pub unsafe fn tick_flush(
     driver: *mut UNetDriver,
 ) -> Result<(), Thrown> {
     unsafe {
-        tick_flush_with(driver, |connection| unsafe {
+        tick_flush_with(driver, |connection| {
             check((svc.drv_conn_tick)(connection))
         })
     }

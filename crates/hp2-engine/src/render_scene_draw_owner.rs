@@ -92,42 +92,42 @@ impl<'a> CoreDrawOps<'a> {
         if frame.is_null() {
             return Err(RuntimeError::new("Canonical scene draw operation has no frame"));
         }
-        let view = unsafe { (*frame).viewport.cast::<UViewport>() };
+        let view = { (*frame).viewport.cast::<UViewport>() };
         let actor = if view.is_null() {
             ptr::null_mut()
         } else {
-            unsafe { (*view).actor.cast::<AActor>() }
+            { (*view).actor.cast::<AActor>() }
         };
-        let level = unsafe { (*frame).level.cast::<ULevel>() };
+        let level = { (*frame).level.cast::<ULevel>() };
         let model = if level.is_null() {
             ptr::null_mut()
         } else {
-            unsafe { (*level).model.cast::<UModel>() }
+            { (*level).model.cast::<UModel>() }
         };
         let device = if view.is_null() {
             ptr::null_mut()
         } else {
-            unsafe { (*view).ren_dev.cast::<URenderDevice>() }
+            { (*view).ren_dev.cast::<URenderDevice>() }
         };
         match op {
             DrawOperation::Frame => {
                 if model.is_null() || actor.is_null() || device.is_null() {
                     return Err(RuntimeError::new("Canonical draw frame is missing Model, Actor, or RenderDevice"));
                 }
-                let nodes = unsafe { ptr::read_unaligned(ptr::addr_of!((*model).nodes)) };
+                let nodes = { ptr::read_unaligned(ptr::addr_of!((*model).nodes)) };
                 if nodes.array_num <= 0 {
                     return Err(RuntimeError::new("Canonical draw Model has no BSP nodes"));
                 }
-                let client = unsafe { (*view).outer.cast::<UClient>() };
+                let client = { (*view).outer.cast::<UClient>() };
                 if client.is_null() {
                     return Err(RuntimeError::new("Canonical draw Viewport has no Client"));
                 }
-                let actor_ref = unsafe { &*actor };
+                let actor_ref = { &*actor };
                 packet.p[0] = nodes.data;
                 packet.p[4] = actor_ref.region.zone;
-                packet.n[0] = unsafe { (*device).span_based as i32 };
-                packet.n[1] = unsafe { (*actor.cast::<APlayerPawn>()).rend_map };
-                packet.n[2] = unsafe { (*model).light_map.num };
+                packet.n[0] = { (*device).span_based as i32 };
+                packet.n[1] = { (*actor.cast::<APlayerPawn>()).rend_map };
+                packet.n[2] = { (*model).light_map.num };
                 packet.n[3] = i32::from((*client).no_lighting());
                 packet.n[4] = actor_ref.region.i_leaf;
                 packet.n[5] = i32::from((*device).coronas());
@@ -136,11 +136,11 @@ impl<'a> CoreDrawOps<'a> {
                     packet.n[9] = 1;
                 }
             }
-            DrawOperation::Clear => unsafe {
+            DrawOperation::Clear => {
                 crate::render_device_owner::clear_z(self.access, device)?;
             },
-            DrawOperation::Actor => unsafe { self.actor_query(packet)?; },
-            DrawOperation::DrawSprite => unsafe {
+            DrawOperation::Actor => { self.actor_query(packet)?; },
+            DrawOperation::DrawSprite => {
                 super::actor::draw_actor_sprite(
                     self.access,
                     self.render,
@@ -148,7 +148,7 @@ impl<'a> CoreDrawOps<'a> {
                     packet.p[0].cast(),
                 )?;
             },
-            DrawOperation::Icon => unsafe {
+            DrawOperation::Icon => {
                 super::actor::draw_icon(self.access, self.render, frame.cast(), packet)?;
             },
             DrawOperation::Surface
@@ -166,7 +166,7 @@ impl<'a> CoreDrawOps<'a> {
             | DrawOperation::Clip
             | DrawOperation::Triangles
             | DrawOperation::DecalTime
-            | DrawOperation::DecalTimeEnd => unsafe {
+            | DrawOperation::DecalTimeEnd => {
                 self.surface.call(self.render, frame.cast(), op, packet)?;
             },
             DrawOperation::CacheGet
@@ -180,10 +180,10 @@ impl<'a> CoreDrawOps<'a> {
             | DrawOperation::Lumos
             | DrawOperation::Debug
             | DrawOperation::Log
-            | DrawOperation::Flare => unsafe {
+            | DrawOperation::Flare => {
                 self.corona.call(self.render, frame.cast(), op, packet)?;
             },
-            DrawOperation::Sky => unsafe {
+            DrawOperation::Sky => {
                 let index = usize::try_from((*frame).zone_number)
                     .ok()
                     .filter(|&index| index < (*model).num_zones.max(0) as usize)
@@ -193,9 +193,9 @@ impl<'a> CoreDrawOps<'a> {
                 let class = self.access.native_class("Engine.SkyZoneInfo")?;
                 packet.n[0] = i32::from(!zone.is_null() && super::class_is_child_of((*zone.cast::<UObject>()).class.cast(), class));
             },
-            DrawOperation::Finish => unsafe { self.finish_frame(frame, packet)?; },
-            DrawOperation::Distance => unsafe { self.distance(frame, packet)?; },
-            DrawOperation::Valid => unsafe {
+            DrawOperation::Finish => { self.finish_frame(frame, packet)?; },
+            DrawOperation::Distance => { self.distance(frame, packet)?; },
+            DrawOperation::Valid => {
                 let target = packet.p[0].cast::<UObject>();
                 if target.is_null() {
                     return Err(RuntimeError::new("Canonical draw validity check has a null Actor"));
@@ -208,7 +208,7 @@ impl<'a> CoreDrawOps<'a> {
                     return Err(RuntimeError::new("Canonical draw Actor failed UObject::IsValid"));
                 }
             },
-            DrawOperation::GetDefaultTexture => unsafe {
+            DrawOperation::GetDefaultTexture => {
                 if actor.is_null() {
                     return Err(RuntimeError::new("Canonical default texture query has no Viewport Actor"));
                 }
@@ -218,7 +218,7 @@ impl<'a> CoreDrawOps<'a> {
                 }
                 packet.p[0] = (*actor_level).default_texture;
             },
-            DrawOperation::WorldTextureLod => unsafe {
+            DrawOperation::WorldTextureLod => {
                 let client = packet.p[0].cast::<UClient>();
                 if client.is_null() {
                     return Err(RuntimeError::new("Canonical world texture LOD query has no Client"));

@@ -333,27 +333,27 @@ impl DynamicOps for CoreDynamicOps<'_> {
             Op::Setup { actor, result } => {
                 if actor.is_null() { return self.fail("Null actor in dynamic sprite setup"); }
                 let actor = actor.cast::<AActor>();
-                let viewport = unsafe { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
+                let viewport = { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
                 if viewport.is_null() { return self.fail("Dynamic sprite frame has no viewport"); }
-                let view = unsafe { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
+                let view = { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
                 if view.is_null() { return self.fail("Dynamic sprite viewport has no actor"); }
-                let flags = unsafe { ptr::addr_of!((*view).show_flags).read_unaligned() };
-                let rend_map = unsafe { ptr::addr_of!((*view).rend_map).read_unaligned() };
-                let draw_type = unsafe { ptr::addr_of!((*actor).draw_type).read_unaligned() };
+                let flags = { ptr::addr_of!((*view).show_flags).read_unaligned() };
+                let rend_map = { ptr::addr_of!((*view).rend_map).read_unaligned() };
+                let draw_type = { ptr::addr_of!((*actor).draw_type).read_unaligned() };
                 let icons = flags & SHOW_ACTOR_ICONS != 0;
-                let mut texture = unsafe { ptr::addr_of!((*actor).texture).read_unaligned().cast::<UTexture>() };
+                let mut texture = { ptr::addr_of!((*actor).texture).read_unaligned().cast::<UTexture>() };
                 if icons && texture.is_null() {
                     let class = self.remember(self.access.native_class("Engine.Actor"))?;
-                    let defaults = self.remember(unsafe { self.access.default_object(class) })?.cast::<AActor>();
+                    let defaults = self.remember({ self.access.default_object(class) })?.cast::<AActor>();
                     if defaults.is_null() { return self.fail("Canonical default Actor is unavailable for icon rendering"); }
-                    texture = unsafe { ptr::addr_of!((*defaults).texture).read_unaligned().cast::<UTexture>() };
+                    texture = { ptr::addr_of!((*defaults).texture).read_unaligned().cast::<UTexture>() };
                 }
                 let particle = self.remember(self.access.native_class("Engine.ParticleFX"))?;
                 let shell_only = !particle.is_null()
-                    && unsafe { hp2_core::object_model::is_a(actor.cast(), particle.cast()) }
-                    && unsafe { (*actor.cast::<AParticleFX>()).b_shell_only() };
-                let viewport_width = unsafe { ptr::addr_of!((*viewport).size_x).read_unaligned() };
-                let viewport_height = unsafe { ptr::addr_of!((*viewport).size_y).read_unaligned() };
+                    && { hp2_core::object_model::is_a(actor.cast(), particle.cast()) }
+                    && { (*actor.cast::<AParticleFX>()).b_shell_only() };
+                let viewport_width = { ptr::addr_of!((*viewport).size_x).read_unaligned() };
+                let viewport_height = { ptr::addr_of!((*viewport).size_y).read_unaligned() };
                 *result = DynamicSetup {
                     sprite: matches!(draw_type, DRAW_SPRITE | DRAW_SPRITE_ANIM_ONCE),
                     mesh: draw_type == DRAW_MESH,
@@ -362,33 +362,33 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     is_ortho: matches!(rend_map, 13..=15),
                     is_realtime: flags & (SHOW_REAL_TIME | SHOW_PLAYER_CTRL) != 0,
                     texture_present: !texture.is_null(),
-                    texture_width: if texture.is_null() { 0 } else { unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() } },
-                    texture_height: if texture.is_null() { 0 } else { unsafe { ptr::addr_of!((*texture).base.v_size).read_unaligned() } },
+                    texture_width: if texture.is_null() { 0 } else { { ptr::addr_of!((*texture).base.u_size).read_unaligned() } },
+                    texture_height: if texture.is_null() { 0 } else { { ptr::addr_of!((*texture).base.v_size).read_unaligned() } },
                     shell_only,
                     viewport_width,
                     viewport_height,
-                    location: unsafe { ptr::addr_of!((*actor).location).read_unaligned() },
-                    sprite_proj_forward: unsafe { ptr::addr_of!((*actor).sprite_proj_forward).read_unaligned() },
-                    draw_scale: if icons { 1.0 } else { unsafe { ptr::addr_of!((*actor).draw_scale).read_unaligned() } },
+                    location: { ptr::addr_of!((*actor).location).read_unaligned() },
+                    sprite_proj_forward: { ptr::addr_of!((*actor).sprite_proj_forward).read_unaligned() },
+                    draw_scale: if icons { 1.0 } else { { ptr::addr_of!((*actor).draw_scale).read_unaligned() } },
                 };
                 Ok(())
             }
             Op::ProjectSprite { actor, visible, projection } => {
                 let actor = actor.cast::<AActor>();
                 if actor.is_null() { return self.fail("Null actor in dynamic sprite projection"); }
-                let viewport = unsafe { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
+                let viewport = { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
                 if viewport.is_null() { return self.fail("Dynamic sprite frame has no viewport"); }
-                let view = unsafe { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
+                let view = { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
                 if view.is_null() { return self.fail("Dynamic sprite viewport has no actor"); }
                 let screen = hp2_render::softln::ScreenFrame {
-                    rend_map: unsafe { ptr::addr_of!((*view).rend_map).read_unaligned() },
-                    coords: unsafe { ptr::addr_of!((*frame).coords).read_unaligned() },
-                    zoom: unsafe { ptr::addr_of!((*frame).zoom).read_unaligned() },
-                    fx2: unsafe { ptr::addr_of!((*frame).fx2).read_unaligned() },
-                    fy2: unsafe { ptr::addr_of!((*frame).fy2).read_unaligned() },
-                    proj_z: unsafe { ptr::addr_of!((*frame).proj).read_unaligned().z },
+                    rend_map: { ptr::addr_of!((*view).rend_map).read_unaligned() },
+                    coords: { ptr::addr_of!((*frame).coords).read_unaligned() },
+                    zoom: { ptr::addr_of!((*frame).zoom).read_unaligned() },
+                    fx2: { ptr::addr_of!((*frame).fx2).read_unaligned() },
+                    fy2: { ptr::addr_of!((*frame).fy2).read_unaligned() },
+                    proj_z: { ptr::addr_of!((*frame).proj).read_unaligned().z },
                 };
-                let location = unsafe { ptr::addr_of!((*actor).location).read_unaligned() };
+                let location = { ptr::addr_of!((*actor).location).read_unaligned() };
                 let projected = hp2_render::softln::project(&screen, location);
                 *visible = projected.visible;
                 *projection = hp2_render::dynamic_items::DynamicProjection {
@@ -407,15 +407,15 @@ impl DynamicOps for CoreDynamicOps<'_> {
             Op::ProjectBox { visible, bounds } => self.project_box(bounds, visible),
             Op::DynamicSlot { index, back, slot } => {
                 let model = self.model()?;
-                let nodes = unsafe { ptr::addr_of!((*model).nodes).read_unaligned() };
+                let nodes = { ptr::addr_of!((*model).nodes).read_unaligned() };
                 if index < 0 || index >= nodes.array_num || nodes.data.is_null() || !(0..=1).contains(&back) {
                     return self.fail("Canonical dynamic item cache index is invalid");
                 }
                 let cache = self.graph.with_dynamics_cache(|items| {
-                    if index >= items.len() as i32 { None } else { Some(unsafe { items.as_mut_ptr().cast::<hp2_abi::render_scene::FDynamicsCache>().add(index as usize) }) }
+                    if index >= items.len() as i32 { None } else { Some({ items.as_mut_ptr().cast::<hp2_abi::render_scene::FDynamicsCache>().add(index as usize) }) }
                 });
                 let Some(cache) = cache else { return self.fail("Canonical dynamic item cache is not initialized"); };
-                *slot = unsafe { ptr::addr_of_mut!((*cache).dynamics[back as usize]) };
+                *slot = { ptr::addr_of_mut!((*cache).dynamics[back as usize]) };
                 Ok(())
             }
             Op::AllocateRaster { start_y, end_y, raster } => {
@@ -426,12 +426,12 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     .ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow"));  })?;
                 let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("Dynamic raster exceeds memory stack limit"));  })?;
                 let memory = self.remember(self.graph.dynamic_memory())?;
-                *raster = unsafe { memory.push_bytes(size, std::mem::align_of::<FRasterPolyHeader>() as i32) }
+                *raster = { memory.push_bytes(size, std::mem::align_of::<FRasterPolyHeader>() as i32) }
                     .map_err(|error| { self.record(error.with_context("dynamic raster allocation"));  })?.cast();
                 Ok(())
             }
             Op::BspSplit { index, split } => {
-                let node = unsafe { &*self.node(index)? };
+                let node = { &*self.node(index)? };
                 *split = DynamicBspSplit {
                     plane: node.plane,
                     front: node.i_front,
@@ -460,15 +460,15 @@ impl DynamicOps for CoreDynamicOps<'_> {
                         fallback
                     }
                 };
-                let allocated = unsafe { memory.push_bytes(std::mem::size_of::<FSpanBuffer>() as i32, std::mem::align_of::<FSpanBuffer>() as i32) }
+                let allocated = { memory.push_bytes(std::mem::size_of::<FSpanBuffer>() as i32, std::mem::align_of::<FSpanBuffer>() as i32) }
                     .map_err(|error| { self.record(error.with_context("dynamic span allocation"));  })?.cast::<FSpanBuffer>();
-                unsafe { allocated.write(std::mem::zeroed()); }
-                if let Some(field) = destination { unsafe { field.write(allocated); } }
-                let start = unsafe { ptr::addr_of!((*raster).start_y).read_unaligned() };
-                let end = unsafe { ptr::addr_of!((*raster).end_y).read_unaligned() };
+                { allocated.write(std::mem::zeroed()); }
+                if let Some(field) = destination { { field.write(allocated); } }
+                let start = { ptr::addr_of!((*raster).start_y).read_unaligned() };
+                let end = { ptr::addr_of!((*raster).end_y).read_unaligned() };
                 let stack = memory.as_ptr().cast::<c_void>();
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
-                unsafe { hp2_render::span::alloc_index(&alloc, &mut *allocated, start, end, stack) }
+                { hp2_render::span::alloc_index(&alloc, &mut *allocated, start, end, stack) }
                     .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span index allocation failed"));  })?;
                 *span = allocated;
                 Ok(())
@@ -480,14 +480,14 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 } else {
                     let engine = self.access.owner_context::<crate::core_owner::EngineState>()
                         .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic link has no Engine owner"));  })?;
-                    unsafe { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &engine.memory)?); }
+                    { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &engine.memory)?); }
                     return Ok(());
                 };
-                unsafe { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &memory)?); }
+                { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &memory)?); }
                 Ok(())
             }
             Op::LightBsp { index, actor, result } => {
-                let node = unsafe { *self.node(index)? };
+                let node = { *self.node(index)? };
                 let actor = actor.cast::<AActor>();
                 if actor.is_null() { return self.fail("Null actor in dynamic light BSP query"); }
                 *result = DynamicLightInfo {
@@ -496,10 +496,10 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     back: node.i_back,
                     front_leaf: node.i_leaf[1],
                     back_leaf: node.i_leaf[0],
-                    special_lit: unsafe { (*actor).b_special_lit() },
-                    location: unsafe { ptr::addr_of!((*actor).location).read_unaligned() },
-                    light_radius: crate::actor::world_light_radius(unsafe { &*actor }),
-                    volumetric_radius: crate::actor::world_volumetric_radius(unsafe { &*actor }),
+                    special_lit: { (*actor).b_special_lit() },
+                    location: { ptr::addr_of!((*actor).location).read_unaligned() },
+                    light_radius: crate::actor::world_light_radius({ &*actor }),
+                    volumetric_radius: crate::actor::world_volumetric_radius({ &*actor }),
                 };
                 Ok(())
             }
@@ -510,13 +510,13 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 Ok(())
             }
             Op::SurfaceLightStorage { index, result, slot, indices, count } => {
-                let node = unsafe { *self.node(index)? };
+                let node = { *self.node(index)? };
                 let model = self.model()?;
-                let surfs = unsafe { ptr::addr_of!((*model).surfs).read_unaligned() };
+                let surfs = { ptr::addr_of!((*model).surfs).read_unaligned() };
                 if node.i_surf < 0 || node.i_surf >= surfs.array_num || surfs.data.is_null() {
                     return self.fail("Canonical dynamic surface index is invalid");
                 }
-                let surf = unsafe { &*surfs.data.cast::<FBspSurf>().add(node.i_surf as usize) };
+                let surf = { &*surfs.data.cast::<FBspSurf>().add(node.i_surf as usize) };
                 *result = DynamicSurfaceInfo {
                     surface: node.i_surf, plane: node.i_plane, has_light_map: surf.i_light_map >= 0,
                     special_lit: surf.poly_flags & PF_SPECIAL_LIT != 0, max_dynamic_lights: self.graph.max_surf_lights(),
@@ -530,14 +530,14 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 if head.is_null() { return self.fail("Null dynamic volumetric-link head"); }
                 let actor_record = actor.cast::<AActor>();
                 if actor_record.is_null() { return self.fail("Null actor in dynamic volumetric link"); }
-                let location = unsafe { ptr::addr_of!((*actor_record).location).read_unaligned() };
+                let location = { ptr::addr_of!((*actor_record).location).read_unaligned() };
                 let memory = self.remember(self.graph.dynamic_memory())?;
-                let link = self.allocate_link(FVolActorLink { location, actor, next: unsafe { head.read_unaligned() }, volumetric: i32::from(volumetric) }, &memory)?;
-                unsafe { head.write_unaligned(link); }
+                let link = self.allocate_link(FVolActorLink { location, actor, next: { head.read_unaligned() }, volumetric: i32::from(volumetric) }, &memory)?;
+                { head.write_unaligned(link); }
                 Ok(())
             }
             Op::Statistics { index, value } => {
-                let stats = unsafe { &mut *self.graph.stats_ptr() };
+                let stats = { &mut *self.graph.stats_ptr() };
                 match index {
                     0 => stats.num_sprites = stats.num_sprites.wrapping_add(value),
                     1 => stats.num_chunks = stats.num_chunks.wrapping_add(value),
@@ -551,23 +551,23 @@ impl DynamicOps for CoreDynamicOps<'_> {
             }
             Op::CopyFromRaster { destination, source, raster, drawn } => {
                 if destination.is_null() || source.is_null() || raster.is_null() { return self.fail("Invalid dynamic raster copy arguments"); }
-                let start = unsafe { ptr::addr_of!((*raster).start_y).read_unaligned() };
-                let end = unsafe { ptr::addr_of!((*raster).end_y).read_unaligned() };
+                let start = { ptr::addr_of!((*raster).start_y).read_unaligned() };
+                let end = { ptr::addr_of!((*raster).end_y).read_unaligned() };
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
-                *drawn = unsafe { hp2_render::span::copy_from_raster(&alloc, &mut *destination, &*source, start, end, raster.add(1).cast()) }
+                *drawn = { hp2_render::span::copy_from_raster(&alloc, &mut *destination, &*source, start, end, raster.add(1).cast()) }
                     .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic raster span copy failed"));  })? != 0;
                 Ok(())
             }
             Op::ReleaseSpan { span } => {
                 if span.is_null() { return self.fail("Null dynamic span release buffer"); }
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
-                unsafe { hp2_render::span::release(&alloc, &mut *span); }
+                { hp2_render::span::release(&alloc, &mut *span); }
                 Ok(())
             }
             Op::MergeSpan { destination, source } => {
                 if destination.is_null() || source.is_null() { return self.fail("Invalid dynamic span merge buffers"); }
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
-                unsafe { hp2_render::span::merge_with(&alloc, &mut *destination, &*source) }
+                { hp2_render::span::merge_with(&alloc, &mut *destination, &*source) }
                     .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span merge failed"));  })?;
                 Ok(())
             }
@@ -575,7 +575,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let Some(mark) = self.span_mark.borrow_mut().take() else { return self.fail("Dynamic span-mark cleanup has no active mark"); };
                 let engine = self.access.owner_context::<crate::core_owner::EngineState>()
                     .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner"));  })?;
-                unsafe { engine.memory.pop(&mark); }
+                { engine.memory.pop(&mark); }
                 Ok(())
             }
         }
@@ -669,24 +669,24 @@ pub(super) unsafe fn setup_dynamics(
             .take()
             .unwrap_or_else(|| RuntimeError::new("Canonical dynamic setup failed"))
     })?;
-    let node_count = unsafe { ptr::addr_of!((*model).nodes.array_num).read_unaligned() };
+    let node_count = { ptr::addr_of!((*model).nodes.array_num).read_unaligned() };
     if node_count < 0 {
         return Err(RuntimeError::new("Negative canonical dynamic BSP node count"));
     }
 
-    let viewport = unsafe { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
+    let viewport = { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
     if viewport.is_null() {
         return Err(RuntimeError::new("Canonical dynamic scene frame has no viewport"));
     }
-    let view = unsafe { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
+    let view = { ptr::addr_of!((*viewport).actor).read_unaligned().cast::<APlayerPawn>() };
     if view.is_null() {
         return Err(RuntimeError::new("Canonical dynamic viewport has no actor"));
     }
-    let flags = unsafe { ptr::addr_of!((*view).show_flags).read_unaligned() };
+    let flags = { ptr::addr_of!((*view).show_flags).read_unaligned() };
     if !hp2_render::sprite::dynamics_enabled(node_count, flags & 0x8 != 0) {
         return Ok(());
     }
-    let frame_device = unsafe {
+    let frame_device = {
         ptr::addr_of!((*viewport).ren_dev)
             .read_unaligned()
             .cast::<hp2_abi::engine::generated::URenderDevice>()
@@ -694,7 +694,7 @@ pub(super) unsafe fn setup_dynamics(
     let high_detail = if frame_device.is_null() {
         false
     } else {
-        unsafe { (*frame_device).high_detail_actors() }
+        { (*frame_device).high_detail_actors() }
     };
     let shadow_trace_pass = crate::live_trace_owner::shadow_admission_begin_pass(access);
     let allocated = ops.graph.with_dynamics_cache(|cache| {
@@ -717,13 +717,13 @@ pub(super) unsafe fn setup_dynamics(
     }
 
     if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
-        unsafe { dynamic_stat_clock(&mut (*ops.graph.stats_ptr()).filter_time); }
+        { dynamic_stat_clock(&mut (*ops.graph.stats_ptr()).filter_time); }
     }
-    let level = unsafe { ptr::addr_of!((*frame).level).read_unaligned().cast::<ULevel>() };
+    let level = { ptr::addr_of!((*frame).level).read_unaligned().cast::<ULevel>() };
     if level.is_null() {
         return Err(RuntimeError::new("Canonical dynamic scene frame has no level"));
     }
-    let actors = unsafe { ptr::addr_of!((*level).base.actors).read_unaligned() };
+    let actors = { ptr::addr_of!((*level).base.actors).read_unaligned() };
     if actors.array_num < 0 || (actors.array_num != 0 && actors.data.is_null()) {
         return Err(RuntimeError::new("Canonical dynamic actor array is invalid"));
     }
@@ -732,7 +732,7 @@ pub(super) unsafe fn setup_dynamics(
     let brush_class = access.native_class("Engine.Brush")?;
     let mut index = 0;
     while index < actors.array_num {
-        let actor = unsafe { actors.data.cast::<*mut AActor>().add(index as usize).read_unaligned() };
+        let actor = { actors.data.cast::<*mut AActor>().add(index as usize).read_unaligned() };
         let outer_admitted = if actor.is_null() {
             false
         } else {
@@ -741,9 +741,9 @@ pub(super) unsafe fn setup_dynamics(
                 true,
                 high_detail_actor,
                 high_detail,
-                unsafe { (*frame.cast::<hp2_abi::render_scene::FSceneNode>()).recursion },
-                unsafe { (*view).base.b_behind_view() },
-                unsafe { (*view).view_target.cast::<AActor>() == actor },
+                { (*frame.cast::<hp2_abi::render_scene::FSceneNode>()).recursion },
+                { (*view).base.b_behind_view() },
+                { (*view).view_target.cast::<AActor>() == actor },
             )
         };
         if outer_admitted {
@@ -758,12 +758,12 @@ pub(super) unsafe fn setup_dynamics(
                         }
                     };
                 }
-                let actor_ref = unsafe { &*actor };
+                let actor_ref = { &*actor };
                 Ok(match op {
                     0 => actor == exclude,
                     1 => if editor { actor_ref.b_hidden_ed() } else { actor_ref.b_hidden() },
                     2 => {
-                        let is_player = unsafe {
+                        let is_player = {
                             hp2_core::object_model::is_a(view.cast(), player_pawn_class.cast())
                         };
                         (editor && flags & SHOW_PLAYER_CTRL == 0)
@@ -772,17 +772,17 @@ pub(super) unsafe fn setup_dynamics(
                     3 => actor_ref.visibility_radius == 0.0 || {
                         let delta = hp2_core::math::vector_sub(
                             actor_ref.location,
-                            unsafe { (*frame).coords.origin },
+                            { (*frame).coords.origin },
                         );
                         hp2_core::ansi_math::sqrt(hp2_core::math::vector_size_sq_2d(delta) as f64)
                             < actor_ref.visibility_radius as f64
                     },
                     4 => actor_ref.visibility_height == 0.0
-                        || (actor_ref.location.z - unsafe { (*frame).coords.origin.z }).abs()
+                        || (actor_ref.location.z - { (*frame).coords.origin.z }).abs()
                             < actor_ref.visibility_height,
                     5 => actor_ref.b_only_owner_see(),
                     6 => crate::actor::is_owned_by(actor, view.cast()) != 0,
-                    7 => unsafe { (*view).base.b_behind_view() },
+                    7 => { (*view).base.b_behind_view() },
                     _ => false,
                 })
             };
@@ -795,7 +795,7 @@ pub(super) unsafe fn setup_dynamics(
                     .unwrap_or_else(|| RuntimeError::new("Canonical dynamic actor admission failed"))
             })?;
             if inner_admitted {
-                let moving_brush = unsafe {
+                let moving_brush = {
                     crate::actor::is_moving_brush_with(actor, |value, class| {
                         debug_assert_eq!(class, crate::actor::class::ABRUSH);
                         Ok(hp2_core::object_model::is_a(value, brush_class.cast()))
@@ -803,8 +803,8 @@ pub(super) unsafe fn setup_dynamics(
                 }
                 .map_err(|_| RuntimeError::new("Canonical moving-brush class query failed"))?;
                 if moving_brush {
-                    if !unsafe { ptr::addr_of!((*level).brush_tracker).read_unaligned() }.is_null() {
-                        unsafe { crate::dynbsp_owner::update(access, level, actor)?; }
+                    if !{ ptr::addr_of!((*level).brush_tracker).read_unaligned() }.is_null() {
+                        { crate::dynbsp_owner::update(access, level, actor)?; }
                     }
                 } else {
                     create_dynamic_actor(&mut ops, frame, actor)?;
@@ -812,11 +812,11 @@ pub(super) unsafe fn setup_dynamics(
                 }
             }
 
-            let actor_ref = unsafe { &*actor };
+            let actor_ref = { &*actor };
             let mut max_radius = 0.0;
             let light_admitted = hp2_render::sprite::dynamics_light_admitted(|op| {
                 let plane_admits = |index: usize, radius: f32| {
-                    let plane = unsafe { (*frame).view_planes[index] };
+                    let plane = { (*frame).view_planes[index] };
                     !(hp2_core::math::plane_dot(plane, actor_ref.location) < -radius)
                 };
                 Ok(match op {
@@ -832,7 +832,7 @@ pub(super) unsafe fn setup_dynamics(
                     5..=8 => plane_admits((op - 5) as usize, max_radius),
                     9 => {
                         let zone = actor_ref.region.zone.cast::<hp2_abi::engine::generated::AZoneInfo>();
-                        !zone.is_null() && unsafe { (*zone).b_fog_zone() }
+                        !zone.is_null() && { (*zone).b_fog_zone() }
                             && actor_ref.volume_radius != 0 && actor_ref.volume_brightness != 0
                     }
                     10..=13 => plane_admits(
@@ -844,12 +844,12 @@ pub(super) unsafe fn setup_dynamics(
             })
             .map_err(|_| RuntimeError::new("Canonical dynamic light admission failed"))?;
             if let Some(volumetric) = light_admitted {
-                let result = unsafe {
+                let result = {
                     dynamic_items::light_with_ops(&mut ops, frame.cast(), 0, actor.cast(), volumetric, false)
                 };
                 finish(result, &ops, "Canonical dynamic light creation failed")?;
                 if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
-                    unsafe {
+                    {
                         let stats = &mut *ops.graph.stats_ptr();
                         stats.dyn_light_actors = stats.dyn_light_actors.wrapping_add(1);
                     }
@@ -859,7 +859,7 @@ pub(super) unsafe fn setup_dynamics(
         index += 1;
     }
     if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
-        unsafe { dynamic_stat_unclock(&mut (*ops.graph.stats_ptr()).filter_time); }
+        { dynamic_stat_unclock(&mut (*ops.graph.stats_ptr()).filter_time); }
     }
     Ok(())
 }}

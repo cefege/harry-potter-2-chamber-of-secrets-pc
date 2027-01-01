@@ -689,7 +689,7 @@ unsafe fn frozen_get_enum_frame_arm(access: CoreAccess<'_>, _: *mut UObject, fra
     let enum_class = access.native_class("Enum")?;
     if !enumeration.is_null() && unsafe { crate::object_model::is_a(enumeration.cast(), enum_class.cast()) } && index >= 0 {
         let names = unsafe { &(*enumeration.cast::<UEnum>()).names };
-        let (count, data) = unsafe { (names.num, names.data.cast::<i32>()) };
+        let (count, data) = { (names.num, names.data.cast::<i32>()) };
         if index < count && !data.is_null() {
             unsafe { result.cast::<i32>().write(data.add(index as usize).read_unaligned()); }
         }

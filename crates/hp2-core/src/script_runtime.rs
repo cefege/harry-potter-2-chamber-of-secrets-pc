@@ -459,11 +459,11 @@ impl<'owner> CoreAccess<'owner> {
             if spec.default_for.is_some() {
                 for argument in 0..call.presence().len() {
                     if !call.presence()[argument] && !call.default_is_resolved(argument) {
-                        unsafe { self.resolve_omitted_native_default(object, function, call, argument) }?;
+                        { self.resolve_omitted_native_default(object, function, call, argument) }?;
                     }
                 }
             }
-            unsafe { self.run_frame_free_native(object, function, spec, call) }
+            { self.run_frame_free_native(object, function, spec, call) }
         }) }.map_err(|error| error.with_context(&crate::vm_owner::native_error_context(native, opcode)))
     }
 
@@ -971,7 +971,7 @@ unsafe fn serialize_storage(access: CoreAccess<'_>, root: &FunctionStorage, arch
         }
         if flags & CPF_RETURN_PARM != 0 && root.result_ready() {
             if let Some(result) = root.result {
-                let in_place = offset >= 0 && result.address == unsafe { root.storage.address.wrapping_add(offset as usize) };
+                let in_place = offset >= 0 && result.address == { root.storage.address.wrapping_add(offset as usize) };
                 if !in_place || !visit_storage { unsafe { serialize_property(access, property, result, archive)?; } }
             }
         }

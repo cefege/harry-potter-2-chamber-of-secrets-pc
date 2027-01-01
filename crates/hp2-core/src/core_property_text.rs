@@ -99,7 +99,7 @@ unsafe fn export_bound(access: CoreAccess<'_>, property: *mut UProperty, value: 
             bound
         }
         Kind::TextFixed => {
-            let fixed = unsafe { property.cast::<hp2_abi::engine::generated::UFixedArrayProperty>() };
+            let fixed = { property.cast::<hp2_abi::engine::generated::UFixedArrayProperty>() };
             let inner = unsafe { (*fixed).inner.cast::<UProperty>() };
             let count = unsafe { (*fixed).count };
             if inner.is_null() || count < 0 { return Err(RuntimeError::new("Invalid fixed array property")); }

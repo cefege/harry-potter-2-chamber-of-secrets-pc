@@ -791,7 +791,7 @@ pub unsafe fn test_reach(
         scout_far_move(svc, level, scout, start, 0)?;
         (*scout).base.physics = 1; // PHYS_Walking
         let mut result = 0;
-        scout_status(unsafe {
+        scout_status({
             (svc.point_reachable)(scout.cast(), ptr::from_ref(&end).cast(), &mut result)
         })?;
         scout_far_move(svc, level, scout, old_location, 1)?;

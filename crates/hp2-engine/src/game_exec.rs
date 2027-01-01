@@ -214,14 +214,14 @@ pub struct Hp2GameExecServices {
 macro_rules! checked {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe { ($f)($($arg,)* out.as_mut_ptr()) };
+        let status = { ($f)($($arg,)* out.as_mut_ptr()) };
         if status != 0 { return Err(status); }
-        unsafe { out.assume_init() }
+        { out.assume_init() }
     }};
 }
 macro_rules! checked_void {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
-        let status = unsafe { ($f)($($arg),*) };
+        let status = { ($f)($($arg),*) };
         if status != 0 { return Err(status); }
     }};
 }
@@ -254,7 +254,7 @@ fn app_is_digit(c: u32) -> bool {
 
 /// `Client && Client->Viewports.Num()`.
 unsafe fn has_client_viewports(s: &Hp2GameExecServices, engine: *mut c_void) -> Result<bool, i32> {
-    unsafe {
+    {
         let client = checked!(s.engine_client, engine);
         Ok(!client.is_null() && checked!(s.client_viewport_count, client) != 0)
     }
@@ -265,7 +265,7 @@ unsafe fn client_viewport0(
     s: &Hp2GameExecServices,
     engine: *mut c_void,
 ) -> Result<*mut c_void, i32> {
-    unsafe {
+    {
         Ok(checked!(
             s.client_viewport0,
             checked!(s.engine_client, engine)
@@ -280,7 +280,7 @@ unsafe fn close_server_channel(
     engine: *mut c_void,
     pending: bool,
 ) -> Result<(), i32> {
-    unsafe {
+    {
         let root = if pending {
             checked!(s.engine_pending, engine)
         } else {
@@ -400,12 +400,12 @@ pub unsafe fn browse_condition(
     browse_result: i32,
     error: *mut c_void,
 ) -> Result<i32, i32> {
-    unsafe { Ok((browse_result == 0 && checked!(s.browse_error_is_empty, error) == 0) as i32) }
+    { Ok((browse_result == 0 && checked!(s.browse_error_is_empty, error) == 0) as i32) }
 }
 
 /// `GIsServer && !GIsClient`.
 unsafe fn is_server_only(s: &Hp2GameExecServices) -> Result<bool, i32> {
-    unsafe { Ok(checked!(s.is_server) != 0 && checked!(s.is_client) == 0) }
+    { Ok(checked!(s.is_server) != 0 && checked!(s.is_client) == 0) }
 }
 /// Cursor ParseCommand uses in the original GameEngine policy.
 #[derive(Clone, Copy)]
@@ -578,7 +578,7 @@ impl ExecOps for NativeExecOps<'_> {
             ExecCursor::Command => &mut command.cmd,
             ExecCursor::Tail => &mut command.tail,
         };
-        Ok(unsafe { checked!(self.0.parse_command, stream, keyword.as_ptr()) != 0 })
+        Ok({ checked!(self.0.parse_command, stream, keyword.as_ptr()) != 0 })
     }
 
     unsafe fn is_server_only(&mut self) -> Result<bool, i32> {

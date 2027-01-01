@@ -1342,7 +1342,7 @@ pub mod helpers_core {
                     let p = (*(*src.add(j))).point;
                     let q = (*(*src.add(i))).point;
                     ptr::addr_of_mut!((*t).point).write(lerp_vector(a / (a - b), &p, &q));
-                    crate::particle_shard::project_raw(t, unsafe { (*t).point }, &particle_frame(&*frame));
+                    crate::particle_shard::project_raw(t, { (*t).point }, &particle_frame(&*frame));
                 }
             }
             *result = n as i32;
@@ -2224,7 +2224,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
                         *num_pts = count as i32;
                         j += 1;
                         if count >= MAX_FINAL_VERTICES
-                            && unsafe { ops.check_capacity(count as i32) } == 0
+                            && { ops.check_capacity(count as i32) } == 0
                         {
                             return -1;
                         }
@@ -2248,7 +2248,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
                 prev = i;
             }
             let mut material = Hp2ScenePipelineHelperDecalMaterial::default();
-            if unsafe { ops.material(decal, &mut material) } == 0 {
+            if { ops.material(decal, &mut material) } == 0 {
                 return -1;
             }
             let unlit = clamp(

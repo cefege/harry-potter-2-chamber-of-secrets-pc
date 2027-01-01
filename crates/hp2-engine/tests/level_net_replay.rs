@@ -176,7 +176,7 @@ unsafe extern "C" fn parse_token_fstring(
     result: *mut i32,
 ) -> i32 {
     unsafe {
-        *result = (DEMO_FILE.with(Cell::get) as i32);
+        *result = DEMO_FILE.with(Cell::get) as i32;
     }
     0
 }
@@ -297,13 +297,13 @@ unsafe fn set_level_linker_present(level: &mut ULevel) {
 
 unsafe extern "C" fn fstring_ne_text(h: *mut c_void, text: *const u32, result: *mut i32) -> i32 {
     unsafe {
-        *result = (if DEMO_FILE.with(Cell::get) {
+        *result = if DEMO_FILE.with(Cell::get) {
                 0
             } else if h == level_info_next_url_ptr() {
                 NEXT_URL_NONEMPTY.with(Cell::get) as i32
             } else {
                 (decode(h.cast()) != decode(text)) as i32
-            });
+            };
     }
     0
 }
@@ -438,7 +438,7 @@ unsafe extern "C" fn game_build_server_master_map(
 
 unsafe extern "C" fn game_engine_server_actors_num(_ge: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = ((ACTOR_MODE.with(Cell::get) != 0) as i32);
+        *result = (ACTOR_MODE.with(Cell::get) != 0) as i32;
     }
     0
 }
@@ -588,13 +588,13 @@ unsafe extern "C" fn level_spawn_actor_construct(
     out: *mut usize,
 ) -> i32 {
     unsafe {
-        *out = (if ACTOR_MODE.with(Cell::get) == 1 {
+        *out = if ACTOR_MODE.with(Cell::get) == 1 {
                 DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tnull".to_string()));
                 0
             } else {
                 DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tactor".to_string()));
                 actor_ptr() as usize
-            });
+            };
     }
     0
 }
@@ -618,7 +618,7 @@ unsafe extern "C" fn app_strchr(text: *const u32, ch: u32, result: *mut *const u
 
 unsafe extern "C" fn tfield_iter_valid(_it: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = (FIELD_ITER_VALID.with(Cell::get) as i32);
+        *result = FIELD_ITER_VALID.with(Cell::get) as i32;
     }
     0
 }
@@ -651,7 +651,7 @@ unsafe extern "C" fn uproperty_name_stricmp(
 
 unsafe extern "C" fn uproperty_is_config(_it: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
-        *result = ((ACTOR_MODE.with(Cell::get) == 3) as i32);
+        *result = (ACTOR_MODE.with(Cell::get) == 3) as i32;
     }
     0
 }
@@ -743,11 +743,11 @@ unsafe extern "C" fn localize_error_assign(
 
 unsafe extern "C" fn uobject_get_name(obj: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (if obj == fake_handle() || LEVEL_NAMED.with(Cell::get) {
+        *result = if obj == fake_handle() || LEVEL_NAMED.with(Cell::get) {
                 LEVEL_NAME.as_ptr()
             } else {
                 EMPTY_TEXT.as_ptr()
-            });
+            };
     }
     0
 }
@@ -976,7 +976,7 @@ unsafe extern "C" fn uobject_get_full_name(_obj: *mut c_void, result: *mut *cons
 
 unsafe extern "C" fn fstring_text(h: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
-        *result = (if h == url_map_ptr() {
+        *result = if h == url_map_ptr() {
                 if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) {
                     DEMO1.as_ptr()
                 } else {
@@ -984,7 +984,7 @@ unsafe extern "C" fn fstring_text(h: *mut c_void, result: *mut *const u32) -> i3
                 }
             } else {
                 h as *const u32
-            });
+            };
     }
     0
 }

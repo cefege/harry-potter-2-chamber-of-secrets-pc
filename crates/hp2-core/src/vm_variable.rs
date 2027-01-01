@@ -462,7 +462,7 @@ unsafe fn operand<S: VmVariableStorage>(
 }
 
 unsafe fn offset<S: VmVariableStorage>(property: Object, s: &S) -> isize {
-    unsafe { s.field(property, Hp2VmVariableField::VmVariableOffset) as isize }
+    { s.field(property, Hp2VmVariableField::VmVariableOffset) as isize }
 }
 
 /// Execute one reflected variable/context/assignment operation against direct
@@ -664,7 +664,7 @@ where
                     size as usize,
                     if op == VmVariableStructMember { 0 } else { size as usize },
                     result,
-                    &mut |first, second| unsafe {
+                    &mut |first, second| {
                         scratch_with(op, e, property, structure, first, second, result, s, step)
                     },
                 )?;

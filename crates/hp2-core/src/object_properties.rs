@@ -270,7 +270,7 @@ pub(crate) unsafe fn exit_typed_properties<E>(
     while !property.is_null() {
         let property_offset = offset(property);
         if property_offset != 0 {
-            destroy(property, unsafe { data.wrapping_add(property_offset as usize).cast() })?;
+            destroy(property, { data.wrapping_add(property_offset as usize).cast() })?;
         }
         property = next(property);
     }

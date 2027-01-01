@@ -159,7 +159,7 @@ pub unsafe fn exec(
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;
-                unsafe { exec_viewport_commands(svc, viewport, command.cast(), ar) }
+                { exec_viewport_commands(svc, viewport, command.cast(), ar) }
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;
@@ -297,7 +297,7 @@ unsafe fn exec_viewport_commands(
     unsafe {
         viewport_commands_with(
             cmd.cast(),
-            |cursor, token| unsafe {
+            |cursor, token| {
                 let cursor = &mut *(cursor as *mut *const TChar).cast::<*const c_void>();
                 match_command(svc, cursor, token.cast())
             },
@@ -418,23 +418,23 @@ unsafe fn net_speed(
             rate,
             want_lan,
             !driver.is_null(),
-            || unsafe {
+            || {
                 checked_unit!((svc.player_set_configured_internet_speed)(rate));
                 Ok(())
             },
-            || unsafe {
+            || {
                 let driver = driver.cast::<UNetDriver>();
                 Ok(((*driver).server_connection, (*driver).max_client_rate))
             },
-            |connection| unsafe {
+            |connection| {
                 Ok(checked_value!((svc.connection_has_lan_option)(connection)) != 0)
             },
-            |connection, speed| unsafe {
+            |connection, speed| {
                 (*connection.cast::<UNetConnection>()).current_net_speed = speed;
                 (*vp).current_net_speed = speed;
                 Ok(())
             },
-            |connection, rate| unsafe {
+            |connection, rate| {
                 checked_unit!((svc.connection_logf_int)(connection, tstr!("NETSPEED %i"), rate));
                 Ok(())
             },
@@ -756,7 +756,7 @@ pub unsafe fn render_dev_exec(
             rd.cast(),
             cmd.cast(),
             |cursor, token| {
-                Ok(unsafe {
+                Ok({
                     checked_value!((svc.parse_command)(cursor.cast(), token.cast())) != 0
                 })
             },
@@ -883,7 +883,7 @@ unsafe fn write_bitmap_headers(
 /// The C++ writes R,G,B despite BMP expecting B,G,R; kept as-is.
 #[inline]
 unsafe fn write_pixel(svc: &CameraServices, ar: *mut c_void, pixel: *const FColor) -> Res<()> { unsafe {
-    write_pixel_with(pixel, |bytes| unsafe {
+    write_pixel_with(pixel, |bytes| {
         checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32));
         Ok(())
     })

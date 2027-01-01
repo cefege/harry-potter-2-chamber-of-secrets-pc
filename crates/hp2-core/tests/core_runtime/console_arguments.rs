@@ -20,7 +20,7 @@ fn production_console_string_arguments_consume_one_token_and_preserve_the_remain
     let access = owner.access();
     let class = access.native_class("System").unwrap();
     // This is the actual native StrProperty descriptor, not an adapter double.
-    let property = unsafe { find_field(access, class.cast(), "CachePath").unwrap() };
+    let property = { find_field(access, class.cast(), "CachePath").unwrap() };
     for (input, expected, consumed) in [
         ("GSTATE020 next", "GSTATE020", "GSTATE020".len()),
         ("\"a path with spaces\" next", "a path with spaces", "\"a path with spaces\"".len()),

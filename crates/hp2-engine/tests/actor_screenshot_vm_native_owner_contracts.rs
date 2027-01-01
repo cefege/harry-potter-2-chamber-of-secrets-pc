@@ -234,7 +234,7 @@ fn run() {
             source.iter().all(|pixel| *pixel == expected_clear),
             "known linear clear color, gamma-1 postprocess, and non-sRGB RGBA8 readback"
         );
-        let source_bytes = unsafe {
+        let source_bytes = {
             std::slice::from_raw_parts(
                 source.as_ptr().cast::<u8>(),
                 source.len() * size_of::<FColor>(),

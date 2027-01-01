@@ -413,7 +413,7 @@ impl MeshDrawOps for CoreMeshDrawOps<'_> {
     }
 
     fn light_vertex(&mut self, vertex: &mut LodLightVertex) -> Result<(), ()> {
-        let sample = unsafe { vertex.sample };
+        let sample = { vertex.sample };
         if sample.is_null() { return self.fail("Mesh light vertex has no sample"); }
         let mut fog = unsafe {
             hp2_render::light::FogVertex {

@@ -511,7 +511,7 @@ pub(crate) unsafe fn flush_with<E>(
     mut current_client: impl FnMut(*mut c_void) -> Result<*mut c_void, E>,
     mut client_flush: impl FnMut(*mut c_void, i32) -> Result<(), E>,
 ) -> Result<(), E> {
-    unsafe {
+    {
         cache_flush(engine)?;
         let client = current_client(engine)?;
         if !client.is_null() { client_flush(client, allow_precache)?; }

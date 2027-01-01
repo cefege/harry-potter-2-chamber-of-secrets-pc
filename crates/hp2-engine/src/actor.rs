@@ -947,7 +947,7 @@ impl ActorTouchOps for NativeActorTouchOps<'_> {
     type Error = i32;
 
     unsafe fn validate_pair(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<(), i32> {
-        unsafe {
+        {
             touch_check(self.svc, !actor.is_null(), c"Actor", 1290)?;
             touch_check(self.svc, !other.is_null(), c"Other", 1291)?;
             touch_check(self.svc, actor != other, c"Actor!=Other", 1292)?;

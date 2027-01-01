@@ -246,7 +246,7 @@ impl ArchiveMapping for SaveMapping<'_> {
             // serializing their reference reads the untouched null index.
             None if flags & RF_TRANSIENT != 0 && flags & RF_PUBLIC == 0 => Ok(0),
             None => Err(save_error("Object is not mapped for package save").with_utf32_context(
-                unsafe { crate::core_lifetime::object_full_name(self.access, object)? },
+                { crate::core_lifetime::object_full_name(self.access, object)? },
             )),
         }
     }

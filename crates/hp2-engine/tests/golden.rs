@@ -451,7 +451,7 @@ impl WindRig {
             WINDS.with(|registry| {
                 registry
                     .borrow_mut()
-                    .retain(|&p| !std::ptr::eq(p, &mut **w))
+                    .retain(|&p| !std::ptr::eq(p, &**w))
             });
         }
         self.winds.clear();

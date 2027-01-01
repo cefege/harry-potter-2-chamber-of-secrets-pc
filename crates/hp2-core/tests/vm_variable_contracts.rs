@@ -452,7 +452,7 @@ fn resolver_reentry_advances_live_cursor_not_saved_cursor() {
         let mut f = Fixture::new();
         let mut p = Property::scalar(0);
         f.table.push(p.object());
-        f.resolve_hook = Some(|f| unsafe {
+        f.resolve_hook = Some(|f| {
             (*f).cursor = (*f).script.as_mut_ptr().add(20);
         });
         f.run(VmVariableLocal, ptr::null_mut()).unwrap();
@@ -467,7 +467,7 @@ fn instance_trace_reentry_controls_copy_and_failure_keeps_publication() {
         let mut other = Property::scalar(0);
         f.table = vec![p.object(), other.object()];
         f.defaults[2] = 89;
-        f.trace_hook = Some(|f| unsafe {
+        f.trace_hook = Some(|f| {
             (*f).property = (&(*f).table)[1];
             (*f).address = (*f).defaults.as_mut_ptr().add(2).cast();
         });
@@ -531,7 +531,7 @@ fn null_context_skips_unsigned_word_and_zeros_only_declared_width() {
             f.property = p.object();
             f.address = f.locals.as_mut_ptr().cast();
             f.script[..3].copy_from_slice(&[7, 0, 3]);
-            f.step(|_, _, out| unsafe {
+            f.step(|_, _, out| {
                 out.cast::<Object>().write(ptr::null_mut());
                 0
             });
@@ -565,7 +565,7 @@ fn context_warning_reentry_changes_skip_operand_location() {
     unsafe {
         let mut f = Fixture::new();
         f.script[20..23].copy_from_slice(&[5, 0, 1]);
-        f.warning_hook = Some(|f| unsafe {
+        f.warning_hook = Some(|f| {
             (*f).cursor = (*f).script.as_mut_ptr().add(20);
         });
         f.step(|_, _, _| 0);
@@ -582,7 +582,7 @@ fn successful_context_uses_receiver_and_default_failure_keeps_header_advance() {
             let mut f = Fixture::new();
             let target = f.defaults.as_mut_ptr().cast();
             f.default_context = target;
-            f.step(move |f, receiver, out| unsafe {
+            f.step(move |f, receiver, out| {
                 assert_eq!(
                     receiver,
                     if op == VmVariableContext {
@@ -594,7 +594,7 @@ fn successful_context_uses_receiver_and_default_failure_keeps_header_advance() {
                 out.cast::<Object>().write(target);
                 0
             });
-            f.step(move |f, receiver, out| unsafe {
+            f.step(move |f, receiver, out| {
                 assert_eq!(receiver, target);
                 assert_eq!((*f).position(), 3);
                 out.cast::<u32>().write(77);
@@ -606,7 +606,7 @@ fn successful_context_uses_receiver_and_default_failure_keeps_header_advance() {
         }
         let mut f = Fixture::new();
         let target = f.locals.as_mut_ptr().cast();
-        f.step(move |_, _, out| unsafe {
+        f.step(move |_, _, out| {
             out.cast::<Object>().write(target);
             0
         });
@@ -629,7 +629,7 @@ fn fixed_array_clamps_both_edges_and_rereads_property_after_warning() {
             index_step(&mut f, index);
             let base = f.locals.as_mut_ptr().cast();
             variable(&mut f, p.object(), base);
-            f.warning_hook = Some(|f| unsafe {
+            f.warning_hook = Some(|f| {
                 (*f).property = (&(*f).table)[0];
                 (*f).address = (*f).defaults.as_mut_ptr().cast();
             });
@@ -728,14 +728,14 @@ fn bool_dispatch_restores_peeked_property_but_trace_can_replace_live_mask() {
         f.table = vec![p.object(), other.object()];
         f.script[0] = 42;
         f.script[1..5].copy_from_slice(&0i32.to_ne_bytes());
-        f.step(|f, _, _| unsafe {
+        f.step(|f, _, _| {
             assert_eq!((*f).position(), 1);
             (*f).cursor = (*f).cursor.add(4);
             (*f).property = ptr::null_mut();
             (*f).address = (*f).locals.as_mut_ptr().cast();
             0
         });
-        f.trace_hook = Some(|f| unsafe {
+        f.trace_hook = Some(|f| {
             assert_eq!((*f).property, (&(*f).table)[0]);
             (*f).property = (&(*f).table)[1];
             (*f).address = (*f).defaults.as_mut_ptr().cast();
@@ -770,7 +770,7 @@ fn ordinary_assignment_rhs_receives_target_even_when_reentry_changes_globals() {
         let mut p = Property::scalar(0);
         let target = f.locals.as_mut_ptr().cast();
         variable(&mut f, p.object(), target);
-        f.step(move |f, receiver, out| unsafe {
+        f.step(move |f, receiver, out| {
             assert_eq!(receiver, (*f).receiver);
             assert_eq!(out, target.cast());
             (*f).address = (*f).defaults.as_mut_ptr().cast();
@@ -788,7 +788,7 @@ fn null_assignment_zeros_only_string_width_and_warning_failure_stops_rhs() {
     unsafe {
         let mut f = Fixture::new();
         f.step(|_, _, _| 0);
-        f.step(|f, _, out| unsafe {
+        f.step(|f, _, out| {
             assert_eq!(out, (*f).sink.as_mut_ptr().cast());
             assert_eq!(&(&(*f).sink)[..8], &[0; 8]);
             assert_eq!((*f).sink[8], 0xa5);
@@ -817,7 +817,7 @@ fn boolean_assignment_snapshots_target_and_property_but_reads_mask_after_rhs() {
             let target = f.locals.as_mut_ptr().cast();
             let property = p.object();
             variable(&mut f, property, target);
-            f.step(move |f, _, out| unsafe {
+            f.step(move |f, _, out| {
                 (*property.cast::<Property>()).mask = 2;
                 (*f).property = ptr::null_mut();
                 (*f).address = (*f).defaults.as_mut_ptr().cast();
@@ -846,7 +846,7 @@ fn boolean_assignment_rhs_failure_leaves_target_and_invalid_type_fails_after_rhs
         assert_eq!(f.locals[0], 8);
         variable(&mut f, p.object(), target);
         p.is_bool = false;
-        f.step(|_, _, out| unsafe {
+        f.step(|_, _, out| {
             out.cast::<u32>().write(1);
             0
         });
@@ -870,7 +870,7 @@ fn struct_member_copies_scratch_not_lvalue_and_follows_live_destructor_links() {
         first.inner = replacement.object();
         structure.constructor = first.object();
         f.table.push(member.object());
-        f.step(|f, _, out| unsafe {
+        f.step(|f, _, out| {
             let words = out.cast::<u32>();
             assert_eq!(words.add(1).read(), 0);
             words.add(1).write(71);
@@ -878,7 +878,7 @@ fn struct_member_copies_scratch_not_lvalue_and_follows_live_destructor_links() {
             (*f).address = (*f).locals.as_mut_ptr().cast();
             0
         });
-        f.destroy_hook = Some(|p| unsafe {
+        f.destroy_hook = Some(|p| {
             (*p.cast::<Property>()).next = (*p.cast::<Property>()).inner;
         });
         let mut out = 0;
@@ -914,7 +914,7 @@ fn struct_member_copy_and_destructor_errors_stop_cleanup_at_first_failure() {
             structure.constructor = first.object();
             f.table.push(member.object());
             f.failure = Some(failure);
-            f.step(|_, _, out| unsafe {
+            f.step(|_, _, out| {
                 out.cast::<u32>().write(73);
                 0
             });
@@ -989,7 +989,7 @@ fn trace_can_reenter_variable_execution_and_outer_copy_observes_nested_publicati
         f.locals[0] = 11;
         f.locals[2] = 62;
         f.script[20..24].copy_from_slice(&1i32.to_ne_bytes());
-        f.trace_hook = Some(|f| unsafe {
+        f.trace_hook = Some(|f| {
             (*f).cursor = (*f).script.as_mut_ptr().add(20);
             (*f).run(VmVariableLocal, ptr::null_mut()).unwrap();
         });
@@ -1028,7 +1028,7 @@ fn missing_boolean_target_still_evaluates_rhs_without_reusing_nested_target() {
     unsafe {
         let mut f = Fixture::new();
         f.step(|_, _, _| 0);
-        f.step(|f, _, out| unsafe {
+        f.step(|f, _, out| {
             (*f).address = (*f).locals.as_mut_ptr().cast();
             (*f).locals[0] = 32;
             out.cast::<u32>().write(1);
@@ -1046,12 +1046,12 @@ fn comparison_second_expression_failure_keeps_first_expression_effects_and_resul
         let mut f = Fixture::new();
         let mut structure = Property::scalar(0);
         f.table.push(structure.object());
-        f.step(|f, _, out| unsafe {
+        f.step(|f, _, out| {
             out.cast::<u32>().write(11);
             (*f).locals[0] = 71;
             0
         });
-        f.step(|f, _, out| unsafe {
+        f.step(|f, _, out| {
             assert_eq!(out.cast::<u32>().read(), 0);
             (*f).locals[1] = 82;
             37

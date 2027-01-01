@@ -36,7 +36,7 @@ fn trace_result<T>(trace: &mut TraceContext<'_>, result: RuntimeResult<T>) -> Ru
 }
 
 fn allocate(size: i64) -> RuntimeResult<usize> {
-    Ok(unsafe { fractal_owner::allocate_bytes(size)? } as usize)
+    Ok({ fractal_owner::allocate_bytes(size)? } as usize)
 }
 
 fn free(address: usize) -> RuntimeResult<()> {
@@ -116,7 +116,7 @@ fn dimensions(object: *mut UObject) -> RuntimeResult<(usize, usize)> {
 }
 
 fn water_field(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<(*mut u8, usize)> {
-    let pointer = unsafe { fractal_owner::water_pointer(access, object, 0)? };
+    let pointer = { fractal_owner::water_pointer(access, object, 0)? };
     if pointer.is_null() {
         return Err(error("Water source fields are not allocated"));
     }
@@ -294,14 +294,14 @@ pub(super) unsafe fn try_leaf(
 ) -> RuntimeResult<Option<i64>> { unsafe {
     use FractalLeaf::*;
     let answer = match leaf {
-        WaveTablePointer => Some(unsafe { array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64 }),
+        WaveTablePointer => Some({ array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64 }),
         AllocateBytes => Some(allocate(a)? as i64),
         DeleteBytes => {
             free(a as usize)?;
             Some(0)
         }
         WaterPaint => {
-            unsafe {
+            {
                 run_water_kernel(
                     access,
                     object,
@@ -319,7 +319,7 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         AddDrop => {
-            unsafe {
+            {
                 run_water_kernel(
                     access,
                     object,
@@ -335,7 +335,7 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         DeleteDrops => {
-            unsafe {
+            {
                 run_water_kernel(
                     access,
                     object,
@@ -360,7 +360,7 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         WaterRedrawDrops => {
-            unsafe {
+            {
                 run_water_kernel(
                     access,
                     object,
@@ -376,15 +376,15 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         CalculateWater => {
-            unsafe {
+            {
                 run_water_kernel(
                     access,
                     object,
                     true,
                     true,
                     |hooks, state, _, water, bitmap, bitmap_len| {
-                        let render = unsafe { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
-                        let wave = unsafe { array_at::<u8>(object, WAVE_TABLE_OFFSET) };
+                        let render = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
+                        let wave = { array_at::<u8>(object, WAVE_TABLE_OFFSET) };
                         hp2_fire::water::calculate_water(
                             hooks,
                             &mut *state,
@@ -400,20 +400,20 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         SetWaveLight => {
-            let params = unsafe { hp2_fire::wave::wave_light_from_texture(object.cast()) };
-            let table = unsafe { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
+            let params = { hp2_fire::wave::wave_light_from_texture(object.cast()) };
+            let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
             let mut trace = TraceContext::new(access);
-            hp2_fire::wave::set_wave_light(trace.hooks(), &params, unsafe {
+            hp2_fire::wave::set_wave_light(trace.hooks(), &params, {
                 bytes_mut(table, 1028, "Wave render table is null")?
             });
             trace_result(&mut trace, Ok(()))?;
             Some(0)
         }
         SetRefractionTable => {
-            let amp = unsafe { hp2_fire::wet::wave_amp_from_texture(object.cast()) };
-            let table = unsafe { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
+            let amp = { hp2_fire::wet::wave_amp_from_texture(object.cast()) };
+            let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
             let mut trace = TraceContext::new(access);
-            hp2_fire::wet::set_refraction_table(trace.hooks(), amp, unsafe {
+            hp2_fire::wet::set_refraction_table(trace.hooks(), amp, {
                 bytes_mut(table, 1028, "Wet render table is null")?
             });
             trace_result(&mut trace, Ok(()))?;
@@ -421,7 +421,7 @@ pub(super) unsafe fn try_leaf(
         }
         WetResample => {
             let (dst_len, _) = dimensions(object)?;
-            let source = unsafe {
+            let source = {
                 (*object.cast::<UWetTexture>())
                     .source_texture
                     .cast::<UTexture>()
@@ -429,12 +429,12 @@ pub(super) unsafe fn try_leaf(
             if source.is_null() {
                 return Err(error("Wet source texture is null"));
             }
-            let (src, src_len) = unsafe { fractal_owner::mip_zero(access, source)? };
-            let params = unsafe {
+            let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
+            let params = {
                 hp2_fire::wet::wet_resample_params_from_texture(object.cast(), b as i32, c as i32)
             };
             let mut trace = TraceContext::new(access);
-            unsafe {
+            {
                 hp2_fire::wet::resample_wet_source(
                     trace.hooks(),
                     FireArena {
@@ -452,13 +452,13 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         IceResample => {
-            let local = unsafe {
+            let local = {
                 (*object.cast::<UIceTexture>())
                     .local_source_bitmap
                     .cast::<u8>()
             };
-            let len = unsafe { fractal_owner::mip_zero(access, object.cast())?.1 };
-            let source = unsafe {
+            let len = { fractal_owner::mip_zero(access, object.cast())?.1 };
+            let source = {
                 (*object.cast::<UIceTexture>())
                     .source_texture
                     .cast::<UTexture>()
@@ -466,14 +466,14 @@ pub(super) unsafe fn try_leaf(
             if source.is_null() {
                 return Err(error("Ice source texture is null"));
             }
-            let (src, src_len) = unsafe { fractal_owner::mip_zero(access, source)? };
-            let params = unsafe {
+            let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
+            let params = {
                 hp2_fire::ice::ice_resample_params_from_texture(object.cast(), a as i32, b as i32)
             };
             let mut trace = TraceContext::new(access);
             // SAFETY: mip storage must remain valid and either be disjoint or be
             // the same complete mip; partial overlap remains unverified.
-            unsafe {
+            {
                 ice_resample(
                     trace.hooks(),
                     &params,
@@ -487,8 +487,8 @@ pub(super) unsafe fn try_leaf(
         ApplyWet => {
             let source = a as usize as *const u8;
             let source_len = b as usize;
-            let (bitmap, bitmap_len) = unsafe { fractal_owner::mip_zero(access, object.cast())? };
-            let layout = unsafe { hp2_fire::wet::wet_layout_from_texture(object.cast()) };
+            let (bitmap, bitmap_len) = { fractal_owner::mip_zero(access, object.cast())? };
+            let layout = { hp2_fire::wet::wet_layout_from_texture(object.cast()) };
             let mut trace = TraceContext::new(access);
             hp2_fire::wet::apply_wet_texture(
                 trace.hooks(),
@@ -506,19 +506,19 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         MoveIcePosition => {
-            let mut state = unsafe { ice_state(object) };
+            let mut state = { ice_state(object) };
             let mut trace = TraceContext::new(access);
             hp2_fire::ice::move_ice_position(trace.hooks(), &mut state, f32::from_bits(a as u32));
-            unsafe {
+            {
                 hp2_fire::ice::store_ice_state_to_texture(object.cast(), &state);
             }
             trace_result(&mut trace, Ok(()))?;
             Some(0)
         }
         BlitIceTex | BlitTexIce => {
-            let state = unsafe { ice_state(object) };
-            let (destination, length) = unsafe { fractal_owner::mip_zero(access, object.cast())? };
-            let dest = unsafe { bytes_mut(destination, length, "Ice destination mip is null")? };
+            let state = { ice_state(object) };
+            let (destination, length) = { fractal_owner::mip_zero(access, object.cast())? };
+            let dest = { bytes_mut(destination, length, "Ice destination mip is null")? };
             let empty = [];
             if state.local_source_bitmap != 0 {
                 let mut trace = TraceContext::new(access);
@@ -541,12 +541,12 @@ pub(super) unsafe fn try_leaf(
                 }
                 trace_result(&mut trace, Ok(()))?;
             } else {
-                let source = unsafe {
+                let source = {
                     (*object.cast::<UIceTexture>())
                         .source_texture
                         .cast::<UTexture>()
                 };
-                let glass = unsafe {
+                let glass = {
                     (*object.cast::<UIceTexture>())
                         .glass_texture
                         .cast::<UTexture>()
@@ -555,19 +555,19 @@ pub(super) unsafe fn try_leaf(
                     return Err(error("Ice blit source or glass texture is null"));
                 }
                 let (source_bytes, source_len) =
-                    unsafe { fractal_owner::mip_zero(access, source)? };
-                let (glass_bytes, glass_len) = unsafe { fractal_owner::mip_zero(access, glass)? };
+                    { fractal_owner::mip_zero(access, source)? };
+                let (glass_bytes, glass_len) = { fractal_owner::mip_zero(access, glass)? };
                 let tex_read = if source.cast::<UObject>() == object {
                     IceRead::Dest
                 } else {
-                    IceRead::Separate(unsafe {
+                    IceRead::Separate({
                         bytes(source_bytes, source_len, "Ice source mip is null")?
                     })
                 };
                 let glass_read = if glass.cast::<UObject>() == object {
                     IceRead::Dest
                 } else {
-                    IceRead::Separate(unsafe {
+                    IceRead::Separate({
                         bytes(glass_bytes, glass_len, "Ice glass mip is null")?
                     })
                 };
@@ -582,43 +582,43 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         WaterInitBase => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::WaterInit, a, b, 0)?;
             }
             Some(0)
         }
         WaterPostLoadBase => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::WaterPostLoad, 0, 0, 0)?;
             }
             Some(0)
         }
         WaterClearBase => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::WaterClear, a, 0, 0)?;
             }
             Some(0)
         }
         WaterDestroyBase => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::WaterDestroy, 0, 0, 0)?;
             }
             Some(0)
         }
         ApplyWetTexture => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::WetApply, 0, 0, 0)?;
             }
             Some(0)
         }
         RenderIce => {
-            unsafe {
+            {
                 fractal_owner::run_entry(access, object, FractalEntry::IceRender, a, b, c)?;
             }
             Some(0)
         }
         SetIceDestination => {
-            let (pointer, length) = unsafe { fractal_owner::mip_zero(access, object.cast())? };
+            let (pointer, length) = { fractal_owner::mip_zero(access, object.cast())? };
             ice.destination = pointer;
             ice.destination_len = length;
             Some(0)
@@ -636,7 +636,7 @@ pub(super) unsafe fn try_leaf(
             Some(0)
         }
         IceBlitTexKernel | IceBlitIceKernel => {
-            let state = unsafe { ice_state(object) };
+            let state = { ice_state(object) };
             let [r0, r1] = ice.reads;
             if state.local_source_bitmap == 0
                 && (ice.destination.is_null() || r0.0.is_null() || r1.0.is_null())
@@ -649,16 +649,16 @@ pub(super) unsafe fn try_leaf(
             } else if r0.0 == ice.destination {
                 IceRead::Dest
             } else {
-                IceRead::Separate(unsafe { bytes(r0.0, r0.1, "Invalid ice read span")? })
+                IceRead::Separate({ bytes(r0.0, r0.1, "Invalid ice read span")? })
             };
             let second = if state.local_source_bitmap != 0 {
                 IceRead::Separate(&empty)
             } else if r1.0 == ice.destination {
                 IceRead::Dest
             } else {
-                IceRead::Separate(unsafe { bytes(r1.0, r1.1, "Invalid ice read span")? })
+                IceRead::Separate({ bytes(r1.0, r1.1, "Invalid ice read span")? })
             };
-            let destination = unsafe {
+            let destination = {
                 bytes_mut(
                     ice.destination,
                     ice.destination_len,

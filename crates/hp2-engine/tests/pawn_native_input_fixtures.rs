@@ -173,13 +173,13 @@ unsafe extern "C" fn object_class(_obj: *mut c_void, out: *mut *mut c_void) -> i
 }
 
 unsafe extern "C" fn class_super(klass: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (with(|w| {
+    let value = with(|w| {
             if klass as usize == BASE {
                 w.base_super
             } else {
                 0
             }
-        }) as *mut c_void);
+        }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -210,7 +210,7 @@ unsafe extern "C" fn class_path_equals(
 }
 
 unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (with(|w| {
+    let value = with(|w| {
             let obj = obj as usize;
             if obj == w.pawn {
                 if w.walk { STATE_WALK } else { 0 }
@@ -219,7 +219,7 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
             } else {
                 0
             }
-        }) as *mut c_void);
+        }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -227,11 +227,11 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
 }
 
 unsafe extern "C" fn state_super(state: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = ((if state as usize == STATE_WALK {
+    let value = (if state as usize == STATE_WALK {
             STATE_BASE
         } else {
             0
-        }) as *mut c_void);
+        }) as *mut c_void;
     unsafe {
         *out = value;
     }

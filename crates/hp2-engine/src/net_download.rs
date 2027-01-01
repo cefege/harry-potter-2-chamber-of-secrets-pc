@@ -275,7 +275,7 @@ impl crate::download_owner::ReceiveFileOps for NativeDownloadOps<'_> {
         _params: *const u32,
         _compression: bool,
     ) -> R<*mut hp2_abi::engine::generated::FPackageInfo> { unsafe {
-        out::<*mut c_void>(|p| unsafe {
+        out::<*mut c_void>(|p| {
             (self.services.demo_dl_resolve_info)(connection.cast(), package_index, p)
         }).map(|info| info.cast())
     }}
@@ -297,18 +297,18 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
         Ok(unsafe { (*download).transfered })
     }
     unsafe fn prepare_receive(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        let name = unsafe { parent_name(self.services, (*download).info)? };
+        let name = { parent_name(self.services, (*download).info)? };
         let message = wide(&format!("Receiving package '{name}'"));
-        st(unsafe { (self.services.demo_debugf_devnet_text)(message.as_ptr().cast()) })?;
-        let cache = out(|p| unsafe { (self.services.demo_sys_cache_path)(p) })?;
-        st(unsafe { (self.services.demo_fm_make_directory)(cache) })?;
-        st(unsafe {
+        st({ (self.services.demo_debugf_devnet_text)(message.as_ptr().cast()) })?;
+        let cache = out(|p| { (self.services.demo_sys_cache_path)(p) })?;
+        st({ (self.services.demo_fm_make_directory)(cache) })?;
+        st({
             (self.services.demo_app_create_temp_filename)(
                 cache,
                 (*download).temp_filename.as_mut_ptr().cast(),
             )
         })?;
-        (*download).recv_file_ar = out(|p| unsafe {
+        (*download).recv_file_ar = out(|p| {
             (self.services.demo_fm_create_writer)((*download).temp_filename.as_ptr().cast(), p)
         })?;
         Ok(())
@@ -332,24 +332,24 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
         unsafe { open_error(self.services, download.cast()) }
     }
     unsafe fn write_error(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        let filename = text(unsafe { (*download).temp_filename.as_ptr().cast() });
-        unsafe { localized_error(self.services, download.cast(), c"NetWrite", &[FormatArg::Text(&filename)]) }
+        let filename = text({ (*download).temp_filename.as_ptr().cast() });
+        { localized_error(self.services, download.cast(), c"NetWrite", &[FormatArg::Text(&filename)]) }
     }}
     unsafe fn report_progress(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        let flags = out(|p| unsafe { (self.services.demo_info_package_flags)((*download).info, p) })?;
+        let flags = out(|p| { (self.services.demo_info_package_flags)((*download).info, p) })?;
         let key = if flags & PKG_CLIENT_OPTIONAL != 0 { c"ReceiveOptionalFile" } else { c"ReceiveFile" };
-        let receive_format = text(out(|p| unsafe {
+        let receive_format = text(out(|p| {
             (self.services.demo_localize_progress_ansi)(key.as_ptr(), p)
         })?);
-        let name = unsafe { parent_name(self.services, (*download).info)? };
-        let size_format = text(out(|p| unsafe {
+        let name = { parent_name(self.services, (*download).info)? };
+        let size_format = text(out(|p| {
             (self.services.demo_localize_progress_ansi)(c"ReceiveSize".as_ptr(), p)
         })?);
-        let size = out(|p| unsafe { (self.services.demo_info_file_size)((*download).info, p) })?;
+        let size = out(|p| { (self.services.demo_info_file_size)((*download).info, p) })?;
         let (message, progress) = crate::download_owner::receive_progress(
-            &name, unsafe { (*download).transfered }, size, &receive_format, &size_format,
+            &name, { (*download).transfered }, size, &receive_format, &size_format,
         );
-        st(unsafe {
+        st({
             (self.services.demo_conn_notify_progress)(
                 (*download).connection,
                 message.as_ptr().cast(),
@@ -432,18 +432,18 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
         Ok(unsafe { (*download).error[0] == 0 })
     }
     unsafe fn size_matches(&mut self, download: *mut UDownload) -> R<bool> { unsafe {
-        let size = out(|p| unsafe {
+        let size = out(|p| {
             (self.services.demo_fm_file_size)((*download).temp_filename.as_ptr().cast(), p)
         })?;
-        let expected = out(|p| unsafe { (self.services.demo_info_file_size)((*download).info, p) })?;
+        let expected = out(|p| { (self.services.demo_info_file_size)((*download).info, p) })?;
         Ok(size == expected)
     }}
     unsafe fn move_to_cache(&mut self, download: *mut UDownload) -> R<bool> { unsafe {
-        let cache = text(out(|p| unsafe { (self.services.demo_sys_cache_path)(p) })?);
-        let guid = unsafe { guid_string(self.services, (*download).info)? };
+        let cache = text(out(|p| { (self.services.demo_sys_cache_path)(p) })?);
+        let guid = { guid_string(self.services, (*download).info)? };
         let destination = wide(&format!("{cache}/{guid}.uxx"));
         let mut moved = 0;
-        st(unsafe {
+        st({
             (self.services.demo_fm_move)(
                 destination.as_ptr().cast(),
                 (*download).temp_filename.as_ptr().cast(),
@@ -453,20 +453,20 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
         Ok(moved != 0)
     }}
     unsafe fn update_cache(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        self.cache_ini = out(|p| unsafe { (self.services.demo_cache_ini_new)(p) })?;
-        let cache = text(out(|p| unsafe { (self.services.demo_sys_cache_path)(p) })?);
+        self.cache_ini = out(|p| { (self.services.demo_cache_ini_new)(p) })?;
+        let cache = text(out(|p| { (self.services.demo_sys_cache_path)(p) })?);
         let ini_name = wide(&format!("{cache}/cache.ini"));
-        let url = out::<*mut c_void>(|p| unsafe {
+        let url = out::<*mut c_void>(|p| {
             (self.services.demo_info_url_chars)((*download).info, p)
         })?;
-        let value = if unsafe { *url.cast::<u32>() != 0 } {
+        let value = if { *url.cast::<u32>() != 0 } {
             url
         } else {
-            out(|p| unsafe { (self.services.demo_info_parent_name)((*download).info, p) })?
+            out(|p| { (self.services.demo_info_parent_name)((*download).info, p) })?
         };
-        let guid = wide(&unsafe { guid_string(self.services, (*download).info)? });
+        let guid = wide(&{ guid_string(self.services, (*download).info)? });
         let section = wide("Cache");
-        st(unsafe {
+        st({
             (self.services.demo_cache_ini_set_string)(
                 self.cache_ini, section.as_ptr().cast(), guid.as_ptr().cast(), value, ini_name.as_ptr().cast(),
             )
@@ -490,14 +490,14 @@ impl crate::download_owner::DownloadDestroyOps for NativeDownloadOps<'_> {
         Ok(())
     }
     unsafe fn clear_connection_download(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        let connection = unsafe { (*download).connection };
+        let connection = { (*download).connection };
         if !connection.is_null()
-            && out::<*mut c_void>(|p| unsafe { (self.services.demo_conn_download)(connection, p) })?
+            && out::<*mut c_void>(|p| { (self.services.demo_conn_download)(connection, p) })?
                 == download.cast()
         {
-            st(unsafe { (self.services.demo_conn_set_download)(connection, null_mut()) })?;
+            st({ (self.services.demo_conn_set_download)(connection, null_mut()) })?;
         }
-        unsafe { (*download).connection = null_mut(); }
+        { (*download).connection = null_mut(); }
         Ok(())
     }}
 }
@@ -622,7 +622,7 @@ impl crate::download_owner::ChannelReceiveOps for NativeChannelReceiveOps<'_> {
         &mut self,
         connection: *mut hp2_abi::engine::generated::UNetConnection,
     ) -> R<*mut hp2_abi::engine::generated::UChannel> { unsafe {
-        out::<*mut c_void>(|p| unsafe {
+        out::<*mut c_void>(|p| {
             (self.services.demo_conn_create_file_channel)(connection.cast(), p)
         }).map(|channel| channel.cast())
     }}

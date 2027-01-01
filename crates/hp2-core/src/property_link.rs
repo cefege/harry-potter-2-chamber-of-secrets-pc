@@ -1311,7 +1311,7 @@ pub(crate) unsafe fn link_struct_owned(
             size = ptr::addr_of!((*parent).properties_size).read_unaligned();
             alignment = ptr::addr_of!((*parent).properties_align).read_unaligned().max(4);
         }
-        let owner_class = unsafe { reflected_owner_class(access, structure)? };
+        let owner_class = { reflected_owner_class(access, structure)? };
         let object_loading_layout = link_properties
             && ptr::addr_of!((*access.metadata_storage()).loading_layout).read() == structure.cast()
             && structure.cast::<UClass>() == access.native_class("Object")?;

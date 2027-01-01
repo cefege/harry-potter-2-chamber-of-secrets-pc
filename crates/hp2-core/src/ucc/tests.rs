@@ -13,7 +13,7 @@ fn prepare(args: &[&[u8]]) -> Result<(Vec<u32>, Vec<u32>), i32> {
     let pointers: Vec<*const c_char> = strings.iter().map(|arg| arg.as_ptr()).collect();
     unsafe {
         prepare_arguments(pointers.len() as i32, pointers.as_ptr(), &|argument| {
-            let bytes = unsafe { std::ffi::CStr::from_ptr(argument) }.to_bytes();
+            let bytes = { std::ffi::CStr::from_ptr(argument) }.to_bytes();
             bytes.starts_with(b"-datadir=")
         })
     }

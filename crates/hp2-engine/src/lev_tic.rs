@@ -1602,7 +1602,7 @@ pub(crate) unsafe fn make_priority_with<O: crate::lev_tic_net::LevelTickNetOps>(
     actor: *mut c_void,
 ) -> Result<ActorPriority, O::Error> {
     unsafe {
-        ops.guard(12, |ops| unsafe {
+        ops.guard(12, |ops| {
             let a = actor.cast::<AActor>();
             let channel = ops.conn_actor_channel(conn, actor)?;
             let driver = ops.conn_driver(conn)?;
@@ -1664,7 +1664,7 @@ pub(crate) unsafe fn actor_can_see_with<O: crate::lev_tic_net::LevelTickNetOps>(
     src_location: FVector,
 ) -> Result<bool, O::Error> {
     unsafe {
-        ops.guard(13, |ops| unsafe {
+        ops.guard(13, |ops| {
             let a = actor.cast::<AActor>();
             if (*a).b_always_relevant()
                 || owned_by(actor, viewer)
@@ -1985,9 +1985,9 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(0, |ops| {
             let net = (*lv).base.net_driver;
             if !net.is_null() {
-                unsafe { ops.driver_tick(net, delta)? };
-                if !unsafe { ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
-                    unsafe { ops.tick_net_client(level, delta)? };
+                { ops.driver_tick(net, delta)? };
+                if !{ ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
+                    { ops.tick_net_client(level, delta)? };
                 }
             }
             Ok(())
@@ -1995,20 +1995,20 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(1, |ops| {
             let demo = (*lv).base.demo_rec_driver;
             if !demo.is_null() {
-                unsafe { ops.driver_tick(demo, delta)? };
-                if !unsafe {
+                { ops.driver_tick(demo, delta)? };
+                if !{
                     ops.driver_server_connection((*lv).base.demo_rec_driver)?
                 }
                 .is_null()
                 {
-                    unsafe { ops.tick_demo_playback(level, delta)? };
+                    { ops.tick_demo_playback(level, delta)? };
                 }
             }
             Ok(())
         })?;
         ops.guarded(2, |ops| {
             if !(*lv).hash.is_null() {
-                unsafe { ops.hash_tick(level)? };
+                { ops.hash_tick(level)? };
             }
             Ok(())
         })?;
@@ -2019,8 +2019,8 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             let time = ftime_add_f32(i64::from_ne_bytes((*lv).time_seconds), delta);
             (*lv).time_seconds = time.to_ne_bytes();
             (*info_ref).time_seconds = ftime_get_float(time);
-            unsafe { ops.update_time(info)? };
-            tick_type = if unsafe { ops.players_only(info)? } {
+            { ops.update_time(info)? };
+            tick_type = if { ops.players_only(info)? } {
                 LEVELTICK_VIEWPORTS_ONLY
             } else {
                 tick_type
@@ -2040,27 +2040,27 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             }
         {
             ops.guarded(4, |ops| {
-                unsafe { ops.clear_newly_spawned(level) };
-                unsafe { ops.startup_trace(level)? };
+                { ops.clear_newly_spawned(level) };
+                { ops.startup_trace(level)? };
                 let mut updated = 0;
                 let mut i = (*lv).i_first_dynamic_actor;
-                while i < unsafe { ops.actor_count(level)? } {
-                    let actor = unsafe { ops.actor_at(level, i)? };
+                while i < { ops.actor_count(level)? } {
+                    let actor = { ops.actor_at(level, i)? };
                     if !actor.is_null() {
-                        updated += unsafe { ops.tick_actor(actor, delta, tick_type)? };
+                        updated += { ops.tick_actor(actor, delta, tick_type)? };
                     }
                     i += 1;
                 }
                 while !(*lv).newly_spawned.is_null() && updated != 0 {
-                    let mut link = unsafe { ops.newly_spawned(level) };
-                    unsafe { ops.clear_newly_spawned(level) };
+                    let mut link = { ops.newly_spawned(level) };
+                    { ops.clear_newly_spawned(level) };
                     updated = 0;
                     while !link.is_null() {
-                        let actor = unsafe { ops.link_actor(link)? };
-                        if unsafe { ops.actor_ticked(actor)? } != ((*lv).ticked != 0) {
-                            updated += unsafe { ops.tick_actor(actor, delta, tick_type)? };
+                        let actor = { ops.link_actor(link)? };
+                        if { ops.actor_ticked(actor)? } != ((*lv).ticked != 0) {
+                            updated += { ops.tick_actor(actor, delta, tick_type)? };
                         }
-                        link = unsafe { ops.link_next(link)? };
+                        link = { ops.link_next(link)? };
                     }
                 }
                 Ok(())
@@ -2068,9 +2068,9 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         } else if !ops.pauser_empty(info)? {
             ops.guarded(5, |ops| {
                 let mut i = (*lv).i_first_dynamic_actor;
-                while i < unsafe { ops.actor_count(level)? } {
-                    let actor = unsafe { ops.actor_at(level, i)? };
-                    let pawn = if !actor.is_null() && unsafe { ops.player_pawn(actor)? } {
+                while i < { ops.actor_count(level)? } {
+                    let actor = { ops.actor_at(level, i)? };
+                    let pawn = if !actor.is_null() && { ops.player_pawn(actor)? } {
                         actor.cast::<APlayerPawn>()
                     } else {
                         ptr::null_mut()
@@ -2078,22 +2078,22 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
                     let player = if pawn.is_null() {
                         ptr::null_mut()
                     } else {
-                        unsafe { ops.pawn_player(actor) }
+                        { ops.pawn_player(actor) }
                     };
                     if !player.is_null() {
                         // Clear only mouse history before script callbacks: MenuTick can
                         // unpause or destroy the pawn during PlayerInput.
-                        unsafe {
+                        {
                             (*pawn).smooth_mouse_x = 0.0;
                             (*pawn).smooth_mouse_y = 0.0;
                             (*pawn).borrowed_mouse_x = 0.0;
                             (*pawn).borrowed_mouse_y = 0.0;
                             ops.player_read_input(player, delta)?;
                         }
-                        unsafe { ops.player_input_event(actor, delta)? };
-                        unsafe { ops.zero_input_floats(actor)? };
-                    } else if !actor.is_null() && unsafe { ops.actor_always_tick(actor) } {
-                        unsafe { ops.tick_actor(actor, delta, tick_type)? };
+                        { ops.player_input_event(actor, delta)? };
+                        { ops.zero_input_floats(actor)? };
+                    } else if !actor.is_null() && { ops.actor_always_tick(actor) } {
+                        { ops.tick_actor(actor, delta, tick_type)? };
                     }
                     i += 1;
                 }
@@ -2105,21 +2105,21 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(6, |ops| {
             let net = (*lv).base.net_driver;
             if !net.is_null() {
-                if unsafe { ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
-                    unsafe { ops.tick_net_server(level, delta)? };
+                if { ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
+                    { ops.tick_net_server(level, delta)? };
                 }
-                unsafe { ops.driver_flush((*lv).base.net_driver)? };
+                { ops.driver_flush((*lv).base.net_driver)? };
             }
             Ok(())
         })?;
         ops.guarded(7, |ops| {
             let demo = (*lv).base.demo_rec_driver;
             if !demo.is_null() {
-                if unsafe { ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null()
+                if { ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null()
                 {
-                    unsafe { ops.tick_demo_record(level, delta)? };
+                    { ops.tick_demo_record(level, delta)? };
                 }
-                unsafe { ops.driver_flush((*lv).base.demo_rec_driver)? };
+                { ops.driver_flush((*lv).base.demo_rec_driver)? };
             }
             Ok(())
         })?;

@@ -166,11 +166,11 @@ impl<'a> CoreOcclusionState<'a> {
             num_dyn_light_surfs: graph.dynamic_light_surfs.as_ptr(), num_dyn_light_leaves: graph.dynamic_light_leaves.as_ptr(),
             max_surf_lights: graph.max_surf_lights.as_ptr(), max_leaf_lights: graph.max_leaf_lights.as_ptr(),
             stamp: ptr::addr_of_mut!((*render_state).stamp), nodes_draw: ptr::addr_of_mut!((*render).nodes_draw),
-            polys_draw: ptr::addr_of_mut!((*render).polys_draw), actor: actor.cast(), view_target: unsafe { (*player).view_target },
-            capabilities, root_outside: unsafe { (*model).root_outside }, toggle: unsafe { (*render).toggle as i32 },
-            frame_stamp: unsafe { (*render_state).gframe_stamp }, behind_view: unsafe { (*player).base.b_behind_view() as i32 },
-            extra_poly_flags: unsafe { (*viewport).extra_poly_flags }, time_seconds: unsafe { (*info).time_seconds },
-            lumos_radius: unsafe { (*player).f_lumos_radius }, player_location: [location.x, location.y, location.z],
+            polys_draw: ptr::addr_of_mut!((*render).polys_draw), actor: actor.cast(), view_target: { (*player).view_target },
+            capabilities, root_outside: { (*model).root_outside }, toggle: { (*render).toggle as i32 },
+            frame_stamp: { (*render_state).gframe_stamp }, behind_view: { (*player).base.b_behind_view() as i32 },
+            extra_poly_flags: { (*viewport).extra_poly_flags }, time_seconds: { (*info).time_seconds },
+            lumos_radius: { (*player).f_lumos_radius }, player_location: [location.x, location.y, location.z],
         } };
         Ok(result)
     }
@@ -590,7 +590,7 @@ impl CoreOcclusionOps<'_> {
                 self.frame.cast(),
                 packet.pointers[0].cast(),
                 packet.pointers[1].cast(),
-                unsafe { ptr::addr_of_mut!((*self.render).first_volumetric) }.cast::<*mut FVolActorLink>(),
+                { ptr::addr_of_mut!((*self.render).first_volumetric) }.cast::<*mut FVolActorLink>(),
                 (*state).leaf_lights.cast(),
             )
         })
@@ -611,7 +611,7 @@ impl CoreOcclusionOps<'_> {
             num_points: unsafe { ptr::addr_of_mut!((*self.graph.stats_ptr()).num_points) },
             num_clip: unsafe { ptr::addr_of_mut!((*self.graph.stats_ptr()).num_clip) },
         };
-        let stats = unsafe { self.graph.stats_ptr() };
+        let stats = { self.graph.stats_ptr() };
         let began = hp2_core::unix_clock::cycles();
         unsafe { (*stats).nodes_done = (*stats).nodes_done.wrapping_add(1); }
         let mut result = ptr::null_mut();
@@ -639,7 +639,7 @@ impl CoreOcclusionOps<'_> {
         let mut bounds = hp2_render::scene_pipeline::helpers_core::Hp2ScenePipelineHelperRaster {
             start_y: 0, end_y: 0, start_x: 0, end_x: 0,
         };
-        let stats = unsafe { self.graph.stats_ptr() };
+        let stats = { self.graph.stats_ptr() };
         let frame = unsafe { &*self.frame.cast::<FSceneNode>() };
         let began = hp2_core::unix_clock::cycles();
         let success = unsafe {
@@ -687,7 +687,7 @@ impl CoreOcclusionOps<'_> {
         };
         match result {
             Ok(copied) => {
-                let stats = unsafe { self.graph.stats_ptr() };
+                let stats = { self.graph.stats_ptr() };
                 unsafe { (*stats).span_time = (*stats).span_time.wrapping_add(hp2_core::unix_clock::cycles().wrapping_sub(began) as i32); }
                 packet.integers[0] = copied;
                 Ok(())
@@ -712,7 +712,7 @@ impl CoreOcclusionOps<'_> {
             self.merge_span_copy(dst, src)
         };
         if result.is_ok() {
-            let stats = unsafe { self.graph.stats_ptr() };
+            let stats = { self.graph.stats_ptr() };
             unsafe { (*stats).span_time = (*stats).span_time.wrapping_add(hp2_core::unix_clock::cycles().wrapping_sub(began) as i32); }
         }
         result
@@ -785,7 +785,7 @@ impl CoreOcclusionOps<'_> {
             (*(*viewport).actor.cast::<APlayerPawn>()).rend_map
         };
         let mut measures = hp2_render::scene_pipeline::hp2_scene_pipeline_helper_geometry::Hp2ScenePipelineHelperBoundStats::default();
-        let stats = unsafe { self.graph.stats_ptr() };
+        let stats = { self.graph.stats_ptr() };
         let began = hp2_core::unix_clock::cycles();
         let visible = unsafe {
             hp2_render::scene_pipeline::hp2_scene_pipeline_helper_geometry::hp2_scene_pipeline_helper_bound_visible(

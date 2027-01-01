@@ -278,9 +278,9 @@ pub unsafe fn load_string(s: &Hp2FilePersistenceServices, c: *mut c_void) -> Res
             endian,
             // SAFETY: callbacks satisfy their documented conversion contracts;
             // output is the writable FString buffer allocated above.
-            |byte| unsafe { (s.from_ansi)(byte) },
-            |unit| unsafe { (s.from_unicode)(unit) },
-            |index, unit| unsafe { *output.add(index) = unit as Tchar },
+            |byte| { (s.from_ansi)(byte) },
+            |unit| { (s.from_unicode)(unit) },
+            |index, unit| { *output.add(index) = unit as Tchar },
         );
         *output.add(count as usize) = 0;
         Ok(1)

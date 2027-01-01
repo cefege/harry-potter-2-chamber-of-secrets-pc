@@ -515,7 +515,7 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
         L::LogFailure => 0,
         L::FatalFailure => {
             let message = failure_message(io.number);
-            let filename = unsafe { tchar_string(unsafe { (*raw.cast::<Context<'_>>()).request.first }) };
+            let filename = unsafe { tchar_string({ (*raw.cast::<Context<'_>>()).request.first }) };
             match filename {
                 Ok(filename) => {
                     let full = format!("{message}: {filename}");
@@ -525,7 +525,7 @@ unsafe extern "C" fn leaf(raw: *mut c_void, op: L, io: *mut Hp2UnixManagerIo) ->
             }
         }
         L::SizeWarning => {
-            let filename = unsafe { tchar_string(unsafe { (*raw.cast::<Context<'_>>()).request.first }) };
+            let filename = unsafe { tchar_string({ (*raw.cast::<Context<'_>>()).request.first }) };
             match filename {
                 Ok(filename) => {
                     let message = format!("File size exceeds archive INT contract: {filename}");

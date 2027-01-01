@@ -97,16 +97,16 @@ unsafe fn setup_surface_selected(
     maps: &mut (*mut FTextureInfo, *mut FTextureInfo),
 ) -> RuntimeResult<()> { unsafe {
     let scene = frame.cast::<FSceneNode>();
-    let level = unsafe { (*scene).level.cast::<ULevel>() };
-    if level.is_null() || unsafe { (*level).model.is_null() } {
+    let level = { (*scene).level.cast::<ULevel>() };
+    if level.is_null() || { (*level).model.is_null() } {
         return Err(RuntimeError::new("Surface lighting scene has no canonical level model"));
     }
-    let level_model = unsafe { (*level).model.cast::<UModel>() };
+    let level_model = { (*level).model.cast::<UModel>() };
     // Match FLightManager::SetupForSurf's per-surface state setup before any
     // light candidate can append through LastLight.
-    let level_info = unsafe { crate::package_map_level_owner::level_info(level)? };
+    let level_info = { crate::package_map_level_owner::level_info(level)? };
     let state = light_manager::state();
-    unsafe {
+    {
         (*state).Frame = frame.cast();
         (*state).Level = level.cast();
         (*state).LevelInfo = level_info.cast();
@@ -115,45 +115,45 @@ unsafe fn setup_surface_selected(
         (*state).MapCoords = map_coords.cast();
         (*state).LastLight = ptr::addr_of_mut!((*state).FirstLight).cast();
     }
-    let draw_record = unsafe { &*draw };
-    let surf = unsafe { model_array::<hp2_abi::engine::generated::FBspSurf>(ptr::addr_of!((*level_model).surfs).cast(), draw_record.i_surf)? };
-    let i_light_map = unsafe { ptr::addr_of!((*surf).i_light_map).read_unaligned() };
-    let mover_candidate = if unsafe { !(*level).brush_tracker.is_null() }
-        && unsafe { crate::dynbsp_owner::surf_is_dynamic(level, draw_record.i_surf)? }
+    let draw_record = { &*draw };
+    let surf = { model_array::<hp2_abi::engine::generated::FBspSurf>(ptr::addr_of!((*level_model).surfs).cast(), draw_record.i_surf)? };
+    let i_light_map = { ptr::addr_of!((*surf).i_light_map).read_unaligned() };
+    let mover_candidate = if { !(*level).brush_tracker.is_null() }
+        && { crate::dynbsp_owner::surf_is_dynamic(level, draw_record.i_surf)? }
     {
-        unsafe { ptr::addr_of!((*surf).actor).read_unaligned().cast::<AMover>() }
+        { ptr::addr_of!((*surf).actor).read_unaligned().cast::<AMover>() }
     } else {
         ptr::null_mut()
     };
     let active_model = if mover_candidate.is_null() {
         level_model
     } else {
-        unsafe { ptr::addr_of!((*mover_candidate).base.brush).read_unaligned().cast::<UModel>() }
+        { ptr::addr_of!((*mover_candidate).base.brush).read_unaligned().cast::<UModel>() }
     };
-    let light_index = unsafe { model_array::<hp2_abi::engine::generated::FLightMapIndex>(ptr::addr_of!((*active_model).light_map).cast(), i_light_map)? };
-    let light_index = unsafe { &*light_index };
+    let light_index = { model_array::<hp2_abi::engine::generated::FLightMapIndex>(ptr::addr_of!((*active_model).light_map).cast(), i_light_map)? };
+    let light_index = { &*light_index };
     let mover_dynamic = if mover_candidate.is_null() {
         0
     } else {
-        u32::from(unsafe { (*mover_candidate).b_dynamic_light_mover() })
+        u32::from({ (*mover_candidate).b_dynamic_light_mover() })
     };
     let mover = if mover_dynamic != 0 { mover_candidate } else { ptr::null_mut() };
     let zone = draw_record.zone.cast::<AZoneInfo>();
-    let leaves = unsafe { ptr::addr_of!((*level_model).leaves).cast::<hp2_abi::engine::generated::TArrayRaw>().read_unaligned() };
+    let leaves = { ptr::addr_of!((*level_model).leaves).cast::<hp2_abi::engine::generated::TArrayRaw>().read_unaligned() };
     let model_has_leaves = u32::from(leaves.num != 0);
-    let mover_leaf = if mover.is_null() { -1 } else { unsafe { (*mover).base.region.i_leaf } };
+    let mover_leaf = if mover.is_null() { -1 } else { { (*mover).base.region.i_leaf } };
     let leaf_permeating = if mover.is_null() || mover_leaf == -1 || leaves.num == 0 {
         -1
     } else {
-        let leaf = unsafe { model_array::<FLeaf>(ptr::addr_of!((*level_model).leaves).cast(), mover_leaf)? };
-        unsafe { ptr::addr_of!((*leaf).i_permeating).read_unaligned() }
+        let leaf = { model_array::<FLeaf>(ptr::addr_of!((*level_model).leaves).cast(), mover_leaf)? };
+        { ptr::addr_of!((*leaf).i_permeating).read_unaligned() }
     };
     let static_light_bits = if mover.is_null() {
-        unsafe { (*active_model).light_bits.data.cast::<u8>().offset(light_index.data_offset as isize) }
+        { (*active_model).light_bits.data.cast::<u8>().offset(light_index.data_offset as isize) }
     } else {
         ptr::null_mut()
     };
-    let zone_fog = if zone.is_null() { 0 } else { u32::from(unsafe { (*zone).b_fog_zone() }) };
+    let zone_fog = if zone.is_null() { 0 } else { u32::from({ (*zone).b_fog_zone() }) };
     let state = light_manager::state();
     let mut light_out = ptr::null_mut();
     let mut fog_out = ptr::null_mut();
@@ -174,7 +174,7 @@ unsafe fn setup_surface_selected(
         out_fog_map: ptr::addr_of_mut!(fog_out),
         i_surf: draw_record.i_surf,
         i_light_map,
-        zone_id: if zone.is_null() { 255 } else { unsafe { (*zone).base.base.region.zone_number as u32 } },
+        zone_id: if zone.is_null() { 255 } else { { (*zone).base.base.region.zone_number as u32 } },
         poly_flags: draw_record.poly_flags,
         merged: u32::from(merged != 0),
         uclamp: light_index.u_clamp,
@@ -185,7 +185,7 @@ unsafe fn setup_surface_selected(
         vscale: light_index.v_scale,
         mover_dynamic_light: mover_dynamic,
         mover_leaf,
-        mover_special_lit: if mover.is_null() { 0 } else { u32::from(unsafe { (*mover).base.b_special_lit() }) },
+        mover_special_lit: if mover.is_null() { 0 } else { u32::from({ (*mover).base.b_special_lit() }) },
         model_has_leaves,
         leaf_permeating,
         zone_fog,
@@ -194,17 +194,17 @@ unsafe fn setup_surface_selected(
         surf_lights: draw_record.surf_lights.cast(),
         volumetrics: draw_record.volumetrics.cast(),
         light_capacity: 256,
-        model_cache_index: unsafe { (*active_model.cast::<hp2_abi::engine::generated::UObject>()).index as u32 },
+        model_cache_index: { (*active_model.cast::<hp2_abi::engine::generated::UObject>()).index as u32 },
         current_time: 0,
         mover_stamp: light_surf::MoverStamp {
             i_leaf: mover_leaf,
-            location: if mover.is_null() { [0.0, 0.0, 0.0] } else { let p = unsafe { (*mover).base.location }; [p.x, p.y, p.z] },
-            rotation: if mover.is_null() { [0, 0, 0] } else { let r = unsafe { (*mover).base.rotation }; [r.pitch, r.yaw, r.roll] },
+            location: if mover.is_null() { [0.0, 0.0, 0.0] } else { let p = { (*mover).base.location }; [p.x, p.y, p.z] },
+            rotation: if mover.is_null() { [0, 0, 0] } else { let r = { (*mover).base.rotation }; [r.pitch, r.yaw, r.roll] },
         },
-        frame_coords: unsafe { [(*scene).coords.origin, (*scene).coords.x_axis, (*scene).coords.y_axis, (*scene).coords.z_axis] },
-        vertex_base: unsafe { FVector { x: (*state).VertexBase[0], y: (*state).VertexBase[1], z: (*state).VertexBase[2] } },
-        vertex_du: unsafe { FVector { x: (*state).VertexDU[0], y: (*state).VertexDU[1], z: (*state).VertexDU[2] } },
-        vertex_dv: unsafe { FVector { x: (*state).VertexDV[0], y: (*state).VertexDV[1], z: (*state).VertexDV[2] } },
+        frame_coords: { [(*scene).coords.origin, (*scene).coords.x_axis, (*scene).coords.y_axis, (*scene).coords.z_axis] },
+        vertex_base: { FVector { x: (*state).VertexBase[0], y: (*state).VertexBase[1], z: (*state).VertexBase[2] } },
+        vertex_du: { FVector { x: (*state).VertexDU[0], y: (*state).VertexDU[1], z: (*state).VertexDU[2] } },
+        vertex_dv: { FVector { x: (*state).VertexDV[0], y: (*state).VertexDV[1], z: (*state).VertexDV[2] } },
         byte_fog: ptr::addr_of!((*state).ByteFog).cast(),
         fog_rejection: ptr::addr_of_mut!((*state).FogRejectionMethod),
         light_data: ptr::null_mut(),
@@ -215,13 +215,13 @@ unsafe fn setup_surface_selected(
         fog_realtime_changed: 0,
     };
     let ops = CoreSurfSetupOps { access, graph };
-    unsafe { light_surf::setup_for_surf_with(&mut params, &ops, &light::GMath::canonical())? };
+    { light_surf::setup_for_surf_with(&mut params, &ops, &light::GMath::canonical())? };
     *maps = (light_out.cast(), fog_out.cast());
     Ok(())
 }}
 
 fn finish_surface_inner(access: CoreAccess<'_>, graph: &RenderGraphState) -> RuntimeResult<()> {
-    let state = unsafe { light_manager::state() };
+    let state = { light_manager::state() };
     if unsafe { (*state).SurfManager.is_null() } {
         return Err(RuntimeError::new("Canonical surface lighting finish has no active setup"));
     }
@@ -259,7 +259,7 @@ impl light_surf::SurfSetupOps for CoreSurfSetupOps<'_> {
     type Error = RuntimeError;
 
     unsafe fn add_light(&self, mover: *mut c_void, actor: *mut c_void) -> RuntimeResult<u32> {
-        Ok(u32::from(unsafe { add_light(self.access, mover.cast(), actor.cast())? }))
+        Ok(u32::from({ add_light(self.access, mover.cast(), actor.cast())? }))
     }
 
     unsafe fn surf_map_setup(&self, params: *mut light_surf::SurfSetupParams, which: u32) -> RuntimeResult<()> {
@@ -288,7 +288,7 @@ impl light_surf::SurfSetupOps for CoreSurfSetupOps<'_> {
     unsafe fn surf_light_compute(&self, index: u32, which: u32) -> RuntimeResult<()> { unsafe {
         let state = light_manager::state();
         let map: *mut FTextureInfo = if which == 0 { ptr::addr_of_mut!((*state).LightMap).cast() } else { ptr::addr_of_mut!((*state).FogMap).cast() };
-        unsafe { compute_light_with_map(self.access, index, map.cast()) }
+        { compute_light_with_map(self.access, index, map.cast()) }
     }}
 
     unsafe fn surf_cache_get(&self, id: u64) -> RuntimeResult<*mut c_void> {
@@ -348,9 +348,9 @@ unsafe fn write_light_mark(state: *mut light_manager::State, slot: u32, mark: &F
     if mem::size_of::<FMemMark>() != 3 * mem::size_of::<usize>() {
         return Err(RuntimeError::new("Canonical lighting GMem mark layout mismatch"));
     }
-    unsafe { ptr::copy_nonoverlapping((mark as *const FMemMark).cast::<u8>(), destination, mem::size_of::<FMemMark>()); }
+    { ptr::copy_nonoverlapping((mark as *const FMemMark).cast::<u8>(), destination, mem::size_of::<FMemMark>()); }
     if slot == 0 {
-        unsafe { (*state).SurfManager = state.cast(); }
+        { (*state).SurfManager = state.cast(); }
     }
     Ok(())
 }}
@@ -361,11 +361,11 @@ unsafe fn light_mark_active(state: *mut light_manager::State, slot: u32) -> Runt
         1 => ptr::addr_of!((*state).SurfLocalMark).cast::<u8>(),
         _ => return Err(RuntimeError::new("Invalid canonical lighting GMem mark slot")),
     };
-    Ok(!unsafe { ptr::read_unaligned(bytes.cast::<*mut c_void>()) }.is_null())
+    Ok(!{ ptr::read_unaligned(bytes.cast::<*mut c_void>()) }.is_null())
 }}
 
 unsafe fn pop_light_mark(access: CoreAccess<'_>, state: *mut light_manager::State, slot: u32) -> RuntimeResult<()> { unsafe {
-    if !unsafe { light_mark_active(state, slot)? } {
+    if !{ light_mark_active(state, slot)? } {
         return Err(RuntimeError::new("Canonical lighting GMem mark is not active"));
     }
     let bytes = match slot {
@@ -373,11 +373,11 @@ unsafe fn pop_light_mark(access: CoreAccess<'_>, state: *mut light_manager::Stat
         1 => ptr::addr_of_mut!((*state).SurfLocalMark).cast::<u8>(),
         _ => return Err(RuntimeError::new("Invalid canonical lighting GMem mark slot")),
     };
-    let mark = unsafe { ptr::read_unaligned(bytes.cast::<FMemMark>()) };
-    unsafe { engine_state(access)?.memory.pop(&mark); }
-    unsafe { ptr::write_bytes(bytes, 0, mem::size_of::<FMemMark>()); }
+    let mark = { ptr::read_unaligned(bytes.cast::<FMemMark>()) };
+    { engine_state(access)?.memory.pop(&mark); }
+    { ptr::write_bytes(bytes, 0, mem::size_of::<FMemMark>()); }
     if slot == 0 {
-        unsafe { (*state).SurfManager = ptr::null_mut(); }
+        { (*state).SurfManager = ptr::null_mut(); }
     }
     Ok(())
 }}
@@ -625,7 +625,7 @@ fn add_light(access: CoreAccess<'_>, actor: *mut AActor, light_actor: *mut AActo
 }
 
 unsafe fn shadow_map_gen(index: u32, use_bits: bool, dest: *mut u8) -> RuntimeResult<()> {
-    let state = unsafe { light_manager::state() };
+    let state = { light_manager::state() };
     let count = unsafe { light_manager::light_count() };
     if index as usize >= count {
         return Err(RuntimeError::new("Canonical shadow generation light index is out of range"));
@@ -652,7 +652,7 @@ unsafe fn spatial_apply(
     index: u32,
     shadow: *mut c_void,
 ) -> RuntimeResult<()> {
-    let state = unsafe { light_manager::state() };
+    let state = { light_manager::state() };
     let count = unsafe { light_manager::light_count() };
     if index as usize >= count {
         return Err(RuntimeError::new("Canonical spatial light index is out of range"));
@@ -662,7 +662,7 @@ unsafe fn spatial_apply(
     if actor.is_null() {
         return Err(RuntimeError::new("Canonical spatial light has no actor"));
     }
-    let effect = unsafe { u32::from((*actor).light_effect).min(((hp2_render::light_info::LE_MAX - 1))) as u8 };
+    let effect = unsafe { u32::from((*actor).light_effect).min(hp2_render::light_info::LE_MAX - 1) as u8 };
     let kind = unsafe { light_manager::spatial_for_effect(effect) };
     let map = unsafe { ptr::addr_of!((*state).LightMap).cast::<FTextureInfo>() };
     // SetupForSurf passes FirstLight[I].IlluminationMap as the spatial
@@ -715,8 +715,8 @@ pub(super) unsafe fn leaf_volumetric_lighting(
         return Err(RuntimeError::new("Canonical leaf lighting requires live scene inputs"));
     }
     let graph = super::state(access)?;
-    let leaf_record = unsafe { model_array::<FLeaf>(ptr::addr_of!((*model).leaves).cast(), leaf)? };
-    let first_static = unsafe { ptr::addr_of!((*leaf_record).i_volumetric).read_unaligned() };
+    let leaf_record = { model_array::<FLeaf>(ptr::addr_of!((*model).leaves).cast(), leaf)? };
+    let first_static = { ptr::addr_of!((*leaf_record).i_volumetric).read_unaligned() };
     let dynamic = graph.with_leaf_lights(|links| {
         if links.is_empty() {
             Ok(ptr::null_mut())
@@ -726,11 +726,11 @@ pub(super) unsafe fn leaf_volumetric_lighting(
         }
     })?;
     let render = graph.render()?.as_ptr();
-    let first = unsafe { ptr::addr_of_mut!((*render).first_volumetric).cast::<*mut FVolActorLink>() };
-    let stamp = unsafe { (*graph.render_state_ptr()).stamp };
+    let first = { ptr::addr_of_mut!((*render).first_volumetric).cast::<*mut FVolActorLink>() };
+    let stamp = { (*graph.render_state_ptr()).stamp };
     let lights = ptr::addr_of!((*model).lights).cast::<c_void>();
     let mut ops = CoreLeafLightingOps { graph: &graph };
-    unsafe {
+    {
         hp2_render::scene_pipeline::helpers_core::leaf_lighting_with_ops(
             &mut ops,
             frame.cast(),
@@ -876,7 +876,7 @@ pub(super) fn compute_light(
     map: *mut FTextureInfo,
 ) -> RuntimeResult<()> {
     if !frame.is_null() {
-        let state = unsafe { light_manager::state() };
+        let state = { light_manager::state() };
         unsafe { (*state).Frame = frame.cast() };
     }
     compute_light_with_map(access, index, map.cast())
@@ -895,7 +895,7 @@ pub(super) fn global_lighting(
     graph.initialize_light_manager()?;
     graph.with_light_manager(|| {
         let actor = actor.cast::<AActor>();
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         let mut params = hp2_render::light_info::GlobalParams {
             owner: actor.cast(),
             realtime: 0,
@@ -946,7 +946,7 @@ unsafe fn compute_light_selected(
     index: u32,
     map: *mut c_void,
 ) -> RuntimeResult<()> {
-    let state = unsafe { light_manager::state() };
+    let state = { light_manager::state() };
     if index as usize >= unsafe { light_manager::light_count() } {
         return Err(RuntimeError::new("Canonical light computation index is out of range"));
     }
@@ -1233,7 +1233,7 @@ pub(super) fn finish_actor(
 }
 
 fn finish_actor_inner(access: CoreAccess<'_>, _graph: &RenderGraphState) -> RuntimeResult<()> {
-    let manager = unsafe { light_manager::state() };
+    let manager = { light_manager::state() };
     unsafe { pop_light_mark(access, manager, 0)?; }
     unlock_pending(access)
 }
@@ -1282,7 +1282,7 @@ impl<'a, 'g, 's> hp2_render::light_manager::ActorSetupOps for CoreActorSetupOps<
 
     fn mark_begin(&mut self) -> RuntimeResult<()> {
         let mark = unsafe { engine_state(self.access)?.memory.mark() };
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         unsafe { write_light_mark(manager, 0, &mark)?; }
         self.setup.active = true;
         Ok(())
@@ -1313,14 +1313,14 @@ impl<'a, 'g, 's> hp2_render::light_manager::ActorSetupOps for CoreActorSetupOps<
         Ok(())
     }
     fn set_zone(&mut self) -> RuntimeResult<()> {
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         let level = unsafe { (*manager).Level.cast::<ULevel>() };
         let actor = unsafe { (*manager).Actor.cast::<AActor>() };
         unsafe { crate::level_zone_owner::set_actor_zone(self.access, level, actor, true, false) }
     }
     fn read_begin(&mut self, input: *mut hp2_render::light_manager::ActorInput) -> RuntimeResult<()> {
         let actor = unsafe { Self::input_actor(input)? };
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         let zone = unsafe { (*manager).Zone.cast::<AZoneInfo>() };
         let frame = unsafe { (*manager).Frame.cast::<hp2_abi::render_scene::FSceneNode>() };
         let viewport = unsafe { (*frame).viewport.cast::<UViewport>() };
@@ -1358,7 +1358,7 @@ impl<'a, 'g, 's> hp2_render::light_manager::ActorSetupOps for CoreActorSetupOps<
                 unsafe { (*input).leaves = (*ptr::addr_of!((*model).leaves).cast::<hp2_abi::engine::generated::TArrayRaw>()).num; }
             }
             3 => {
-                let manager = unsafe { light_manager::state() };
+                let manager = { light_manager::state() };
                 let viewport = unsafe { (*(*manager).Frame.cast::<hp2_abi::render_scene::FSceneNode>()).viewport.cast::<UViewport>() };
                 if viewport.is_null() || unsafe { (*viewport).actor.is_null() } {
                     return Err(RuntimeError::new("Canonical actor lighting has no viewport actor"));
@@ -1366,7 +1366,7 @@ impl<'a, 'g, 's> hp2_render::light_manager::ActorSetupOps for CoreActorSetupOps<
                 unsafe { (*input).rend_map = (*(*viewport).actor.cast::<APlayerPawn>()).rend_map as i32; }
             }
             4 => {
-                let manager = unsafe { light_manager::state() };
+                let manager = { light_manager::state() };
                 let viewport = unsafe { (*(*manager).Frame.cast::<hp2_abi::render_scene::FSceneNode>()).viewport.cast::<UViewport>() };
                 let client = if viewport.is_null() { ptr::null_mut() } else { unsafe { (*viewport).outer.cast::<hp2_abi::engine::generated::UClient>() } };
                 if client.is_null() { return Err(RuntimeError::new("Canonical actor lighting has no viewport client")); }
@@ -1377,7 +1377,7 @@ impl<'a, 'g, 's> hp2_render::light_manager::ActorSetupOps for CoreActorSetupOps<
         Ok(())
     }
     fn read_cache(&mut self, input: *mut hp2_render::light_manager::ActorInput) -> RuntimeResult<()> {
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         let frame = unsafe { (*manager).Frame.cast::<hp2_abi::render_scene::FSceneNode>() };
         let viewport = unsafe { (*frame).viewport.cast::<UViewport>() };
         if viewport.is_null() { return Err(RuntimeError::new("Canonical actor lighting has no viewport")); }
@@ -1546,7 +1546,7 @@ impl light_actor::CandidateOps for CoreComputeOps<'_> {
         if actor.is_null() || light_actor.is_null() {
             return Err(RuntimeError::new("Canonical light visibility check has a null actor"));
         }
-        let manager = unsafe { light_manager::state() };
+        let manager = { light_manager::state() };
         let level = unsafe { (*manager).Level.cast::<ULevel>() };
         if level.is_null() || unsafe { (*level).model.is_null() } {
             return Err(RuntimeError::new("Canonical light visibility check has no level model"));
@@ -1594,7 +1594,7 @@ mod render_host_contracts {
         let graph = crate::render_owner::state(access).unwrap();
         graph.initialize_light_manager().unwrap();
         graph.with_light_manager(|| {
-            let manager = unsafe { light_manager::state() };
+            let manager = { light_manager::state() };
             unsafe {
                 (*manager).Frame = (&mut frame as *mut hp2_abi::render_scene::FSceneNode).cast();
                 (*manager).Zone = zone.cast();

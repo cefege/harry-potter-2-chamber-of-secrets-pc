@@ -554,13 +554,13 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         let map = ops.package_map(conn);
         let info = ops.append_package_info(map)?;
         let guid_slot = ops.package_guid_slot(info);
-        ops.parse_guid(text, lit!("GUID="), unsafe { &mut *guid_slot })?;
+        ops.parse_guid(text, lit!("GUID="), { &mut *guid_slot })?;
         let generation_slot = ops.package_generation_slot(info);
-        ops.parse_int(text, lit!("GEN="), unsafe { &mut *generation_slot })?;
+        ops.parse_int(text, lit!("GEN="), { &mut *generation_slot })?;
         let size_slot = ops.package_size_slot(info);
-        ops.parse_int(text, lit!("SIZE="), unsafe { &mut *size_slot })?;
+        ops.parse_int(text, lit!("SIZE="), { &mut *size_slot })?;
         let flags_slot = ops.package_flags_slot(info);
-        ops.parse_dword(text, lit!("FLAGS="), unsafe { &mut *flags_slot })?;
+        ops.parse_dword(text, lit!("FLAGS="), { &mut *flags_slot })?;
         let mut name = [0; NAME_SIZE];
         ops.parse_text(text, lit!("PKG="), &mut name)?;
         let filename_slot = ops.package_filename_slot(info);
@@ -569,12 +569,12 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         ops.set_package_parent(info, parent);
     } else if ops.parse_command(&mut text, lit!("USERFLAG"))? {
         let flags = ops.parse_atoi(text)?;
-        unsafe { ptr::write_unaligned(ops.user_flags_slot(conn), flags); }
+        { ptr::write_unaligned(ops.user_flags_slot(conn), flags); }
     } else if ops.parse_command(&mut text, lit!("CHALLENGE"))? {
         let version = ops.negotiated_version_slot(conn);
-        ops.parse_int(text, lit!("VER="), unsafe { &mut *version })?;
+        ops.parse_int(text, lit!("VER="), { &mut *version })?;
         let challenge = ops.challenge_slot(conn);
-        ops.parse_int(text, lit!("CHALLENGE="), unsafe { &mut *challenge })?;
+        ops.parse_int(text, lit!("CHALLENGE="), { &mut *challenge })?;
         let mut remote_stats = 0;
         ops.parse_int(text, lit!("STATS="), &mut remote_stats)?;
         let url = ops.pending_url(this)?;
@@ -593,7 +593,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
             let server = ops.server_connection(this);
             let speed = fmt(&[A::L("NETSPEED "), A::I(ops.current_speed(conn))]);
             ops.log_connection(server, speed.as_ptr())?;
-            let challenge = unsafe { ptr::read_unaligned(ops.challenge_slot(conn)) };
+            let challenge = { ptr::read_unaligned(ops.challenge_slot(conn)) };
             let response = ops.challenge_response(this, challenge)?;
             ops.with_url_string(partial, |ops, partial_text| {
                 let login = fmt(&[A::L("LOGIN RESPONSE="), A::I(response), A::L(" URL="), A::P(partial_text)]);
@@ -611,7 +611,7 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         let mut compression = 0;
         ops.parse_ubool(text, lit!("COMPRESSION="), &mut compression)?;
         let compression_slot = ops.download_compression_slot(info);
-        unsafe { ptr::write_unaligned(compression_slot, compression); }
+        { ptr::write_unaligned(compression_slot, compression); }
         let class_name = ops.download_class_name(info);
         let class = ops.load_download_class(class_name)?;
         ops.set_download_class(info, class);
@@ -622,9 +622,9 @@ pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
         let map_slot = ops.url_map_slot(url);
         ops.parse_fstring(text, lit!("LEVEL="), map_slot)?;
         let lone = ops.lone_player_slot(this);
-        ops.parse_ubool(text, lit!("LONE="), unsafe { &mut *lone })?;
+        ops.parse_ubool(text, lit!("LONE="), { &mut *lone })?;
         let challenge = ops.challenge_slot(conn);
-        ops.parse_int(text, lit!("CHALLENGE="), unsafe { &mut *challenge })?;
+        ops.parse_int(text, lit!("CHALLENGE="), { &mut *challenge })?;
         let map = ops.package_map(conn);
         let mut index = 0;
         while index < ops.package_count(map) {

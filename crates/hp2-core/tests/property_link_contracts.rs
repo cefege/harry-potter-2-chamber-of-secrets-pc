@@ -995,7 +995,7 @@ fn network_sort_orders_partition_sizes_and_preserves_small_tie_behavior() {
         for index in 0..count {
             let p = f.property(root, NET);
             unsafe {
-                node(p).sort_key = ((index * 37 + 11) % 67);
+                node(p).sort_key = (index * 37 + 11) % 67;
             }
             fields.push(p);
         }

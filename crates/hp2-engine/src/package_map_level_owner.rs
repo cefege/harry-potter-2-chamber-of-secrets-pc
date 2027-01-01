@@ -94,7 +94,7 @@ impl ServerMasterMapOps for CoreServerMasterMapOps<'_> {
     unsafe fn server_package_linker(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> { unsafe {
         let units = self.server_package_units(engine, index)?;
         let package: String = units.iter().copied().map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
-        let linker = unsafe { self.access.get_package_linker(Path::new(&package), LOAD_NO_FAIL, ptr::null_mut(), None)? };
+        let linker = { self.access.get_package_linker(Path::new(&package), LOAD_NO_FAIL, ptr::null_mut(), None)? };
         Ok(linker.cast())
     }}
 

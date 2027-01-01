@@ -323,7 +323,7 @@ impl Backend for CoreSpawnPlayBackend<'_> {
                 let field=self.scratch.borrow().iterator.cast::<UObject>();
                 let name=unsafe{self.access.name_text(i32::from_ne_bytes((*field).name))?};
                 let variable=self.scratch.borrow().variable.clone();
-                let actual=name.iter().map(|unit|*unit).collect::<Vec<_>>();
+                let actual=name.to_vec();
                 usize::from(!Self::text_eq(&actual,&variable))
             }
             Op::ArrayDim => unsafe{(*self.scratch.borrow().property).array_dim as usize},
@@ -499,7 +499,7 @@ impl CoreSpawnPlayBackend<'_> {
         let mut params: AGameInfoLoginParams=unsafe{std::mem::zeroed()};
         let portal=unsafe{self.fstring_text(ptr::addr_of!((*self.url).portal))?};
         let options=self.scratch.borrow().options.clone();
-        let error=unsafe{self.fstring_text(self.error)?};
+        let error={self.fstring_text(self.error)?};
         let execution=(|| {
             unsafe {
                 self.access.assign_fstring(ptr::addr_of_mut!(params.portal),&portal)?;
@@ -508,7 +508,7 @@ impl CoreSpawnPlayBackend<'_> {
             }
             params.spawn_class=self.player_class.get().cast();
             unsafe{crate::actor_owner::process_event(self.access,game.cast::<AActor>(),function,(&mut params as *mut AGameInfoLoginParams).cast::<c_void>(),ptr::null_mut())?;}
-            let output=unsafe{self.fstring_text(ptr::addr_of!(params.error))?};
+            let output={self.fstring_text(ptr::addr_of!(params.error))?};
             unsafe{self.access.assign_fstring(self.error,&output)?;}
             *actor=params.return_value.cast();
             Ok(())
@@ -558,7 +558,7 @@ impl CoreSpawnPlayBackend<'_> {
             || map.hash_count<0 || (map.hash_count>0&&map.hash.is_null())
         { return Err(RuntimeError::new("Invalid Level TravelInfo map storage")); }
         if pairs.num == 0 { return Ok(false); }
-        let pair=unsafe{pairs.data.cast::<hp2_abi::engine::generated::FStringMapPair>()};
+        let pair={pairs.data.cast::<hp2_abi::engine::generated::FStringMapPair>()};
         self.scratch.borrow_mut().travel_text=unsafe{self.fstring_text(ptr::addr_of!((*pair).value))?};
         Ok(true)
     }

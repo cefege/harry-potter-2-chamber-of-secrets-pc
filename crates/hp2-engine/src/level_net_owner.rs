@@ -225,28 +225,28 @@ pub(crate) unsafe fn notify_accepting_channel_with<O: AcceptChannelOps>(
     use crate::level_net::{CHTYPE_ACTOR, CHTYPE_CONTROL, CHTYPE_FILE};
     ops.check(!channel.is_null(), c"Channel", 1370)?;
     // SAFETY: the caller supplies live records; failed source checks stop execution.
-    let connection = unsafe { (*channel).connection.cast::<UNetConnection>() };
+    let connection = { (*channel).connection.cast::<UNetConnection>() };
     ops.check(!connection.is_null(), c"Channel->Connection", 1371)?;
     ops.check(
-        !unsafe { (*connection).driver.is_null() },
+        !{ (*connection).driver.is_null() },
         c"Channel->Connection->Driver",
         1372,
     )?;
-    let driver = unsafe { (*connection).driver.cast::<UNetDriver>() };
-    if !unsafe { (*driver).server_connection.is_null() } {
-        if unsafe { (*channel).ch_type } == CHTYPE_ACTOR {
+    let driver = { (*connection).driver.cast::<UNetDriver>() };
+    if !{ (*driver).server_connection.is_null() } {
+        if { (*channel).ch_type } == CHTYPE_ACTOR {
             return Ok(true);
         }
         ops.log(&fmt(&[
             A::L("Client refusing unwanted channel of type "),
-            A::I(unsafe { (*channel).ch_type }),
+            A::I({ (*channel).ch_type }),
         ]))?;
         return Ok(false);
     }
-    let control = unsafe { (*channel).ch_index == 0 && (*channel).ch_type == CHTYPE_CONTROL };
-    let file = !control && unsafe { (*channel).ch_type == CHTYPE_FILE };
+    let control = { (*channel).ch_index == 0 && (*channel).ch_type == CHTYPE_CONTROL };
+    let file = !control && { (*channel).ch_type == CHTYPE_FILE };
     // SAFETY: the adapter keeps the name alive without copying native static text.
-    unsafe { ops.with_full_name(level.cast(), |ops, name| {
+    { ops.with_full_name(level.cast(), |ops, name| {
         let message = if control {
             fmt(&[
                 A::L("NotifyAcceptingChannel Control "), A::I((*channel).ch_index),

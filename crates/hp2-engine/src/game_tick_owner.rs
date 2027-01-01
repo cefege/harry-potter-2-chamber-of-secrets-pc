@@ -1206,45 +1206,45 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
 
         // Special pause toggle on the Delete key.
         if state == IST_PRESS && key == IK_DELETE {
-            let level = unsafe { ptr::addr_of!((*engine).g_level).read_unaligned() }.cast::<ULevel>();
+            let level = { ptr::addr_of!((*engine).g_level).read_unaligned() }.cast::<ULevel>();
             if level.is_null() {
                 return Err(RuntimeError::new("InputEvent special pause has no GLevel"));
             }
             // `Level->bInSpecialPauseMode = !Level->bInSpecialPauseMode;`
-            let paused = unsafe {
+            let paused = {
                 ptr::addr_of!((*level).b_in_special_pause_mode).read_unaligned()
             };
-            unsafe {
+            {
                 ptr::addr_of_mut!((*level).b_in_special_pause_mode)
                     .write_unaligned(i32::from(paused == 0));
             }
         }
 
-        if unsafe { crate::replay_owner::replaying(replay) }
-            && !unsafe { crate::replay_owner::in_replay(replay) }
+        if { crate::replay_owner::replaying(replay) }
+            && !{ crate::replay_owner::in_replay(replay) }
         {
             // Ignore real input, except for replay control keys.
             if state == IST_PRESS && key == IK_ESCAPE {
-                let _ = unsafe { crate::replay_owner::stop(self.access, replay)? };
+                let _ = { crate::replay_owner::stop(self.access, replay)? };
             } else if state == IST_PRESS && key == IK_PAUSE {
-                let paused = unsafe { crate::replay_owner::paused(replay) };
-                unsafe { crate::replay_owner::pause(replay, !paused, 0) };
+                let paused = { crate::replay_owner::paused(replay) };
+                { crate::replay_owner::pause(replay, !paused, 0) };
             } else if state == IST_PRESS
                 && key == IK_SCROLL_LOCK
-                && unsafe { crate::replay_owner::paused(replay) }
+                && { crate::replay_owner::paused(replay) }
             {
-                unsafe { crate::replay_owner::pause(replay, true, 1) };
+                { crate::replay_owner::pause(replay, true, 1) };
             }
             return Ok(());
-        } else if unsafe { crate::replay_owner::recording(replay) }
+        } else if { crate::replay_owner::recording(replay) }
             && state == IST_PRESS
             && key == IK_BACKSLASH
         {
-            let _ = unsafe { crate::replay_owner::stop(self.access, replay)? };
+            let _ = { crate::replay_owner::stop(self.access, replay)? };
             return Ok(());
         }
 
-        let _ = unsafe {
+        let _ = {
             crate::uengine::input_event_core(self.access, viewport.cast::<UViewport>(), key, state, delta)?
         };
         Ok(())

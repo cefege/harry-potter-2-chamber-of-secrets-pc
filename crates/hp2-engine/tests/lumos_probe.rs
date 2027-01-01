@@ -125,7 +125,7 @@ fn lumos_bool_round_trip_reaches_native_struct_bit() {
     }
     .expect("construct scratch Harry object");
     assert!(unsafe { is_a(scratch.cast(), harry.cast()) });
-    let pawn = unsafe { scratch.cast::<APlayerPawn>() };
+    let pawn = { scratch.cast::<APlayerPawn>() };
 
     let bool_property = access
         .native_class("Core.BoolProperty")

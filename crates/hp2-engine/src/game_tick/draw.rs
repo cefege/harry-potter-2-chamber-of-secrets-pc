@@ -273,36 +273,36 @@ pub(crate) unsafe fn draw_with<O: DrawOps>(
         }
 
         // Precache on flip.
-        let rd = unsafe { super::viewport_renderdev(viewport) };
-        if unsafe { super::renderdev_precache_on_flip(rd) }
-            && unsafe { super::viewport_suspend_precaching(viewport) } == 0
-            && unsafe { super::actor_level_action(view_actor) } == LEVACT_NONE
+        let rd = { super::viewport_renderdev(viewport) };
+        if { super::renderdev_precache_on_flip(rd) }
+            && { super::viewport_suspend_precaching(viewport) } == 0
+            && { super::actor_level_action(view_actor) } == LEVACT_NONE
         {
-            unsafe { super::set_renderdev_precache_on_flip(rd, false) };
-            if unsafe { super::actor_level_never_precache(view_actor) } == 0 {
-                s.render_precache(unsafe { super::engine_render(e) }, viewport)?;
+            { super::set_renderdev_precache_on_flip(rd, false) };
+            if { super::actor_level_never_precache(view_actor) } == 0 {
+                s.render_precache({ super::engine_render(e) }, viewport)?;
             }
         }
 
         // LockFlags=0; if( !GLevel->Model->PointCheck(Hit,NULL,ViewLocation,FVector(0,0,0),0) ) LockFlags |= LOCKR_ClearScreen.
         let mut lock_flags: u32 = 0;
-        if s.level_point_check_viewer(unsafe { super::g_level(e) }, view_location.as_ptr())? == 0 {
+        if s.level_point_check_viewer({ super::g_level(e) }, view_location.as_ptr())? == 0 {
             lock_flags |= LOCKR_CLEAR_SCREEN;
         }
 
-        let render = unsafe { super::engine_render(e) };
+        let render = { super::engine_render(e) };
         if render.is_null() {
             s.fail_assert(c"Render".as_ptr(), source_file, 1732)?;
         }
 
         // FlashScale / FlashFog.
-        let client = unsafe { super::engine_client(e) };
-        let screen_flashes = unsafe { super::client_screen_flashes(client) } != 0;
+        let client = { super::engine_client(e) };
+        let screen_flashes = { super::client_screen_flashes(client) } != 0;
         let mut fog = [0f32; 4];
         let mut scale = 0.5f32;
         if screen_flashes {
-            let actor = unsafe { super::viewport_actor(viewport) };
-            unsafe { super::actor_flash_fog(actor, fog.as_mut_ptr()) };
+            let actor = { super::viewport_actor(viewport) };
+            { super::actor_flash_fog(actor, fog.as_mut_ptr()) };
             scale = clamp(0.5 * fog[3], 0.0, 1.0);
         }
         // FlashFog = ScreenFlashes ? Actor->FlashFog : FVector(0,0,0); FPlane(FVector) sets W=0.
@@ -342,7 +342,7 @@ pub(crate) unsafe fn draw_with<O: DrawOps>(
             )?;
         }
 
-        unsafe { super::set_is_drawing(e, 0) };
+        { super::set_is_drawing(e, 0) };
         Ok(())
     }
 }
@@ -378,32 +378,32 @@ unsafe fn draw_locked<O: DrawOps>(
         };
 
         // Audio update, clocked against GLevel->AudioTickCycles.
-        let audio = unsafe { super::engine_audio(e) };
+        let audio = { super::engine_audio(e) };
         if !audio.is_null() {
-            let level = unsafe { super::g_level(e) };
-            let v = clock(s, unsafe { super::level_get_audio_tick_cycles(level) })?;
-            unsafe { super::level_set_audio_tick_cycles(level, v) };
+            let level = { super::g_level(e) };
+            let v = clock(s, { super::level_get_audio_tick_cycles(level) })?;
+            { super::level_set_audio_tick_cycles(level, v) };
             s.audio_update(audio, frame)?;
-            let level = unsafe { super::g_level(e) };
-            let v = unclock(s, unsafe { super::level_get_audio_tick_cycles(level) })?;
-            unsafe { super::level_set_audio_tick_cycles(level, v) };
+            let level = { super::g_level(e) };
+            let v = unclock(s, { super::level_get_audio_tick_cycles(level) })?;
+            { super::level_set_audio_tick_cycles(level, v) };
         }
 
         s.render_pre_render(render, frame)?;
-        let canvas = unsafe { super::viewport_canvas(viewport) };
+        let canvas = { super::viewport_canvas(viewport) };
         s.canvas_set_render(canvas, render)?;
         let mut canvas_guard = ActiveCanvasRender { ops: s, canvas, active: true };
-        let console = unsafe { super::viewport_console(viewport) };
+        let console = { super::viewport_console(viewport) };
         if !console.is_null() {
             s.console_pre_render(console, frame, viewport)?;
         }
-        s.canvas_update(unsafe { super::viewport_canvas(viewport) }, frame)?;
+        s.canvas_update({ super::viewport_canvas(viewport) }, frame)?;
         s.actor_event_pre_render(
-            unsafe { super::viewport_actor(viewport) },
-            unsafe { super::viewport_canvas(viewport) },
+            { super::viewport_actor(viewport) },
+            { super::viewport_canvas(viewport) },
         )?;
-        if unsafe { super::frame_x(frame) } > 0
-            && unsafe { super::frame_y(frame) } > 0
+        if { super::frame_x(frame) } > 0
+            && { super::frame_y(frame) } > 0
             && (console.is_null() || s.console_get_draw_world(console)? != 0)
         {
             s.render_draw_world(render, frame)?;
@@ -411,7 +411,7 @@ unsafe fn draw_locked<O: DrawOps>(
 
         s.renderdev_end_flash(rd)?;
         s.renderdev_begin_ui(rd, frame)?;
-        s.actor_event_post_render(unsafe { super::viewport_actor(viewport) }, unsafe {
+        s.actor_event_post_render({ super::viewport_actor(viewport) }, {
             super::viewport_canvas(viewport)
         })?;
 
@@ -422,10 +422,10 @@ unsafe fn draw_locked<O: DrawOps>(
 
         // Replay status text (oracle 1801–1811).
         if s.replay_replaying(e)? != 0 || s.replay_recording(e)? != 0 {
-            let canvas = unsafe { super::viewport_canvas(viewport) };
-            unsafe { super::canvas_set_color_rgb(canvas, 255, 255, 255) };
-            unsafe { super::set_canvas_cur_x(canvas, 0.0) };
-            unsafe { super::set_canvas_cur_y(canvas, super::canvas_clip_y(canvas) - 40.0) };
+            let canvas = { super::viewport_canvas(viewport) };
+            { super::canvas_set_color_rgb(canvas, 255, 255, 255) };
+            { super::set_canvas_cur_x(canvas, 0.0) };
+            { super::set_canvas_cur_y(canvas, super::canvas_clip_y(canvas) - 40.0) };
             s.canvas_replay_text(e, canvas, s.replay_recording(e)?)?;
         }
 
@@ -566,15 +566,15 @@ unsafe fn console_block<O: DrawOps>(
     console: *mut c_void,
 ) -> Result<(), O::Error> {
     unsafe {
-        let canvas = unsafe { super::viewport_canvas(viewport) };
-        let saved_org_x = unsafe { super::canvas_org_x(canvas) };
-        let saved_org_y = unsafe { super::canvas_org_y(canvas) };
-        let saved_clip_x = unsafe { super::canvas_clip_x(canvas) };
-        let saved_clip_y = unsafe { super::canvas_clip_y(canvas) };
-        let saved_mouse_x = unsafe { super::viewport_mouse(viewport, AXIS_X) };
-        let saved_size_x = unsafe { super::canvas_size_x(canvas) };
-        let saved_size_y = unsafe { super::canvas_size_y(canvas) };
-        let saved_mouse_y = unsafe { super::viewport_mouse(viewport, AXIS_Y) };
+        let canvas = { super::viewport_canvas(viewport) };
+        let saved_org_x = { super::canvas_org_x(canvas) };
+        let saved_org_y = { super::canvas_org_y(canvas) };
+        let saved_clip_x = { super::canvas_clip_x(canvas) };
+        let saved_clip_y = { super::canvas_clip_y(canvas) };
+        let saved_mouse_x = { super::viewport_mouse(viewport, AXIS_X) };
+        let saved_size_x = { super::canvas_size_x(canvas) };
+        let saved_size_y = { super::canvas_size_y(canvas) };
+        let saved_mouse_y = { super::viewport_mouse(viewport, AXIS_Y) };
         let mut saved_state = ConsoleRenderState {
             canvas,
             viewport,
@@ -596,14 +596,14 @@ unsafe fn console_block<O: DrawOps>(
         let offset_x = max(0.0, (saved_clip_x - ui_width) * 0.5);
         let offset_y = max(0.0, (saved_clip_y - ui_height) * 0.5);
 
-        unsafe { super::set_canvas_org_x(canvas, saved_org_x + offset_x) };
-        unsafe { super::set_canvas_org_y(canvas, saved_org_y + offset_y) };
-        unsafe { super::set_canvas_clip_x(canvas, ui_width) };
-        unsafe { super::set_canvas_size_x(canvas, app_round(ui_width)) };
-        unsafe { super::set_canvas_size_y(canvas, app_round(ui_height)) };
-        unsafe { super::set_canvas_clip_y(canvas, ui_height) };
-        unsafe { super::set_viewport_mouse(viewport, AXIS_X, saved_mouse_x - offset_x) };
-        unsafe { super::set_viewport_mouse(viewport, AXIS_Y, saved_mouse_y - offset_y) };
+        { super::set_canvas_org_x(canvas, saved_org_x + offset_x) };
+        { super::set_canvas_org_y(canvas, saved_org_y + offset_y) };
+        { super::set_canvas_clip_x(canvas, ui_width) };
+        { super::set_canvas_size_x(canvas, app_round(ui_width)) };
+        { super::set_canvas_size_y(canvas, app_round(ui_height)) };
+        { super::set_canvas_clip_y(canvas, ui_height) };
+        { super::set_viewport_mouse(viewport, AXIS_X, saved_mouse_x - offset_x) };
+        { super::set_viewport_mouse(viewport, AXIS_Y, saved_mouse_y - offset_y) };
         s.apply_console_ui_scale(viewport)?;
         s.console_post_render(console, frame)?;
         s.console_event_post_render(console, canvas)?;
@@ -623,43 +623,43 @@ unsafe fn fps_block<O: DrawOps>(
     viewport: *mut c_void,
 ) -> Result<(), O::Error> {
     unsafe {
-        let fps = app_round(unsafe { super::engine_current_tick_rate(e) });
-        if unsafe { super::client_show_fps(super::engine_client(e)) } == 0 || fps <= 0 {
+        let fps = app_round({ super::engine_current_tick_rate(e) });
+        if { super::client_show_fps(super::engine_client(e)) } == 0 || fps <= 0 {
             return Ok(());
         }
-        let canvas = unsafe { super::viewport_canvas(viewport) };
-        let saved_org_x = unsafe { super::canvas_org_x(canvas) };
-        let saved_org_y = unsafe { super::canvas_org_y(canvas) };
-        let saved_clip_x = unsafe { super::canvas_clip_x(canvas) };
-        let saved_clip_y = unsafe { super::canvas_clip_y(canvas) };
-        let saved_cur_x = unsafe { super::canvas_cur_x(canvas) };
-        let saved_cur_y = unsafe { super::canvas_cur_y(canvas) };
-        let saved_color = unsafe { super::canvas_color(canvas) };
+        let canvas = { super::viewport_canvas(viewport) };
+        let saved_org_x = { super::canvas_org_x(canvas) };
+        let saved_org_y = { super::canvas_org_y(canvas) };
+        let saved_clip_x = { super::canvas_clip_x(canvas) };
+        let saved_clip_y = { super::canvas_clip_y(canvas) };
+        let saved_cur_x = { super::canvas_cur_x(canvas) };
+        let saved_cur_y = { super::canvas_cur_y(canvas) };
+        let saved_color = { super::canvas_color(canvas) };
 
-        unsafe { super::set_canvas_org_x(canvas, 0.0) };
-        unsafe { super::set_canvas_org_y(canvas, 0.0) };
-        unsafe { super::set_canvas_clip_x(canvas, super::canvas_size_x(canvas) as f32) };
-        unsafe { super::set_canvas_clip_y(canvas, super::canvas_size_y(canvas) as f32) };
-        unsafe { super::set_canvas_cur_x(canvas, 0.0) };
-        unsafe { super::set_canvas_cur_y(canvas, 0.0) };
+        { super::set_canvas_org_x(canvas, 0.0) };
+        { super::set_canvas_org_y(canvas, 0.0) };
+        { super::set_canvas_clip_x(canvas, super::canvas_size_x(canvas) as f32) };
+        { super::set_canvas_clip_y(canvas, super::canvas_size_y(canvas) as f32) };
+        { super::set_canvas_cur_x(canvas, 0.0) };
+        { super::set_canvas_cur_y(canvas, 0.0) };
 
         let mut text_width = 0i32;
         let mut text_height = 0i32;
         s.canvas_strlen_fps(canvas, fps, &mut text_width, &mut text_height)?;
         // CurX = ClipX - TextWidth - 12.f, evaluated left to right.
-        let clip_x = unsafe { super::canvas_clip_x(canvas) };
-        unsafe { super::set_canvas_cur_x(canvas, (clip_x - text_width as f32) - 12.0) };
-        unsafe { super::set_canvas_cur_y(canvas, 12.0) };
-        unsafe { super::set_canvas_color(canvas, [190, 198, 204, 255]) };
+        let clip_x = { super::canvas_clip_x(canvas) };
+        { super::set_canvas_cur_x(canvas, (clip_x - text_width as f32) - 12.0) };
+        { super::set_canvas_cur_y(canvas, 12.0) };
+        { super::set_canvas_color(canvas, [190, 198, 204, 255]) };
         s.canvas_printf_fps(canvas, fps)?;
 
-        unsafe { super::set_canvas_org_x(canvas, saved_org_x) };
-        unsafe { super::set_canvas_org_y(canvas, saved_org_y) };
-        unsafe { super::set_canvas_clip_x(canvas, saved_clip_x) };
-        unsafe { super::set_canvas_clip_y(canvas, saved_clip_y) };
-        unsafe { super::set_canvas_cur_x(canvas, saved_cur_x) };
-        unsafe { super::set_canvas_cur_y(canvas, saved_cur_y) };
-        unsafe { super::set_canvas_color(canvas, saved_color) };
+        { super::set_canvas_org_x(canvas, saved_org_x) };
+        { super::set_canvas_org_y(canvas, saved_org_y) };
+        { super::set_canvas_clip_x(canvas, saved_clip_x) };
+        { super::set_canvas_clip_y(canvas, saved_clip_y) };
+        { super::set_canvas_cur_x(canvas, saved_cur_x) };
+        { super::set_canvas_cur_y(canvas, saved_cur_y) };
+        { super::set_canvas_color(canvas, saved_color) };
         Ok(())
     }
 }

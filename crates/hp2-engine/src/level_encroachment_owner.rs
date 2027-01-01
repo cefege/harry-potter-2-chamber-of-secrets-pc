@@ -213,7 +213,7 @@ impl CheckEncroachmentOps for CanonicalCheckEncroachmentOps<'_> {
         if unsafe { (*actor).brush.is_null() } {
             return Ok(false);
         }
-        Ok(unsafe { self.is_a(actor, crate::actor::class::ABRUSH)? } && !unsafe { (*actor).b_static() })
+        Ok({ self.is_a(actor, crate::actor::class::ABRUSH)? } && !unsafe { (*actor).b_static() })
     }
     unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
         unsafe {

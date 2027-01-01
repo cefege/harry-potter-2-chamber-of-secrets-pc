@@ -2260,7 +2260,7 @@ unsafe fn preload_body(access: CoreAccess<'_>, linker: *mut UObject, object: *mu
     if row < 0 { return Err(RuntimeError::new("Invalid export index during preload")); }
     let owner = linker.cast::<OwnedLinkerLoad>();
     let (bytes, serial_size, serial_offset, version, licensee) = unsafe {
-        let tail = unsafe { &*tail_ptr(linker)? };
+        let tail = { &*tail_ptr(linker)? };
         let row = usize::try_from(row).map_err(|_| RuntimeError::new("Export index out of range during preload"))?;
         let export = *tail.exports.get(row).ok_or_else(|| RuntimeError::new("Export index out of range during preload"))?;
         (tail.bytes.clone(), export.serial_size, export.serial_offset,

@@ -482,7 +482,7 @@ pub unsafe fn tagged_properties(self, structure: *mut hp2_abi::engine::generated
     {
         let record = structure.cast::<crate::core_records::ClassRecord>();
         let slots = unsafe { ptr::addr_of!((*record).defaults).read_unaligned() };
-        (unsafe { slots.data.cast() }, slots.num)
+        ({ slots.data.cast() }, slots.num)
     } else {
         (defaults.cast_mut(), defaults_count)
     };
@@ -604,11 +604,11 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         }
         Ok(unsafe { match field {
             ArchiveName => i32::from_ne_bytes((*object.cast::<UObject>()).name),
-            ArchiveIsProperty => i32::from(is_property_kind(unsafe { self.root.access.record_kind(object.cast())? })),
+            ArchiveIsProperty => i32::from(is_property_kind({ self.root.access.record_kind(object.cast())? })),
             ArchiveArrayDim => (*object.cast::<UProperty>()).array_dim,
             ArchiveOffset => (*object.cast::<UProperty>()).offset,
             ArchiveElementSize => (*object.cast::<UProperty>()).element_size,
-            ArchiveType => return unsafe { property_id(self.root.access, object.cast()) },
+            ArchiveType => return { property_id(self.root.access, object.cast()) },
             ArchiveVersion => i32::from(self.root.archive.flags().version),
             ArchiveLoading => i32::from(self.root.archive.is_loading()),
         }})
@@ -693,7 +693,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         let tag = unsafe { self.tag(context)? };
         let property = property.cast::<UProperty>();
         let offset = unsafe { (*property).offset.wrapping_add((*tag).array_index.wrapping_mul((*property).element_size)) };
-        let value = unsafe { self.root.data.wrapping_offset(offset as isize) };
+        let value = { self.root.data.wrapping_offset(offset as isize) };
         let raw = value.cast::<TArrayRaw>();
         let slots = unsafe {
             crate::array_storage::Hp2ArraySlots {

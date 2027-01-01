@@ -71,7 +71,7 @@ unsafe fn create_channel(access: CoreAccess<'_>, object: *mut UObject, call: &mu
     }
 }
 unsafe fn play_anim(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
-    unsafe {
+    {
         let sequence = name_argument(call, 0)?;
         let rate = optional_float(call, 1, 1.0)?;
         let tween = optional_float(call, 2, -1.0)?;
@@ -81,7 +81,7 @@ unsafe fn play_anim(access: CoreAccess<'_>, object: *mut UObject, call: &mut Nat
     }
 }
 unsafe fn loop_anim(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
-    unsafe {
+    {
         let sequence = name_argument(call, 0)?;
         let rate = optional_float(call, 1, 1.0)?;
         let tween = optional_float(call, 2, -1.0)?;
@@ -92,7 +92,7 @@ unsafe fn loop_anim(access: CoreAccess<'_>, object: *mut UObject, call: &mut Nat
     }
 }
 unsafe fn tween_anim(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
-    unsafe {
+    {
         let sequence = name_argument(call, 0)?;
         let tween = call.float(CallValue::Argument(1), 0)?;
         owner::play(access, object.cast(), sequence, 0, 0., tween, 0., 0, FName { index: 0 }).map(|_| ())

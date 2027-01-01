@@ -11,8 +11,8 @@ use hp2_abi::engine::generated::AActor;
 macro_rules! checked {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = std::mem::MaybeUninit::uninit();
-        if unsafe { ($f)($($arg,)* out.as_mut_ptr()) } != 0 { return Err(()); }
-        unsafe { out.assume_init() }
+        if { ($f)($($arg,)* out.as_mut_ptr()) } != 0 { return Err(()); }
+        { out.assume_init() }
     }};
 }
 macro_rules! checked_void {
