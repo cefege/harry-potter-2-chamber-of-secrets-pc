@@ -15,6 +15,7 @@ import re
 import subprocess
 import tarfile
 import sys
+import sysconfig
 
 NATIVE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".C", ".c++", ".cppm", ".cxxm", ".ixx", ".mpp", ".m", ".mm", ".s", ".S", ".asm", ".o", ".obj", ".a", ".lib", ".h", ".hh", ".hpp", ".hxx", ".h++", ".inc", ".ipp", ".tpp", ".tcc", ".inl"}
 FORBIDDEN = re.compile(r"(?:hp2[-_]native[-_]exception(?![\w-])|hp2[-_]core[-_]runtime(?![\w-])|hp2[-_]ffi(?=$|[\s./\\\\])|gen_engine_abi|HP2EngineAbiAsserts|cbindgen)", re.I)
@@ -971,6 +972,62 @@ def clang_resource_header(path: Path, build: Path) -> bool:
     return any(beneath(path, root / "include") for root in clang_resource_roots(str(build.resolve())))
 
 
+@functools.lru_cache(maxsize=16)
+def debian_package_checksums(package: str) -> dict[str, str]:
+    try:
+        result = subprocess.run(
+            ["/usr/bin/dpkg-query", "--control-show", package, "md5sums"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        )
+    except OSError:
+        return {}
+    if result.returncode:
+        return {}
+    checksums = {}
+    for line in result.stdout.splitlines():
+        checksum, separator, filename = line.partition("  ")
+        if separator and re.fullmatch(r"[a-f0-9]{32}", checksum):
+            checksums[filename] = checksum
+    return checksums
+
+
+@functools.lru_cache(maxsize=4096)
+def debian_system_input(path: Path, package_names: tuple[str, ...]) -> bool:
+    if not sys.platform.startswith("linux"):
+        return False
+    multiarch = sysconfig.get_config_var("MULTIARCH")
+    if multiarch not in {"aarch64-linux-gnu", "x86_64-linux-gnu"}:
+        return False
+    architecture = {"aarch64-linux-gnu": "arm64", "x86_64-linux-gnu": "amd64"}[multiarch]
+    filename = path.as_posix().removeprefix("/")
+    if filename.startswith("usr/lib/"):
+        # The package database can retain its pre-usrmerge spelling.
+        filenames = (filename, filename.removeprefix("usr/"))
+    else:
+        filenames = (filename,)
+    for package in package_names:
+        checksums = debian_package_checksums(f"{package}:{architecture}")
+        if not checksums:
+            continue
+        for name in filenames:
+            if name in checksums:
+                try:
+                    digest = hashlib.md5(path.read_bytes(), usedforsecurity=False).hexdigest()
+                except OSError:
+                    return False
+                if digest == checksums[name]:
+                    return True
+    return False
+
+
+def linux_library_directory() -> Path | None:
+    if sys.platform.startswith("linux"):
+        multiarch = sysconfig.get_config_var("MULTIARCH")
+        if multiarch in {"aarch64-linux-gnu", "x86_64-linux-gnu"}:
+            return Path("/usr/lib") / multiarch
+    return None
+
+
 def apple_sdk_root(build: Path, allow: dict) -> Path | None:
     cache_sysroot = cmake_cache_values(build).get("CMAKE_OSX_SYSROOT")
     configured = os.environ.get("SDKROOT")
@@ -1758,6 +1815,8 @@ def native_input_proven(
     return bool(
         clang_resource_header(path, build)
         or (sdk and beneath(path.resolve(), sdk))
+        or (beneath(path, Path("/usr/include"))
+            and debian_system_input(path, ("libc6-dev", "linux-libc-dev")))
         or locked_external(path, repo, allow)
         or pinned_generated_source(path, build, repo, allow)
         or generated_native_header(path, build, repo, allow, item.get("generated_headers", []), targets)
@@ -2510,6 +2569,7 @@ def audit_cargo_build_scripts(
                     if not (
                         any(beneath(search_dir, out_dir) for out_dir in selected_out_dirs)
                         or (sdk and beneath(search_dir, sdk))
+                        or (package["name"] == "libudev-sys" and search_dir == linux_library_directory())
                         or locked_external(search_dir, repo, allow)
                         or pinned_generated_source(search_dir, build, repo, allow)
                     ):
@@ -2670,6 +2730,12 @@ def audit_cargo_build_scripts(
                 for suffix in (".a", ".dylib", ".so", ".tbd")
             ]
             resolved_library = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+            linux_directory = linux_library_directory()
+            if linux_directory and (package["name"], library, kind) == ("x11-dl", "dl", "dylib"):
+                # New glibc provides dlopen in libc and ships a compatibility libdl.a.
+                fallback = (linux_directory / "libdl.a").resolve()
+                if resolved_library is None and debian_system_input(fallback, ("libc6-dev",)):
+                    continue
             if kind == "static":
                 if resolved_library is None:
                     failures.append(
@@ -2693,6 +2759,9 @@ def audit_cargo_build_scripts(
                     or resolved_library in trusted_archives
                     or locked_external(resolved_library, repo, allow)
                     or (sdk and beneath(resolved_library, sdk))
+                    or ((package["name"], library) == ("libudev-sys", "udev")
+                        and resolved_library.parent == linux_directory
+                        and debian_system_input(resolved_library, ("libudev1",)))
                 ):
                     failures.append(
                         f"Cargo build-script dynamic library lacks approved provenance: {resolved_library}"
@@ -2795,19 +2864,19 @@ def main() -> int:
                     findings.append(f"selected Cargo invocation has no manifest path for {name}")
                 if selected_manifest is None or cargo_manifests != [selected_manifest]:
                     findings.append(f"Cargo manifest inventory differs from selected invocation for {name}")
-                selected_manifests = [selected_manifest] if selected_manifest else []
+                selected_manifests = [selected_manifest] if selected_manifest and cargo_record else []
                 for cargo_manifest in selected_manifests:
                     allow["cargo_manifest"] = str(cargo_manifest)
                     metadata_findings, cargo_metadata = check_cargo_metadata(
                         cargo_manifest, cargo, cargo_options,
-                        cargo_record.get("environment", {}) if cargo_record else {}, cargo_dir,
+                        cargo_record["environment"], cargo_dir,
                     )
                     findings.extend(metadata_findings)
                     if cargo_metadata:
                         allow["cargo_lock"] = str(Path(cargo_metadata["workspace_root"]) / "Cargo.lock")
                         graph_findings, unit_graph = cargo_unit_graph(
                             cargo_manifest, cargo, cargo_options, cargo_metadata,
-                            cargo_record.get("environment", {}) if cargo_record else {},
+                            cargo_record["environment"],
                             cargo_dir,
                         )
                         findings.extend(graph_findings)

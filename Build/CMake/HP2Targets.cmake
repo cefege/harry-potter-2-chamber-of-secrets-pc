@@ -55,6 +55,8 @@ corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml"
     corrosion_set_features(hp2_import FEATURES archive)
     # Corrosion's binary linker does not traverse CMake INTERFACE libraries.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set_property(TARGET hp2_import PROPERTY INTERFACE_CORROSION_CARGO_PROFILE
+            "$<$<NOT:$<OR:$<CONFIG:Debug>,$<CONFIG:>>>:release-importer>")
         # Pass the actual archives after the Rust objects. GNU ld otherwise
         # scans the -l arguments before it sees the importer's references.
         set(_hp2_import_archives archive_static zlibstatic hp2_bzip2 liblzma)

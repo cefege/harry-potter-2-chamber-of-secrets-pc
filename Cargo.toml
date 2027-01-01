@@ -82,3 +82,8 @@ hrtf = { path = "ThirdParty/rust/hrtf" }
 [profile.release]
 debug = "line-tables-only"
 strip = "none"
+
+# Keep the Linux importer's captured build-script executables apart from
+# artifacts that the subsequent game and UCC Cargo invocations can replace.
+[profile.release-importer]
+inherits = "release"
