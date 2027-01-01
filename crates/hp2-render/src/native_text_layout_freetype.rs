@@ -17,7 +17,7 @@ pub struct Hp2TextLayoutFreeTypeMetrics {
     pub underline_thickness: f64,
 }
 #[repr(C)]
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Hp2TextLayoutFreeTypeGlyph {
     pub glyph: u32,
     pub cluster: u32,

@@ -6,7 +6,7 @@ use crate::native_text_layout_freetype::{
     Hp2TextLayoutFreeTypeBitmap, Hp2TextLayoutFreeTypeGlyph, Hp2TextLayoutFreeTypeMetrics,
     Hp2TextLayoutFreeTypeServices,
 };
-use core::ffi::{c_char, c_long, c_void, CStr};
+use core::ffi::{c_char, c_int, c_long, c_void, CStr};
 use core::sync::atomic::{AtomicPtr, Ordering};
 
 static LIBRARY: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
