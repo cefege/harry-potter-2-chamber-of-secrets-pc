@@ -31,7 +31,7 @@ pub fn render_offline<S: Signal<Frame = [f32; 2]> + ?Sized>(
 #[cfg(target_os = "linux")]
 pub(crate) use crate::linux_output::Output;
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
 pub(crate) use platform::Output;
 
 #[cfg(target_os = "emscripten")]
@@ -89,7 +89,7 @@ mod browser {
     }
 }
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
 mod platform {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -130,7 +130,8 @@ mod platform {
             if sample_rate == 0 { return Err("audio sample rate must be nonzero".to_owned()); }
             #[cfg(target_os = "macos")]
             let layout = crate::mac_output_route::layout(usize::from(config.channels()))?;
-            #[cfg(windows)]
+            // Windows and phones: mono or the default stereo layout.
+            #[cfg(not(target_os = "macos"))]
             let layout = if config.channels() == 1 {
                 SpeakerLayout::new(&[crate::mixer::Speaker::Mono])
                     .ok_or_else(|| "invalid mono output layout".to_owned())?

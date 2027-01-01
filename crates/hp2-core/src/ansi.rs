@@ -22,8 +22,12 @@ use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 /// `TCHAR` on this build: the host `wchar_t`, 32 bits (`HP2_HOST_WCHAR_TCHAR`).
-/// Signed on macOS arm64 and Linux x86_64, unsigned on Linux aarch64 (AAPCS64).
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+/// Signed on Apple arm64 and Linux x86_64, unsigned on Linux and Android aarch64 (AAPCS64).
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+pub type Tchar = i32;
+#[cfg(all(target_os = "android", target_arch = "aarch64"))]
+pub type Tchar = u32;
+#[cfg(all(target_os = "android", target_arch = "x86_64"))]
 pub type Tchar = i32;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub type Tchar = i32;
@@ -35,7 +39,8 @@ pub type Tchar = i32;
 #[cfg(windows)]
 pub type Tchar = i32;
 #[cfg(not(any(
-    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_vendor = "apple", target_arch = "aarch64"),
+    all(target_os = "android", any(target_arch = "aarch64", target_arch = "x86_64")),
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
     target_os = "emscripten",

@@ -171,7 +171,11 @@ pub unsafe fn create_proc(local_command: *mut c_char) -> i32 {
         // raw libc calls; `local_command` is readable and NUL-terminated by
         // contract, fully built in the parent before this call.
         unsafe {
+            // iOS has no shell to run a command in; the child just exits.
+            #[cfg(not(target_os = "ios"))]
             let status = libc::system(local_command);
+            #[cfg(target_os = "ios")]
+            let status = 127;
             libc::_exit(status);
         }
     }

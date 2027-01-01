@@ -178,7 +178,7 @@ unsafe fn context_pc(context: *mut c_void) -> usize {
 /// Records the main image's runtime load base and path via `dladdr`, so
 /// offline `atos -o <image_path> -l <image_base> <frame>` resolves the
 /// report's hex frames without guessing the ASLR slide.
-#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+#[cfg(any(target_vendor = "apple", target_os = "android", all(target_os = "linux", target_env = "gnu")))]
 fn capture_image_info() {
     let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
     // SAFETY: a function pointer is a valid dladdr subject; Dl_info is a
@@ -195,7 +195,7 @@ fn capture_image_info() {
     }
 }
 
-#[cfg(not(any(target_os = "macos", all(target_os = "linux", target_env = "gnu"))))]
+#[cfg(not(any(target_vendor = "apple", target_os = "android", all(target_os = "linux", target_env = "gnu"))))]
 fn capture_image_info() {}
 
 fn write_fd(fd: c_int, bytes: *const u8, len: usize) {

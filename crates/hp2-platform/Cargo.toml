@@ -19,7 +19,8 @@ image = { workspace = true, optional = true }
 gilrs = { workspace = true, optional = true }
 gilrs-core = { workspace = true, optional = true }
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# Desktop clipboards only: phones and the browser report the clipboard as unavailable.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
 arboard.workspace = true
 
 [target.'cfg(unix)'.dependencies]

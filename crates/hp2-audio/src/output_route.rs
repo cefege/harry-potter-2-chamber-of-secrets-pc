@@ -6,7 +6,7 @@
 
 /// Select whether mono spatial voices use binaural rendering. Linux selects
 /// through [`hrtf_for_route`] with the PulseAudio sink's route instead.
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
 pub(crate) fn hrtf_enabled() -> Result<bool, String> {
     match override_setting()? {
         Some(enabled) => Ok(enabled),
@@ -78,8 +78,8 @@ fn automatic() -> Result<bool, String> {
         == Some(u32::from_be_bytes(*b"hdpn")))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "ios", target_os = "android"))]
 fn automatic() -> Result<bool, String> {
-    // CPAL's WASAPI backend does not expose the endpoint form factor.
+    // CPAL's WASAPI, iOS and Android backends do not expose the endpoint form factor.
     Ok(false)
 }
