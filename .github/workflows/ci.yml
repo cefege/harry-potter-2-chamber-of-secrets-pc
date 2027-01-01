@@ -148,6 +148,10 @@ jobs:
       # renderer smoke, map sweep, and data-backed contracts are a
       # configuration gap on this runner, not skips. See
       # Docs/BEHAVIOR_MATRIX.md for what each data profile covers.
+      - name: Fetch dependencies for offline tests
+        if: inputs.ctest_regex != '' && inputs.skip_verification_build
+        run: cargo fetch --locked --target host-tuple
+
       - name: Test (data-none profile)
         run: |
           set -euo pipefail
@@ -285,6 +289,10 @@ jobs:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-x64/Testing/HP2/native_header_refresh/Artifacts
         run: python3 -B Build/refresh_native_provenance.py --preset linux-x64 --build-dir out/linux-x64
 
+      - name: Fetch dependencies for offline tests
+        if: inputs.ctest_regex != '' && inputs.skip_verification_build
+        run: cargo fetch --locked --target host-tuple
+
       - name: Test (data-none profile)
         run: |
           filter=()
@@ -400,6 +408,10 @@ jobs:
         env:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: python3 -B Build/refresh_native_provenance.py --preset linux-arm64 --build-dir out/linux-arm64
+
+      - name: Fetch dependencies for offline tests
+        if: inputs.ctest_regex != '' && inputs.skip_verification_build
+        run: cargo fetch --locked --target host-tuple
 
       - name: Test (data-none profile)
         run: |
@@ -574,6 +586,10 @@ jobs:
           cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
+      - name: Fetch dependencies for offline tests
+        if: inputs.ctest_regex != '' && inputs.skip_verification_build
+        run: cargo fetch --locked --target host-tuple
+
       - name: Test (data-none profile)
         if: ((success() || failure()) && steps.build.outcome == 'success') || (success() && inputs.ctest_regex != '' && inputs.skip_verification_build)
         shell: bash
@@ -755,6 +771,10 @@ jobs:
           cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
+      - name: Fetch dependencies for offline tests
+        if: inputs.ctest_regex != '' && inputs.skip_verification_build
+        run: cargo fetch --locked --target host-tuple
+
       - name: Test (data-none profile)
         if: ((success() || failure()) && steps.build.outcome == 'success') || (success() && inputs.ctest_regex != '' && inputs.skip_verification_build)
         shell: bash

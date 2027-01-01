@@ -865,7 +865,7 @@ class CargoCaptureTests(unittest.TestCase):
             recorded["RUSTUP_TOOLCHAIN"] = "1.99.1"
             with mock.patch.dict(os.environ, {"RUSTC": "/nonexistent/audit-rustc"}):
                 nm = check_native_free.rust_llvm_nm(
-                    cargo, root, recorded, ["--config", f'build.rustc="{rustc}"']
+                    cargo, root, recorded, ["--config", f'build.rustc={json.dumps(str(rustc), ensure_ascii=False)}']
                 )
             self.assertTrue(nm.is_file())
             options = {"all_features": False, "features": [], "no_default_features": False,
