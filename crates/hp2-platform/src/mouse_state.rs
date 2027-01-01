@@ -46,8 +46,9 @@ thread_local! { static STATE: std::cell::RefCell<MouseState> = std::cell::RefCel
 
 #[cfg(all(feature = "native-window", target_os = "linux"))]
 enum RelativeBackend {
-    X11(crate::native_mouse_x11::Mouse),
-    Wayland(crate::native_mouse_wayland::Mouse),
+    // Boxed: the X11 state is about 6 KiB and the Wayland state about 250 bytes.
+    X11(Box<crate::native_mouse_x11::Mouse>),
+    Wayland(Box<crate::native_mouse_wayland::Mouse>),
 }
 #[cfg(all(feature = "native-window", target_os = "linux"))]
 thread_local! { static RELATIVE: std::cell::RefCell<Option<RelativeBackend>> = const { std::cell::RefCell::new(None) }; }
@@ -60,9 +61,9 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
         let backend = match window.display_handle().map_err(|e| e.to_string())?.as_raw() {
             RawDisplayHandle::Xlib(display) => {
                 let display = display.display.ok_or("X11 display unavailable")?;
-                RelativeBackend::X11(crate::native_mouse_x11::Mouse::new(display.as_ptr())?)
+                RelativeBackend::X11(Box::new(crate::native_mouse_x11::Mouse::new(display.as_ptr())?))
             }
-            RawDisplayHandle::Wayland(_) => RelativeBackend::Wayland(crate::native_mouse_wayland::Mouse::new(window)?),
+            RawDisplayHandle::Wayland(_) => RelativeBackend::Wayland(Box::new(crate::native_mouse_wayland::Mouse::new(window)?)),
             _ => return Err("unsupported display for relative mouse".into()),
         };
         RELATIVE.with(|slot| *slot.borrow_mut() = Some(backend));
@@ -78,7 +79,7 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
 
 /// One relative-motion sample: `(raw delta, accelerated delta)` in pixels.
 #[cfg(feature = "native-window")]
-type RelativeSample = ((f64, f64), (f64, f64));
+pub(crate) type RelativeSample = ((f64, f64), (f64, f64));
 
 #[cfg(feature = "native-window")]
 fn sample_relative() -> Result<RelativeSample, String> {
@@ -153,7 +154,9 @@ pub fn raw_mouse_changed() {
 
 #[cfg(feature = "native-window")]
 pub fn note_event(event: &winit::event::Event<()>) {
-    use winit::event::{DeviceEvent, ElementState, Event, MouseButton, WindowEvent};
+    #[cfg(any(target_os = "macos", windows))]
+    use winit::event::DeviceEvent;
+    use winit::event::{ElementState, Event, MouseButton, WindowEvent};
     match event {
         #[cfg(target_os = "macos")]
         Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => STATE.with(|state| {

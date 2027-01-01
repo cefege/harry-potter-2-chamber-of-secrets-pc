@@ -26,16 +26,16 @@ impl State {
     fn attach(&mut self, name: u32, qh: &QueueHandle<Self>) {
         let Some(manager) = &self.manager else { return };
         let Some(seat) = self.seats.get_mut(&name) else { return };
-        if seat.relative.is_none() {
-            if let Some(pointer) = &seat.pointer {
-                seat.relative = Some(manager.get_relative_pointer(pointer, qh, name));
-            }
+        if seat.relative.is_none()
+            && let Some(pointer) = &seat.pointer
+        {
+            seat.relative = Some(manager.get_relative_pointer(pointer, qh, name));
         }
     }
     fn remove_seat(&mut self, name: u32) {
         if let Some(seat) = self.seats.remove(&name) {
             if let Some(relative) = seat.relative { relative.destroy(); }
-            if let Some(pointer) = seat.pointer { if pointer.version() >= 3 { pointer.release(); } }
+            if let Some(pointer) = seat.pointer && pointer.version() >= 3 { pointer.release(); }
             if seat.seat.version() >= 5 { seat.seat.release(); }
         }
     }
@@ -70,7 +70,7 @@ impl Dispatch<wl_seat::WlSeat, u32> for State {
                     entry.pointer = Some(seat.get_pointer(qh, *name));
                 } else if !capabilities.contains(wl_seat::Capability::Pointer) {
                     if let Some(relative) = entry.relative.take() { relative.destroy(); }
-                    if let Some(pointer) = entry.pointer.take() { if pointer.version() >= 3 { pointer.release(); } }
+                    if let Some(pointer) = entry.pointer.take() && pointer.version() >= 3 { pointer.release(); }
                     entry.focused = false;
                 }
             }
@@ -132,7 +132,7 @@ impl Mouse {
         mouse.queue.roundtrip(&mut mouse.state).map_err(|e| e.to_string())?;
         Ok(mouse)
     }
-    pub(super) fn sample(&mut self) -> Result<((f64, f64), (f64, f64)), String> {
+    pub(super) fn sample(&mut self) -> Result<crate::mouse_state::RelativeSample, String> {
         self.queue.dispatch_pending(&mut self.state).map_err(|e| e.to_string())?;
         if self.state.manager.is_none() { return Err("Wayland relative pointer manager was removed".into()); }
         self.queue.flush().map_err(|e| e.to_string())?;

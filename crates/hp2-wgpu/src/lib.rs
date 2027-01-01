@@ -500,7 +500,7 @@ pub unsafe fn create_emscripten_surface(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))] // Only the real Metal surface test drives it.
 fn try_create_device_once(
     choice: BackendChoice,
     create_surface: Option<
