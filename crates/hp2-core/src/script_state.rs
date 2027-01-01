@@ -47,10 +47,12 @@ pub fn allocate(object: *mut c_void, class: *mut c_void) -> *mut FStateFrame {
     unsafe {
         let frame = ptr::addr_of_mut!((*owned).frame);
         frame.write_bytes(0, 1);
-        ptr::addr_of_mut!((*frame).node).write(class);
-        ptr::addr_of_mut!((*frame).object).write(object);
-        ptr::addr_of_mut!((*frame).state_node).write(class);
-        ptr::addr_of_mut!((*frame).probe_mask).write(u64::MAX);
+        // The zeroed prefix is a valid frame of plain pointers and integers, so
+        // the caller's pointers are stored by assignment and never dereferenced.
+        (*frame).node = class;
+        (*frame).object = object;
+        (*frame).state_node = class;
+        (*frame).probe_mask = u64::MAX;
         ptr::addr_of_mut!((*owned).execution).write(StateExecution {
             epoch: 0, backend: StateBackend::Unbound, payload: None,
         });

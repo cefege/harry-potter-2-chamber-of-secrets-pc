@@ -1868,6 +1868,20 @@ fn registered_linker(access: CoreAccess<'_>, linker: *mut UObject) -> RuntimeRes
     Ok(())
 }
 
+/// Validates `linker` against this Core's registry, then lends its retained
+/// tail to `visit`. The borrow cannot outlive the call.
+///
+/// `visit` must not load, unload, or run callbacks: those may replace the tail.
+fn with_registered_tail<R>(
+    access: CoreAccess<'_>, linker: *mut UObject, visit: impl FnOnce(&LoaderTail) -> R,
+) -> RuntimeResult<R> {
+    registered_linker(access, linker)?;
+    // SAFETY: membership establishes an engine-thread-confined owned linker
+    // whose initialized tail stays allocated while it remains registered.
+    let tail = unsafe { &*tail_ptr(linker)? };
+    Ok(visit(tail))
+}
+
 pub(crate) fn linker_frozen_package(
     access: CoreAccess<'_>, linker: *mut UObject,
 ) -> RuntimeResult<Option<FrozenPackageId>> {
@@ -2767,11 +2781,8 @@ impl CoreAccess<'_> {
     /// # Errors
     /// Rejects null, foreign, detached, or uninitialized linkers.
     pub fn linker_package_sha256(self, linker: *mut UObject) -> RuntimeResult<[u8; 32]> {
-        registered_linker(self, linker)?;
-        // SAFETY: membership establishes an engine-thread-confined owned linker.
-        // No callback or mutation occurs while its tail is borrowed.
-        let tail = unsafe { &*tail_ptr(linker)? };
-        Ok(*tail.sha256.get_or_init(|| {
+        // No callback or mutation occurs while the tail is borrowed.
+        with_registered_tail(self, linker, |tail| *tail.sha256.get_or_init(|| {
             let mut digest = [0u8; 32];
             // SAFETY: the hash context has only integer fields, all-zero is a
             // valid initial value, and init establishes the SHA-256 state.
@@ -2792,10 +2803,9 @@ impl CoreAccess<'_> {
     /// # Errors
     /// Rejects foreign/uninitialized linkers or packages without a disk source.
     pub fn linker_package_path(self, linker: *mut UObject) -> RuntimeResult<PathBuf> {
-        registered_linker(self, linker)?;
-        // SAFETY: the validated tail is borrowed without loading or callbacks.
-        let tail = unsafe { &*tail_ptr(linker)? };
-        tail.path.clone().ok_or_else(|| RuntimeError::new("Loaded package has no source path"))
+        // The validated tail is borrowed without loading or callbacks.
+        with_registered_tail(self, linker, |tail| tail.path.clone())?
+            .ok_or_else(|| RuntimeError::new("Loaded package has no source path"))
     }
 
     /// Loads every context-eligible export in a package, retaining its cached linker.

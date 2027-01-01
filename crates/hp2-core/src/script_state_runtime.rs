@@ -101,13 +101,18 @@ impl StateContext {
         }
     }
 
+    /// Runs `visit` with the active cross-yield locals, or returns `None` when
+    /// no payload of type `T` is installed. The borrow cannot outlive `visit`.
+    ///
     /// # Safety
-    /// No returned payload borrow may span a script callback, collection, state
-    /// transition, or any operation that visits/mutates the active payload.
-    pub unsafe fn payload_mut<T: SuspendedStatePayload>(&self) -> Option<&mut T> {
-        // SAFETY: the caller excludes overlapping borrows and collecting callbacks.
+    /// `visit` must not run a script callback, collection, state transition, or
+    /// any operation that visits/mutates the active payload, and must not call
+    /// back into this context's payload accessors.
+    pub unsafe fn with_payload<T: SuspendedStatePayload, R>(&self, visit: impl FnOnce(&mut T) -> R) -> Option<R> {
+        // SAFETY: the caller excludes overlapping borrows and collecting callbacks
+        // for the duration of `visit`, which is the whole life of this borrow.
         let payload = unsafe { (&mut *self.payload.get()).as_deref_mut()? };
-        (payload as &mut dyn std::any::Any).downcast_mut()
+        (payload as &mut dyn std::any::Any).downcast_mut().map(visit)
     }
 
     /// Installs actual cross-yield locals. Existing payload destruction is

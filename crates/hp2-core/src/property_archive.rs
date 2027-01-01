@@ -842,7 +842,10 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
                 ended: false,
             };
             let load_pointer = &raw mut load;
-            while !load.ended {
+            // `load_one` ends the stream through `load_pointer`, so the flag is
+            // read through the same pointer on every pass.
+            loop {
+                if (*load_pointer).ended { break; }
                 s.load_tag_scope(context, |tag_context| unsafe {
                     load_one(tag_context, load_pointer)
                 })?;

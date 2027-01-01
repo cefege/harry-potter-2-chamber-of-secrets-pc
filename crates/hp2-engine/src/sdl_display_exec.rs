@@ -1042,7 +1042,7 @@ pub mod tests {
             let property = access.find_field((*console.cast::<hp2_abi::engine::generated::UObject>()).class.cast(), name, access.native_class("Core.StrProperty").unwrap());
             assert!(!property.is_null());
             let pending = access.property_address(console.cast(), property.cast()).unwrap().cast::<TArrayRaw>();
-            let old: Vec<i32> = format!("800x600x{depth}").chars().map(|ch| ch as i32).collect();
+            let old: Vec<hp2_core::ansi::Tchar> = format!("800x600x{depth}").chars().map(|ch| ch as hp2_core::ansi::Tchar).collect();
             let mut pending_value = pending.read_unaligned();
             access.write_vm_fstring_result(&mut pending_value, &old).unwrap();
             pending.write_unaligned(pending_value);

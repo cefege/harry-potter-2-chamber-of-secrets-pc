@@ -21,10 +21,10 @@ unsafe fn unreachable_next(_: CoreAccess<'_>, _: *mut UObject, _: &StateContext)
 }
 unsafe fn reenter_and_collect(access: CoreAccess<'_>, object: *mut UObject, context: &StateContext) -> RuntimeResult<StateStep> {
     context.publish_next(&NEXT)?;
-    let (target, target_index, mode) = {
-        let payload = unsafe { context.payload_mut::<Payload>() }.expect("active locals");
-        (payload.target, unsafe { (*payload.target).index }, payload.mode)
-    };
+    let (target, target_index, mode) = unsafe {
+        context.with_payload(|payload: &mut Payload| (payload.target, (*payload.target).index, payload.mode))
+    }
+    .expect("active locals");
     match mode {
         Reentry::ReplaceFrame => unsafe {
             let frame = (*object).state_frame.cast::<FStateFrame>();

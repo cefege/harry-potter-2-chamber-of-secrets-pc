@@ -607,6 +607,7 @@ mod tests {
     /// Reference values from a real compiled `printf("%.9g", (double)v)`
     /// probe (not transcribed by hand).
     #[test]
+    #[expect(clippy::approx_constant, reason = "printf fixture digits, deliberately not PI")]
     fn format_g_matches_printf_9g() {
         let cases: &[(f32, &str)] = &[
             (0.016666667, "0.0166666675"),
@@ -627,6 +628,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::approx_constant, reason = "printf fixture digits, deliberately not PI")]
     fn format_fixed_matches_printf_f() {
         let cases: &[(f64, usize, &str)] = &[
             (f64::NAN, 4, "nan"),

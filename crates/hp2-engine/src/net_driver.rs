@@ -268,7 +268,9 @@ pub(crate) unsafe fn destroy_with_ops<O: DriverLifetimeOps>(
     unsafe {
         let server = (*driver).server_connection;
         if !server.is_null() { ops.delete_connection(server)?; }
-        while (*driver).client_connections.num != 0 {
+        // Deleting a connection removes it from the driver's list.
+        loop {
+            if (*driver).client_connections.num == 0 { break; }
             let connection = (*driver).client_connections.data.cast::<*mut c_void>().read_unaligned();
             ops.delete_connection(connection)?;
         }

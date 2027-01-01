@@ -246,7 +246,7 @@ const _: () = {
     assert!(size_of::<[i32; 3]>() == 12 && align_of::<[i32; 3]>() == align_of::<i32>());
     assert!(size_of::<Hp2NetDemoServices>() == 118 * size_of::<usize>());
     assert!(align_of::<Hp2NetDemoServices>() == align_of::<usize>());
-    assert!(offset_of!(Hp2NetDemoServices, demo_app_fail_assert) == 0 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_app_fail_assert) == 0);
     assert!(offset_of!(Hp2NetDemoServices, demo_app_seconds) == 1 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_obj_super_destroy) == 2 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_delete) == 3 * size_of::<usize>());

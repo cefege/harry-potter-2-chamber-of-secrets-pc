@@ -38,11 +38,19 @@ A policy decides ordering and behavior; an owner holds or controls actual state 
 
 ### Retail player script execution
 
-The desktop game and WebAssembly runtime use the compiled Rust script catalog.
-`EngineOwner::new` and `EngineOwner::new_with_content` install the function,
-state, and replication catalogs against the authenticated retail packages. The
-player binaries do not enable the original UnrealScript evaluator. The
-interpreter remains available to differential tests and explicit reference builds.
+The desktop game and WebAssembly runtime run the authenticated retail
+UnrealScript bytecode through the Rust interpreter (`hp2-game` default feature
+`script-interpreter`, which enables `hp2-engine/retail-bytecode`). Gameplay
+changes start in UnrealScript. Demos and unrecognized builds are not admitted.
+
+The compiled Rust script catalog (`hp2-script-aot*`) is a comparison backend
+only. Build it with `--no-default-features --features compiled-scripts` on
+`hp2-game`, or `bash Build/build_web_rust.sh --compiled` for the browser; see
+[BUILDING.md](BUILDING.md). With that feature, `EngineOwner::new` and
+`EngineOwner::new_with_content` install the function, state, and replication
+catalogs against the same authenticated packages. Note that the `hp2-engine`
+library's own default feature is still `compiled-script-catalog`; the player
+default is decided by `hp2-game`.
 
 The VM's struct-member opcode sizes and destroys its temporary from the
 *operand's* reflected aggregate type, not the type that declared the member.

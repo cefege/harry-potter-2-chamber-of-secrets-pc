@@ -755,7 +755,7 @@ mod tests {
             let background = f32::from(off[channel]) / 255.0;
             let mut glow = 0.0f32;
             for i in 0..12 {
-                let angle = i as f32 * 0.5235988;
+                let angle = i as f32 * std::f32::consts::FRAC_PI_6;
                 let ring = if i % 2 == 0 { 3.0 } else { 7.0 };
                 let x = (5.0 + angle.cos() * ring).clamp(0.0, 15.0);
                 let y = (7.0 + angle.sin() * ring).clamp(0.0, 15.0);

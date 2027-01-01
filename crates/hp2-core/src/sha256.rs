@@ -150,8 +150,10 @@ pub unsafe fn final_digest(digest: *mut u8, context: *mut Sha256Context) {
     // through the call.
     unsafe { update(context, &pad_high, 1) };
     let pad_low: u8 = 0x00;
-    // SAFETY: `context` satisfies this function's contract.
-    while unsafe { (*context).buffer_length } != 56 {
+    // `update` advances `buffer_length` through `context` on every pass.
+    loop {
+        // SAFETY: `context` satisfies this function's contract.
+        if unsafe { (*context).buffer_length } == 56 { break; }
         // SAFETY: `context` satisfies this function's contract; `pad_low`
         // lives through the call.
         unsafe { update(context, &pad_low, 1) };

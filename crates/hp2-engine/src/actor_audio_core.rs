@@ -228,7 +228,6 @@ unsafe extern "C" fn line_check(
 fn event_params(_access: CoreAccess<'_>, function: *mut UFunction) -> RuntimeResult<Vec<u128>> {
     if function.is_null() { return Err(RuntimeError::new("Null actor audio event function")); }
     let size = unsafe { ptr::addr_of!((*function).parms_size).read_unaligned() };
-    if size < 0 { return Err(RuntimeError::new("Invalid actor audio event parameter size")); }
     let words = (size as usize + std::mem::size_of::<u128>() - 1) / std::mem::size_of::<u128>();
     Ok(vec![0; words])
 }
@@ -261,7 +260,7 @@ fn write_event_value<T: Copy>(access: CoreAccess<'_>, function: *mut UFunction, 
     let element_size = unsafe { ptr::addr_of!((*property).element_size).read_unaligned() };
     let size = std::mem::size_of::<T>();
     let parm_size = unsafe { ptr::addr_of!((*function).parms_size).read_unaligned() };
-    if element_size < 0 || (element_size as usize) < size || parm_size < 0 || offset.checked_add(size).is_none_or(|end| end > parm_size as usize) {
+    if element_size < 0 || (element_size as usize) < size || offset.checked_add(size).is_none_or(|end| end > parm_size as usize) {
         return Err(RuntimeError::new("Actor audio event parameter does not fit reflected storage").with_context(name));
     }
     let base = params.as_mut_ptr().cast::<u8>();
@@ -272,7 +271,7 @@ fn write_event_value<T: Copy>(access: CoreAccess<'_>, function: *mut UFunction, 
 fn write_event_bool(access: CoreAccess<'_>, function: *mut UFunction, params: &mut [u128], name: &str, value: bool) -> RuntimeResult<()> {
     let (property, offset) = event_property(access, function, name, "Core.BoolProperty")?;
     let parm_size = unsafe { ptr::addr_of!((*function).parms_size).read_unaligned() };
-    if parm_size < 0 || offset.checked_add(std::mem::size_of::<u32>()).is_none_or(|end| end > parm_size as usize) {
+    if offset.checked_add(std::mem::size_of::<u32>()).is_none_or(|end| end > parm_size as usize) {
         return Err(RuntimeError::new("Actor audio event boolean exceeds reflected storage").with_context(name));
     }
     let mask = unsafe { ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask).read_unaligned() };
