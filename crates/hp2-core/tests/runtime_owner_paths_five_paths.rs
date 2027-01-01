@@ -92,8 +92,12 @@ fn five_paths_fail_before_save_publication() {
     let system_dir = data.join("System/");
     publish(&system_dir, unix_identity::set_base_dir);
     publish(&profile.join(""), unix_identity::set_user_dir);
-    let expected_user = format!("{}/", profile.display());
-    assert_eq!(read_user_dir(), expected_user);
+    let published_user = read_user_dir();
+    assert!(published_user.ends_with('/'));
+    assert_eq!(
+        fs::canonicalize(&published_user).unwrap(),
+        fs::canonicalize(&profile).unwrap()
+    );
 
     let owner = CoreOwner::new(CoreOptions {
         content_profile: None,
@@ -111,7 +115,7 @@ fn five_paths_fail_before_save_publication() {
     // The failure happens before save-path policy: no Save directory anywhere.
     assert!(!profile.join("Save").exists() && !base.join("Save").exists());
     // The global user publication is not rolled back.
-    assert_eq!(read_user_dir(), expected_user);
+    assert_eq!(read_user_dir(), published_user);
     owner.shutdown().expect("shutdown");
     for (name, before) in ["Game.ini", "User.ini"].iter().zip(&profile_before) {
         assert_eq!(&fs::read(profile.join(name)).unwrap(), before, "profile {name} must be unchanged");

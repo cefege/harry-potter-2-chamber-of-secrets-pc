@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 
@@ -51,9 +52,10 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def run_import(case: Path, label: str, retail: Path, output: Path, mode: str):
+def run_import(case: Path, label: str, retail: Path, output: Path, mode: str, *, archive=False):
+    source_flag = "--archive" if archive else "--retail-root"
     command = [
-        str(IMPORTER), "--retail-root", str(retail), "--output", str(output),
+        str(IMPORTER), source_flag, str(retail), "--output", str(output),
         "--profile", "retail-only", "--link-mode", mode,
     ]
     metadata = {
@@ -90,7 +92,8 @@ class ImportPathSafetyTests(unittest.TestCase):
     def test_rejects_collected_traversal_without_escape_or_commit(self) -> None:
         artifacts = Path(os.environ["HP2_ARTIFACT_DIR"]).resolve(strict=True)
         root = Path(tempfile.mkdtemp(prefix="import-path-safety-", dir=artifacts))
-        self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+        if os.name != "nt":
+            self.assertEqual(root.stat().st_mode & 0o777, 0o700)
         fixtures = fixture_module()
         for mode in ("copy", "auto"):
             with self.subTest(mode=mode):
@@ -104,20 +107,31 @@ class ImportPathSafetyTests(unittest.TestCase):
                 self.assertTrue((control_output / "overlay-manifest.json").is_file())
                 self.assertTrue((control_output / "Maps/Entry.unr").is_file())
 
-                source = retail / "System" / r"..\..\escaped.u"
-                source.write_bytes(b"private traversal fixture\n")
                 escaped = case / "escaped.u"
                 output = case / "output"
                 self.assertFalse(os.path.lexists(escaped))
                 self.assertFalse(os.path.lexists(output))
-                result, info = run_import(case, "traversal", retail, output, mode)
+                if os.name == "nt":
+                    # Backslash is a separator on Windows, so the equivalent
+                    # hostile name must stay in the archive until validation.
+                    archive = case / "fixture.zip"
+                    with zipfile.ZipFile(archive, "w") as packed:
+                        packed.writestr("System/../../escaped.u", b"private traversal fixture\n")
+                    result, info = run_import(case, "traversal", archive, output, mode, archive=True)
+                    expected = b"unsafe archive member path: 'System/../../escaped.u'"
+                    self.assertFalse(list(case.glob(".hp2-import-archive-*")))
+                else:
+                    source = retail / "System" / r"..\..\escaped.u"
+                    source.write_bytes(b"private traversal fixture\n")
+                    result, info = run_import(case, "traversal", retail, output, mode)
+                    expected = b"invalid planned output path: System/../../escaped.u"
                 self.assertEqual(info["binary_sha256_before"], info["binary_sha256_after"])
                 self.assertEqual(info["binary_sha256_before"], control_info["binary_sha256_before"])
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(result.stdout, b"")
                 self.assertEqual(
                     result.stderr,
-                    b"hp2_import: invalid planned output path: System/../../escaped.u\n",
+                    b"hp2_import: " + expected + b"\n",
                 )
                 self.assertFalse(os.path.lexists(escaped), f"escaped file: {escaped}")
                 self.assertFalse(os.path.lexists(output), f"committed output: {output}")

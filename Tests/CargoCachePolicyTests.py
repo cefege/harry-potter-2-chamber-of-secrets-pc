@@ -139,7 +139,7 @@ class CargoCachePolicyTests(unittest.TestCase):
                     f"include({quote(str(ROOT / 'Build/CMake/HP2NativeFree.cmake'))})",
                 ]
                 (source / "CMakeLists.txt").write_text("\n".join(fixture) + "\n", encoding="utf-8")
-                replacement = f"cmake -S source -B out/{preset}"
+                replacement = f"cmake -G Ninja -S source -B out/{preset}"
                 script_lines = []
                 configured = 0
                 for line in lines:

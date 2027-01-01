@@ -614,7 +614,7 @@ class CargoProvenanceTests(unittest.TestCase):
             executable[12:16] = (2).to_bytes(4, "little")
             expected.write_bytes(executable)
             target.write_bytes(executable)
-            command = f"cmake -E copy {expected} {target.parent}"
+            command = f'cmake -E copy "{expected.as_posix()}" "{target.parent.as_posix()}"'
             self.assertTrue(
                 check_native_free.cargo_binary_copy_provenance(
                     command, expected, target, build,
@@ -626,6 +626,40 @@ class CargoProvenanceTests(unittest.TestCase):
                     command, expected, target, build,
                 )
             )
+
+    def test_windows_executable_header_is_not_a_dll_or_an_mz_stub(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "hp2_game_rust.exe")
+            image = bytearray(90)
+            image[:2] = b"MZ"
+            image[0x3c:0x40] = (64).to_bytes(4, "little")
+            image[64:68] = b"PE\0\0"
+            image[88:90] = b"\x0b\x02"
+            for machine in (0x8664, 0xAA64):
+                image[68:70] = machine.to_bytes(2, "little")
+                image[86:88] = b"\x02\x00"
+                path.write_bytes(image)
+                self.assertTrue(check_native_free.is_executable_image(path))
+                image[87] = 0x20
+                path.write_bytes(image)
+                self.assertFalse(check_native_free.is_executable_image(path))
+            path.write_bytes(image[:64])
+            self.assertFalse(check_native_free.is_executable_image(path))
+
+    @unittest.skipUnless(os.name == "nt", "uses the Windows command line parser")
+    def test_cmake_cmd_wrapper_preserves_native_paths(self):
+        command = (
+            r'C:\Windows\System32\cmd.exe /C "cd /D D:\repo\build && '
+            r'"C:\Program Files\CMake\bin\cmake.exe" -E env "KEY=C:\Program Files\Compiler" '
+            r'C:\Python\python.exe D:\repo\Build\capture_cargo_provenance.py rustc"'
+        )
+        args, wrapped = check_native_free.ninja_line_arguments(command)
+        self.assertTrue(wrapped)
+        self.assertEqual(args, [
+            "cd", r"D:\repo\build", "&&", r"C:\Program Files\CMake\bin\cmake.exe",
+            "-E", "env", r"KEY=C:\Program Files\Compiler", r"C:\Python\python.exe",
+            r"D:\repo\Build\capture_cargo_provenance.py", "rustc",
+        ])
 
     def test_record_rejects_failed_producer_and_unsuccessful_build_event(self):
         for mutation in ("status", "build-finished"):

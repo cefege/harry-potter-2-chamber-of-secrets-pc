@@ -75,7 +75,7 @@ def inspect_rust_abi(obj: Path, nm: Path) -> list[str]:
     no_symbols_warnings = set()
     if is_archive(obj):
         try:
-            listing = subprocess.run([str(nm.with_name("llvm-ar")), "t", str(obj)], text=True,
+            listing = subprocess.run([str(nm.with_name("llvm-ar" + nm.suffix)), "t", str(obj)], text=True,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except OSError as exc:
             return [f"cannot list selected Rust archive {obj}: {exc}"]
@@ -110,6 +110,23 @@ def native_image_type(path: Path) -> str | None:
     try:
         with path.open("rb") as stream:
             data = stream.read(32)
+            if data.startswith(b"MZ"):
+                stream.seek(0x3C)
+                offset = stream.read(4)
+                if len(offset) != 4 or int.from_bytes(offset, "little") < 64:
+                    return None
+                stream.seek(int.from_bytes(offset, "little"))
+                header = stream.read(26)
+                if len(header) == 26 and header[:4] == b"PE\0\0":
+                    machine = int.from_bytes(header[4:6], "little")
+                    flags = int.from_bytes(header[22:24], "little")
+                    if (
+                        machine in {0x8664, 0xAA64}
+                        and flags & 0x2002 == 0x0002
+                        and header[24:26] == b"\x0b\x02"
+                    ):
+                        return "executable"
+                return None
     except OSError:
         return None
     if data.startswith(b"\x7fELF") and len(data) >= 18:
@@ -205,6 +222,38 @@ def is_generated_rule_label(value: Path) -> bool:
 
 
 
+def ninja_line_arguments(line: str) -> tuple[list[str], bool]:
+    """Read a CMake Ninja command, including its cmd.exe wrapper on Windows."""
+    wrapper = re.fullmatch(r'\s*(?:"[^"]*[\\/]cmd\.exe"|[^\s"]*cmd\.exe)\s+/C\s+"(.*)"\s*',
+                           line, re.IGNORECASE)
+    direct_cmake = re.match(r'^\s*(?:"[^"]*[\\/]cmake\.exe"|[^\s"]*cmake\.exe)(?:\s|$)',
+                            line, re.IGNORECASE)
+    if os.name != "nt" or not (wrapper or direct_cmake):
+        return shlex.split(line), False
+    # Ninja emits cmd /C with one outer quote pair. Tokenize the unwrapped
+    # command with the Windows argument rules; shlex loses drive separators.
+    import ctypes
+    from ctypes import wintypes
+
+    parse = ctypes.windll.shell32.CommandLineToArgvW
+    parse.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int))
+    parse.restype = ctypes.POINTER(wintypes.LPWSTR)
+    release = ctypes.windll.kernel32.LocalFree
+    release.argtypes = (ctypes.c_void_p,)
+    release.restype = ctypes.c_void_p
+    count = ctypes.c_int()
+    argv = parse(wrapper[1] if wrapper else line.lstrip(), ctypes.byref(count))
+    if not argv:
+        raise ValueError("CommandLineToArgvW rejected the Ninja command")
+    try:
+        tokens = argv[:count.value]
+    finally:
+        release(argv)
+    if tokens[:2] in (["cd", "/D"], ["cd", "/d"]):
+        del tokens[1]
+    return tokens, True
+
+
 def cargo_invocation(
     text: str, build: Path, repo: Path,
 ) -> tuple[Path, Path, list[str], list[str], dict[str, str]]:
@@ -217,7 +266,7 @@ def cargo_invocation(
     matches = []
     for line in text.splitlines():
         try:
-            tokens = shlex.split(line)
+            tokens, windows_command = ninja_line_arguments(line)
         except ValueError as exc:
             raise GuardError(f"cannot parse Ninja Cargo command: {exc}") from exc
         command_dir = build
@@ -239,7 +288,7 @@ def cargo_invocation(
         for command in segments:
             if (
                 len(command) < 5
-                or Path(command[0]).name != "cmake"
+                or Path(command[0]).name.lower() not in {"cmake", "cmake.exe"}
                 or command[1:3] != ["-E", "env"]
             ):
                 continue
@@ -252,6 +301,10 @@ def cargo_invocation(
                 if Path(command[proxy_index]).resolve() != proxy:
                     continue
                 prefix = command[3:proxy_index]
+                if windows_command:
+                    if not prefix or Path(prefix[-1]).resolve() != Path(sys.executable).resolve():
+                        raise GuardError("Cargo proxy has an unexpected Python interpreter")
+                    prefix = prefix[:-1]
                 values: dict[str, str] = {}
                 required_counts = {key: 0 for key in required}
                 cursor = 0
@@ -284,6 +337,10 @@ def cargo_invocation(
                     if "=" not in token or token.startswith("-"):
                         raise GuardError(f"unexpected Cargo proxy environment token: {token}")
                     key, value = token.split("=", 1)
+                    if windows_command:
+                        key = key.upper()
+                        if key in values:
+                            raise GuardError(f"duplicate Windows Cargo proxy environment binding: {key}")
                     values[key] = value
                     if key in required:
                         required_counts[key] += 1
@@ -433,7 +490,8 @@ def expected_cargo_binary(options: dict, metadata: dict, command_dir: Path) -> P
     parts = [target_dir]
     if triple:
         parts.append(Path(triple))
-    parts.extend((Path(profile), Path(target["name"])))
+    suffix = ".exe" if triple and "-windows-" in triple else ""
+    parts.extend((Path(profile), Path(target["name"] + suffix)))
     return Path(*parts).resolve()
 
 
@@ -442,7 +500,7 @@ def cargo_binary_copy_provenance(text: str, expected: Path, target: Path, build:
         return False
     for line in text.splitlines():
         try:
-            tokens = shlex.split(line)
+            tokens, _ = ninja_line_arguments(line)
         except ValueError:
             continue
         command_dir = build
@@ -463,7 +521,7 @@ def cargo_binary_copy_provenance(text: str, expected: Path, target: Path, build:
         for command in segments:
             if (
                 len(command) != 5
-                or Path(command[0]).name != "cmake"
+                or Path(command[0]).name.lower() not in {"cmake", "cmake.exe"}
                 or command[1:3] not in (["-E", "copy"], ["-E", "copy_if_different"])
             ):
                 continue

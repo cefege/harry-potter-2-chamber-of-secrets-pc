@@ -123,7 +123,8 @@ class PrototypeArchiveContracts(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["reason_code"], "data.archive_listing_failed")
-        self.assertIn("bsdtar", report["exit_reason"].lower())
+        self.assertIn("archive listing failed:", report["exit_reason"].lower())
+        self.assertRegex(report["exit_reason"].lower(), r"\b(?:bsdtar|tar\.exe)\b")
 
     def test_consistent_fixture_passes_and_is_deterministic(self) -> None:
         archive, bag_root = self._fixture()

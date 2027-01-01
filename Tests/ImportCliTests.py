@@ -189,7 +189,8 @@ class ImportCliTests(unittest.TestCase):
         # Damage an identity file, not an auto-hardlinked source asset.
         manifest = output / "overlay-manifest.json"
         manifest.write_bytes(b"corrupt")
-        self.failure(self.cli(*args, "--check"), f"manifest is out of date or non-deterministic: {manifest}")
+        diagnostic_path = rf"\\?\{manifest}" if os.name == "nt" else str(manifest)
+        self.failure(self.cli(*args, "--check"), f"manifest is out of date or non-deterministic: {diagnostic_path}")
         self.assertEqual(manifest.read_bytes(), b"corrupt")
 
     def test_last_values_and_real_copy_and_hardlink(self) -> None:

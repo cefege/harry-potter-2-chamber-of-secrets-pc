@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -261,7 +262,12 @@ class ImporterParity(unittest.TestCase):
             return ""
         line = lines[-1]
         marker = prefix + ": "
-        return line[len(marker):] if line.startswith(marker) else line
+        diagnostic = line[len(marker):] if line.startswith(marker) else line
+        if os.name == "nt":
+            # Rust canonicalize emits extended-length drive paths; pathlib
+            # displays these fixture paths without the equivalent prefix.
+            diagnostic = re.sub(r"\\\\\?\\(?=[A-Za-z]:\\)", "", diagnostic)
+        return diagnostic
 
     def _assert_failure_parity(self, py: subprocess.CompletedProcess[str],
                                cpp: subprocess.CompletedProcess[str]) -> None:

@@ -152,6 +152,10 @@ jobs:
   linux-x64:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -183,7 +187,9 @@ jobs:
           export XDG_DATA_HOME="$HP2_ARTIFACT_DIR/Data"
           export LC_ALL=C TZ=UTC HP2_TEST_NAME=workspace_cargo
           exec > >(tee "$HP2_ARTIFACT_DIR/workspace.log") 2>&1
-          cargo test --locked --workspace
+          # Data-backed integration targets are selected by the CTest profile below.
+          cargo test --locked --workspace --lib --bins
+          cargo test --locked --workspace --doc
 
       - name: Rust clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -237,6 +243,10 @@ jobs:
   linux-arm64:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04-arm
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -268,7 +278,9 @@ jobs:
           export XDG_DATA_HOME="$HP2_ARTIFACT_DIR/Data"
           export LC_ALL=C TZ=UTC HP2_TEST_NAME=workspace_cargo
           exec > >(tee "$HP2_ARTIFACT_DIR/workspace.log") 2>&1
-          cargo test --locked --workspace
+          # Data-backed integration targets are selected by the CTest profile below.
+          cargo test --locked --workspace --lib --bins
+          cargo test --locked --workspace --doc
 
       - name: Rust clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -461,7 +473,9 @@ jobs:
           $env:LC_ALL = 'C'
           $env:TZ = 'UTC'
           $env:HP2_TEST_NAME = 'workspace_cargo'
-          cargo test --locked --workspace
+          # Data-backed integration targets are selected by the CTest profile below.
+          cargo test --locked --workspace --lib --bins
+          cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
       - name: Test (data-none profile)
@@ -628,7 +642,9 @@ jobs:
           $env:LC_ALL = 'C'
           $env:TZ = 'UTC'
           $env:HP2_TEST_NAME = 'workspace_cargo'
-          cargo test --locked --workspace
+          # Data-backed integration targets are selected by the CTest profile below.
+          cargo test --locked --workspace --lib --bins
+          cargo test --locked --workspace --doc
 
       # No game data and no GPU on the runner: see the macOS job for the data-none scope.
       - name: Test (data-none profile)

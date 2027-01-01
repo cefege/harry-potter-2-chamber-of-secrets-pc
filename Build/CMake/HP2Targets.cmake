@@ -1476,6 +1476,7 @@ hp2_add_behavior_test(engine_actor_anim "${CMAKE_COMMAND}" -E env
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine
+    --lib
     actor_anim::
 )
 set_tests_properties(engine_actor_anim PROPERTIES LABELS "fast;data-none")
@@ -3798,6 +3799,7 @@ hp2_add_behavior_test(actor_is_animating "${CMAKE_COMMAND}" -E env
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine
+    --lib
     actor::animation_tests
 )
 set_tests_properties(actor_is_animating PROPERTIES LABELS "fast;data-none")
