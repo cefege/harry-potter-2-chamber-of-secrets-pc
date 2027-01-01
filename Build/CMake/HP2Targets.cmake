@@ -1585,6 +1585,16 @@ hp2_add_behavior_test(engine_world_collision_contracts "${CMAKE_COMMAND}" -E env
     --test-threads=1
 )
 set_tests_properties(engine_world_collision_contracts PROPERTIES LABELS "fast;data-none")
+hp2_add_behavior_test(engine_skeletal_math_contracts "${CMAKE_COMMAND}" -E env
+    "CARGO_HOME=${HP2_CARGO_HOME}"
+    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_skeletal_math_contracts/Cargo"
+    "${HP2_CARGO_EXECUTABLE}" test --locked --offline
+    --config=profile.test.opt-level=1
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
+    --package=hp2-engine --no-default-features --test=skeletal_math
+    -- --test-threads=1
+)
+set_tests_properties(engine_skeletal_math_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(audio_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/audio_contracts/Cargo"
