@@ -278,6 +278,17 @@ jobs:
           if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
           xvfb-run -a ctest --preset linux-x64 --no-tests=error -L data-none --output-on-failure "${filter[@]}"
 
+      - name: Retain test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-data-none-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/linux-x64/Testing/Temporary/
+            out/linux-x64/Testing/HP2/*/Artifacts/
+
   linux-arm64:
     if: github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'linux-arm64')
     runs-on: ubuntu-24.04-arm
@@ -375,6 +386,17 @@ jobs:
           filter=()
           if [[ -n "$HP2_CTEST_REGEX" ]]; then filter=(-R "$HP2_CTEST_REGEX"); fi
           xvfb-run -a ctest --preset linux-arm64 --no-tests=error -L data-none --output-on-failure "${filter[@]}"
+
+      - name: Retain test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-arm64-data-none-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            out/linux-arm64/Testing/Temporary/
+            out/linux-arm64/Testing/HP2/*/Artifacts/
 
   # Windows x64 and arm64 build with MSVC (cl + link from Visual Studio 2022 on the
   # runner image) and the static C runtime, then package the ZIP and the per-user

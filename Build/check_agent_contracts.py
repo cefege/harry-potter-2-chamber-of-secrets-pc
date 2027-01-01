@@ -152,19 +152,20 @@ def check_cargo(lines, packages):
             continue
         seen += 1
         selected = []
+        excluded = []
         features = []
         workspace = False
         i = 2
         while i < len(tokens) and tokens[i] != "--":
             token = tokens[i]
             value = None
-            if token in ("-p", "--package", "--features", "-F"):
+            if token in ("-p", "--package", "--features", "-F", "--exclude"):
                 i += 1
                 if i >= len(tokens) or tokens[i].startswith("-"):
                     findings.append("line %d: missing value for %s" % (number, token))
                     break
                 value = tokens[i]
-            elif token.startswith("--package=") or token.startswith("--features="):
+            elif token.startswith(("--package=", "--features=", "--exclude=")):
                 token, value = token.split("=", 1)
             elif token.startswith("-p") and len(token) > 2:
                 token, value = "-p", token[2:]
@@ -172,26 +173,33 @@ def check_cargo(lines, packages):
                 token, value = "-F", token[2:]
             if token in ("-p", "--package"):
                 selected.append(value)
+            elif token == "--exclude":
+                excluded.append(value)
             elif token in ("-F", "--features"):
                 features.extend(re.split(r"[,\s]+", value))
             elif token == "--workspace":
                 workspace = True
-            elif token in ("--manifest-path", "--exclude", "--all") or token.startswith(("--manifest-path=", "--exclude=")):
+            elif token in ("--manifest-path", "--all") or token.startswith("--manifest-path="):
                 findings.append("line %d: unsupported package selection %s" % (number, token))
             i += 1
         for name in selected:
             if name not in packages:
                 findings.append("line %d: unknown workspace package %s" % (number, name))
+        if excluded and not workspace:
+            findings.append("line %d: --exclude requires --workspace" % number)
+        for name in excluded:
+            if name not in packages:
+                findings.append("line %d: unknown excluded workspace package %s" % (number, name))
+        targets = set(packages if workspace else selected) - set(excluded)
         for feature in features:
             if not feature:
                 findings.append("line %d: empty feature" % number)
                 continue
             if "/" in feature:
                 name, feat = feature.split("/", 1)
-                valid = name in packages and feat in packages[name] and (workspace or not selected or name in selected)
+                valid = name in packages and feat in packages[name] and (name in targets or not (workspace or selected))
             else:
-                targets = list(packages) if workspace else selected
-                valid = bool(targets) and any(feature in packages.get(name, {}) for name in targets)
+                valid = any(feature in packages.get(name, {}) for name in targets)
             if not valid:
                 findings.append("line %d: unknown or ambiguous feature %s" % (number, feature))
     if not seen:
