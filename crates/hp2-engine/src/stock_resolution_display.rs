@@ -173,6 +173,7 @@ mod texture_layout_tests {
         assert_eq!(texture_combo_left(f32::NAN, 130.0, 82.0, 242.0, 134.0, 380.0), None);
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn selection_tracks_destroyed_and_reused_slots() {
         use hp2_core::core_access::CoreOptions;

@@ -482,7 +482,7 @@ pub(super) fn assert_view() {
     assert!(changed.iter().any(|c|matches!(c,hp2_ui::DrawCmd::Text{text,rect,color:Color(7,11,13,255),..} if text=="2"&&rect.x==40.&&rect.y==80.)));
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_abi::engine::generated::{AActor, ALevelInfo};

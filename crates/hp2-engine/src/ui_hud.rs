@@ -681,6 +681,7 @@ pub(crate) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Dro
 mod tests {
     use super::*;
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
     fn retail_slide_hook_uses_canvas_and_releases_to_stock() {
@@ -868,6 +869,7 @@ mod tests {
         weapon_overlay::assert_edges();
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn empty_caption_preserves_actual_canvas_position_and_line_height() {
         use hp2_abi::engine::generated::UCanvas;
@@ -933,7 +935,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{

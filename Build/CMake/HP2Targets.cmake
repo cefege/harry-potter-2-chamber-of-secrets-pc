@@ -331,7 +331,7 @@ hp2_add_behavior_test(engine_settings_launcher_parity "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=settings_launcher_parity
     --
     --test-threads=1
@@ -344,7 +344,7 @@ hp2_add_behavior_test(engine_settings_config "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=settings_config_contracts
     --
     --test-threads=1
@@ -358,7 +358,7 @@ hp2_add_behavior_test(stock_fps_adapter_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_fps_menu::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_fps_menu::tests -- --test-threads=1
 )
 set_tests_properties(stock_fps_adapter_contracts PROPERTIES LABELS "fast;data-none")
 
@@ -367,7 +367,7 @@ hp2_add_behavior_test(stock_graphics_menu_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_graphics_menu::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_graphics_menu::tests -- --test-threads=1
 )
 set_tests_properties(stock_graphics_menu_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(ui_toolkit_contracts "${CMAKE_COMMAND}" -E env
@@ -383,7 +383,7 @@ hp2_add_behavior_test(ui_host_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_host::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_host::tests -- --test-threads=1
 )
 set_tests_properties(ui_host_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(ui_mirror_contracts "${CMAKE_COMMAND}" -E env
@@ -391,7 +391,7 @@ hp2_add_behavior_test(ui_mirror_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_mirror:: -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_mirror:: -- --test-threads=1
 )
 set_tests_properties(ui_mirror_contracts PROPERTIES LABELS "fast;data-none")
 
@@ -430,7 +430,7 @@ hp2_add_behavior_test(ui_hud_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::tests -- --test-threads=1
 )
 set_tests_properties(ui_hud_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(retail_frontend_callback_contracts "${CMAKE_COMMAND}" -E env
@@ -439,7 +439,7 @@ hp2_add_behavior_test(retail_frontend_callback_contracts "${CMAKE_COMMAND}" -E e
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib retail_frontend::tests
+    --package=hp2-engine --features=compiled-script-catalog --lib retail_frontend::tests
     -- --ignored --test-threads=1
 )
 set_tests_properties(retail_frontend_callback_contracts PROPERTIES
@@ -450,7 +450,7 @@ hp2_add_behavior_test(retail_hud_callback_contracts "${CMAKE_COMMAND}" -E env
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::tests::retail_slide_hook_uses_canvas_and_releases_to_stock
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::tests::retail_slide_hook_uses_canvas_and_releases_to_stock
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_hud_callback_contracts PROPERTIES
@@ -461,7 +461,7 @@ hp2_add_behavior_test(retail_fps_callback_contracts "${CMAKE_COMMAND}" -E env
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_fps_menu::tests::retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_fps_menu::tests::retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_fps_callback_contracts PROPERTIES
@@ -472,7 +472,7 @@ hp2_add_behavior_test(retail_mirror_callback_contracts "${CMAKE_COMMAND}" -E env
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_mirror::tests::retail_control_input_routes_coordinates_and_releases_stock_handler
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_mirror::tests::retail_control_input_routes_coordinates_and_releases_stock_handler
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_mirror_callback_contracts PROPERTIES
@@ -483,7 +483,7 @@ hp2_add_behavior_test(retail_pages_callback_contracts "${CMAKE_COMMAND}" -E env
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_pages::tests::retail_input_routes_to_own_page_and_releases_navigation
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_pages::tests::retail_input_routes_to_own_page_and_releases_navigation
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_pages_callback_contracts PROPERTIES
@@ -494,7 +494,7 @@ hp2_add_behavior_test(retail_enemy_health_callback_contracts "${CMAKE_COMMAND}" 
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::enemy_health::tests::retail_enemy_health_installed_scale_error_and_guard_restoration
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::enemy_health::tests::retail_enemy_health_installed_scale_error_and_guard_restoration
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_enemy_health_callback_contracts PROPERTIES
@@ -505,7 +505,7 @@ hp2_add_behavior_test(retail_challenge_callback_contracts "${CMAKE_COMMAND}" -E 
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::challenge_score::tests::retail_points_callback_preserves_partial_effect_and_releases_stock
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::challenge_score::tests::retail_points_callback_preserves_partial_effect_and_releases_stock
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_challenge_callback_contracts PROPERTIES
@@ -517,7 +517,7 @@ hp2_add_behavior_test(retail_count_font_gc_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::status_groups::tests::retail_count_saved_font_survives_collecting_callback_until_error_unwinds
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::status_groups::tests::retail_count_saved_font_survives_collecting_callback_until_error_unwinds
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_count_font_gc_contracts PROPERTIES
@@ -529,7 +529,7 @@ hp2_add_behavior_test(retail_vendor_gc_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::vendor::gc_witness::retail_vendor_selected_buttons_and_saved_font_survive_collecting_position_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::vendor::gc_witness::retail_vendor_selected_buttons_and_saved_font_survive_collecting_position_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_vendor_gc_contracts PROPERTIES
@@ -541,7 +541,7 @@ hp2_add_behavior_test(retail_quid_score_font_gc_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::quidditch_score::gc_witness::retail_draw_quid_score_saved_font_survives_collecting_scale_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::quidditch_score::gc_witness::retail_draw_quid_score_saved_font_survives_collecting_scale_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_quid_score_font_gc_contracts PROPERTIES
@@ -553,7 +553,7 @@ hp2_add_behavior_test(retail_quid_tally_font_gc_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::quidditch_score::gc_witness::retail_draw_tally_housepoints_saved_font_survives_collecting_scale_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::quidditch_score::gc_witness::retail_draw_tally_housepoints_saved_font_survives_collecting_scale_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_quid_tally_font_gc_contracts PROPERTIES
@@ -564,7 +564,7 @@ hp2_add_behavior_test(retail_mirror_paint_reentry_contracts "${CMAKE_COMMAND}" -
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_mirror::paint_reentry_witness::retail_control_click_during_mirrored_text_size_is_delivered_once
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_mirror::paint_reentry_witness::retail_control_click_during_mirrored_text_size_is_delivered_once
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_mirror_paint_reentry_contracts PROPERTIES
@@ -575,7 +575,7 @@ hp2_add_behavior_test(retail_pages_paint_reentry_contracts "${CMAKE_COMMAND}" -E
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_pages::paint_reentry_witness::retail_slider_action_injected_during_page_text_size_is_delivered_once
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_pages::paint_reentry_witness::retail_slider_action_injected_during_page_text_size_is_delivered_once
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_pages_paint_reentry_contracts PROPERTIES
@@ -587,7 +587,7 @@ hp2_add_behavior_test(retail_group_item_gc_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::status_groups::tests::retail_group_current_item_survives_collecting_position_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::status_groups::tests::retail_group_current_item_survives_collecting_position_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_group_item_gc_contracts PROPERTIES
@@ -599,7 +599,7 @@ hp2_add_behavior_test(retail_ceremony_font_gc_contracts "${CMAKE_COMMAND}" -E en
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::ceremony::gc_witness::retail_ceremony_score_font_survives_collecting_status_query_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::ceremony::gc_witness::retail_ceremony_score_font_survives_collecting_status_query_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_ceremony_font_gc_contracts PROPERTIES
@@ -611,7 +611,7 @@ hp2_add_behavior_test(retail_subtitle_receiver_gc_contracts "${CMAKE_COMMAND}" -
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::cutscene::gc_witness::retail_subtitle_receiver_survives_collecting_height_argument_error
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::cutscene::gc_witness::retail_subtitle_receiver_survives_collecting_height_argument_error
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_subtitle_receiver_gc_contracts PROPERTIES
@@ -623,7 +623,7 @@ hp2_add_behavior_test(retail_subtitle_canvas_font_gc_contracts "${CMAKE_COMMAND}
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::gc_witness::retail_subtitle_saved_canvas_font_survives_indirect_scripted_texture_gc
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::gc_witness::retail_subtitle_saved_canvas_font_survives_indirect_scripted_texture_gc
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_subtitle_canvas_font_gc_contracts PROPERTIES
@@ -635,7 +635,7 @@ hp2_add_behavior_test(retail_warning_canvas_font_gc_contracts "${CMAKE_COMMAND}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::popups::popup_lesson_gc_witness::retail_warning_saved_canvas_font_survives_indirect_scripted_texture_gc
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::popups::popup_lesson_gc_witness::retail_warning_saved_canvas_font_survives_indirect_scripted_texture_gc
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_warning_canvas_font_gc_contracts PROPERTIES
@@ -647,7 +647,7 @@ hp2_add_behavior_test(retail_lesson_canvas_font_gc_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::popups::popup_lesson_gc_witness::retail_lesson_saved_canvas_font_survives_indirect_scripted_texture_gc
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::popups::popup_lesson_gc_witness::retail_lesson_saved_canvas_font_survives_indirect_scripted_texture_gc
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_lesson_canvas_font_gc_contracts PROPERTIES
@@ -658,7 +658,7 @@ hp2_add_behavior_test(retail_warning_collecting_bitmap_gpu_contracts "${CMAKE_CO
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
     ui_hud::popups::popup_lesson_gc_witness::retail_warning_collecting_bitmap_paint_completes_on_gpu
     -- --exact --ignored --test-threads=1
 )
@@ -670,7 +670,7 @@ hp2_add_behavior_test(retail_lesson_collecting_bitmap_gpu_contracts "${CMAKE_COM
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
     ui_hud::popups::popup_lesson_gc_witness::retail_lesson_collecting_bitmap_paint_completes_on_gpu
     -- --exact --ignored --test-threads=1
 )
@@ -683,7 +683,7 @@ hp2_add_behavior_test(retail_selector_canvas_font_gc_contracts "${CMAKE_COMMAND}
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib ui_hud::spell_selector::gc_witness::retail_selector_saved_canvas_font_survives_indirect_scripted_texture_gc
+    --package=hp2-engine --features=compiled-script-catalog --lib ui_hud::spell_selector::gc_witness::retail_selector_saved_canvas_font_survives_indirect_scripted_texture_gc
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_selector_canvas_font_gc_contracts PROPERTIES
@@ -695,7 +695,7 @@ hp2_add_behavior_test(retail_native_context_result_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test native_context_result_contracts retail_external_native_context_result_widths
+    --package=hp2-engine --features=compiled-script-catalog --test native_context_result_contracts retail_external_native_context_result_widths
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(retail_native_context_result_contracts PROPERTIES
@@ -724,7 +724,7 @@ foreach(_hp2_canvas_tile_case IN ITEMS
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib
+        --package=hp2-engine --features=compiled-script-catalog --lib
         "canvas_vm_native::tile_vm_tests::${_hp2_canvas_tile_case}"
         -- --exact --ignored --test-threads=1
     )
@@ -746,7 +746,7 @@ foreach(_hp2_canvas_selected_case IN ITEMS
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib
+        --package=hp2-engine --features=compiled-script-catalog --lib
         "canvas_vm_native::tile_vm_tests::selected::${_hp2_canvas_selected_case}"
         -- --exact --ignored --test-threads=1
     )
@@ -765,7 +765,7 @@ foreach(_hp2_geometry_case IN ITEMS
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib
+        --package=hp2-engine --features=compiled-script-catalog --lib
         "canvas_vm_native::tile_vm_tests::geometry::${_hp2_geometry_case}"
         -- --exact --ignored --test-threads=1
     )
@@ -779,7 +779,7 @@ hp2_add_behavior_test(canvas_prototype_usize_geometry "${CMAKE_COMMAND}" -E env
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib
+    --package=hp2-engine --features=compiled-script-catalog --lib
     canvas_vm_native::tile_vm_tests::geometry::real_property::canvas_prototype_usize_geometry
     -- --exact --ignored --test-threads=1 --nocapture
 )
@@ -790,7 +790,7 @@ hp2_add_behavior_test(canvas_white_channels_normal_comparison "${CMAKE_COMMAND}"
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib
+    --package=hp2-engine --features=compiled-script-catalog --lib
     "canvas_vm_native::tile_vm_tests::white_normal::canvas_white_channels_normal_comparison"
     -- --exact --ignored --test-threads=1
 )
@@ -805,7 +805,7 @@ foreach(_hp2_white_null_case IN ITEMS
         "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib
+        --package=hp2-engine --features=compiled-script-catalog --lib
         "canvas_vm_native::tile_vm_tests::white_normal::null_cases::${_hp2_white_null_case}"
         -- --exact --ignored --test-threads=1
     )
@@ -818,7 +818,7 @@ hp2_add_behavior_test(canvas_hotkey_xy_normal_comparison "${CMAKE_COMMAND}" -E e
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib
+    --package=hp2-engine --features=compiled-script-catalog --lib
     "canvas_vm_native::tile_vm_tests::hotkey_normal::hotkey_xy_normal_canonical_selected"
     -- --exact --ignored --test-threads=1
 )
@@ -830,7 +830,7 @@ hp2_add_behavior_test(canvas_hotkey_scalar_local_witness "${CMAKE_COMMAND}" -E e
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib
+    --package=hp2-engine --features=compiled-script-catalog --lib
     "canvas_vm_native::tile_vm_tests::hotkey_normal::hotkey_scalar_local_allocation_witness"
     -- --exact --ignored --test-threads=1
 )
@@ -842,7 +842,7 @@ hp2_add_behavior_test(ui_health_policy_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test ui_health_policy -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --test ui_health_policy -- --test-threads=1
 )
 set_tests_properties(ui_health_policy_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_input_menu_contracts "${CMAKE_COMMAND}" -E env
@@ -850,7 +850,7 @@ hp2_add_behavior_test(stock_input_menu_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_input_menu::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_input_menu::tests -- --test-threads=1
 )
 set_tests_properties(stock_input_menu_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_graphics_settings "${CMAKE_COMMAND}" -E env
@@ -858,49 +858,49 @@ hp2_add_behavior_test(stock_graphics_settings "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test stock_graphics_settings -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --test stock_graphics_settings -- --test-threads=1
 )
 set_tests_properties(stock_graphics_settings PROPERTIES LABELS "fast;data-none")
 
 hp2_add_behavior_test(stock_graphics_gpu_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test stock_graphics_gpu -- --test-threads=1)
+    --package=hp2-engine --features=compiled-script-catalog --test stock_graphics_gpu -- --test-threads=1)
 set_tests_properties(stock_graphics_gpu_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_graphics_gpu_backend_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_graphics_gpu_backend::tests -- --test-threads=1)
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_graphics_gpu_backend::tests -- --test-threads=1)
 set_tests_properties(stock_graphics_gpu_backend_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(live_texture_detail_policy_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib live_texture_detail::policy::tests -- --test-threads=1)
+    --package=hp2-engine --features=compiled-script-catalog --lib live_texture_detail::policy::tests -- --test-threads=1)
 set_tests_properties(live_texture_detail_policy_contracts PROPERTIES LABELS "fast;data-none")
 if(HP2_TEST_DATA_PRESENT)
     hp2_add_behavior_test(stock_resolution_lifecycle_vm "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1 "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib stock_resolution_lifecycle::tests -- --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --lib stock_resolution_lifecycle::tests -- --test-threads=1)
     set_tests_properties(stock_resolution_lifecycle_vm PROPERTIES LABELS "fast;data-retail" RUN_SERIAL TRUE)
     hp2_add_behavior_test(stock_render_scale_slider_vm "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --features=renderer-wgpu --lib stock_render_scale_control::tests::loaded_slider -- --ignored --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib stock_render_scale_control::tests::loaded_slider -- --ignored --test-threads=1)
     set_tests_properties(stock_render_scale_slider_vm PROPERTIES LABELS "fast;data-prototype")
     hp2_add_behavior_test(stock_input_owner_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1 "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib input_owner:: -- --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --lib input_owner:: -- --test-threads=1)
     set_tests_properties(stock_input_owner_contracts PROPERTIES LABELS "fast;data-retail" RUN_SERIAL TRUE)
     hp2_add_behavior_test(retail_object_detail_vm "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1 "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib engine_exec_owner::object_detail_menu_vm_tests::retail_stock_handler_changes_reflected_player_and_renderer -- --exact --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --lib engine_exec_owner::object_detail_menu_vm_tests::retail_stock_handler_changes_reflected_player_and_renderer -- --exact --test-threads=1)
     set_tests_properties(retail_object_detail_vm PROPERTIES LABELS "fast;data-retail" RUN_SERIAL TRUE)
 endif()
 
@@ -923,14 +923,14 @@ hp2_add_behavior_test(stock_render_scale_policy "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test=settings_policy_contracts render_scale_accepts_slider_steps_and_legacy_choice -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --test=settings_policy_contracts render_scale_accepts_slider_steps_and_legacy_choice -- --test-threads=1
 )
 hp2_add_behavior_test(stock_render_scale_control "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib stock_render_scale_ -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib stock_render_scale_ -- --test-threads=1
 )
 # These include ignored tests that create a real GPU device. Serialize them
 # with the other GPU behavior tests and reuse the shared Cargo test cache.
@@ -939,7 +939,7 @@ hp2_add_behavior_test(live_graphics_wrapper_gpu "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
     render_device_owner::live_graphics_wrapper_tests -- --include-ignored --test-threads=1
 )
 set_tests_properties(live_graphics_wrapper_gpu PROPERTIES
@@ -949,7 +949,7 @@ hp2_add_behavior_test(stock_render_scale_launcher_parity "${CMAKE_COMMAND}" -E e
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test=settings_launcher_parity -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --test=settings_launcher_parity -- --test-threads=1
 )
 hp2_add_behavior_test(perf_harness_contracts "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/PerfHarnessTests.py")
@@ -969,7 +969,7 @@ hp2_add_behavior_test(stock_resolution_popup_callbacks "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_menu_extensions::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_menu_extensions::tests -- --test-threads=1
 )
 set_tests_properties(stock_resolution_popup_callbacks PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_resolution_menu_policy "${CMAKE_COMMAND}" -E env
@@ -977,7 +977,7 @@ hp2_add_behavior_test(stock_resolution_menu_policy "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib stock_resolution_menu::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib stock_resolution_menu::tests -- --test-threads=1
 )
 set_tests_properties(stock_resolution_menu_policy PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_resolution_discovery_policy "${CMAKE_COMMAND}" -E env
@@ -985,7 +985,7 @@ hp2_add_behavior_test(stock_resolution_discovery_policy "${CMAKE_COMMAND}" -E en
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib camera_owner::sdl_display_exec::tests -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib camera_owner::sdl_display_exec::tests -- --test-threads=1
 )
 set_tests_properties(stock_resolution_discovery_policy PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_resolution_replay_contracts "${Python3_EXECUTABLE}"
@@ -1090,7 +1090,7 @@ hp2_add_behavior_test(engine_settings_policy "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=settings_policy_contracts
     --
     --test-threads=1
@@ -1103,7 +1103,7 @@ hp2_add_behavior_test(input_binding_foundation "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=binding_foundation
     --test=binding_capture_release
     --test=binding_parser_parity
@@ -1125,7 +1125,7 @@ hp2_add_behavior_test(input_binding_analysis "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test=binding_analysis
+    --package=hp2-engine --features=compiled-script-catalog --test=binding_analysis
 )
 set_tests_properties(input_binding_analysis PROPERTIES LABELS "unit;data-none")
 
@@ -1135,7 +1135,7 @@ hp2_add_behavior_test(input_binding_alias_guard "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib binding_analysis::tests
+    --package=hp2-engine --features=compiled-script-catalog --lib binding_analysis::tests
 )
 set_tests_properties(input_binding_alias_guard PROPERTIES LABELS "unit;data-none")
 
@@ -1146,7 +1146,7 @@ hp2_add_behavior_test(input_binding_runtime "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib input_binding_runtime::tests
+    --package=hp2-engine --features=compiled-script-catalog --lib input_binding_runtime::tests
     -- --test-threads=1
 )
 set_tests_properties(input_binding_runtime PROPERTIES LABELS "integration;data-prototype")
@@ -1158,7 +1158,7 @@ hp2_add_behavior_test(input_binding_rebind "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib input_binding_runtime::rebind_tests
+    --package=hp2-engine --features=compiled-script-catalog --lib input_binding_runtime::rebind_tests
     -- --test-threads=1
 )
 set_tests_properties(input_binding_rebind PROPERTIES LABELS "integration;data-prototype")
@@ -1170,7 +1170,7 @@ hp2_add_behavior_test(input_binding_live_analysis "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib binding_live_analysis::tests
+    --package=hp2-engine --features=compiled-script-catalog --lib binding_live_analysis::tests
     -- --test-threads=1
 )
 set_tests_properties(input_binding_live_analysis PROPERTIES LABELS "integration;data-prototype")
@@ -1182,7 +1182,7 @@ hp2_add_behavior_test(input_binding_config "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=binding_config
 )
 set_tests_properties(input_binding_config PROPERTIES LABELS "unit;data-none")
@@ -1483,7 +1483,7 @@ hp2_add_behavior_test(engine_actor_anim "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     actor_anim::
 )
@@ -1494,7 +1494,7 @@ hp2_add_behavior_test(actor_inline_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     actor_inline_tests::
 )
@@ -1559,7 +1559,7 @@ hp2_add_behavior_test(engine_data_none_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_data_none_owner_contracts/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib --features=renderer-wgpu
+    --package=hp2-engine --features=compiled-script-catalog --lib --features=renderer-wgpu
     -- ${_hp2_engine_unit_profile_args}
     --test-threads=1
 )
@@ -1601,7 +1601,7 @@ hp2_add_behavior_test(audio_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     audio_tests::
 )
@@ -1612,7 +1612,7 @@ hp2_add_behavior_test(actor_audio_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_audio_contracts
 )
 set_tests_properties(actor_audio_contracts PROPERTIES LABELS "fast;data-none")
@@ -1622,7 +1622,7 @@ hp2_add_behavior_test(actor_spawn_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_spawn_contracts
 )
 set_tests_properties(actor_spawn_contracts PROPERTIES LABELS "fast;data-none")
@@ -1632,7 +1632,7 @@ hp2_add_behavior_test(actor_save_game_exists "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     actor::save_game_exists_tests
 )
@@ -1643,7 +1643,7 @@ hp2_add_behavior_test(save_slot_recovery_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     save_slot_recovery::
     -- --test-threads=1
@@ -1656,7 +1656,7 @@ hp2_add_behavior_test(retail_frontend_contracts "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     retail_frontend_actions::
     -- --test-threads=1
@@ -1667,7 +1667,7 @@ hp2_add_behavior_test(save_completion_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/retail_frontend_contracts/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib game_save_owner:: -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib game_save_owner:: -- --test-threads=1
 )
 set_tests_properties(save_completion_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(load_map_clock_contracts "${CMAKE_COMMAND}" -E env
@@ -1675,7 +1675,7 @@ hp2_add_behavior_test(load_map_clock_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib game_load_map::tests:: -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib game_load_map::tests:: -- --test-threads=1
 )
 set_tests_properties(load_map_clock_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(load_failure_progress_contracts "${CMAKE_COMMAND}" -E env
@@ -1684,7 +1684,7 @@ hp2_add_behavior_test(load_failure_progress_contracts "${CMAKE_COMMAND}" -E env
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
     game_load_map_owner::progress_contracts:: -- --test-threads=1
 )
 set_tests_properties(load_failure_progress_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -1694,7 +1694,7 @@ hp2_add_behavior_test(load_game_options_contracts "${CMAKE_COMMAND}" -E env
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
     game_load_map_owner::game_options_contracts:: -- --test-threads=1
 )
 set_tests_properties(load_game_options_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -1703,7 +1703,7 @@ hp2_add_behavior_test(save_notification_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/retail_frontend_contracts/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib save_notification:: -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib save_notification:: -- --test-threads=1
 )
 set_tests_properties(save_notification_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(crash_log_contracts "${CMAKE_COMMAND}" -E env
@@ -1724,7 +1724,7 @@ hp2_add_behavior_test(actor_iterator_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_iterator_contracts
 )
 set_tests_properties(actor_iterator_contracts PROPERTIES LABELS "fast;data-none")
@@ -1734,7 +1734,7 @@ hp2_add_behavior_test(actor_iterator_owner_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_iterator_owner_contracts
 )
 set_tests_properties(actor_iterator_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
@@ -1744,7 +1744,7 @@ hp2_add_behavior_test(pawn_native_ai_owner_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=pawn_native_ai_owner_contracts
 )
 set_tests_properties(pawn_native_ai_owner_contracts PROPERTIES LABELS "fast;data-none")
@@ -1754,7 +1754,7 @@ hp2_add_behavior_test(pawn_reach_owner_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=pawn_reach_owner_contracts
 )
 set_tests_properties(pawn_reach_owner_contracts PROPERTIES LABELS "fast;data-none")
@@ -1764,7 +1764,7 @@ hp2_add_behavior_test(actor_audio_vm_native_owner_contracts "${CMAKE_COMMAND}" -
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_audio_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1776,7 +1776,7 @@ hp2_add_behavior_test(pawn_path_vm_native_owner_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=pawn_path_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1788,7 +1788,7 @@ hp2_add_behavior_test(pawn_native_move_fixtures "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=pawn_native_move_fixtures
     --
     --test-threads=1
@@ -1800,7 +1800,7 @@ hp2_add_behavior_test(pawn_move_vm_native_owner_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=pawn_move_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1812,7 +1812,7 @@ hp2_add_behavior_test(actor_script_vm_native_owner_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_script_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1824,7 +1824,7 @@ hp2_add_behavior_test(console_vm_native_owner_contracts "${CMAKE_COMMAND}" -E en
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=console_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1836,7 +1836,7 @@ hp2_add_behavior_test(scripted_texture_vm_native_owner_contracts "${CMAKE_COMMAN
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=scripted_texture_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1848,7 +1848,7 @@ hp2_add_behavior_test(actor_file_vm_native_owner_contracts "${CMAKE_COMMAND}" -E
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_file_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1860,7 +1860,7 @@ hp2_add_behavior_test(actor_file_transfer_owner_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_file_transfer_owner_contracts
     --
     --test-threads=1
@@ -1872,7 +1872,7 @@ hp2_add_behavior_test(decal_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=decal_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1884,7 +1884,7 @@ hp2_add_behavior_test(stat_log_vm_native_owner_contracts "${CMAKE_COMMAND}" -E e
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=stat_log_vm_native_owner_contracts
     --
     --test-threads=1
@@ -1896,7 +1896,7 @@ hp2_add_behavior_test(editor_transaction_owner_contracts "${CMAKE_COMMAND}" -E e
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=editor_transaction_owner_contracts
     --
     --test-threads=1
@@ -1921,7 +1921,7 @@ if(APPLE)
         "${HP2_CARGO_EXECUTABLE}" test
         --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine
+        --package=hp2-engine --features=compiled-script-catalog
         "--features=native-window,renderer-wgpu"
         --test=actor_screenshot_vm_native_owner_contracts
     )
@@ -2008,14 +2008,14 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
         "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --features=native-window-test-support,renderer-wgpu --lib stock_resolution_transaction::tests -- --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu --lib stock_resolution_transaction::tests -- --test-threads=1)
     set_tests_properties(stock_resolution_transaction_contracts PROPERTIES LABELS "fast;data-none")
     if(HP2_TEST_DATA_PRESENT)
         hp2_add_behavior_test(stock_resolution_lifecycle_vm_native "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
             "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}" "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-            --package=hp2-engine --features=native-window-test-support,renderer-wgpu --lib stock_resolution_lifecycle::tests -- --test-threads=1)
+            --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu --lib stock_resolution_lifecycle::tests -- --test-threads=1)
         set_tests_properties(stock_resolution_lifecycle_vm_native PROPERTIES LABELS "fast;data-retail" RUN_SERIAL TRUE)
         hp2_add_behavior_test(retail_resolution_callback_contracts "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
@@ -2023,7 +2023,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
             "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-            --package=hp2-engine --features=native-window-test-support,renderer-wgpu
+            --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu
             --test=native_display_transactions -- retail)
         set_tests_properties(retail_resolution_callback_contracts PROPERTIES
             LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2035,7 +2035,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
             "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-            --package=hp2-engine --features=native-window-test-support,renderer-wgpu
+            --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu
             --test=native_display_transactions)
         set_tests_properties(display_command_routing PROPERTIES
             LABELS "integration;data-retail;renderer" RUN_SERIAL TRUE TIMEOUT 600)
@@ -2044,13 +2044,13 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
         "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --features=native-window-test-support,renderer-wgpu --lib stock_display_transition::tests -- --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu --lib stock_display_transition::tests -- --test-threads=1)
     set_tests_properties(stock_display_transition_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(display_options_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
         "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --features=native-window-test-support,renderer-wgpu --lib display_options::tests -- --test-threads=1)
+        --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu --lib display_options::tests -- --test-threads=1)
     set_tests_properties(display_options_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(platform_live_display_mode_native "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}" "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
@@ -2071,7 +2071,7 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
         "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --features=native-window-test-support,renderer-wgpu --lib
+        --package=hp2-engine --features=compiled-script-catalog --features=native-window-test-support,renderer-wgpu --lib
         stock_resolution_deferred::tests -- --test-threads=1)
     set_tests_properties(stock_resolution_deferred_contracts PROPERTIES LABELS "fast;data-none")
 endif()
@@ -2171,7 +2171,7 @@ hp2_add_behavior_test(actor_color_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_color_contracts
 )
 set_tests_properties(actor_color_contracts PROPERTIES LABELS "fast;data-none")
@@ -2181,7 +2181,7 @@ hp2_add_behavior_test(actor_file_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_file_contracts
 )
 set_tests_properties(actor_file_contracts PROPERTIES LABELS "fast;data-none")
@@ -2201,7 +2201,7 @@ hp2_add_behavior_test(path_scout_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=path_scout_contracts
 )
 set_tests_properties(path_scout_contracts PROPERTIES LABELS "fast;data-none")
@@ -2211,7 +2211,7 @@ hp2_add_behavior_test(path_creation_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=path_creation_contracts
 )
 set_tests_properties(path_creation_contracts PROPERTIES LABELS "fast;data-none")
@@ -2221,7 +2221,7 @@ hp2_add_behavior_test(path_maintenance_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=path_maintenance_contracts
 )
 set_tests_properties(path_maintenance_contracts PROPERTIES LABELS "fast;data-none")
@@ -2231,7 +2231,7 @@ hp2_add_behavior_test(path_build_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=path_build_contracts
 )
 set_tests_properties(path_build_contracts PROPERTIES LABELS "fast;data-none")
@@ -2283,7 +2283,7 @@ hp2_add_behavior_test(level_summary_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=level_summary_owner
     --
     --test-threads=1
@@ -2297,7 +2297,7 @@ hp2_add_behavior_test(model_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=model_owner
     --
     --test-threads=1
@@ -2310,7 +2310,7 @@ hp2_add_behavior_test(animation_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=animation_owner
     --
     --test-threads=1
@@ -2323,7 +2323,7 @@ hp2_add_behavior_test(spawn_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=spawn_owner
     --
     --test-threads=1
@@ -2337,7 +2337,7 @@ hp2_add_behavior_test(mesh_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=mesh_owner
     --
     --test-threads=1
@@ -2350,7 +2350,7 @@ hp2_add_behavior_test(skeletal_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=skeletal_owner
     --
     --test-threads=1
@@ -2363,7 +2363,7 @@ hp2_add_behavior_test(palette_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=palette_owner
     --
     --test-threads=1
@@ -2377,7 +2377,7 @@ hp2_add_behavior_test(texture_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=texture_owner
     --
     --test-threads=1
@@ -2391,7 +2391,7 @@ hp2_add_behavior_test(engine_bitmap_usize_metadata_contract "${CMAKE_COMMAND}" -
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=bitmap_usize_metadata_contract
     prototype_engine_bitmap_usize_descriptor_contract
     --
@@ -2407,7 +2407,7 @@ hp2_add_behavior_test(font_owner_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=font_owner_contracts
 )
 set_tests_properties(font_owner_contracts PROPERTIES LABELS "integration;data-none")
@@ -2419,7 +2419,7 @@ hp2_add_behavior_test(sound_owner "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=sound_owner
     --
     --test-threads=1
@@ -2433,7 +2433,7 @@ hp2_add_behavior_test(sound_stream_owner_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     --manifest-path=${CMAKE_SOURCE_DIR}/Cargo.toml
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     sound_stream_owner_contracts
     --
@@ -2540,7 +2540,7 @@ hp2_add_behavior_test(native_script_frame_free_engine_native_contracts "${CMAKE_
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test native_script_frame_free_engine_native_contracts
+    --package=hp2-engine --features=compiled-script-catalog --test native_script_frame_free_engine_native_contracts
     retail_engine_frame_free_natives_match_their_frame_adapters
     -- --exact --ignored --test-threads=1
 )
@@ -2553,7 +2553,7 @@ hp2_add_behavior_test(native_script_frame_free_actor_core_contracts "${CMAKE_COM
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test native_script_frame_free_actor_contracts
+    --package=hp2-engine --features=compiled-script-catalog --test native_script_frame_free_actor_contracts
     -- --include-ignored --test-threads=1
 )
 set_tests_properties(native_script_frame_free_actor_core_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2565,7 +2565,7 @@ hp2_add_behavior_test(native_script_frame_free_pawn_animation_native_contracts "
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--config=profile.test.opt-level=1"
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test s4_retail_pawn_animation_natives
+    --package=hp2-engine --features=compiled-script-catalog --test s4_retail_pawn_animation_natives
     retail_engine_s4_natives_match_retail_declarations_and_both_callers
     -- --exact --ignored --test-threads=1
 )
@@ -2582,7 +2582,7 @@ hp2_add_behavior_test(native_frame_free_registry_reconciliation "${CMAKE_COMMAND
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-core --package=hp2-engine --lib --no-fail-fast
+    --package=hp2-core --package=hp2-engine --features=hp2-engine/compiled-script-catalog --lib --no-fail-fast
     native_frame_free_registry_reconciliation_
     -- --ignored --test-threads=1
 )
@@ -2594,7 +2594,7 @@ hp2_add_behavior_test(native_script_state_source_contracts "${CMAKE_COMMAND}" -E
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib actor_tick_owner::actor_tick_profile_tests::retail_state_sources_are_admitted_before_latent_poll
+    --package=hp2-engine --features=compiled-script-catalog --lib actor_tick_owner::actor_tick_profile_tests::retail_state_sources_are_admitted_before_latent_poll
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_state_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2605,7 +2605,7 @@ hp2_add_behavior_test(native_script_replication_source_contracts "${CMAKE_COMMAN
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib actor_tick_owner::actor_tick_profile_tests::retail_replication_class_source_is_admitted_before_evaluation
+    --package=hp2-engine --features=compiled-script-catalog --lib actor_tick_owner::actor_tick_profile_tests::retail_replication_class_source_is_admitted_before_evaluation
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_replication_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2616,7 +2616,7 @@ hp2_add_behavior_test(native_script_replication_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib replication_contract_tests::retail_replication_contracts
+    --package=hp2-engine --features=compiled-script-catalog --lib replication_contract_tests::retail_replication_contracts
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_replication_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
@@ -2638,7 +2638,7 @@ hp2_add_behavior_test(native_script_actor_event_source_contracts "${CMAKE_COMMAN
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib actor_tick_owner::actor_tick_profile_tests::retail_actor_event_source_precedes_begin_play_gate_and_hook
+    --package=hp2-engine --features=compiled-script-catalog --lib actor_tick_owner::actor_tick_profile_tests::retail_actor_event_source_precedes_begin_play_gate_and_hook
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_actor_event_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2649,7 +2649,7 @@ hp2_add_behavior_test(native_script_actor_construction_source_contracts "${CMAKE
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib actor_tick_owner::actor_tick_profile_tests::retail_actor_class_source_precedes_construction_and_postload
+    --package=hp2-engine --features=compiled-script-catalog --lib actor_tick_owner::actor_tick_profile_tests::retail_actor_class_source_precedes_construction_and_postload
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_actor_construction_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2660,7 +2660,7 @@ hp2_add_behavior_test(native_script_rpc_source_contracts "${CMAKE_COMMAND}" -E e
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib actor_rpc_owner::profile_tests::retail_rpc_condition_source_rejection_preserves_routing_state
+    --package=hp2-engine --features=compiled-script-catalog --lib actor_rpc_owner::profile_tests::retail_rpc_condition_source_rejection_preserves_routing_state
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_rpc_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2671,7 +2671,7 @@ hp2_add_behavior_test(native_script_channel_source_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib demo_owner::actor_channel_profile_tests::retail_channel_rejects_corrupt_condition_owner_before_cache_and_packet
+    --package=hp2-engine --features=compiled-script-catalog --lib demo_owner::actor_channel_profile_tests::retail_channel_rejects_corrupt_condition_owner_before_cache_and_packet
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_channel_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2682,7 +2682,7 @@ hp2_add_behavior_test(native_script_core_object_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib core_script_object_profile_tests::retail_object_vm_and_compiled_match
+    --package=hp2-engine --features=compiled-script-catalog --lib core_script_object_profile_tests::retail_object_vm_and_compiled_match
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_core_object_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2693,7 +2693,7 @@ hp2_add_behavior_test(native_script_core_commandlet_contracts "${CMAKE_COMMAND}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib core_script_commandlet_profile_tests::retail_commandlets_match_reference
+    --package=hp2-engine --features=compiled-script-catalog --lib core_script_commandlet_profile_tests::retail_commandlets_match_reference
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_core_commandlet_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -2704,7 +2704,7 @@ hp2_add_behavior_test(native_script_authored_empty_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib authored_empty_profile_tests::retail_authored_empty_vm_and_production_match
+    --package=hp2-engine --features=compiled-script-catalog --lib authored_empty_profile_tests::retail_authored_empty_vm_and_production_match
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_authored_empty_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
@@ -2715,7 +2715,7 @@ hp2_add_behavior_test(native_script_local_message_contracts "${CMAKE_COMMAND}" -
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib local_message_profile_tests::retail_local_message_matches_reference
+    --package=hp2-engine --features=compiled-script-catalog --lib local_message_profile_tests::retail_local_message_matches_reference
     -- --exact --ignored --test-threads=1
 )
 set_tests_properties(native_script_local_message_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
@@ -2731,7 +2731,7 @@ foreach(_hp2_cfg_unit IN ITEMS console harry_cast quidditch)
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         --config=profile.test.opt-level=1
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --lib
+        --package=hp2-engine --features=compiled-script-catalog --lib
         "source_ambiguity_profile_tests::${_hp2_cfg_unit}::${_hp2_cfg_${_hp2_cfg_unit}}"
         -- --exact --ignored --test-threads=1
     )
@@ -2742,7 +2742,7 @@ hp2_add_behavior_test(native_script_state_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
-    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --lib
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
     actor_tick_owner::script_state_profile_tests::retail_state_sleep_stop_and_same_state_label_loop
     -- --exact --ignored --test-threads=1
 )
@@ -2759,7 +2759,7 @@ hp2_add_behavior_test(native_script_state_latent_contracts "${CMAKE_COMMAND}" -E
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
-    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --lib
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
     latent_poll::tests:: -- --test-threads=1
 )
 set_tests_properties(native_script_state_latent_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE TIMEOUT 600)
@@ -2768,7 +2768,7 @@ hp2_add_behavior_test(native_script_legacy_save_contracts "${CMAKE_COMMAND}" -E 
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
-    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --lib
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
     actor_tick_owner::script_state_save_profile_tests::retail_state_legacy_save_contracts
     -- --exact --ignored --test-threads=1
 )
@@ -2778,7 +2778,7 @@ hp2_add_behavior_test(native_script_state_receiver_contracts "${CMAKE_COMMAND}" 
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
-    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --lib
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
     actor_tick_owner::script_state_save_profile_tests::retail_state_receiver_abi_rejects_before_native_resume
     -- --exact --ignored --test-threads=1
 )
@@ -2936,7 +2936,7 @@ hp2_add_behavior_test(native_script_gameplay_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test=native_script_gameplay_contracts -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --test=native_script_gameplay_contracts -- --test-threads=1
 )
 set_tests_properties(native_script_gameplay_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 # Regenerating the checked-in AOT bodies from the frozen retail audit must reproduce them byte for byte.
@@ -2960,7 +2960,7 @@ hp2_add_behavior_test(native_script_flipendo_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib core_owner::flipendo_contracts:: -- --include-ignored --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib core_owner::flipendo_contracts:: -- --include-ignored --test-threads=1
 )
 set_tests_properties(native_script_flipendo_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_mod_contracts "${CMAKE_COMMAND}" -E env
@@ -2969,7 +2969,7 @@ hp2_add_behavior_test(content_mod_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib content_profile::content_mod_contracts:: -- --test-threads=1
+    --package=hp2-engine --features=compiled-script-catalog --lib content_profile::content_mod_contracts:: -- --test-threads=1
 )
 set_tests_properties(content_mod_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_mod_argument_contracts "${CMAKE_COMMAND}" -E env
@@ -3024,7 +3024,7 @@ hp2_add_behavior_test(content_texture_admission_contracts "${CMAKE_COMMAND}" -E 
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib content_profile::content_mod_contracts::indexed_textures_reject_guid_shape_and_unsupported_exports
+    --package=hp2-engine --features=compiled-script-catalog --lib content_profile::content_mod_contracts::indexed_textures_reject_guid_shape_and_unsupported_exports
     -- --ignored --exact --test-threads=1
 )
 set_tests_properties(content_texture_admission_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
@@ -3035,7 +3035,7 @@ hp2_add_behavior_test(content_texture_gpu_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib render_device_owner::content_texture_tests::retail_content_texture_reaches_gpu
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib render_device_owner::content_texture_tests::retail_content_texture_reaches_gpu
     -- --ignored --exact --test-threads=1
 )
 set_tests_properties(content_texture_gpu_contracts PROPERTIES
@@ -3048,7 +3048,7 @@ hp2_add_behavior_test(script_aot_allocation_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --test=script_aot_allocation -- --test-threads=1 --nocapture
+    --package=hp2-engine --features=compiled-script-catalog --test=script_aot_allocation -- --test-threads=1 --nocapture
 )
 set_tests_properties(script_aot_allocation_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 # V3 bulk per-binding differential. Chunks are dealt round-robin across HP2_SCRIPT_BINDING_DIFFERENTIAL_SHARDS
@@ -3075,7 +3075,7 @@ foreach(_hp2_diff_shard RANGE 0 ${_hp2_diff_last})
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         --config=profile.test.opt-level=1
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine --test=script_binding_differential ${_hp2_diff_filter} -- --test-threads=1
+        --package=hp2-engine --features=compiled-script-catalog --test=script_binding_differential ${_hp2_diff_filter} -- --test-threads=1
     )
     set_tests_properties(native_script_binding_differential_shard${_hp2_diff_shard} PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 1500)
 endforeach()
@@ -3085,7 +3085,7 @@ hp2_add_behavior_test(actor_iterator_unaligned_out_contracts "${CMAKE_COMMAND}" 
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_iterator_unaligned_out_contracts
 )
 set_tests_properties(actor_iterator_unaligned_out_contracts PROPERTIES LABELS "fast;data-none")
@@ -3096,7 +3096,7 @@ hp2_add_behavior_test(retail_console_ini_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=console_ini_hgame_loaded_get
     --test=console_ini_hgame_real_vm
     --test=console_ini_hgame_vm_global_set
@@ -3114,7 +3114,7 @@ hp2_add_behavior_test(canonical_engine_package_load "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=engine_package_load
     --
     --test-threads=1
@@ -3129,7 +3129,7 @@ hp2_add_behavior_test(actor_physics_owner_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     actor_physics_owner::tests
     --
@@ -3144,7 +3144,7 @@ hp2_add_behavior_test(canvas_native_text_scalar_contracts "${CMAKE_COMMAND}" -E 
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     render_device_owner::canvas_text_tchar_tests
     --
@@ -3169,7 +3169,7 @@ hp2_add_behavior_test(runtime_performance_cache_contracts "${CMAKE_COMMAND}" -E 
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/runtime_performance_cache_contracts/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine "--features=${_hp2_performance_cache_features}" --lib
+    --package=hp2-engine --features=compiled-script-catalog "--features=${_hp2_performance_cache_features}" --lib
     -- --exact ${_hp2_performance_cache_filters} --test-threads=1
 )
 set_tests_properties(runtime_performance_cache_contracts PROPERTIES
@@ -3188,7 +3188,7 @@ hp2_add_behavior_test(renderer_light_manager_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     render_owner::light_manager_lifetime_tests
     --
@@ -3204,7 +3204,7 @@ hp2_add_behavior_test(renderer_host_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --features=renderer-wgpu
     --lib
     render_host_contracts
@@ -3221,7 +3221,7 @@ hp2_add_behavior_test(actor_sprite_hit_owner_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --features=renderer-wgpu
     --lib
     actor_sprite_hit_scopes_preserve_nested_viewport_ownership
@@ -3238,7 +3238,7 @@ hp2_add_behavior_test(fractal_owner_contracts "${CMAKE_COMMAND}" -E env
     --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     fractal_owner::tests
     --
@@ -3443,7 +3443,7 @@ hp2_add_behavior_test(modern_camera_visual_options_contracts "${CMAKE_COMMAND}" 
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/modern_camera_visual_options_contracts/Cargo"
     "CARGO_PROFILE_TEST_OPT_LEVEL=1"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=renderer-wgpu --lib --
+    --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib --
     ui_pages::tests::gamepad_invert_widget_persistence_and_failed_write
     ui_pages::tests::bloom_strength_widget_pointer_and_steps
     render_device_owner::live_graphics_wrapper_tests::bloom_strength_persistence_and_live_renderer
@@ -3841,7 +3841,7 @@ hp2_add_behavior_test(decal_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=decal_contracts
 )
 set_tests_properties(decal_contracts PROPERTIES LABELS "fast;data-none")
@@ -3851,7 +3851,7 @@ hp2_add_behavior_test(actor_process_state_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=process_state_contracts
 )
 set_tests_properties(actor_process_state_contracts PROPERTIES LABELS "fast;data-none")
@@ -3861,7 +3861,7 @@ hp2_add_behavior_test(actor_remote_function_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_rpc_contracts
 )
 set_tests_properties(actor_remote_function_contracts PROPERTIES LABELS "fast;data-none")
@@ -3871,7 +3871,7 @@ hp2_add_behavior_test(actor_unactor_contracts "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=actor_unactor
 )
 set_tests_properties(actor_unactor_contracts PROPERTIES LABELS "fast;data-none")
@@ -3881,7 +3881,7 @@ hp2_add_behavior_test(actor_is_animating "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --lib
     actor::animation_tests
 )
@@ -3892,7 +3892,7 @@ hp2_add_behavior_test(engine_path_define_paths "${CMAKE_COMMAND}" -E env
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     path::tests::active_define_paths_connects_same_class_nodes_and_excludes_player_starts
     -- --exact
 )
@@ -3999,7 +3999,7 @@ if(HP2_TEST_DATA_PRESENT)
         --locked
         --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine
+        --package=hp2-engine --features=compiled-script-catalog
         --test
         spell_runtime_contracts
         --
@@ -4038,7 +4038,7 @@ hp2_add_behavior_test(replay_roundtrip "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test
     net_replay
     --
@@ -4141,7 +4141,7 @@ hp2_add_behavior_test(input_edge_contracts "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test
     input_uncon
     --
@@ -4154,7 +4154,7 @@ hp2_add_behavior_test(input_axis_order "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test
     input_uncon
     --
@@ -4167,7 +4167,7 @@ hp2_add_behavior_test(input_release_all "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test
     input_uncon
     --
@@ -4207,7 +4207,7 @@ hp2_add_behavior_test(paused_mouse_history_contract "${CMAKE_COMMAND}" -E env
     --locked
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine
+    --package=hp2-engine --features=compiled-script-catalog
     --test=lev_tic_level_replay
     paused_level_clears_mouse_history_before_menu_tick_and_preserves_gameplay
     --
@@ -4437,7 +4437,7 @@ if(EXISTS "${HP2_UNREAL_ROOT}/System/Engine.u"
         --locked
         --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-        --package=hp2-engine
+        --package=hp2-engine --features=compiled-script-catalog
         --test
         canvas_compatibility_contracts
         --
@@ -4636,7 +4636,7 @@ if(APPLE)
             "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_p8_upload_contracts/Cargo"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-            --package=hp2-engine --features=renderer-wgpu --lib
+            --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib
             render_device_owner::p8_upload_tests::engine_p8_upload_policy_cache_and_errors
             -- --ignored --exact --test-threads=1
         )

@@ -756,7 +756,7 @@ pub(crate) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Dro
     Ok(Some(Guard((before, after))))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
 

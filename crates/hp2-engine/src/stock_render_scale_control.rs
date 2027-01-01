@@ -317,6 +317,7 @@ mod tests {
     use super::*;
     // SAFETY: `owner` is a live reflected class/function, `limit` is its actual
     // object/parameter storage size, and all returned properties belong to owner.
+    #[cfg(feature = "compiled-script-catalog")]
     unsafe fn slot(
         a: CoreAccess<'_>, owner: *mut UStruct, name: &str, kind: &str,
         width: usize, limit: usize, parameter: bool,
@@ -334,6 +335,7 @@ mod tests {
 
     // SAFETY: class is live and is the receiver's class. The returned function
     // belongs to its class hierarchy and stays live for the owner lifetime.
+    #[cfg(feature = "compiled-script-catalog")]
     unsafe fn function(a: CoreAccess<'_>, class: *mut UClass, name: &str) -> *mut UFunction {
         let id = a.intern_str(name, FindName::Find).unwrap();
         let f = unsafe { a.find_field(class.cast(), id, a.native_class("Core.Function").unwrap()) }.cast::<UFunction>();
@@ -341,6 +343,7 @@ mod tests {
         f
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "needs prototype data: run by stock_render_scale_slider_vm"]
     fn loaded_slider_checkvalue_setvalue_and_scale_mapping() {

@@ -63,7 +63,7 @@ impl Session {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_platform::live_display_mode::Backend;

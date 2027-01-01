@@ -463,7 +463,7 @@ pub unsafe fn paused(replay: *const FReplay) -> bool {
     unsafe { (*replay).b_paused != 0 && (*replay).pause_count == 0 }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
 

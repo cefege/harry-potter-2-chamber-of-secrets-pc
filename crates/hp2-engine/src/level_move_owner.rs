@@ -940,7 +940,7 @@ unsafe fn first_level_info<O: MoveActorOps>(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
 

@@ -440,7 +440,7 @@ pub(super) fn assert_view() {
     assert!(strip.is_some() && strip < text);
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{AActor, ALevelInfo, ULevel};

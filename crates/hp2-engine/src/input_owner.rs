@@ -781,23 +781,23 @@ pub(crate) unsafe fn zero_input_floats(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_set_binding_tests.rs"]
 mod set_binding_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_vm_binding_tests.rs"]
 mod vm_binding_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_gameplay_tests.rs"]
 mod gameplay_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_inversion_tests.rs"]
 mod inversion_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_inversion_vm_tests.rs"]
 mod inversion_vm_tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
     use hp2_abi::engine::generated::APlayerPawn;

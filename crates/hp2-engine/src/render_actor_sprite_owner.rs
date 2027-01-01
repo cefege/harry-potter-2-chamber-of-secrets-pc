@@ -477,7 +477,7 @@ pub(super) unsafe fn draw_actor_sprite(
     result.map_err(|RenderError| RuntimeError::new("Canonical actor sprite policy failed without a recorded Core error"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
 

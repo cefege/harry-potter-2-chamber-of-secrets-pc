@@ -68,7 +68,7 @@ thread_local! {
 }
 
 /// Observe expected rollback warnings without opening a blocking native dialog.
-#[cfg(feature = "native-window-test-support")]
+#[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
 pub(crate) fn capture_warnings(action: impl FnOnce()) -> Vec<String> {
     struct Reset;
     impl Drop for Reset {

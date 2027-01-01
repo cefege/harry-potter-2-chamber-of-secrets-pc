@@ -1267,7 +1267,7 @@ pub(super) unsafe fn draw_actor(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
     use hp2_abi::engine::generated::{UBoolProperty, UProperty};

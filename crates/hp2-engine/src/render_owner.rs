@@ -1413,7 +1413,8 @@ mod light_manager_lifetime_tests {
     }
 }
 
-#[cfg(any(test, feature = "native-window-test-support"))]
+// The shared retail fixture builds its owner with the compiled-catalog constructor.
+#[cfg(all(any(test, feature = "native-window-test-support"), feature = "compiled-script-catalog"))]
 pub(crate) mod render_test_support {
     use crate::EngineOwner;
     use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};

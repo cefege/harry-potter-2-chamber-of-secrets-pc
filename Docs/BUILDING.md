@@ -205,9 +205,24 @@ included in the browser build.
 
 Desktop and browser builds normally run retail UnrealScript through the
 interpreter. Build the desktop comparison with `cargo build --locked --release
--p hp2-game --no-default-features --features compiled-scripts`. For the browser
-comparison, `bash Build/build_web_rust.sh --compiled` stages its files under
-`out/web-rust-build/public-compiled`.
+-p hp2-game --no-default-features --features compiled-scripts` (the same feature
+exists on `hp2-ucc`). For the browser comparison, `bash Build/build_web_rust.sh
+--compiled` stages its files under `out/web-rust-build/public-compiled`.
+
+The generated catalog (`hp2-script-aot*`, about 700k lines) is never built by
+default. The root workspace's `default-members` exclude it, and `hp2-engine`'s
+default feature is `retail-bytecode`. Opt in explicitly:
+
+```sh
+cargo clippy --locked --no-deps -p hp2-engine --features compiled-script-catalog --all-targets -- -D warnings
+cargo test --locked -p hp2-engine --features compiled-script-catalog --no-run
+```
+
+Use `--no-deps` when linting the catalog configuration: without it Clippy also
+lints the generated crates, whose code has compiler warnings. Tests that need the
+catalog are gated on the feature; their CTest registrations pass
+`--features=compiled-script-catalog`, and naming such an integration test without
+the feature makes Cargo stop with a `required-features` error.
 
 ## Build
 

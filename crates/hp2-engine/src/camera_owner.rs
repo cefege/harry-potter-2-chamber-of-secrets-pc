@@ -11,7 +11,7 @@ pub mod sdl_display_exec;
 #[path = "sdl_display_exec.rs"]
 pub(crate) mod sdl_display_exec;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "retail_dialog_loader_tests.rs"]
 mod retail_dialog_loader_tests;
 
@@ -774,7 +774,7 @@ pub unsafe fn reset_input(access: CoreAccess<'_>, viewport: *mut UViewport) -> R
     unsafe { crate::input_owner::reset_input(access, input) }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
     use std::ptr;

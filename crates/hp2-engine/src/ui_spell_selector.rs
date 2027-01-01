@@ -490,7 +490,7 @@ pub(super) fn assert_view() {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{

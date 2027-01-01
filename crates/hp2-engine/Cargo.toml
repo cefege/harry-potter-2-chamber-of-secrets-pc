@@ -31,8 +31,10 @@ wgpu.workspace = true
 hp2-launcher.workspace = true
 
 [features]
-# Player entry points and UCC install the generated Rust script catalog.
-default = ["compiled-script-catalog"]
+# The default matches the player: retail UnrealScript bytecode through the interpreter.
+default = ["retail-bytecode"]
+# Opt-in comparison backend: links the generated `hp2-script-aot*` catalog and adds
+# `EngineOwner::new`/`new_with_content`, `compiled_script`, `ucc_owner::run_compiled`.
 compiled-script-catalog = ["dep:hp2-script-aot"]
 # Runtime resource owners are enabled by the shipping game profile.
 native-window = ["hp2-platform/native-window"]
@@ -54,7 +56,201 @@ required-features = ["native-window", "renderer-wgpu"]
 name = "native_display_transactions"
 path = "tests/native_display_transactions.rs"
 harness = false
-required-features = ["native-window-test-support"]
+# The display cases build their owner through the compiled-catalog constructor.
+required-features = ["native-window-test-support", "compiled-script-catalog"]
+
+# These targets construct `EngineOwner::new` (the compiled catalog) or inspect
+# `compiled_script`/`production_script_bindings`; run them with the feature.
+
+[[test]]
+name = "animation_owner"
+path = "tests/animation_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "bitmap_usize_metadata_contract"
+path = "tests/bitmap_usize_metadata_contract.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "canvas_compatibility_contracts"
+path = "tests/canvas_compatibility_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_loaded_get"
+path = "tests/console_ini_hgame_loaded_get.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_real_vm"
+path = "tests/console_ini_hgame_real_vm.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_research"
+path = "tests/console_ini_hgame_research.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_save_failure"
+path = "tests/console_ini_hgame_save_failure.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_transaction"
+path = "tests/console_ini_hgame_transaction.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_vm_global_set"
+path = "tests/console_ini_hgame_vm_global_set.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_hgame_vm_other_options"
+path = "tests/console_ini_hgame_vm_other_options.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_import_research"
+path = "tests/console_ini_import_research.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_retail_numeric_enum"
+path = "tests/console_ini_retail_numeric_enum.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_retail_restart"
+path = "tests/console_ini_retail_restart.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_retail_selectors"
+path = "tests/console_ini_retail_selectors.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_routing"
+path = "tests/console_ini_routing.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "console_ini_transactional_runtime"
+path = "tests/console_ini_transactional_runtime.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "editor_transaction_owner_contracts"
+path = "tests/editor_transaction_owner_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "engine_package_load"
+path = "tests/engine_package_load.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "font_owner_contracts"
+path = "tests/font_owner_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "level_summary_owner"
+path = "tests/level_summary_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "lumos_probe"
+path = "tests/lumos_probe.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "mesh_owner"
+path = "tests/mesh_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "model_owner"
+path = "tests/model_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "native_context_result_contracts"
+path = "tests/native_context_result_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "native_script_frame_free_actor_contracts"
+path = "tests/native_script_frame_free_actor_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "native_script_frame_free_engine_native_contracts"
+path = "tests/native_script_frame_free_engine_native_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "native_script_gameplay_contracts"
+path = "tests/native_script_gameplay_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "palette_owner"
+path = "tests/palette_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "s4_retail_pawn_animation_natives"
+path = "tests/s4_retail_pawn_animation_natives.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "script_aot_allocation"
+path = "tests/script_aot_allocation.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "script_binding_differential"
+path = "tests/script_binding_differential.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "skeletal_owner"
+path = "tests/skeletal_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "sound_owner"
+path = "tests/sound_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "spawn_owner"
+path = "tests/spawn_owner.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "spell_runtime_contracts"
+path = "tests/spell_runtime_contracts.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "stock_display_mode_retail_metadata"
+path = "tests/stock_display_mode_retail_metadata.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "stock_fps_menu_retail_metadata"
+path = "tests/stock_fps_menu_retail_metadata.rs"
+required-features = ["compiled-script-catalog"]
+
+[[test]]
+name = "texture_owner"
+path = "tests/texture_owner.rs"
+required-features = ["compiled-script-catalog"]
 
 [lints]
 workspace = true

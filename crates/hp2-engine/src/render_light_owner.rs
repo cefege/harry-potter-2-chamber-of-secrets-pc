@@ -1578,6 +1578,7 @@ impl light_actor::CandidateOps for CoreComputeOps<'_> {
 mod render_host_contracts {
     use super::*;
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn pulsing_actor_glow_consumes_native_viewport_ftime() {
         use hp2_render::light_manager::ActorSetupOps;
@@ -1620,6 +1621,7 @@ mod render_host_contracts {
         owner.shutdown().unwrap();
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn pawn_spotlight_follows_view_rotation_instead_of_actor_rotation() {
         let owner = crate::render_owner::render_test_support::owner("view-light");

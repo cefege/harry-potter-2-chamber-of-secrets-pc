@@ -3,15 +3,25 @@
 use std::{collections::BTreeMap, fs, mem::MaybeUninit, path::{Path, PathBuf}};
 use hp2_bootstrap_paths::bootstrap_paths::{VerifiedRetail, VerifiedRetailEntry};
 use hp2_core::{content_profile::{ContentMod, ContentProfile, PackageOverride, CONTENT_SCHEMA_VERSION, SAVE_SCHEMA_VERSION},
-    core_access::{CoreOptions, RuntimeError, RuntimeResult},
+    core_access::{RuntimeError, RuntimeResult},
     package_archive::{OwnedPackage, PackageObjectRef}, sha256::{self, Sha256Context}};
+#[cfg(any(feature = "compiled-script-catalog", feature = "retail-bytecode"))]
+use hp2_core::core_access::CoreOptions;
 use hp2_ini::launcher::{Document, StrictSection};
 use crate::gameplay::flipendo::FlipendoTuning;
 
 /// Only the admission constructor can produce a production content selection.
 pub struct LoadedContent {
+    #[cfg_attr(
+        not(any(feature = "compiled-script-catalog", feature = "retail-bytecode")),
+        allow(dead_code, reason = "only the player constructors install the admitted root")
+    )]
     base: VerifiedRetail,
     profile: ContentProfile,
+    #[cfg_attr(
+        not(any(feature = "compiled-script-catalog", feature = "retail-bytecode")),
+        allow(dead_code, reason = "only the player constructors install the admitted tuning")
+    )]
     tuning: FlipendoTuning,
 }
 
@@ -124,6 +134,8 @@ impl LoadedContent {
 
     pub fn profile(&self) -> &ContentProfile { &self.profile }
 
+    /// Publishes the admitted profile into the player's Core options.
+    #[cfg(any(feature = "compiled-script-catalog", feature = "retail-bytecode"))]
     pub(crate) fn install(self, options: &mut CoreOptions) -> RuntimeResult<FlipendoTuning> {
         let root = fs::canonicalize(&options.data_root).map_err(|error| fail(&options.data_root, "data_root", error))?;
         if root != self.base.root() { return Err(fail(&options.data_root, "data_root", "does not match admitted retail root")); }

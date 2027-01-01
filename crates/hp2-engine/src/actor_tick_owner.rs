@@ -1674,14 +1674,14 @@ static CANONICAL_INPUT_SERVICES: crate::pawn_native_input::Hp2PawnNativeInputSer
         cos_tab: input_cos_tab,
     };
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "actor_tick_profile_tests.rs"]
 mod actor_tick_profile_tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "script_state_profile_tests.rs"]
 mod script_state_profile_tests;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "script_state_save_profile_tests.rs"]
 mod script_state_save_profile_tests;

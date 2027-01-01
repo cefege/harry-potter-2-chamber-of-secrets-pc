@@ -1,5 +1,6 @@
 //! Synthetic IntConst geometry under the actual selected 466 handoff.
 //! Synthetic IntConst cases do not exercise Engine.Bitmap.USize or retail admission.
+#[cfg(feature = "compiled-script-catalog")]
 #[path = "geometry_real_property.rs"]
 mod real_property;
 use super::*;

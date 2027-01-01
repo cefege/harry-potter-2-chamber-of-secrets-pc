@@ -10,7 +10,14 @@ name = "hp2_ucc_rust"
 path = "src/main.rs"
 
 [dependencies]
-hp2-engine = { workspace = true, features = ["compiled-script-catalog"] }
+hp2-engine.workspace = true
+
+[features]
+# UCC runs commandlets through the retail bytecode interpreter, like the player.
+default = ["script-interpreter"]
+script-interpreter = ["hp2-engine/retail-bytecode"]
+# Opt-in comparison backend: `--no-default-features --features compiled-scripts`.
+compiled-scripts = ["hp2-engine/compiled-script-catalog"]
 
 [lints]
 workspace = true

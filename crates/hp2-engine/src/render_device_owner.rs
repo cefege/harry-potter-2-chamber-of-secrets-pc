@@ -895,7 +895,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
 ///
 /// # Safety
 /// `viewport` must be a live canonical SDLViewport owned by the current Engine graph.
-#[cfg(feature = "native-window")]
+#[cfg(any(feature = "native-window", target_os = "emscripten"))]
 pub(crate) unsafe fn create_for_viewport(
     access: CoreAccess<'_>,
     viewport: *mut USDLViewport,
@@ -1026,7 +1026,7 @@ pub(crate) unsafe fn commit_fullscreen_targets(
 
 /// Draw-call counters owned by one canonical WGPU render-device record.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 pub(crate) struct RenderDrawStats {
     pub set_scene_node: i32,
     pub draw_2d_line: i32,
@@ -1050,7 +1050,7 @@ pub(crate) fn get_stats(device: *mut URenderDevice) -> RuntimeResult<&'static st
 ///
 /// # Safety
 /// `device` must be a live canonical `WgpuDrv.WgpuRenderDevice` record.
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 pub(crate) unsafe fn draw_stats(
     device: *mut UWgpuRenderDevice,
 ) -> RuntimeResult<RenderDrawStats> {
@@ -1210,7 +1210,7 @@ pub(crate) unsafe fn destroy(access: CoreAccess<'_>, device: *mut URenderDevice)
     { let _ = (access, device); Ok(()) }
 }
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 /// # Safety
 /// The caller retains a canonical device, its viewport with the given dimensions,
 /// and every frame/object used by `body` until the real frame readback completes.
@@ -1256,7 +1256,7 @@ pub(crate) unsafe fn contract_offscreen_frame(
         .ok_or_else(|| RuntimeError::new("Headless contract GPU readback failed"))
 }
 
-#[cfg(feature = "native-window")]
+#[cfg(any(feature = "native-window", target_os = "emscripten"))]
 unsafe fn init(access: CoreAccess<'_>, device: *mut UWgpuRenderDevice, viewport: *mut USDLViewport, width: i32, height: i32) -> RuntimeResult<bool> {
     #[cfg(feature = "renderer-wgpu")]
     {
@@ -1802,9 +1802,12 @@ mod persisted_world_scale_tests {
 #[cfg(all(test, feature = "renderer-wgpu"))]
 mod live_graphics_wrapper_tests {
     use super::*;
+    #[cfg(feature = "compiled-script-catalog")]
     use hp2_core::core_access::CoreOptions;
+    #[cfg(feature = "compiled-script-catalog")]
     fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn bloom_strength_persistence_and_live_renderer() {
         use std::{fs, time::{SystemTime, UNIX_EPOCH}};
@@ -1926,6 +1929,7 @@ mod live_graphics_wrapper_tests {
         assert!(warnings.msaa.is_some());
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "requires GPU and HP2_ARTIFACT_DIR"]
     fn persisted_graphics_reopen_and_gpu_reset_reapply_before_first_draw() {
@@ -2029,6 +2033,7 @@ mod live_graphics_wrapper_tests {
         hp2_wgpu::unlock_frame(&gpu, &mut renderer, false);
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "requires GPU and HP2_ARTIFACT_DIR"]
     fn snapshot_apply_and_restore_keep_reflection_and_gpu_distinct() {
@@ -2142,7 +2147,7 @@ pub(crate) struct LiveGraphicsSnapshot {
     pub startup_msaa_fallback: bool,
     pub startup_anisotropy_fallback: bool,
     pub startup_vsync_fallback: bool,
-    #[cfg_attr(not(test), expect(dead_code, reason = "the snapshot records the startup render-scale fallback; only the graphics tests read it"))]
+    #[cfg_attr(not(all(test, feature = "compiled-script-catalog")), expect(dead_code, reason = "the snapshot records the startup render-scale fallback; only the catalog-backed graphics tests read it"))]
     pub startup_scale_fallback: bool,
     pub reflected_use_aa: i32,
     pub reflected_samples: i32,
@@ -4558,6 +4563,7 @@ mod render_host_contracts {
         assert_eq!(out.capacity(), capacity);
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     fn surface_texture_bias_preserves_native_fused_dot_rounding() {
         let owner = crate::render_owner::render_test_support::owner("surface-axis-rounding");
@@ -4586,10 +4592,10 @@ mod render_host_contracts {
     }
 }
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 mod p8_upload_tests;
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 mod content_texture_tests;
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! Target-side Flipendo behavior, independent of retail object offsets and native IDs.
 
+#[cfg(feature = "compiled-script-catalog")]
 use hp2_core::core_access::RuntimeResult;
+#[cfg(feature = "compiled-script-catalog")]
 use super::retail::flipendo::Target;
 
 /// Immutable force multipliers admitted before class/default construction.
@@ -16,6 +18,7 @@ impl Default for FlipendoTuning {
     }
 }
 
+#[cfg(feature = "compiled-script-catalog")]
 pub(crate) fn handle(target: &mut Target<'_, '_>) -> RuntimeResult<bool> {
     target.notify_parent()?;
     if target.is_pushable()? {

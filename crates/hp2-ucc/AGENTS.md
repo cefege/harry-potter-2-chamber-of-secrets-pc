@@ -2,10 +2,12 @@
 
 Read the root [handbook](../../AGENTS.md) first.
 
-A five-line binary: `main` passes the process arguments to
-`hp2_engine::ucc_owner::run` and exits with its code. All commandlet behavior lives in
-`hp2-engine` (`ucc_owner.rs`) and `hp2-core`. The crate enables
-`hp2-engine/compiled-script-catalog`. Add no logic here.
+A small binary: `main` passes the process arguments to `hp2_engine::ucc_owner::run`
+(default feature `script-interpreter`: retail bytecode through the interpreter, like the
+player) or, built with `--no-default-features --features compiled-scripts`, to
+`ucc_owner::run_compiled` (the generated catalog), and exits with its code. All
+commandlet behavior lives in `hp2-engine` (`ucc_owner.rs`) and `hp2-core`. Add no logic
+here.
 
 ## Check your change
 

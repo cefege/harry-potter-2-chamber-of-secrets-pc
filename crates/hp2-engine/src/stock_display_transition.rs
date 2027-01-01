@@ -80,7 +80,7 @@ impl<'a> ViewportBackend<'a> {
         let window_size = unsafe { window_lifecycle::get_window_size(window) };
         Ok(Self { access, viewport, client, original, logical, window_size, window_position: (x, y) })
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "compiled-script-catalog"))]
     pub(crate) unsafe fn snapshot_for_test(viewport: *mut USDLViewport, client: *mut USDLClient) -> ViewportSnapshot {
         ViewportSnapshot { viewport, viewport_index: unsafe { (*viewport.cast::<UObject>()).index }, client,
             client_index: unsafe { (*client.cast::<UObject>()).index }, window: unsafe { (*viewport).sdl_window.cast() },

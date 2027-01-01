@@ -184,7 +184,7 @@ impl CoreHost<'_> {
         Ok((has != 0).then_some((destination as usize, terminal != 0)))
     }
 }
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod sound_stream_owner_contracts {
     use super::*;
     use hp2_core::{core_access::CoreOptions, name_owner::FindName};

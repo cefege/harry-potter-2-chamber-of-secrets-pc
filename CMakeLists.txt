@@ -193,7 +193,7 @@ hp2_add_behavior_test(fractal_ice_alias_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/fractal_ice_alias_contracts/Cargo"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --lib fractal_water_owner::ice_resample_tests
+    --package=hp2-engine --features=compiled-script-catalog --lib fractal_water_owner::ice_resample_tests
     -- --test-threads=1
 )
 set_tests_properties(fractal_ice_alias_contracts PROPERTIES LABELS "fast;data-none")

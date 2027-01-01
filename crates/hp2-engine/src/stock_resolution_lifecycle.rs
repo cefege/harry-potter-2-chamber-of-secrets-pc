@@ -73,7 +73,7 @@ pub(crate) unsafe fn install(a: CoreAccess<'_>, callback: ScriptScopeHook) -> Ru
     Ok(Some(Scope { guard }))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_abi::engine::generated::FFrame;

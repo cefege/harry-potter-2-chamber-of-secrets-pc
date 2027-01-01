@@ -1712,7 +1712,7 @@ pub(crate) fn cache_directory_files(directory: &std::path::Path) -> RuntimeResul
     Ok(files)
 }
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 mod render_host_contracts {
     use super::*;
     use crate::level::ScreenActorsOps;
@@ -1743,7 +1743,7 @@ mod render_host_contracts {
     }
 }
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 mod progress_contracts {
     use super::*;
     use hp2_abi::engine::generated::{APlayerPawn, UClient};
@@ -1837,7 +1837,7 @@ mod progress_contracts {
     }
 }
 
-#[cfg(all(test, feature = "renderer-wgpu"))]
+#[cfg(all(test, feature = "renderer-wgpu", feature = "compiled-script-catalog"))]
 mod game_options_contracts {
     use super::*;
     use crate::url_owner::UrlOwner;

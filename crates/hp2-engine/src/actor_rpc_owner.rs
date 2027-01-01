@@ -246,6 +246,6 @@ unsafe fn send_remote(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "actor_rpc_profile_tests.rs"]
 mod profile_tests;

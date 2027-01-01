@@ -1775,7 +1775,7 @@ unsafe fn serialize_spark(archive: &ObjectArchive<'_>, spark: *mut c_void) -> Ru
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_core::{

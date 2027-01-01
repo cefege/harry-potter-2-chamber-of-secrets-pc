@@ -1592,5 +1592,5 @@ static CANONICAL_PHYSIC_SERVICES: Hp2PhysicServices = Hp2PhysicServices {
 };
 
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests;

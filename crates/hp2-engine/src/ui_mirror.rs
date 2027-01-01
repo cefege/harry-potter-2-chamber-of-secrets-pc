@@ -1201,6 +1201,7 @@ pub(crate) fn dismiss_popup(a: CoreAccess<'_>, page: *mut UObject) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
     fn retail_control_input_routes_coordinates_and_releases_stock_handler() {
@@ -1361,7 +1362,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod paint_reentry_witness {
     use super::*;
     use hp2_core::{core_access::{CoreOptions, CoreProcessMode}, ScriptScopePhase};

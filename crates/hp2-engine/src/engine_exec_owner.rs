@@ -1,9 +1,9 @@
 //! Canonical Engine command dispatch without native UObject vptrs.
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "object_detail_command_tests.rs"]
 mod object_detail_command_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "object_detail_menu_vm_tests.rs"]
 mod object_detail_menu_vm_tests;
 

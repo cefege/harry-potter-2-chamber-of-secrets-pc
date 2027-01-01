@@ -99,6 +99,6 @@ pub(crate) unsafe fn analyze_live(access: CoreAccess<'_>, input: *const UInput, 
     if overlaps.is_empty() { LiveResult::NoOverlap } else { LiveResult::PotentialOverlap(overlaps) }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "binding_live_analysis_tests.rs"]
 mod tests;

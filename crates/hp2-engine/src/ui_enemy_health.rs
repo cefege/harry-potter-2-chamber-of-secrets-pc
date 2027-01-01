@@ -162,7 +162,7 @@ pub(super) fn assert_view() {
     assert_eq!(negative.w, -116., "native signed geometry is preserved");
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_abi::engine::generated::{AActor, ALevelInfo, FStateFrame, TArrayRaw, UCanvas, ULevel};

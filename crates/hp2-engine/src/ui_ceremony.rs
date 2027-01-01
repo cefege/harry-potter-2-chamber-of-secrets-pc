@@ -171,7 +171,7 @@ pub(super) fn assert_view() {
     assert!(ui.draw().iter().any(|command| matches!(command, hp2_ui::DrawCmd::Text { rect, text, color:Color(9,19,29,39), .. } if rect.x == 55. && rect.y == 24. && text == "123")));
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, ULevel};

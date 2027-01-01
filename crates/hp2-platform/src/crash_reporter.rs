@@ -155,6 +155,7 @@ unsafe fn context_pc(context: *mut c_void) -> usize {
     if context.is_null() {
         return 0;
     }
+    #[allow(unused_unsafe, reason = "targets without a register read below leave this block empty")]
     unsafe {
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
         {

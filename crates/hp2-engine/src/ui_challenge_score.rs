@@ -259,7 +259,7 @@ pub(super) fn assert_view() {
     assert_eq!(anchor((-20, 3), (-10, 0), 1.25, (15., 17.)), (-40., -5.5));
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests {
     use super::*;
     use hp2_core::core_access::{CoreOptions, CoreProcessMode, VmObservation};

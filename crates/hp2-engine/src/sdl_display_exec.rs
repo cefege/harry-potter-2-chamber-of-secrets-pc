@@ -224,7 +224,7 @@ mod sdl {
             p.phase = PreviewPhase::Applied;
         });
     }
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     pub(super) fn mark_requested_applied(viewport: *mut USDLViewport) {
         if let Some(p) = snapshot_for(viewport) { set_applied(viewport, p.requested); }
     }
@@ -846,8 +846,9 @@ pub(super) unsafe fn exec(access: CoreAccess<'_>, viewport: *mut UViewport, comm
 
 #[cfg(any(test, feature = "native-window-test-support"))]
 pub mod tests {
+    #[cfg(any(test, feature = "compiled-script-catalog"))]
     use super::*;
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     fn native_test_window() -> *mut std::ffi::c_void {
         hp2_platform::native_window::initialize().expect("native event loop");
         let window = hp2_platform::window_lifecycle::create_window(777, 555, 0x8);
@@ -855,7 +856,7 @@ pub mod tests {
         window.cast()
     }
 
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     unsafe fn resize_test_window(window: *mut std::ffi::c_void, width: i32, height: i32) {
         unsafe { hp2_platform::window_lifecycle::set_window_size(window.cast(), width, height) };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -869,7 +870,7 @@ pub mod tests {
         }
     }
 
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     unsafe fn fullscreen_test_window(window: *mut std::ffi::c_void, enabled: bool) {
         let mode = if enabled {
             hp2_platform::live_display_mode::DisplayMode::BorderlessFullscreen
@@ -881,7 +882,7 @@ pub mod tests {
         hp2_platform::native_window::pump_events();
     }
 
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     unsafe fn destroy_test_window(window: *mut std::ffi::c_void) {
         unsafe { hp2_platform::window_lifecycle::destroy_window(window.cast()) };
     }
@@ -953,7 +954,7 @@ pub mod tests {
         assert_eq!(fullscreen[0], current);
         assert!(!fullscreen.iter().any(|m| (m.width, m.height) == (1500, 900)));
     }
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     fn expect_restore_warning(action: impl FnOnce()) {
         let warnings = crate::stock_resolution_deferred::capture_warnings(action);
         assert_eq!(warnings.len(), 1, "failed restore must warn exactly once");
@@ -962,6 +963,7 @@ pub mod tests {
         assert!(warnings[0].contains("The game will retry"));
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[cfg(feature = "native-window-test-support")]
     pub fn player_console_command_reaches_sdl_menu_queries() {
         use std::ptr;
@@ -1087,6 +1089,7 @@ pub mod tests {
             hp2_platform::native_window::shutdown();
         });
     }
+    #[cfg(feature = "compiled-script-catalog")]
     #[cfg(feature = "native-window-test-support")]
     pub fn preview_failure_keeps_confirmed_client_and_disk_and_queues_rollback() {
         use std::ptr;
@@ -1121,6 +1124,7 @@ pub mod tests {
             hp2_platform::native_window::shutdown();
         });
     }
+    #[cfg(feature = "compiled-script-catalog")]
     #[cfg(feature = "native-window-test-support")]
     pub fn preview_confirmation_atomically_commits_config_only_on_yes() {
         use std::ptr;
@@ -1164,6 +1168,7 @@ pub mod tests {
             hp2_platform::native_window::shutdown();
         });
     }
+    #[cfg(feature = "compiled-script-catalog")]
     #[cfg(feature = "native-window-test-support")]
     pub fn resize_before_yes_schedules_restore_and_preserves_confirmed_settings() {
         use std::ptr;
@@ -1197,6 +1202,7 @@ pub mod tests {
             hp2_platform::native_window::shutdown();
         });
     }
+    #[cfg(feature = "compiled-script-catalog")]
     #[cfg(feature = "native-window-test-support")]
     pub fn fullscreen_conflict_is_blocked_and_external_change_restores_original_mode() {
         use std::ptr;

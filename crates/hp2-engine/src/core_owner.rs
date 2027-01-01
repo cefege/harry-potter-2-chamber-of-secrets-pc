@@ -166,6 +166,7 @@ pub(crate) struct AudioBinding {
 /// A present identity must be a live canonical client in this owner, never a
 /// shipping C++ client. Client initialization/destruction publish and clear it.
 pub(crate) struct EngineState {
+    #[cfg(feature = "compiled-script-catalog")]
     pub(crate) flipendo_tuning: crate::gameplay::flipendo::FlipendoTuning,
     pub(crate) bitmap_client: Cell<Option<NonNull<UClient>>>,
     pub(crate) texture_lod_cache: Cell<Option<[i32; 8]>>,
@@ -202,8 +203,16 @@ pub(crate) struct EngineState {
 }
 
 impl EngineState {
-    fn new(fire_trace_observer: Option<FireTraceObserver>, flipendo_tuning: crate::gameplay::flipendo::FlipendoTuning) -> RuntimeResult<Self> {
+    fn new(
+        fire_trace_observer: Option<FireTraceObserver>,
+        #[cfg_attr(
+            not(feature = "compiled-script-catalog"),
+            expect(unused_variables, reason = "only the compiled Flipendo adapter reads tuning")
+        )]
+        flipendo_tuning: crate::gameplay::flipendo::FlipendoTuning,
+    ) -> RuntimeResult<Self> {
         Ok(Self {
+            #[cfg(feature = "compiled-script-catalog")]
             flipendo_tuning,
             actor_lifecycle_observer: Cell::new(None),
             actor_all_actors_observer: Cell::new(None),
@@ -391,7 +400,7 @@ static PRODUCTION_SCRIPT_BINDINGS: [hp2_core::script_binding::ScriptBindingDescr
     bindings
 };
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "gameplay/flipendo_contracts.rs"]
 mod flipendo_contracts;
 

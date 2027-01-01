@@ -1,6 +1,10 @@
 use super::*;
-use hp2_core::core_access::{CoreOptions, CoreProcessMode};
-use std::{fs, path::{Path, PathBuf}};
+use hp2_core::core_access::CoreOptions;
+#[cfg(feature = "compiled-script-catalog")]
+use hp2_core::core_access::CoreProcessMode;
+use std::{fs, path::PathBuf};
+#[cfg(feature = "compiled-script-catalog")]
+use std::path::Path;
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
 #[test]
 fn checkbox_bits_preserve_neighboring_flags() {
@@ -105,6 +109,7 @@ fn fps_label_uses_selected_language_and_international_fallback() {
     assert_eq!(label(owner.access()).unwrap(), hp2_core::lit!("International FPS"));
     owner.shutdown().unwrap();
 }
+#[cfg(feature = "compiled-script-catalog")]
 fn copy_tree(source: &Path, destination: &Path) {
     fs::create_dir_all(destination).unwrap();
     for entry in fs::read_dir(source).unwrap() {
@@ -114,6 +119,7 @@ fn copy_tree(source: &Path, destination: &Path) {
         else { fs::copy(entry.path(), target).unwrap(); }
     }
 }
+#[cfg(feature = "compiled-script-catalog")]
 #[test]
 #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
 fn retail_layout_supports_adapter() {
@@ -164,12 +170,14 @@ thread_local! {
     static RETAIL_FPS_LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
+#[cfg(feature = "compiled-script-catalog")]
 fn retail_fps_output(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
     let text: String = text.iter().filter_map(|&c| char::from_u32(c)).collect();
     RETAIL_FPS_LOG.with(|log| log.borrow_mut().push(text));
     Ok(())
 }
 
+#[cfg(feature = "compiled-script-catalog")]
 #[test]
 #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
 fn retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts() {

@@ -226,7 +226,7 @@ pub(super) fn assert_view(){
     assert_eq!(images,expected,"bar, item and buttons retain source regions, tint and paint order");
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{AActor, ALevelInfo};

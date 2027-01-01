@@ -1159,6 +1159,7 @@ pub(crate) mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(feature = "compiled-script-catalog")]
     #[test]
     #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
     fn retail_input_routes_to_own_page_and_releases_navigation() {
@@ -1277,7 +1278,7 @@ pub(crate) mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod paint_reentry_witness {
     use super::*;
     use hp2_core::{core_access::{CoreOptions, CoreProcessMode}, ScriptScopePhase};

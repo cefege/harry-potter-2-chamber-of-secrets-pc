@@ -139,7 +139,7 @@ pub(super) fn assert_view() {
         "tally divides the odd viewport width as an integer before centering");
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod gc_witness {
     use super::*;
     use crate::{stock_graphics_menu::prop, ui_vm::V};

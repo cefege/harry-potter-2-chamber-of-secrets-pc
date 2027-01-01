@@ -216,8 +216,9 @@ pub(crate) unsafe fn process_timeouts(a: CoreAccess<'_>) {
 
 #[cfg(any(test, feature = "native-window-test-support"))]
 pub mod tests {
+    #[cfg(any(test, feature = "compiled-script-catalog"))]
     use super::*;
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     use std::ptr;
     #[test]
     fn command_parser_only_begins_on_valid_setres() {
@@ -254,7 +255,7 @@ pub mod tests {
         assert_eq!(finish(Answer::No, false), Outcome::FinishRollback);
         assert_eq!(finish(Answer::Timeout, true), Outcome::Rollback);
     }
-    #[cfg(feature = "native-window-test-support")]
+    #[cfg(all(feature = "native-window-test-support", feature = "compiled-script-catalog"))]
     pub fn retail_timeout_scope_restores_deferred_request_after_script_error() {
         use hp2_abi::engine::generated::{UClient, USDLViewport};
         use hp2_core::core_access::{CoreOptions, CoreProcessMode};

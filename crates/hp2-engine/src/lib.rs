@@ -57,10 +57,10 @@ pub mod binding_foundation;
 pub mod binding_analysis;
 // The live-binding transaction is not wired to any UI yet; only the
 // `input_binding_runtime` / `input_binding_rebind` CTests exercise it.
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod binding_live_analysis;
 pub mod binding_config;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod input_binding_runtime;
 pub mod input_owner;
 pub mod lev_tic;
@@ -158,7 +158,7 @@ mod live_texture_detail;
 mod stock_resolution_deferred;
 mod stock_resolution_display;
 mod stock_resolution_menu;
-#[cfg(any(test, feature = "native-window"))]
+#[cfg(any(all(test, feature = "compiled-script-catalog"), feature = "native-window"))]
 mod stock_resolution_lifecycle;
 #[cfg(feature = "native-window-test-support")]
 pub mod stock_resolution_transaction;
@@ -245,7 +245,7 @@ mod stat_log_vm_native;
 pub mod editor_transaction_owner;
 pub mod level_exec_owner;
 pub mod engine_exec_owner;
-#[cfg(feature = "compiled-script-catalog")]
+#[cfg(any(feature = "retail-bytecode", feature = "compiled-script-catalog"))]
 pub mod ucc_owner;
 pub mod render_owner;
 pub mod console_owner;
@@ -288,23 +288,23 @@ pub use core_owner::{
 };
 pub use fractal_owner::{fire_texture_probe_step, FireTextureProbeStep};
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod core_script_object_profile_tests;
-#[cfg(any(test, feature = "native-window-test-support"))]
+#[cfg(any(test, all(feature = "native-window-test-support", feature = "compiled-script-catalog")))]
 #[path = "../tests/support/fixture_assets.rs"]
 mod fixture_assets;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod core_script_commandlet_profile_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod authored_empty_profile_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod local_message_profile_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod replication_contract_tests;
 
 #[cfg(test)]
 mod source_ambiguity_profile_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 mod native_registry_reconciliation_tests;
 
 pub mod latent_poll;

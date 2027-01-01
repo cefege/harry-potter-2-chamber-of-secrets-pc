@@ -7,10 +7,10 @@ use hp2_abi::engine::generated::{FName, TArrayRaw, UEnum, UInput};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::ptr;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_binding_runtime_tests.rs"]
 mod tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_binding_rebind_tests.rs"]
 mod rebind_tests;
 

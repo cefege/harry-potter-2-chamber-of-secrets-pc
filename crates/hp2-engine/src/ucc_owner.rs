@@ -15,8 +15,23 @@ impl UccOwner for crate::core_owner::EngineOwner {
     }
 }
 
-/// Runs the shared Rust UCC session over the full canonical Engine object graph.
+/// Runs the shared Rust UCC session over the full canonical Engine object graph,
+/// executing the retail UnrealScript bytecode through the interpreter.
+#[cfg(feature = "retail-bytecode")]
 pub fn run(args: impl IntoIterator<Item = OsString>) -> i32 {
+    run_session(args, crate::core_owner::EngineOwner::new_retail_bytecode)
+}
+
+/// Runs the same UCC session with the generated compiled-script catalog installed.
+#[cfg(feature = "compiled-script-catalog")]
+pub fn run_compiled(args: impl IntoIterator<Item = OsString>) -> i32 {
+    run_session(args, crate::core_owner::EngineOwner::new)
+}
+
+fn run_session(
+    args: impl IntoIterator<Item = OsString>,
+    owner: fn(hp2_core::core_access::CoreOptions) -> RuntimeResult<crate::core_owner::EngineOwner>,
+) -> i32 {
     let args: Vec<OsString> = args.into_iter().collect();
     if args.get(1).is_some_and(|arg| arg == OsStr::new("script-layout")) {
         return match parse_layout_args(&args[2..]).and_then(|(root, output)| {
@@ -26,7 +41,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> i32 {
             Err(error) => { eprintln!("script-layout: {error}"); 1 }
         };
     }
-    run_with_owner(args, crate::core_owner::EngineOwner::new)
+    run_with_owner(args, owner)
 }
 
 fn parse_layout_args(args: &[OsString]) -> Result<(PathBuf, PathBuf), String> {

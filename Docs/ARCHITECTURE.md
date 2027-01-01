@@ -44,13 +44,25 @@ UnrealScript bytecode through the Rust interpreter (`hp2-game` default feature
 changes start in UnrealScript. Demos and unrecognized builds are not admitted.
 
 The compiled Rust script catalog (`hp2-script-aot*`) is a comparison backend
-only. Build it with `--no-default-features --features compiled-scripts` on
-`hp2-game`, or `bash Build/build_web_rust.sh --compiled` for the browser; see
-[BUILDING.md](BUILDING.md). With that feature, `EngineOwner::new` and
+only and is strictly opt-in. `hp2-engine`'s default feature is `retail-bytecode`,
+the same interpreter the player uses; `hp2-ucc` defaults to it too (feature
+`script-interpreter`, `ucc_owner::run`). Build the catalog with
+`--no-default-features --features compiled-scripts` on `hp2-game` or `hp2-ucc`
+(`ucc_owner::run_compiled`), `--features compiled-script-catalog` on `hp2-engine`,
+or `bash Build/build_web_rust.sh --compiled` for the browser; see
+[BUILDING.md](BUILDING.md). With the catalog, `EngineOwner::new` and
 `EngineOwner::new_with_content` install the function, state, and replication
-catalogs against the same authenticated packages. Note that the `hp2-engine`
-library's own default feature is still `compiled-script-catalog`; the player
-default is decided by `hp2-game`.
+catalogs against the same authenticated packages. The root `Cargo.toml` lists the
+hand-written crates as `default-members`, so a bare `cargo check`/`clippy`/`test`
+never compiles the generated crates.
+
+Tests that construct `EngineOwner::new`, read `compiled_script`, or compare the
+catalog with the reference VM are gated on `compiled-script-catalog` (`#[cfg]` in
+the library, `required-features` for integration tests). This includes the shared
+retail fixture `render_owner::render_test_support::owner`, so most retail-data
+unit tests need the feature. Every CTest registration that used to rely on the
+old default passes `--features=compiled-script-catalog` explicitly; the two
+`--no-default-features` registrations still build neither backend.
 
 The VM's struct-member opcode sizes and destroys its temporary from the
 *operand's* reflected aggregate type, not the type that declared the member.
@@ -63,8 +75,10 @@ through the interpreter and checks all four return components.
 
 `hp2-engine::gameplay::flipendo` owns the readable target-side Flipendo policy
 and immutable tuning. Its retail adapter alone owns packed fields, offsets and
-native-call ordering. The game and UCC install 5,562 function descriptors:
-5,561 generated plus the authored `HGame.HChar.HandleSpellFlipendo` descriptor;
+native-call ordering. With `compiled-script-catalog`, the game and UCC install
+5,562 function descriptors: 5,561 generated plus the authored
+`HGame.HChar.HandleSpellFlipendo` descriptor (the adapter and this descriptor
+exist only with that feature);
 the generated state catalog is unchanged. The generator validates
 `Build/script_gameplay_ownership.json`, omits the owned executable body, and
 emits its frozen metadata constructor. `production_script_bindings()` composes

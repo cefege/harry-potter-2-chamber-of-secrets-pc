@@ -4,6 +4,30 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# A bare `cargo check`/`clippy`/`test` at the root builds only the hand-written crates.
+# The generated compiled-script catalog (`hp2-script-aot*`) stays a member; select it with
+# `-p`, `--workspace`, or the opt-in `compiled-script-catalog`/`compiled-scripts` features.
+default-members = [
+    "crates/hp2-abi",
+    "crates/hp2-audio",
+    "crates/hp2-bootstrap-paths",
+    "crates/hp2-codecs",
+    "crates/hp2-core",
+    "crates/hp2-engine",
+    "crates/hp2-ffi-support",
+    "crates/hp2-file-hash",
+    "crates/hp2-fire",
+    "crates/hp2-game",
+    "crates/hp2-import",
+    "crates/hp2-ini",
+    "crates/hp2-launcher",
+    "crates/hp2-platform",
+    "crates/hp2-render",
+    "crates/hp2-ucc",
+    "crates/hp2-ui",
+    "crates/hp2-wgpu",
+    "crates/xtask",
+]
 exclude = ["ThirdParty/rust/gilrs", "ThirdParty/rust/hrtf"]
 
 [workspace.package]

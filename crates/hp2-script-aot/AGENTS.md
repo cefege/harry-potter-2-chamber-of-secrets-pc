@@ -8,11 +8,13 @@ Every file in this crate and in the numbered `hp2-script-aot-*` crates is genera
 edit them by hand; change the generator or its inputs and regenerate. This crate
 re-exports the per-package crates and holds the function and state registries.
 
-It is a comparison backend only. The player default is the retail UnrealScript bytecode
-interpreter (`hp2-game` default feature `script-interpreter`). The catalog is linked into
-the game only with `--no-default-features --features compiled-scripts` (or
-`bash Build/build_web_rust.sh --compiled`), through `hp2-engine`'s
-`compiled-script-catalog` feature. Gameplay changes start in UnrealScript, not here;
+It is a comparison backend only and strictly opt-in. The player and UCC default is the
+retail UnrealScript bytecode interpreter (`hp2-game`/`hp2-ucc` default feature
+`script-interpreter`; `hp2-engine` default `retail-bytecode`). The catalog is linked only
+with `--no-default-features --features compiled-scripts` on `hp2-game` or `hp2-ucc` (or
+`bash Build/build_web_rust.sh --compiled`), or `--features compiled-script-catalog` on
+`hp2-engine`. These crates are workspace members but not `default-members`, so a bare
+`cargo check`/`clippy` at the root skips them. Gameplay changes start in UnrealScript, not here;
 authored overrides go through `Build/script_gameplay_ownership.json` and `hp2-engine`'s
 `gameplay/` modules.
 
