@@ -145,6 +145,7 @@ impl WorldScaleState {
 /// MSAA consumers use `texture_depth_multisampled_2d` and choose a sample.
 /// Depth is not resolved or linearized. The caller must use the matching scene
 /// projection and must not sample while the attachment is bound for writing.
+#[cfg(test)] // Only the GPU depth-sampling contracts consume it so far.
 pub(crate) struct SceneDepth<'a> {
     pub(crate) view: &'a wgpu::TextureView,
     pub(crate) size: (u32, u32),
@@ -198,6 +199,7 @@ impl RenderLoop {
 
     /// Request a sampleable world depth attachment. Disabled by default.
     /// Rejected changes retain the previously published targets and request.
+    #[cfg(test)] // Only the GPU depth-sampling contracts consume it so far.
     pub(crate) fn set_scene_depth_requested(&mut self, created: &crate::CreatedDevice, requested: bool) -> Result<(), String> {
         if self.world_scale_state.active.is_some() { return Err("world render scope is active".into()); }
         if self.world_scale_state.scene_depth_requested == requested { return Ok(()); }
@@ -213,6 +215,7 @@ impl RenderLoop {
     /// Flush queued world draws and borrow the active sampleable depth attachment.
     /// This is the depth at this exact point, not necessarily opaque-only depth.
     /// `None` means the world scope was unavailable or depth was not requested.
+    #[cfg(test)] // Only the GPU depth-sampling contracts consume it so far.
     pub(crate) fn scene_depth(&mut self, created: &crate::CreatedDevice) -> Option<SceneDepth<'_>> {
         if !self.world_scale_state.scene_depth_requested || self.world_scale_state.active.is_none() { return None; }
         let mut frame = self.in_progress.take()?;

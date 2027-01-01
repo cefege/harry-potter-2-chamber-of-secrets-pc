@@ -69,6 +69,10 @@ unsafe impl Sync for IntrinsicNames {}
 // Exact UnNames.h declaration order, NOT its historical numeric macro arguments.
 // `true` is REG_NAME_HIGH (RF_HighlightedName); every entry also has RF_Native.
 // The legacy mutable backing and direct owner slabs are both initialized from this catalog.
+#[expect(
+    clippy::large_const_arrays,
+    reason = "FNameEntry carries a raw hash pointer and is not Sync, so the immutable spec table cannot be a static"
+)]
 const INTRINSIC_SPECS: [FNameEntry; HARDCODED_COUNT] = [
     intrinsic_name(b"None", true),
     intrinsic_name(b"ByteProperty", false),

@@ -72,10 +72,13 @@ pub(crate) unsafe fn root_font(a: CoreAccess<'_>, root: *mut UObject, index: usi
     Ok(unsafe { root.cast::<u8>().add(offset + index * size_of::<*mut UObject>()).cast::<*mut UObject>().read_unaligned() })
 }
 
+/// Measured text sizes (width, height) per font and string.
+type TextSizeCache = HashMap<Font, HashMap<String, (f32, f32)>>;
+
 /// Text measurements learned during painting, shared with the toolkit's layout.
 #[derive(Clone, Default)]
 pub(crate) struct HostMetrics {
-    cache: Rc<RefCell<HashMap<Font, HashMap<String, (f32, f32)>>>>,
+    cache: Rc<RefCell<TextSizeCache>>,
 }
 
 impl HostMetrics {

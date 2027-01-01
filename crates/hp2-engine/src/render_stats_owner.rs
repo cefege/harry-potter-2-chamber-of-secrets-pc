@@ -108,6 +108,7 @@ pub(super) unsafe fn draw_stats(
     Ok(())
 }
 
+#[expect(clippy::too_many_arguments, reason = "one URender::DrawStats presentation leaf; the caller forwards the whole DrawStats context unchanged")]
 unsafe fn present_leaf(
     access: CoreAccess<'_>, render: *mut URender, frame: *mut FSceneNode,
     canvas: *mut UCanvas, viewport: *mut UViewport, level: *mut ULevel,

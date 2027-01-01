@@ -76,8 +76,12 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
     { let _ = window; Err("relative mouse input is unsupported on this platform".into()) }
 }
 
+/// One relative-motion sample: `(raw delta, accelerated delta)` in pixels.
 #[cfg(feature = "native-window")]
-fn sample_relative() -> Result<((f64, f64), (f64, f64)), String> {
+type RelativeSample = ((f64, f64), (f64, f64));
+
+#[cfg(feature = "native-window")]
+fn sample_relative() -> Result<RelativeSample, String> {
     #[cfg(target_os = "linux")]
     {
         RELATIVE.with(|slot| match slot.borrow_mut().as_mut() {

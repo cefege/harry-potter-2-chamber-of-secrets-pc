@@ -213,7 +213,7 @@ unsafe extern "C" fn write_callback(stream: *mut Handle, requested: usize, data:
         unsafe {
             if pa_stream_begin_write(stream, &mut buffer, &mut bytes) < 0 { return None; }
             bytes -= bytes % frame_bytes;
-            if buffer.is_null() || bytes == 0 || bytes > remaining || (buffer as usize) % std::mem::align_of::<f32>() != 0 {
+            if buffer.is_null() || bytes == 0 || bytes > remaining || !(buffer as usize).is_multiple_of(std::mem::align_of::<f32>()) {
                 pa_stream_cancel_write(stream);
                 return None;
             }
@@ -320,7 +320,6 @@ impl Output {
             Err(_) => { let _ = thread.join(); Err("PulseAudio thread stopped during initialization".into()) }
         }
     }
-    pub(crate) fn sample_rate(&self) -> u32 { self.sample_rate }
     pub(crate) fn has_stream_error(&self) -> bool { self.failed.load(Ordering::Relaxed) }
 }
 impl Drop for Output {
@@ -435,10 +434,10 @@ fn alsa_output<C>(
             let map = &(**entry).map;
             if (1..=8).contains(&map.channels) {
                 let positions = std::slice::from_raw_parts(map.positions.as_ptr(), map.channels as usize);
-                if let Some(candidate) = alsa_layout(positions) {
-                    if selected.as_ref().map_or(true, |current: &SpeakerLayout| candidate.channels() > current.channels()) {
-                        selected = Some(candidate);
-                    }
+                if let Some(candidate) = alsa_layout(positions)
+                    && selected.as_ref().is_none_or(|current: &SpeakerLayout| candidate.channels() > current.channels())
+                {
+                    selected = Some(candidate);
                 }
             }
             entry = entry.add(1);

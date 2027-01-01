@@ -750,32 +750,4 @@ impl CoreAccess<'_> {
         unsafe { object_gc::is_referenced_with(slot.cast(), keep, policy, &gc) }
     }
 
-    /// Deletes a non-native object only when a direct rooted-reference walk misses it.
-    ///
-    /// # Errors
-    /// Returns the first reference, class-hook, purge, or output callback error.
-    ///
-    /// # Safety
-    /// `slot` must point to a live, writable, pointer-sized UObject reference slot.
-    pub(crate) unsafe fn attempt_delete(
-        self,
-        slot: *mut *mut UObject,
-        keep: u32,
-        policy: ReferencePolicy,
-        no_gc: i32,
-        output: &impl Fn(GcLog) -> RuntimeResult<()>,
-    ) -> RuntimeResult<i32> {
-        let gc = DirectGc {
-            access: self,
-            marks: MarkState::default(),
-            output,
-            no_gc,
-            trace: true,
-            #[cfg(target_family = "wasm")]
-            defer_deep_marks: false,
-        };
-        // SAFETY: forwarded caller contract; the decision policy only reads and
-        // conditionally rewrites the target through the exact supplied slot.
-        unsafe { object_gc::attempt_delete_with(slot.cast(), keep, policy, &gc) }
-    }
 }

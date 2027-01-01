@@ -564,8 +564,6 @@ unsafe extern "C" fn m_binding_chars(obj: *mut c_void, key: i32) -> *const u32 {
     tables().bindings[key as usize].as_ptr()
 }
 
-/// Handle to a heap `FString` built like `"%s Speed=%f"`.
-
 unsafe extern "C" fn m_key_name_chars(input_keys: *mut c_void, key: i32) -> *const u32 {
     let _ = input_keys;
     tables().key_chars[key as usize].as_ptr()

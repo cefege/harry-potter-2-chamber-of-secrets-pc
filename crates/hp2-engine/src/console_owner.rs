@@ -173,24 +173,6 @@ pub(crate) unsafe fn initialize(
     Ok(())
 }
 
-/// Constructs and initializes a canonical UConsole for a viewport.
-///
-/// # Safety
-/// `viewport` must be a live canonical viewport owned by `access`.
-pub(crate) unsafe fn construct(
-    access: CoreAccess<'_>, viewport: *mut std::ffi::c_void,
-) -> RuntimeResult<*mut UConsole> {
-    let class = access.native_class("Engine.Console")?;
-    let console = unsafe {
-        access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())?.cast::<UConsole>()
-    };
-    if let Err(error) = unsafe { initialize(access, console, viewport) } {
-        unsafe { access.conditional_destroy(console.cast())?; }
-        return Err(error);
-    }
-    Ok(console)
-}
-
 /// Calls the script Tick event through canonical metadata.
 /// # Safety
 /// `console` must be a live canonical Console owned by `access`.

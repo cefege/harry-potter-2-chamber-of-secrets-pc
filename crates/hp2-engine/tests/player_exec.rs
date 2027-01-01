@@ -490,7 +490,7 @@ fn player_exec_replay_matches_original() {
 
 #[test]
 fn every_player_callback_stops_at_first_failure() {
-    let command = [0i32];
+    let command: [TChar; 1] = [0];
     let prepare = || {
         with(|m| {
             *m = Mock {

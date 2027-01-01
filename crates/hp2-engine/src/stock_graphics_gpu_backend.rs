@@ -42,10 +42,15 @@ impl<'a> Live<'a> {
         {let _=kind;Err("WGPU renderer is unavailable".into())}
     }
 }
+#[cfg(any(test, feature = "renderer-wgpu"))]
 fn label(effective:&str, fallback:bool)->String {if fallback {format!("{effective} (fallback)")} else {effective.to_owned()}}
+#[cfg(any(test, feature = "renderer-wgpu"))]
 fn preference_label<T:PartialEq>(text:&str, requested:T, effective:T, fallback:bool)->String {label(text,fallback || requested!=effective)}
+#[cfg(any(test, feature = "renderer-wgpu"))]
 fn anisotropy_label(value:u16)->&'static str {match value {0=>"Off",4=>"4x",8=>"8x",16=>"16x",_=>"Custom"}}
+#[cfg(any(test, feature = "renderer-wgpu"))]
 fn vsync_label(value:u8)->&'static str {match value {0=>"Off",1=>"On",2=>"Adaptive",_=>"Custom"}}
+#[cfg(any(test, feature = "renderer-wgpu"))]
 fn msaa_label(requested:i32, configured:i32, observed:bool, unavailable:bool, fallback:bool)->String {
     // A zero-sample configuration is already known to be off. A nonzero
     // configuration remains pending until a world scope establishes usage.

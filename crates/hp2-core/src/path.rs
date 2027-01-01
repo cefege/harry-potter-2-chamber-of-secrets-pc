@@ -122,9 +122,7 @@ pub unsafe fn native_path_to_utf8(
             4
         };
 
-        let Some(end) = written.checked_add(encoded_len) else {
-            return None;
-        };
+        let end = written.checked_add(encoded_len)?;
         if end > capacity {
             return None;
         }

@@ -5,15 +5,23 @@
 //! reentry never overlaps a Rust borrow of a live frame or object body.
 
 use crate::core_access::{RuntimeError, RuntimeResult};
-use crate::core_native_catalog::{self, CoreNative};
+use crate::core_native_catalog;
+#[cfg(any(test, feature = "script-reference"))]
+use crate::core_native_catalog::CoreNative;
 use crate::canonical_vm_native::{CanonicalVmNative, FrameFreeNativeSpec, VmNativeSpec};
 use crate::object_owner::CanonicalNativeBinding;
+#[cfg(any(test, feature = "script-reference"))]
 use crate::{math, vm_convert, vm_flow, vm_frame, vm_scalar, vm_vector};
-use hp2_abi::engine::generated::{FFrame, TArrayRaw, UFunction, UStruct};
+use hp2_abi::engine::generated::{FFrame, TArrayRaw, UFunction};
+#[cfg(any(test, feature = "script-reference"))]
+use hp2_abi::engine::generated::UStruct;
+#[cfg(any(test, feature = "script-reference"))]
 use crate::math::FRotator;
+#[cfg(any(test, feature = "script-reference"))]
 use hp2_abi::FVector;
 use std::alloc::Layout;
 use std::ffi::c_void;
+#[cfg(any(test, feature = "script-reference"))]
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -445,6 +453,10 @@ pub trait VmHost: Sized {
 
     /// Carries the event owner's original locals allocation and script ranges.
     /// The default preserves existing hosts' script-snapshot overrides.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "host hook mirrors the event owner's frame, result and script/locals ranges one-to-one; implemented by engine and test hosts"
+    )]
     fn interpreted_call_with_locals_snapshot(
         &self, object: *mut c_void, function: *mut UFunction, frame: *mut FFrame,
         observed_result: *mut c_void, body_result: *mut c_void, from_script_call: bool,
@@ -469,6 +481,10 @@ pub trait VmHost: Sized {
 
 /// Reentrant executor over one engine-thread host capability.
 pub struct VmExecutor<'host, H: VmHost> {
+    #[cfg_attr(
+        not(any(test, feature = "script-reference")),
+        expect(dead_code, reason = "the executor is constructed and run only by the bytecode evaluator behind script-reference")
+    )]
     host: &'host H,
 }
 
@@ -1121,6 +1137,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
 
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn property_operation(native: CoreNative) -> Option<VmPropertyOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
@@ -1144,6 +1161,7 @@ fn property_operation(native: CoreNative) -> Option<VmPropertyOp> {
     })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn call_operation(native: CoreNative) -> Option<VmCallOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
@@ -1155,6 +1173,7 @@ fn call_operation(native: CoreNative) -> Option<VmCallOp> {
     })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn flow_operation(native: CoreNative) -> Option<VmFlowOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
@@ -1169,6 +1188,7 @@ fn flow_operation(native: CoreNative) -> Option<VmFlowOp> {
     })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn string_operation(native: CoreNative) -> Option<VmStringOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
@@ -1194,6 +1214,7 @@ fn string_operation(native: CoreNative) -> Option<VmStringOp> {
     })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn system_operation(native: CoreNative, opcode: u32) -> Option<VmSystemOp> {
     use crate::core_native_catalog::CoreNative as N;
     Some(match native {
@@ -1221,6 +1242,7 @@ fn system_operation(native: CoreNative, opcode: u32) -> Option<VmSystemOp> {
     })
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn preserve_first(first: RuntimeResult<()>, later: RuntimeResult<()>) -> RuntimeResult<()> {
     match (first, later) {
         (Ok(()), later) => later,

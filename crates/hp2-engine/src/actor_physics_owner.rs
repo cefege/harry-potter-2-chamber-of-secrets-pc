@@ -373,12 +373,6 @@ fn current_physic_context() -> Option<*mut CanonicalPhysicContext> {
     })
 }
 
-/// Returns the active canonical Core access while a shared-physics call runs.
-pub(crate) unsafe fn canonical_context_access() -> Option<CoreAccess<'static>> {
-    let context = current_physic_context()?;
-    Some(unsafe { (*context).access })
-}
-
 /// Runs `AActor::performPhysics`/`APawn::performPhysics` through the shared policy.
 ///
 /// # Safety

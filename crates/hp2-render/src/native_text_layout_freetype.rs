@@ -1,5 +1,6 @@
 //! FreeType provider policy. Native callbacks are SDK reads/operations only;
 //! face identity, lifetime, fallback, segmentation and all layout stay here.
+use crate::TextLayoutError;
 use crate::native_text_layout::{self as common, Prepared, Range};
 use core::ffi::c_void;
 use std::collections::{BTreeMap, HashMap};
@@ -272,14 +273,14 @@ static ENGINE: LazyLock<Mutex<Engine>> = LazyLock::new(|| Mutex::new(Engine::def
 fn engine() -> std::sync::MutexGuard<'static, Engine> {
     ENGINE.lock().unwrap_or_else(|e| e.into_inner())
 }
-fn status(value: i32) -> Result<bool, ()> {
-    if value < 0 { Err(()) } else { Ok(value != 0) }
+fn status(value: i32) -> Result<bool, TextLayoutError> {
+    if value < 0 { Err(TextLayoutError) } else { Ok(value != 0) }
 }
-fn required(value: i32) -> Result<(), ()> {
-    if status(value)? { Ok(()) } else { Err(()) }
+fn required(value: i32) -> Result<(), TextLayoutError> {
+    if status(value)? { Ok(()) } else { Err(TextLayoutError) }
 }
 impl Engine {
-    fn init(&mut self, s: &Hp2TextLayoutFreeTypeServices) -> Result<bool, ()> {
+    fn init(&mut self, s: &Hp2TextLayoutFreeTypeServices) -> Result<bool, TextLayoutError> {
         if let Some(ok) = self.initialized {
             return Ok(ok);
         }
@@ -294,7 +295,7 @@ impl Engine {
         bold: bool,
         point: f64,
         cp: Option<u32>,
-    ) -> Result<Option<usize>, ()> {
+    ) -> Result<Option<usize>, TextLayoutError> {
         let Some(size64) = common::point_size64(point) else {
             return Ok(None);
         };
@@ -335,7 +336,7 @@ impl Engine {
         // Paths need not be UTF-8: native glyph identities preserve their bytes.
         let mut identity = Vec::with_capacity(file.len() + 24);
         identity.extend_from_slice(file);
-        write!(&mut identity, ":{}|{}", index, size64).map_err(|_| ())?;
+        write!(&mut identity, ":{}|{}", index, size64).map_err(|_| TextLayoutError)?;
         self.faces.reserve(1);
         let sizes = self.cache.entry(file.to_vec()).or_default();
         sizes.reserve(1);
@@ -384,7 +385,7 @@ impl Engine {
         s: &Hp2TextLayoutFreeTypeServices,
         role: u32,
         point: f64,
-    ) -> Result<Option<usize>, ()> {
+    ) -> Result<Option<usize>, TextLayoutError> {
         for family in ["Times New Roman", "serif", "sans-serif"] {
             if let Some(face) = self.acquire(s, family, common::bold(role), point, None)? {
                 return Ok(Some(face));
@@ -398,7 +399,7 @@ impl Engine {
         r: &Hp2TextLayoutFreeTypeRequest,
         role: u32,
         name: &[u32],
-    ) -> Result<usize, ()> {
+    ) -> Result<usize, TextLayoutError> {
         let scale = if r.scale > 0.0 { r.scale as f64 } else { 1.0 };
         if r.family_length > 0 {
             let family: String = unsafe { common::units(r.family, r.family_length, r.unit_bytes) }
@@ -434,7 +435,7 @@ impl Engine {
                     )
                 })?;
                 if count > 0 && (data.is_null() || stride < offset + 4) {
-                    return Err(());
+                    return Err(TextLayoutError);
                 }
                 for i in 0..count {
                     size = size.max(unsafe {
@@ -446,7 +447,7 @@ impl Engine {
                 size = common::role_size(2);
             }
         }
-        self.role_face(s, role, size as f64 * scale)?.ok_or(())
+        self.role_face(s, role, size as f64 * scale)?.ok_or(TextLayoutError)
     }
     fn fallback(
         &mut self,
@@ -455,7 +456,7 @@ impl Engine {
         bold: bool,
         base: usize,
         cache: &mut HashMap<u32, usize>,
-    ) -> Result<usize, ()> {
+    ) -> Result<usize, TextLayoutError> {
         if let Some(&id) = cache.get(&cp) {
             return Ok(id);
         }
@@ -501,7 +502,7 @@ impl Engine {
         base: usize,
         bold: bool,
         cache: &mut HashMap<u32, usize>,
-    ) -> Result<Vec<Run>, ()> {
+    ) -> Result<Vec<Run>, TextLayoutError> {
         let mut groups = Vec::new();
         let mut cursor = start;
         while cursor < end {
@@ -563,7 +564,7 @@ impl Engine {
             })?;
             if count > 0 {
                 if data.is_null() {
-                    return Err(());
+                    return Err(TextLayoutError);
                 }
                 run.glyphs = unsafe { std::slice::from_raw_parts(data, count) }.to_vec();
                 if run
@@ -571,12 +572,13 @@ impl Engine {
                     .iter()
                     .any(|g| (g.cluster as usize) < run.start || (g.cluster as usize) >= run.end)
                 {
-                    return Err(());
+                    return Err(TextLayoutError);
                 }
             }
         }
         Ok(runs)
     }
+    #[expect(clippy::too_many_arguments, reason = "per-line shaping state of the layout loop (line range, style, capture flag, glyph cache, pen and output) is threaded explicitly to keep borrows disjoint")]
     fn append_line(
         &mut self,
         s: &Hp2TextLayoutFreeTypeServices,
@@ -590,7 +592,7 @@ impl Engine {
         cache: &mut HashMap<u32, usize>,
         top: &mut f64,
         out: &mut Layout,
-    ) -> Result<(), ()> {
+    ) -> Result<(), TextLayoutError> {
         let runs = self.shape(s, &p.text, start, end, base, bold, cache)?;
         let mut advance = 0.0;
         let mut ranges = Vec::new();
@@ -631,7 +633,7 @@ impl Engine {
             || !next.is_finite()
             || next > i32::MAX as f64
         {
-            return Err(());
+            return Err(TextLayoutError);
         }
         let origin = if r.center != 0 { -advance * 0.5 } else { 0.0 };
         let baseline = *top + ascent;
@@ -658,7 +660,7 @@ impl Engine {
                             glyph.cluster as isize >= v.location
                                 && (glyph.cluster as isize) < v.location + v.length
                         })
-                        .ok_or(())?;
+                        .ok_or(TextLayoutError)?;
                     pens.entry(source.location).or_insert(origin + pen);
                     let drawable = bitmap.width != 0 && bitmap.rows != 0;
                     let bounds = if drawable {
@@ -677,7 +679,7 @@ impl Engine {
                     ];
                     let x_advance = glyph.x_advance as f64 / 64.0 + r.space_x as f64;
                     if !position.iter().all(|v| v.is_finite()) || !x_advance.is_finite() {
-                        return Err(());
+                        return Err(TextLayoutError);
                     }
                     out.glyphs.push(Hp2TextLayoutFreeTypePlacement {
                         face: face.handle,
@@ -739,7 +741,7 @@ impl Engine {
         bold: bool,
         cache: &mut HashMap<u32, usize>,
         available: f64,
-    ) -> Result<usize, ()> {
+    ) -> Result<usize, TextLayoutError> {
         let runs = self.shape(s, &p.text, start, end, base, bold, cache)?;
         let mut widths: BTreeMap<usize, f64> = BTreeMap::new();
         for run in runs {
@@ -756,7 +758,7 @@ impl Engine {
             let end = widths.peek().map_or(end, |v| v.0);
             candidates.push((start, end, cumulative));
         }
-        let last = candidates.last().ok_or(())?;
+        let last = candidates.last().ok_or(TextLayoutError)?;
         if last.2 <= available {
             return Ok(last.1);
         }
@@ -781,7 +783,7 @@ impl Engine {
         base: usize,
         bold: bool,
         capture: bool,
-    ) -> Result<Layout, ()> {
+    ) -> Result<Layout, TextLayoutError> {
         let mut out = Layout::default();
         let mut cache = HashMap::new();
         let mut top = 0.0;
@@ -801,14 +803,14 @@ impl Engine {
             while cursor < end {
                 let line_end = if r.wrapped != 0 {
                     if available <= 0.0 {
-                        return Err(());
+                        return Err(TextLayoutError);
                     }
                     self.break_end(s, p, r, cursor, end, base, bold, &mut cache, available)?
                 } else {
                     end
                 };
                 if line_end <= cursor || line_end > end {
-                    return Err(());
+                    return Err(TextLayoutError);
                 }
                 self.append_line(
                     s, p, r, cursor, line_end, base, bold, capture, &mut cache, &mut top, &mut out,
@@ -850,10 +852,10 @@ impl Engine {
         Ok(out)
     }
 }
-fn append_cluster(out: &mut Layout, p: &Prepared, source: Range) -> Result<(), ()> {
+fn append_cluster(out: &mut Layout, p: &Prepared, source: Range) -> Result<(), TextLayoutError> {
     let end = (source.location + source.length) as usize;
     if source.location < 0 || source.length <= 0 || end > p.source_ends.len() {
-        return Err(());
+        return Err(TextLayoutError);
     }
     if out.clusters.last().is_some_and(|v| v.source == source) {
         return Ok(());
@@ -904,7 +906,7 @@ pub unsafe fn create(
     }
     e.build(s, &p, r, base, common::bold(role), true).ok()
 }
-pub fn probe(s: &Hp2TextLayoutFreeTypeServices) -> Result<u32, ()> {
+pub fn probe(s: &Hp2TextLayoutFreeTypeServices) -> Result<u32, TextLayoutError> {
     let mut e = engine();
     let reason = if !e.init(s)? {
         1
@@ -1051,9 +1053,9 @@ mod tests {
 
     #[test]
     fn native_exception_is_not_an_unavailable_font() {
-        assert_eq!(status(-1), Err(()));
+        assert_eq!(status(-1), Err(TextLayoutError));
         assert_eq!(status(0), Ok(false));
         assert_eq!(status(1), Ok(true));
-        assert_eq!(required(0), Err(()));
+        assert_eq!(required(0), Err(TextLayoutError));
     }
 }

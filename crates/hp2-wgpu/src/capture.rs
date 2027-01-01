@@ -444,7 +444,7 @@ mod tests {
         let out = read_texture_rgba8(&created, &texture)
             .expect("Bgra8Unorm with COPY_SRC should read back");
         assert_eq!(out.len(), 24);
-        for pixel in out.chunks_exact(4) {
+        for pixel in out.as_chunks::<4>().0 {
             assert_eq!(pixel, &[3u8, 2, 1, 255]);
         }
     }

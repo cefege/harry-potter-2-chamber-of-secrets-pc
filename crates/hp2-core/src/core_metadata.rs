@@ -9,7 +9,7 @@ use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_class_specs::NativeRecordKind;
 use crate::object_archive::{ArchiveMode, ObjectArchive};
 use hp2_abi::engine::generated::{
-    FDependency, TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UState, UStruct,
+    FDependency, TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UStruct,
 };
 use std::{ffi::c_void, ptr};
 

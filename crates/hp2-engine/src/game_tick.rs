@@ -280,9 +280,9 @@ impl Hp2GameTickServices {
     checked_method!(pending_load_scope(services: *const Hp2GameTickServices, e: *mut c_void));
 }
 
-/// Former table leaves now read/written directly through `hp2_abi` mirrors
-/// (round 10, rule 1). Null handling matches the deleted C++ leaves: the
-/// crash on a null pointer is preserved, not guarded against.
+// Former table leaves now read/written directly through `hp2_abi` mirrors
+// (round 10, rule 1). Null handling matches the deleted C++ leaves: the
+// crash on a null pointer is preserved, not guarded against.
 
 /// `AActor::GetLevel()`, already ported as `crate::actor::get_level`.
 ///
@@ -545,9 +545,9 @@ pub unsafe fn demo_rec_driver_net_server_max_tick_rate(demo: *mut c_void) -> f32
     unsafe { (*demo.cast::<UNetDriver>()).net_server_max_tick_rate as f32 }
 }
 
-/// Batch 2 (round 10): `UGameEngine`/`UClient`/`UViewport`/`APlayerPawn`/
-/// `ALevelInfo` pure field leaves, read/written directly through `hp2_abi`
-/// mirrors. Null handling matches the deleted C++ leaves.
+// Batch 2 (round 10): `UGameEngine`/`UClient`/`UViewport`/`APlayerPawn`/
+// `ALevelInfo` pure field leaves, read/written directly through `hp2_abi`
+// mirrors. Null handling matches the deleted C++ leaves.
 
 /// `((UGameEngine*)Engine)->GIsDrawing = Value != 0`.
 ///

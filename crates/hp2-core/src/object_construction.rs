@@ -77,7 +77,7 @@ fn status(value: i32) -> Result<(), i32> {
 }
 
 /// Operations used by the generic allocation/replacement policy.
-
+///
 /// Direct implementations operate on canonical Rust-owned records and return
 /// their runtime error unchanged. The legacy adapter below alone translates
 /// callback statuses to `i32`.
@@ -636,7 +636,7 @@ impl ObjectConstructionOps for LegacyConstructionOps<'_> {
         let address = unsafe { (*class.cast::<UClass>()).class_constructor };
         // SAFETY: The allocation policy's validation checked this live native
         // constructor; this snapshot is intentionally taken after allocation.
-        Ok(unsafe { std::mem::transmute(address) })
+        Ok(unsafe { std::mem::transmute::<*mut libc::c_void, unsafe extern "C" fn(*mut libc::c_void) -> i32>(address) })
     }
 
     unsafe fn invoke_constructor(

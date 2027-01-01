@@ -3516,6 +3516,10 @@ mod play_anim_contracts {
         actor: Box<AActor>,
         sequence: Box<FMeshAnimSeq>,
         context: Context,
+        #[expect(
+            clippy::vec_box,
+            reason = "channel addresses are handed to the engine as raw pointers while the Vec grows"
+        )]
         channels: Vec<Box<AActor>>,
         pointers: Vec<*mut AActor>,
         _mesh: Box<USkeletalMesh>,

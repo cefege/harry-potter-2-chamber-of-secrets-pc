@@ -131,7 +131,7 @@ unsafe fn post_edit_change(access: CoreAccess<'_>, object: *mut UObject) -> Runt
             ptr::addr_of_mut!((*audio).music_volume),
         ] {
             let value = slot.read_unaligned();
-            slot.write_unaligned(if value < 0.0 { 0.0 } else if value > 1.0 { 1.0 } else { value });
+            slot.write_unaligned(value.clamp(0.0, 1.0));
         }
         (BASE.post_edit_change)(access, object)
     }
@@ -478,15 +478,6 @@ pub(crate) fn play_sound(
     })
 }
 
-pub(crate) fn stop_sound_by_actor(
-    access: CoreAccess<'_>,
-    audio: *mut UALAudioSubsystem,
-    actor: usize,
-    sound: usize,
-) -> RuntimeResult<bool> {
-    with_audio(access, audio, |subsystem, host| subsystem.stop_sound_by_actor(host, actor, sound))
-}
-
 pub(crate) fn stop_sound_by_id(
     access: CoreAccess<'_>,
     audio: *mut UALAudioSubsystem,
@@ -544,14 +535,6 @@ pub(crate) fn stop_all_music(
     with_audio(access, audio, |subsystem, host| subsystem.stop_all_music(host, fade_out_time))
 }
 
-pub(crate) fn pause_sounds(access: CoreAccess<'_>, audio: *mut UALAudioSubsystem) -> RuntimeResult<()> {
-    with_audio(access, audio, |subsystem, host| subsystem.pause_sounds(host))
-}
-
-pub(crate) fn unpause_sounds(access: CoreAccess<'_>, audio: *mut UALAudioSubsystem) -> RuntimeResult<()> {
-    with_audio(access, audio, |subsystem, host| subsystem.unpause_sounds(host))
-}
-
 struct AudioExecContext<'a> {
     audio: *mut UALAudioSubsystem,
     subsystem: *mut Subsystem,
@@ -604,7 +587,7 @@ unsafe extern "C" fn invoke_audio_exec(
             let parsed = atof_prefix(&units);
             if value == Hp2AudioConsoleLeaf::SetWeaponRadius as u32 {
                 // SAFETY: shared Core/native global; command runs on the engine thread.
-                unsafe { hp2_core::audio_globals::GAudioDefaultRadius = parsed; }
+                unsafe { hp2_core::audio_globals::G_AUDIO_DEFAULT_RADIUS = parsed; }
             } else {
                 // SAFETY: `audio` is the live canonical subsystem record for this call.
                 unsafe { ptr::addr_of_mut!((*context.audio).roll_off).write_unaligned(parsed); }
@@ -670,14 +653,6 @@ pub(crate) fn post_render(
     Ok(())
 }
 
-pub(crate) fn register_sound(
-    access: CoreAccess<'_>,
-    audio: *mut UALAudioSubsystem,
-    sound: *mut hp2_abi::engine::generated::USound,
-) -> RuntimeResult<bool> {
-    with_audio(access, audio, |subsystem, host| subsystem.register_sound(host, sound as usize))
-}
-
 pub(crate) fn unregister_sound(
     access: CoreAccess<'_>,
     receiver: std::ptr::NonNull<UObject>,
@@ -700,22 +675,6 @@ pub(crate) fn note_destroy(
     })
 }
 
-pub(crate) fn is_initialized(access: CoreAccess<'_>, audio: *mut UALAudioSubsystem) -> RuntimeResult<bool> {
-    if audio.is_null() {
-        return Err(RuntimeError::new("Null canonical ALAudioSubsystem"));
-    }
-    state(access)?.with_subsystem(audio as usize, |subsystem| Ok(subsystem.initialized))
-}
-
-pub(crate) fn shutdown_after_error(
-    access: CoreAccess<'_>,
-    audio: *mut UALAudioSubsystem,
-) -> RuntimeResult<()> {
-    if is_initialized(access, audio)? {
-        set_sound_audio(access, ptr::null_mut())?;
-    }
-    with_audio(access, audio, |subsystem, host| subsystem.shutdown_after_error(host))
-}
 impl AudioOwnerState {
     fn ensure_stream_manager(&self) -> RuntimeResult<()> {
         if !hp2_audio::file_stream::hp2_rs_stream_manager().is_null() {
@@ -860,10 +819,10 @@ mod audio_tests {
         }).unwrap();
         // No verification ticks consume commands: a stalled output must report
         // backpressure, not claim that pause/resume reached the audio device.
-        let error = (0..8192).find_map(|_| super::pause_sounds(access, audio).err())
+        let error = (0..8192).find_map(|_| super::with_audio(access, audio, |subsystem, host| subsystem.pause_sounds(host)).err())
             .expect("pause must report the bounded mixer queue becoming full");
         assert!(error.to_string().contains("audio command queue full"), "{error}");
-        let error = super::unpause_sounds(access, audio).unwrap_err();
+        let error = super::with_audio(access, audio, |subsystem, host| subsystem.unpause_sounds(host)).unwrap_err();
         assert!(error.to_string().contains("audio command queue full"), "{error}");
         super::state(access).unwrap().with_subsystem(audio as usize, |subsystem| {
             assert!(subsystem.sources[0].paused, "failed resume must preserve paused state");

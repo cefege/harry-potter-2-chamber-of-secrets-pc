@@ -129,11 +129,17 @@ unsafe fn append_linker(access: CoreAccess<'_>, map: *mut PackageMapRecord, link
             let is_package = i32::from_ne_bytes(import.class_name) == package_class && import.package_index == 0;
             Ok((is_package, i32::from_ne_bytes(import.object_name)))
         },
-        || i32::try_from(unsafe { (&(*access.loader_state()).linkers).len() })
+        || i32::try_from(unsafe {
+            let linkers = &(*access.loader_state()).linkers;
+            linkers.len()
+        })
             .map_err(|_| RuntimeError::new("Too many Core linkers")),
         |index| {
             let index = usize::try_from(index).map_err(|_| RuntimeError::new("Invalid loader index"))?;
-            let loader = unsafe { (&(*access.loader_state()).linkers).get(index).copied() }
+            let loader = unsafe {
+                let linkers = &(*access.loader_state()).linkers;
+                linkers.get(index).copied()
+            }
                 .ok_or_else(|| RuntimeError::new("Loader index out of range"))?;
             Ok(loader.cast())
         },
@@ -562,7 +568,6 @@ unsafe fn class_net_cache(
     if net_fields.num < 0 || net_fields.max < net_fields.num || (net_fields.num > 0 && net_fields.data.is_null()) {
         return Err(RuntimeError::new("Invalid class NetFields array"));
     }
-    let property_class = property_class;
     let mut condition_count = unsafe { (*cache).rep_condition_count };
     for i in 0..net_fields.num {
         let field = unsafe { net_fields.data.cast::<*mut UField>().add(i as usize).read_unaligned() };

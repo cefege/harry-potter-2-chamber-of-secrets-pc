@@ -28,11 +28,6 @@ const ZERO_VECTOR: FVector = FVector {
     y: 0.0,
     z: 0.0,
 };
-const ZERO_ROTATOR: FRotator = FRotator {
-    pitch: 0,
-    yaw: 0,
-    roll: 0,
-};
 
 struct ObserverContext {
     lifecycle: Cell<*mut lifecycle_gate::State>,

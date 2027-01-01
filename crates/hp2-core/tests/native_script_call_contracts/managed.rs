@@ -25,6 +25,9 @@ static CALLER_FIELDS: OnceLock<[ScriptFieldDescriptor; 2]> = OnceLock::new();
 static IGNORE_FIELDS: OnceLock<[ScriptFieldDescriptor; 1]> = OnceLock::new();
 static MANAGED_CATALOG: OnceLock<[ScriptBindingDescriptor; 3]> = OnceLock::new();
 static AOT_MANAGED_CATALOG: OnceLock<[ScriptBindingDescriptor; 3]> = OnceLock::new();
+/// Scope label and the string elements observed at that scope.
+type ScopeEvent = (&'static str, Vec<Vec<u32>>);
+
 thread_local! {
     static LEAF: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
     static IGNORED: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
@@ -32,7 +35,7 @@ thread_local! {
     static LEAF_SIGNATURE: Cell<Option<ScriptSignature>> = const { Cell::new(None) };
     static FAIL: Cell<bool> = const { Cell::new(false) };
     static COUNTS: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
-    static SCOPES: RefCell<Vec<(&'static str, Vec<Vec<u32>>)>> = const { RefCell::new(Vec::new()) };
+    static SCOPES: RefCell<Vec<ScopeEvent>> = const { RefCell::new(Vec::new()) };
 }
 
 unsafe fn string_function(access: CoreAccess<'_>, suite: *mut UStruct, name: &str, returns: bool, local: bool) -> *mut UFunction {

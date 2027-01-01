@@ -168,8 +168,8 @@ pub(crate) unsafe fn multi_line_check_with_ops<O: MultiLineOps>(
         return Ok(std::ptr::null_mut());
     }
     let result = unsafe { ops.alloc_results(memory, num_hits)? };
-    for index in 0..num_hits {
-        let mut node = hits[index];
+    for (index, hit) in hits[..num_hits].iter().enumerate() {
+        let mut node = *hit;
         node.next = if index + 1 < num_hits {
             unsafe { result.add(index + 1).cast() }
         } else {

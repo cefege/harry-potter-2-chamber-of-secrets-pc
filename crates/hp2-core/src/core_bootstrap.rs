@@ -8,7 +8,7 @@ use crate::name_owner::FindName;
 use crate::object_owner::{ClassData, OwnedClassRecord, OwnedObject};
 use crate::object_storage;
 use hp2_abi::engine::generated::{
-    FName, TArrayRaw, UArrayProperty, UBoolProperty, UByteProperty, UClass, UClassProperty, UEnum, UObject,
+    FName, UArrayProperty, UBoolProperty, UByteProperty, UClass, UClassProperty, UEnum, UObject,
     UObjectProperty, UProperty, UStruct, UStructProperty,
 };
 use std::alloc::Layout;

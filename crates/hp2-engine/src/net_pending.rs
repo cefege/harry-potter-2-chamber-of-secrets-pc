@@ -6,8 +6,9 @@
 //! package download bookkeeping, the stats checksum, and every log/command line.
 //!
 //! Every leaf returns nonzero after capturing a C++ exception; kernels then return
-//! `Err(())` and the shell rethrows inside its original `guard`.
+//! `Err(ServiceFailure)` and the shell rethrows inside its original `guard`.
 
+use crate::service_failure::ServiceFailure;
 use core::{ffi::c_void, mem, ptr};
 use std::ffi::{CStr, c_char};
 
@@ -18,8 +19,9 @@ use hp2_abi::engine::generated::{
 use hp2_core::{ansi, command, md5, name::NAME_SIZE};
 
 use crate::level_net::{ACCEPTC_REJECT, ENGINE_MIN_NET_VERSION, ENGINE_VERSION, USOCK_CLOSED};
+use crate::service_failure::scoped;
 use hp2_core::native_text::{
-    TextPart as A, fmt, fstring_is_empty, fstring_text, fstring_units, scoped,
+    TextPart as A, fmt, fstring_is_empty, fstring_text, fstring_units,
 };
 use hp2_core::lit;
 use crate::stat_log::encode_utf16le;
@@ -194,17 +196,17 @@ pub struct Hp2NetPendingServices {
 macro_rules! value {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = mem::MaybeUninit::uninit();
-        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(()); }
+        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(ServiceFailure); }
         out.assume_init()
     }};
 }
 macro_rules! action {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
-        if ($callback)($($arg),*) != 0 { return Err(()); }
+        if ($callback)($($arg),*) != 0 { return Err(ServiceFailure); }
     }};
 }
 
-type R<T> = core::result::Result<T, ()>;
+type R<T> = core::result::Result<T, ServiceFailure>;
 
 // ---------------------------------------------------------------------------
 // Layout access
@@ -311,20 +313,7 @@ unsafe fn op_has_prefix(url: *mut c_void, index: i32, prefix: &[u32]) -> bool {
 fn check(s: &Hp2NetPendingServices, expr: &CStr, line: i32, failed: bool) -> R<()> {
     if failed {
         unsafe { action!(s.check_failed, expr.as_ptr(), line) };
-        return Err(());
-    }
-    Ok(())
-}
-
-/// `*string = LocalizeError(key)`.
-unsafe fn assign_localized_error(
-    s: &Hp2NetPendingServices,
-    string: *mut TArrayRaw,
-    key: &CStr,
-) -> R<()> {
-    unsafe {
-        let text = value!(s.localize_error, key.as_ptr());
-        action!(s.fstring_assign, string.cast(), text);
+        return Err(ServiceFailure);
     }
     Ok(())
 }
@@ -366,7 +355,7 @@ unsafe fn checksum_option(s: &Hp2NetPendingServices, pawn: *mut c_void) -> R<Vec
     for text in [name, unsafe { fstring_units(secret) }] {
         let Some(bytes) = encode_utf16le(text, false) else {
             unsafe { action!(s.md5_overflow) };
-            return Err(());
+            return Err(ServiceFailure);
         };
         unsafe { md5::update(context.as_mut_ptr(), bytes.as_ptr(), bytes.len() as i32) };
     }
@@ -687,7 +676,7 @@ pub unsafe fn notify_received_text(
 
 struct NativeNotifyReceivedTextOps<'a>(&'a Hp2NetPendingServices);
 impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     fn check_connection(&mut self, this: *mut c_void, conn: *mut c_void) -> R<()> {
         unsafe { check(self.0, c"Connection==NetDriver->ServerConnection", 87, conn != server_connection(net_driver(this))) }
     }
@@ -937,7 +926,7 @@ pub(crate) unsafe fn send_join_with<O: PendingTickOps>(
 struct NativePendingTickOps<'a>(&'a Hp2NetPendingServices);
 
 impl PendingTickOps for NativePendingTickOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> R<()> {
         check(self.0, expression, line, !valid)
     }
@@ -1059,7 +1048,7 @@ pub(crate) unsafe fn receive_next_file_with<O: PendingFileOps>(
 
 struct NativePendingFileOps<'a>(&'a Hp2NetPendingServices);
 impl PendingFileOps for NativePendingFileOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> R<()> {
         check(self.0, expression, line, !valid)
     }

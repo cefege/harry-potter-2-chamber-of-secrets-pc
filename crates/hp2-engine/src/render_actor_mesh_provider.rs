@@ -149,17 +149,6 @@ impl CoreMeshDrawOps<'_> {
     }
 }
 
-unsafe fn raw_array<T>(array: *const generated::TArrayRaw, message: &'static str) -> RuntimeResult<(*const T, usize)> {
-    if array.is_null() { return Err(RuntimeError::new(message)); }
-    unsafe {
-        let array = &*array;
-        if array.num < 0 || array.max < array.num || (array.num != 0 && array.data.is_null()) {
-            return Err(RuntimeError::new(message));
-        }
-        Ok((array.data.cast(), array.num as usize))
-    }
-}
-
 fn stat_mesh() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_time) } }
 fn stat_frame() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_get_frame_time) } }
 fn stat_process() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_process_time) } }

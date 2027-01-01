@@ -2,7 +2,7 @@
 
 use hp2_abi::engine::generated::{
     AActor, APlayerPawn, FStateFrame, UChannel, UClass, UField, UEngine, ULevel, UObject,
-    UObjectProperty, UProperty, UStruct, UStructProperty, UNetConnection, UNetDriver,
+    UProperty, UStruct, UStructProperty, UNetConnection, UNetDriver,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::ptr;
@@ -560,113 +560,6 @@ unsafe fn clear_deleted_actor_reference(
         unsafe { access.modify_object(referenced)?; }
     }
     unsafe { slot.write_unaligned(ptr::null_mut()); }
-    Ok(())
-}
-
-unsafe fn cleanup_destroyed_refs(
-    access: CoreAccess<'_>,
-    structure: *mut UStruct,
-    data: *mut u8,
-    editor: bool,
-    property_class: *mut hp2_abi::engine::generated::UClass,
-    object_property_class: *mut hp2_abi::engine::generated::UClass,
-    struct_property_class: *mut hp2_abi::engine::generated::UClass,
-    actor_class: *mut hp2_abi::engine::generated::UClass,
-) -> RuntimeResult<()> {
-    if editor {
-        let mut current = structure;
-        while !current.is_null() {
-            let mut field = unsafe { (*current).children.cast::<UField>() };
-            while !field.is_null() {
-                if unsafe { hp2_core::object_model::is_a(field.cast(), property_class.cast()) } {
-                    let property = field.cast::<UProperty>();
-                    if unsafe {
-                        hp2_core::object_model::is_a(field.cast(), object_property_class.cast())
-                    } {
-                        unsafe {
-                            cleanup_reference_property(access, data, property, actor_class, true)?;
-                        }
-                    } else if unsafe { (*field.cast::<UObject>()).class }
-                        == struct_property_class.cast()
-                    {
-                        let nested = unsafe {
-                            (*field.cast::<UStructProperty>()).r#struct.cast::<UStruct>()
-                        };
-                        let offset = unsafe { (*property).offset };
-                        let element_size = unsafe { (*property).element_size };
-                        let array_dim = unsafe { (*property).array_dim };
-                        for index in 0..array_dim {
-                            let nested_data = unsafe {
-                                data.add((offset + index * element_size) as usize)
-                            };
-                            unsafe {
-                                cleanup_destroyed_refs(
-                                    access, nested, nested_data, true, property_class,
-                                    object_property_class, struct_property_class, actor_class,
-                                )?;
-                            }
-                        }
-                    }
-                }
-                field = unsafe { (*field).next.cast() };
-            }
-            current = unsafe { (*current.cast::<UField>()).super_field.cast() };
-        }
-    } else {
-        let mut reference = unsafe { (*structure).ref_link.cast::<UObjectProperty>() };
-        while !reference.is_null() {
-            let property = reference.cast::<UProperty>();
-            unsafe { cleanup_reference_property(access, data, property, actor_class, false)?; }
-            reference = unsafe { (*reference).next_reference.cast() };
-        }
-        let mut structure_property = unsafe { (*structure).struct_link.cast::<UStructProperty>() };
-        while !structure_property.is_null() {
-            let property = structure_property.cast::<UProperty>();
-            let offset = unsafe { (*property).offset };
-            let element_size = unsafe { (*property).element_size };
-            let array_dim = unsafe { (*property).array_dim };
-            let nested = unsafe { (*structure_property).r#struct.cast::<UStruct>() };
-            for index in 0..array_dim {
-                let element = unsafe { data.add((offset + index * element_size) as usize) };
-                unsafe {
-                    cleanup_destroyed_refs(
-                        access, nested, element, false, property_class,
-                        object_property_class, struct_property_class, actor_class,
-                    )?;
-                }
-            }
-            structure_property = unsafe { (*structure_property).next_struct.cast() };
-        }
-    }
-    Ok(())
-}
-
-unsafe fn cleanup_reference_property(
-    access: CoreAccess<'_>,
-    data: *mut u8,
-    property: *mut UProperty,
-    actor_class: *mut hp2_abi::engine::generated::UClass,
-    modify: bool,
-) -> RuntimeResult<()> {
-    let offset = unsafe { (*property).offset };
-    let array_dim = unsafe { (*property).array_dim };
-    let slot_base = unsafe { data.add(offset as usize).cast::<*mut UObject>() };
-    for index in 0..array_dim {
-        let slot = unsafe { slot_base.add(index as usize) };
-        let referenced = unsafe { slot.read_unaligned() };
-        if referenced.is_null()
-            || !unsafe {
-                hp2_core::object_model::is_a(referenced.cast(), actor_class.cast())
-                    && (*referenced.cast::<AActor>()).b_delete_me()
-            }
-        {
-            continue;
-        }
-        if modify {
-            unsafe { access.modify_object(referenced)?; }
-        }
-        unsafe { slot.write_unaligned(ptr::null_mut()); }
-    }
     Ok(())
 }
 

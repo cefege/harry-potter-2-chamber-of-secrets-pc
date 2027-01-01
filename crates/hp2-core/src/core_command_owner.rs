@@ -111,7 +111,7 @@ unsafe extern "C" fn call(
             }
             L::ResetFunction => Ok(0),
             L::ResetTicks => {
-                unsafe { crate::timing_globals::GTicks = 1; }
+                unsafe { crate::timing_globals::G_TICKS = 1; }
                 Ok(0)
             }
             L::Token => { let found = unsafe { state.token(a) }; Ok(usize::from(found)) }
@@ -522,15 +522,6 @@ unsafe fn core_text(mut text: *const Tchar) -> Vec<u32> {
     value
 }
 
-fn key_matches(command: *const Tchar, key: &[u32]) -> bool {
-    let mut converted = [0 as Tchar; 32];
-    if key.len() >= converted.len() { return false; }
-    for (destination, source) in converted.iter_mut().zip(key) {
-        *destination = *source as Tchar;
-    }
-    unsafe { crate::ansi::strnicmp(command, converted.as_ptr(), key.len() as i32) == 0 }
-}
-
 fn parse_object(access: CoreAccess<'_>, state: &mut Context<'_, '_>, mode: usize, class: usize) -> RuntimeResult<usize> {
     let key: &[u8] = match mode {
         0 => b"CLASS=\0", 1 => b"PACKAGE=\0", 2 => b"INSIDE=\0", 3 => b"NAME=\0",
@@ -589,7 +580,7 @@ unsafe extern "C" fn log_event(opaque: *mut c_void, event: LogEvent, row: *const
         };
     }
     if matches!(event, LogEvent::Time) {
-        let fixed_time = unsafe { crate::timing_globals::GTempTime };
+        let fixed_time = unsafe { crate::timing_globals::G_TEMP_TIME };
         let seconds = crate::time::get_float(fixed_time) as f64;
         let text = format!("GTime = {:.6}", seconds);
         let units = text.chars().map(u32::from).collect::<Vec<_>>();
@@ -693,8 +684,8 @@ fn exclude_package(access: CoreAccess<'_>, state: &Context<'_, '_>, index: usize
     })
 }
 
-struct ReferenceMap<'a> { state: *mut c_void, visitor: Hp2ObjectConsoleVisitor, archive: RefCell<*mut c_void>, access: CoreAccess<'a> }
-impl crate::object_archive::ArchiveMapping for ReferenceMap<'_> {
+struct ReferenceMap { state: *mut c_void, visitor: Hp2ObjectConsoleVisitor, archive: RefCell<*mut c_void> }
+impl crate::object_archive::ArchiveMapping for ReferenceMap {
     fn load_object(&self, _: i32) -> RuntimeResult<*mut UObject> { Err(RuntimeError::new("Reference archive cannot load objects")) }
     fn save_object(&self, _: *mut UObject) -> RuntimeResult<i32> { Err(RuntimeError::new("Reference archive cannot save objects")) }
     fn load_name(&self, _: i32) -> RuntimeResult<i32> { Err(RuntimeError::new("Reference archive cannot load names")) }
@@ -727,7 +718,7 @@ unsafe extern "C" fn archive(
     opaque: *mut c_void, source: usize, mode: i32, state: *mut c_void, visitor: Hp2ObjectConsoleVisitor,
 ) -> i32 {
     let context = unsafe { &mut *opaque.cast::<Context<'_, '_>>() };
-    let mapping = ReferenceMap { state, visitor, archive: RefCell::new(ptr::null_mut()), access: context.access };
+    let mapping = ReferenceMap { state, visitor, archive: RefCell::new(ptr::null_mut()) };
     let archive = crate::object_archive::ObjectArchive::reference(
         crate::object_archive::ArchiveFlags::new(0, 0, false), &mapping,
     );

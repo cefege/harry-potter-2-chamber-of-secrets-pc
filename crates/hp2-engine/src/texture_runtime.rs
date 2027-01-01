@@ -787,7 +787,7 @@ impl Flow<'_> {
                 return Err(1);
             }
             if indexed {
-                let entries = if h.used != 0 { (h.used as i32).min(256).max(0) } else { 256 };
+                let entries = if h.used != 0 { (h.used as i32).clamp(0, 256) } else { 256 };
                 if BMP_FILE_HEADER + BMP_INFO_HEADER + entries as usize * 4 > image.len as usize {
                     return Err(1);
                 }

@@ -34,15 +34,15 @@ fn retail_content_texture_reaches_gpu() {
     assert_eq!(archive.len() - archive.tell(), 256 * 4, "palette color tail");
     let old_colors = archive.read(256 * 4).unwrap();
     let green = [17, 201, 17, 255];
-    assert!(old_colors.chunks_exact(4).any(|c| c != green), "retail palette must differ");
+    assert!(old_colors.as_chunks::<4>().0.iter().any(|c| *c != green), "retail palette must differ");
     let mut bytes = original.bytes().to_vec();
-    for color in bytes[color_offset..color_offset + 1024].chunks_exact_mut(4) { color.copy_from_slice(&green); }
+    for color in bytes[color_offset..color_offset + 1024].as_chunks_mut::<4>().0 { *color = green; }
     let replacement = mod_root.join("Textures/different-leaf.utx");
     fs::write(&replacement, &bytes).unwrap();
     fs::write(mod_root.join("mod.ini"), "[Mod]\nschema_version=1\nid=green-texture\nversion=1\n[TexturePackage.GenFX]\nfile=Textures/different-leaf.utx\n").unwrap();
     let content = crate::content_profile::LoadedContent::load(verified, &[mod_root], &user).unwrap();
     let fingerprint = content.profile().fingerprint().to_owned();
-    for color in bytes[color_offset..color_offset + 1024].chunks_exact_mut(4) { color.copy_from_slice(&[211, 17, 211, 255]); }
+    for color in bytes[color_offset..color_offset + 1024].as_chunks_mut::<4>().0 { *color = [211, 17, 211, 255]; }
     fs::write(&replacement, &bytes).unwrap();
     let owner = crate::EngineOwner::new_with_content(CoreOptions {
         content_profile: None, data_root: retail.clone(), system_ini: root.join("Game.ini"),
@@ -86,8 +86,8 @@ fn retail_content_texture_reaches_gpu() {
     // SAFETY: Lock exposes a 256-color palette until Unlock.
     let palette = unsafe { std::slice::from_raw_parts(info.palette.cast::<hp2_wgpu::texture::FColor>(), 256) };
     assert!(palette.iter().all(|c| [c.r, c.g, c.b, c.a] == green), "loaded palette must use retained admitted bytes");
-    assert!(palette.iter().zip(old_colors.chunks_exact(4)).any(|(c, original)|
-        [c.r, c.g, c.b, c.a] != original), "loaded CPU palette must differ from retail");
+    assert!(palette.iter().zip(old_colors.as_chunks::<4>().0).any(|(c, original)|
+        [c.r, c.g, c.b, c.a] != *original), "loaded CPU palette must differ from retail");
     let adapter = policy(access, device_ptr, ptr::null_mut(), 1, 1).unwrap();
     adapter.call.borrow_mut().info = info_ptr;
     let cache_id = with_policy(adapter.clone(), hp2_wgpu::driver_policy::Hp2WgpuDriverAction::UploadTexture).unwrap() as u64;

@@ -9,7 +9,6 @@ use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use std::{ffi::c_void, ptr};
 
-const LEVELTICK_VIEWPORTS_ONLY: i32 = 1;
 const LEVELTICK_ALL: i32 = 2;
 const USOCK_OPEN: i32 = 3;
 /// Runs the canonical `ULevel::Tick(LEVELTICK_All, DeltaSeconds)` path.

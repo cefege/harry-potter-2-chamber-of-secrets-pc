@@ -93,11 +93,10 @@ pub fn reveal_path(path: &[u8]) {
     type Id = *mut c_void;
     type Sel = *mut c_void;
 
+    use crate::objc_runtime::{msg_send_fn, objc_getClass, sel_registerName};
+
     #[link(name = "objc", kind = "dylib")]
     unsafe extern "C" {
-        fn objc_getClass(name: *const c_char) -> Id;
-        fn sel_registerName(name: *const c_char) -> Sel;
-        fn objc_msgSend();
         fn objc_autoreleasePoolPush() -> *mut c_void;
         fn objc_autoreleasePoolPop(pool: *mut c_void);
     }
@@ -122,22 +121,22 @@ pub fn reveal_path(path: &[u8]) {
     // non-struct-returning message (no `_stret` variant to pick between).
     unsafe fn send0(receiver: Id, sel: Sel) -> Id {
         let f: unsafe extern "C" fn(Id, Sel) -> Id =
-            unsafe { std::mem::transmute(objc_msgSend as *const ()) };
+            unsafe { msg_send_fn() };
         unsafe { f(receiver, sel) }
     }
     unsafe fn send_cstr(receiver: Id, sel: Sel, arg: *const c_char) -> Id {
         let f: unsafe extern "C" fn(Id, Sel, *const c_char) -> Id =
-            unsafe { std::mem::transmute(objc_msgSend as *const ()) };
+            unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) }
     }
     unsafe fn send_id(receiver: Id, sel: Sel, arg: Id) -> Id {
         let f: unsafe extern "C" fn(Id, Sel, Id) -> Id =
-            unsafe { std::mem::transmute(objc_msgSend as *const ()) };
+            unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) }
     }
     unsafe fn send_id_bool(receiver: Id, sel: Sel, arg: Id) -> bool {
         let f: unsafe extern "C" fn(Id, Sel, Id) -> u8 =
-            unsafe { std::mem::transmute(objc_msgSend as *const ()) };
+            unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) != 0 }
     }
 

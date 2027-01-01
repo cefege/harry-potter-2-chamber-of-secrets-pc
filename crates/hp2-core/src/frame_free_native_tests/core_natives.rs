@@ -624,7 +624,7 @@ fn random_natives_consume_the_seeded_sequence_identically_from_both_callers() {
     const SEED: u32 = 0x5eed_1234;
     let draw = |harness: &Harness, compiled: bool| -> Vec<R> {
         crate::rng_private::srand(SEED);
-        let mut run = |native: &Native, inputs: &[In]| {
+        let run = |native: &Native, inputs: &[In]| {
             let outcome = if compiled { harness.compiled(native, inputs) } else { harness.interpreted(native, inputs) };
             assert!(outcome.error.is_none(), "{outcome:?}");
             outcome.ret
@@ -637,7 +637,7 @@ fn random_natives_consume_the_seeded_sequence_identically_from_both_callers() {
     assert_eq!(via_bytecode, via_compiled, "both callers consume the same sequence");
     // Reference: replay the raw draws with the original formulas. Rand(0) consumes nothing.
     crate::rng_private::srand(SEED);
-    let mut raw = || access.rand();
+    let raw = || access.rand();
     let first = raw() % 100;
     let second = raw() as f32 / i32::MAX as f32;
     assert_eq!(via_bytecode[0], R::Int(first));
@@ -726,7 +726,7 @@ fn trace_caller(harness: &Harness, name: &str, result_kind: &'static str, outer:
     let props = [Prop { kind: result_kind, name: "ReturnValue", flags: CPF_PARM | CPF_RETURN, size: 4, mask: 0 }];
     let caller = make_function(&harness.fixture, package, name, 0, 2, &props);
     let mut code = vec![crate::expression_archive::token::RETURN];
-    let mut call = |code: &mut Vec<u8>, native: &Native| {
+    let call = |code: &mut Vec<u8>, native: &Native| {
         code.push(generated::EX_FinalFunction as u8);
         // SAFETY: the target is a live canonical function.
         code.extend(unsafe { (*native.function.cast::<UObject>()).index }.to_le_bytes());

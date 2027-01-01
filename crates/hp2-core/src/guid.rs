@@ -28,7 +28,7 @@ pub(crate) fn deterministic_entropy() -> Option<[u8; 16]> {
 fn sequence_entropy(counter: u64) -> [u8; 16] {
     let mut state = counter ^ 0x4850_325f_4755_4944;
     let mut bytes = [0; 16];
-    for chunk in bytes.chunks_exact_mut(8) {
+    for chunk in bytes.as_chunks_mut::<8>().0 {
         // SplitMix64.
         state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = state;

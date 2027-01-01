@@ -55,8 +55,12 @@ pub mod gesture;
 pub mod input;
 pub mod binding_foundation;
 pub mod binding_analysis;
+// The live-binding transaction is not wired to any UI yet; only the
+// `input_binding_runtime` / `input_binding_rebind` CTests exercise it.
+#[cfg(test)]
 mod binding_live_analysis;
 pub mod binding_config;
+#[cfg(test)]
 mod input_binding_runtime;
 pub mod input_owner;
 pub mod lev_tic;
@@ -93,6 +97,7 @@ pub mod net_download;
 pub mod net_driver;
 pub mod net_driver_abi;
 pub mod net_pending;
+pub mod service_failure;
 pub mod net_replay;
 pub mod net_replay_wire;
 pub mod net_sequence;
@@ -153,6 +158,7 @@ mod live_texture_detail;
 mod stock_resolution_deferred;
 mod stock_resolution_display;
 mod stock_resolution_menu;
+#[cfg(any(test, feature = "native-window"))]
 mod stock_resolution_lifecycle;
 #[cfg(feature = "native-window-test-support")]
 pub mod stock_resolution_transaction;

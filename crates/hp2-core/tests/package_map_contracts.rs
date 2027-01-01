@@ -1264,8 +1264,10 @@ mod construction {
         assert_eq!(map.packages.len(), 1); // No invented rollback.
         assert_eq!(events().last(), Some(&Event::Add(2)));
         reset();
-        let mut source = BuildMap::default();
-        source.packages = vec![BuildPackage::new(&mut a), BuildPackage::new(&mut b)];
+        let mut source = BuildMap {
+            packages: vec![BuildPackage::new(&mut a), BuildPackage::new(&mut b)],
+            ..BuildMap::default()
+        };
         let mut destination = BuildMap::default();
         fail(Event::Add(1));
         assert_eq!(
@@ -1465,20 +1467,20 @@ mod class_cache {
         fn ptr(&mut self) -> *mut c_void {
             (self as *mut Self).cast()
         }
-        unsafe fn from_field(&self, field: *mut c_void) -> *mut Entry {
+        unsafe fn field_entry(&self, field: *mut c_void) -> *mut Entry {
             if let Some(entry) = self.field_map.get(&(field as usize)) {
                 *entry
             } else if !self.super_cache.is_null() {
-                unsafe { (&*self.super_cache.cast::<Cache>()).from_field(field) }
+                unsafe { (&*self.super_cache.cast::<Cache>()).field_entry(field) }
             } else {
                 null_mut()
             }
         }
-        unsafe fn from_index(&self, index: i32) -> Option<&Entry> {
+        unsafe fn index_entry(&self, index: i32) -> Option<&Entry> {
             if index >= self.base && index < self.base + self.fields.len() as i32 {
                 Some(&self.fields[(index - self.base) as usize])
             } else if !self.super_cache.is_null() {
-                unsafe { (&*self.super_cache.cast::<Cache>()).from_index(index) }
+                unsafe { (&*self.super_cache.cast::<Cache>()).index_entry(index) }
             } else {
                 None
             }
@@ -1718,7 +1720,7 @@ mod class_cache {
             if status != 0 {
                 return status;
             }
-            let entry = cache(c).from_field(o);
+            let entry = cache(c).field_entry(o);
             if entry.is_null() {
                 return 75;
             }
@@ -1773,6 +1775,7 @@ mod class_cache {
 
     struct Fixture {
         // Boxes keep opaque object addresses stable throughout recursive calls.
+        #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
         objects: Vec<Box<Object>>,
         map: Map,
         base: *mut c_void,
@@ -1842,20 +1845,20 @@ mod class_cache {
         ];
         for (id, index, condition) in expected {
             let field = f.objects[(id - 1) as usize].ptr();
-            let entry = unsafe { c.from_index(index).unwrap() };
+            let entry = unsafe { c.index_entry(index).unwrap() };
             assert_eq!(
                 (entry.field, entry.index, entry.condition),
                 (field, index, condition)
             );
             assert_eq!(
-                unsafe { c.from_field(field) }.cast_const(),
+                unsafe { c.field_entry(field) }.cast_const(),
                 entry as *const Entry
             );
         }
         for id in [4, 9] {
-            assert!(unsafe { c.from_field(f.objects[id - 1].ptr()) }.is_null());
+            assert!(unsafe { c.field_entry(f.objects[id - 1].ptr()) }.is_null());
         }
-        assert!(unsafe { c.from_index(12) }.is_none());
+        assert!(unsafe { c.index_entry(12) }.is_none());
         let rep_ids: Vec<_> = c
             .rep_properties
             .iter()
@@ -1863,7 +1866,7 @@ mod class_cache {
             .collect();
         assert_eq!(rep_ids, [1, 5, 6, 7, 8, 12, 13, 14]);
         for p in &c.rep_properties {
-            assert_eq!(unsafe { c.from_field((**p).field) }, *p);
+            assert_eq!(unsafe { c.field_entry((**p).field) }, *p);
         }
         let log = events();
         assert_eq!(log.iter().filter(|e| **e == Event("index", 7)).count(), 2);
@@ -1924,7 +1927,7 @@ mod class_cache {
         assert_eq!((c.base, c.conditions), (9, 17));
         assert_eq!(c.super_cache, supplied.ptr());
         assert_eq!(c.rep_properties, [field]);
-        assert_eq!(unsafe { c.from_index(8).unwrap().condition }, 16);
+        assert_eq!(unsafe { c.index_entry(8).unwrap().condition }, 16);
         assert_eq!(f.map.caches.len(), 1);
         assert!(f.map.observed_published);
         assert!(!events().contains(&Event("find", 100)));
@@ -2008,9 +2011,9 @@ mod class_cache {
         f.objects[4].owner = f.objects[5].ptr();
         let result = f.get().unwrap();
         let c = unsafe { cache(result) };
-        assert_eq!(unsafe { c.from_index(3).unwrap().condition }, -1);
-        assert_eq!(unsafe { c.from_index(4).unwrap().condition }, 2);
-        assert_eq!(unsafe { c.from_index(5).unwrap().condition }, 2);
+        assert_eq!(unsafe { c.index_entry(3).unwrap().condition }, -1);
+        assert_eq!(unsafe { c.index_entry(4).unwrap().condition }, 2);
+        assert_eq!(unsafe { c.index_entry(5).unwrap().condition }, 2);
         assert_eq!(c.conditions, 6);
         let owners: Vec<_> = events()
             .into_iter()

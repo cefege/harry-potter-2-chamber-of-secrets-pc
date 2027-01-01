@@ -14,6 +14,7 @@ pub(crate) enum Change {
     /// Percent, matching the launcher's discrete UI scale choices.
     UiScale(u16),
     VerticalFov(bool),
+    #[cfg_attr(not(test), expect(dead_code, reason = "NativeText stays a supported setting; no in-game control applies it yet, only the tests do"))]
     NativeText(bool),
     ScreenFlashes(bool),
 }
@@ -107,7 +108,7 @@ mod tests {
         let mut client = AlignedClient(unsafe { std::mem::zeroed() });
         let e = &raw mut engine; let c = &raw mut client.0;
         assert!(matches!(unsafe { apply_with(e, c, Change::FrameLimit(60), |_| -> Result<(), ()> { panic!("must not save") }) }, Err(ApplyError::Invalid)));
-        engine.client = c.cast();
+        unsafe { (*e).client = c.cast(); }
         for change in [Change::FrameLimit(61), Change::UiScale(99)] {
             assert!(matches!(unsafe { apply_with(e, c, change, |_| -> Result<(), ()> { panic!("must not save") }) }, Err(ApplyError::Invalid)));
         }

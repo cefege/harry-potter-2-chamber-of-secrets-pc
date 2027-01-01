@@ -1,5 +1,6 @@
 //! Canonical renderer graph memory and active scene publication.
 
+use hp2_render::RenderError;
 use hp2_abi::{
     engine::generated::{AActor, FRotator, FSceneNode, FStats, UEngine, ULevel, UObject, URender, URenderBase, URenderDevice, UViewport, UTexture, UModel, UClass, UClient, FTextureInfo},
     render_scene::{FDynamicsCache, FActorLink, FVolActorLink, FBspSurf},
@@ -24,6 +25,7 @@ mod lighting;
 mod surface;
 #[path = "render_actor_owner.rs"]
 mod actor;
+#[cfg(feature = "renderer-wgpu")]
 pub(crate) use actor::set_high_detail_models;
 #[path = "render_scene_draw_owner.rs"]
 mod scene_draw;
@@ -354,10 +356,6 @@ impl RenderGraphState {
         Ok(())
     }
 
-    pub(crate) fn active_frame(&self) -> Option<NonNull<FSceneNode>> {
-        let count = self.frame_count.get();
-        if count == 0 { None } else { self.frames.borrow()[count - 1] }
-    }
     pub(crate) fn reset_statistics(&self) {
         // SAFETY: FStats is an all-zero-valid C scalar record.
         self.stats.set(unsafe { std::mem::zeroed() });
@@ -365,16 +363,8 @@ impl RenderGraphState {
         self.previous_stats.set(unsafe { std::mem::zeroed() });
     }
 
-    pub(crate) fn dynamic_light_surfs(&self) -> i32 {
-        self.dynamic_light_surfs.get()
-    }
-
     pub(crate) fn set_dynamic_light_surfs(&self, count: i32) {
         self.dynamic_light_surfs.set(count);
-    }
-
-    pub(crate) fn dynamic_light_leaves(&self) -> i32 {
-        self.dynamic_light_leaves.get()
     }
 
     pub(crate) fn set_dynamic_light_leaves(&self, count: i32) {
@@ -387,10 +377,6 @@ impl RenderGraphState {
 
     pub(crate) fn stats_ptr(&self) -> *mut FStats {
         self.stats.as_ptr()
-    }
-
-    pub(crate) fn previous_stats_ptr(&self) -> *mut FStats {
-        self.previous_stats.as_ptr()
     }
 
     pub(crate) fn with_dynamics_cache<R>(
@@ -412,16 +398,8 @@ impl RenderGraphState {
         self.max_surf_lights.get()
     }
 
-    pub(crate) fn set_max_surf_lights(&self, count: i32) {
-        self.max_surf_lights.set(count);
-    }
-
     pub(crate) fn max_leaf_lights(&self) -> i32 {
         self.max_leaf_lights.get()
-    }
-
-    pub(crate) fn set_max_leaf_lights(&self, count: i32) {
-        self.max_leaf_lights.set(count);
     }
 
     pub(crate) fn with_surf_lights<R>(
@@ -569,12 +547,12 @@ impl CoreMasterFrameContext<'_> {
 }
 
 impl hp2_render::scene_pipeline::helper_frames::ChildFrameOps for CoreMasterFrameContext<'_> {
-    unsafe fn construct_frame(&self, _storage: *mut std::ffi::c_void) -> Result<(), ()> {
+    unsafe fn construct_frame(&self, _storage: *mut std::ffi::c_void) -> Result<(), RenderError> {
         // Plain frame storage is initialized by the shared parent-frame copy.
         Ok(())
     }
 
-    unsafe fn construct_span(&self, _storage: *mut std::ffi::c_void) -> Result<(), ()> {
+    unsafe fn construct_span(&self, _storage: *mut std::ffi::c_void) -> Result<(), RenderError> {
         // The shared span policy publishes the complete buffer header.
         Ok(())
     }
@@ -582,7 +560,7 @@ impl hp2_render::scene_pipeline::helper_frames::ChildFrameOps for CoreMasterFram
     unsafe fn size(
         &self,
         frame: *mut hp2_abi::render_scene::FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let result = unsafe {
             crate::camera::compute_render_size_with(frame.cast(), |viewport, frame| {
                 let device = ptr::addr_of!((*viewport).ren_dev)
@@ -596,6 +574,7 @@ impl hp2_render::scene_pipeline::helper_frames::ChildFrameOps for CoreMasterFram
         };
         result.map_err(|_| {
             self.record(RuntimeError::new("Canonical child frame sizing failed"));
+            RenderError
         })
     }
 }
@@ -780,6 +759,7 @@ pub(crate) unsafe fn create_master_frame(
 /// # Safety
 /// All records and span/bounds storage belong to this owner and remain live
 /// through the enclosing master-frame scope. `bounds` may be null.
+#[expect(clippy::too_many_arguments, reason = "mirrors URender::CreateChildFrame's nine parameters plus the Core access and renderer owner")]
 pub(crate) unsafe fn create_child_frame(
     access: CoreAccess<'_>,
     render: *mut URender,
@@ -1127,28 +1107,28 @@ pub(crate) unsafe fn precache(
             }
             1 => Ok(if model.is_null() { 0 } else { (*model).surfs.array_num }),
             2 => {
-                let surface = surface_at(model, index).map_err(|_| ())?;
+                let surface = surface_at(model, index).map_err(|_| RenderError)?;
                 Ok(i32::from(!(*surface).texture.is_null()))
             }
             3 => {
-                let surface = surface_at(model, index).map_err(|_| ())?;
+                let surface = surface_at(model, index).map_err(|_| RenderError)?;
                 Ok((*surface).poly_flags as i32)
             }
             4 => {
-                let surface = surface_at(model, index).map_err(|_| ())?;
+                let surface = surface_at(model, index).map_err(|_| RenderError)?;
                 let surface_flags = (*surface).poly_flags & (0x0000_0002 | 0x0000_0800);
                 let tex = (*surface).texture.cast::<UTexture>();
                 (*tex).poly_flags |= surface_flags;
                 Ok(0)
             }
             5 => {
-                let surface = surface_at(model, index).map_err(|_| ())?;
+                let surface = surface_at(model, index).map_err(|_| RenderError)?;
                 Ok(i32::from((*(*surface).texture.cast::<UTexture>()).b_parametric()))
             }
             6 => {
-                let surface = surface_at(model, index).map_err(|_| ())?;
+                let surface = surface_at(model, index).map_err(|_| RenderError)?;
                 let tex = (*surface).texture.cast::<UTexture>();
-                lock_precache_unlock(access, viewport, tex).map_err(|_| ())?;
+                lock_precache_unlock(access, viewport, tex).map_err(|_| RenderError)?;
                 Ok(0)
             }
             7 => Ok(0),
@@ -1158,11 +1138,11 @@ pub(crate) unsafe fn precache(
             }
             9 => Ok(i32::from((*texture).b_parametric())),
             10 => {
-                lock_precache_unlock(access, viewport, texture).map_err(|_| ())?;
+                lock_precache_unlock(access, viewport, texture).map_err(|_| RenderError)?;
                 Ok(0)
             }
             11 => Ok(0),
-            _ => Err(()),
+            _ => Err(RenderError),
         }
     });
     query.map_err(|_| RuntimeError::new("Canonical Render::Precache failed"))

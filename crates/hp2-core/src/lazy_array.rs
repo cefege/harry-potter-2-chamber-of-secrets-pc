@@ -304,7 +304,7 @@ fn run_policy(
     }
 }
 
-unsafe fn dispatch_policy<'a>(
+unsafe fn dispatch_policy(
     data: *mut c_void,
     archive_handle: *mut c_void,
     operation: i32,
@@ -316,7 +316,7 @@ unsafe fn dispatch_policy<'a>(
     }
     // SAFETY: run_policy installs this pointer from a live stack context and the
     // shared policy invokes the trampoline synchronously without retaining it.
-    let context = unsafe { &mut *data.cast::<PolicyContext<'a, 'a, 'a>>() };
+    let context = unsafe { &mut *data.cast::<PolicyContext<'_, '_, '_>>() };
     let saved_archive = unsafe { ptr::read_unaligned(context.slots.saved_archive) };
     if archive_handle != context.policy_handle && archive_handle != saved_archive {
         if context.error.is_none() {

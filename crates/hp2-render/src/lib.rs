@@ -10,6 +10,7 @@ pub mod console;
 #[cfg(feature = "coretext")]
 pub mod coretext_sys;
 pub mod dynamic_items;
+pub mod error;
 #[cfg(feature = "freetype")]
 pub mod fontconfig_sys;
 #[cfg(feature = "freetype")]
@@ -56,3 +57,5 @@ pub mod sprite_filter;
 pub mod state;
 pub mod stats;
 pub mod stats_presentation;
+
+pub use error::{RenderError, TextLayoutError};

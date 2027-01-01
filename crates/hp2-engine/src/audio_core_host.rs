@@ -38,7 +38,7 @@ impl<'a> CoreHost<'a> {
 
     pub(crate) fn audio_radius_multiplier(&self) -> f32 {
         // SAFETY: shared process global; this engine-thread read mirrors native access.
-        unsafe { hp2_core::audio_globals::GAudioMaxRadiusMultiplier }
+        unsafe { hp2_core::audio_globals::G_AUDIO_MAX_RADIUS_MULTIPLIER }
     }
 
     pub(super) fn fail<T>(&mut self, context: &str) -> HostResult<T> {

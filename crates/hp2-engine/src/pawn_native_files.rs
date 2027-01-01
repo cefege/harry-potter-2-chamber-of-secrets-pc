@@ -1161,17 +1161,20 @@ pub unsafe fn get_next_int_desc(
     get_next_int_desc_with(&mut NativeRegistryLookup(svc), class_name, current_int)
 }
 
+/// One Cache section entry: its key and value as UTF-16 units.
+pub(crate) type CacheEntry = (Vec<u16>, Vec<u16>);
+
 /// Operations used by the shared cache-entry selection kernel.
 pub(crate) trait CacheEntryOps {
     type Error;
-    fn cache_entries(&mut self) -> Result<Vec<(Vec<u16>, Vec<u16>)>, Self::Error>;
+    fn cache_entries(&mut self) -> Result<Vec<CacheEntry>, Self::Error>;
 }
 
 /// Selects the `num`-th non-empty Cache section entry in its original order.
 pub(crate) fn get_cache_entry_with<O: CacheEntryOps>(
     ops: &mut O,
     num: i32,
-) -> Result<Option<(Vec<u16>, Vec<u16>)>, O::Error> {
+) -> Result<Option<CacheEntry>, O::Error> {
     let entries = ops.cache_entries()?;
     let empty: Vec<bool> = entries.iter().map(|(_, value)| value.is_empty()).collect();
     let index = cache_entry_index(num, &empty);
@@ -1183,7 +1186,7 @@ struct NativeCacheEntryOps<'a>(&'a Hp2PawnNativeFilesServices);
 impl CacheEntryOps for NativeCacheEntryOps<'_> {
     type Error = i32;
 
-    fn cache_entries(&mut self) -> Result<Vec<(Vec<u16>, Vec<u16>)>, Self::Error> {
+    fn cache_entries(&mut self) -> Result<Vec<CacheEntry>, Self::Error> {
         // SAFETY: the service snapshots the Cache section and returns its count.
         let count = unsafe { native_value!(self.0.cache_entries) };
         let mut entries = Vec::with_capacity(count.max(0) as usize);

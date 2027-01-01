@@ -208,6 +208,9 @@ unsafe fn construct(a: CoreAccess<'_>, class: *mut UClass, outer: *mut UObject, 
 }
 
 // The fixture owns these NEW objects exclusively. This is not a nested root lease.
+/// Captured script error: message, call stack and optional dump path.
+type CapturedError = (Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>);
+
 struct FixtureRoots<'owner> {
     access: CoreAccess<'owner>,
     added: [*mut UObject; 3],
@@ -307,7 +310,7 @@ struct FullOutcome {
     after: CanvasState,
     logs: Vec<(Vec<u32>, Vec<u32>)>,
     debug_calls: u32,
-    error: Option<(Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>)>,
+    error: Option<CapturedError>,
 }
 
 fn program_with_property(canvas: i32, texture: i32, property: i32) -> Vec<u8> {

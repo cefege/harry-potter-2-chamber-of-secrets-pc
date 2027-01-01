@@ -1,6 +1,6 @@
 //! Frozen Core.Object VM-versus-production differential; requires the retail profile.
 use std::{cell::Cell, fs, mem::MaybeUninit, path::PathBuf, ptr};
-use hp2_abi::engine::generated::{UFunction, UObject};
+use hp2_abi::engine::generated::UFunction;
 use hp2_core::{
     compiled_script::generated_registry::SCRIPT_BINDINGS,
     core_access::{CompiledCallPhase, CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult, VmObservation},

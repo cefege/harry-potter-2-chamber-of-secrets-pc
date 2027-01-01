@@ -223,10 +223,6 @@ impl Hp2LevelLifecycleServices {
         let status = unsafe { (self.event_end_state)(actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn set_base_null(&self, actor: *mut c_void) -> Result<(), i32> {
-        let status = unsafe { (self.set_base_null)(actor) };
-        if status == 0 { Ok(()) } else { Err(status) }
-    }
     unsafe fn hash_remove_actor_thorough(&self, hash: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.hash_remove_actor_thorough)(hash, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
@@ -237,14 +233,6 @@ impl Hp2LevelLifecycleServices {
     }
     unsafe fn event_destroyed(&self, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.event_destroyed)(actor) };
-        if status == 0 { Ok(()) } else { Err(status) }
-    }
-    unsafe fn set_owner_null(&self, actor: *mut c_void) -> Result<(), i32> {
-        let status = unsafe { (self.set_owner_null)(actor) };
-        if status == 0 { Ok(()) } else { Err(status) }
-    }
-    unsafe fn end_touch(&self, this_actor: *mut c_void, other: *mut c_void) -> Result<(), i32> {
-        let status = unsafe { (self.end_touch)(this_actor, other) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
     unsafe fn event_lost_child(&self, owner: *mut c_void, child: *mut c_void) -> Result<(), i32> {

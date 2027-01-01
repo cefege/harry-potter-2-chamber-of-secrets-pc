@@ -19,6 +19,9 @@ const CPF_PARM: u32 = 0x80;
 const CPF_RETURN_PARM: u32 = 0x400;
 static ALL_PRESENT: [bool; u8::MAX as usize] = [true; u8::MAX as usize];
 
+/// Catalog epoch, package SHA-256 and root name last verified for a linker.
+type CheckedPackageProfile = (u64, [u8; 32], i32);
+
 #[derive(Default)]
 pub(crate) struct ScriptRuntime {
     registry: RefCell<ScriptBindingRegistry>,
@@ -26,7 +29,7 @@ pub(crate) struct ScriptRuntime {
     pub(crate) replication: RefCell<crate::replication_binding::ReplicationRuntime>,
     pub(crate) frame_free: crate::frame_free_native::FrameFreeRegistry,
     catalog_epoch: Cell<u64>,
-    profiles: RefCell<FastMap<usize, (u64, [u8; 32], i32)>>,
+    profiles: RefCell<FastMap<usize, CheckedPackageProfile>>,
     roots: Cell<*const RootFrame>,
     /// The lvalue slots of the innermost executing compiled body, for the compiled
     /// body's `Frame` and for the interpreted or compiled callees it calls.
@@ -60,11 +63,13 @@ struct InitializedLvalue {
     previous: *const InitializedLvalue,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 struct InitializedLvalueGuard<'a> {
     runtime: &'a ScriptRuntime,
     previous: *const InitializedLvalue,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl Drop for InitializedLvalueGuard<'_> {
     fn drop(&mut self) { self.runtime.initialized_lvalues.set(self.previous); }
 }
@@ -716,6 +721,7 @@ impl<'owner> CoreAccess<'owner> {
         unsafe { self.with_root_frame(object, function, &root, &[], body) }
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     pub(crate) fn with_initialized_lvalue<R>(self, address: *mut c_void, extent: usize, body: impl FnOnce() -> R) -> R {
         let runtime = self.script_runtime();
         let value = InitializedLvalue { address, extent, previous: runtime.initialized_lvalues.get() };

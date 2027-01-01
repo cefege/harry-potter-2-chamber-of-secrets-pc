@@ -7,6 +7,9 @@ use hp2_core::{ScriptBodyStatements, ScriptPreCallDecision, vm_owner::StepContro
 use std::mem::offset_of;
 
 const SITES: [(usize, usize); 3] = [(0x11a, 0x12e), (0x131, 0x145), (0x148, 0x15c)];
+/// Captured script error: message, call stack and optional dump path.
+type CapturedError = (Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>);
+
 #[derive(Clone, Copy)]
 struct Selection { function: *mut UFunction, canvas: *mut UCanvas, base: *const u8 }
 thread_local! {
@@ -165,7 +168,7 @@ unsafe fn canvas_state(c: *mut UCanvas) -> CanvasState {
     } }
 }
 #[derive(Debug, PartialEq, Eq)]
-struct Outcome { before: CanvasState, after: CanvasState, logs: Vec<(Vec<u32>, Vec<u32>)>, error: Option<(Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>)>, debug_calls: u32 }
+struct Outcome { before: CanvasState, after: CanvasState, logs: Vec<(Vec<u32>, Vec<u32>)>, error: Option<CapturedError>, debug_calls: u32 }
 
 fn run_one(selected: bool, expected_script: Option<&[u8]>) -> (Vec<u8>, Outcome) {
     let mode = if selected { "selected" } else { "canonical" };

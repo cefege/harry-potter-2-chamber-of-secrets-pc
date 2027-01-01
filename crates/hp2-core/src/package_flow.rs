@@ -6,7 +6,6 @@ use crate::name::{self, PublishedNames};
 use hp2_abi::engine::generated::{FName, FObjectExport, TArrayRaw};
 #[path = "package_save.rs"]
 pub(crate) mod package_save;
-use self::package_save as shared_package_save;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ptr;
@@ -277,7 +276,8 @@ pub(crate) unsafe fn initialize_remaps(names: PublishedNames) -> Result<()> {
             crate::ansi::wide(b"UnrealShare\0").as_ptr(),
             name::FNAME_ADD,
         ).map_err(|_| 1)?;
-        let remaps = (*(&raw mut PACKAGE_REMAPS)).as_mut().ok_or(1)? as *mut _;
+        let slot = &raw mut PACKAGE_REMAPS;
+        let remaps = (*slot).as_mut().ok_or(1)? as *mut _;
         RemapBuffer::push(remaps, NameRemap { from: from.index, to: to.index })
     }
 }
@@ -1635,7 +1635,8 @@ impl Flow<'_> {
                 // SAFETY: only this serialized lookup accesses the map, and the
                 // snapshot is complete before CreateCall/LoadObjectCall reentry.
                 let mut remaps = unsafe {
-                    let owner = (*(&raw const PACKAGE_REMAPS)).as_ref().ok_or(1)? as *const _;
+                    let slot = &raw const PACKAGE_REMAPS;
+                    let owner = (*slot).as_ref().ok_or(1)? as *const _;
                     remap_snapshot(owner, name)?
                 };
                 let remapped = (|| {
@@ -1982,7 +1983,8 @@ mod tests {
         let state = context.cast::<RemapAllocatorState>();
         if unsafe { (*state).reenter_lookup } {
             unsafe { (*state).reenter_lookup = false };
-            let owner = unsafe { (*(&raw const PACKAGE_REMAPS)).as_ref().unwrap() as *const RemapBuffer<NameRemap> };
+            let slot = &raw const PACKAGE_REMAPS;
+            let owner = unsafe { (*slot).as_ref().unwrap() as *const RemapBuffer<NameRemap> };
             // Reject premature publication without reading uninitialized memory.
             if unsafe { (*owner).len != 0 && (*owner).data.is_null() } {
                 return 92;
@@ -2049,7 +2051,8 @@ mod tests {
         let arrays = allocator.services();
         allocator.reenter_lookup = true;
         unsafe { (&raw mut PACKAGE_REMAPS).write(Some(RemapBuffer::new(arrays))) };
-        let owner = unsafe { (*(&raw mut PACKAGE_REMAPS)).as_mut().unwrap() as *mut RemapBuffer<NameRemap> };
+        let slot = &raw mut PACKAGE_REMAPS;
+        let owner = unsafe { (*slot).as_mut().unwrap() as *mut RemapBuffer<NameRemap> };
         unsafe { RemapBuffer::push(owner, NameRemap { from: 4, to: 7 }) }.unwrap();
         assert_eq!(allocator.reentrant_snapshot_len, Some(0));
         let mut snapshot = unsafe { remap_snapshot(owner, 4) }.unwrap();

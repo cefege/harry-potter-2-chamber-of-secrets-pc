@@ -1,5 +1,5 @@
 //! Full codec sequencing with native lexical archive/time temporary scopes.
-use crate::download_codec::CodecResult;
+use crate::download_codec::{CodecError, CodecResult};
 use std::ffi::c_void;
 
 /// cbindgen:prefix-with-name
@@ -63,7 +63,7 @@ impl FullIo {
     fn call(&self, leaf: Hp2CodecFullLeaf, io: &mut Hp2CodecFullIo) -> CodecResult<()> {
         // SAFETY: invocation contract; the table is immutable, owner stays raw.
         let status = unsafe { (self.services.invoke)(self.services.context, leaf, io) };
-        if status == 0 { Ok(()) } else { Err(()) }
+        if status == 0 { Ok(()) } else { Err(CodecError) }
     }
     fn integer(&self, leaf: Hp2CodecFullLeaf) -> CodecResult<i32> {
         let mut io = Hp2CodecFullIo::default();
@@ -123,7 +123,7 @@ unsafe extern "C" fn stage_continuation(context: *mut c_void, scope: *mut c_void
     let call = unsafe { &mut *context.cast::<StageCall<'_>>() };
     match unsafe { stage(call, scope) } {
         Ok(()) => 0,
-        Err(()) => 1,
+        Err(CodecError) => 1,
     }
 }
 

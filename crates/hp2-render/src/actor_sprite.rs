@@ -1,12 +1,13 @@
 //! Actor draw policy. Each service invocation is a typed SDK leaf; no engine
 //! reference is retained across a callback. Failure deliberately skips restoration.
+use crate::RenderError;
 use core::ffi::c_void;
 use hp2_abi::{FCoords, FPlane, FVector};
 use hp2_core::math::{self, FRotator, plane_scale as scale_color};
 
 /// Opaque SDK object pointer used by actor sprite operations.
 pub type Object = *mut c_void;
-type Result<T, E = ()> = core::result::Result<T, E>;
+type Result<T, E = RenderError> = core::result::Result<T, E>;
 #[repr(C)]
 pub struct ActorSpriteServices {
     pub context: Object,
@@ -361,7 +362,7 @@ impl ActorSpriteFieldAccess for u32 {
     }
 }
 impl ActorSpriteOps for ActorSpriteServices {
-    type Error = ();
+    type Error = RenderError;
 
     unsafe fn read_i32(&self, object: Object, field: ActorI32Field) -> Result<i32> {
         unsafe { self.get(field.id(), object) }
@@ -438,34 +439,34 @@ impl ActorSpriteOps for ActorSpriteServices {
 }
 trait ActorSpriteLeafAccess {
     unsafe fn invoke(
-        ops: &impl ActorSpriteOps<Error = ()>,
+        ops: &impl ActorSpriteOps<Error = RenderError>,
         object: Object,
         value: &mut Self,
     ) -> Result<()>;
 }
 
 impl ActorSpriteLeafAccess for Icon {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = ()>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
         unsafe { ops.draw_icon(value) }
     }
 }
 impl ActorSpriteLeafAccess for Lighting {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = ()>, object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, object: Object, value: &mut Self) -> Result<()> {
         unsafe { ops.render_light(object, value) }
     }
 }
 impl ActorSpriteLeafAccess for Circle {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = ()>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
         unsafe { ops.draw_circle(value) }
     }
 }
 impl ActorSpriteLeafAccess for Line {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = ()>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
         unsafe { ops.draw_line(value) }
     }
 }
 impl ActorSpriteLeafAccess for BoxDraw {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = ()>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
         unsafe { ops.draw_selection_box(value) }
     }
 }
@@ -474,7 +475,7 @@ impl ActorSpriteServices {
     unsafe fn get<T: Copy>(&self, op: u32, object: Object) -> Result<T> {
         let mut value = core::mem::MaybeUninit::<T>::uninit();
         if unsafe { (self.call)(self.context, op, object, value.as_mut_ptr().cast()) } == 0 {
-            return Err(());
+            return Err(RenderError);
         }
         Ok(unsafe { value.assume_init() })
     }
@@ -488,14 +489,14 @@ impl ActorSpriteServices {
             )
         } == 0
         {
-            Err(())
+            Err(RenderError)
         } else {
             Ok(())
         }
     }
     unsafe fn leaf<T>(&self, op: u32, object: Object, value: &mut T) -> Result<()> {
         if unsafe { (self.call)(self.context, op, object, (value as *mut T).cast()) } == 0 {
-            Err(())
+            Err(RenderError)
         } else {
             Ok(())
         }
@@ -503,18 +504,12 @@ impl ActorSpriteServices {
     unsafe fn run(&self, op: u32, object: Object) -> Result<()> {
         unsafe { self.leaf(op, object, &mut 0i32) }
     }
-    unsafe fn int(&self, op: u32, object: Object) -> Result<i32> {
-        unsafe { self.get(op, object) }
-    }
-    unsafe fn float(&self, op: u32, object: Object) -> Result<f32> {
-        unsafe { self.get(op, object) }
-    }
     unsafe fn ptr(&self, op: u32, object: Object) -> Result<Object> {
         unsafe { self.get(op, object) }
     }
 }
 
-trait ActorSpritePolicyOps: ActorSpriteOps<Error = ()> {
+trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
     unsafe fn get<T: ActorSpriteFieldAccess>(&self, op: u32, object: Object) -> Result<T> {
         unsafe { T::read_from(self, object, op) }
     }
@@ -887,7 +882,7 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = ()> {
         }
     }
 }
-impl<T: ActorSpriteOps<Error = ()>> ActorSpritePolicyOps for T {}
+impl<T: ActorSpriteOps<Error = RenderError>> ActorSpritePolicyOps for T {}
 fn plane(x: f32, y: f32, z: f32, w: f32) -> FPlane {
     FPlane { x, y, z, w }
 }
@@ -907,7 +902,7 @@ fn clamp(x: f32, lo: f32, hi: f32) -> f32 {
 ///
 /// # Safety
 /// The host must keep every object and coordinate buffer live for each operation.
-pub unsafe fn draw_with_ops<S: ActorSpriteOps<Error = ()>>(ops: &S) -> Result<(), ()> {
+pub unsafe fn draw_with_ops<S: ActorSpriteOps<Error = RenderError>>(ops: &S) -> Result<(), RenderError> {
     unsafe fn body<S: ActorSpritePolicyOps>(s: &S) -> Result<()> {
         unsafe {
             s.run(108, NIL)?;

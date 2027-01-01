@@ -68,17 +68,14 @@ enum Event {
     IsA(usize, i32),
     FindClass,
     Spawn(usize),
-    Collision(usize),
     Zone(usize, bool),
     Far([f32; 3], i32, i32),
     Move([f32; 3]),
-    Size(f32, f32),
     Pass2([f32; 3], [f32; 3], f32),
     /// Real `walkMove` collision move / undo move (`APawn` pawn services).
     PawnMove([f32; 3]),
     PawnFar([f32; 3]),
     Trace([f32; 3], [f32; 3], [f32; 3]),
-    Extent,
     Failed(i32),
     Reach([f32; 3], u8),
 }
@@ -151,10 +148,6 @@ unsafe extern "C" fn spawn(ctx: *const Hp2SpawnActorContext, _: usize, out: *mut
     });
     0
 }
-unsafe extern "C" fn collision(actor: *mut c_void) -> i32 {
-    setup(|f| f.events.push(Event::Collision(actor as usize)));
-    0
-}
 unsafe extern "C" fn zone(_: *mut c_void, actor: *mut c_void) -> i32 {
     setup(|f| {
         f.events.push(Event::Zone(actor as usize, unsafe {
@@ -211,14 +204,6 @@ unsafe extern "C" fn move_actor(
         }
     });
     status
-}
-unsafe extern "C" fn size(actor: *mut c_void, radius: f32, height: f32) -> i32 {
-    setup(|f| f.events.push(Event::Size(radius, height)));
-    unsafe {
-        (*actor.cast::<APawn>()).base.collision_radius = radius;
-        (*actor.cast::<APawn>()).base.collision_height = height;
-    }
-    0
 }
 unsafe extern "C" fn reach(actor: *mut c_void, end: *const c_void, out: *mut i32) -> i32 {
     let mut status = 0;
@@ -312,13 +297,6 @@ unsafe extern "C" fn trace(
                 .unwrap_or_else(|| hit(1.0, v(0.0, 0.0, 0.0)));
         }
     });
-    0
-}
-unsafe extern "C" fn extent(_: *mut c_void, out: *mut c_void) -> i32 {
-    setup(|f| f.events.push(Event::Extent));
-    unsafe {
-        *out.cast::<FVector>() = v(18.0, 18.0, 39.0);
-    }
     0
 }
 unsafe extern "C" fn failed(reason: i32) -> i32 {

@@ -46,7 +46,7 @@ pub unsafe fn parse_float_with<E>(
 }
 
 /// Parses a localized boolean value following a key. Recognized true spellings
-/// are `On`, `True`, `GTrue`, and `1`; every other found value is false.
+/// are `On`, `True`, `G_TRUE`, and `1`; every other found value is false.
 ///
 /// # Safety
 /// `stream`, `matched`, and `localized_true` must be NUL-terminated `TCHAR`

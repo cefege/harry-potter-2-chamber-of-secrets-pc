@@ -234,6 +234,7 @@ unsafe fn custom_subtitle(a: CoreAccess<'_>, hud: *mut UObject, c: *mut UObject,
         result?; cleaned?; need(a, c)
     }
 }
+#[expect(clippy::too_many_arguments, reason = "forwards the subtitle event's parameters to either the canonical or the script-overridden draw")]
 unsafe fn draw_subtitle(a: CoreAccess<'_>, manager: *mut UObject, hud: *mut UObject, c: *mut UObject, f: *mut UFunction, text: &str, y: i32, height: i32, tint: [u8; 4], canonical: *mut UFunction, scaled: bool) -> RuntimeResult<()> {
     unsafe {
         need(a, hud)?;

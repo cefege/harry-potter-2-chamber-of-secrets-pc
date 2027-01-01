@@ -1,10 +1,12 @@
 //! `URender::Precache` traversal policy.
 
+use crate::RenderError;
+
 /// Runs the model-surface then global-texture precache passes.
 ///
 /// The Engine render owner supplies object iteration, texture locks and device
 /// calls; this policy controls their ordering and material-flag selection.
-pub fn precache(mut query: impl FnMut(u32, i32) -> Result<i32, ()>) -> Result<(), ()> {
+pub fn precache(mut query: impl FnMut(u32, i32) -> Result<i32, RenderError>) -> Result<(), RenderError> {
     // Model iterator: 0 done, 1 surface count, 2 texture present, 3 surface
     // flags, 4 OR flags into texture, 5 parametric, 6 lock/precache/unlock,
     // 7 next model.
@@ -37,7 +39,7 @@ pub fn precache(mut query: impl FnMut(u32, i32) -> Result<i32, ()>) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::precache;
+    use super::{RenderError, precache};
 
     #[test]
     fn precache_preserves_model_surface_then_texture_iterator_order() {
@@ -121,12 +123,12 @@ mod tests {
                     .expect("precache made an unexpected later callback");
                 assert_eq!((op, index), (expected_op, expected_index));
                 if position == fail_at {
-                    Err(())
+                    Err(RenderError)
                 } else {
                     Ok(value)
                 }
             });
-            assert_eq!(result, Err(()), "query {fail_at} must fail");
+            assert_eq!(result, Err(RenderError), "query {fail_at} must fail");
             let expected: Vec<_> = script[..=fail_at]
                 .iter()
                 .map(|&(op, index, _)| (op, index))

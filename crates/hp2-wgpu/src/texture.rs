@@ -1074,14 +1074,14 @@ mod tests {
                     .collect();
                 assert_eq!(actual, reference, "two-stage reference, mode {mode:?}");
                 assert_eq!(actual.len(), indices.len() * 4);
-                for (index, pixel) in indices.iter().zip(actual.chunks_exact(4)) {
+                for (index, pixel) in indices.iter().zip(actual.as_chunks::<4>().0) {
                     let color = palette[*index as usize];
                     let expected = if mode == P8MaskMode::Masked && *index == 0 {
                         [0, 0, 0, 0]
                     } else {
                         [color.r, color.g, color.b, color.a]
                     };
-                    assert_eq!(pixel, expected, "palette index {index}, mode {mode:?}");
+                    assert_eq!(*pixel, expected, "palette index {index}, mode {mode:?}");
                 }
                 assert_eq!(palette, original, "palette changed in mode {mode:?}");
             }

@@ -1,6 +1,5 @@
 //! Canonical Engine file-channel lifetime and receive dispatch.
 
-use crate::net_chan::ChannelTickOps;
 use hp2_abi::engine::generated::{FInBunch, FOutBunch, FPackageInfo, UChannel, UFileChannel, UNetConnection, UNetDriver, UPackageMap, UObject};
 use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreAccess, RuntimeError, RuntimeResult}, core_class_specs::{NativeClassSpec, NativeRecordKind}, object_owner::ClassOps};
 use std::{alloc::Layout, cell::Cell, ffi::c_void, fs::{self, File}, io::Read, path::PathBuf, ptr};
@@ -252,7 +251,7 @@ impl crate::net_chan::FileReceiveOps for CoreFileReceiveOps<'_> {
             max: ptr::addr_of_mut!((*list).max),
         };
         {
-            array_storage::remove(slots, index, 1, std::mem::size_of::<FPackageInfo>() as i32, b"FPackageInfo\0".as_ptr().cast(), array_storage::system_allocator())
+            array_storage::remove(slots, index, 1, std::mem::size_of::<FPackageInfo>() as i32, c"FPackageInfo".as_ptr().cast(), array_storage::system_allocator())
         }.map_err(|_| RuntimeError::new("Unable to remove skipped package metadata"))
     }}
     unsafe fn set_source_filename(&mut self, channel: *mut UFileChannel, url: crate::net_chan::FileReceiveUrl, _index: i32) -> RuntimeResult<()> {

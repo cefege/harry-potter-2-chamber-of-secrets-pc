@@ -1588,7 +1588,7 @@ unsafe fn owned_by(this: *mut c_void, test: *mut c_void) -> bool {
     false
 }
 
-/// `AActor::WorldSoundRadius` is shared with the public actor ABI wrapper.
+// `AActor::WorldSoundRadius` is shared with the public actor ABI wrapper.
 
 /// `FActorPriority(ViewPos, ViewDir, InConnection, InActor)` (`UnLevTic.cpp:91-131`).
 ///
@@ -1970,7 +1970,6 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
     mark: *mut c_void,
     engine_mark: *mut c_void,
 ) -> Result<(), O::Error> {
-    const KIND_APLAYERPAWN: i32 = 1;
     const LEVELTICK_TIME_ONLY: i32 = 0;
     const LEVELTICK_VIEWPORTS_ONLY: i32 = 1;
     unsafe {

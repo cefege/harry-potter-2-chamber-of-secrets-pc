@@ -74,7 +74,6 @@ pub(crate) trait TickOps {
     unsafe fn engine_key(&self, engine: *mut c_void, viewport: *mut c_void, key: i32) -> Result<(), Self::Error>;
     unsafe fn engine_input_event(&self, engine: *mut c_void, viewport: *mut c_void, key: i32, state: i32, delta: f32) -> Result<(), Self::Error>;
     unsafe fn g_ticks_increment(&self) -> Result<(), Self::Error>;
-    unsafe fn string_nonempty(&self, value: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn level_info_pauser_nonempty(&self, info: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn pending_error_nonempty(&self, pending: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn pending_fail_code_nonempty(&self, pending: *mut c_void) -> Result<i32, Self::Error>;
@@ -86,7 +85,6 @@ pub(crate) trait TickOps {
 
 impl TickOps for S {
     type Error = i32;
-    unsafe fn string_nonempty(&self, value: *mut c_void) -> Result<i32, i32> { unsafe { S::string_nonempty(self, value) } }
     unsafe fn level_info_pauser_nonempty(&self, info: *mut c_void) -> Result<i32, i32> { unsafe { super::level_info_pauser_nonempty(self, info) } }
     unsafe fn pending_error_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> { unsafe { super::pending_error_nonempty(self, pending) } }
     unsafe fn pending_fail_code_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> { unsafe { super::pending_fail_code_nonempty(self, pending) } }
@@ -212,7 +210,7 @@ pub unsafe fn get_max_tick_rate(s: &S, e: *mut c_void) -> Result<f32, i32> {
 /// # Safety
 /// Engine handles must be the live objects the C++ shell passes. Null
 /// `Client`/`GLevel` dereferences crash as the original does.
-pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<(), O::Error> {
+pub(crate) unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<(), O::Error> {
     unsafe {
         if s.replay_paused(e)? != 0 {
             return Ok(());

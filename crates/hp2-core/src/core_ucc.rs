@@ -3,7 +3,7 @@
 use crate::ansi::Tchar;
 use crate::core_access::{CoreAccess, CoreOptions, CoreOwner, CoreProcessMode, RuntimeError, RuntimeResult};
 use crate::name_owner::FindName;
-use hp2_abi::engine::generated::{FRegistryObjectInfo, TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UStruct};
+use hp2_abi::engine::generated::{FRegistryObjectInfo, TArrayRaw, UClass, UField, UObject, UProperty, UStruct};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, OsString, c_char, c_void};
 use std::fs::{File, OpenOptions};
@@ -16,7 +16,6 @@ use std::ptr;
 const LOAD_NO_FAIL: u32 = 0x0001;
 const LOAD_NO_WARN_AND_QUIET: u32 = 0x2002;
 const LOAD_DISALLOW_FILES: u32 = 0x0040;
-const RF_HAS_STACK: u32 = 0x0200_0000;
 const PROPERTY_IMPORT_LOCALIZED: u32 = 1;
 
 struct Runtime<O: UccOwner> {
@@ -207,10 +206,13 @@ where
     }
 }
 
+/// Registry object, class and meta-class text discovered for one row.
+type RegistryRow = (Vec<u32>, Vec<u32>, Vec<u32>);
+
 struct DirectRegistryDiscovery<'a> {
     access: CoreAccess<'a>,
     system: *mut crate::core_records::SystemRecord,
-    rows: RefCell<Vec<(Vec<u32>, Vec<u32>, Vec<u32>)>>,
+    rows: RefCell<Vec<RegistryRow>>,
 }
 
 struct DirectRegistryFiles(Vec<OsString>);
@@ -302,7 +304,7 @@ struct RegistryStorage {
 }
 
 impl RegistryStorage {
-    fn new(rows: Vec<(Vec<u32>, Vec<u32>, Vec<u32>)>) -> RuntimeResult<Self> {
+    fn new(rows: Vec<RegistryRow>) -> RuntimeResult<Self> {
         let mut strings = Vec::with_capacity(rows.len() * 3);
         for (object, class, meta) in rows {
             for text in [object, class, meta] {
@@ -310,7 +312,7 @@ impl RegistryStorage {
             }
         }
         let mut entries = Vec::with_capacity(strings.len() / 3);
-        for row in strings.chunks_exact(3) {
+        for row in strings.as_chunks::<3>().0 {
             entries.push(FRegistryObjectInfo {
                 object: fstring_array(row[0].as_ptr().cast_mut().cast(), row[0].len()),
                 class: fstring_array(row[1].as_ptr().cast_mut().cast(), row[1].len()),

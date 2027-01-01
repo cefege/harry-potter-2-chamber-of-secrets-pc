@@ -1,5 +1,7 @@
 //! Canonical Rust ownership and typed Core adapter for SDL-backed client/viewports.
-use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, UCanvas, UClient, UEngine, UGameEngine, UInput, UObject, ULevel, UViewport, USDLClient, USDLViewport};
+use hp2_abi::engine::generated::{TArrayRaw, UCanvas, UClient, UEngine, UGameEngine, UInput, UObject, UViewport, USDLClient, USDLViewport};
+#[cfg(feature = "native-window")]
+use hp2_abi::engine::generated::{AActor, ALevelInfo, ULevel};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind};
 use hp2_core::object_archive::ObjectArchive;
@@ -609,6 +611,7 @@ impl PlatformOwnerState {
         !viewport.is_null() && self.viewports.borrow().contains(&(viewport as usize))
     }
     /// The live viewport that owns an SDL window (the game has exactly one).
+    #[cfg(feature = "native-window")]
     pub(crate) fn primary_viewport(&self) -> Option<*mut USDLViewport> {
         self.viewports.borrow().iter().copied().map(|v| v as *mut USDLViewport)
             .filter(|v| hp2_platform::background_mode() || unsafe { !ptr::addr_of!((**v).sdl_window).read_unaligned().is_null() }).min()
@@ -994,6 +997,7 @@ fn high_dpi_flags(flags: u32) -> u32 {
 /// # Safety
 /// `viewport` must be a live registered viewport and SDL video must already be initialized.
 pub unsafe fn open_viewport_window(
+    #[cfg_attr(not(feature = "native-window"), expect(unused_variables, reason = "only the native-window build opens an SDL window"))]
     access: CoreAccess<'_>,
     viewport: *mut USDLViewport,
     temporary: bool,

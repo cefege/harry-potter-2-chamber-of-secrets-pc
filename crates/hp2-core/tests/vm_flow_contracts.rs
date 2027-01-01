@@ -27,7 +27,6 @@ struct Frame {
     branch_redirect: Option<usize>,
     debugger_live: bool,
     no_node: bool,
-    object: u64,
     label: i32,
 }
 thread_local! { static ACTIVE: Cell<*mut Frame> = const { Cell::new(ptr::null_mut()) }; }
@@ -44,7 +43,6 @@ impl Frame {
             branch_redirect: None,
             debugger_live: false,
             no_node: false,
-            object: 0x1234,
             label: 7,
         });
         f.script[..bytes.len()].copy_from_slice(bytes);

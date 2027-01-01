@@ -1,9 +1,11 @@
 //! Direct Core event execution and canonical Core VM native binding.
 
+#[cfg(any(test, feature = "script-reference"))]
 use crate::canonical_vm_native::{CanonicalVmNative, FrameFreeNativeSpec};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_native_catalog;
 use crate::object_owner::{CanonicalNativeBinding, OwnedFunctionRecord};
+#[cfg(any(test, feature = "script-reference"))]
 use crate::vm_owner::{VmExecutor, VmHost};
 use hp2_abi::engine::generated::{FFrame, FStateFrame, TArrayRaw, UField, UFunction, UObject, UTexture};
 use std::{cell::{Cell, RefCell}, ffi::c_void, marker::PhantomData, ptr};
@@ -17,6 +19,7 @@ pub(crate) struct InterpretedStateStatement {
     frame: *mut FStateFrame,
     epoch: u64,
     lease: crate::script_state::StateFrameLease,
+    #[cfg(any(test, feature = "script-reference"))]
     discard: Cell<*mut c_void>,
     previous: *const InterpretedStateStatement,
 }
@@ -37,6 +40,7 @@ impl InterpretedStateStatement {
     }
 
     /// The statement lease and lexical scope retain this marker slot across reentry.
+    #[cfg(any(test, feature = "script-reference"))]
     unsafe fn with_discarded_result<T>(
         statement: *const Self, result: *mut c_void, run: impl FnOnce() -> T,
     ) -> T {
@@ -54,11 +58,13 @@ impl InterpretedStateStatement {
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 struct InterpretedStatementGuard {
     slot: *const Cell<*const InterpretedStateStatement>,
     previous: *const InterpretedStateStatement,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl Drop for InterpretedStatementGuard {
     fn drop(&mut self) {
         // The owner outlives this lexical scope; no callback occurs in Drop.
@@ -447,7 +453,9 @@ impl CoreAccess<'_> {
 /// FString-header clearing as `VmExecutor::run_script`. Keep one instance for
 /// the whole body, including loops; never replace it with a null result slot.
 pub struct ScriptBodyStatements {
+    #[cfg(any(test, feature = "script-reference"))]
     result: std::mem::MaybeUninit<[u128; 64]>,
+    #[cfg(any(test, feature = "script-reference"))]
     steps: u64,
 }
 
@@ -545,6 +553,10 @@ impl Default for ScriptBodyStatements {
 }
 
 #[derive(Clone, Copy)]
+#[cfg_attr(
+    not(any(test, feature = "script-reference")),
+    expect(dead_code, reason = "installed in every build; invoked only by the bytecode evaluator behind script-reference")
+)]
 enum ScriptBodyCallback {
     Body(ScriptBodyReplacement),
     Result(ScriptBodyResultReplacement),
@@ -554,6 +566,10 @@ enum ScriptBodyCallback {
 struct ScriptBodyBinding {
     key: &'static str,
     functions: Vec<(*mut UFunction, i32)>,
+    #[cfg_attr(
+        not(any(test, feature = "script-reference")),
+        expect(dead_code, reason = "installed in every build; invoked only by the bytecode evaluator behind script-reference")
+    )]
     callback: ScriptBodyCallback,
 }
 
@@ -1193,6 +1209,7 @@ impl CoreAccess<'_> {
         }
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     pub(crate) fn is_discarded_state_result(self, parser: *mut FFrame, result: *mut c_void) -> bool {
         let statement = unsafe { InterpretedStateStatement::find(self.script_runtime().interpreted_statement.get(), parser) };
         !statement.is_null() && !result.is_null() && unsafe { (*statement).discard.get() == result }
@@ -2009,6 +2026,7 @@ pub(crate) struct ActiveScriptVm {
     frame: *mut FFrame,
     object: *mut c_void,
     function: *mut UFunction,
+    #[cfg(any(test, feature = "script-reference"))]
     body_result: *mut c_void,
     script_base: *mut u8,
     script_length: usize,
@@ -2017,11 +2035,13 @@ pub(crate) struct ActiveScriptVm {
     parameter_size: usize,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 struct ActiveScriptScope<'scope, 'owner> {
     host: &'scope VmHostState<'owner>,
     previous: Option<ActiveScriptVm>,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl<'scope, 'owner> ActiveScriptScope<'scope, 'owner> {
     fn enter(host: &'scope VmHostState<'owner>, active: ActiveScriptVm) -> Self {
         Self { host, previous: host.access.replace_active_script_vm(Some(active)) }
@@ -2032,12 +2052,14 @@ impl<'scope, 'owner> ActiveScriptScope<'scope, 'owner> {
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl Drop for ActiveScriptScope<'_, '_> {
     fn drop(&mut self) {
         self.host.access.replace_active_script_vm(self.previous);
     }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 struct VmHostState<'a> {
     access: CoreAccess<'a>,
     /// The host's own reflected lvalue slots, used unless `shared_lvalues` is set.
@@ -2049,6 +2071,7 @@ struct VmHostState<'a> {
     assignment_sink: std::cell::UnsafeCell<[u8; 16]>,
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl VmHostState<'_> {
     /// The slots every interpreted frame run by this host reads and writes.
     #[inline]
@@ -2381,7 +2404,7 @@ impl VmHost for VmHostState<'_> {
                 let params = unsafe { (*frame).locals.cast::<u8>() };
                 let size = usize::from(unsafe { (*function).parms_size });
                 executed = run_script_scope(self.access, object.cast(), function, params, size, || {
-                let result = match script_body_binding(self.access, function) {
+                match script_body_binding(self.access, function) {
                     // SAFETY: the canonical VM owns these stable records and
                     // locals until this synchronous interpreted call returns.
                     Ok(Some(replace)) => {
@@ -2411,8 +2434,7 @@ impl VmHost for VmHostState<'_> {
                     },
                     Ok(None) => execute(),
                     Err(error) => Err(error),
-                };
-                    result
+                }
                 })?;
                 Ok(())
             },
@@ -2596,9 +2618,8 @@ pub(crate) fn destroy_function_values(
                     locals.add(offset as usize).cast(), std::ptr::null_mut(), 0, None,
                 ) }.map(|_| ())
             };
-            if let Err(error) = outcome {
-                if first_error.is_none() { first_error = Some(error); }
-            }
+            if let Err(error) = outcome
+                && first_error.is_none() { first_error = Some(error); }
         }
         property = unsafe { (*property).constructor_link_next.cast() };
     }
@@ -2829,7 +2850,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
         if element_size <= 0 || count < 0 { return Err(RuntimeError::new("Invalid dynamic array growth")); }
         let slots = unsafe { crate::vm_string::slots(array.cast()) };
         let arrays = array_allocator();
-        unsafe { crate::array_storage::add(slots, count, element_size, b"CoreVmArray\0".as_ptr().cast(), arrays) }
+        unsafe { crate::array_storage::add(slots, count, element_size, c"CoreVmArray".as_ptr().cast(), arrays) }
             .map(|_| ()).map_err(array_error)
     }
 
@@ -2927,6 +2948,7 @@ impl<H: VmHost> crate::vm_variable::VmVariableStorage for DirectVariableStorage<
     fn assignment_sink(&self) -> (*mut u8, usize) { (self.assignment_sink, 16) }
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn variable_operation(operation: crate::vm_owner::VmPropertyOp) -> crate::vm_variable::Hp2VmVariableOp {
     use crate::vm_owner::VmPropertyOp as P;
     use crate::vm_variable::Hp2VmVariableOp as V;
@@ -3115,6 +3137,7 @@ fn call_function<H: VmHost>(
     call_marshalled(access, lvalues, vm, object, function, parent, result, evaluate, None)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn with_discarded_return<R>(
     access: CoreAccess<'_>, frame: *mut FFrame, function: *mut UFunction, result: *mut c_void,
     run: impl FnOnce(*mut c_void) -> RuntimeResult<R>,
@@ -3191,11 +3214,11 @@ fn call_marshalled<H: VmHost>(
                     .ok_or_else(|| RuntimeError::new("Function has too many arguments"))?
                     .write(present);
                 presence_count += 1;
-                let offset = usize::try_from({ (*property).offset })
+                let offset = usize::try_from((*property).offset)
                     .map_err(|_| RuntimeError::new("Invalid function parameter offset"))?;
                 let destination = { params.as_ptr().add(offset) };
                 if property_flags & 0x100 != 0 || (presence_count - 1 < 64 && reference_mask & (1 << (presence_count - 1)) != 0) {
-                    let lvalue = vm.host().reference_argument(vm, parent, destination.cast(), { (*property).element_size as usize })?;
+                    let lvalue = vm.host().reference_argument(vm, parent, destination.cast(), (*property).element_size as usize)?;
                     if lvalue.is_null() {
                         return Err(RuntimeError::new("Function out parameter is not an lvalue"));
                     }
@@ -3224,20 +3247,19 @@ fn call_marshalled<H: VmHost>(
                     }
                     outputs.push((property, lvalue, destination, bool_mask, presence_count - 1));
                 } else {
-                    let extent = usize::try_from({ (*property).element_size }).ok()
-                        .and_then(|element| usize::try_from({ (*property).array_dim }).ok().and_then(|count| element.checked_mul(count)))
+                    let extent = usize::try_from((*property).element_size).ok()
+                        .and_then(|element| usize::try_from((*property).array_dim).ok().and_then(|count| element.checked_mul(count)))
                         .unwrap_or(0);
                     access.with_initialized_lvalue(destination.cast(), extent, || evaluate(vm, function, parent, property, destination.cast()))?;
                     // An omitted optional resolves its receiver default now: after earlier
                     // arguments ran and before later ones can mutate the receiver.
-                    if !present {
-                        if let Some(hook) = native.and_then(|spec| spec.default_for) {
+                    if !present
+                        && let Some(hook) = native.and_then(|spec| spec.default_for) {
                             { hook(access, object.cast(), presence_count - 1, destination)?; }
                         }
-                    }
                 }
             }
-            field = { (*field).next.cast() };
+            field = (*field).next.cast();
         }
         { vm.finish_arguments(parent)?; }
         with_discarded_return(access, parent, function, result, |result| {
@@ -3252,7 +3274,7 @@ fn call_marshalled<H: VmHost>(
                 _ => None,
             };
             // Owns the bytecode foreach loop; independent of the call's storage.
-            let host = |next: &mut dyn FnMut() -> RuntimeResult<bool>| { run_native_iterator(access, parent, || next()) };
+            let host = |next: &mut dyn FnMut() -> RuntimeResult<bool>| { run_native_iterator(access, parent, next) };
             // An absent out argument has no lvalue to commit.
             let destinations = outputs.iter()
                 .filter(|(_, _, _, _, ordinal)| presence[*ordinal])
@@ -3282,7 +3304,7 @@ fn call_marshalled<H: VmHost>(
             });
             if rng_scope.is_open() { call.set_trace_scope_open(); }
             call.set_iteration(&host);
-            return { access.run_frame_free_native(object.cast(), function, spec, &mut call) };
+            return access.run_frame_free_native(object.cast(), function, spec, &mut call);
         }
         let call_result = {
             vm.execute_event_with_presence(object, function, parent, params.as_ptr(), result, Some(presence))
@@ -3362,7 +3384,7 @@ pub(crate) fn write_string(
             slots,
             i32::try_from(count).map_err(|_| RuntimeError::new("Core VM string exceeds INT size"))?,
             std::mem::size_of::<crate::ansi::Tchar>() as i32,
-            b"FString\0".as_ptr().cast(),
+            c"FString".as_ptr().cast(),
             arrays,
         )
     }.map_err(array_error)?;
@@ -3377,7 +3399,7 @@ pub(crate) fn write_string(
         crate::array_storage::shrink(
             slots,
             std::mem::size_of::<crate::ansi::Tchar>() as i32,
-            b"FString\0".as_ptr().cast(),
+            c"FString".as_ptr().cast(),
             arrays,
         )
     }.map_err(array_error)
@@ -3420,9 +3442,9 @@ fn self_name_text(access: CoreAccess<'_>, name: i32) -> String {
         .name_text(name)
         .map(|units| {
             let mut text = String::new();
-            for index in 0..units.len() {
-                if units[index] == 0 { break; }
-                if let Some(unit) = char::from_u32(units[index]) { text.push(unit); }
+            for &unit in units.iter() {
+                if unit == 0 { break; }
+                if let Some(unit) = char::from_u32(unit) { text.push(unit); }
             }
             text
         })
@@ -3519,9 +3541,9 @@ fn convert_string<H: VmHost>(
             unsafe { vm.step_constructed_argument(frame, &raw mut value)?; }
             let text = unsafe {
                 let source = if value != 0 {
-                    (&raw const crate::vm_convert::GTrue).cast::<crate::ansi::Tchar>()
+                    (&raw const crate::vm_convert::G_TRUE).cast::<crate::ansi::Tchar>()
                 } else {
-                    (&raw const crate::vm_convert::GFalse).cast::<crate::ansi::Tchar>()
+                    (&raw const crate::vm_convert::G_FALSE).cast::<crate::ansi::Tchar>()
                 };
                 let mut output = Vec::new();
                 for offset in 0..64 {
@@ -3806,6 +3828,7 @@ fn execute_flow<H: VmHost>(
     Ok(StepControl::Continue)
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 fn event_boundary(
     access: CoreAccess<'_>,
     phase: crate::vm_owner::EventBoundary,

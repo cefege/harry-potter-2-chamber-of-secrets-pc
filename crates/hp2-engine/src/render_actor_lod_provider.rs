@@ -1,5 +1,6 @@
 //! Callback-free Core operations for canonical `ULodMesh` rendering.
 
+use hp2_render::RenderError;
 use super::super::super::URender;
 use hp2_abi::engine::generated::{
     self as generated, AActor, CFSkelHeader, FMeshAnimSeq, FTextureInfo, FSceneNode, MotionChunk,
@@ -23,6 +24,7 @@ use std::{cell::{Cell, RefCell}, ffi::{c_void, CStr}, fmt::{self, Write as _}, m
 static HIGH_DETAIL_MODELS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static FULL_DETAIL_LOD_MODE: i32 = 0;
 
+#[cfg(feature = "renderer-wgpu")]
 pub(crate) fn set_high_detail_models(on: bool) {
     HIGH_DETAIL_MODELS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
@@ -182,9 +184,9 @@ impl crate::skeletal::SkelHost for CoreSkelHost<'_, '_> {
             pivots.clear(); parents.clear();
             pivots.reserve(num);
             parents.reserve(num);
-            for i in 0..num {
+            for (i, bone) in bones[..num].iter().enumerate() {
                 pivots.push(unsafe { (*bases.add(i)).origin });
-                parents.push(bones[i].parent_index);
+                parents.push(bone.parent_index);
             }
             Self::set_array(unsafe { ptr::addr_of_mut!((*mesh).debug_pivots) }, &mut pivots);
             Self::set_array(unsafe { ptr::addr_of_mut!((*mesh).debug_parents) }, &mut parents);
@@ -521,13 +523,16 @@ impl CoreLodDrawOps<'_> {
         if slot.is_none() { *slot = Some(error); }
     }
 
-    fn result<T>(&self, result: RuntimeResult<T>) -> Result<T, ()> {
-        result.map_err(|error| self.record(error))
+    fn result<T>(&self, result: RuntimeResult<T>) -> Result<T, RenderError> {
+        result.map_err(|error| {
+            self.record(error);
+            RenderError
+        })
     }
 
-    fn fail<T>(&self, message: &'static str) -> Result<T, ()> {
+    fn fail<T>(&self, message: &'static str) -> Result<T, RenderError> {
         self.record(RuntimeError::new(message));
-        Err(())
+        Err(RenderError)
     }
 
     fn stat_add(&self, field: unsafe fn(*mut generated::FStats) -> *mut i32, amount: i32) {
@@ -581,13 +586,13 @@ impl CoreLodDrawOps<'_> {
         unsafe { ptr::addr_of_mut!((*mesh_shared::storage()).environment_info).cast() }
     }
 
-    fn stat_result<T>(&self, result: RuntimeResult<T>) -> Result<T, ()> { self.result(result) }
+    fn stat_result<T>(&self, result: RuntimeResult<T>) -> Result<T, RenderError> { self.result(result) }
 
     unsafe fn mesh_view(&self) -> RuntimeResult<(crate::mesh::MeshView<'_>, crate::mesh::OwnerView)> {
         unsafe { super::lod_views(self.mesh, self.actor) }
     }
 
-    fn mesh_texture_ptr(&self, index: i32) -> Result<*mut UTexture, ()> {
+    fn mesh_texture_ptr(&self, index: i32) -> Result<*mut UTexture, RenderError> {
         let state = unsafe { &*self.state };
         let live = unsafe { &*state.live };
         if index < 0 || index >= live.texture_count { return self.fail("LOD mesh texture index is out of range"); }
@@ -602,7 +607,7 @@ impl CoreLodDrawOps<'_> {
         }
     }
 
-    fn finish_lighting(&mut self) -> Result<(), ()> {
+    fn finish_lighting(&mut self) -> Result<(), RenderError> {
         if let Some(setup) = self.light_setup.borrow_mut().take() {
             self.stat_result(crate::render_owner::lighting::finish_actor(self.access, setup))?;
         }
@@ -612,49 +617,48 @@ impl CoreLodDrawOps<'_> {
 
 fn stat_mesh() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_time) } }
 fn stat_get_frame() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_get_frame_time) } }
-fn stat_process() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_process_time) } }
 fn stat_light_setup() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_light_setup_time) } }
 fn stat_light() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_light_time) } }
 fn stat_tmap() -> unsafe fn(*mut generated::FStats) -> *mut i32 { |s| unsafe { ptr::addr_of_mut!((*s).mesh_tmap_time) } }
 
 impl MeshSharedOps for CoreLodDrawOps<'_> {
-    type Error = ();
+    type Error = RenderError;
 
-    unsafe fn allocate_bytes(&mut self, memory: *mut c_void, bytes: usize, alignment: i32, slow_checks: bool, memory_error: *mut i32) -> Result<*mut c_void, ()> {
+    unsafe fn allocate_bytes(&mut self, memory: *mut c_void, bytes: usize, alignment: i32, slow_checks: bool, memory_error: *mut i32) -> Result<*mut c_void, RenderError> {
         if memory.is_null() { return self.fail("LOD mesh has no canonical memory stack"); }
-        let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("LOD mesh allocation exceeds engine limits"));  })?;
+        let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("LOD mesh allocation exceeds engine limits")); RenderError })?;
         let _ = (memory, slow_checks);
         let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-            .ok_or_else(|| { self.record(RuntimeError::new("LOD mesh allocation has no Engine owner"));  })?;
+            .ok_or_else(|| { self.record(RuntimeError::new("LOD mesh allocation has no Engine owner")); RenderError })?;
         match unsafe { engine.memory.push_bytes(size, alignment) } {
             Ok(ptr) => Ok(ptr.cast()),
             Err(error) => {
                 if !memory_error.is_null() { unsafe { *memory_error = 1; } }
                 self.record(error);
-                Err(())
+                Err(RenderError)
             }
         }
     }
 
-    fn batch_capacity(&mut self) -> Result<usize, ()> {
+    fn batch_capacity(&mut self) -> Result<usize, RenderError> {
         self.stat_result(unsafe { crate::render_device_owner::max_vertices(self.access, self.device) }).map(|n| n.max(0) as usize)
     }
 
-    fn draw_triangles(&mut self, batch: &mut MeshBatchDraw) -> Result<(), ()> {
+    fn draw_triangles(&mut self, batch: &mut MeshBatchDraw) -> Result<(), RenderError> {
         self.stat_result(unsafe { crate::render_device_owner::draw_triangles(self.access, self.device, batch.frame.cast(), batch.texture.cast(), batch.vertices.cast::<*mut generated::FTransTexture>().cast(), batch.vertex_count, batch.indices, batch.index_count, batch.flags, batch.span) })
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), ()> { Ok(()) }
-    fn surface_ready(&mut self) -> Result<(), ()> { Ok(()) }
-    fn surface_timer_begin(&mut self) -> Result<(), ()> { self.texture_started.replace(self.stat_start(stat_tmap())); Ok(()) }
-    fn surface_timer_end(&mut self) -> Result<(), ()> { self.stat_finish(stat_tmap(), &self.texture_started); Ok(()) }
-    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), ()> {
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> { Ok(()) }
+    fn surface_ready(&mut self) -> Result<(), RenderError> { Ok(()) }
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> { self.texture_started.replace(self.stat_start(stat_tmap())); Ok(()) }
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> { self.stat_finish(stat_tmap(), &self.texture_started); Ok(()) }
+    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         if *bytes > i32::MAX as usize { self.fail("LOD mesh allocation exceeds engine limits") } else { Ok(()) }
     }
 }
 
 impl LodDrawOps for CoreLodDrawOps<'_> {
-    fn record_vertex_subset(&mut self, count: i32) -> Result<(), ()> {
+    fn record_vertex_subset(&mut self, count: i32) -> Result<(), RenderError> {
         let started = self.stat_start(stat_mesh());
         self.mesh_started.replace(started);
         self.draw_started.replace(started);
@@ -663,7 +667,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         Ok(())
     }
 
-    fn enable_skeletal_debug(&mut self) -> Result<(), ()> {
+    fn enable_skeletal_debug(&mut self) -> Result<(), RenderError> {
         if self.state.is_null() { return self.fail("LOD draw has no live state"); }
         unsafe {
             let skeletal = self.mesh.cast::<USkeletalMesh>();
@@ -673,28 +677,28 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         Ok(())
     }
 
-    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, ()> {
+    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, RenderError> {
         if count < 0 { return self.fail("LOD mesh vertex count is negative"); }
-        let bytes = (count as usize).checked_mul(mem::size_of::<FTransTexture>()).ok_or_else(|| { self.record(RuntimeError::new("LOD mesh vertex allocation overflow"));  })?;
+        let bytes = (count as usize).checked_mul(mem::size_of::<FTransTexture>()).ok_or_else(|| { self.record(RuntimeError::new("LOD mesh vertex allocation overflow")); RenderError })?;
         if bytes > i32::MAX as usize { return self.fail("LOD mesh vertex allocation exceeds engine limits"); }
-        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner"));  })?;
+        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner")); RenderError })?;
         // SAFETY: the enclosing draw mark outlives all vertices allocated here.
-        let ptr = unsafe { engine.memory.push_bytes(bytes as i32, 16) }.map_err(|e| { self.record(e);  })?;
+        let ptr = unsafe { engine.memory.push_bytes(bytes as i32, 16) }.map_err(|e| { self.record(e); RenderError })?;
         if !ptr.is_null() { unsafe { ptr::write_bytes(ptr.cast::<FTransTexture>(), 0, count as usize); } }
         Ok(ptr.cast())
     }
 
-    fn transform_vertices(&mut self, allocation: &mut LodAllocation, coordinate_mode: mesh_lod_pipeline::LodCoordinateMode) -> Result<(), ()> {
+    fn transform_vertices(&mut self, allocation: &mut LodAllocation, coordinate_mode: mesh_lod_pipeline::LodCoordinateMode) -> Result<(), RenderError> {
         *self.frame_started.borrow_mut() = self.stat_start(stat_get_frame());
         if allocation.count < 0 || allocation.data.is_null() && allocation.count != 0 { return self.fail("Invalid LOD mesh vertex allocation"); }
         let coords = if coordinate_mode == mesh_lod_pipeline::LodCoordinateMode::Unit {
             hp2_core::math::unit_coords()
         } else {
-            unsafe { *self.state.as_ref().ok_or(())?.coords }
+            unsafe { *self.state.as_ref().ok_or(RenderError)?.coords }
         };
         if unsafe { self.state.as_ref().is_some_and(|state| state.skeletal != 0) } {
             let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                .ok_or_else(|| { self.record(RuntimeError::new("Skeletal mesh draw has no Engine owner"));  })?;
+                .ok_or_else(|| { self.record(RuntimeError::new("Skeletal mesh draw has no Engine owner")); RenderError })?;
             let host = CoreSkelHost {
                 access: self.access,
                 engine,
@@ -735,7 +739,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
                     self.record(RuntimeError::new(&format!("USkeletalMesh::GetFrame failed ({})", error.0)));
                 }
                 self.stat_finish(stat_get_frame(), &self.frame_started);
-                return Err(());
+                return Err(RenderError);
             }
             if let Some(trace) = self.trace {
                 let mut hash = TRACE_HASH_INIT;
@@ -748,14 +752,14 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
             self.stat_finish(stat_get_frame(), &self.frame_started);
             return Ok(());
         }
-        let (mesh_view, owner) = match unsafe { self.mesh_view() } { Ok(view) => view, Err(error) => return { self.record(error); Err(()) } };
+        let (mesh_view, owner) = match unsafe { self.mesh_view() } { Ok(view) => view, Err(error) => return { self.record(error); Err(RenderError) } };
         let lod = crate::lodmesh::LodView { base: mesh_view, special_verts: unsafe { (*self.mesh).special_verts }, lod_request: allocation.count };
         let trig_table = hp2_core::math::trig_table();
         let sin = |angle| hp2_core::math::sin_tab_inline(angle, trig_table);
         let cos = |angle| hp2_core::math::cos_tab_inline(angle, trig_table);
         let trig = crate::coords::Trig { sin: &sin, cos: &cos };
-        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner"));  })?;
-        let mut cache = engine.cache.try_borrow_mut().map_err(|_| { self.record(RuntimeError::new("Canonical LOD mesh cache is already borrowed"));  })?;
+        let engine = self.access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| { self.record(RuntimeError::new("LOD mesh has no Engine owner")); RenderError })?;
+        let mut cache = engine.cache.try_borrow_mut().map_err(|_| { self.record(RuntimeError::new("Canonical LOD mesh cache is already borrowed")); RenderError })?;
         let Some(cache) = cache.as_mut() else { return self.fail("Canonical LOD mesh cache is unavailable"); };
         let mut frame_cache = CoreFrameCache { access: self.access, cache, error: None, fallback: None };
         let key = crate::mesh::CacheKey { id: hp2_core::cache_id::object(0x30, unsafe { (*self.actor).index as u32 }, 0), mesh: self.mesh as usize as u64 };
@@ -763,12 +767,12 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
             if index < allocation.count as usize { (*allocation.data.add(index)).transform.point = point; }
         });
         allocation.count = result;
-        if let Some(error) = frame_cache.error.take() { return { self.record(error); Err(()) }; }
+        if let Some(error) = frame_cache.error.take() { return { self.record(error); Err(RenderError) }; }
         self.stat_finish(stat_get_frame(), &self.frame_started);
         Ok(())
     }
 
-    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), ()> {
+    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), RenderError> {
         unsafe {
             let skel = self.mesh.cast::<USkeletalMesh>();
             debug.pivots = (*skel).debug_pivots.data.cast();
@@ -781,26 +785,26 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         Ok(())
     }
 
-    fn draw_line(&mut self, line: &LodLine) -> Result<(), ()> {
+    fn draw_line(&mut self, line: &LodLine) -> Result<(), RenderError> {
         self.stat_result(unsafe { crate::render_device_owner::draw_3d_line(self.access, self.device, self.frame, line.color, line.flags, line.a, line.b) })
     }
-    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), ()> {
+    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), RenderError> {
         self.stat_result(unsafe { crate::render_device_owner::draw_2d_line(self.access, self.device, self.frame, line.color, line.flags, line.a, line.b) })
     }
-    fn finish_wireframe(&mut self) -> Result<(), ()> { self.stat_finish(stat_mesh(), &self.mesh_started); Ok(()) }
-    fn begin_material_batch(&mut self) -> Result<(), ()> {
+    fn finish_wireframe(&mut self) -> Result<(), RenderError> { self.stat_finish(stat_mesh(), &self.mesh_started); Ok(()) }
+    fn begin_material_batch(&mut self) -> Result<(), RenderError> {
         if unsafe { (*self.mesh).base.textures.num } > 16 { return self.fail("LOD mesh has more than 16 textures"); }
         self.texture_started.replace(self.stat_start(stat_tmap()));
         Ok(())
     }
-    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         let object = self.mesh_texture_ptr(index)?;
         texture.object = object;
         texture.info = Self::texture_info_ptr(index as usize);
         unsafe { (*mesh_shared::storage()).textures[index as usize] = object.cast(); }
         Ok(())
     }
-    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         let time = unsafe { i64::from_ne_bytes((*self.viewport).current_time) };
         let object = self.stat_result(unsafe { crate::texture_owner::get(self.access, texture.object, time) })?;
         texture.object = object;
@@ -810,7 +814,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         unsafe { (*mesh_shared::storage()).textures[index as usize] = object.cast(); }
         Ok(())
     }
-    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         if !(0..16).contains(&index) { return self.fail("LOD mesh texture index is out of range"); }
         let info = Self::texture_info_ptr(index as usize);
         let time = unsafe { i64::from_ne_bytes((*self.viewport).current_time) };
@@ -821,8 +825,8 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         self.locked_textures |= 1 << index;
         Ok(())
     }
-    fn finish_material_preparation(&mut self) -> Result<(), ()> { self.stat_finish(stat_tmap(), &self.texture_started); Ok(()) }
-    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()> {
+    fn finish_material_preparation(&mut self) -> Result<(), RenderError> { self.stat_finish(stat_tmap(), &self.texture_started); Ok(()) }
+    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError> {
         if (*texture).is_null() { return self.fail("LOD environment texture is null"); }
         self.environment = *texture;
         self.texture_started.replace(self.stat_start(stat_tmap()));
@@ -832,7 +836,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         self.stat_result(result)?;
         Ok(())
     }
-    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), ()> {
+    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), RenderError> {
         *self.light_setup_started.borrow_mut() = self.stat_start(stat_light_setup());
         let lighting_actor = unsafe { (*self.sprite).actor.cast::<AActor>() };
         let setup_actor = || unsafe { crate::render_owner::lighting::setup_actor(self.access, self.frame, lighting_actor, (*self.sprite).leaf_lights.cast(), (*self.sprite).volumetrics.cast()) };
@@ -844,15 +848,15 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
             setup_actor()
         };
         let (setup_flags, setup) = match result {
-            Ok(value) => value, Err(error) => { self.record(error); return Err(()); }
+            Ok(value) => value, Err(error) => { self.record(error); return Err(RenderError); }
         };
         *flags |= setup_flags;
         *self.light_setup.borrow_mut() = Some(setup);
         self.stat_finish(stat_light_setup(), &self.light_setup_started);
         Ok(())
     }
-    fn begin_vertex_lighting(&mut self) -> Result<(), ()> { self.light_started.replace(self.stat_start(stat_light())); Ok(()) }
-    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, flags: u32) -> Result<(), ()> {
+    fn begin_vertex_lighting(&mut self) -> Result<(), RenderError> { self.light_started.replace(self.stat_start(stat_light())); Ok(()) }
+    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, flags: u32) -> Result<(), RenderError> {
         if vertex.sample.is_null() { return self.fail("LOD light vertex has no sample"); }
         // SAFETY: the policy passes a live scratch vertex allocated for this draw.
         let sample = unsafe { &mut *vertex.sample };
@@ -862,7 +866,7 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         sample.fog = FPlane { x: fog.fog[0], y: fog.fog[1], z: fog.fog[2], w: fog.fog[3] };
         Ok(())
     }
-    fn light_and_fog_rust(&mut self, vertex: &mut hp2_render::light::FogVertex, flags: u32) -> Result<bool, ()> {
+    fn light_and_fog_rust(&mut self, vertex: &mut hp2_render::light::FogVertex, flags: u32) -> Result<bool, RenderError> {
         let trace = self.trace;
         let vertex_index = self.trace_vertex;
         if let Some(trace) = trace {
@@ -879,13 +883,13 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         }
         result
     }
-    fn record_visible_faces(&mut self, count: i32) -> Result<(), ()> { self.stat_add(|s| unsafe { ptr::addr_of_mut!((*s).mesh_poly_count) }, count); Ok(()) }
-    fn finish_actor_lighting(&mut self) -> Result<(), ()> {
+    fn record_visible_faces(&mut self, count: i32) -> Result<(), RenderError> { self.stat_add(|s| unsafe { ptr::addr_of_mut!((*s).mesh_poly_count) }, count); Ok(()) }
+    fn finish_actor_lighting(&mut self) -> Result<(), RenderError> {
         self.stat_finish(stat_light(), &self.light_started);
         self.finish_lighting()
     }
-    fn begin_texture_rendering(&mut self) -> Result<(), ()> { self.texture_started.replace(self.stat_start(stat_tmap())); Ok(()) }
-    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), ()> {
+    fn begin_texture_rendering(&mut self) -> Result<(), RenderError> { self.texture_started.replace(self.stat_start(stat_tmap())); Ok(()) }
+    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), RenderError> {
         if !(0..16).contains(&index) { return self.fail("LOD mesh texture index is out of range"); }
         if self.locked_textures & (1 << index) != 0 {
             let texture = unsafe { (*mesh_shared::storage()).textures[index as usize] }.cast::<UTexture>();
@@ -896,9 +900,9 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         }
         Ok(())
     }
-    fn release_wire_vertices(&mut self) -> Result<(), ()> { Ok(()) }
-    fn uses_rust_light_manager(&mut self) -> Result<bool, ()> { Ok(true) }
-    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()> {
+    fn release_wire_vertices(&mut self) -> Result<(), RenderError> { Ok(()) }
+    fn uses_rust_light_manager(&mut self) -> Result<bool, RenderError> { Ok(true) }
+    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError> {
         if !self.environment.is_null() {
             let info = Self::environment_info_ptr();
             let result = unsafe { crate::texture_owner::unlock(self.access, self.environment, info) };
@@ -909,13 +913,13 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         *texture = ptr::null_mut();
         Ok(())
     }
-    fn finish_mesh_draw(&mut self) -> Result<(), ()> {
+    fn finish_mesh_draw(&mut self) -> Result<(), RenderError> {
         self.finish_lighting()?;
         self.stat_finish(stat_mesh(), &self.mesh_started);
         self.stat_add(|s| unsafe { ptr::addr_of_mut!((*s).mesh_count) }, 1);
         Ok(())
     }
-    fn animation_sequence(&mut self, owner: LodAnimationOwner, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), ()> {
+    fn animation_sequence(&mut self, owner: LodAnimationOwner, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), RenderError> {
         let anim_owner = if owner == LodAnimationOwner::Owner { unsafe { (*self.actor).owner.cast::<AActor>() } } else { self.actor };
         let anim_owner = if anim_owner.is_null() { self.actor } else { anim_owner };
         self.animation_owner.set(anim_owner);
@@ -923,18 +927,18 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         anim.has_sequence = i32::from(name != 0);
         Ok(())
     }
-    fn animation_details(&mut self, kind: LodAnimationKind, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), ()> {
+    fn animation_details(&mut self, kind: LodAnimationKind, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), RenderError> {
         let owner = self.animation_owner.get();
         let owner = if owner.is_null() { self.actor } else { owner };
         let name = unsafe { i32::from_ne_bytes((*owner).anim_sequence) };
         let sequence = if kind == LodAnimationKind::Skeletal {
             let animation = unsafe { (*owner).skel_anim.cast::<UAnimation>() };
             if animation.is_null() { None } else {
-                let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*animation).anim_seqs) }, "Invalid skeletal animation sequence array").map_err(|error| { self.record(error);  })?;
+                let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*animation).anim_seqs) }, "Invalid skeletal animation sequence array").map_err(|error| { self.record(error); RenderError })?;
                 if count == 0 { None } else { unsafe { std::slice::from_raw_parts(seqs, count).iter().find(|sequence| sequence.name == name).copied() } }
             }
         } else {
-            let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*self.mesh).base.anim_seqs) }, "Invalid LOD animation sequence array").map_err(|error| { self.record(error);  })?;
+            let (seqs, count) = self.array::<crate::mesh::AnimSeqRaw>(unsafe { ptr::addr_of!((*self.mesh).base.anim_seqs) }, "Invalid LOD animation sequence array").map_err(|error| { self.record(error); RenderError })?;
             if count == 0 { None } else { unsafe { std::slice::from_raw_parts(seqs, count).iter().find(|sequence| sequence.name == name).copied() } }
         };
         anim.found_sequence = i32::from(sequence.is_some());
@@ -945,18 +949,18 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
         anim.canvas_height = if canvas.is_null() { 0 } else { unsafe { (*canvas).y } };
         Ok(())
     }
-    fn draw_animation_stats(&mut self, vertex_count: i32, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), ()> {
+    fn draw_animation_stats(&mut self, vertex_count: i32, anim: &mut hp2_render::mesh_lod_pipeline::LodAnim) -> Result<(), RenderError> {
         let canvas = unsafe { (*self.viewport).canvas.cast::<UCanvas>() };
         if canvas.is_null() { return self.fail("LOD animation stats have no Canvas"); }
         let actor_name = match self.access.name_text(unsafe { i32::from_ne_bytes((*self.actor.cast::<generated::UObject>()).name) }) {
             Ok(name) => name,
-            Err(error) => return { self.record(error); Err(()) },
+            Err(error) => return { self.record(error); Err(RenderError) },
         };
         let owner = self.animation_owner.get();
         let owner = if owner.is_null() { self.actor } else { owner };
         let sequence_name = match self.access.name_text(unsafe { i32::from_ne_bytes((*owner).anim_sequence) }) {
             Ok(name) => name,
-            Err(error) => return { self.record(error); Err(()) },
+            Err(error) => return { self.record(error); Err(RenderError) },
         };
         let elapsed = self.draw_started.borrow().map_or(0, |start| hp2_core::unix_clock::cycles().wrapping_sub(start) as i32);
         let milliseconds = elapsed as f32 * hp2_core::unix_clock::seconds_per_cycle() * 1000.0;
@@ -966,17 +970,17 @@ impl LodDrawOps for CoreLodDrawOps<'_> {
             (*canvas).color = if anim.tween != 0 { [215, 215, 255, 255] } else { [230, 230, 230, 255] };
         }
         let mut text = WideText::default();
-        text.write_char(' ').and_then(|_| text.append_padded(&actor_name, 21)).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+        text.write_char(' ').and_then(|_| text.append_padded(&actor_name, 21)).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
         if anim.tween != 0 {
-            text.write_str(" tween:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
-            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
-            write!(&mut text, " [  -> /{:2}] rate:{:4.2} verts:{:4} msec:{:4.2} alpha:{:4.2}", anim.frames, unsafe { (*owner).tween_rate }, vertex_count, milliseconds, anim.alpha).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            text.write_str(" tween:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
+            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
+            write!(&mut text, " [  -> /{:2}] rate:{:4.2} verts:{:4} msec:{:4.2} alpha:{:4.2}", anim.frames, unsafe { (*owner).tween_rate }, vertex_count, milliseconds, anim.alpha).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
         } else {
-            text.write_str("  anim:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
-            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
-            write!(&mut text, " [{:5.2}/{:2}] rate:{:4.2} verts:{:4} msec:{:4.2}", anim.frame, anim.frames, unsafe { (*owner).anim_rate }, vertex_count, milliseconds).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+            text.write_str("  anim:").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
+            text.append_padded(&sequence_name, 10).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
+            write!(&mut text, " [{:5.2}/{:2}] rate:{:4.2} verts:{:4} msec:{:4.2}", anim.frame, anim.frames, unsafe { (*owner).anim_rate }, vertex_count, milliseconds).map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
         }
-        text.write_str("\n").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer"));  })?;
+        text.write_str("\n").map_err(|_| { self.record(RuntimeError::new("LOD animation stats text exceeds the source buffer")); RenderError })?;
         text.units[text.len] = 0;
         let font = unsafe { (*canvas).small_font.cast() };
         self.stat_result(unsafe { crate::canvas_owner::wrapped_printf(self.access, canvas, font, false, &text.units[..=text.len]) })

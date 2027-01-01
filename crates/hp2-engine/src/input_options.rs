@@ -153,6 +153,7 @@ pub(crate) fn set_use_game_controller(access: CoreAccess<'_>, on: bool) -> Runti
 
 /// Publishes every persisted value to the platform layer at client start-up.
 /// `joysticks_allowed` is the client's `UseJoystick`; game controllers need it.
+#[cfg(any(test, feature = "native-window"))]
 pub(crate) fn apply_persisted(access: CoreAccess<'_>, joysticks_allowed: bool) {
     platform::set_mouse_sensitivity_x(mouse_sensitivity_x(access));
     platform::set_mouse_sensitivity_y(mouse_sensitivity_y(access));

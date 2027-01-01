@@ -1,6 +1,4 @@
 //! Score and house-point leaves; tally, awards, sounds and hold states remain script-owned.
-use std::ptr;
-
 use hp2_abi::engine::generated::{UFunction, UObject};
 use hp2_core::{ScriptPreCallDecision, core_access::{CoreAccess, RuntimeError, RuntimeResult}};
 
@@ -147,7 +145,7 @@ mod gc_witness {
     use crate::{stock_graphics_menu::prop, ui_vm::V};
     use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, ULevel};
     use hp2_core::{array_storage::{self, Hp2ArraySlots}, core_access::{CoreOptions, CoreProcessMode, VmObservation}};
-    use std::{cell::Cell, fs, path::Path};
+    use std::{cell::Cell, fs, path::Path, ptr};
 
     #[derive(Clone, Copy)]
     struct CollectingCall {

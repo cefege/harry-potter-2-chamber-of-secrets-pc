@@ -5,26 +5,12 @@ use crate::object_archive::ObjectArchive;
 use hp2_abi::engine::generated::{FName, TArrayRaw};
 use std::{ffi::c_void, ptr};
 
-#[derive(Clone, Copy)]
-pub(crate) struct CoreArrayElementOps {
-    pub construct: unsafe fn(*mut u8) -> RuntimeResult<()>,
-    pub destroy: unsafe fn(*mut u8) -> RuntimeResult<()>,
-    pub copy: unsafe fn(*mut u8, *const u8) -> RuntimeResult<()>,
-}
-
 unsafe fn raw(array: *mut TArrayRaw) -> TArrayRaw {
     unsafe { ptr::read_unaligned(array) }
 }
 
 unsafe fn set_raw(array: *mut TArrayRaw, value: TArrayRaw) {
     unsafe { ptr::write_unaligned(array, value) }
-}
-
-unsafe fn set_owned_count(array: *mut TArrayRaw, count: i32) {
-    let mut value = unsafe { raw(array) };
-    value.num = count;
-    value.max = count;
-    unsafe { set_raw(array, value) }
 }
 
 unsafe fn publish_count(array: *mut TArrayRaw, count: i32) {
@@ -36,38 +22,6 @@ unsafe fn publish_count(array: *mut TArrayRaw, count: i32) {
 fn bytes_for(count: i32, width: usize) -> RuntimeResult<usize> {
     if count < 0 { return Err(RuntimeError::new("Invalid TArray count")); }
     (count as usize).checked_mul(width).ok_or_else(|| RuntimeError::new("TArray allocation overflow"))
-}
-
-/// # Safety
-/// `array` is a live TArray; all live elements are initialized and satisfy `ops`.
-pub(crate) unsafe fn construct_array(array: *mut TArrayRaw, count: i32, width: usize, ops: CoreArrayElementOps) -> RuntimeResult<()> {
-    if count < 0 { return Err(RuntimeError::new("Invalid TArray count")); }
-    let bytes = bytes_for(count, width)?;
-    let data = if bytes == 0 { ptr::null_mut() } else {
-        let p = unsafe { libc::calloc(1, bytes) };
-        if p.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        p
-    };
-    unsafe { set_raw(array, TArrayRaw { data: data.cast(), num: 0, max: count }); }
-    for i in 0..count {
-        let slot = unsafe { data.cast::<u8>().add(i as usize * width) };
-        if let Err(error) = unsafe { (ops.construct)(slot) } {
-            for initialized in (0..i).rev() {
-                let prior = unsafe { data.cast::<u8>().add(initialized as usize * width) };
-                let _ = unsafe { (ops.destroy)(prior) };
-            }
-            unsafe { libc::free(data); set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
-            return Err(error);
-        }
-        unsafe { set_owned_count(array, i + 1); }
-    }
-    Ok(())
-}
-
-/// # Safety
-/// `array` is a live TArray; its initialized elements satisfy `ops`.
-pub(crate) unsafe fn destroy_array(array: *mut TArrayRaw, width: usize, ops: CoreArrayElementOps) -> RuntimeResult<()> {
-    unsafe { destroy_array_with(array, width, Some(ops.destroy)) }
 }
 
 /// Releases Core-allocated TArray storage, optionally destroying each element.
@@ -96,40 +50,6 @@ pub(crate) unsafe fn destroy_array_with(
     match first { Some(error) => Err(error), None => Ok(()) }
 }
 
-/// # Safety
-/// `array` is a live TArray with initialized elements compatible with `ops`; source contains `count` valid elements.
-pub(crate) unsafe fn copy_array(array: *mut TArrayRaw, source: *const u8, count: i32, width: usize, ops: CoreArrayElementOps) -> RuntimeResult<()> {
-    if count < 0 || (count > 0 && source.is_null()) { return Err(RuntimeError::new("Invalid TArray copy source")); }
-    unsafe { destroy_array(array, width, ops)?; }
-    unsafe { construct_array(array, count, width, ops)?; }
-    let destination = unsafe { raw(array) }.data.cast::<u8>();
-    for i in 0..count as usize {
-        let to = unsafe { destination.add(i * width) };
-        let from = unsafe { source.add(i * width) };
-        unsafe { (ops.copy)(to, from)?; }
-    }
-    Ok(())
-}
-
-/// # Safety
-/// `array` is a live TArray with initialized elements compatible with `ops`.
-pub(crate) unsafe fn empty_array(array: *mut TArrayRaw, slack: i32, width: usize, ops: CoreArrayElementOps) -> RuntimeResult<()> {
-    if slack < 0 { return Err(RuntimeError::new("Invalid TArray slack")); }
-    let old = unsafe { raw(array) };
-    if old.num < 0 || (old.num > 0 && old.data.is_null()) { return Err(RuntimeError::new("Invalid TArray storage")); }
-    let mut first = None;
-    for i in (0..old.num as usize).rev() {
-        if let Err(error) = unsafe { (ops.destroy)(old.data.cast::<u8>().add(i * width)) } && first.is_none() { first = Some(error); }
-    }
-    let capacity = bytes_for(slack, width)?;
-    let data = if capacity == 0 { ptr::null_mut() } else {
-        let p = unsafe { libc::realloc(old.data, capacity) };
-        if p.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        p
-    };
-    unsafe { set_raw(array, TArrayRaw { data: data.cast(), num: 0, max: slack }); }
-    match first { Some(error) => Err(error), None => Ok(()) }
-}
 /// Appends one raw element with the publication semantics of `FArray::Add`.
 ///
 /// # Safety
@@ -377,41 +297,6 @@ pub(crate) unsafe fn serialize_names(archive: &ObjectArchive<'_>, array: *mut TA
         let slot = unsafe { data.add(index) };
         if archive.is_loading() { unsafe { publish_count(array, index as i32 + 1); } }
         unsafe { archive.serialize_name_slot(ptr::addr_of_mut!((*slot).index))?; }
-    }
-    Ok(())
-}
-
-/// Serializes a `TArray<FDependency>` through the native array and element operators.
-///
-/// # Safety
-/// `array` is a live dependency array. Each live dependency has the generated
-/// Core record layout and mapped class pointers are valid for this archive.
-pub(crate) unsafe fn serialize_dependencies(archive: &ObjectArchive<'_>, array: *mut TArrayRaw) -> RuntimeResult<()> {
-    let old = unsafe { raw(array) };
-    let mut count = old.num;
-    archive.serialize_compact_index(&mut count)?;
-    if count < 0 { return Err(RuntimeError::new("Invalid dependency count")); }
-    let data = if archive.is_loading() {
-        let bytes = bytes_for(count, std::mem::size_of::<hp2_abi::engine::generated::FDependency>())?;
-        let p = if bytes == 0 { ptr::null_mut() } else { unsafe { libc::calloc(1, bytes) } };
-        if bytes != 0 && p.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        if !old.data.is_null() { unsafe { libc::free(old.data); } }
-        unsafe { set_raw(array, TArrayRaw { data: p, num: 0, max: count }); }
-        p.cast::<hp2_abi::engine::generated::FDependency>()
-    } else { old.data.cast::<hp2_abi::engine::generated::FDependency>() };
-    if count > 0 && data.is_null() { return Err(RuntimeError::new("Null dependencies")); }
-    for index in 0..count as usize {
-        let dependency = unsafe { data.add(index) };
-        if archive.is_loading() { unsafe { publish_count(array, index as i32 + 1); } }
-        unsafe {
-            archive.serialize_object_slot(ptr::addr_of_mut!((*dependency).class).cast())?;
-            let mut deep = ptr::addr_of!((*dependency).deep).read_unaligned();
-            archive.serialize_i32(&mut deep)?;
-            ptr::addr_of_mut!((*dependency).deep).write_unaligned(deep);
-            let mut crc = ptr::addr_of!((*dependency).script_text_crc).read_unaligned();
-            archive.serialize_u32(&mut crc)?;
-            ptr::addr_of_mut!((*dependency).script_text_crc).write_unaligned(crc);
-        }
     }
     Ok(())
 }

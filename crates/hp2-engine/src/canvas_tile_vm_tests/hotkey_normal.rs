@@ -7,6 +7,9 @@ use hp2_core::{ScriptBodyStatements, ScriptCallArguments, ScriptPreCallDecision,
 use std::{ffi::c_void, mem::offset_of};
 
 const SITES: [(usize, usize); 2] = [(0x183, 0x189), (0x1a2, 0x1a8)];
+/// Captured script error: message, call stack and optional dump path.
+type CapturedError = (Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>);
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Params { x: i32, y: i32, scale: f32, x_extent: f32, y_extent: f32 }
@@ -250,7 +253,7 @@ fn program(a: CoreAccess<'_>, p: [*mut UProperty; 5]) -> Vec<u8> {
 struct Outcome {
     before: Params, after: Params, order: Vec<usize>,
     logs: Vec<(Vec<u32>, Vec<u32>)>, debug_calls: u32,
-    error: Option<(Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>)>,
+    error: Option<CapturedError>,
 }
 fn run_one(selected: bool, expected_script: Option<&[u8]>) -> (Vec<u8>, Outcome) {
     let mode = if selected { "selected" } else { "canonical" };

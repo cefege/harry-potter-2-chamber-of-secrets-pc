@@ -412,13 +412,7 @@ pub unsafe fn install(config: *const Hp2CrashReporterConfig) {
             unsafe { copy_into(&PROCESS_NAME, 0, config.process_name.cast(), n) };
             PROCESS_NAME.set(n, 0);
 
-            let watchdog = if config.watchdog_seconds < 0.0 {
-                0.0
-            } else if config.watchdog_seconds > 86400.0 {
-                86400.0
-            } else {
-                config.watchdog_seconds
-            };
+            let watchdog = config.watchdog_seconds.clamp(0.0, 86400.0);
             store_f64(&WATCHDOG_SECONDS, watchdog);
 
             // Default engine-log discovery: <user root>/<LogFileBase>, the

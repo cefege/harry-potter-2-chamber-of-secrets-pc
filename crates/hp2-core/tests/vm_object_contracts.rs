@@ -97,7 +97,7 @@ impl std::ops::DerefMut for WorldOwner {
     }
 }
 impl World {
-    fn new() -> WorldOwner {
+    fn new_owner() -> WorldOwner {
         EVENTS.with(|v| v.borrow_mut().clear());
         DRAWS.set(0);
         RAW.set(0);
@@ -639,7 +639,7 @@ fn public_property(w: &mut World) {
 
 #[test]
 fn new_masks_flags_warns_then_resolves_transient_and_constructs_full_width_handles() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     let class = w.ptr(0);
     let mut out = null_mut();
     unsafe {
@@ -662,7 +662,7 @@ fn new_masks_flags_warns_then_resolves_transient_and_constructs_full_width_handl
 }
 #[test]
 fn new_explicit_outer_skips_transient_and_accepts_null_class() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     let outer = w.ptr(2);
     let mut out = null_mut();
     unsafe {
@@ -673,7 +673,7 @@ fn new_explicit_outer_skips_transient_and_accepts_null_class() {
 }
 #[test]
 fn new_warning_error_preserves_output_and_prevents_construction() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "warning";
     let old = w.ptr(1);
     let mut out = old;
@@ -697,7 +697,7 @@ fn new_warning_error_preserves_output_and_prevents_construction() {
 }
 #[test]
 fn new_transient_error_stops_before_construction() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     TRANSIENT_FAIL.set(true);
     let old = w.ptr(1);
     let mut out = old;
@@ -720,7 +720,7 @@ fn new_transient_error_stops_before_construction() {
 }
 #[test]
 fn new_construct_error_preserves_result_after_warning() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "construct";
     let old = w.ptr(1);
     let mut out = old;
@@ -750,7 +750,7 @@ fn range_endpoints_reversed_and_equal_bounds_consume_one_draw_and_publish_before
         (6.0, 2.0, 1 << 30, 4.0),
         (3.0, 3.0, 17, 3.0),
     ] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         RAW.set(raw);
         let mut out = 99.0;
         let result = std::ptr::addr_of_mut!(out);
@@ -774,7 +774,7 @@ fn range_endpoints_reversed_and_equal_bounds_consume_one_draw_and_publish_before
 }
 #[test]
 fn range_rng_error_keeps_result_and_skips_trace() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     RNG_FAIL.set(true);
     let mut out = 99.0;
     let result = std::ptr::addr_of_mut!(out);
@@ -789,7 +789,7 @@ fn range_rng_error_keeps_result_and_skips_trace() {
 }
 #[test]
 fn range_trace_error_keeps_published_value_without_redraw() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "trace";
     RAW.set(1 << 30);
     let mut out = 99.0;
@@ -805,7 +805,7 @@ fn range_trace_error_keeps_published_value_without_redraw() {
 }
 #[test]
 fn range_nan_and_infinite_bounds_are_not_clamped_or_retried() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     let mut out = 0.0;
     let result = std::ptr::addr_of_mut!(out);
     w.float_result = result;
@@ -825,7 +825,7 @@ fn range_nan_and_infinite_bounds_are_not_clamped_or_retried() {
 }
 #[test]
 fn child_walk_accepts_identity_and_live_inherited_parent_and_rejects_nulls() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     let a = w.ptr(0);
     let b = w.ptr(1);
     w.change_super = b;
@@ -849,7 +849,7 @@ fn child_walk_accepts_identity_and_live_inherited_parent_and_rejects_nulls() {
 }
 #[test]
 fn child_super_error_preserves_output_and_live_mutation() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "super";
     let a = w.ptr(0);
     let b = w.ptr(1);
@@ -865,7 +865,7 @@ fn child_super_error_preserves_output_and_live_mutation() {
 }
 #[test]
 fn goto_default_name_distinguishes_class_sentinel_and_missing_frame() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     assert_eq!(unsafe { current_state_name(w.context(), &services()) }, 200);
     w.state = w.class;
     assert_eq!(unsafe { current_state_name(w.context(), &services()) }, 0);
@@ -874,7 +874,7 @@ fn goto_default_name_distinguishes_class_sentinel_and_missing_frame() {
 }
 #[test]
 fn goto_same_snapshot_skips_transition_but_uses_live_state_and_compiled_begin_label() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.state = w.ptr(2);
     w.nodes[2].table = 0;
     w.nodes[2].script = [BEGIN, 27, 0, 0];
@@ -890,7 +890,7 @@ fn goto_same_snapshot_skips_transition_but_uses_live_state_and_compiled_begin_la
 }
 #[test]
 fn goto_explicit_missing_label_warns_after_clearing_code() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "warning";
     assert_eq!(
         unsafe { goto_state(w.context(), w.context(), 200, 200, 456, &services()) },
@@ -901,7 +901,7 @@ fn goto_explicit_missing_label_warns_after_clearing_code() {
 }
 #[test]
 fn goto_implicit_missing_begin_label_is_silent() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     unsafe {
         goto_state(w.context(), w.context(), 200, 200, 0, &services()).unwrap();
     }
@@ -911,7 +911,7 @@ fn goto_implicit_missing_begin_label_is_silent() {
 #[test]
 fn goto_unknown_state_warns_after_state_publication_but_none_and_auto_are_silent() {
     for requested in [999, 0, AUTO] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         unsafe {
             goto_state(w.context(), w.context(), 200, requested, 321, &services()).unwrap();
         }
@@ -926,7 +926,7 @@ fn goto_unknown_state_warns_after_state_publication_but_none_and_auto_are_silent
 }
 #[test]
 fn goto_preempted_transition_never_moves_label_or_warns() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.end_probe = -1;
     w.preempt = true;
     unsafe {
@@ -940,7 +940,7 @@ fn goto_preempted_transition_never_moves_label_or_warns() {
 }
 #[test]
 fn goto_find_failure_preserves_state_after_latent_clear() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "find_state";
     let old = w.state;
     assert_eq!(
@@ -954,7 +954,7 @@ fn goto_find_failure_preserves_state_after_latent_clear() {
 }
 #[test]
 fn goto_label_code_failure_preserves_published_node_and_transition() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[2].table = 0;
     w.nodes[2].script = [456, 27, 0, 0];
     w.fail = "code";
@@ -970,7 +970,7 @@ fn goto_label_code_failure_preserves_published_node_and_transition() {
 }
 #[test]
 fn enable_masks_inherited_probe_bits_with_ignore_mask_and_preserves_other_bits() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[0].probe = 1_u64 << 63;
     w.nodes[1].probe = 3;
     w.nodes[1].ignore = !2;
@@ -985,7 +985,7 @@ fn enable_masks_inherited_probe_bits_with_ignore_mask_and_preserves_other_bits()
 }
 #[test]
 fn disable_clears_only_target_even_if_not_in_base_masks() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.mask = u64::MAX;
     unsafe {
         probe(w.context(), w.context(), PROBE + 63, false, &services()).unwrap();
@@ -997,7 +997,7 @@ fn disable_clears_only_target_even_if_not_in_base_masks() {
 fn probe_boundaries_and_missing_frame_warn_without_mutating() {
     for (name, frame) in [(PROBE - 1, 1), (PROBE + 64, 1), (PROBE, 0)] {
         for enable in [true, false] {
-            let mut w = World::new();
+            let mut w = World::new_owner();
             w.has_frame = frame;
             w.mask = 123;
             w.fail = "warning";
@@ -1012,7 +1012,7 @@ fn probe_boundaries_and_missing_frame_warn_without_mutating() {
 }
 #[test]
 fn property_get_walks_live_inherited_fields_and_honors_nonzero_type_match() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[0].parent = w.ptr(1);
     w.nodes[1].children = w.ptr(2);
     w.nodes[2].next = w.ptr(3);
@@ -1029,7 +1029,7 @@ fn property_get_walks_live_inherited_fields_and_honors_nonzero_type_match() {
 }
 #[test]
 fn property_search_observes_next_field_changed_by_type_callback() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[0].children = w.ptr(2);
     w.next_after_type = w.ptr(4);
     w.nodes[4].property = 1;
@@ -1041,7 +1041,7 @@ fn property_search_observes_next_field_changed_by_type_callback() {
 }
 #[test]
 fn property_first_private_match_shadows_public_parent_and_clears_get_output() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     public_property(&mut w);
     w.nodes[2].flags = 0;
     w.nodes[0].parent = w.ptr(1);
@@ -1057,7 +1057,7 @@ fn property_first_private_match_shadows_public_parent_and_clears_get_output() {
 }
 #[test]
 fn property_missing_get_clears_but_missing_set_never_changes_value() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     let mut out = 99;
     property(&mut w, false, 999, 0, &mut out).unwrap();
     assert_eq!(out, 0);
@@ -1068,7 +1068,7 @@ fn property_missing_get_clears_but_missing_set_never_changes_value() {
 #[test]
 fn property_set_checks_public_and_const_flags_without_importing() {
     for (flags, constant) in [(0, 0), (4, 2)] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         public_property(&mut w);
         w.nodes[2].flags = flags;
         w.nodes[2].property_flags = constant;
@@ -1081,7 +1081,7 @@ fn property_set_checks_public_and_const_flags_without_importing() {
 }
 #[test]
 fn property_import_failure_retains_partial_mutation_and_does_not_assign_result() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     public_property(&mut w);
     w.fail = "import";
     let mut out = 99;
@@ -1092,7 +1092,7 @@ fn property_import_failure_retains_partial_mutation_and_does_not_assign_result()
 }
 #[test]
 fn property_export_failure_keeps_consumer_result_unchanged() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     public_property(&mut w);
     w.fail = "export";
     let mut out = 99;
@@ -1104,7 +1104,7 @@ fn property_export_failure_keeps_consumer_result_unchanged() {
 #[test]
 fn property_type_match_and_inheritance_failures_stop_at_first_error() {
     for fail in ["type", "match", "super"] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         public_property(&mut w);
         w.fail = fail;
         let mut out = 99;
@@ -1116,7 +1116,7 @@ fn property_type_match_and_inheritance_failures_stop_at_first_error() {
 }
 #[test]
 fn enum_bounds_null_type_and_nonzero_cast_publish_expected_names() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[2].enumeration = -1;
     w.nodes[2].names = vec![123, 456];
     for (index, expected) in [(-1, 0), (0, 123), (1, 456), (2, 0), (i32::MAX, 0)] {
@@ -1140,7 +1140,7 @@ fn enum_bounds_null_type_and_nonzero_cast_publish_expected_names() {
 #[test]
 fn enum_cast_and_element_errors_leave_none_already_published() {
     for fail in ["enum_cast", "enum_len", "enum_name"] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         w.nodes[2].enumeration = 1;
         w.nodes[2].names = vec![123];
         w.fail = fail;
@@ -1156,7 +1156,7 @@ fn enum_cast_and_element_errors_leave_none_already_published() {
 #[test]
 fn dynamic_load_uses_compiled_flags_and_all_nonzero_boolean_values() {
     for may_fail in [0, 1, 0x8000_0000, u32::MAX] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         let class = w.ptr(0);
         let text = 123_i32;
         let mut out = null_mut();
@@ -1179,7 +1179,7 @@ fn dynamic_load_uses_compiled_flags_and_all_nonzero_boolean_values() {
 }
 #[test]
 fn dynamic_load_error_keeps_old_result_and_does_not_retry() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.fail = "load";
     let text = 123_i32;
     let old = w.ptr(1);
@@ -1202,7 +1202,7 @@ fn dynamic_load_error_keeps_old_result_and_does_not_retry() {
 #[test]
 fn state_and_class_queries_follow_live_inheritance_and_normalize_boolean_results() {
     for op in [Hp2VmObjectQuery::IsInState, Hp2VmObjectQuery::IsA] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         w.change_super = w.ptr(3);
         let mut out = 99;
         unsafe {
@@ -1217,7 +1217,7 @@ fn state_and_class_queries_follow_live_inheritance_and_normalize_boolean_results
 }
 #[test]
 fn get_state_name_returns_class_name_but_current_default_uses_none() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.state = w.class;
     let mut out = 99;
     unsafe {
@@ -1236,7 +1236,7 @@ fn get_state_name_returns_class_name_but_current_default_uses_none() {
 #[test]
 fn missing_or_null_state_frame_returns_none_and_false_without_traversal() {
     for missing in [true, false] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         if missing {
             w.has_frame = 0;
         } else {
@@ -1255,7 +1255,7 @@ fn missing_or_null_state_frame_returns_none_and_false_without_traversal() {
 #[test]
 fn query_super_failure_keeps_result_and_stops_after_live_mutation() {
     for op in [Hp2VmObjectQuery::IsInState, Hp2VmObjectQuery::IsA] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         w.fail = "super";
         w.change_super = w.ptr(4);
         let mut out = 99;
@@ -1270,7 +1270,7 @@ fn query_super_failure_keeps_result_and_stops_after_live_mutation() {
 
 #[test]
 fn range_fused_cancellation_retains_the_exact_negative_residual() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     RAW.set(2_147_483_392);
     let mut out = 99.0;
     let result = std::ptr::addr_of_mut!(out);
@@ -1294,7 +1294,7 @@ fn range_fused_cancellation_retains_the_exact_negative_residual() {
 #[test]
 fn enum_repeated_cast_failures_keep_none_and_stop_before_element_access() {
     for attempt in [2, 3] {
-        let mut w = World::new();
+        let mut w = World::new_owner();
         w.nodes[2].enumeration = -1;
         w.nodes[2].names = vec![123];
         w.fail_cast_at = attempt;
@@ -1311,7 +1311,7 @@ fn enum_repeated_cast_failures_keep_none_and_stop_before_element_access() {
 
 #[test]
 fn goto_success_publishes_requested_state_probe_mask_and_label() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[0].probe = 4;
     w.nodes[2].probe = 3;
     w.nodes[2].ignore = !2;
@@ -1332,7 +1332,7 @@ fn goto_success_publishes_requested_state_probe_mask_and_label() {
 
 #[test]
 fn goto_auto_uses_compiled_id_and_inherited_live_state_lookup() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     w.nodes[0].parent = w.ptr(3);
     w.nodes[3].children = w.ptr(2);
     w.nodes[2].flags = 2;
@@ -1350,7 +1350,7 @@ fn goto_auto_uses_compiled_id_and_inherited_live_state_lookup() {
 
 #[test]
 fn property_public_writable_import_changes_object_without_touching_result() {
-    let mut w = World::new();
+    let mut w = World::new_owner();
     public_property(&mut w);
     let mut out = 99;
     property(&mut w, true, 300, -123, &mut out).unwrap();

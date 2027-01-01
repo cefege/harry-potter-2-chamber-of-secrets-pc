@@ -62,6 +62,7 @@ pub(crate) struct Session {
     pending_commit: bool,
 }
 impl Session {
+    #[cfg(test)]
     pub(crate) fn new(initial: Scale) -> Self { Self::with_fallback(initial, initial) }
     pub(crate) fn with_fallback(committed: Scale, visible: Scale) -> Self { Self { committed, visible, pending_commit: false } }
     pub(crate) fn visible(&self) -> Scale { self.visible }

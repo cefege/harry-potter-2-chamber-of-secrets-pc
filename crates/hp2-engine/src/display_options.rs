@@ -67,10 +67,7 @@ fn write_texts(access: CoreAccess<'_>, pairs: &[(&str, String)]) -> RuntimeResul
 }
 
 fn parse_cinematic_black_bars(value: Option<&str>) -> bool {
-    match value.map(str::trim) {
-        Some(value) if value.eq_ignore_ascii_case("false") || value == "0" => false,
-        _ => true,
-    }
+    !matches!(value.map(str::trim), Some(value) if value.eq_ignore_ascii_case("false") || value == "0")
 }
 
 /// Whether the cinematic letterbox is drawn; missing or invalid values default to on.

@@ -389,7 +389,7 @@ pub unsafe fn perform_physics(
     svc: &Hp2PhysicServices,
     delta_time: f32,
 ) -> crate::physic::PhysicsResult<()> {
-    Ok({
+    {
         let actor = this.cast::<AActor>();
         let mut owner = unsafe {
             core::ptr::addr_of!((*actor).owner)
@@ -794,5 +794,6 @@ pub unsafe fn perform_physics(
         }
         let accel = div(sub(velocity, old_velocity), delta_time);
         unsafe { core::ptr::addr_of_mut!((*owner).acceleration).write_unaligned(accel) };
-    })
+    }
+    Ok(())
 }

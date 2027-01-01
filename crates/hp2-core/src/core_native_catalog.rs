@@ -18,7 +18,6 @@ pub struct NativeSpec {
 }
 
 /// Iterates checked and name-only Core natives in registration order.
-#[must_use]
 pub fn iter() -> impl Iterator<Item = &'static NativeSpec> { CORE_NATIVES.iter() }
 
 /// Finds a Core native by exact token spelling.

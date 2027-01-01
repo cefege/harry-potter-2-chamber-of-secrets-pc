@@ -21,8 +21,6 @@ use std::ptr;
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AMover, FRotator, ULevel};
 
-/// `sizeof(BITFIELD)`: `BITFIELD` is `std::uint32_t` (UnGnuG.h).
-const BITFIELD_SIZE: i32 = 4;
 /// `ARRAY_COUNT(KeyPos)`.
 const KEY_COUNT: i32 = 8;
 

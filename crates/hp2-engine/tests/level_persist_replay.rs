@@ -11,6 +11,7 @@ use std::sync::Mutex;
 
 use hp2_abi::engine::generated::AActor;
 use hp2_engine::level_persist::{self, Hp2LevelPersistServices};
+use hp2_engine::service_failure::ServiceFailure;
 
 const FIXTURE: &str = include_str!("fixtures/level_oracle.txt");
 
@@ -482,7 +483,7 @@ unsafe extern "C" fn checked_destroy_remaining(
     });
     match unsafe { level_persist::destroy_remaining(&*services, level, it) } {
         Ok(()) => 0,
-        Err(()) => 1,
+        Err(ServiceFailure) => 1,
     }
 }
 unsafe extern "C" fn checked_load_map_iter_valid(iterator: *mut c_void, out: *mut i32) -> i32 {
@@ -1195,7 +1196,7 @@ fn checked_fault_matrix() {
                     saved = mock.ars[0].buf.clone();
                 }
             } else {
-                assert_eq!(result, Err(()), "fault {fault}/{total}, loading={loading}");
+                assert_eq!(result, Err(ServiceFailure), "fault {fault}/{total}, loading={loading}");
                 assert_eq!(count, fault, "no later callback after first failure");
                 // Only an explicit successful close can populate last_close_size.
                 if !loading {

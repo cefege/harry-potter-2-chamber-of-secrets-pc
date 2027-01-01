@@ -268,7 +268,6 @@ pub(crate) fn write_name_json(
     output: &mut impl io::Write,
     units: &[u32],
 ) -> RuntimeResult<()> {
-    use std::io::Write as _;
     let write_error = |error: io::Error| RuntimeError::new("cannot write layout JSON")
         .with_context(&error.to_string());
     output.write_all(b"\"").map_err(write_error)?;

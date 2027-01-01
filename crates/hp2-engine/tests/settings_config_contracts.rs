@@ -6,7 +6,7 @@ use hp2_engine::settings_policy::{
 };
 use std::{
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::atomic::{AtomicUsize, Ordering},
 };
 
@@ -17,10 +17,10 @@ fn units(s: &str) -> Vec<u32> {
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
     Ok(())
 }
-fn owner(root: &PathBuf) -> CoreOwner {
+fn owner(root: &Path) -> CoreOwner {
     CoreOwner::new(CoreOptions {
         content_profile: None,
-        data_root: root.clone(),
+        data_root: root.to_path_buf(),
         system_ini: root.join("Game.ini"),
         user_ini: root.join("User.ini"),
         command_line: vec![],

@@ -63,6 +63,7 @@ pub mod script_aot;
 pub mod script_diagnostics;
 mod script_profile;
 pub mod script_runtime;
+#[cfg(any(test, feature = "script-reference"))]
 mod script_discard;
 pub use core_vm::{NativeTileEntry, NativeTileFloat, NativeTileScope, ScriptAssignmentValue, ScriptBodyReplacement, ScriptBodyResultReplacement, ScriptBodyStatements, ScriptCallArguments, ScriptPlainArgument, ScriptPreCallDecision, ScriptPreCallHook, ScriptScopeHook, ScriptScopePhase};
 mod core_vm_state;

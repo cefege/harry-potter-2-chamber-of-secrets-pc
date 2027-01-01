@@ -4,6 +4,7 @@
 //! may alias each other, the input vector, or fields read by a later service.
 //! Only copied arithmetic locals survive callbacks; native owners stay raw.
 
+use crate::RenderError;
 use crate::softln_services::Native;
 pub use hp2_abi::{FCoords, FVector};
 use hp2_core::math::{vector_sub, vector_transform};
@@ -44,23 +45,23 @@ trait FrameAccess {
 }
 
 impl FrameAccess for Native {
-    type Error = ();
-    fn rend_map(&self) -> Result<i32, ()> {
+    type Error = RenderError;
+    fn rend_map(&self) -> Result<i32, RenderError> {
         Native::rend_map(self)
     }
-    fn coords(&self) -> Result<FCoords, ()> {
+    fn coords(&self) -> Result<FCoords, RenderError> {
         Native::coords(self)
     }
-    fn zoom(&self) -> Result<f32, ()> {
+    fn zoom(&self) -> Result<f32, RenderError> {
         Native::zoom(self)
     }
-    fn fx2(&self) -> Result<f32, ()> {
+    fn fx2(&self) -> Result<f32, RenderError> {
         Native::fx2(self)
     }
-    fn fy2(&self) -> Result<f32, ()> {
+    fn fy2(&self) -> Result<f32, RenderError> {
         Native::fy2(self)
     }
-    fn proj_z(&self) -> Result<f32, ()> {
+    fn proj_z(&self) -> Result<f32, RenderError> {
         Native::proj_z(self)
     }
 }
@@ -137,7 +138,7 @@ pub unsafe fn project_live(
     screen_x: *mut f32,
     screen_y: *mut f32,
     scale: *mut f32,
-) -> Result<i32, ()> {
+) -> Result<i32, RenderError> {
     unsafe { project_ordered(native, v, screen_x, screen_y, scale) }
 }
 
@@ -209,7 +210,7 @@ pub unsafe fn deproject_live(
     screen_x: i32,
     screen_y: i32,
     v: *mut f32,
-) -> Result<i32, ()> {
+) -> Result<i32, RenderError> {
     unsafe { deproject_ordered(native, screen_x, screen_y, v) }
 }
 

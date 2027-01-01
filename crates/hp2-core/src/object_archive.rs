@@ -351,7 +351,7 @@ impl<'a> ObjectArchive<'a> {
         }
     }
     /// Creates a transaction writer over owned memory.
-    pub fn transaction_saving(mut flags: ArchiveFlags, mapping: &'a dyn ArchiveMapping) -> Self {
+    pub fn transaction_saving(flags: ArchiveFlags, mapping: &'a dyn ArchiveMapping) -> Self {
         Self {
             mode: ArchiveMode::Transaction,
             flags,
@@ -893,12 +893,6 @@ impl<'a> ObjectArchive<'a> {
         }
     }
 
-    fn read_i32(&self) -> RuntimeResult<i32> {
-        let mut bytes = [0; 4]; self.read(&mut bytes)?; Ok(i32::from_le_bytes(bytes))
-    }
-    fn read_u32(&self) -> RuntimeResult<u32> {
-        let mut bytes = [0; 4]; self.read(&mut bytes)?; Ok(u32::from_le_bytes(bytes))
-    }
     fn read_byte(&self) -> RuntimeResult<u8> {
         let mut byte = [0]; self.read(&mut byte)?; Ok(byte[0])
     }

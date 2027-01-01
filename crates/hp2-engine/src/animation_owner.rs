@@ -186,10 +186,10 @@ unsafe fn bind_track_slices(animation: *mut UAnimation) -> RuntimeResult<()> {
     let mut p = 0usize;
     let mut d = 0usize;
     unsafe {
-        let (moves, count) = array_parts::<MotionChunk>(ptr::addr_of!((*animation).moves))?;
+        let (moves, count) = array_parts(ptr::addr_of!((*animation).moves))?;
         for index in 0..count {
             let motion = moves.add(index * size_of::<MotionChunk>()).cast::<MotionChunk>();
-            let (tracks, track_count) = array_parts::<FAnalogTrack>(ptr::addr_of!((*motion).anim_tracks))?;
+            let (tracks, track_count) = array_parts(ptr::addr_of!((*motion).anim_tracks))?;
             for track_index in 0..track_count {
                 let track = tracks.add(track_index * size_of::<FAnalogTrack>()).cast::<FAnalogTrack>();
                 bind_ref(ptr::addr_of_mut!((*track).key_quat), ptr::addr_of_mut!((*master).key_quat), &mut q, size_of::<FAnimVec>())?;
@@ -364,7 +364,7 @@ unsafe fn allocate_zeroed(slots: Hp2ArraySlots, count: i32, width: usize) -> Run
     Ok(())
 }
 
-unsafe fn array_parts<T>(raw: *const TArrayRaw) -> RuntimeResult<(*mut u8, usize)> {
+unsafe fn array_parts(raw: *const TArrayRaw) -> RuntimeResult<(*mut u8, usize)> {
     let value = unsafe { ptr::read_unaligned(raw) };
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(error("Invalid animation array storage"));
@@ -468,17 +468,17 @@ unsafe fn visit_animation(access: CoreAccess<'_>, object: *mut UObject, archive:
 
 unsafe fn visit_animation_names(animation: *mut UAnimation, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
     unsafe {
-        let (bones, bone_count) = array_parts::<FNamedBone>(ptr::addr_of!((*animation).ref_bones))?;
+        let (bones, bone_count) = array_parts(ptr::addr_of!((*animation).ref_bones))?;
         for index in 0..bone_count {
             let bone = bones.add(index * size_of::<FNamedBone>()).cast::<FNamedBone>();
             archive.serialize_name_slot(ptr::addr_of_mut!((*bone).name).cast())?;
         }
-        let (sequences, sequence_count) = array_parts::<FMeshAnimSeq>(ptr::addr_of!((*animation).anim_seqs))?;
+        let (sequences, sequence_count) = array_parts(ptr::addr_of!((*animation).anim_seqs))?;
         for index in 0..sequence_count {
             let sequence = sequences.add(index * size_of::<FMeshAnimSeq>()).cast::<FMeshAnimSeq>();
             archive.serialize_name_slot(ptr::addr_of_mut!((*sequence).name).cast())?;
             archive.serialize_name_slot(ptr::addr_of_mut!((*sequence).group).cast())?;
-            let (notifies, notify_count) = array_parts::<FMeshAnimNotify>(ptr::addr_of!((*sequence).notifys))?;
+            let (notifies, notify_count) = array_parts(ptr::addr_of!((*sequence).notifys))?;
             for notify_index in 0..notify_count {
                 let notify = notifies.add(notify_index * size_of::<FMeshAnimNotify>()).cast::<FMeshAnimNotify>();
                 archive.serialize_name_slot(ptr::addr_of_mut!((*notify).function).cast())?;

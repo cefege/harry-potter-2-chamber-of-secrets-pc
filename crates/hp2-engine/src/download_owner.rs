@@ -300,7 +300,7 @@ impl ChannelSkipOps for CoreChannelSkipOps<'_> {
                     hp2_core::bits::writer_serialize_bits(bunch.cast(), &byte, 8);
                     Ok::<u8, crate::net_chan::Thrown>(byte)
                 })?;
-                hp2_core::bits::writer_serialize(bunch.cast(), b"SKIP\0".as_ptr(), 5);
+                hp2_core::bits::writer_serialize(bunch.cast(), c"SKIP".as_ptr().cast(), 5);
 
                 (*bunch).b_reliable = 1;
                 if (*bunch).base.ar_is_error != 0 { return Err(crate::net_chan::Thrown); }

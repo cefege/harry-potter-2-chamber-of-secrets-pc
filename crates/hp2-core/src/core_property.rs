@@ -206,8 +206,8 @@ impl PropertyValueOps for DirectValueOps<'_, '_, '_> {
     fn vector_name(&self) -> i32 { self.vector_name }
     fn rotator_name(&self) -> i32 { self.rotator_name }
     fn plane_name(&self) -> i32 { self.plane_name }
-    fn array_tag(&self) -> *const c_void { b"CorePropertyArray\0".as_ptr().cast() }
-    fn string_tag(&self) -> *const c_void { b"CorePropertyString\0".as_ptr().cast() }
+    fn array_tag(&self) -> *const c_void { c"CorePropertyArray".as_ptr().cast() }
+    fn string_tag(&self) -> *const c_void { c"CorePropertyString".as_ptr().cast() }
 
     unsafe fn pointer(&self, object: Object, field: property_value::Hp2ValuePointer) -> RuntimeResult<Object> {
         use property_value::Hp2ValuePointer::*;
@@ -558,8 +558,7 @@ pub(crate) unsafe fn property_id(access: CoreAccess<'_>, property: *mut UPropert
     }
 }
 
-struct TagScope<'root, 'access, 'archive, 'data> {
-    root: &'root ArchiveRoot<'access, 'archive, 'data>,
+struct TagScope {
     tag: std::mem::MaybeUninit<crate::property_archive::Hp2PropertyArchiveTag>,
     property_name: std::cell::Cell<i32>,
     array_index: std::cell::Cell<i32>,
@@ -572,7 +571,7 @@ struct DirectArchiveOps<'root, 'access, 'archive, 'data> {
 impl DirectArchiveOps<'_, '_, '_, '_> {
     unsafe fn tag(&self, context: Object) -> RuntimeResult<*mut crate::property_archive::Hp2PropertyArchiveTag> {
         if context.is_null() { return Err(RuntimeError::new("Null property tag context")); }
-        let scope = context.cast::<TagScope<'_, '_, '_, '_>>();
+        let scope = context.cast::<TagScope>();
         Ok(unsafe { ptr::addr_of_mut!((*scope).tag).cast() })
     }
 
@@ -639,7 +638,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         if context == (self.root as *const ArchiveRoot<'_, '_, '_>).cast_mut().cast() {
             self.root.property_name.set(name);
         } else {
-            unsafe { (*context.cast::<TagScope<'_, '_, '_, '_>>()).property_name.set(name); }
+            unsafe { (*context.cast::<TagScope>()).property_name.set(name); }
         }
         Ok(())
     }
@@ -647,7 +646,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         if context == (self.root as *const ArchiveRoot<'_, '_, '_>).cast_mut().cast() {
             self.root.array_index.set(index);
         } else {
-            unsafe { (*context.cast::<TagScope<'_, '_, '_, '_>>()).array_index.set(index); }
+            unsafe { (*context.cast::<TagScope>()).array_index.set(index); }
         }
         Ok(())
     }
@@ -705,7 +704,7 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         let allocator = crate::array_storage::system_allocator();
         unsafe {
             crate::string_storage::assign_with_allocator(
-                slots, None, text.cast(), false, allocator, b"CorePropertyString\0".as_ptr().cast(),
+                slots, None, text.cast(), false, allocator, c"CorePropertyString".as_ptr().cast(),
             )
         }.map_err(value_error)
     }
@@ -769,12 +768,11 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
     unsafe fn load_tag_scope<F>(&self, _context: Object, body: F) -> RuntimeResult<()>
     where F: FnOnce(Object) -> RuntimeResult<()> {
         let mut scope = TagScope {
-            root: self.root,
             tag: std::mem::MaybeUninit::uninit(),
             property_name: std::cell::Cell::new(0),
             array_index: std::cell::Cell::new(-1),
         };
-        body((&mut scope as *mut TagScope<'_, '_, '_, '_>).cast())
+        body((&mut scope as *mut TagScope).cast())
     }
 
     unsafe fn save_tag_scope<F>(&self, _context: Object, property: Object, index: i32, value: Object, body: F) -> RuntimeResult<()>
@@ -783,12 +781,11 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         let tag = unsafe { crate::property_tag::construct_core(self.root.access, self.root.archive, property, index, value)? };
         let name = unsafe { i32::from_ne_bytes((*property.cast::<UObject>()).name) };
         let mut scope = TagScope {
-            root: self.root,
             tag: std::mem::MaybeUninit::new(tag),
             property_name: std::cell::Cell::new(name),
             array_index: std::cell::Cell::new(index),
         };
-        body((&mut scope as *mut TagScope<'_, '_, '_, '_>).cast())
+        body((&mut scope as *mut TagScope).cast())
     }
 }
 

@@ -257,7 +257,7 @@ pub unsafe fn capture_post_startup_before_first_tick(engine: *mut c_void) {
     } else {
         unsafe { (services.game_engine_level)(engine) }
     };
-    let state = unsafe { &mut *(&raw mut STATE) };
+    let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if !level.is_null()
         && !state.raw_actor_table_open
         && state.raw_level == level
@@ -276,7 +276,7 @@ pub unsafe fn begin_raw_level_actor_table(level: *mut c_void) {
     if !enabled() {
         return;
     }
-    let state = unsafe { &mut *(&raw mut STATE) };
+    let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     state.raw_level = level;
     state.raw_actor_count = 0;
     state.raw_actor_table_open = true;
@@ -298,7 +298,7 @@ pub unsafe fn capture_raw_level_actor(
     compact_package_index_captured: i32,
     compact_package_index_supported: i32,
 ) {
-    let state = unsafe { &mut *(&raw mut STATE) };
+    let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if !state.raw_actor_table_open || state.raw_level != level {
         return;
     }
@@ -328,7 +328,7 @@ pub unsafe fn capture_raw_level_actor(
 /// # Safety
 /// Single game thread.
 pub unsafe fn end_raw_level_actor_table(level: *mut c_void) {
-    let state = unsafe { &mut *(&raw mut STATE) };
+    let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if state.raw_actor_table_open && state.raw_level == level {
         state.raw_post_deserialize.extend_from_slice(b"]}");
         state.raw_actor_table_open = false;
@@ -364,7 +364,7 @@ pub unsafe fn write_if_ready_with<E>(
     } else {
         unsafe { (services.game_engine_level)(engine) }
     };
-    let state = unsafe { &mut *(&raw mut STATE) };
+    let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if level.is_null()
         || state.raw_post_deserialize.is_empty()
         || state.post_startup_before_first_tick.is_empty()

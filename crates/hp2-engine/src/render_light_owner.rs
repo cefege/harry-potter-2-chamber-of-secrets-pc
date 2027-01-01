@@ -816,6 +816,7 @@ impl hp2_render::scene_pipeline::helpers_core::LeafLightingOps for CoreLeafLight
 // This scope is entered only for the selected actor's draw; light selection happens
 // synchronously inside setup_actor. It never changes the renderer's random lookup.
 #[derive(Clone, Copy, Debug)]
+#[expect(dead_code, reason = "the fields are reported only through Debug in the ron_render diagnostic line")]
 pub(super) struct RonTrace {
     pub viewport_frame: i32,
     pub replay_frame: Option<i32>,

@@ -585,7 +585,9 @@ mod checked_expressions {
 
     #[test]
     fn partial_operands_keep_untouched_zero_components_without_consuming_finish_or_debug() {
-        let cases: [(Handler, usize, [u8; 4], usize, [u32; 3]); 5] = [
+        // Handler, operand offset, operand bytes, operand count and expected output words.
+        type PartialCase = (Handler, usize, [u8; 4], usize, [u32; 3]);
+        let cases: [PartialCase; 5] = [
             (
                 execute_int_to_bool,
                 0,
@@ -920,7 +922,7 @@ mod checked_text {
             .err()
             .unwrap_or(0);
             if (*state).mutate_locale {
-                (&raw mut GTrue).write({
+                (&raw mut G_TRUE).write({
                     let mut text = [0; 64];
                     text[..6].copy_from_slice(&[70, 65, 76, 83, 69, 0]);
                     text
@@ -1050,7 +1052,7 @@ mod checked_text {
     fn localized_true_mutated_during_operand_precedes_english_false() {
         let _lock = LOCALE_LOCK.lock().unwrap();
         unsafe {
-            let saved = (&raw const GTrue).read();
+            let saved = (&raw const G_TRUE).read();
             let mut state = State::new("false");
             state.mutate_locale = true;
             let mut output = -1_i32;
@@ -1060,7 +1062,7 @@ mod checked_text {
                 (&raw mut output).cast(),
                 publication(),
             );
-            (&raw mut GTrue).write(saved);
+            (&raw mut G_TRUE).write(saved);
             assert_eq!(status, Ok(()));
             assert_eq!(output, 1);
 
@@ -1087,7 +1089,7 @@ mod checked_text {
                 arrays(&raw mut state),
             )
             .unwrap();
-            assert_eq!(ansi::strcmp(text.data.cast(), (&raw const GTrue).cast()), 0);
+            assert_eq!(ansi::strcmp(text.data.cast(), (&raw const G_TRUE).cast()), 0);
             assert_eq!(frame.code, code.as_mut_ptr().add(1));
             array_storage::release(slots(&raw mut text), arrays(&raw mut state)).unwrap();
         }

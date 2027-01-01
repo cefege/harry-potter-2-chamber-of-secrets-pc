@@ -57,11 +57,6 @@ fn read_user_dir() -> String {
     text
 }
 
-fn trimmed(value: Option<Vec<u32>>) -> String {
-    let value = value.expect("configured value");
-    value.into_iter().take_while(|unit| *unit != 0).map(|u| char::from_u32(u).unwrap()).collect()
-}
-
 #[test]
 fn five_paths_fail_before_save_publication() {
     let root = fresh_root();

@@ -1,6 +1,10 @@
 //! Canonical Core ownership for render devices and their Rust GPU resources.
 
-use hp2_abi::{FColor, FPlane, engine::generated::{FSceneNode, FSurfaceFacet, FSurfaceInfo, FTextureInfo, FMipmapBase, FTransTexture, FSavedPoly, FCanvasTextRequest, FCanvasTextLayout, UFont, TArrayRaw, UTexture, UObject, UClient, UViewport, UWgpuRenderDevice, URenderDevice, USDLViewport}};
+use hp2_abi::{FColor, FPlane, engine::generated::{FSceneNode, FSurfaceFacet, FSurfaceInfo, FTextureInfo, FTransTexture, FCanvasTextRequest, FCanvasTextLayout, UFont, UObject, UClient, UViewport, UWgpuRenderDevice, URenderDevice}};
+#[cfg(feature = "renderer-wgpu")]
+use hp2_abi::engine::generated::{FMipmapBase, FSavedPoly, UTexture, USDLViewport};
+#[cfg(all(feature = "renderer-wgpu", any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
+use hp2_abi::engine::generated::TArrayRaw;
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupDefault, StartupProperty, StartupPropertyKind},
@@ -11,10 +15,11 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     ffi::c_void,
-    ptr::{self, NonNull},
+    ptr,
     rc::Rc,
-    sync::atomic::{AtomicBool, Ordering},
 };
+#[cfg(feature = "renderer-wgpu")]
+use std::{ptr::NonNull, sync::atomic::{AtomicBool, Ordering}};
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 const CLASS_ABSTRACT: u32 = 1;
 const CLASS_CONFIG: u32 = 4;
@@ -33,7 +38,9 @@ const WGPU_OPERATIONS: ClassOps = {
 };
 #[cfg(feature = "renderer-wgpu")]
 static TEXT_DRAW_LOGGED: AtomicBool = AtomicBool::new(false);
+#[cfg(all(feature = "renderer-wgpu", any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
 const NATIVE_TEXT_PAGE_SIZE: i32 = 1024;
+#[cfg(all(feature = "renderer-wgpu", any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
 const NATIVE_TEXT_LAYOUT_MAGIC: u32 = 0x4E54_5854;
 
 #[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
@@ -158,6 +165,7 @@ unsafe fn expand_clamped_rgba7(
     }
 }
 
+#[cfg(all(feature = "renderer-wgpu", any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
 fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid canonical font FString"));
@@ -172,6 +180,7 @@ fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     Ok(units[..count].to_vec())
 }
 
+#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
 unsafe extern "C" fn font_page_height(font: *const c_void, page: i32) -> i32 {
     if font.is_null() || page < 0 { return 0; }
     unsafe {
@@ -342,6 +351,7 @@ pub(crate) struct RenderOwnerState {
 
 struct RenderRuntime {
     busy: Cell<bool>,
+    #[cfg(feature = "renderer-wgpu")]
     resources: RefCell<Option<RenderResources>>,
 }
 
@@ -356,15 +366,13 @@ struct RenderResources {
     persisted_graphics_loaded: bool,
     created: Option<hp2_wgpu::CreatedDevice>,
     rgba7_scratch: Vec<u8>,
+    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
     text: TextResources,
     #[cfg(all(feature = "native-window", target_os = "macos"))]
     metal_view: Option<NonNull<c_void>>,
 }
 
-#[cfg(not(feature = "renderer-wgpu"))]
-struct RenderResources;
-
-#[cfg(feature = "renderer-wgpu")]
+#[cfg(all(feature = "renderer-wgpu", any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
 #[derive(Default)]
 struct TextResources {
     #[cfg(all(feature = "text-coretext", target_os = "macos"))]
@@ -550,6 +558,7 @@ impl OwnedFreeTypeCanvasTextLayout {
 
 #[cfg(feature = "renderer-wgpu")]
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")), expect(dead_code, reason = "the fields are read only when a native text backend draws the layout"))]
 struct TextLayoutFields {
     start_x: i32,
     start_y: i32,
@@ -700,10 +709,12 @@ impl RenderRuntime {
     fn new() -> Self {
         Self {
             busy: Cell::new(false),
+            #[cfg(feature = "renderer-wgpu")]
             resources: RefCell::new(Some(RenderResources::new())),
         }
     }
 
+    #[cfg(feature = "renderer-wgpu")]
     fn lease(self: &Rc<Self>) -> RuntimeResult<RenderLease> {
         if self.busy.replace(true) {
             return Err(RuntimeError::new("Canonical render device is already in use"));
@@ -736,6 +747,7 @@ impl RenderResources {
             persisted_graphics_loaded: false,
             created: None,
             rgba7_scratch: Vec::new(),
+            #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
             text: TextResources::default(),
             #[cfg(all(feature = "native-window", target_os = "macos"))]
             metal_view: None,
@@ -754,22 +766,20 @@ impl RenderResources {
     }
 }
 
-#[cfg(not(feature = "renderer-wgpu"))]
-impl RenderResources {
-    fn new() -> Self { Self }
-}
-
+#[cfg(feature = "renderer-wgpu")]
 struct RenderLease {
     runtime: Rc<RenderRuntime>,
     resources: Option<RenderResources>,
 }
 
+#[cfg(feature = "renderer-wgpu")]
 impl RenderLease {
     fn resources(&mut self) -> &mut RenderResources {
         self.resources.as_mut().expect("render resource lease owns its resources")
     }
 }
 
+#[cfg(feature = "renderer-wgpu")]
 impl Drop for RenderLease {
     fn drop(&mut self) {
         let resources = self.resources.take().expect("render resource lease is restored once");
@@ -788,6 +798,7 @@ impl RenderOwnerState {
         Ok(())
     }
 
+    #[cfg(feature = "renderer-wgpu")]
     fn runtime(&self, object: usize) -> RuntimeResult<Rc<RenderRuntime>> {
         self.resources.borrow().get(&object).cloned()
             .ok_or_else(|| RuntimeError::new("Canonical render device is not registered"))
@@ -816,6 +827,7 @@ pub(crate) fn state(access: CoreAccess<'_>) -> RuntimeResult<Rc<RenderOwnerState
     Ok(engine.render_resources.clone())
 }
 
+#[cfg(feature = "renderer-wgpu")]
 fn runtime(access: CoreAccess<'_>, device: *mut UWgpuRenderDevice) -> RuntimeResult<Rc<RenderRuntime>> {
     if device.is_null() {
         return Err(RuntimeError::new("Null canonical WGPU render device"));
@@ -883,6 +895,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
 ///
 /// # Safety
 /// `viewport` must be a live canonical SDLViewport owned by the current Engine graph.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn create_for_viewport(
     access: CoreAccess<'_>,
     viewport: *mut USDLViewport,
@@ -918,6 +931,7 @@ pub(crate) unsafe fn create_for_viewport(
 ///
 /// # Safety
 /// `device` and `viewport` must be live canonical records in the current Engine graph.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn set_res(
     access: CoreAccess<'_>,
     device: *mut URenderDevice,
@@ -946,6 +960,7 @@ pub(crate) unsafe fn set_res(
 ///
 /// # Safety
 /// The device and viewport must be live canonical records from this owner.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn max_texture_dimension_2d(
     access: CoreAccess<'_>, device: *mut URenderDevice, viewport: *mut UViewport,
 ) -> RuntimeResult<u32> {
@@ -963,6 +978,7 @@ pub(crate) unsafe fn max_texture_dimension_2d(
 }
 
 /// A staged target pair. Dropping it leaves the active renderer targets intact.
+#[cfg(feature = "native-window")]
 pub(crate) struct PreparedFullscreenTargets {
     #[cfg(feature = "renderer-wgpu")]
     targets: hp2_wgpu::PreparedLogicalTargets,
@@ -972,6 +988,7 @@ pub(crate) struct PreparedFullscreenTargets {
 ///
 /// # Safety
 /// The device and viewport must be live canonical records from this owner.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn prepare_fullscreen_targets(
     access: CoreAccess<'_>, device: *mut URenderDevice, viewport: *mut UViewport, width: u32, height: u32,
 ) -> RuntimeResult<PreparedFullscreenTargets> {
@@ -993,6 +1010,7 @@ pub(crate) unsafe fn prepare_fullscreen_targets(
 ///
 /// # Safety
 /// The device and viewport must remain live and belong to the same renderer that prepared the targets.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn commit_fullscreen_targets(
     access: CoreAccess<'_>, device: *mut URenderDevice, viewport: *mut UViewport, staged: PreparedFullscreenTargets,
 ) -> RuntimeResult<()> {
@@ -1008,6 +1026,7 @@ pub(crate) unsafe fn commit_fullscreen_targets(
 
 /// Draw-call counters owned by one canonical WGPU render-device record.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg(test)]
 pub(crate) struct RenderDrawStats {
     pub set_scene_node: i32,
     pub draw_2d_line: i32,
@@ -1031,6 +1050,7 @@ pub(crate) fn get_stats(device: *mut URenderDevice) -> RuntimeResult<&'static st
 ///
 /// # Safety
 /// `device` must be a live canonical `WgpuDrv.WgpuRenderDevice` record.
+#[cfg(test)]
 pub(crate) unsafe fn draw_stats(
     device: *mut UWgpuRenderDevice,
 ) -> RuntimeResult<RenderDrawStats> {
@@ -1047,31 +1067,6 @@ pub(crate) unsafe fn draw_stats(
             draw_complex_surface: ptr::addr_of!((*device).draw_complex_surface_call_count)
                 .read_unaligned(),
         })
-    }
-}
-
-/// Reports whether a fixed WGPU texture cache key currently has a real cached resource.
-///
-/// # Safety
-/// `device` must be a live canonical `WgpuDrv.WgpuRenderDevice` record.
-pub(crate) unsafe fn cache_status(
-    access: CoreAccess<'_>,
-    device: *mut UWgpuRenderDevice,
-    cache_id: u64,
-) -> RuntimeResult<bool> {
-    if device.is_null() {
-        return Err(RuntimeError::new("Null canonical WGPU cache status target"));
-    }
-    #[cfg(feature = "renderer-wgpu")]
-    {
-        let owner = runtime(access, device)?;
-        let mut lease = owner.lease()?;
-        Ok(lease.resources().loop_state.is_texture_cached(cache_id))
-    }
-    #[cfg(not(feature = "renderer-wgpu"))]
-    {
-        let _ = (access, cache_id);
-        Err(RuntimeError::new("Canonical WGPU renderer provider is disabled"))
     }
 }
 
@@ -1261,6 +1256,7 @@ pub(crate) unsafe fn contract_offscreen_frame(
         .ok_or_else(|| RuntimeError::new("Headless contract GPU readback failed"))
 }
 
+#[cfg(feature = "native-window")]
 unsafe fn init(access: CoreAccess<'_>, device: *mut UWgpuRenderDevice, viewport: *mut USDLViewport, width: i32, height: i32) -> RuntimeResult<bool> {
     #[cfg(feature = "renderer-wgpu")]
     {
@@ -1320,7 +1316,6 @@ struct CallState {
     p2: [f32; 3],
     tile: [f32; 9],
     color: [f32; 4],
-    fog: [f32; 4],
     surface: *mut FSurfaceInfo,
     facet: *mut FSurfaceFacet,
     c_alpha: u8,
@@ -1359,7 +1354,9 @@ struct CallState {
     text_core_request: Option<hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest>,
     #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
     text_freetype_request: Option<hp2_render::native_text_layout_freetype::Hp2TextLayoutFreeTypeRequest>,
+    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
     text_name: Vec<u32>,
+    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
     text_family: Vec<u32>,
     scene: Option<hp2_wgpu::SceneFrame>,
 }
@@ -1375,6 +1372,7 @@ struct CorePolicy<'a> {
     height: i32,
     pixel_width: Cell<i32>,
     pixel_height: Cell<i32>,
+    #[cfg(feature = "native-window")]
     logical_width: Cell<i32>,
     logical_height: Cell<i32>,
     screen_clear: [f32; 4],
@@ -1391,7 +1389,9 @@ fn policy<'a>(access: CoreAccess<'a>, device: *mut UWgpuRenderDevice, viewport: 
     Ok(CorePolicy {
         access, device, viewport, runtime, width, height,
         pixel_width: Cell::new(width), pixel_height: Cell::new(height),
-        logical_width: Cell::new(width), logical_height: Cell::new(height),
+        #[cfg(feature = "native-window")]
+        logical_width: Cell::new(width),
+        logical_height: Cell::new(height),
         screen_clear: [0.0, 0.0, 0.0, 1.0], blit: true,
         action: hp2_wgpu::driver_policy::Hp2WgpuDriverAction::Init,
         call: Rc::new(RefCell::new(CallState::default())),
@@ -1557,27 +1557,20 @@ color: FPlane, line_flags: u32, p1: hp2_abi::FVector, p2: hp2_abi::FVector,) -> 
 
 /// # Safety
 /// `frame` must be a live native scene node.
+#[cfg(feature = "renderer-wgpu")]
 #[allow(clippy::too_many_arguments)]
 pub(crate) unsafe fn draw_2d_point(access: CoreAccess<'_>, device: *mut URenderDevice, frame: *mut FSceneNode,
 color: FPlane, line_flags: u32, x1: f32, y1: f32, x2: f32, y2: f32, z: f32,) -> RuntimeResult<()> {
     if device.is_null() || frame.is_null() { return Err(RuntimeError::new("Invalid canonical Draw2DPoint arguments")); }
-    #[cfg(feature = "renderer-wgpu")]
+    let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
+    let adapter = policy(access, device.cast(), viewport, 1, 1)?;
     {
-        let viewport = unsafe { ptr::addr_of!((*device).viewport).read_unaligned().cast::<USDLViewport>() };
-        let adapter = policy(access, device.cast(), viewport, 1, 1)?;
-        {
-            let mut call = adapter.call.borrow_mut();
-            call.frame=frame; call.line_flags=line_flags; call.color=[color.x,color.y,color.z,color.w];
-            call.tile=[x1,y1,x2,y2,z,0.0,0.0,0.0,0.0];
-        }
-        with_policy(adapter, hp2_wgpu::driver_policy::Hp2WgpuDriverAction::Draw2DPoint)?;
-        Ok(())
+        let mut call = adapter.call.borrow_mut();
+        call.frame=frame; call.line_flags=line_flags; call.color=[color.x,color.y,color.z,color.w];
+        call.tile=[x1,y1,x2,y2,z,0.0,0.0,0.0,0.0];
     }
-    #[cfg(not(feature = "renderer-wgpu"))]
-    {
-        let _ = (access, device, frame, color, line_flags, x1, y1, x2, y2, z);
-        Err(RuntimeError::new("Canonical WGPU renderer provider is disabled"))
-    }
+    with_policy(adapter, hp2_wgpu::driver_policy::Hp2WgpuDriverAction::Draw2DPoint)?;
+    Ok(())
 }
 
 /// Transforms, clips, and submits the source render-device 3D line plan.
@@ -1680,6 +1673,7 @@ fn graphics_bool(text: &str) -> Option<bool> {
 }
 
 #[cfg(feature = "renderer-wgpu")]
+#[cfg(test)]
 fn parse_startup_graphics(default: StartupGraphics, aa: Option<&str>, samples: Option<&str>, anisotropy: Option<&str>, vsync: Option<&str>) -> RuntimeResult<StartupGraphics> {
     let enabled = match aa { Some(v) => graphics_bool(v).ok_or_else(|| RuntimeError::new("Invalid persisted UseAA"))?, None => default.msaa != 0 };
     let msaa = if enabled {
@@ -2148,6 +2142,7 @@ pub(crate) struct LiveGraphicsSnapshot {
     pub startup_msaa_fallback: bool,
     pub startup_anisotropy_fallback: bool,
     pub startup_vsync_fallback: bool,
+    #[cfg_attr(not(test), expect(dead_code, reason = "the snapshot records the startup render-scale fallback; only the graphics tests read it"))]
     pub startup_scale_fallback: bool,
     pub reflected_use_aa: i32,
     pub reflected_samples: i32,
@@ -2971,17 +2966,6 @@ fn canvas_text_tchar_units(text: &[u16]) -> Vec<u32> {
     units
 }
 
-#[cfg(test)]
-mod canvas_text_tchar_tests {
-    #[test]
-    fn utf16_surrogate_pair_is_one_native_scalar_unit() {
-        assert_eq!(
-            super::canvas_text_tchar_units(&[b'A' as u16, 0xd83e, 0xddd9, b'7' as u16]),
-            [u32::from(b'A'), 0x1f9d9, u32::from(b'7')],
-        );
-    }
-}
-
 /// Attempts the source `TryNativeCanvasText` flow through the real provider,
 /// with only typed Core client/viewport access and no C++ engine callback.
 ///
@@ -3116,13 +3100,6 @@ pub(crate) unsafe fn try_native_canvas_text(
         (Ok(_), Err(error)) => Err(error),
         (Ok(result), Ok(())) => Ok(result),
     }
-}
-/// Exits the provider while retaining the reflected object for possible reinitialization.
-///
-/// # Safety
-/// `device` must be a live canonical RenderDevice record.
-pub(crate) unsafe fn exit(access: CoreAccess<'_>, device: *mut URenderDevice) -> RuntimeResult<()> {
-    unsafe { destroy(access, device) }
 }
 
 #[cfg(feature = "renderer-wgpu")]
@@ -3826,6 +3803,8 @@ impl CorePolicy<'_> {
     }
     fn destroy_text(&self) -> RuntimeResult<()> {
         self.with_resources(|resources| {
+            #[cfg(not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
+            let _ = resources;
             #[cfg(all(feature = "text-coretext", target_os = "macos"))]
             { resources.text.coretext = None; }
             #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
@@ -4343,6 +4322,8 @@ impl CorePolicy<'_> {
         };
         if pointer.is_null() || frame.is_null() || fields.is_none() { return Ok(0); }
         let fields = fields.unwrap();
+        #[cfg(not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
+        let _ = fields;
         let (fx2, fy2) = unsafe { ((*frame).fx2, (*frame).fy2) };
         #[cfg(all(feature = "text-coretext", target_os = "macos"))]
         {
@@ -4610,3 +4591,14 @@ mod p8_upload_tests;
 
 #[cfg(all(test, feature = "renderer-wgpu"))]
 mod content_texture_tests;
+
+#[cfg(test)]
+mod canvas_text_tchar_tests {
+    #[test]
+    fn utf16_surrogate_pair_is_one_native_scalar_unit() {
+        assert_eq!(
+            super::canvas_text_tchar_units(&[b'A' as u16, 0xd83e, 0xddd9, b'7' as u16]),
+            [u32::from(b'A'), 0x1f9d9, u32::from(b'7')],
+        );
+    }
+}

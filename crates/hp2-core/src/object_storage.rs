@@ -63,6 +63,9 @@ impl ObjectStorage {
     pub fn len(&self) -> i32 {
         self.objects.len() as i32
     }
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty()
+    }
     /// Changes whenever the published object set or a slot identity changes.
     pub fn revision(&self) -> u64 {
         self.revision

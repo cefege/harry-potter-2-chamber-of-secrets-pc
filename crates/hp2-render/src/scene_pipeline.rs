@@ -2,6 +2,7 @@
 //! Native calls are fallible leaves. No reference into an engine array is held
 //! across one of those calls; headers and linked-list successors are reread.
 #![allow(unsafe_op_in_unsafe_fn)]
+use crate::RenderError;
 use hp2_abi::engine::generated::FMemStack;
 use hp2_abi::render_particle::FTransform;
 use hp2_abi::render_scene::*;
@@ -211,7 +212,7 @@ pub trait OcclusionOps {
         operation: OcclusionOperation,
         data: *mut Hp2ScenePipelineData,
         packet: &mut Hp2ScenePipelineArgs,
-    ) -> Result<(), ()>;
+    ) -> Result<(), RenderError>;
 
     /// # Safety
     /// `stack` belongs to this provider and its enclosing frame mark is active.
@@ -221,7 +222,7 @@ pub trait OcclusionOps {
         bytes: usize,
         alignment: i32,
         kind: u32,
-    ) -> Result<*mut u8, ()>;
+    ) -> Result<*mut u8, RenderError>;
 
     /// Preserves the source checked-size expression before allocation.
     ///
@@ -229,7 +230,7 @@ pub trait OcclusionOps {
     /// The provider's backing state (for the native adapter, the `Hp2ScenePipelineState`
     /// and its memory services) must be live; a failure is reported to the engine's
     /// allocation-failure leaf before `Err` is returned.
-    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, ()>;
+    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, RenderError>;
 }
 
 struct OcclusionContext<'a> {
@@ -247,10 +248,10 @@ impl OcclusionOps for NativeOcclusionOps {
         operation: OcclusionOperation,
         _data: *mut Hp2ScenePipelineData,
         packet: &mut Hp2ScenePipelineArgs,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let state = &*self.state;
         if (state.invoke)(state.context, operation as u32, packet) == 0 {
-            Err(())
+            Err(RenderError)
         } else {
             Ok(())
         }
@@ -262,19 +263,19 @@ impl OcclusionOps for NativeOcclusionOps {
         bytes: usize,
         alignment: i32,
         kind: u32,
-    ) -> Result<*mut u8, ()> {
+    ) -> Result<*mut u8, RenderError> {
         let state = &*self.state;
         allocate_stack(&state.memory, state.context, stack, bytes, alignment, kind)
-            .map_err(|_| ())
+            .map_err(|_| RenderError)
     }
 
-    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, ()> {
+    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, RenderError> {
         let state = &*self.state;
         match mem::checked_int_size(&*state.memory.memory, bytes, 3) {
             Ok(size) => Ok(size as usize),
             Err(status) => {
                 (state.memory.allocation_failure)(state.context, status, kind);
-                Err(())
+                Err(RenderError)
             }
         }
     }
@@ -284,7 +285,7 @@ unsafe fn call(
     s: *mut OcclusionContext<'_>,
     op: OcclusionOperation,
     a: &mut Hp2ScenePipelineArgs,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     (*s).ops.call(op, (*s).data, a)
 }
 unsafe fn array<T>(header: *mut c_void) -> *mut T {
@@ -329,13 +330,13 @@ fn outside(n: FBspNode, side: usize, was: i32) -> i32 {
 fn child(n: FBspNode, side: usize) -> i32 {
     if side == 0 { n.i_back } else { n.i_front }
 }
-unsafe fn stat(s: *mut OcclusionContext<'_>, event: i32, value: i32) -> Result<(), ()> {
+unsafe fn stat(s: *mut OcclusionContext<'_>, event: i32, value: i32) -> Result<(), RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.integers[0] = event;
     a.integers[1] = value;
     call(s, OcclusionOperation::Statistics, &mut a)
 }
-unsafe fn is_dynamic(s: *mut OcclusionContext<'_>, index: i32) -> Result<bool, ()> {
+unsafe fn is_dynamic(s: *mut OcclusionContext<'_>, index: i32) -> Result<bool, RenderError> {
     if (*(*s).data).capabilities & BRUSH == 0 {
         return Ok(false);
     }
@@ -347,7 +348,7 @@ unsafe fn is_dynamic(s: *mut OcclusionContext<'_>, index: i32) -> Result<bool, (
 unsafe fn alloc_draw(
     s: *mut OcclusionContext<'_>,
     temporary: bool,
-) -> Result<*mut FBspDrawList, ()> {
+) -> Result<*mut FBspDrawList, RenderError> {
     let p = (*s).ops.push(
         if temporary {
             (*(*s).data).mem_stack
@@ -366,13 +367,13 @@ unsafe fn alloc_draw(
     }
     Ok(p)
 }
-unsafe fn zone_actor(s: *mut OcclusionContext<'_>, zone: i32) -> Result<*mut c_void, ()> {
+unsafe fn zone_actor(s: *mut OcclusionContext<'_>, zone: i32) -> Result<*mut c_void, RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.integers[0] = zone;
     call(s, OcclusionOperation::ZoneActor, &mut a)?;
     Ok(a.pointers[0])
 }
-unsafe fn release(s: *mut OcclusionContext<'_>, span: *mut FSpanBuffer) -> Result<(), ()> {
+unsafe fn release(s: *mut OcclusionContext<'_>, span: *mut FSpanBuffer) -> Result<(), RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.pointers[0] = span.cast();
     call(s, OcclusionOperation::ReleaseSpan, &mut a)
@@ -382,7 +383,7 @@ unsafe fn merge_span(
     dst: *mut FSpanBuffer,
     src: *mut FSpanBuffer,
     copy: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.pointers[0] = dst.cast();
     a.pointers[1] = src.cast();
@@ -397,7 +398,7 @@ unsafe fn leaf_dynamics(
     zones: *mut FSpanBuffer,
     mask: u8,
     volumetric: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut n = *node(s, index);
     if volumetric && n.i_leaf[side] != -1 {
         let mut a = Hp2ScenePipelineArgs::default();
@@ -430,7 +431,7 @@ struct NodeStack {
     pass: i32,
     next: *mut NodeStack,
 }
-unsafe fn stack(s: *mut OcclusionContext<'_>, next: *mut NodeStack) -> Result<*mut NodeStack, ()> {
+unsafe fn stack(s: *mut OcclusionContext<'_>, next: *mut NodeStack) -> Result<*mut NodeStack, RenderError> {
     let p = (*s).ops.push(
         (*(*s).data).mem_stack,
         size_of::<NodeStack>(),
@@ -450,7 +451,7 @@ unsafe fn add_child(
     zone: i32,
     front: usize,
     bounds: &mut FScreenBounds,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.integers[0] = kind;
     a.integers[1] = index;
@@ -470,7 +471,7 @@ unsafe fn volume_visible(
     s: *mut OcclusionContext<'_>,
     link: *mut FVolActorLink,
     edges: &[FVector],
-) -> Result<bool, ()> {
+) -> Result<bool, RenderError> {
     for edge in edges {
         let location = (*link).location;
         let mut a = Hp2ScenePipelineArgs::default();
@@ -486,7 +487,7 @@ unsafe fn link_volume(
     s: *mut OcclusionContext<'_>,
     draw: *mut FBspDrawList,
     actor: *mut c_void,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut a = Hp2ScenePipelineArgs::default();
     a.pointers[0] = actor;
     a.pointers[1] = (*draw).volumetrics.cast();
@@ -508,7 +509,7 @@ unsafe fn save_poly(
     pts: *mut *mut FTransform,
     num: i32,
     next: *mut FSavedPoly,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let bytes = size_of::<FSavedPoly>()
         .wrapping_add((num as usize).wrapping_mul(size_of::<*mut FTransform>()));
     // The outer checked-size expression precedes New<BYTE>'s own guard.
@@ -551,12 +552,12 @@ pub unsafe fn occlude_bsp(s: *mut Hp2ScenePipelineState) -> i32 {
 pub unsafe fn occlude_bsp_with(
     data: *mut Hp2ScenePipelineData,
     ops: &dyn OcclusionOps,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut context = OcclusionContext { data, ops };
     occlude_bsp_inner(&mut context)
 }
 
-unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), ()> {
+unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderError> {
     if count((*(*s).data).nodes) == 0 {
         return Ok(());
     }
@@ -1149,12 +1150,12 @@ pub unsafe fn occlude_frame(s: *mut Hp2ScenePipelineState) -> i32 {
 pub unsafe fn occlude_frame_with(
     data: *mut Hp2ScenePipelineData,
     ops: &dyn OcclusionOps,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut context = OcclusionContext { data, ops };
     occlude_frame_inner(&mut context)
 }
 
-unsafe fn occlude_frame_inner(s: *mut OcclusionContext<'_>) -> Result<(), ()> {
+unsafe fn occlude_frame_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderError> {
     let frame = (*(*s).data).frame.cast::<FSceneNode>();
     let mut a = Hp2ScenePipelineArgs::default();
     a.pointers[0] = (*s).data.cast();
@@ -1231,6 +1232,7 @@ unsafe fn occlude_frame_inner(s: *mut OcclusionContext<'_>) -> Result<(), ()> {
 }
 
 pub mod helpers_core {
+    use crate::RenderError;
     use super::{Hp2SceneStackServices, allocate_stack};
     use crate::particle::{
         FVF_OUT_XMAX, FVF_OUT_XMIN, FVF_OUT_YMAX, FVF_OUT_YMIN, ParticleFrame, compute_outcode,
@@ -1431,10 +1433,10 @@ pub mod helpers_core {
                     continue;
                 }
                 let mut negative = false;
-                for i in 0..n as usize {
+                for (i, d) in dots.iter_mut().enumerate().take(n as usize) {
                     let p = (*(*src.add(i))).point;
                     let f = &*a.frame;
-                    dots[i] = match plane {
+                    *d = match plane {
                         0 => madd(f.prj_xm, p.z, p.x),
                         1 => madd(f.prj_xp, p.z, -p.x),
                         2 => madd(f.prj_ym, p.z, p.y),
@@ -1450,7 +1452,7 @@ pub mod helpers_core {
                             ) - f.near_clip.w
                         }
                     };
-                    negative |= dots[i] < 0.0;
+                    negative |= *d < 0.0;
                 }
                 if plane == 4 && !negative {
                     continue;
@@ -1761,13 +1763,13 @@ pub mod helpers_core {
     struct NativeLightingOps<'a>(&'a Hp2ScenePipelineHelperLighting);
 
     impl LeafLightingOps for NativeLightingOps<'_> {
-        type Error = ();
+        type Error = RenderError;
         unsafe fn actor(
             &mut self,
             actor: *mut c_void,
             out: &mut Hp2ScenePipelineHelperLightingActor,
         ) -> Result<(), Self::Error> {
-            if unsafe { (self.0.actor)(self.0.context, actor, out) } != 0 { Ok(()) } else { Err(()) }
+            if unsafe { (self.0.actor)(self.0.context, actor, out) } != 0 { Ok(()) } else { Err(RenderError) }
         }
         unsafe fn allocate_link(&mut self) -> Result<*mut FVolActorLink, Self::Error> {
             let storage = unsafe {
@@ -1779,7 +1781,7 @@ pub mod helpers_core {
                     crate::span::DEFAULT_ALIGNMENT as i32,
                     2,
                 )
-            }.map_err(|_| ())?;
+            }.map_err(|_| RenderError)?;
             Ok(storage.cast())
         }
         unsafe fn construct_static(
@@ -1789,7 +1791,7 @@ pub mod helpers_core {
             next: *mut FVolActorLink,
             storage: *mut FVolActorLink,
         ) -> Result<(), Self::Error> {
-            if unsafe { (self.0.construct_static)(self.0.context, frame, actor, next, storage) } != 0 { Ok(()) } else { Err(()) }
+            if unsafe { (self.0.construct_static)(self.0.context, frame, actor, next, storage) } != 0 { Ok(()) } else { Err(RenderError) }
         }
         unsafe fn construct_dynamic(
             &mut self,
@@ -1797,7 +1799,7 @@ pub mod helpers_core {
             next: *mut FVolActorLink,
             storage: *mut FVolActorLink,
         ) -> Result<(), Self::Error> {
-            if unsafe { (self.0.construct_dynamic)(self.0.context, link, next, storage) } != 0 { Ok(()) } else { Err(()) }
+            if unsafe { (self.0.construct_dynamic)(self.0.context, link, next, storage) } != 0 { Ok(()) } else { Err(RenderError) }
         }
     }
 
@@ -1821,7 +1823,7 @@ pub mod helpers_core {
             )
         } {
             Ok(()) => 1,
-            Err(()) => 0,
+            Err(RenderError) => 0,
         }
     }
 
@@ -1833,13 +1835,13 @@ pub mod helpers_core {
         /// # Safety
         /// Must be called while the renderer's active VectorMem mark is held; the returned `bytes`
         /// bytes, aligned to `align`, are uninitialized and valid only until that mark is popped.
-        unsafe fn push(&self, bytes: usize, align: i32, kind: u32) -> Result<*mut u8, ()>;
+        unsafe fn push(&self, bytes: usize, align: i32, kind: u32) -> Result<*mut u8, RenderError>;
     }
 
     unsafe fn core_transform<O: CoreClipBspOps>(
         ops: &O,
         _frame: *const FSceneNode,
-    ) -> Result<*mut FTransform, ()> {
+    ) -> Result<*mut FTransform, RenderError> {
         unsafe {
             Ok(ops.push(size_of::<FTransform>(), crate::span::DEFAULT_ALIGNMENT as i32, 2)?.cast())
         }
@@ -1864,7 +1866,7 @@ pub mod helpers_core {
         count: i32,
         dots: *const f32,
         out_count: *mut i32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let mut n = 0usize;
         for i in 0..count as usize {
             let j = if i == 0 { count as usize - 1 } else { i - 1 };
@@ -1899,7 +1901,7 @@ pub mod helpers_core {
         input: &Hp2ScenePipelineHelperClipBsp,
         result: *mut *mut *mut FTransform,
         count: *mut i32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             increment(input.num_transform);
             let mut all = 0u8;
@@ -1931,17 +1933,17 @@ pub mod helpers_core {
                 if plane < 4 && all & bit == 0 { continue; }
                 if plane == 4 && (*input.frame).near_clip.w == 0.0 { continue; }
                 let mut negative = false;
-                for i in 0..n as usize {
+                for (i, d) in dots.iter_mut().enumerate().take(n as usize) {
                     let point = (*(*src.add(i))).point;
                     let f = &*input.frame;
-                    dots[i] = match plane {
+                    *d = match plane {
                         0 => madd(f.prj_xm, point.z, point.x),
                         1 => madd(f.prj_xp, point.z, -point.x),
                         2 => madd(f.prj_ym, point.z, point.y),
                         3 => madd(f.prj_yp, point.z, -point.y),
                         _ => dot(point, FVector { x: f.near_clip.x, y: f.near_clip.y, z: f.near_clip.z }) - f.near_clip.w,
                     };
-                    negative |= dots[i] < 0.0;
+                    negative |= *d < 0.0;
                 }
                 if plane == 4 && !negative { continue; }
                 let dest = input.scratch.add((plane + 1) * input.capacity as usize);
@@ -2235,6 +2237,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
     ///
     /// # Safety
     /// All pointers must satisfy the native helper's live-storage and aliasing requirements.
+    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender ClipDecal helper parameter list")]
     pub unsafe fn hp2_scene_pipeline_helper_clip_decal_with(
         ops: &impl DecalClipOps,
         frame: *const FSceneNode,
@@ -2261,8 +2264,8 @@ pub mod hp2_scene_pipeline_helper_geometry {
             let mut points = [zero; MAX_DECAL_CLIP_VERTICES];
             let mut poly_points = [zero; MAX_DECAL_CLIP_VERTICES];
             let mut dots = [0.0; MAX_DECAL_CLIP_VERTICES];
-            for i in 0..4 {
-                points[i] = math::vector_add(math::vector_add(*vertices.add(i), base), adj);
+            for (i, point) in points.iter_mut().enumerate().take(4) {
+                *point = math::vector_add(math::vector_add(*vertices.add(i), base), adj);
             }
             let poly_count = (*poly).num_pts as usize;
             if poly_count > MAX_DECAL_CLIP_VERTICES {
@@ -2270,8 +2273,8 @@ pub mod hp2_scene_pipeline_helper_geometry {
             }
             let poly_ptrs =
                 std::ptr::addr_of!((*poly).pts).cast::<*mut hp2_abi::render_particle::FTransform>();
-            for i in 0..poly_count {
-                poly_points[i] =
+            for (i, poly_point) in poly_points.iter_mut().enumerate().take(poly_count) {
+                *poly_point =
                     math::vector_transform_point((**poly_ptrs.add(i)).point, (*frame).uncoords);
             }
             let mut count = 4usize;
@@ -2346,10 +2349,10 @@ pub mod hp2_scene_pipeline_helper_geometry {
             );
             *decal_points = pointers;
             let projection = particle_frame(&*frame);
-            for i in 0..count {
+            for (i, world_point) in points.iter().enumerate().take(count) {
                 let out = storage.add(i);
                 *pointers.add(i) = out;
-                let point = math::vector_transform_point(points[i], (*frame).coords);
+                let point = math::vector_transform_point(*world_point, (*frame).coords);
                 let flags = compute_outcode(&projection, &point);
                 (*out).transform.point = point;
                 (*out).transform.flags = flags;
@@ -2360,7 +2363,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
                     (*out).transform.screen_y =
                         clamp((*out).transform.screen_y, 0.0, ((*frame).y - 1) as f32);
                 }
-                let offset = math::vector_sub(math::vector_sub(points[i], base), *vertices);
+                let offset = math::vector_sub(math::vector_sub(*world_point, base), *vertices);
                 let u = math::vector_sub(*vertices.add(1), *vertices);
                 let v = math::vector_sub(*vertices.add(3), *vertices);
                 (*out).u = math::vector_dot(offset, math::vector_div(u, math::vector_size(u)))
@@ -2388,6 +2391,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
     ///
     /// # Safety
     /// All pointers and callback targets must remain valid for the duration of the call.
+    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender ClipDecal callback-table entrypoint")]
     pub unsafe fn hp2_scene_pipeline_helper_clip_decal(
         leaves: *const Hp2ScenePipelineHelperDecalLeaves,
         frame: *const FSceneNode,
@@ -2421,6 +2425,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
 }
 
 pub mod helper_frames {
+    use crate::RenderError;
     use super::{Hp2SceneStackServices, allocate_stack};
     use crate::span::{self, SpanAlloc};
     use hp2_abi::render_scene::{FSceneNode, FScreenBounds, TArrayRaw};
@@ -2671,7 +2676,7 @@ pub mod helper_frames {
 
     struct NativeWorldOps<'a>(&'a Hp2ScenePipelineHelperFrames, bool);
     impl WorldOps for NativeWorldOps<'_> {
-        type Error = ();
+        type Error = RenderError;
 
         unsafe fn actor(
             &mut self,
@@ -2771,8 +2776,8 @@ pub mod helper_frames {
         pub zone: unsafe extern "C" fn(*mut c_void, *mut c_void, *const FVector, *mut i32) -> i32,
         pub count_failure: unsafe extern "C" fn(*mut c_void) -> i32,
     }
-    fn ok(status: i32) -> Result<(), ()> {
-        if status != 0 { Ok(()) } else { Err(()) }
+    fn ok(status: i32) -> Result<(), RenderError> {
+        if status != 0 { Ok(()) } else { Err(RenderError) }
     }
     /// Scene-frame scratch allocation and mark operations for Native or canonical Core stacks.
     ///
@@ -2851,7 +2856,7 @@ pub mod helper_frames {
         dst: *mut FSpanBuffer,
         initial: FSpanBuffer,
         f: impl FnOnce(&Alloc<'_, A>, &mut FSpanBuffer) -> Result<(), i32>,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let mut local = initial;
         let result = catch_unwind(AssertUnwindSafe(|| {
             f(&Alloc { context, allocator }, &mut local)
@@ -2860,7 +2865,7 @@ pub mod helper_frames {
             dst.write(local);
         }
         match result {
-            Ok(result) => result.map_err(|_| ()),
+            Ok(result) => result.map_err(|_| RenderError),
             Err(e) => resume_unwind(e),
         }
     }
@@ -2868,8 +2873,8 @@ pub mod helper_frames {
         context: *mut c_void,
         allocator: &A,
         stack: *mut c_void,
-        construct: impl FnOnce(*mut c_void) -> Result<(), ()>,
-    ) -> Result<*mut T, ()> {
+        construct: impl FnOnce(*mut c_void) -> Result<(), RenderError>,
+    ) -> Result<*mut T, RenderError> {
         unsafe {
             let p = allocator.push(
                 context,
@@ -2877,7 +2882,7 @@ pub mod helper_frames {
                 size_of::<T>(),
                 span::DEFAULT_ALIGNMENT as i32,
                 2,
-            ).map_err(|_| ())?;
+            ).map_err(|_| RenderError)?;
             construct(p.cast())?;
             Ok(p.cast())
         }
@@ -2901,7 +2906,7 @@ pub mod helper_frames {
         allocator: &A,
         dst: *mut FSpanBuffer,
         src: *const FSpanBuffer,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let initial = unsafe { dst.read() };
         let source = unsafe { src.read() };
         unsafe { span_edit(context, allocator, dst, initial, |a, b| span::merge_with(a, b, &source)) }
@@ -2918,7 +2923,7 @@ pub mod helper_frames {
         location: FVector,
         rotation: *const c_void,
         out: *mut *mut FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let frames = MasterFrames {
             context: s.context,
             scene_count: s.scene_count,
@@ -2959,7 +2964,7 @@ pub mod helper_frames {
         location: FVector,
         rotation: *const c_void,
         out: *mut *mut FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             *s.scene_count = (*s.scene_count).wrapping_add(1);
             if *s.scene_count == 1 {
@@ -3015,7 +3020,7 @@ pub mod helper_frames {
     /// # Safety
     /// Must pair an earlier successful `master(s, ..)`; `s.scene_count` and `s.master_marks`
     /// must still be live, and no frame from that scene may be used afterwards.
-    pub unsafe fn finish(s: &Hp2ScenePipelineHelperFrames) -> Result<(), ()> {
+    pub unsafe fn finish(s: &Hp2ScenePipelineHelperFrames) -> Result<(), RenderError> {
         let frames = MasterFrames {
             context: s.context,
             scene_count: s.scene_count,
@@ -3038,7 +3043,7 @@ pub mod helper_frames {
     pub unsafe fn finish_with<A: SceneStackOps>(
         s: &MasterFrames,
         allocator: &A,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             *s.scene_count = (*s.scene_count).wrapping_sub(1);
             if *s.scene_count == 0 {
@@ -3091,28 +3096,28 @@ pub mod helper_frames {
         /// # Safety
         /// `storage` must be unconstructed, aligned `FSceneNode` storage owned by the active
         /// scene stack and valid until its mark is popped.
-        unsafe fn construct_frame(&self, storage: *mut c_void) -> Result<(), ()>;
+        unsafe fn construct_frame(&self, storage: *mut c_void) -> Result<(), RenderError>;
         /// Placement-constructs an `FSpanBuffer` in `storage`.
         ///
         /// # Safety
         /// `storage` must be unconstructed, aligned `FSpanBuffer` storage owned by the active
         /// scene stack and valid until its mark is popped.
-        unsafe fn construct_span(&self, storage: *mut c_void) -> Result<(), ()>;
+        unsafe fn construct_span(&self, storage: *mut c_void) -> Result<(), RenderError>;
         /// Computes the child frame's viewport size and projection.
         ///
         /// # Safety
         /// `frame` must be a live child frame in the current scene scope.
-        unsafe fn size(&self, frame: *mut FSceneNode) -> Result<(), ()>;
+        unsafe fn size(&self, frame: *mut FSceneNode) -> Result<(), RenderError>;
     }
     struct NativeChildFrameOps<'a>(&'a Hp2ScenePipelineHelperFrames);
     impl ChildFrameOps for NativeChildFrameOps<'_> {
-        unsafe fn construct_frame(&self, storage: *mut c_void) -> Result<(), ()> {
+        unsafe fn construct_frame(&self, storage: *mut c_void) -> Result<(), RenderError> {
             unsafe { ok((self.0.frame_construct)(self.0.context, storage)) }
         }
-        unsafe fn construct_span(&self, storage: *mut c_void) -> Result<(), ()> {
+        unsafe fn construct_span(&self, storage: *mut c_void) -> Result<(), RenderError> {
             unsafe { ok((self.0.span_construct)(self.0.context, storage)) }
         }
-        unsafe fn size(&self, frame: *mut FSceneNode) -> Result<(), ()> {
+        unsafe fn size(&self, frame: *mut FSceneNode) -> Result<(), RenderError> {
             unsafe { ok((self.0.size)(self.0.context, frame)) }
         }
     }
@@ -3122,6 +3127,7 @@ pub mod helper_frames {
     /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
     /// `screen` null or a valid `FScreenBounds`, `out` writable, and `s.stacks[2]` the active
     /// scene stack.
+    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender child-frame (mirror/portal) creation parameter list")]
     pub unsafe fn child(
         s: &Hp2ScenePipelineHelperFrames,
         parent: *mut FSceneNode,
@@ -3134,7 +3140,7 @@ pub mod helper_frames {
         coords: FCoords,
         screen: *const FScreenBounds,
         out: *mut *mut FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             child_with(
                 &NativeStackOps(s), &NativeChildFrameOps(s), s.context, s.stacks[2],
@@ -3148,6 +3154,7 @@ pub mod helper_frames {
     /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
     /// `screen` null or a valid `FScreenBounds`, `out` writable, and `stack` the active scene
     /// stack that `allocator` and `context` serve.
+    #[expect(clippy::too_many_arguments, reason = "native child-frame parameter list plus the typed allocator, frame operations, context and stack")]
     pub unsafe fn child_with<A: SceneStackOps, O: ChildFrameOps>(
         allocator: &A,
         ops: &O,
@@ -3163,7 +3170,7 @@ pub mod helper_frames {
         coords: FCoords,
         screen: *const FScreenBounds,
         out: *mut *mut FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             let mut frame = (*parent).child;
             while !frame.is_null() {
@@ -3227,7 +3234,7 @@ pub mod helper_frames {
         s: &Hp2ScenePipelineHelperFrames,
         viewport: *mut c_void,
         surfaces: *mut TArrayRaw,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             for (pitch, yaw) in [
                 (0x4000, 0),
@@ -3287,7 +3294,7 @@ pub mod helper_frames {
     pub unsafe fn world(
         s: &Hp2ScenePipelineHelperFrames,
         frame: *mut FSceneNode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let frames = WorldFrames {
             stacks: s.stacks,
             frame_stamp: s.frame_stamp,
@@ -3301,6 +3308,7 @@ pub mod helper_frames {
 }
 
 pub mod draw {
+    use crate::RenderError;
     use super::{Hp2SceneStackServices, push_stack};
     use crate::particle::madd;
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -3354,7 +3362,7 @@ pub mod draw {
         /// # Safety
         /// The draw stack behind this implementation must be live with the caller's mark held; the
         /// returned `bytes` bytes are uninitialized and valid until that mark is popped.
-        unsafe fn push(&self, bytes: usize) -> core::result::Result<*mut u8, ()>;
+        unsafe fn push(&self, bytes: usize) -> core::result::Result<*mut u8, RenderError>;
         /// Runs one draw leaf operation.
         ///
         /// # Safety
@@ -3365,7 +3373,7 @@ pub mod draw {
             op: DrawOperation,
             frame: *mut FSceneNode,
             packet: &mut Hp2ScenePipelineDrawPacket,
-        ) -> core::result::Result<(), ()>;
+        ) -> core::result::Result<(), RenderError>;
     }
     struct NativeDrawOps<'a>(&'a Hp2ScenePipelineDrawServices);
     impl DrawOps for NativeDrawOps<'_> {
@@ -3379,7 +3387,7 @@ pub mod draw {
                     core::mem::align_of::<*mut c_void>() as i32,
                     0,
                 )
-                .map_err(|_| ())
+                .map_err(|_| RenderError)
             }
         }
         unsafe fn call(
@@ -3389,7 +3397,7 @@ pub mod draw {
             packet: &mut Hp2ScenePipelineDrawPacket,
         ) -> Result {
             if unsafe { (self.0.call)(self.0.context, op as u32, frame, packet) } == 0 {
-                Err(())
+                Err(RenderError)
             } else {
                 Ok(())
             }
@@ -3431,7 +3439,7 @@ pub mod draw {
                 .add(i)
         }
     }
-    type Result<T = ()> = core::result::Result<T, ()>;
+    type Result<T = ()> = core::result::Result<T, RenderError>;
     #[repr(u32)]
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub enum DrawOperation {
@@ -3759,7 +3767,7 @@ pub mod draw {
             unsafe { call(s, f, VALID, &[entry.actor], &[], &[]) }?;
             let light = unsafe { actor(s, f, entry.actor) }?;
             let loc = vector_transform_point(vec(&light.f), unsafe { (*f).coords });
-            if !(loc.z > 1.0) {
+            if loc.z.partial_cmp(&1.0) != Some(core::cmp::Ordering::Greater) {
                 continue;
             }
             let h = light.n[5] as f32;
@@ -4246,7 +4254,7 @@ pub mod draw {
         lock_count: core::cell::Cell<usize>,
     }
     impl DrawOps for CleanupDrawOps<'_> {
-        unsafe fn push(&self, bytes: usize) -> core::result::Result<*mut u8, ()> {
+        unsafe fn push(&self, bytes: usize) -> core::result::Result<*mut u8, RenderError> {
             unsafe { self.inner.push(bytes) }
         }
         unsafe fn call(
@@ -4254,7 +4262,7 @@ pub mod draw {
             op: DrawOperation,
             frame: *mut FSceneNode,
             packet: &mut Hp2ScenePipelineDrawPacket,
-        ) -> core::result::Result<(), ()> {
+        ) -> core::result::Result<(), RenderError> {
             unsafe { self.inner.call(op, frame, packet) }?;
             let count = self.lock_count.get();
             if op == DrawOperation::Lock {
@@ -4265,7 +4273,7 @@ pub mod draw {
                     // SAFETY: this successful lock was not retained because the
                     // fixed cleanup list is full, so immediately release it.
                     let _ = unsafe { self.inner.call(DrawOperation::Unlock, frame, &mut unlock) };
-                    return Err(());
+                    return Err(RenderError);
                 }
                 self.locks[count].set((packet.p[0], packet.n[0], frame));
                 self.lock_count.set(count + 1);
@@ -4310,7 +4318,7 @@ pub mod draw {
     pub unsafe fn draw_frame_with(
         s: &dyn DrawOps,
         f: *mut FSceneNode,
-    ) -> core::result::Result<(), ()> {
+    ) -> core::result::Result<(), RenderError> {
         let cleanup = CleanupDrawOps {
             inner: s,
             locks: core::array::from_fn(|_| {
@@ -4351,7 +4359,7 @@ pub mod draw {
             complex: RefCell<Vec<(u32, i32)>>,
         }
         impl DrawOps for SurfaceHost {
-            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(()) }
+            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(RenderError) }
             unsafe fn call(&self, op: DrawOperation, _: *mut FSceneNode, p: &mut Hp2ScenePipelineDrawPacket) -> Result {
                 match op {
                     DrawOperation::Surface => {
@@ -4424,14 +4432,14 @@ pub mod draw {
             span_available: Cell<bool>,
         }
         impl crate::scene_pipeline::OcclusionOps for OcclusionHost {
-            unsafe fn push(&self, _: *mut c_void, bytes: usize, _: i32, _: u32) -> std::result::Result<*mut u8, ()> {
+            unsafe fn push(&self, _: *mut c_void, bytes: usize, _: i32, _: u32) -> std::result::Result<*mut u8, RenderError> {
                 let mut allocation = vec![0u128; bytes.div_ceil(16)].into_boxed_slice();
                 let pointer = allocation.as_mut_ptr().cast();
                 self.allocations.borrow_mut().push(allocation);
                 Ok(pointer)
             }
-            unsafe fn checked_size(&self, bytes: usize, _: u32) -> std::result::Result<usize, ()> { Ok(bytes) }
-            unsafe fn call(&self, operation: crate::scene_pipeline::OcclusionOperation, _: *mut crate::scene_pipeline::Hp2ScenePipelineData, p: &mut crate::scene_pipeline::Hp2ScenePipelineArgs) -> std::result::Result<(), ()> {
+            unsafe fn checked_size(&self, bytes: usize, _: u32) -> std::result::Result<usize, RenderError> { Ok(bytes) }
+            unsafe fn call(&self, operation: crate::scene_pipeline::OcclusionOperation, _: *mut crate::scene_pipeline::Hp2ScenePipelineData, p: &mut crate::scene_pipeline::Hp2ScenePipelineArgs) -> std::result::Result<(), RenderError> {
                 use crate::scene_pipeline::OcclusionOperation as O;
                 match operation {
                     O::InitializeDrawList => unsafe { p.pointers[0].cast::<FBspDrawList>().write(std::mem::zeroed()) },
@@ -4567,7 +4575,7 @@ pub mod draw {
 
         struct Host { is_player: bool, state_calls: Cell<u32> }
         impl DrawOps for Host {
-            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(()) }
+            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(RenderError) }
             unsafe fn call(&self, op: DrawOperation, _: *mut FSceneNode, p: &mut Hp2ScenePipelineDrawPacket) -> Result {
                 assert!(op == LUMOS);
                 match p.n[5] {

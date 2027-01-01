@@ -5,7 +5,7 @@
 
 use crate::core_access::{RuntimeError, RuntimeResult};
 use crate::script_binding::{ScriptFieldDescriptor, ScriptSignature};
-use hp2_abi::engine::generated::{UFunction, UObject, UStruct};
+use hp2_abi::engine::generated::{UObject, UStruct};
 use std::cell::Cell;
 use std::marker::PhantomData;
 use std::mem::size_of;

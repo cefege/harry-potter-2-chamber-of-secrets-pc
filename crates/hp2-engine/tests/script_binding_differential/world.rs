@@ -123,9 +123,7 @@ pub struct Recorder {
     pub calls: Fields,
     pub lifecycle: Vec<String>,
     pub visits: Vec<String>,
-    pub spawned: Vec<String>,
     pub backend: [u32; 2],
-    pub call_errors: Vec<String>,
 }
 
 thread_local! {

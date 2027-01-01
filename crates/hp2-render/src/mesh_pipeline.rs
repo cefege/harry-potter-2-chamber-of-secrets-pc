@@ -1,4 +1,5 @@
 //! Ordinary UMesh draw policy. Native leaves are virtual calls and SDK field views.
+use crate::RenderError;
 use crate::mesh_lod_pipeline::{LodAllocation, LodArrayView, LodLightVertex, LodTexture};
 use crate::{mesh, mesh_shared as shared};
 use core::{
@@ -146,14 +147,14 @@ pub trait MeshDrawOps: shared::MeshSharedOps {
     fn texture_transition_complete(&mut self) -> Result<(), Self::Error>;
     fn unbind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), Self::Error>;
 }
-unsafe fn call<T>(i: &MeshDrawInput, op: u32, n: i32, p: *mut T) -> Result<(), ()> {
+unsafe fn call<T>(i: &MeshDrawInput, op: u32, n: i32, p: *mut T) -> Result<(), RenderError> {
     if unsafe { (i.service)(i.context, op, n, p.cast()) } != 0 {
         Ok(())
     } else {
-        Err(())
+        Err(RenderError)
     }
 }
-unsafe fn event(i: &MeshDrawInput, op: u32, n: i32) -> Result<(), ()> {
+unsafe fn event(i: &MeshDrawInput, op: u32, n: i32) -> Result<(), RenderError> {
     unsafe { call(i, op, n, null_mut::<u8>()) }
 }
 fn v(x: f32, y: f32, z: f32) -> FVector {
@@ -283,7 +284,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
         if *i.editor != 0 && flags & 0x2000000 != 0 {
             (*s).unlit_color = add(scale((*s).unlit_color, 0.4), v(0., 0.6, 0.));
         }
-        shared::HasSpecialCoords = 0;
+        shared::HAS_SPECIAL_COORDS = 0;
         let mut visible = 0;
         let mut tris = null_mut::<(*const MeshTriangle, i32)>();
         let mut normals = null_mut::<FVector>();
@@ -460,9 +461,9 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                     (*s).u_scale = (*info).u_scale * (*info).u_size as f32 / 256.;
                     (*s).v_scale = (*info).v_scale * (*info).v_size as f32 / 256.;
                     let mut pts = [null_mut(); 6];
-                    for j in 0..3 {
+                    for (j, pt) in pts.iter_mut().enumerate().take(3) {
                         let p = samples.add((*tri).vertices[j] as usize);
-                        pts[j] = p;
+                        *pt = p;
                         (*p).u = (*tri).uv[j][0] as f32 * (*s).u_scale;
                         (*p).v = (*tri).uv[j][1] as f32 * (*s).v_scale;
                     }
@@ -485,11 +486,11 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                         y_axis: y,
                         z_axis: z,
                     };
-                    shared::SpecialCoords = math::coords_mul(
+                    shared::SPECIAL_COORDS = math::coords_mul(
                         math::coords_mul_point(math::unit_coords(), scale(add(a, c), 0.5)),
                         coords,
                     );
-                    shared::HasSpecialCoords = 1;
+                    shared::HAS_SPECIAL_COORDS = 1;
                 }
             }
             shared::timed_flush_with_ops(ops)?;
@@ -516,7 +517,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
 struct LegacyMeshDrawOps<'a>(&'a MeshDrawInput);
 
 impl shared::MeshSharedOps for LegacyMeshDrawOps<'_> {
-    type Error = ();
+    type Error = RenderError;
 
     unsafe fn allocate_bytes(
         &mut self,
@@ -525,7 +526,7 @@ impl shared::MeshSharedOps for LegacyMeshDrawOps<'_> {
         alignment: i32,
         slow_checks: bool,
         memory_error: *mut i32,
-    ) -> Result<*mut c_void, ()> {
+    ) -> Result<*mut c_void, RenderError> {
         unsafe {
             match mem::push_bytes(
                 &mut *memory.cast::<FMemStack>(),
@@ -538,34 +539,34 @@ impl shared::MeshSharedOps for LegacyMeshDrawOps<'_> {
                 Ok(ptr) => Ok(ptr.cast()),
                 Err(frame) => {
                     *memory_error = frame;
-                    Err(())
+                    Err(RenderError)
                 }
             }
         }
     }
 
-    fn batch_capacity(&mut self) -> Result<usize, ()> {
+    fn batch_capacity(&mut self) -> Result<usize, RenderError> {
         let mut capacity = 0i32;
         unsafe { call(self.0, 0, 0, &mut capacity)? };
         Ok(capacity as usize)
     }
 
-    fn draw_triangles(&mut self, batch: &mut shared::MeshBatchDraw) -> Result<(), ()> {
+    fn draw_triangles(&mut self, batch: &mut shared::MeshBatchDraw) -> Result<(), RenderError> {
         unsafe { call(self.0, 1, 0, batch) }
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), ()> { unsafe { event(self.0, 2, 0) } }
-    fn surface_ready(&mut self) -> Result<(), ()> { unsafe { event(self.0, 4, 0) } }
-    fn surface_timer_begin(&mut self) -> Result<(), ()> { unsafe { event(self.0, 3, 0) } }
-    fn surface_timer_end(&mut self) -> Result<(), ()> { unsafe { event(self.0, 5, 0) } }
-    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), ()> {
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 2, 0) } }
+    fn surface_ready(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 4, 0) } }
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 3, 0) } }
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 5, 0) } }
+    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         unsafe { call(self.0, 6, 0, bytes) }
     }
 }
 
 impl MeshDrawOps for LegacyMeshDrawOps<'_> {
 
-    unsafe fn memory_mark(&mut self, memory: *mut c_void) -> Result<FMemMark, ()> {
+    unsafe fn memory_mark(&mut self, memory: *mut c_void) -> Result<FMemMark, RenderError> {
         let mut mark = core::mem::MaybeUninit::<FMemMark>::uninit();
         unsafe {
             mem::mark_init(mark.as_mut_ptr(), memory.cast::<FMemStack>());
@@ -577,32 +578,32 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
         unsafe { mem::mark_pop(mark) }
     }
 
-    fn begin_mesh(&mut self) -> Result<(), ()> { unsafe { event(self.0, 1, 0) } }
-    fn transform_samples(&mut self, wire: bool, samples: *mut FTransTexture, count: i32) -> Result<(), ()> {
+    fn begin_mesh(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 1, 0) } }
+    fn transform_samples(&mut self, wire: bool, samples: *mut FTransTexture, count: i32) -> Result<(), RenderError> {
         let mut allocation = LodAllocation { count, data: samples };
         unsafe { call(self.0, 2, i32::from(wire), &mut allocation) }
     }
-    fn samples_ready(&mut self, count: i32) -> Result<(), ()> { unsafe { event(self.0, 3, count) } }
-    fn draw_wire(&mut self, line: &mut MeshWireDraw) -> Result<(), ()> { unsafe { call(self.0, 4, 0, line) } }
-    fn finish_wire(&mut self) -> Result<(), ()> { unsafe { event(self.0, 5, 0) } }
-    fn initialize_lighting(&mut self) -> Result<(), ()> { unsafe { event(self.0, 6, 0) } }
-    fn visibility_ready(&mut self) -> Result<(), ()> { unsafe { event(self.0, 7, 0) } }
-    fn begin_textures(&mut self) -> Result<(), ()> { unsafe { event(self.0, 8, 0) } }
-    fn texture_info(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn samples_ready(&mut self, count: i32) -> Result<(), RenderError> { unsafe { event(self.0, 3, count) } }
+    fn draw_wire(&mut self, line: &mut MeshWireDraw) -> Result<(), RenderError> { unsafe { call(self.0, 4, 0, line) } }
+    fn finish_wire(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 5, 0) } }
+    fn initialize_lighting(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 6, 0) } }
+    fn visibility_ready(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 7, 0) } }
+    fn begin_textures(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 8, 0) } }
+    fn texture_info(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 9, index, texture) }
     }
-    fn lock_texture(&mut self, index: i32) -> Result<(), ()> { unsafe { event(self.0, 10, index) } }
-    fn texture_lod(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn lock_texture(&mut self, index: i32) -> Result<(), RenderError> { unsafe { event(self.0, 10, index) } }
+    fn texture_lod(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 11, index, texture) }
     }
-    fn resolve_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn resolve_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 12, index, texture) }
     }
-    fn bind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), ()> {
+    fn bind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 14, 0, environment) }
     }
-    fn environment_flags(&mut self, flags: &mut u32) -> Result<(), ()> { unsafe { call(self.0, 15, 0, flags) } }
-    fn environment_maps(&mut self, owner: *const AActor) -> Result<MeshEnvironmentMaps, ()> {
+    fn environment_flags(&mut self, flags: &mut u32) -> Result<(), RenderError> { unsafe { call(self.0, 15, 0, flags) } }
+    fn environment_maps(&mut self, owner: *const AActor) -> Result<MeshEnvironmentMaps, RenderError> {
         unsafe {
             let zone = (*owner).region.zone.cast::<AZoneInfo>();
             let level = (*owner).level.cast::<AZoneInfo>();
@@ -613,7 +614,7 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
             })
         }
     }
-    fn light_vertex(&mut self, vertex: &mut LodLightVertex) -> Result<(), ()> {
+    fn light_vertex(&mut self, vertex: &mut LodLightVertex) -> Result<(), RenderError> {
         unsafe { call(self.0, 17, 0, vertex) }
     }
     fn light_and_fog(&mut self, vertex: &mut crate::light::FogVertex, flags: u32) -> bool {
@@ -621,21 +622,21 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
             crate::light_manager::light_and_fog(&*self.0.render_services, vertex, flags)
         }
     }
-    fn begin_polygons(&mut self, visible: i32) -> Result<(), ()> { unsafe { event(self.0, 18, visible) } }
-    fn finish_polygons(&mut self) -> Result<(), ()> { unsafe { event(self.0, 19, 0) } }
-    fn unlock_texture(&mut self, index: i32) -> Result<(), ()> { unsafe { event(self.0, 20, index) } }
-    fn unbind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), ()> {
+    fn begin_polygons(&mut self, visible: i32) -> Result<(), RenderError> { unsafe { event(self.0, 18, visible) } }
+    fn finish_polygons(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 19, 0) } }
+    fn unlock_texture(&mut self, index: i32) -> Result<(), RenderError> { unsafe { event(self.0, 20, index) } }
+    fn unbind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 21, 0, environment) }
     }
-    fn end_mesh(&mut self) -> Result<(), ()> { unsafe { event(self.0, 22, 0) } }
-    fn texture_transition_complete(&mut self) -> Result<(), ()> { unsafe { event(self.0, 23, 0) } }
+    fn end_mesh(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 22, 0) } }
+    fn texture_transition_complete(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 23, 0) } }
 }
 
 /// Runs mesh drawing through the existing Native ABI adapter.
 ///
 /// # Safety
 /// Input pointers and callback behavior must satisfy the Native mesh draw contract.
-pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), ()> { unsafe {
+pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), RenderError> { unsafe {
     let mut shared = input.shared.geometry();
     shared.span = *input.span;
     let state = MeshDrawState {

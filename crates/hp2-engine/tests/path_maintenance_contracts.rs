@@ -230,6 +230,10 @@ fn node() -> Box<ANavigationPoint> {
     n
 }
 struct Fixture {
+    #[expect(
+        clippy::vec_box,
+        reason = "node addresses are held as raw actor and marker pointers; boxes keep them independent of the Vec buffer"
+    )]
     nodes: Vec<Box<ANavigationPoint>>,
     ordinary: Box<AActor>,
     marker: Box<*mut c_void>,

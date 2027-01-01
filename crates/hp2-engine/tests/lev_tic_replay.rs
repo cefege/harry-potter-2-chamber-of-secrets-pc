@@ -130,10 +130,6 @@ fn rec_id(event: &str, id: i32) {
     rec(event, &id.to_string());
 }
 
-unsafe extern "C" fn mock_trace_enabled() -> i32 {
-    0
-}
-
 /// The oracle's zeroed model has `LastRenderTime == 0` and `TimeSeconds == 100`.
 unsafe extern "C" fn mock_zone_time_since_render(_level: *mut c_void, _zone: i32) -> f32 {
     100.0

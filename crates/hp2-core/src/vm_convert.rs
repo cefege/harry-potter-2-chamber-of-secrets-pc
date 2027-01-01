@@ -59,8 +59,8 @@ const fn boolean_text<const N: usize>(text: [Tchar; N]) -> [Tchar; 64] {
 }
 
 // These are the actual exported native localization buffers, not snapshots.
-pub static mut GTrue: [Tchar; 64] = boolean_text(TRUE);
-pub static mut GFalse: [Tchar; 64] = boolean_text(FALSE);
+pub static mut G_TRUE: [Tchar; 64] = boolean_text(TRUE);
+pub static mut G_FALSE: [Tchar; 64] = boolean_text(FALSE);
 
 static EMPTY: [Tchar; 1] = [0];
 static STRING_TAG: [Tchar; 8] = [70, 83, 116, 114, 105, 110, 103, 0];
@@ -255,9 +255,9 @@ pub unsafe fn execute_bool_to_string(
         let mut value = 0_u32;
         vm_frame::step_argument(frame, (&raw mut value).cast(), table)?;
         let text = if value != 0 {
-            (&raw const GTrue).cast()
+            (&raw const G_TRUE).cast()
         } else {
-            (&raw const GFalse).cast()
+            (&raw const G_FALSE).cast()
         };
         string_storage::assign_with_allocator(
             string_slots(result.cast()),
@@ -494,11 +494,11 @@ pub(crate) unsafe fn parse_string_to_bool(
 ) -> Result<i32> {
     unsafe {
         if ansi::stricmp(text, TRUE.as_ptr()) == 0
-            || ansi::stricmp(text, (&raw const GTrue).cast()) == 0
+            || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0
         {
             Ok(1)
         } else if ansi::stricmp(text, FALSE.as_ptr()) == 0
-            || ansi::stricmp(text, (&raw const GFalse).cast()) == 0
+            || ansi::stricmp(text, (&raw const G_FALSE).cast()) == 0
         {
             Ok(0)
         } else {
@@ -639,11 +639,11 @@ pub unsafe fn execute_string_to_bool(
     unsafe {
         parsed(frame, result.cast::<i32>(), table, arrays, |text| {
             if ansi::stricmp(text, TRUE.as_ptr()) == 0
-                || ansi::stricmp(text, (&raw const GTrue).cast()) == 0
+                || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0
             {
                 Ok(1)
             } else if ansi::stricmp(text, FALSE.as_ptr()) == 0
-                || ansi::stricmp(text, (&raw const GFalse).cast()) == 0
+                || ansi::stricmp(text, (&raw const G_FALSE).cast()) == 0
             {
                 Ok(0)
             } else {

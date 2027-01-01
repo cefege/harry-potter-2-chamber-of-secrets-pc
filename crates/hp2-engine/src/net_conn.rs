@@ -7,7 +7,7 @@ use crate::net_sequence::make_relative;
 
 use crate::net_bunch;
 use crate::net_conn_abi::{
-    ConnectionDestroyOps, ConnectionPacketOps, ConnectionReceiveOps, ConnectionReceiveFileOps,
+    ConnectionDestroyOps, ConnectionPacketOps, ConnectionReceiveOps,
     ConnectionTickOps, Hp2NetConnServices, Res, Thrown, done,
 };
 use hp2_abi::engine::generated::{
@@ -339,7 +339,7 @@ pub unsafe fn received_nak(
 ///
 /// # Safety
 /// `conn` and its open-channel records must be live and initialized.
-pub unsafe fn received_nak_with<O: ConnectionReceiveOps>(
+pub(crate) unsafe fn received_nak_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     nak_packet_id: i32,
     ops: &O,
@@ -389,7 +389,7 @@ pub unsafe fn receive_file(
 ///
 /// # Safety
 /// `conn` and its package map/download-info objects must be live engine objects.
-pub unsafe fn receive_file_with<O: crate::net_conn_abi::ConnectionReceiveFileOps>(
+pub(crate) unsafe fn receive_file_with<O: crate::net_conn_abi::ConnectionReceiveFileOps>(
     conn: *mut UNetConnection,
     package_index: i32,
     ops: &O,
@@ -581,7 +581,7 @@ pub unsafe fn received_raw_packet(
 /// # Safety
 /// `conn` must point to a live connection; `data` must point to `count`
 /// readable bytes when `count > 0`.
-pub unsafe fn received_raw_packet_with<O: ConnectionReceiveOps>(
+pub(crate) unsafe fn received_raw_packet_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     data: *const u8,
     count: i32,
@@ -838,7 +838,7 @@ pub unsafe fn received_packet(
 /// initialized channel state, and `reader` to a live initialized `FBitReader`
 /// over the packet. Channels may be created or deleted during the call, so no
 /// channel pointers may be held across it.
-pub unsafe fn received_packet_with<O: ConnectionReceiveOps>(
+pub(crate) unsafe fn received_packet_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     reader: *mut FBitReader,
     ops: &O,
@@ -1218,7 +1218,7 @@ pub unsafe fn create_channel(
 /// `OpenChannels` array are initialized and whose driver is live; `ch_index` must
 /// be `-1` or below `UNetConnection::MAX_CHANNELS`. The new channel is owned by
 /// `conn`.
-pub unsafe fn create_channel_with<O: ConnectionReceiveOps>(
+pub(crate) unsafe fn create_channel_with<O: ConnectionReceiveOps>(
     conn: *mut UNetConnection,
     ch_type: i32,
     b_opened_locally: i32,

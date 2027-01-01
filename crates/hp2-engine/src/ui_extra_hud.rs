@@ -10,6 +10,8 @@ use crate::{stock_graphics_menu::{Weak, field, is_a, live, object}, ui_host::{Dr
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind { Hoops, Spell }
+/// A prepared HUD draw: kind, spell weapon, then the hoop number and maximum.
+type Prepared = (Kind, Option<*mut UObject>, i32, i32);
 
 #[derive(Clone, Debug, PartialEq)]
 enum View {
@@ -137,7 +139,7 @@ unsafe fn callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFu
     unsafe {
         let Some(canvas) = param_object(a, function, params, size, "Canvas") else { return Ok(ScriptPreCallDecision::Continue); };
         if !live(a, canvas) { return Ok(ScriptPreCallDecision::Continue); }
-        let prepared = (|| -> RuntimeResult<Option<(Kind, Option<*mut UObject>, i32, i32)>> {
+        let prepared = (|| -> RuntimeResult<Option<Prepared>> {
             if !shared::class_route(a, receiver, "HGame.HPHud")? { return Ok(None); }
             shared::validate_canvas(a, canvas)?;
             if function == find_function(a, "HGame.HPHud", "Core.Class", "DrawHoops")? {

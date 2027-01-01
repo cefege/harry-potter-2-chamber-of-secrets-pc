@@ -18,6 +18,9 @@ enum Failure {
     Grab,
 }
 
+/// `(capture, focus_only, window flags, injected failure, expected events)`.
+type FailureCase<'a> = (i32, i32, Option<u32>, Failure, &'a [Event]);
+
 fn exercise(
     capture: i32,
     focus_only: i32,
@@ -97,7 +100,7 @@ fn capture_matrix_keeps_arguments_and_callback_order() {
 
 #[test]
 fn capture_errors_stop_at_the_failing_callback() {
-    let cases: &[(i32, i32, Option<u32>, Failure, &[Event])] = &[
+    let cases: &[FailureCase] = &[
         (0, 1, Some(0), Failure::Lost, &[Event::Lost(false)]),
         (1, 1, Some(0), Failure::Flags, &[Event::Flags]),
         (

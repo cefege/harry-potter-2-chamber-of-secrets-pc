@@ -53,8 +53,8 @@ pub(crate) unsafe fn classify(a: CoreAccess<'_>, receiver: *mut UObject, f: *mut
 }
 
 thread_local! { static INSTALLED: Cell<Option<([usize; 3], usize)>> = const { Cell::new(None) }; }
-struct Scope<G: Drop> { guard: Option<G> }
-impl<G: Drop> Drop for Scope<G> {
+struct Scope<G> { guard: Option<G> }
+impl<G> Drop for Scope<G> {
     fn drop(&mut self) {
         INSTALLED.with(|slot| { if let Some((ids, depth)) = slot.get() { slot.set(if depth == 1 { None } else { Some((ids, depth - 1)) }); } });
         // Nested scopes borrow the outer guard and must be dropped first.

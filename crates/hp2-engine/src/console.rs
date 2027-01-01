@@ -250,11 +250,6 @@ pub unsafe fn get_draw_world(console: *const UConsole) -> i32 {
     unsafe { i32::from(!(*console).b_no_draw_world()) }
 }
 
-/// Stores a copy of the frame (`SavedFrame = *Frame`).
-fn store_saved_frame(frame: FSceneNode) {
-    saved_frame().0 = frame;
-}
-
 /// `UConsole::PreRender` body (UnCon.cpp:178-215).
 ///
 /// Divergence: `2 * BorderLines`, `Frame->Y -=`, `Frame->X -=`, `XB +=`,

@@ -290,7 +290,6 @@ impl OwnedPackage {
     /// Parsed import table.
     pub fn imports(&self) -> &[PackageImport] { &self.imports }
     /// Parsed export table.
-
     pub fn exports(&self) -> &[PackageExport] { &self.exports }
     /// Returns a checked cursor over one export's serialized payload.
     pub fn export_archive(&self, index: usize) -> RuntimeResult<ExportArchive<'_>> {

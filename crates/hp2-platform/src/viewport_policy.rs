@@ -434,61 +434,6 @@ pub enum Hp2PlatformViewportAction {
     GetViewportButtonFlags,
 }
 
-fn checked(status: i32) -> Result<(), i32> {
-    if status == 0 { Ok(()) } else { Err(status) }
-}
-impl Hp2PlatformViewportServices {
-    fn invoke(
-        &self,
-        leaf: Hp2PlatformViewportLeaf,
-        input: Hp2PlatformViewportValue,
-    ) -> Result<Hp2PlatformViewportValue, i32> {
-        let mut output = Hp2PlatformViewportValue::default();
-        checked(unsafe { (self.call)(self.context, leaf, &input, &mut output) })?;
-        Ok(output)
-    }
-    fn simple(&self, leaf: Hp2PlatformViewportLeaf) -> Result<(), i32> {
-        self.invoke(leaf, Hp2PlatformViewportValue::default())?;
-        Ok(())
-    }
-    fn int_leaf(&self, leaf: Hp2PlatformViewportLeaf) -> Result<i32, i32> {
-        Ok(unsafe {
-            self.invoke(leaf, Hp2PlatformViewportValue::default())?
-                .integer
-        })
-    }
-    fn object(&self, leaf: Hp2PlatformViewportLeaf) -> Result<*mut c_void, i32> {
-        Ok(unsafe {
-            self.invoke(leaf, Hp2PlatformViewportValue::default())?
-                .object
-        })
-    }
-    fn int_call(&self, leaf: Hp2PlatformViewportLeaf, integer: i32) -> Result<(), i32> {
-        self.invoke(leaf, Hp2PlatformViewportValue { integer })?;
-        Ok(())
-    }
-    fn read(&self, field: Hp2PlatformViewportField) -> Result<i32, i32> {
-        let mut value = 0;
-        checked(unsafe { (self.read_integer)(self.context, field, &mut value) })?;
-        Ok(value)
-    }
-    fn write(&self, field: Hp2PlatformViewportField, value: i32) -> Result<(), i32> {
-        checked(unsafe { (self.write_integer)(self.context, field, value) })
-    }
-    fn real(&self, field: Hp2PlatformViewportField) -> Result<f32, i32> {
-        let mut value = 0.0;
-        checked(unsafe { (self.read_float)(self.context, field, &mut value) })?;
-        Ok(value)
-    }
-    fn write_real(&self, field: Hp2PlatformViewportField, value: f32) -> Result<(), i32> {
-        checked(unsafe { (self.write_float)(self.context, field, value) })
-    }
-    fn scope(&self, phase: Hp2PlatformViewportPhase) -> Result<(), i32> {
-        checked(unsafe { (self.scope)(self.context, phase) })
-    }
-}
-
-
 /// Shared SDL viewport native-font construction and non-null initialization gate.
 pub fn create_native_font_with<E>(
     create: impl FnOnce() -> Result<*mut c_void, E>,

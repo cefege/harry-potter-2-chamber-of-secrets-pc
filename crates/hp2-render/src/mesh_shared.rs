@@ -1,5 +1,6 @@
 //! Shared mesh clipping, indexed batching and process-wide renderer state.
 //! SDK callbacks receive raw views only: no borrow of the singleton survives a call.
+use crate::RenderError;
 use core::{
     ffi::c_void,
     ptr::{addr_of_mut, null_mut},
@@ -42,9 +43,9 @@ pub struct MeshSharedStorage {
     pub unlit_color: FVector,
 }
 static mut STORAGE: MeshSharedStorage = unsafe { core::mem::zeroed() };
-// These are the SDK's original data symbols, not mirrored publication copies.
-pub static mut HasSpecialCoords: i32 = 0;
-pub static mut SpecialCoords: FCoords = unsafe { core::mem::zeroed() };
+// The SDK's `HasSpecialCoords` / `SpecialCoords` data, not mirrored publication copies.
+pub static mut HAS_SPECIAL_COORDS: i32 = 0;
+pub static mut SPECIAL_COORDS: FCoords = unsafe { core::mem::zeroed() };
 pub fn storage() -> *mut MeshSharedStorage {
     addr_of_mut!(STORAGE)
 }
@@ -198,17 +199,17 @@ static mut BATCH: Batch = Batch {
     texture: null_mut(),
     flags: 0,
 };
-unsafe fn service<T>(i: &MeshSharedInput, op: u32, value: *mut T) -> Result<(), ()> {
+unsafe fn service<T>(i: &MeshSharedInput, op: u32, value: *mut T) -> Result<(), RenderError> {
     if unsafe { (i.service)(i.context, op, value.cast()) } != 0 {
         Ok(())
     } else {
-        Err(())
+        Err(RenderError)
     }
 }
 struct LegacyMeshSharedOps<'a>(&'a MeshSharedInput);
 
 impl MeshSharedOps for LegacyMeshSharedOps<'_> {
-    type Error = ();
+    type Error = RenderError;
 
     unsafe fn allocate_bytes(
         &mut self,
@@ -217,7 +218,7 @@ impl MeshSharedOps for LegacyMeshSharedOps<'_> {
         alignment: i32,
         slow_checks: bool,
         memory_error: *mut i32,
-    ) -> Result<*mut c_void, ()> {
+    ) -> Result<*mut c_void, RenderError> {
         unsafe {
             match mem::push_bytes(
                 &mut *memory.cast::<FMemStack>(),
@@ -230,27 +231,27 @@ impl MeshSharedOps for LegacyMeshSharedOps<'_> {
                 Ok(ptr) => Ok(ptr.cast()),
                 Err(frame) => {
                     *memory_error = frame;
-                    Err(())
+                    Err(RenderError)
                 }
             }
         }
     }
 
-    fn batch_capacity(&mut self) -> Result<usize, ()> {
+    fn batch_capacity(&mut self) -> Result<usize, RenderError> {
         let mut capacity = 0i32;
         unsafe { service(self.0, 0, &mut capacity)? };
         Ok(capacity as usize)
     }
 
-    fn draw_triangles(&mut self, draw: &mut MeshBatchDraw) -> Result<(), ()> {
+    fn draw_triangles(&mut self, draw: &mut MeshBatchDraw) -> Result<(), RenderError> {
         unsafe { service(self.0, 1, draw) }
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), ()> { unsafe { service(self.0, 2, null_mut::<u8>()) } }
-    fn surface_ready(&mut self) -> Result<(), ()> { unsafe { service(self.0, 4, null_mut::<u8>()) } }
-    fn surface_timer_begin(&mut self) -> Result<(), ()> { unsafe { service(self.0, 3, null_mut::<u8>()) } }
-    fn surface_timer_end(&mut self) -> Result<(), ()> { unsafe { service(self.0, 5, null_mut::<u8>()) } }
-    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), ()> {
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 2, null_mut::<u8>()) } }
+    fn surface_ready(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 4, null_mut::<u8>()) } }
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 3, null_mut::<u8>()) } }
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 5, null_mut::<u8>()) } }
+    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         unsafe { service(self.0, 6, bytes) }
     }
 }
@@ -261,7 +262,7 @@ impl MeshSharedOps for LegacyMeshSharedOps<'_> {
 /// projection, screen, near-clip and uncoords) must be live for the call and `i.service` must
 /// accept `i.context`. The returned memory is uninitialized and valid only until the memory stack
 /// is popped.
-pub unsafe fn allocate<T>(i: &MeshSharedInput, count: usize) -> Result<*mut T, ()> {
+pub unsafe fn allocate<T>(i: &MeshSharedInput, count: usize) -> Result<*mut T, RenderError> {
     let mut ops = LegacyMeshSharedOps(i);
     let state = MeshSharedState {
         geometry: i.geometry(),
@@ -351,7 +352,7 @@ pub unsafe fn flush_with_ops<O: MeshSharedOps>(ops: &mut O) -> Result<(), O::Err
 /// accept `i.context`. Every vertex pointer queued since the last flush must still be live. Call
 /// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
 /// statics.
-pub unsafe fn flush(i: &MeshSharedInput) -> Result<(), ()> {
+pub unsafe fn flush(i: &MeshSharedInput) -> Result<(), RenderError> {
     unsafe { flush_with_ops(&mut LegacyMeshSharedOps(i)) }
 }
 unsafe fn process_vertex(p: *mut FTransTexture) -> u16 {
@@ -463,7 +464,7 @@ pub unsafe fn polygon(
     flags: u32,
     points: *const *mut FTransTexture,
     count: usize,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     unsafe {
         polygon_with_ops(&i.geometry(), &mut LegacyMeshSharedOps(i), texture, flags, points, count)
     }
@@ -644,7 +645,7 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
         let mut src = points as *const *mut FTransTexture;
         let mut count = 3;
         let mut dots = [0.; 32];
-        for plane in 0..5 {
+        for (plane, out) in clipped.iter_mut().enumerate() {
             if plane < 4 && codes & (4 << plane) == 0 {
                 continue;
             }
@@ -652,9 +653,9 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
                 continue;
             }
             let mut outside = false;
-            for n in 0..count {
+            for (n, dot) in dots.iter_mut().enumerate().take(count) {
                 let p = (**src.add(n)).transform.point;
-                dots[n] = if plane == 4 {
+                *dot = if plane == 4 {
                     math::plane_dot(*state.geometry.near_clip, p)
                 } else {
                     (*state.geometry.clip[plane]).mul_add(
@@ -667,17 +668,17 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
                         },
                     )
                 };
-                outside |= dots[n] < 0.;
+                outside |= *dot < 0.;
             }
             if plane == 4 && !outside {
                 continue;
             }
-            count = clip_with_ops(state, ops, clipped[plane].as_mut_ptr(), src, count, &dots)?;
+            count = clip_with_ops(state, ops, out.as_mut_ptr(), src, count, &dots)?;
             if count == 0 {
                 ops.surface_ready()?;
                 return Ok(());
             }
-            src = clipped[plane].as_ptr();
+            src = out.as_ptr();
         }
         for n in 0..count {
             let p = *src.add(n);
@@ -707,7 +708,7 @@ pub unsafe fn subsurface(
     texture: *mut c_void,
     points: *mut *mut FTransTexture,
     flags: u32,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let state = MeshSharedState {
         geometry: i.geometry(),
         memory: i.memory,
@@ -759,7 +760,7 @@ pub unsafe fn timed_init(
     i: &MeshSharedInput,
     base: *mut FTransTexture,
     count: i32,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     unsafe { timed_init_with_ops(&mut LegacyMeshSharedOps(i), base, count) }
 }
 
@@ -771,7 +772,7 @@ pub unsafe fn timed_init(
 /// accept `i.context`. Every vertex pointer queued since the last flush must still be live. Call
 /// only on the rendering (engine) thread: the shared batch and texture storage are unsynchronized
 /// statics.
-pub unsafe fn timed_flush(i: &MeshSharedInput) -> Result<(), ()> {
+pub unsafe fn timed_flush(i: &MeshSharedInput) -> Result<(), RenderError> {
     unsafe { timed_flush_with_ops(&mut LegacyMeshSharedOps(i)) }
 }
 /// Diagnostic access used by existing native consumer probes, never alternate storage.

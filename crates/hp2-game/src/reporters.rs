@@ -83,7 +83,8 @@ unsafe fn observe_cutscene_blocked(_: CoreAccess<'_>, _: *mut UObject, _: *mut U
 pub(super) struct RuntimeReporters {
     context: Box<ReportContext>,
     gates: crate::gate_reporters::GateReporters,
-    cutscene_guard: Option<Box<dyn Drop>>,
+    /// Type-erased observer registration guard; only its drop is observable.
+    cutscene_guard: Option<Box<dyn std::any::Any>>,
     game_state_trace_active: bool,
     attached: bool,
 }

@@ -4,7 +4,19 @@
 //! crosses a callback: each operation resolves current native state again.
 use std::ffi::c_void;
 
-pub type CodecResult<T> = Result<T, ()>;
+/// A native codec leaf reported failure; the native side records the failure itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CodecError;
+
+impl std::fmt::Display for CodecError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("download codec leaf failed")
+    }
+}
+
+impl std::error::Error for CodecError {}
+
+pub type CodecResult<T> = Result<T, CodecError>;
 
 /// cbindgen:prefix-with-name
 #[repr(C)]
@@ -90,7 +102,7 @@ impl<'a> CodecIo<'a> {
     fn call(&self, leaf: Hp2CodecLeaf, io: &mut Hp2CodecIo) -> CodecResult<()> {
         // SAFETY: established by new; this local record survives the callback.
         let status = unsafe { (self.services.invoke)(self.services.context, leaf, io) };
-        if status == 0 { Ok(()) } else { Err(()) }
+        if status == 0 { Ok(()) } else { Err(CodecError) }
     }
     pub fn has_notify(&self) -> bool {
         self.services.notify_present != 0

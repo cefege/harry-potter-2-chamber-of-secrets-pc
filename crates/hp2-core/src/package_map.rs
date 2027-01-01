@@ -277,6 +277,10 @@ unsafe fn name_slot(
 }
 
 /// Shared admission and recursive import policy for native and Core adapters.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each loader query is a separate callback injected by the native and Core adapters, called in the original admission order"
+)]
 pub(crate) fn add_linker_with<E>(
     linker: *mut c_void,
     mut linker_flags: impl FnMut(*mut c_void) -> Result<u32, E>,

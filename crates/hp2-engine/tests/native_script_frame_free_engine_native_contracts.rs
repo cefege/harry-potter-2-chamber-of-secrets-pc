@@ -254,7 +254,9 @@ fn retail_engine_frame_free_natives_match_their_frame_adapters() {
 
         // ---- Actor.SetCollision: optional presence and defaults.
         let flags = |pawn: *mut APawn| ((*pawn).base.b_collide_actors(), (*pawn).base.b_block_actors(), (*pawn).base.b_block_players());
-        let cases: [([bool; 3], [Option<bool>; 3], [bool; 3]); 8] = [
+        // (initial flags, SetCollision arguments, expected flags)
+        type SetCollisionCase = ([bool; 3], [Option<bool>; 3], [bool; 3]);
+        let cases: [SetCollisionCase; 8] = [
             ([true, true, true], [None, None, None], [true, true, true]),
             ([true, true, true], [Some(false), None, None], [false, true, true]),
             ([true, true, true], [None, Some(false), None], [true, false, true]),

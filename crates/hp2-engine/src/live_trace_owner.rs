@@ -9,25 +9,28 @@ use std::{cell::Cell, ffi::c_char, ptr};
 
 use crate::core_owner::{EngineOwner, EngineState};
 
+/// Observer for one shadow-admission decision; the parameter order mirrors the
+/// launcher's diagnostic record.
+pub type ShadowAdmissionRecord = fn(
+    i32,
+    *mut AActor,
+    *mut std::ffi::c_void,
+    *const c_char,
+    bool,
+    *mut AActor,
+    *mut AActor,
+    bool,
+    *mut AActor,
+    bool,
+    bool,
+);
+
 #[derive(Clone, Copy)]
 pub struct LiveTraceObserver {
     pub post_init_execution: fn(*mut AActor),
     pub first_renderer_candidate: fn(*mut AActor, *mut std::ffi::c_void),
     pub shadow_admission_begin_pass: fn() -> i32,
-    #[allow(clippy::too_many_arguments)]
-    pub shadow_admission_record: fn(
-        i32,
-        *mut AActor,
-        *mut std::ffi::c_void,
-        *const c_char,
-        bool,
-        *mut AActor,
-        *mut AActor,
-        bool,
-        *mut AActor,
-        bool,
-        bool,
-    ),
+    pub shadow_admission_record: ShadowAdmissionRecord,
     pub creature_tick_dispatch: fn(*mut AActor, f32),
     pub creature_class_resolution: fn(*mut UClass, *mut AActor),
     pub global_tick_begin_dispatch: fn(*mut AActor, *const c_char, *const c_char) -> u64,

@@ -107,6 +107,7 @@ impl Context {
     }
 }
 struct Fixture {
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
     fields: Vec<Box<Field>>,
     context: Context,
 }

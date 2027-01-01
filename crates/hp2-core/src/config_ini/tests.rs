@@ -921,10 +921,13 @@ fn count_values(file: *mut FFile, section: &[Tchar], key: &[Tchar]) -> i32 {
 
 // ---- 1. Parse semantics (FConfigFile::Read) ----
 
+/// Case name, file bytes, section, key, whether the key is found, and its value.
+type ParseCase = (&'static str, &'static [u8], &'static str, &'static str, bool, &'static str);
+
 #[test]
 fn parse_semantics_table() {
     let dir = test_dir("parse_semantics_table");
-    let cases: &[(&str, &[u8], &str, &str, bool, &str)] = &[
+    let cases: &[ParseCase] = &[
         ("plain", b"[S]\r\nK=V\r\n", "S", "K", true, "V"),
         ("lf_only", b"[S]\nK=V\n", "S", "K", true, "V"),
         ("cr_only", b"[S]\rK=V\r", "S", "K", true, "V"),

@@ -211,9 +211,8 @@ unsafe fn replacement(access: CoreAccess<'_>, object: *mut UObject, function: *m
     let mut state = ScriptBodyStatements::new();
     let scratch = state.result();
     SCRATCH.with(|slot| slot.set(scratch as usize));
-    loop {
-        // SAFETY: this is the current active replacement and its frame/snapshot.
-        let Some(captured) = (unsafe { state.begin(access, frame)? }) else { break; };
+    // SAFETY: this is the current active replacement and its frame/snapshot.
+    while let Some(captured) = unsafe { state.begin(access, frame)? } {
         let control = if captured as usize == BASE.with(Cell::get) {
             // SAFETY: this already-guarded live root and any redirected operand
             // are complete typed fixture instructions. Expected addresses are

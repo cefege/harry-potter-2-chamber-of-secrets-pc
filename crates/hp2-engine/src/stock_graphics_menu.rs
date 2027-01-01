@@ -14,7 +14,7 @@ const SETTINGS: &[(Setting, &str)] = &[(Setting::FrameLimit,"Frame limit"), (Set
 // At most four rows leave enough height for its built-in text drawing, so lists
 // with more than four values show three at a time plus "More values...".
 const MORE_VALUES: &str = "More values...";
-fn supported(s: Setting) -> bool { match s { Setting::VSync | Setting::Anisotropy | Setting::Msaa => cfg!(feature = "renderer-wgpu"), _ => true } }
+fn supported(s: Setting) -> bool { !matches!(s, Setting::VSync | Setting::Anisotropy | Setting::Msaa) || cfg!(feature = "renderer-wgpu") }
 fn choices(s: Setting) -> &'static [&'static str] { match s {
     Setting::FrameLimit => &["Unlimited", "30 FPS", "60 FPS", "120 FPS", "144 FPS"],
     Setting::UiScale => &["75%", "100%", "125%", "150%", "175%", "200%"],
@@ -520,8 +520,8 @@ mod tests {use super::*;
         for &(setting,_) in SETTINGS {assert!(choices(setting).chunks(3).all(|page|page.len()+usize::from(choices(setting).len()>3)<=4));}
         let last_row=(SETTINGS.len()-ADVANCED_FIRST_COLUMN).max(ADVANCED_FIRST_COLUMN) as f32;
         assert!(ADVANCED_Y+ROW_STEP*(last_row-1.)+24.<=420., "advanced block must end above the Back button");
-        assert!(SETTINGS.len()-ADVANCED_FIRST_COLUMN<=ADVANCED_FIRST_COLUMN);
-        assert!(COLUMN_X[1]+COLUMN_W<=610. && COLUMN_X[0]>=30. && COLUMN_X[0]+COLUMN_W<=COLUMN_X[1]);
+        const { assert!(SETTINGS.len()-ADVANCED_FIRST_COLUMN<=ADVANCED_FIRST_COLUMN) };
+        const { assert!(COLUMN_X[1]+COLUMN_W<=610. && COLUMN_X[0]>=30. && COLUMN_X[0]+COLUMN_W<=COLUMN_X[1]) };
     }
     #[test] fn retail_probe_values_are_unambiguous() {
         for (s,label,value) in [(Setting::FrameLimit,"120 FPS","120"),(Setting::UiScale,"125%","125"),(Setting::VerticalFov,"Off","off"),(Setting::VSync,"On","on"),(Setting::Anisotropy,"4x","4"),(Setting::Msaa,"4x","4")] {assert_eq!(wire(s,label),Some(value));}
@@ -531,12 +531,12 @@ mod tests {use super::*;
     #[test] fn readback_uses_live_fields_and_reports_custom_or_unavailable() {
         let mut engine:UGameEngine=unsafe {std::mem::zeroed()}; let mut client=Client(unsafe {std::mem::zeroed()});
         let e=&raw mut engine; let c=&raw mut client.0;
-        engine.frame_rate_limit=120.; unsafe {ptr::addr_of_mut!((*c).ui_scale).write_unaligned(1.25); (*c.cast::<UClient>()).set_native_text(true);}
+        unsafe {(*e).frame_rate_limit=120.; ptr::addr_of_mut!((*c).ui_scale).write_unaligned(1.25); (*c.cast::<UClient>()).set_native_text(true);}
         assert_eq!(unsafe {current(Setting::FrameLimit,e,c)},Some("120 FPS"));
         assert_eq!(unsafe {current(Setting::UiScale,e,c)},Some("125%"));
         assert_eq!(unsafe {current(Setting::VerticalFov,e,c)},Some("Off"));
         assert_eq!(unsafe {current(Setting::ScreenFlashes,e,c)},Some("Off"));
-        engine.frame_rate_limit=75.; assert_eq!(unsafe {current(Setting::FrameLimit,e,c)},None);
+        unsafe {(*e).frame_rate_limit=75.;} assert_eq!(unsafe {current(Setting::FrameLimit,e,c)},None);
         assert_eq!(supported(Setting::VSync),cfg!(feature="renderer-wgpu")); assert_eq!(supported(Setting::Anisotropy),cfg!(feature="renderer-wgpu"));
     }
 }

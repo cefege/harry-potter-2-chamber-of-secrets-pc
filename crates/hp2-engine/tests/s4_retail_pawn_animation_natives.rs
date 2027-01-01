@@ -69,13 +69,6 @@ unsafe fn set_array<T: Copy>(raw: *mut TArrayRaw, values: &[T]) {
     }
 }
 
-fn field(opcode: u8, object: *mut UObject) -> Vec<u8> {
-    let mut code = vec![opcode];
-    // SAFETY: this fixture only passes live canonical records.
-    code.extend(unsafe { (*object).index }.to_le_bytes());
-    code
-}
-
 fn native_call(index: u16, arguments: &[u8]) -> Vec<u8> {
     assert!((u16::from(token::FIRST_NATIVE)..4096).contains(&index));
     let mut code = if index < 256 { vec![index as u8] } else {

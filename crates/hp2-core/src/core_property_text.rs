@@ -598,19 +598,6 @@ impl CoreAccess<'_> {
         }
         Ok(())
     }
-    /// Imports a property element using its reflected fixed-array index.
-    /// # Safety
-    /// The containing value and optional default value are live for the duration of the call.
-    pub(crate) unsafe fn property_import_text_index(self, property: *mut UProperty, value: *mut u8, input: &[u32], default_value: *mut u8, index: i32, flags: u32) -> RuntimeResult<usize> {
-        if property.is_null() || value.is_null() { return Err(RuntimeError::new("Null indexed property text value")); }
-        let dimension = unsafe { (*property).array_dim };
-        if index < 0 || index >= dimension { return Err(RuntimeError::new("Property text index out of bounds")); }
-        let element_size = usize::try_from(unsafe { (*property).element_size }).map_err(|_| RuntimeError::new("Invalid property element size"))?;
-        let offset = usize::try_from(index).map_err(|_| RuntimeError::new("Property text index out of bounds"))?.checked_mul(element_size)
-            .ok_or_else(|| RuntimeError::new("Property text offset overflow"))?;
-        let default = if default_value.is_null() { ptr::null_mut() } else { unsafe { default_value.add(offset) } };
-        unsafe { self.property_import_text_at(property, value.add(offset), input, default, flags) }
-    }
 
     /// Imports one property from a raw address using the shared parser.
     /// # Safety
@@ -624,27 +611,6 @@ impl CoreAccess<'_> {
     /// Same requirements as `property_export_text_at`.
     pub(crate) unsafe fn property_export_raw_value(self, property: *mut UProperty, value: *mut u8, default_value: *mut u8, flags: u32, output: &mut Vec<u32>) -> RuntimeResult<()> {
         unsafe { self.property_export_text_at(property, value, default_value, flags, output) }
-    }
-
-    /// Imports one initialized dynamic-array element.
-    /// # Safety
-    /// The array header, elements, inner property, and optional default header are live.
-    pub(crate) unsafe fn property_import_array_element(self, property: *mut UArrayProperty, array: *mut hp2_abi::engine::generated::TArrayRaw, index: i32, input: &[u32], default_array: *const hp2_abi::engine::generated::TArrayRaw, flags: u32) -> RuntimeResult<usize> {
-        if property.is_null() || array.is_null() || index < 0 { return Err(RuntimeError::new("Invalid dynamic array element")); }
-        let inner = unsafe { (*property).inner.cast::<UProperty>() };
-        if inner.is_null() { return Err(RuntimeError::new("Array property has no inner property")); }
-        let width = usize::try_from(unsafe { (*inner).element_size }).map_err(|_| RuntimeError::new("Invalid array element size"))?;
-        if width == 0 { return Err(RuntimeError::new("Invalid array element size")); }
-        let slots = unsafe { ptr::read_unaligned(array) };
-        if index >= slots.num || slots.data.is_null() { return Err(RuntimeError::new("Dynamic array element index out of bounds")); }
-        let offset = usize::try_from(index).map_err(|_| RuntimeError::new("Dynamic array element index out of bounds"))?
-            .checked_mul(width).ok_or_else(|| RuntimeError::new("Dynamic array element offset overflow"))?;
-        let value = unsafe { slots.data.cast::<u8>().add(offset) };
-        let default = if default_array.is_null() { ptr::null_mut() } else {
-            let defaults = unsafe { ptr::read_unaligned(default_array) };
-            if index >= defaults.num || defaults.data.is_null() { ptr::null_mut() } else { unsafe { defaults.data.cast::<u8>().add(offset) } }
-        };
-        unsafe { self.import_with_default_snapshot(inner, value, input, default, flags) }
     }
 
     /// Exports one fixed-array element.

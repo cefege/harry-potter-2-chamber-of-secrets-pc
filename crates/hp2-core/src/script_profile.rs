@@ -14,6 +14,7 @@ use hp2_abi::engine::generated::{FStateFrame, UObject};
 pub(crate) enum ScriptExecutionAuthority {
     #[default]
     FrozenRetail,
+    #[cfg(any(test, feature = "script-reference"))]
     SyntheticFixtures,
 }
 

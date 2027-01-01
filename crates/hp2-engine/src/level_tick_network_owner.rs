@@ -18,9 +18,6 @@ use crate::lev_tic::{ActorPriority, sort_priority_ptrs};
 use crate::lev_tic_net::LevelTickNetOps;
 
 const NET_TICK_CYCLES: i32 = 1;
-const USOCK_PENDING: i32 = 2;
-const USOCK_OPEN: i32 = 3;
-const USOCK_CLOSED: i32 = 1;
 const INDEX_NONE: i32 = -1;
 const KIND_APAWN: i32 = 0;
 const KIND_APLAYERPAWN: i32 = 1;
@@ -85,17 +82,6 @@ impl CoreLevelTickNetOps<'_> {
         unsafe {
             slot.write_unaligned(if unclock { value.wrapping_add(cycles) } else { value.wrapping_sub(cycles) });
         }
-    }
-    fn fstring_units(value: &hp2_abi::engine::generated::TArrayRaw) -> RuntimeResult<Vec<u32>> {
-        if value.num < 0 || value.max < value.num || (value.num > 0 && value.data.is_null()) {
-            return Err(RuntimeError::new("Invalid canonical FString"));
-        }
-        let units = if value.num == 0 {
-            Vec::new()
-        } else {
-            unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) }.to_vec()
-        };
-        Ok(units)
     }
 }
 
@@ -778,7 +764,7 @@ pub(crate) unsafe fn tick_net_client(access: CoreAccess<'_>, level: *mut ULevel)
     if level.is_null() {
         return Err(RuntimeError::new("Null canonical ULevel in TickNetClient"));
     }
-    let mut ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
+    let ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
     unsafe { crate::lev_tic_net::tick_net_client_with(&ops, level.cast()) }
 }
 
@@ -797,6 +783,6 @@ pub(crate) unsafe fn tick_net_server(
     let delta = delta_seconds;
     // The shared policy expects a service table for its native wrapper; drive the
     // typed backend directly instead.
-    let mut ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
+    let ops = CoreLevelTickNetOps { access, mark: std::cell::RefCell::new(None) };
     unsafe { crate::lev_tic_net::tick_net_server_with(&ops, level.cast(), delta) }
 }

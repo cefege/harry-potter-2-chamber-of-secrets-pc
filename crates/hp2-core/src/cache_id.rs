@@ -41,7 +41,7 @@ mod tests {
 
     #[test]
     fn forms_pack_legacy_fields() {
-        assert_eq!(frame(0x15, 0x12_3456), 0x12_3456_15);
+        assert_eq!(frame(0x15, 0x12_3456), 0x1234_5615);
         assert_eq!(bytes(0x15, 0x12, 0x34, 0x56, 0x789a), 0x789a_5634_1215);
         assert_eq!(word(0x18, 0x1234, 0x56, 0x789a), 0x789a_1234_5618);
         assert_eq!(value(0x1f, 0x1122_3344_5566_77aa), 0x1122_3344_5566_771f);

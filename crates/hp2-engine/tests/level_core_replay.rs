@@ -36,6 +36,7 @@ use hp2_abi::engine::generated::{
 use hp2_engine::level::{self, Hp2LevelCoreServices, Obj};
 use hp2_engine::level_net::{self, Hp2LevelNetServices};
 use hp2_engine::level_spawn_actor::Hp2SpawnActorContext;
+use hp2_engine::service_failure::ServiceFailure;
 
 #[path = "level_spawn_actor/mock.rs"]
 mod level_spawn_actor_mock;
@@ -251,7 +252,8 @@ unsafe extern "C" fn core_one_viewport(_obj: Obj) -> i32 {
 
 struct RememberViewportFixture {
     viewport: Box<UViewport>,
-    actor: Box<APlayerPawn>,
+    /// Owns the actor that `viewport.actor` points at; only kept alive, never read.
+    _actor: Box<APlayerPawn>,
 }
 
 thread_local! {
@@ -807,9 +809,9 @@ unsafe extern "C" fn collision_actor_at(_obj: Obj, index: i32) -> Obj {
 /// Fixture actor numbering for the collision mock: actor `a` is index 0, actor `b` is index 2.
 fn actor_index(actor: Obj) -> i64 {
     with_collision_actors(|actors| {
-        if actor as usize == actors.a.as_ref() as *const AActor as usize {
+        if ptr::eq(actor.cast::<AActor>(), actors.a.as_ref()) {
             0
-        } else if actor as usize == actors.b.as_ref() as *const AActor as usize {
+        } else if ptr::eq(actor.cast::<AActor>(), actors.b.as_ref()) {
             2
         } else {
             -1
@@ -1597,7 +1599,6 @@ struct ReconcileMock {
 unsafe impl Send for ReconcileMock {}
 
 static RECONCILE: Mutex<Option<ReconcileMock>> = Mutex::new(None);
-static RECONCILE_CHARS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 thread_local! {
     /// Real `UViewport`-shaped backing for the single client viewport these scenarios
@@ -1864,7 +1865,6 @@ fn core_reconcile_check_failures_match_fixture() {
 }
 struct ArchiveMock {
     loading: bool,
-    version: i32,
 }
 
 static ARCHIVE: Mutex<Option<ArchiveMock>> = Mutex::new(None);
@@ -1999,10 +1999,7 @@ fn core_base_serialize_roundtrip_matches_fixture() {
     let mut level: ULevel = unsafe { std::mem::zeroed() };
     let object = &mut level as *mut ULevel as Obj;
     let mut ar: FArchive = unsafe { std::mem::zeroed() };
-    *lock_shared(&ARCHIVE) = Some(ArchiveMock {
-        loading: false,
-        version: 64,
-    });
+    *lock_shared(&ARCHIVE) = Some(ArchiveMock { loading: false });
     run_scenario("core.base_serialize_roundtrip", &[], &[], || {
         unsafe {
             with_checked_core(&services, || {
@@ -2025,7 +2022,7 @@ fn run_level_serialize(name: &str, version: i32, loading: bool, close_size: Opti
     let services = archive_services();
     let mut level: ULevel = unsafe { std::mem::zeroed() };
     let mut ar: FArchive = unsafe { std::mem::zeroed() };
-    *lock_shared(&ARCHIVE) = Some(ArchiveMock { loading, version });
+    *lock_shared(&ARCHIVE) = Some(ArchiveMock { loading });
     run_scenario(name, &[], &[], || {
         unsafe {
             with_checked_core(&services, || {
@@ -2253,9 +2250,11 @@ unsafe extern "C" fn record_app_system_time(_info: Obj) {
 fn core_simple_level_scenarios_match_fixture() {
     let _lock = core_lock();
     let mut level: ULevel = unsafe { std::mem::zeroed() };
-    let obj = &mut level as *mut ULevel as Obj;
     let mut engine: UGameEngine = unsafe { std::mem::zeroed() };
-    level.base.engine = &mut engine as *mut UGameEngine as Obj;
+    // The level and the services reach the engine only through these raw pointers.
+    let engine_ptr = &mut engine as *mut UGameEngine;
+    level.base.engine = engine_ptr as Obj;
+    let obj = &mut level as *mut ULevel as Obj;
 
     // Hash is null and collision is 0: nothing is reached.
     let services: Hp2LevelCoreServices = checked_core_services();
@@ -2332,14 +2331,14 @@ fn core_simple_level_scenarios_match_fixture() {
 
     services = checked_core_services();
     services.level_client_viewports_num = checked_level_client_viewports_num_core_zero_viewports;
-    engine.client = 1usize as Obj;
+    unsafe { (*engine_ptr).client = 1usize as Obj };
     run_scenario("core.remember_actors_no_viewports", &[], &[], || unsafe {
         with_checked_core(&services, || level::level_remember_actors(&services, obj)).unwrap()
     });
 
     // Engine->Client is NULL: the oracle body does nothing; only the viewport dumps remain.
     services = checked_core_services();
-    engine.client = ptr::null_mut();
+    unsafe { (*engine_ptr).client = ptr::null_mut() };
     run_scenario(
         "core.remember_actors_no_client",
         &["viewport_saved\t", "viewport_actor\t"],
@@ -2352,14 +2351,14 @@ fn core_simple_level_scenarios_match_fixture() {
     services = checked_core_services();
     services.level_client_viewports_num = checked_level_client_viewports_num_core_one_viewport;
     services.level_client_viewport = checked_level_client_viewport_core_get_viewport;
-    engine.client = 1usize as Obj;
+    unsafe { (*engine_ptr).client = 1usize as Obj };
     let mut remember_viewport: Box<UViewport> = Box::new(unsafe { std::mem::zeroed() });
     let mut remember_actor: Box<APlayerPawn> = Box::new(unsafe { std::mem::zeroed() });
     remember_viewport.actor = remember_actor.as_mut() as *mut APlayerPawn as Obj;
     REMEMBER_VIEWPORT.with(|cell| {
         *cell.borrow_mut() = Some(RememberViewportFixture {
             viewport: remember_viewport,
-            actor: remember_actor,
+            _actor: remember_actor,
         })
     });
     run_scenario(
@@ -2510,6 +2509,8 @@ fn fixture_stats_values(name: &str) -> (Vec<f32>, i32) {
     (vals, num_moves.expect("(num_moves) token"))
 }
 
+#[test]
+#[ignore = "unregistered in f5d1bef without a recorded reason; re-enable only after checking it against the core.get_stats oracle record"]
 fn core_get_stats_matches_fixture() {
     let _lock = core_lock();
     // The oracle `stats` record fixes the label order that `vals` must follow.
@@ -2612,7 +2613,7 @@ fn with_checked_core<T>(s: &Hp2LevelCoreServices, f: impl FnOnce() -> T) -> T {
 unsafe fn active_core() -> &'static Hp2LevelCoreServices {
     unsafe { &*ACTIVE_CORE.with(Cell::get) }
 }
-fn core_status(r: Result<(), ()>) -> i32 {
+fn core_status(r: Result<(), ServiceFailure>) -> i32 {
     if r.is_ok() { 0 } else { 1 }
 }
 unsafe extern "C" fn checked_fstring_caps_screen_fstring_caps(dst: Obj, src: Obj) -> i32 {
@@ -3879,78 +3880,6 @@ unsafe extern "C" fn unwired_core_actor_slot_dump_raw_actor(
     1
 }
 unsafe extern "C" fn unwired_core_actor_slot_dump_end(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_screen_invalid_state(_pawn: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_exclude_caps_contains(
-    _exclude: Obj,
-    _state: Obj,
-    _out: *mut i32,
-) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_screen_invalid_token(_buffer: Obj, _token: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_debug_matched_viewport(_viewport: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_post_load_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_screen_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_collision_start_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_collision_end_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_reconcile_identical_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_reconcile_other_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_reconcile_kill_scope(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_level_base_serialize(_obj: Obj, _ar: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_level_base_destroy(_obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_legacy_travel_scope(_ar: Obj, _obj: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_archive_serialize_strings(_ar: Obj, _strings: Obj) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_strings_num(_strings: Obj, _out: *mut i32) -> i32 {
-    UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
-    1
-}
-unsafe extern "C" fn unwired_core_travel_info_reset(_obj: Obj) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }

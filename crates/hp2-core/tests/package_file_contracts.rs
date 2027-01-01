@@ -598,7 +598,8 @@ fn failed_size_diagnostic_and_timestamp_do_not_roll_back_output() {
         "touch:cache/x.UXX",
     ] {
         let mut successful = error_host();
-        successful.run("Maps\\X", true);
+        // Only the recorded event order is used from this reference run.
+        let _ = successful.run("Maps\\X", true);
         let index = successful
             .events
             .iter()

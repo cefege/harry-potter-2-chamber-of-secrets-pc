@@ -18,78 +18,6 @@ pub(crate) fn cache_tick(access: CoreAccess<'_>) -> RuntimeResult<()> {
     cache.tick(access);
     Ok(())
 }
-/// Advances the canonical network pending-level branch of GameEngine Tick.
-///
-/// # Safety
-/// `pending` is a live canonical `UNetPendingLevel` with initialized network state.
-pub(crate) unsafe fn network_pending_tick(
-    access: CoreAccess<'_>,
-    pending: *mut hp2_abi::engine::generated::UNetPendingLevel,
-    delta: f32,
-) -> RuntimeResult<()> {
-    use hp2_abi::engine::generated::{UNetConnection, UNetDriver, UPendingLevel};
-
-    if pending.is_null() {
-        return Err(RuntimeError::new("Null canonical UNetPendingLevel"));
-    }
-    let pending_base = pending.cast::<UPendingLevel>();
-    let driver = unsafe { (*pending_base).net_driver.cast::<UNetDriver>() };
-    if driver.is_null() {
-        return Err(RuntimeError::new("UNetPendingLevel has no NetDriver"));
-    }
-    let server = unsafe { (*driver).server_connection.cast::<UNetConnection>() };
-    if server.is_null() {
-        return Err(RuntimeError::new("UNetPendingLevel NetDriver has no ServerConnection"));
-    }
-    let pending_error = unsafe {
-        std::ptr::addr_of!((*pending_base).error).read_unaligned()
-    };
-    if unsafe { (*server).state } == 1 && pending_error.num <= 1 {
-        let error = access.localize_text(
-            hp2_core::lit!("Errors"),
-            hp2_core::lit!("ConnectionFailed"),
-            None,
-            None,
-            false,
-        )?;
-        unsafe {
-            access.assign_fstring(std::ptr::addr_of_mut!((*pending_base).error), &error)?;
-        }
-        return Ok(());
-    }
-    unsafe { crate::network_owner::tick_dispatch(access, driver, delta)?; }
-    unsafe { crate::network_owner::tick_flush(access, driver) }
-}
-
-/// Sends the source `UNetPendingLevel::SendJoin` notification through Core.
-///
-/// # Safety
-/// `pending` is a live canonical `UNetPendingLevel` with a live server connection.
-pub(crate) unsafe fn network_pending_send_join(
-    access: CoreAccess<'_>,
-    pending: *mut hp2_abi::engine::generated::UNetPendingLevel,
-) -> RuntimeResult<()> {
-    use hp2_abi::engine::generated::{UNetConnection, UNetDriver, UPendingLevel};
-
-    if pending.is_null() {
-        return Err(RuntimeError::new("Null canonical UNetPendingLevel"));
-    }
-    let base = pending.cast::<UPendingLevel>();
-    let driver = unsafe { (*base).net_driver.cast::<UNetDriver>() };
-    if driver.is_null() {
-        return Err(RuntimeError::new("UNetPendingLevel has no NetDriver"));
-    }
-    let server = unsafe { (*driver).server_connection.cast::<UNetConnection>() };
-    if server.is_null() {
-        return Err(RuntimeError::new("UNetPendingLevel NetDriver has no ServerConnection"));
-    }
-    unsafe { std::ptr::addr_of_mut!((*pending).base.sent_join).write_unaligned(1); }
-    let channel = unsafe { (*server).channels[0].cast::<hp2_abi::engine::generated::UControlChannel>() };
-    if !channel.is_null() && unsafe { (*channel).base.closing == 0 } {
-        unsafe { crate::channel_owner::serialize_control(access, channel, hp2_core::lit!("JOIN").as_ptr())?; }
-    }
-    unsafe { crate::connection_owner::flush_net(access, server) }
-}
 
 fn engine_state(access: CoreAccess<'_>) -> RuntimeResult<&crate::core_owner::EngineState> {
     access
@@ -115,17 +43,9 @@ pub(crate) fn set_repair_save_slot(access: CoreAccess<'_>, value: i32) -> Runtim
     Ok(())
 }
 
-pub(crate) fn app_cycles() -> u32 {
-    hp2_core::unix_clock::cycles()
-}
-
-pub(crate) fn request_exit() {
-    hp2_core::unix_signal::set_exit_requested(true);
-}
-
 pub(crate) fn increment_ticks() {
     unsafe {
-        hp2_core::timing_globals::GTicks = hp2_core::timing_globals::GTicks.wrapping_add(1);
+        hp2_core::timing_globals::G_TICKS = hp2_core::timing_globals::G_TICKS.wrapping_add(1);
     }
 }
 
@@ -289,7 +209,6 @@ pub(crate) unsafe fn viewport_travel_is_restart(
 use hp2_abi::engine::generated::{
     AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, TArrayRaw, TMapStringString, UEngine, UField, UGameEngine, ULevel, UPendingLevel, UProperty, UStruct, UViewport,
 };
-use std::cell::RefCell;
 use std::ffi::CStr;
 use std::ptr;
 
@@ -305,8 +224,6 @@ const IK_ESCAPE: i32 = 27;
 const IK_DELETE: i32 = 46;
 const IK_SCROLL_LOCK: i32 = 145;
 const IK_BACKSLASH: i32 = 220;
-const IK_MOUSE_X: i32 = 228;
-const IK_MOUSE_Y: i32 = 229;
 /// `CPF_Travel` (`Engine/Inc/UnObjBas.h`).
 const CPF_TRAVEL: u32 = 0x0001_0000;
 /// `LEVACT_Loading` (`Engine/Inc/UnLevAct.h`).
@@ -314,21 +231,9 @@ const LEVACT_LOADING: i32 = 1;
 
 struct CoreGameTickOps<'a> {
     access: CoreAccess<'a>,
-    /// Localized texts whose pointers are handed back to the source policy.
-    retained: RefCell<Vec<Vec<u32>>>,
 }
 
 impl<'a> CoreGameTickOps<'a> {
-    fn retain(&self, mut value: Vec<u32>) -> RuntimeResult<*const u32> {
-        if value.last().copied() != Some(0) {
-            value.push(0);
-        }
-        let mut retained = self.retained.try_borrow_mut()
-            .map_err(|_| RuntimeError::new("GameEngine Tick localized-text reentered"))?;
-        retained.push(value);
-        Ok(retained.last().expect("retained text was just appended").as_ptr())
-    }
-
     fn log_line(&self, message: &str) -> RuntimeResult<()> {
         let category = self.access.intern_str("Log", FindName::Add)?;
         self.access.emit_log(category, &message.chars().map(u32::from).collect::<Vec<_>>())
@@ -1253,9 +1158,6 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         increment_ticks();
         Ok(())
     }
-    unsafe fn string_nonempty(&self, value: *mut std::ffi::c_void) -> RuntimeResult<i32> {
-        unsafe { string_nonempty(value.cast::<TArrayRaw>()) }
-    }
     unsafe fn level_info_pauser_nonempty(
         &self,
         info: *mut std::ffi::c_void,
@@ -1307,6 +1209,6 @@ pub(crate) unsafe fn tick(
     if engine.is_null() {
         return Err(RuntimeError::new("Null canonical UGameEngine in Tick"));
     }
-    let ops = CoreGameTickOps { access, retained: RefCell::new(Vec::new()) };
+    let ops = CoreGameTickOps { access };
     unsafe { crate::game_tick::tick::tick_with(&ops, engine.cast(), delta_seconds) }
 }

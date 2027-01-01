@@ -4,6 +4,7 @@
 //! Archive flags remain policy results, distinct from a captured exception.
 //! The registered UTF-16 wire and initialized load scalars are preserved.
 
+use crate::service_failure::ServiceFailure;
 use std::ffi::c_void;
 
 use hp2_abi::engine::generated::AActor;
@@ -13,14 +14,14 @@ macro_rules! checked {
         let mut out = std::mem::MaybeUninit::uninit();
         #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
         let status = unsafe { ($f)($($arg,)* out.as_mut_ptr()) };
-        if status != 0 { return Err(()); }
+        if status != 0 { return Err(ServiceFailure); }
         #[allow(unused_unsafe, reason = "expanded both inside and outside unsafe blocks")]
         unsafe { out.assume_init() }
     }};
 }
 macro_rules! checked_void {
     ($f:expr $(, $arg:expr)* $(,)?) => {{
-        if unsafe { ($f)($($arg),*) } != 0 { return Err(()); }
+        if unsafe { ($f)($($arg),*) } != 0 { return Err(ServiceFailure); }
     }};
 }
 
@@ -81,11 +82,11 @@ pub struct Hp2LevelPersistServices {
 
 impl Hp2LevelPersistServices {
     /// `AActor::bPersistent` (`UnActor.cpp`): a plain bitfield, no virtual dispatch.
-    unsafe fn actor_b_persistent(&self, actor: *mut c_void) -> Result<i32, ()> {
+    unsafe fn actor_b_persistent(&self, actor: *mut c_void) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*actor.cast::<AActor>()).b_persistent() as i32 })
     }
     /// `AActor::bScriptInitialized` (`UnActor.cpp`): a plain bitfield, no virtual dispatch.
-    unsafe fn actor_set_b_script_initialized(&self, actor: *mut c_void, value: i32) -> Result<(), ()> {
+    unsafe fn actor_set_b_script_initialized(&self, actor: *mut c_void, value: i32) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).set_b_script_initialized(value != 0) };
         Ok(())
     }
@@ -94,7 +95,7 @@ impl Hp2LevelPersistServices {
 pub(crate) const WIRE_CAPACITY: usize = 256;
 const UNICHAR_BYTES: i32 = 2;
 
-unsafe fn ser_int(s: &Hp2LevelPersistServices, ar: *mut c_void, value: &mut i32) -> Result<(), ()> {
+unsafe fn ser_int(s: &Hp2LevelPersistServices, ar: *mut c_void, value: &mut i32) -> Result<(), ServiceFailure> {
     checked_void!(s.archive_serialize_int, ar, value);
     Ok(())
 }
@@ -102,18 +103,18 @@ unsafe fn ser_sqword(
     s: &Hp2LevelPersistServices,
     ar: *mut c_void,
     value: &mut i64,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     checked_void!(s.archive_serialize_sqword, ar, value);
     Ok(())
 }
-unsafe fn get_error(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ()> {
+unsafe fn get_error(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ServiceFailure> {
     Ok(checked!(s.archive_get_error, ar) != 0)
 }
 unsafe fn write_units(
     s: &Hp2LevelPersistServices,
     ar: *mut c_void,
     wire: &[u16],
-) -> Result<bool, ()> {
+) -> Result<bool, ServiceFailure> {
     for &unit in wire {
         let mut unit = unit;
         checked_void!(
@@ -132,7 +133,7 @@ unsafe fn read_units(
     s: &Hp2LevelPersistServices,
     ar: *mut c_void,
     wire: &mut [u16],
-) -> Result<bool, ()> {
+) -> Result<bool, ServiceFailure> {
     let position = checked!(s.archive_tell, ar);
     let total = checked!(s.archive_total_size, ar);
     if position < 0 || total < position || (wire.len() as i32) * UNICHAR_BYTES > total - position {
@@ -221,7 +222,7 @@ unsafe fn write_wire_string(
     s: &Hp2LevelPersistServices,
     ar: *mut c_void,
     source: *const u32,
-) -> Result<bool, ()> {
+) -> Result<bool, ServiceFailure> {
     let mut wire = [0; WIRE_CAPACITY];
     let Some(units) = (unsafe { encode_wire(source, &mut wire) }) else {
         return Ok(false);
@@ -238,7 +239,7 @@ unsafe fn write_wire_string(
 unsafe fn read_wire_string(
     s: &Hp2LevelPersistServices,
     ar: *mut c_void,
-) -> Result<Option<[u32; WIRE_CAPACITY]>, ()> {
+) -> Result<Option<[u32; WIRE_CAPACITY]>, ServiceFailure> {
     let mut bytes = 0;
     unsafe {
         ser_int(s, ar, &mut bytes)?;
@@ -257,10 +258,10 @@ unsafe fn read_wire_string(
     }
     Ok(decode_wire(&wire[..units]))
 }
-unsafe fn write_identifier(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ()> {
+unsafe fn write_identifier(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ServiceFailure> {
     unsafe { write_units(s, ar, &[80, 65, 48, 0]) }
 }
-unsafe fn read_identifier(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ()> {
+unsafe fn read_identifier(s: &Hp2LevelPersistServices, ar: *mut c_void) -> Result<bool, ServiceFailure> {
     let mut id = [0; 4];
     if !unsafe { read_units(s, ar, &mut id)? } {
         return Ok(false);
@@ -275,7 +276,7 @@ pub unsafe fn destroy_remaining(
     s: &Hp2LevelPersistServices,
     level: *mut c_void,
     iterator: *mut c_void,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     while checked!(s.load_map_iter_valid, iterator) != 0 {
         let actor = checked!(s.load_map_iter_value, iterator);
         if !actor.is_null() {
@@ -296,7 +297,7 @@ pub unsafe fn save_persistent_actors(
     level: *mut c_void,
     map_name: *const u32,
     context: *mut c_void,
-) -> Result<bool, ()> {
+) -> Result<bool, ServiceFailure> {
     // Make sure we are NOT in the editor.
     if checked!(s.is_editor) != 0 {
         return Ok(false);
@@ -451,7 +452,7 @@ pub unsafe fn load_persistent_actors(
     level: *mut c_void,
     map_name: *const u32,
     context: *mut c_void,
-) -> Result<bool, ()> {
+) -> Result<bool, ServiceFailure> {
     // Make sure we are NOT in the editor.
     if checked!(s.is_editor) != 0 {
         return Ok(false);

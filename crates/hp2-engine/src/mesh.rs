@@ -13,6 +13,7 @@
 //! [`prim::dot`]. Lerps and the `CachedVerts` updates are plain multiply and
 //! add (no `mul_add`), matching the disassembly of `UnMesh.cpp`.
 
+use crate::service_failure::ServiceFailure;
 use std::ffi::c_void;
 
 use hp2_abi::{FCoords, FVector};
@@ -46,7 +47,7 @@ pub enum MeshLifecycleAction {
     LoadVertLinks,
 }
 
-pub type LifecycleResult = Result<i32, ()>;
+pub type LifecycleResult = Result<i32, ServiceFailure>;
 
 /// Explicit constructor after native base/member construction. Array elements
 /// deliberately remain uninitialized, just as with native `Add`.
@@ -56,7 +57,7 @@ pub fn construct(
     frames: i32,
     connects: bool,
     leaf: &mut impl FnMut(MeshLifecycleAction, i32, f32) -> LifecycleResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     use MeshLifecycleAction::*;
     leaf(FrameVerts, verts, 0.0)?;
     leaf(AnimFrames, frames, 0.0)?;
@@ -78,7 +79,7 @@ pub fn construct(
 /// All four loads precede any mesh, owner, or cache-key snapshot.
 pub fn prepare_frame(
     leaf: &mut impl FnMut(MeshLifecycleAction, i32, f32) -> LifecycleResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     use MeshLifecycleAction::*;
     for action in [LoadVerts, LoadTris, LoadConnects, LoadVertLinks] {
         leaf(action, 0, 0.0)?;

@@ -782,14 +782,6 @@ impl Hp2ActorServices {
         }
         Ok(())
     }
-    unsafe fn actor_touch_to(&self, actor: *mut c_void, other: *mut c_void) -> Result<i32, i32> {
-        let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe { (self.actor_touch_to)(actor, other, out.as_mut_ptr()) };
-        if status != 0 {
-            return Err(status);
-        }
-        Ok(unsafe { out.assume_init() })
-    }
     unsafe fn render_interface_remove_root(&self, ri: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.render_interface_remove_root)(ri) };
         if status != 0 {
@@ -2221,7 +2213,7 @@ pub unsafe fn is_overlapping(
 ) -> Result<i32, i32> {
     unsafe {
         is_overlapping_with(actor, other, |value| {
-            is_brush(svc, value).map_err(|error| error)
+            is_brush(svc, value)
         })
     }
 }

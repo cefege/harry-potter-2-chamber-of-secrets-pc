@@ -1,5 +1,6 @@
 //! Canonical Core host for source `URender::OccludeFrame`/`OccludeBsp`.
 
+use hp2_render::RenderError;
 use super::{CoreSceneStackOps, RenderGraphState};
 use hp2_abi::engine::generated::{AActor, APlayerPawn, AZoneInfo, FSceneNode as GeneratedSceneNode, ULevel, UModel, UTexture, UViewport, URender, URenderDevice};
 use hp2_abi::render_scene::{FActorLink, FSceneNode, FVolActorLink, TArrayRaw};
@@ -72,7 +73,7 @@ pub(super) unsafe fn occlude_bsp(
 }
 
 fn finish(
-    policy: Result<(), ()>,
+    policy: Result<(), RenderError>,
     operation_error: Option<RuntimeError>,
     stack_error: Option<RuntimeError>,
 ) -> RuntimeResult<()> {
@@ -187,12 +188,8 @@ struct CoreOcclusionOps<'a> {
 impl CoreOcclusionOps<'_> {
     fn record(&self, error: RuntimeError) { let mut slot = self.error.borrow_mut(); if slot.is_none() { *slot = Some(error); } }
 
-    fn remember<T>(&self, result: RuntimeResult<T>) -> Result<T, ()> {
-        result.map_err(|error| { self.record(error);  })
-    }
-
-    unsafe fn zone(&self, index: i32) -> *mut hp2_abi::render_scene::FZoneProperties {
-        unsafe { (*self.model).zones.as_mut_ptr().cast::<hp2_abi::render_scene::FZoneProperties>().add(index as usize) }
+    fn remember<T>(&self, result: RuntimeResult<T>) -> Result<T, RenderError> {
+        result.map_err(|error| { self.record(error); RenderError })
     }
 
     unsafe fn surface(&self, index: i32) -> *mut hp2_abi::render_scene::FBspSurf {
@@ -203,7 +200,7 @@ impl CoreOcclusionOps<'_> {
         unsafe { (*self.model).nodes.data.cast::<hp2_abi::render_scene::FBspNode>().add(index as usize) }
     }
 
-    unsafe fn perform(&self, operation: OcclusionOperation, data: *mut Hp2ScenePipelineData, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    unsafe fn perform(&self, operation: OcclusionOperation, data: *mut Hp2ScenePipelineData, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         match operation {
             OcclusionOperation::Initialize => self.initialize(data),
             // `FBspDrawList` has no user constructor; source placement-new only
@@ -219,7 +216,7 @@ impl CoreOcclusionOps<'_> {
             OcclusionOperation::InitializeSpan => {
                 let span = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
                 unsafe { hp2_render::span::alloc_index(&CoreSpanAlloc(self), &mut *span, 0, 0, (*data).dyn_mem_stack) }
-                    .map_err(|_| { self.record(RuntimeError::new("Core span index allocation failed"));  })
+                    .map_err(|_| { self.record(RuntimeError::new("Core span index allocation failed")); RenderError })
             }
             OcclusionOperation::Clip => self.clip(packet),
             OcclusionOperation::Raster => self.raster(packet),
@@ -267,23 +264,23 @@ impl CoreOcclusionOps<'_> {
 }
 
 impl OcclusionOps for CoreOcclusionOps<'_> {
-    unsafe fn call(&self, operation: OcclusionOperation, data: *mut Hp2ScenePipelineData, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    unsafe fn call(&self, operation: OcclusionOperation, data: *mut Hp2ScenePipelineData, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         unsafe { self.perform(operation, data, packet) }
     }
 
-    unsafe fn push(&self, stack: *mut c_void, bytes: usize, alignment: i32, kind: u32) -> Result<*mut u8, ()> {
+    unsafe fn push(&self, stack: *mut c_void, bytes: usize, alignment: i32, kind: u32) -> Result<*mut u8, RenderError> {
         let bytes = unsafe { self.checked_size(bytes, kind)? };
         unsafe { hp2_render::scene_pipeline::helper_frames::SceneStackOps::push(self.stacks, ptr::null_mut(), stack, bytes, alignment, kind) }
-            .map_err(|_| ())
+            .map_err(|_| RenderError)
     }
 
-    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, ()> {
+    unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, RenderError> {
         match i32::try_from(bytes) {
             Ok(size) if size >= 0 => Ok(size as usize),
             _ => {
                 self.record(RuntimeError::new("Occlusion allocation exceeds Core memory size")
                     .with_context(&format!("allocation kind {kind}")));
-                Err(())
+                Err(RenderError)
             }
         }
     }
@@ -312,7 +309,7 @@ impl hp2_render::span::SpanAlloc for CoreSpanAlloc<'_, '_> {
 }
 
 impl CoreOcclusionOps<'_> {
-    fn warp_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn warp_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let class = self.remember(self.access.native_class("Engine.WarpZoneInfo"))?;
         let actor = packet.pointers[0].cast::<AActor>();
         let valid = !actor.is_null() && unsafe { hp2_core::object_model::is_a(actor.cast(), class.cast()) };
@@ -327,17 +324,17 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn create_child(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn create_child(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let frame = unsafe { self.frame.cast::<FSceneNode>().as_ref() }
-            .ok_or_else(|| { self.record(RuntimeError::new("Canonical child frame has no parent")); })?;
+            .ok_or_else(|| { self.record(RuntimeError::new("Canonical child frame has no parent")); RenderError })?;
         let bounds = packet.pointers[2].cast::<hp2_abi::render_scene::FScreenBounds>();
         let span = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
         let (level, surf, zone, mirror, near, coords) = match packet.integers[0] {
             0 => {
                 let warp = packet.pointers[1].cast::<hp2_abi::engine::generated::AWarpZoneInfo>();
-                if warp.is_null() { return Err(()); }
+                if warp.is_null() { return Err(RenderError); }
                 let other = unsafe { (*warp).other_side_actor.cast::<hp2_abi::engine::generated::AWarpZoneInfo>() };
-                if other.is_null() { return Err(()); }
+                if other.is_null() { return Err(RenderError); }
                 let coords = hp2_core::math::coords_mul(
                     hp2_core::math::coords_mul(frame.coords, unsafe { (*warp).warp_coords }),
                     hp2_core::math::coords_transpose(unsafe { (*other).warp_coords }),
@@ -346,7 +343,7 @@ impl CoreOcclusionOps<'_> {
             }
             1 => {
                 let sky = packet.pointers[1].cast::<AZoneInfo>();
-                if sky.is_null() { return Err(()); }
+                if sky.is_null() { return Err(RenderError); }
                 let mut coords = hp2_core::math::coords_mul_point(frame.coords, frame.coords.origin);
                 coords = hp2_core::math::coords_div_rotator(&coords, { let r = unsafe { (*sky).base.base.rotation }; hp2_core::math::FRotator { pitch: r.pitch, yaw: r.yaw, roll: r.roll } }, hp2_core::math::trig_table());
                 coords = hp2_core::math::coords_div_point(coords, unsafe { (*sky).base.base.location });
@@ -360,9 +357,9 @@ impl CoreOcclusionOps<'_> {
             }
             3 => {
                 let warp = packet.pointers[1].cast::<hp2_abi::engine::generated::AWarpZoneInfo>();
-                if warp.is_null() { return Err(()); }
+                if warp.is_null() { return Err(RenderError); }
                 let other = unsafe { (*warp).other_side_actor.cast::<hp2_abi::engine::generated::AWarpZoneInfo>() };
-                if other.is_null() { return Err(()); }
+                if other.is_null() { return Err(RenderError); }
                 let node = unsafe { *self.node(packet.integers[1]) };
                 let plane = hp2_core::math::plane_scale(node.plane, packet.values[0]);
                 let coords = hp2_core::math::coords_mul(
@@ -372,7 +369,7 @@ impl CoreOcclusionOps<'_> {
                 (unsafe { (*warp).other_side_level.cast() }, node.i_surf, unsafe { (*other).i_warp_zone },
                     frame.mirror, hp2_core::math::plane_transform(plane, frame.coords), coords)
             }
-            _ => return Err(()),
+            _ => return Err(RenderError),
         };
         let result = unsafe {
             super::create_child_frame(
@@ -383,7 +380,7 @@ impl CoreOcclusionOps<'_> {
         };
         self.remember(result).map(|_| ())
     }
-    fn leaf_lighting(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn leaf_lighting(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         self.remember(unsafe {
             super::lighting::leaf_volumetric_lighting(
                 self.access,
@@ -394,14 +391,14 @@ impl CoreOcclusionOps<'_> {
         })
     }
 
-    fn surface_visible(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn surface_visible(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let node = unsafe { *self.node(packet.integers[0]) };
         let _ = (node.i_zone[packet.integers[1] as usize], unsafe { *self.surface(node.i_surf) });
         packet.integers[0] = i32::from(crate::actor::player_pawn_is_surf_visible());
         Ok(())
     }
 
-    fn texture_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn texture_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let texture = packet.pointers[0].cast::<UTexture>();
         if texture.is_null() {
             packet.integers[0] = 0;
@@ -415,7 +412,7 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn sky_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn sky_info(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         if packet.integers[1] != 0 {
             let zone_actor = self.remember(unsafe {
                 crate::level_owner::zone_actor((*self.frame).level.cast(), packet.integers[0])
@@ -435,31 +432,31 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn generate(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn generate(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         self.remember(unsafe { self.access.execute_named_event(packet.pointers[0].cast(), "Generate") }).map(|_| ())
     }
 
-    fn link(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn link(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let link = packet.pointers[2].cast::<FActorLink>();
-        if link.is_null() { return Err(()); }
+        if link.is_null() { return Err(RenderError); }
         unsafe { link.write(FActorLink { actor: packet.pointers[0], next: packet.pointers[1].cast() }); }
         packet.pointers[0] = link.cast();
         Ok(())
     }
 
-    fn radius(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn radius(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         packet.values[0] = crate::actor::world_volumetric_radius(unsafe { &*packet.pointers[0].cast::<AActor>() });
         Ok(())
     }
 
-    fn size_approx(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn size_approx(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         packet.values[0] = hp2_render::light::GMath::canonical().size_approx(hp2_abi::FVector {
             x: packet.values[0], y: packet.values[1], z: packet.values[2],
         });
         Ok(())
     }
 
-    fn actor_leaf(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn actor_leaf(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let actor = packet.pointers[0].cast::<AActor>();
         packet.integers[0] = if actor.is_null() { -1 } else { unsafe { (*actor).region.i_leaf } };
         Ok(())
@@ -467,13 +464,13 @@ impl CoreOcclusionOps<'_> {
 
     // Canonical callback-free fields were captured before policy entry; unlike
     // the Native adapter, there is no state record to copy into this snapshot.
-    fn snapshot(&self, _packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn snapshot(&self, _packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         Ok(())
     }
 }
 
 impl CoreOcclusionOps<'_> {
-    fn statistics(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn statistics(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let stats = unsafe { &mut *self.graph.stats_ptr() };
         let now = hp2_core::unix_clock::cycles();
         let mut clocks = self.clocks.borrow_mut();
@@ -494,10 +491,10 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn allocate_dynamics(&self) -> Result<(), ()> {
+    fn allocate_dynamics(&self) -> Result<(), RenderError> {
         let node_count = unsafe { (*self.model).nodes.array_num };
         let point_count = unsafe { (*self.model).points.array_num };
-        if node_count < 0 || point_count < 0 { self.record(RuntimeError::new("Negative canonical BSP cache count")); return Err(()); }
+        if node_count < 0 || point_count < 0 { self.record(RuntimeError::new("Negative canonical BSP cache count")); return Err(RenderError); }
         let render_state = unsafe { &mut *self.graph.render_state_ptr() };
         let stamp = render_state.stamp;
         let point_count = point_count as usize;
@@ -505,7 +502,7 @@ impl CoreOcclusionOps<'_> {
             let cache = &mut render_state.point_cache;
             if cache.try_reserve(point_count - cache.len()).is_err() {
                 self.record(RuntimeError::new("Canonical BSP point cache allocation failed"));
-                return Err(());
+                return Err(RenderError);
             }
             cache.resize(point_count, hp2_abi::render_scene::FStampedPoint { point: ptr::null_mut(), stamp });
             for item in cache.iter_mut() { item.stamp = stamp; }
@@ -517,7 +514,7 @@ impl CoreOcclusionOps<'_> {
             items.resize(count, hp2_abi::render_scene::FDynamicsCache { dynamics: [ptr::null_mut(); 2] });
             true
         });
-        if !dynamics_allocated { self.record(RuntimeError::new("Canonical dynamics cache allocation failed")); return Err(()); }
+        if !dynamics_allocated { self.record(RuntimeError::new("Canonical dynamics cache allocation failed")); return Err(RenderError); }
         self.graph.with_dynamics_cache(|items| unsafe {
             (*self.state).dynamics.data = items.as_mut_ptr().cast();
             (*self.state).dynamics.array_num = items.len() as i32;
@@ -526,10 +523,10 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn allocate_lights(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn allocate_lights(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         if packet.integers[0] != 0 {
             let count = self.graph.max_leaf_lights.get();
-            if count < 0 { self.record(RuntimeError::new("Negative leaf-light capacity")); return Err(()); }
+            if count < 0 { self.record(RuntimeError::new("Negative leaf-light capacity")); return Err(RenderError); }
             let allocated = self.graph.with_leaf_lights(|items| {
                 let count = count as usize;
                 if count > items.len() && items.try_reserve(count - items.len()).is_err() { return false; }
@@ -538,10 +535,10 @@ impl CoreOcclusionOps<'_> {
                 unsafe { (*self.state).leaf_lights = items.as_mut_ptr(); }
                 true
             });
-            if !allocated { self.record(RuntimeError::new("Canonical leaf-light array allocation failed")); return Err(()); }
+            if !allocated { self.record(RuntimeError::new("Canonical leaf-light array allocation failed")); return Err(RenderError); }
         } else {
             let count = self.graph.max_surf_lights.get();
-            if count < 0 { self.record(RuntimeError::new("Negative surface-light capacity")); return Err(()); }
+            if count < 0 { self.record(RuntimeError::new("Negative surface-light capacity")); return Err(RenderError); }
             let allocated = self.graph.with_surf_lights(|items| {
                 let count = count as usize;
                 if count > items.len() && items.try_reserve(count - items.len()).is_err() { return false; }
@@ -550,12 +547,12 @@ impl CoreOcclusionOps<'_> {
                 unsafe { (*self.state).surf_lights = items.as_mut_ptr(); }
                 true
             });
-            if !allocated { self.record(RuntimeError::new("Canonical surface-light array allocation failed")); return Err(()); }
+            if !allocated { self.record(RuntimeError::new("Canonical surface-light array allocation failed")); return Err(RenderError); }
         }
         Ok(())
     }
 
-    fn setup_dynamics(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn setup_dynamics(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         self.remember(unsafe {
             super::actor::setup_dynamics(
                 self.access, self.render, self.frame.cast(), packet.pointers[0].cast(),
@@ -565,10 +562,10 @@ impl CoreOcclusionOps<'_> {
 
     // Core traversal consumes per-call data directly instead of publishing
     // Native file-scope GFrame/GNodes/GSurfs globals.
-    fn initialize(&self, _data: *mut Hp2ScenePipelineData) -> Result<(), ()> {
+    fn initialize(&self, _data: *mut Hp2ScenePipelineData) -> Result<(), RenderError> {
         Ok(())
     }
-    fn dynamic_filter(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn dynamic_filter(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         self.remember(unsafe {
             super::actor::filter(
                 self.access,
@@ -581,7 +578,7 @@ impl CoreOcclusionOps<'_> {
         })
     }
 
-    fn dynamic_pre_render(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn dynamic_pre_render(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let state = self.state;
         self.remember(unsafe {
             super::actor::pre_render(
@@ -596,7 +593,7 @@ impl CoreOcclusionOps<'_> {
         })
     }
 
-    fn clip(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn clip(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let node = unsafe { *self.node(packet.integers[0]) };
         let frame = self.frame.cast::<FSceneNode>();
         let render_state = unsafe { &mut *self.graph.render_state_ptr() };
@@ -618,7 +615,7 @@ impl CoreOcclusionOps<'_> {
         let mut count = 0;
         if unsafe { hp2_render::scene_pipeline::helpers_core::clip_bsp_with(self, &input, &mut result, &mut count) }.is_err() {
             if self.error.borrow().is_none() { self.record(RuntimeError::new("Core BSP clipping allocation failed")); }
-            return Err(());
+            return Err(RenderError);
         }
         unsafe { (*stats).clip_time = (*stats).clip_time.wrapping_add(hp2_core::unix_clock::cycles().wrapping_sub(began) as i32); }
         packet.pointers[0] = result.cast();
@@ -628,14 +625,14 @@ impl CoreOcclusionOps<'_> {
 }
 
 impl hp2_render::scene_pipeline::helpers_core::CoreClipBspOps for CoreOcclusionOps<'_> {
-    unsafe fn push(&self, bytes: usize, align: i32, kind: u32) -> Result<*mut u8, ()> {
+    unsafe fn push(&self, bytes: usize, align: i32, kind: u32) -> Result<*mut u8, RenderError> {
         let vector_stack = self.stacks.stack_ptrs()[3];
         unsafe { <Self as OcclusionOps>::push(self, vector_stack, bytes, align, kind) }
     }
 }
 
 impl CoreOcclusionOps<'_> {
-    fn raster(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn raster(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let mut bounds = hp2_render::scene_pipeline::helpers_core::Hp2ScenePipelineHelperRaster {
             start_y: 0, end_y: 0, start_x: 0, end_x: 0,
         };
@@ -664,15 +661,15 @@ impl CoreOcclusionOps<'_> {
         Ok(())
     }
 
-    fn alloc_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn alloc_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let [start_y, end_y, _, _] = unsafe { (*self.state).raster_bounds.get() };
         let span = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
         let stack = if packet.integers[0] != 0 { unsafe { (*self.state).data.mem_stack } } else { unsafe { (*self.state).data.dyn_mem_stack } };
         unsafe { hp2_render::span::alloc_index(&CoreSpanAlloc(self), &mut *span, start_y, end_y, stack) }
-            .map_err(|_| { self.record(RuntimeError::new("Core raster span allocation failed"));  })
+            .map_err(|_| { self.record(RuntimeError::new("Core raster span allocation failed")); RenderError })
     }
 
-    fn copy_span(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn copy_span(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let [start_y, end_y, _, _] = unsafe { (*self.state).raster_bounds.get() };
         let dst = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
         let screen = packet.pointers[1].cast::<hp2_abi::render_span::FSpanBuffer>();
@@ -692,22 +689,22 @@ impl CoreOcclusionOps<'_> {
                 packet.integers[0] = copied;
                 Ok(())
             }
-            Err(_) => { self.record(RuntimeError::new("Core span raster copy rejected its source range")); Err(()) }
+            Err(_) => { self.record(RuntimeError::new("Core span raster copy rejected its source range")); Err(RenderError) }
         }
     }
 
-    fn release_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn release_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         unsafe { hp2_render::span::release(&CoreSpanAlloc(self), &mut *packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>()); }
         Ok(())
     }
 
-    fn merge_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn merge_span(&self, packet: &Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let dst = packet.pointers[0].cast::<hp2_abi::render_span::FSpanBuffer>();
         let src = packet.pointers[1].cast::<hp2_abi::render_span::FSpanBuffer>();
         let began = hp2_core::unix_clock::cycles();
         let result = if packet.integers[0] == 0 {
             unsafe { hp2_render::span::merge_with(&CoreSpanAlloc(self), &mut *dst, &*src) }
-                .map_err(|_| { self.record(RuntimeError::new("Core span merge allocation failed"));  })
+                .map_err(|_| { self.record(RuntimeError::new("Core span merge allocation failed")); RenderError })
         } else {
             self.merge_span_copy(dst, src)
         };
@@ -718,7 +715,7 @@ impl CoreOcclusionOps<'_> {
         result
     }
 
-    fn merge_span_copy(&self, dst: *mut hp2_abi::render_span::FSpanBuffer, src: *mut hp2_abi::render_span::FSpanBuffer) -> Result<(), ()> {
+    fn merge_span_copy(&self, dst: *mut hp2_abi::render_span::FSpanBuffer, src: *mut hp2_abi::render_span::FSpanBuffer) -> Result<(), RenderError> {
         let stack = unsafe { (*self.state).data.dyn_mem_stack };
         let mut copy: hp2_abi::render_span::FSpanBuffer = unsafe { std::mem::zeroed() };
         let alloc = CoreSpanAlloc(self);
@@ -727,10 +724,10 @@ impl CoreOcclusionOps<'_> {
                 unsafe { hp2_render::span::release(&alloc, &mut copy); }
             }
             self.record(RuntimeError::new("Core dynamic span copy allocation failed"));
-            return Err(());
+            return Err(RenderError);
         }
         let result = unsafe { hp2_render::span::merge_with(&alloc, &mut *dst, &copy) }
-            .map_err(|_| { self.record(RuntimeError::new("Core dynamic span merge allocation failed"));  });
+            .map_err(|_| { self.record(RuntimeError::new("Core dynamic span merge allocation failed")); RenderError });
         unsafe { hp2_render::span::release(&alloc, &mut copy); }
         result
     }
@@ -770,7 +767,7 @@ unsafe fn core_clone_span<A: hp2_render::span::SpanAlloc>(
 }
 
 impl CoreOcclusionOps<'_> {
-    fn bound_visible(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), ()> {
+    fn bound_visible(&self, packet: &mut Hp2ScenePipelineArgs) -> Result<(), RenderError> {
         let frame = self.frame.cast::<FSceneNode>();
         let box_record = unsafe { (*self.model).bounds.data.cast::<hp2_abi::engine::generated::FBox>().add(packet.integers[0] as usize) };
         let bounds_native = unsafe { *box_record };

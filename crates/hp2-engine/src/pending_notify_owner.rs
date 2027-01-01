@@ -498,43 +498,6 @@ pub(crate) unsafe fn append_wire_package(
     Ok(index)
 }
 
-/// Releases one wire package record's owned URL and removes its array slot.
-///
-/// # Safety
-/// `map` is live and `index` identifies an initialized record created by this Core owner.
-pub(crate) unsafe fn remove_wire_package(
-    access: CoreAccess<'_>,
-    map: *mut UPackageMap,
-    index: i32,
-) -> RuntimeResult<()> {
-    if map.is_null() {
-        return Err(RuntimeError::new("Null canonical package map"));
-    }
-    let list: *mut TArrayRaw = unsafe { ptr::addr_of_mut!((*map).list) };
-    let raw = unsafe { ptr::read_unaligned(list) };
-    if index < 0 || index >= raw.num || raw.data.is_null() {
-        return Err(RuntimeError::new("Canonical package-map index is out of range"));
-    }
-    let info = unsafe { raw.data.cast::<FPackageInfo>().add(index as usize) };
-    unsafe { access.destroy_owned_fstring(ptr::addr_of_mut!((*info).url))?; }
-    let slots = Hp2ArraySlots {
-        data: unsafe { ptr::addr_of_mut!((*list).data) },
-        num: unsafe { ptr::addr_of_mut!((*list).num) },
-        max: unsafe { ptr::addr_of_mut!((*list).max) },
-    };
-    unsafe {
-        array_storage::remove(
-            slots,
-            index,
-            1,
-            std::mem::size_of::<FPackageInfo>() as i32,
-            ptr::null(),
-            array_storage::system_allocator(),
-        )
-    }
-    .map_err(|_| RuntimeError::new("Unable to remove canonical wire package record"))
-}
-
 struct CoreDemoTextOps<'a> {
     access: CoreAccess<'a>,
     pending: *mut UDemoPlayPendingLevel,
@@ -759,12 +722,6 @@ unsafe fn nul_terminated(text: *const u32) -> RuntimeResult<Vec<u32>> {
     let mut length = 0usize;
     while unsafe { *text.add(length) } != 0 { length += 1; }
     Ok(unsafe { std::slice::from_raw_parts(text, length) }.to_vec())
-}
-
-fn units_string(units: &[u32]) -> String {
-    units.iter().copied().take_while(|unit| *unit != 0)
-        .map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER))
-        .collect()
 }
 
 fn package_file_exists(access: CoreAccess<'_>, name: &[u32], guid: &[u32; 4]) -> RuntimeResult<bool> {

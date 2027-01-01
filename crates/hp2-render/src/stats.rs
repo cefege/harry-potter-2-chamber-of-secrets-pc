@@ -192,6 +192,7 @@ pub fn fps_line(frame_cycles: i32, render_cycles: i32, seconds_per_cycle: f32) -
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "one parameter per native mesh STAT counter, in stat-line order")]
 pub fn mesh_numbers(
     seconds_per_cycle: f32,
     total_cycles: i32,
@@ -219,6 +220,7 @@ pub fn mesh_numbers(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "one parameter per native particle STAT counter, in stat-line order")]
 pub fn particle_numbers(
     seconds_per_cycle: f32,
     total_cycles: i32,

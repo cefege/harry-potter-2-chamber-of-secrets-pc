@@ -1,5 +1,7 @@
 //! Sprite setup math reused by the Rust-owned dynamic renderer.
 
+use crate::RenderError;
+
 /// Top-level `URender::SetupDynamics` admission. An empty BSP or hidden actor
 /// display prevents all subsequent actor, iterator, shadow, and light work.
 pub const fn dynamics_enabled(model_node_count: i32, show_actors: bool) -> bool {
@@ -23,7 +25,7 @@ pub const fn dynamics_outer_admitted(
 
 /// Evaluates remaining `SetupDynamics` admission leaves in native
 /// short-circuit order. A failed C++ leaf terminates evaluation.
-pub fn dynamics_inner_admitted(mut query: impl FnMut(u32) -> Result<bool, ()>) -> Result<bool, ()> {
+pub fn dynamics_inner_admitted(mut query: impl FnMut(u32) -> Result<bool, RenderError>) -> Result<bool, RenderError> {
     if query(0)? || query(1)? || !query(2)? || !query(3)? || !query(4)? {
         return Ok(false);
     }
@@ -38,7 +40,7 @@ pub fn dynamics_inner_admitted(mut query: impl FnMut(u32) -> Result<bool, ()>) -
 
 /// Runs the native render-iterator cursor protocol. The iterator and draw
 /// actions remain checked C++ leaves; this owns only their traversal order.
-pub fn dynamics_iterate(mut query: impl FnMut(u32, &mut bool) -> Result<(), ()>) -> Result<(), ()> {
+pub fn dynamics_iterate(mut query: impl FnMut(u32, &mut bool) -> Result<(), RenderError>) -> Result<(), RenderError> {
     let mut done = false;
     query(0, &mut done)?;
     loop {
@@ -55,8 +57,8 @@ pub fn dynamics_iterate(mut query: impl FnMut(u32, &mut bool) -> Result<(), ()>)
 /// computes the native maximum radius; queries 5–8 consume it. Queries 10–13
 /// deliberately re-evaluate the native volumetric radius per plane.
 pub fn dynamics_light_admitted(
-    mut query: impl FnMut(u32) -> Result<bool, ()>,
-) -> Result<Option<bool>, ()> {
+    mut query: impl FnMut(u32) -> Result<bool, RenderError>,
+) -> Result<Option<bool>, RenderError> {
     if !query(0)? || !query(1)? || !query(2)? || !query(3)? {
         return Ok(None);
     }
@@ -90,8 +92,8 @@ pub enum DynamicShadowAdmission {
 /// Evaluates dynamic-shadow admission in native short-circuit order. The C++
 /// leaves retain SDK geometry and `BoundVisible`; Rust owns branch selection.
 pub fn dynamics_shadow_admission(
-    mut query: impl FnMut(u32) -> Result<bool, ()>,
-) -> Result<DynamicShadowAdmission, ()> {
+    mut query: impl FnMut(u32) -> Result<bool, RenderError>,
+) -> Result<DynamicShadowAdmission, RenderError> {
     if !query(0)? {
         return Ok(DynamicShadowAdmission::MissingShadow);
     }
@@ -111,15 +113,15 @@ pub fn dynamics_shadow_admission(
 /// admission outcome. An unknown status is rejected before native work.
 pub fn dynamics_shadow_dispatch(
     outcome: i32,
-    mut dispatch: impl FnMut(DynamicShadowAdmission) -> Result<(), ()>,
-) -> Result<(), ()> {
+    mut dispatch: impl FnMut(DynamicShadowAdmission) -> Result<(), RenderError>,
+) -> Result<(), RenderError> {
     let outcome = match outcome {
         0 => DynamicShadowAdmission::MissingShadow,
         1 => DynamicShadowAdmission::RejectedOrtho,
         2 => DynamicShadowAdmission::RejectedBehindProjection,
         3 => DynamicShadowAdmission::RejectedBounds,
         4 => DynamicShadowAdmission::Admitted,
-        _ => return Err(()),
+        _ => return Err(RenderError),
     };
     dispatch(outcome)
 }
@@ -243,6 +245,7 @@ pub const fn dynamics_iterator_lifecycle(
 #[cfg(test)]
 mod dynamics_tests {
     use super::{
+        RenderError,
         DynamicIteratorLifecycle, DynamicShadowAdmission, DynamicSpriteDrawRoute,
         DynamicSpriteRoute, FVector, dynamics_enabled, dynamics_inner_admitted, dynamics_iterate,
         dynamics_iterator_lifecycle, dynamics_light_admitted, dynamics_outer_admitted,
@@ -299,9 +302,9 @@ mod dynamics_tests {
         assert_eq!(
             dynamics_inner_admitted(|op| {
                 calls.push(op);
-                if op == 2 { Err(()) } else { Ok(false) }
+                if op == 2 { Err(RenderError) } else { Ok(false) }
             }),
-            Err(())
+            Err(RenderError)
         );
         assert_eq!(calls, [0, 1, 2]);
     }
@@ -392,7 +395,7 @@ mod dynamics_tests {
                 called = true;
                 Ok(())
             }),
-            Err(())
+            Err(RenderError)
         );
         assert!(!called);
     }

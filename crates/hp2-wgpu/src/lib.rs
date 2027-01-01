@@ -2978,34 +2978,6 @@ pub fn configure_surface_for_vsync(
     configure_surface(created, loop_state, width, height, present_mode)
 }
 
-/// Replaces the per-frame-begin half of `UWgpuRenderDevice::Lock`
-/// (plan's still-open "real draw-call forwarding" item's first piece:
-/// nothing is drawn by this function itself, but it is the real
-/// per-tick entry point any future draw-call forwarding will record
-/// into). Reconfigures the surface only when `width`/`height` differ
-/// from the last configured size (`loop_state.configured_size`) --
-/// cheap on every other call, including every call at a steady
-/// resolution, which is the common case. Begins a render pass that
-/// clears to `clear_color` and records nothing else; the pass is
-/// ended (not `unlock_frame`'s concern -- `begin_render_pass` returning
-/// a pass borrowing `encoder` would make storing both in
-/// `InProgressFrame` a self-referential-struct problem) before this
-/// function returns, so a draw-call forwarder landing later will need
-/// its own render pass, not this clear pass still open.
-///
-/// `Outdated` additionally clears `loop_state.configured_size`, so the
-/// *next* `lock_frame` call reconfigures rather than repeating the
-/// same stale configuration -- `Surface::get_current_texture`'s own
-/// doc says exactly that ("Call Surface::configure() and try again")
-/// for this code.
-///
-/// Fails (and leaves `loop_state.in_progress` untouched, i.e. `None`
-/// or whatever a previous successful `lock_frame` left it as) on a
-/// non-`None` surface whose format/present-mode list is empty, or on
-/// `get_current_texture` returning anything other than `Success`/
-/// `Suboptimal` -- see `FrameOutcome`'s own doc for what each code
-/// means. Every outcome is tallied into `loop_state.counts()`.
-
 /// Center a logical image in a drawable without changing its aspect ratio.
 /// All dimensions must be positive.
 pub fn aspect_fit(width: u32, height: u32, logical_width: u32, logical_height: u32) -> (f32, f32, f32, f32) {
@@ -3072,6 +3044,33 @@ pub fn flush_native_pacing_records() {
     });
 }
 
+/// Replaces the per-frame-begin half of `UWgpuRenderDevice::Lock`
+/// (plan's still-open "real draw-call forwarding" item's first piece:
+/// nothing is drawn by this function itself, but it is the real
+/// per-tick entry point any future draw-call forwarding will record
+/// into). Reconfigures the surface only when `width`/`height` differ
+/// from the last configured size (`loop_state.configured_size`) --
+/// cheap on every other call, including every call at a steady
+/// resolution, which is the common case. Begins a render pass that
+/// clears to `clear_color` and records nothing else; the pass is
+/// ended (not `unlock_frame`'s concern -- `begin_render_pass` returning
+/// a pass borrowing `encoder` would make storing both in
+/// `InProgressFrame` a self-referential-struct problem) before this
+/// function returns, so a draw-call forwarder landing later will need
+/// its own render pass, not this clear pass still open.
+///
+/// `Outdated` additionally clears `loop_state.configured_size`, so the
+/// *next* `lock_frame` call reconfigures rather than repeating the
+/// same stale configuration -- `Surface::get_current_texture`'s own
+/// doc says exactly that ("Call Surface::configure() and try again")
+/// for this code.
+///
+/// Fails (and leaves `loop_state.in_progress` untouched, i.e. `None`
+/// or whatever a previous successful `lock_frame` left it as) on a
+/// non-`None` surface whose format/present-mode list is empty, or on
+/// `get_current_texture` returning anything other than `Success`/
+/// `Suboptimal` -- see `FrameOutcome`'s own doc for what each code
+/// means. Every outcome is tallied into `loop_state.counts()`.
 pub fn lock_frame(
     created: &CreatedDevice,
     loop_state: &mut RenderLoop,
@@ -5700,9 +5699,11 @@ mod tests {
             .expect("device poll should succeed after the real unlock_frame submit");
         let frame_without_scene = read_64px_row(&created, &render_target);
 
-        let is_green = |px: &[u8]| px[1] >= 250 && px[0] <= 5 && px[2] <= 5;
+        let is_green = |px: &[u8; 4]| px[1] >= 250 && px[0] <= 5 && px[2] <= 5;
         let green_in_frame_1 = frame_with_scene
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| is_green(px))
             .count();
         assert!(
@@ -5768,7 +5769,7 @@ mod tests {
         // A SrcAlpha blend would give (0.5, 0, 0.5); ignoring alpha, (1, 0, 0).
         // Every pixel, including the edges at x=0 and x=63, must be covered.
         let row = flash_row_over_blue_clear([1.0, 0.0, 0.0, 0.5]);
-        for (x, px) in row.chunks_exact(4).enumerate() {
+        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
             assert!(
                 px[0] >= 253 && px[1] <= 2 && (126..=130).contains(&px[2]),
                 "pixel {x} expected fog-over-blue (255, 0, ~128), got {px:?}"
@@ -5782,7 +5783,7 @@ mod tests {
         // Zero fog at alpha 0.5: dst = 0 + dst * (1 - 0.5) = (0, 0, ~128).
         // Confirms the blend multiplies the frame rather than replacing it.
         let row = flash_row_over_blue_clear([0.0, 0.0, 0.0, 0.5]);
-        for (x, px) in row.chunks_exact(4).enumerate() {
+        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
             assert!(
                 px[0] <= 2 && px[1] <= 2 && (126..=130).contains(&px[2]),
                 "pixel {x} expected blue halved to (0, 0, ~128), got {px:?}"
@@ -8397,8 +8398,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         assert_eq!(reader.info().color_type, png::ColorType::Rgb);
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
         let frame = reader.next_frame(&mut pixels).unwrap();
-        for pixel in pixels[..frame.buffer_size()].chunks_exact(3) {
-            assert_eq!(pixel, [255, 0, 0]);
+        for pixel in pixels[..frame.buffer_size()].as_chunks::<3>().0 {
+            assert_eq!(*pixel, [255, 0, 0]);
         }
     }
 
@@ -8997,8 +8998,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let row = read_64px_row(&gpu, &target);
         // The world tile covers only half of this one-pixel-high target.
         // A multisample resolve therefore produces partial red coverage.
-        assert!(row.chunks_exact(4).any(|p| p[0] > 0 && p[0] < 255 && p[1] == 0), "row: {row:?}");
-        assert!(row.chunks_exact(4).any(|p| p == [0, 255, 0, 255]), "row: {row:?}");
+        assert!(row.as_chunks::<4>().0.iter().any(|p| p[0] > 0 && p[0] < 255 && p[1] == 0), "row: {row:?}");
+        assert!(row.as_chunks::<4>().0.contains(&[0, 255, 0, 255]), "row: {row:?}");
     }
 
     #[test]
@@ -9041,8 +9042,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             for flushed in [false, true] {
                 let reference = render(100, flushed, flags);
                 assert_eq!(render(50, flushed, flags), reference);
-                assert!(reference.chunks_exact(4).any(|pixel| pixel == [0, 255, 0, 255]));
-                assert!(reference.chunks_exact(4).any(|pixel| pixel[0] != 0 && pixel[0] != 200));
+                assert!(reference.as_chunks::<4>().0.contains(&[0, 255, 0, 255]));
+                assert!(reference.as_chunks::<4>().0.iter().any(|pixel| pixel[0] != 0 && pixel[0] != 200));
             }
         }
     }

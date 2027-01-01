@@ -31,6 +31,7 @@ fn remember_failure(entries: &mut Vec<Pending>, key: Key, units: Vec<u32>, now: 
 
 /// Resolve an asynchronous window-manager acknowledgement. The next engine
 /// tick clears only the matching live console field after a successful restore.
+#[cfg(any(test, feature = "native-window"))]
 pub(crate) fn complete_resize(viewport: *mut UViewport, success: bool) {
     PENDING.with(|entries| {
         for entry in entries.borrow_mut().iter_mut().filter(|entry| entry.viewport == viewport as usize && entry.in_flight) {
@@ -41,10 +42,12 @@ pub(crate) fn complete_resize(viewport: *mut UViewport, success: bool) {
     });
 }
 
+#[cfg(feature = "native-window")]
 pub(crate) fn resize_in_flight(viewport: *mut UViewport) -> bool {
     PENDING.with(|entries| entries.borrow().iter().any(|entry| entry.viewport == viewport as usize && entry.in_flight))
 }
 
+#[cfg(feature = "native-window")]
 pub(crate) fn retry_active() -> bool { ACTIVE.with(Cell::get) }
 
 fn text(value: &TArrayRaw) -> RuntimeResult<Vec<u32>> {
@@ -111,6 +114,7 @@ fn warn(access: CoreAccess<'_>, message: &str) {
 /// Retain a failed direct stock rollback, whose script path does not populate
 /// `ResTimeOutSettings`. The SDL adapter must call this only for a rollback,
 /// not for an ordinary failed SetRes or preview.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn queue_failed_rollback(access: CoreAccess<'_>, viewport: *mut UViewport, settings: &str, reason: &str) -> RuntimeResult<()> {
     if viewport.is_null() || settings.is_empty() || settings.contains('\0') { return Err(RuntimeError::new("Invalid failed resolution rollback")); }
     let index = unsafe { (*viewport.cast::<UObject>()).index };

@@ -26,8 +26,12 @@ pub fn window_bounds(handle: *mut c_void) -> Result<((i32, i32), BoundsSource), 
     Ok(((width, height), BoundsSource::Output))
 }
 
+/// One physical output mode: `(width, height, bit depth, refresh rate in Hz)`.
+pub type PhysicalMode = (i32, i32, i32, i32);
+
 /// Enumerate physical output modes of the monitor containing a live window.
-pub fn physical_modes(handle: *mut c_void) -> Result<(i32, Vec<(i32, i32, i32, i32)>), String> {
+/// Returns the monitor's display index and its modes.
+pub fn physical_modes(handle: *mut c_void) -> Result<(i32, Vec<PhysicalMode>), String> {
     let window = crate::native_window::window(handle).ok_or("window is unavailable")?;
     let monitor = window.current_monitor().ok_or("window monitor is unavailable")?;
     #[cfg(target_os = "macos")]
@@ -93,20 +97,15 @@ fn platform_usable_size(window: &winit::window::Window) -> Result<(i32, i32), St
     struct Size { width: f64, height: f64 }
     #[repr(C)]
     struct Rect { origin: Point, size: Size }
-    #[link(name = "objc")]
-    unsafe extern "C" {
-        fn sel_registerName(name: *const libc::c_char) -> *const c_void;
-        #[link_name = "objc_msgSend"]
-        fn send_object(object: *mut c_void, selector: *const c_void) -> *mut c_void;
-        #[link_name = "objc_msgSend"]
-        fn send_rect(object: *mut c_void, selector: *const c_void) -> Rect;
-    }
+    use crate::objc_runtime::{msg_send_fn, sel_registerName};
     let RawWindowHandle::AppKit(handle) = window.window_handle().map_err(|e| e.to_string())?.as_raw() else {
         return Err("window does not have an AppKit view".into());
     };
     // SAFETY: These AppKit selectors have the declared signatures; winit owns
     // the live view, and all window operations run on the main thread.
     let rect = unsafe {
+        let send_object: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void = msg_send_fn();
+        let send_rect: unsafe extern "C" fn(*mut c_void, *const c_void) -> Rect = msg_send_fn();
         let ns_window = send_object(handle.ns_view.as_ptr(), sel_registerName(c"window".as_ptr()));
         if ns_window.is_null() { return Err("AppKit window is unavailable".into()); }
         let screen = send_object(ns_window, sel_registerName(c"screen".as_ptr()));

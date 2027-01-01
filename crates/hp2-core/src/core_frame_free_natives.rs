@@ -17,7 +17,9 @@ mod state;
 mod string;
 mod vector;
 
-pub(crate) use rng::{begin_bytecode_scope, begin_scope_at, TraceScope};
+#[cfg(any(test, feature = "script-reference"))]
+pub(crate) use rng::begin_bytecode_scope;
+pub(crate) use rng::{begin_scope_at, TraceScope};
 
 use crate::canonical_vm_native::{FrameFreeDefault, FrameFreeNative, FrameFreeNativeSpec};
 use crate::core_access::{CoreAccess, RuntimeResult};

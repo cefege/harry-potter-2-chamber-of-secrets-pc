@@ -23,10 +23,13 @@ fn signature(identity: &str) -> &'static hp2_core::script_binding::ScriptSignatu
         .expect("generated frozen gameplay binding").signature
 }
 
+/// Recorded messages: (recipient object, text units, kind, beep).
+type MessageLog = Vec<(usize, Vec<u32>, i32, u32)>;
+
 thread_local! {
     static VISITS: RefCell<Vec<(i32, i32, bool)>> = const { RefCell::new(Vec::new()) };
     static LOGS: RefCell<Vec<Vec<u32>>> = const { RefCell::new(Vec::new()) };
-    static MESSAGES: RefCell<Vec<(usize, Vec<u32>, i32, u32)>> = const { RefCell::new(Vec::new()) };
+    static MESSAGES: RefCell<MessageLog> = const { RefCell::new(Vec::new()) };
     static ACTORS: RefCell<[usize; 5]> = const { RefCell::new([0; 5]) };
     static ORDER: RefCell<Vec<(u8, usize)>> = const { RefCell::new(Vec::new()) };
     static MESSAGE_MODE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };

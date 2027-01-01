@@ -260,5 +260,4 @@ pub static NATIVE_CLASSES: &[NativeClassSpec] = &[
 ];
 
 /// Iterates immutable Core registration descriptions.
-#[must_use]
 pub fn iter() -> impl Iterator<Item = &'static NativeClassSpec> { NATIVE_CLASSES.iter() }

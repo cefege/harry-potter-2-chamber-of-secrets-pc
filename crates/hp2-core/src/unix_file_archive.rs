@@ -311,7 +311,8 @@ unsafe fn name(services: Hp2UnixArchiveServices, loading: bool) -> Result<(), i3
         }
         units = bytes / 2;
     }
-    for index in 0..units as usize {
+    // Both paths bound `units` by the wire capacity before this loop.
+    for unit in &mut wire[..units as usize] {
         // The reader intentionally completes the loop after ArIsError, whereas
         // the writer observes the live flag before each unit.
         if !loading && services.leaf(L::IsError)? != 0 {
@@ -320,7 +321,7 @@ unsafe fn name(services: Hp2UnixArchiveServices, loading: bool) -> Result<(), i3
         services.invoke(
             L::ByteOrderSerialize,
             2,
-            (&mut wire[index] as *mut u16).cast(),
+            (unit as *mut u16).cast(),
         )?;
     }
     if loading {

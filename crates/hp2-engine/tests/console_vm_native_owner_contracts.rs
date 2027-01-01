@@ -328,7 +328,7 @@ fn console_platform_and_misc_natives_preserve_real_world_state_and_files() {
         assert!(texture.is_null());assert_eq!(trace_flags,0,"a miss clears the caller's real INT out reference");
         let mut node:hp2_abi::render_scene::FBspNode=std::mem::zeroed();
         node.plane=hp2_abi::FPlane{x:0.,y:0.,z:1.,w:0.};node.num_vertices=4;
-        node.i_back=-1;node.i_front=-1;node.i_plane=-1;node.i_collision_bound=-1;node.i_render_bound=-1;node.i_leaf=[-1,-1];
+        node.i_back = -1;node.i_front = -1;node.i_plane = -1;node.i_collision_bound = -1;node.i_render_bound = -1;node.i_leaf=[-1,-1];
         (*model).root_outside=1;
         set_array(ptr::addr_of_mut!((*model).nodes).cast(),&[node]);
         let origin=hp2_abi::FVector{x:0.,y:0.,z:0.};

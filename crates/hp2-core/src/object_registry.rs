@@ -33,7 +33,8 @@ pub fn synchronize_language(language: &[Tchar]) -> Result {
     let length = language.iter().position(|&unit| unit == 0).unwrap_or(language.len());
     if length >= 64 { return Err(1); }
     unsafe {
-        let destination = &mut *(&raw mut LANGUAGE);
+        let slot = &raw mut LANGUAGE;
+        let destination = &mut *slot;
         destination.fill(0);
         destination[..length].copy_from_slice(&language[..length]);
     }
@@ -205,7 +206,10 @@ impl Cache {
 // callbacks may refresh or exit. Retired generations live until their last reader
 // returns; no pointer into a freed generation survives reentry.
 static mut CACHE: Option<Rc<Cache>> = None;
-unsafe fn current() -> Option<Rc<Cache>> { unsafe { (*(&raw const CACHE)).clone() } }
+unsafe fn current() -> Option<Rc<Cache>> { unsafe {
+    let cache = &raw const CACHE;
+    (*cache).clone()
+} }
 unsafe fn publish(cache: Option<Rc<Cache>>) -> Result {
     let old = unsafe { ptr::replace(&raw mut CACHE, cache) };
     if let Some(old) = old

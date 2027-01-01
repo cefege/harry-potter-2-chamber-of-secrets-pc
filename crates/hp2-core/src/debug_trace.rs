@@ -30,11 +30,11 @@ fn text(access: CoreAccess<'_>, name: i32) -> String {
         return String::new();
     };
     let mut out = String::new();
-    for index in 0..units.len() {
-        if units[index] == 0 {
+    for &unit in units.iter() {
+        if unit == 0 {
             break;
         }
-        if let Some(unit) = char::from_u32(units[index]) {
+        if let Some(unit) = char::from_u32(unit) {
             out.push(unit);
         }
     }
@@ -49,11 +49,11 @@ fn object_text(access: CoreAccess<'_>, object: *mut c_void) -> String {
         return String::new();
     };
     let mut out = String::new();
-    for index in 0..units.len() {
-        if units[index] == 0 {
+    for &unit in units.iter() {
+        if unit == 0 {
             break;
         }
-        if let Some(unit) = char::from_u32(units[index]) {
+        if let Some(unit) = char::from_u32(unit) {
             out.push(unit);
         }
     }

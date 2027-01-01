@@ -146,6 +146,7 @@ impl<'owner> CoreAccess<'owner> {
     }
 
     /// Declaring class name of a numeric native in any frame-free or frame catalog.
+    #[cfg(any(test, feature = "script-reference"))]
     pub(crate) fn external_native_class_name(self, opcode: u16) -> Option<&'static str> {
         self.core_frame_free_native_by_index(opcode).or_else(|| self.frame_free_native_by_index(opcode))
             .map(|spec| spec.class_name)

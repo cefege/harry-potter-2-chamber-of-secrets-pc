@@ -1,5 +1,6 @@
 //! Authoritative dynamic renderer nodes, dispatch and frame-scoped reusable backing.
 //! SDK callbacks are exception-contained leaves; no native node owns state.
+use crate::RenderError;
 use crate::{sprite, sprite_filter as filter};
 use filter::FRasterPolyHeader;
 use hp2_abi::render_scene::*;
@@ -199,7 +200,7 @@ pub trait DynamicOps {
         &mut self,
         frame: *mut FSceneNode,
         operation: DynamicOperation<'_>,
-    ) -> Result<(), ()>;
+    ) -> Result<(), RenderError>;
 }
 
 struct DynamicServicesAdapter<'a>(&'a DynamicServices);
@@ -209,11 +210,11 @@ unsafe fn call(
     op: u32,
     frame: *mut FSceneNode,
     q: &mut DynamicPacket,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     if unsafe { (s.call)(s.context, op, frame, q) } != 0 {
         Ok(())
     } else {
-        Err(())
+        Err(RenderError)
     }
 }
 impl DynamicOps for DynamicServicesAdapter<'_> {
@@ -221,7 +222,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
         &mut self,
         frame: *mut FSceneNode,
         operation: DynamicOperation<'_>,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let mut packet = DynamicPacket::default();
         let service = self.0;
         match operation {
@@ -525,11 +526,11 @@ pub fn end(token: usize) -> bool {
         true
     })
 }
-fn allocate(kind: u32, actor: *mut c_void) -> Result<*mut Node, ()> {
+fn allocate(kind: u32, actor: *mut c_void) -> Result<*mut Node, RenderError> {
     POOL.with(|p| {
         let mut p = p.borrow_mut();
         if p.marks.is_empty() {
-            return Err(());
+            return Err(RenderError);
         }
         let node = unsafe { &mut *p.sprites.allocate() };
         node.view = unsafe { std::mem::zeroed() };
@@ -544,7 +545,7 @@ unsafe fn stat<O: DynamicOps + ?Sized>(
     frame: *mut FSceneNode,
     index: i32,
     value: i32,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     unsafe { ops.operation(frame, DynamicOperation::Statistics { index, value }) }
 }
 unsafe fn slot<O: DynamicOps + ?Sized>(
@@ -552,7 +553,7 @@ unsafe fn slot<O: DynamicOps + ?Sized>(
     frame: *mut FSceneNode,
     index: i32,
     back: i32,
-) -> Result<*mut *mut FDynamicItem, ()> {
+) -> Result<*mut *mut FDynamicItem, RenderError> {
     let mut result = ptr::null_mut();
     unsafe {
         ops.operation(
@@ -573,7 +574,7 @@ unsafe fn publish<O: DynamicOps + ?Sized>(
     back: i32,
     item: *mut FDynamicItem,
     sorted: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut link = unsafe { slot(ops, frame, index, back)? };
     if sorted {
         unsafe {
@@ -595,7 +596,7 @@ unsafe fn raster<O: DynamicOps + ?Sized>(
     frame: *mut FSceneNode,
     start: i32,
     end: i32,
-) -> Result<*mut FRasterPolyHeader, ()> {
+) -> Result<*mut FRasterPolyHeader, RenderError> {
     let mut result = ptr::null_mut();
     unsafe {
         ops.operation(
@@ -620,7 +621,7 @@ unsafe fn setup<O: DynamicOps + ?Sized>(
     ops: &mut O,
     frame: *mut FSceneNode,
     node: *mut Node,
-) -> Result<bool, ()> {
+) -> Result<bool, RenderError> {
     let v = unsafe { &mut (*node).view };
     let fr = unsafe { &*frame };
     let mut facts = DynamicSetup {
@@ -807,11 +808,11 @@ unsafe fn chunk<O: DynamicOps + ?Sized>(
     sprite: *mut FDynamicSprite,
     raster: *mut FRasterPolyHeader,
     back: Option<i32>,
-) -> Result<*mut Chunk, ()> {
+) -> Result<*mut Chunk, RenderError> {
     let node = POOL.with(|p| {
         let mut p = p.borrow_mut();
         if p.marks.is_empty() {
-            Err(())
+            Err(RenderError)
         } else {
             Ok(p.chunks.allocate())
         }
@@ -853,7 +854,7 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
     actor: *mut c_void,
     kind: u32,
     parent: *mut FDynamicSprite,
-) -> Result<*mut FDynamicSprite, ()> {
+) -> Result<*mut FDynamicSprite, RenderError> {
     let node = allocate(kind, actor)?;
     let visible = unsafe { setup(ops, frame, node)? };
     if visible && kind != STANDALONE {
@@ -883,7 +884,7 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
             v.proxy_verts[i].screen_y = y as f32;
         }
         if v.y1 < 0 || v.y2 > fr.y || v.y1 >= v.y2 {
-            return Err(());
+            return Err(RenderError);
         }
         // Legacy children filled an unreachable raster; only filtered sprites
         // need raster storage. Children retain the same projection proxy.
@@ -933,7 +934,7 @@ pub unsafe fn create(
     actor: *mut c_void,
     kind: u32,
     parent: *mut FDynamicSprite,
-) -> Result<*mut FDynamicSprite, ()> {
+) -> Result<*mut FDynamicSprite, RenderError> {
     let mut ops = DynamicServicesAdapter(services);
     unsafe { create_with_ops(&mut ops, frame, index, actor, kind, parent) }
 }
@@ -951,11 +952,11 @@ pub unsafe fn light_with_ops<O: DynamicOps + ?Sized>(
     actor: *mut c_void,
     is_vol: bool,
     hit_leaf: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let node = POOL.with(|p| {
         let mut p = p.borrow_mut();
         if p.marks.is_empty() {
-            Err(())
+            Err(RenderError)
         } else {
             Ok(p.lights.allocate())
         }
@@ -982,7 +983,7 @@ pub unsafe fn light(
     actor: *mut c_void,
     is_vol: bool,
     hit_leaf: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut ops = DynamicServicesAdapter(services);
     unsafe { light_with_ops(&mut ops, frame, index, actor, is_vol, hit_leaf) }
 }
@@ -992,7 +993,7 @@ unsafe fn filter_chunk<O: DynamicOps + ?Sized>(
     index: i32,
     outside: i32,
     node: *mut Chunk,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut split = DynamicBspSplit {
         plane: unsafe { std::mem::zeroed() },
         front: 0,
@@ -1091,7 +1092,7 @@ unsafe fn light_side<O: DynamicOps + ?Sized>(
     leaf: i32,
     child: i32,
     vol: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut hit = unsafe { (*node).hit_leaf };
     if !hit && leaf != -1 {
         let mut slot = ptr::null_mut();
@@ -1136,7 +1137,7 @@ unsafe fn filter_light<O: DynamicOps + ?Sized>(
     frame: *mut FSceneNode,
     index: i32,
     node: *mut Light,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut info = DynamicLightInfo {
         plane: unsafe { std::mem::zeroed() },
         front: 0,
@@ -1252,7 +1253,7 @@ pub unsafe fn dispatch_filter_with_ops<O: DynamicOps + ?Sized>(
     index: i32,
     outside: i32,
     item: *mut FDynamicItem,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     unsafe {
         match (*item).kind {
             CHUNK => filter_chunk(ops, frame, index, outside, item.cast()),
@@ -1273,7 +1274,7 @@ pub unsafe fn dispatch_filter(
     index: i32,
     outside: i32,
     item: *mut FDynamicItem,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut ops = DynamicServicesAdapter(services);
     unsafe { dispatch_filter_with_ops(&mut ops, frame, index, outside, item) }
 }
@@ -1291,7 +1292,7 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
     item: *mut FDynamicItem,
     span: *mut FSpanBuffer,
     mut first_volumetric: *mut FVolActorLink,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     if unsafe { (*item).kind } != FINAL {
         return Ok(());
     }
@@ -1411,7 +1412,7 @@ pub unsafe fn prerender(
     item: *mut FDynamicItem,
     span: *mut FSpanBuffer,
     first_volumetric: *mut FVolActorLink,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let mut ops = DynamicServicesAdapter(services);
     unsafe { prerender_with_ops(&mut ops, frame, item, span, first_volumetric) }
 }

@@ -374,16 +374,6 @@ impl crate::level::ScreenActorsOps for CoreScreenActorsOps<'_> {
     }
 }
 
-fn utf32_pointer_units(pointer: *const u32, limit: usize) -> RuntimeResult<Vec<u32>> {
-    if pointer.is_null() { return Err(RuntimeError::new("Null LoadMap TCHAR text")); }
-    let mut units = Vec::new();
-    for index in 0..limit {
-        let unit = unsafe { pointer.add(index).read_unaligned() };
-        if unit == 0 { return Ok(units); }
-        units.push(unit);
-    }
-    Err(RuntimeError::new("LoadMap TCHAR text is not terminated"))
-}
 impl LoadMapOps for CoreOps<'_> {
     type Error = RuntimeError;
 
@@ -1379,7 +1369,7 @@ impl LoadMapOps for CoreOps<'_> {
                 }
                 ResetTicks => {
                     if hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.slow_checks != 0 {
-                        { hp2_core::timing_globals::GTicks = 1; }
+                        { hp2_core::timing_globals::G_TICKS = 1; }
                     }
                     Ok(0)
                 }
@@ -1412,7 +1402,6 @@ impl LoadMapOps for CoreOps<'_> {
                     crate::url_owner::UrlOwner::assign_copy(self.access, ptr::addr_of_mut!((*engine).last_url), self.context.url)?;
                     Ok(0)
                 }
-                IsClient => self.output(usize::from(self.access.process_mode().is_client)),
                 SaveConfig => {
                     const KEYS: [&[u32]; 7] = [&[78,97,109,101,0], &[84,101,97,109,0], &[67,108,97,115,115,0], &[83,107,105,110,0], &[70,97,99,101,0], &[86,111,105,99,101,0], &[79,118,101,114,114,105,100,101,67,108,97,115,115,0]];
                     let key = KEYS.get(a).ok_or_else(|| RuntimeError::new("LoadMap player configuration key is out of range"))?;
@@ -1938,7 +1927,7 @@ mod load_profile {
     pub(super) fn report(access: hp2_core::core_access::CoreAccess<'_>, total: Duration) {
         if !ENABLED.with(|on| *on) { return; }
         let mut rows: Vec<_> = TOTALS.with(|totals| totals.borrow_mut().drain().collect());
-        rows.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+        rows.sort_by_key(|row| std::cmp::Reverse(row.1.1));
         let Ok(category) = access.intern_str("Log", hp2_core::name_owner::FindName::Add) else { return };
         let mut lines = vec![format!("<HP2_PERF> load_map total_ms={:.1}", total.as_secs_f64() * 1000.0)];
         for ((kind, id), (calls, spent)) in rows.into_iter().take(14) {

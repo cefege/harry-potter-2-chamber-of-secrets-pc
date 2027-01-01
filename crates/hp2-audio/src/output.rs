@@ -162,9 +162,6 @@ mod platform {
             Ok((Self { _stream: stream, sample_rate, stream_error }, control))
         }
 
-        /// The output sample rate.
-        pub fn sample_rate(&self) -> u32 { self.sample_rate }
-
         /// Whether the stream has reported an asynchronous error.
         pub fn has_stream_error(&self) -> bool { self.stream_error.load(Ordering::Relaxed) }
     }

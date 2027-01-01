@@ -18,6 +18,31 @@ retail-no-vm-contract = []
 name = "retail_script_no_vm"
 required-features = ["retail-no-vm-contract"]
 
+# These drive the bytecode evaluator and its frame adapters directly.
+[[test]]
+name = "core_runtime"
+required-features = ["script-reference"]
+
+[[test]]
+name = "native_script_call_contracts"
+required-features = ["script-reference"]
+
+[[test]]
+name = "native_script_vec_bridge"
+required-features = ["script-reference"]
+
+[[test]]
+name = "native_script_gc_contracts"
+required-features = ["script-reference"]
+
+[[test]]
+name = "script_execution_disabled"
+required-features = ["script-reference"]
+
+[[test]]
+name = "script_post_call_hook"
+required-features = ["script-reference"]
+
 [dependencies]
 libc.workspace = true
 hp2-abi.workspace = true

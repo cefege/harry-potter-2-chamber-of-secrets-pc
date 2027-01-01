@@ -17,6 +17,10 @@ pub type NativeScopeContinuation = unsafe extern "C" fn(*mut c_void, *mut c_void
 ///
 /// # Safety
 /// `invoke` must call the continuation at most once, with the context it received.
+#[expect(
+    clippy::result_unit_err,
+    reason = "the native scope leaf reports only a status, and hp2-engine's net-pending service table propagates that unit failure unchanged"
+)]
 pub unsafe fn scoped<T, F: FnOnce(*mut c_void) -> Result<T, ()>>(
     invoke: impl FnOnce(*mut c_void, NativeScopeContinuation) -> i32,
     body: F,

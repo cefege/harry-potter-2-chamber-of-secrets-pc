@@ -57,7 +57,6 @@ fn utf32(text: &str) -> Vec<u32> {
 }
 /// # Safety
 /// The value must point to initialized FString storage owned by a live object.
-
 unsafe fn read_string(value: *const TArrayRaw) -> Vec<u32> {
     let raw = unsafe { ptr::read_unaligned(value) };
     assert!(raw.num >= 0, "FString count must not be negative");

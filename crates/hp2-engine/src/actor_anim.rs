@@ -967,6 +967,7 @@ mod create_anim_channel_tests {
     struct Case {
         actor: Box<AActor>,
         slots: Box<[*mut AActor; 8]>,
+        #[expect(clippy::vec_box, reason = "add_channel hands out channel pointers before the Vec grows; boxing keeps them stable")]
         channels: Vec<Box<AActor>>,
         spawned: Box<AActor>,
         _mesh: Box<USkeletalMesh>,

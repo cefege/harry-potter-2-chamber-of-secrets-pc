@@ -15,6 +15,7 @@
 //! Foreign failures return immediately to the exact native guard; outputs are read
 //! only following a successful checked status.
 
+use crate::service_failure::ServiceFailure;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 
@@ -178,92 +179,92 @@ pub struct Hp2LevelCoreServices {
 }
 
 impl Hp2LevelCoreServices {
-    unsafe fn fstring_caps(&self, dst: Obj, src: Obj) -> Result<(), ()> {
+    unsafe fn fstring_caps(&self, dst: Obj, src: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.fstring_caps)(dst, src) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn fstring_len(&self, s: Obj) -> Result<i32, ()> {
+    unsafe fn fstring_len(&self, s: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.fstring_len)(s, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn fstring_assign_chars(&self, dst: Obj, src: *const u32) -> Result<(), ()> {
+    unsafe fn fstring_assign_chars(&self, dst: Obj, src: *const u32) -> Result<(), ServiceFailure> {
         if unsafe { (self.fstring_assign_chars)(dst, src) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn fstring_mid(&self, dst: Obj, src: Obj, start: i32, count: i32) -> Result<(), ()> {
+    unsafe fn fstring_mid(&self, dst: Obj, src: Obj, start: i32, count: i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.fstring_mid)(dst, src, start, count) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn fstring_instr_chars(&self, s: Obj, sub: *const u32) -> Result<i32, ()> {
+    unsafe fn fstring_instr_chars(&self, s: Obj, sub: *const u32) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.fstring_instr_chars)(s, sub, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn fstring_instr_fstring(&self, s: Obj, sub: Obj) -> Result<i32, ()> {
+    unsafe fn fstring_instr_fstring(&self, s: Obj, sub: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.fstring_instr_fstring)(s, sub, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn fstring_eq_chars(&self, s: Obj, lit: *const u32) -> Result<i32, ()> {
+    unsafe fn fstring_eq_chars(&self, s: Obj, lit: *const u32) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.fstring_eq_chars)(s, lit, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn fstring_eq_fstring(&self, a: Obj, b: Obj) -> Result<i32, ()> {
+    unsafe fn fstring_eq_fstring(&self, a: Obj, b: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.fstring_eq_fstring)(a, b, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn is_editor(&self) -> Result<i32, ()> {
+    unsafe fn is_editor(&self) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.is_editor)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
     unsafe fn check_failed(&self, expr: *const c_char, line: i32) -> i32 {
         unsafe { (self.check_failed)(expr, line) }
     }
-    unsafe fn object_get_name(&self, dst: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn object_get_name(&self, dst: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.object_get_name)(dst, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actor_tag_stricmp_viewport_name(&self, actor: Obj, viewport: Obj) -> Result<i32, ()> {
+    unsafe fn actor_tag_stricmp_viewport_name(&self, actor: Obj, viewport: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_tag_stricmp_viewport_name)(actor, viewport, out.as_mut_ptr()) } != 0
         {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn app_system_time_from_level_info(&self, info: Obj) -> Result<(), ()> {
+    unsafe fn app_system_time_from_level_info(&self, info: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.app_system_time_from_level_info)(info) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn app_sprintf_stats(
@@ -271,130 +272,130 @@ impl Hp2LevelCoreServices {
         result: *mut u32,
         vals: *const f32,
         num_moves: i32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), ServiceFailure> {
         if unsafe { (self.app_sprintf_stats)(result, vals, num_moves) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn gseconds_per_cycle(&self) -> Result<f32, ()> {
+    unsafe fn gseconds_per_cycle(&self) -> Result<f32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<f32>::uninit();
         if unsafe { (self.gseconds_per_cycle)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn script_cycles_f32(&self) -> Result<f32, ()> {
+    unsafe fn script_cycles_f32(&self) -> Result<f32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<f32>::uninit();
         if unsafe { (self.script_cycles_f32)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn script_cycles_clear(&self) -> Result<(), ()> {
+    unsafe fn script_cycles_clear(&self) -> Result<(), ServiceFailure> {
         if unsafe { (self.script_cycles_clear)() } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn script_entry_tag_clear(&self) -> Result<(), ()> {
+    unsafe fn script_entry_tag_clear(&self) -> Result<(), ServiceFailure> {
         if unsafe { (self.script_entry_tag_clear)() } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actors_num(&self, obj: Obj) -> Result<i32, ()> {
+    unsafe fn actors_num(&self, obj: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actors_num)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actors_get(&self, obj: Obj, i: i32) -> Result<Obj, ()> {
+    unsafe fn actors_get(&self, obj: Obj, i: i32) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.actors_get)(obj, i, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actors_empty(&self, obj: Obj, n: i32) -> Result<(), ()> {
+    unsafe fn actors_empty(&self, obj: Obj, n: i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.actors_empty)(obj, n) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actors_add(&self, obj: Obj, n: i32) -> Result<(), ()> {
+    unsafe fn actors_add(&self, obj: Obj, n: i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.actors_add)(obj, n) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actors_count_bytes(&self, obj: Obj, ar: Obj) -> Result<(), ()> {
+    unsafe fn actors_count_bytes(&self, obj: Obj, ar: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.actors_count_bytes)(obj, ar) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn alevel_info_static_class(&self) -> Result<Obj, ()> {
+    unsafe fn alevel_info_static_class(&self) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.alevel_info_static_class)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_spawn_brush(&self, obj: Obj) -> Result<Obj, ()> {
+    unsafe fn level_spawn_brush(&self, obj: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.level_spawn_brush)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_get_level_info(&self, obj: Obj) -> Result<Obj, ()> {
+    unsafe fn level_get_level_info(&self, obj: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.level_get_level_info)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_info_set_high_detail(&self, obj: Obj, v: i32) -> Result<(), ()> {
+    unsafe fn level_info_set_high_detail(&self, obj: Obj, v: i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_info_set_high_detail)(obj, v) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_info_has_game(&self, obj: Obj) -> Result<i32, ()> {
+    unsafe fn level_info_has_game(&self, obj: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.level_info_has_game)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_info_game_event_detail_change(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn level_info_game_event_detail_change(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_info_game_event_detail_change)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_destroy_actor(&self, obj: Obj, actor: Obj) -> Result<(), ()> {
+    unsafe fn level_destroy_actor(&self, obj: Obj, actor: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_destroy_actor)(obj, actor) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_spawn_view_actor(&self, obj: Obj, viewport: Obj) -> Result<(), ()> {
+    unsafe fn level_spawn_view_actor(&self, obj: Obj, viewport: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_spawn_view_actor)(obj, viewport) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn level_single_line_check(
@@ -407,7 +408,7 @@ impl Hp2LevelCoreServices {
         flags: u32,
         extent: *const c_void,
         node_flags: u8,
-    ) -> Result<i32, ()> {
+    ) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe {
             (self.level_single_line_check)(
@@ -423,18 +424,18 @@ impl Hp2LevelCoreServices {
             )
         } != 0
         {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_reach_specs_shrink(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn level_reach_specs_shrink(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_reach_specs_shrink)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_has_client(&self, obj: Obj) -> Result<i32, ()> {
+    unsafe fn level_has_client(&self, obj: Obj) -> Result<i32, ServiceFailure> {
         let engine = unsafe { (*obj.cast::<ULevel>()).base.engine };
         Ok(if unsafe { (*engine.cast::<UGameEngine>()).client }.is_null() {
             0
@@ -442,217 +443,217 @@ impl Hp2LevelCoreServices {
             1
         })
     }
-    unsafe fn level_client_viewports_num(&self, obj: Obj) -> Result<i32, ()> {
+    unsafe fn level_client_viewports_num(&self, obj: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.level_client_viewports_num)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn level_client_viewport(&self, obj: Obj, i: i32) -> Result<Obj, ()> {
+    unsafe fn level_client_viewport(&self, obj: Obj, i: i32) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.level_client_viewport)(obj, i, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_iterator_get(&self, iterator: Obj) -> Result<Obj, ()> {
+    unsafe fn actor_iterator_get(&self, iterator: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.actor_iterator_get)(iterator, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_iterator_next(&self, iterator: Obj) -> Result<(), ()> {
+    unsafe fn actor_iterator_next(&self, iterator: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.actor_iterator_next)(iterator) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn object_get_outer(&self, obj: Obj) -> Result<Obj, ()> {
+    unsafe fn object_get_outer(&self, obj: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.object_get_outer)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_set_xlevel(&self, actor: Obj, level: Obj) -> Result<(), ()> {
+    unsafe fn actor_set_xlevel(&self, actor: Obj, level: Obj) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).x_level = level };
         Ok(())
     }
-    unsafe fn level_time_seconds_get_float(&self, obj: Obj) -> Result<f32, ()> {
+    unsafe fn level_time_seconds_get_float(&self, obj: Obj) -> Result<f32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<f32>::uninit();
         if unsafe { (self.level_time_seconds_get_float)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn collision_hash_new(&self) -> Result<Obj, ()> {
+    unsafe fn collision_hash_new(&self) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.collision_hash_new)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn collision_hash_add_actor(&self, hash: Obj, actor: Obj) -> Result<(), ()> {
+    unsafe fn collision_hash_add_actor(&self, hash: Obj, actor: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.collision_hash_add_actor)(hash, actor) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn collision_hash_remove_actor(&self, hash: Obj, actor: Obj) -> Result<(), ()> {
+    unsafe fn collision_hash_remove_actor(&self, hash: Obj, actor: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.collision_hash_remove_actor)(hash, actor) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn collision_hash_delete(&self, hash: Obj) -> Result<(), ()> {
+    unsafe fn collision_hash_delete(&self, hash: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.collision_hash_delete)(hash) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn brush_tracker_count_bytes(&self, tracker: Obj, ar: Obj) -> Result<(), ()> {
+    unsafe fn brush_tracker_count_bytes(&self, tracker: Obj, ar: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.brush_tracker_count_bytes)(tracker, ar) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn brush_tracker_delete(&self, tracker: Obj) -> Result<(), ()> {
+    unsafe fn brush_tracker_delete(&self, tracker: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.brush_tracker_delete)(tracker) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn net_driver_delete(&self, driver: Obj) -> Result<(), ()> {
+    unsafe fn net_driver_delete(&self, driver: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.net_driver_delete)(driver) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actor_collide_actors(&self, actor: Obj) -> Result<i32, ()> {
+    unsafe fn actor_collide_actors(&self, actor: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*actor.cast::<AActor>()).b_collide_actors() } as i32)
     }
-    unsafe fn actor_is_player(&self, actor: Obj) -> Result<i32, ()> {
+    unsafe fn actor_is_player(&self, actor: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_is_player)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_group_chars(&self, actor: Obj) -> Result<*const u32, ()> {
+    unsafe fn actor_group_chars(&self, actor: Obj) -> Result<*const u32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<*const u32>::uninit();
         if unsafe { (self.actor_group_chars)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_exclude_game_states(&self, actor: Obj) -> Result<Obj, ()> {
+    unsafe fn actor_exclude_game_states(&self, actor: Obj) -> Result<Obj, ServiceFailure> {
         Ok(unsafe { ptr::addr_of_mut!((*actor.cast::<AActor>()).exclude_game_states) }.cast())
     }
-    unsafe fn actor_set_hidden_ed(&self, actor: Obj, v: i32) -> Result<(), ()> {
+    unsafe fn actor_set_hidden_ed(&self, actor: Obj, v: i32) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).set_b_hidden_ed(v != 0) };
         Ok(())
     }
-    unsafe fn actor_set_in_current_game_state(&self, actor: Obj, v: i32) -> Result<(), ()> {
+    unsafe fn actor_set_in_current_game_state(&self, actor: Obj, v: i32) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).set_b_in_current_game_state(v != 0) };
         Ok(())
     }
-    unsafe fn actor_event_on_resolve_game_state(&self, actor: Obj) -> Result<(), ()> {
+    unsafe fn actor_event_on_resolve_game_state(&self, actor: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.actor_event_on_resolve_game_state)(actor) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actor_is_owned_by(&self, actor: Obj, other: Obj) -> Result<i32, ()> {
+    unsafe fn actor_is_owned_by(&self, actor: Obj, other: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_is_owned_by)(actor, other, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_is_a_alevel_info(&self, actor: Obj) -> Result<i32, ()> {
+    unsafe fn actor_is_a_alevel_info(&self, actor: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_is_a_alevel_info)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_is_a_aplayer_pawn(&self, actor: Obj) -> Result<i32, ()> {
+    unsafe fn actor_is_a_aplayer_pawn(&self, actor: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_is_a_aplayer_pawn)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_is_a_camera(&self, actor: Obj) -> Result<i32, ()> {
+    unsafe fn actor_is_a_camera(&self, actor: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_is_a_camera)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_cast_camera(&self, actor: Obj) -> Result<Obj, ()> {
+    unsafe fn actor_cast_camera(&self, actor: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.actor_cast_camera)(actor, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_class_is_child_of(&self, actor: Obj, parent: Obj) -> Result<i32, ()> {
+    unsafe fn actor_class_is_child_of(&self, actor: Obj, parent: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_class_is_child_of)(actor, parent, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn model_node_izone1_of_actor(&self, actor: Obj, item: i32) -> Result<u8, ()> {
+    unsafe fn model_node_izone1_of_actor(&self, actor: Obj, item: i32) -> Result<u8, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<u8>::uninit();
         if unsafe { (self.model_node_izone1_of_actor)(actor, item, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn pawn_current_game_state(&self, pawn: Obj) -> Result<Obj, ()> {
+    unsafe fn pawn_current_game_state(&self, pawn: Obj) -> Result<Obj, ServiceFailure> {
         Ok(unsafe { ptr::addr_of_mut!((*pawn.cast::<APlayerPawn>()).current_game_state) }.cast())
     }
-    unsafe fn pawn_game_state_master_list(&self, pawn: Obj) -> Result<Obj, ()> {
+    unsafe fn pawn_game_state_master_list(&self, pawn: Obj) -> Result<Obj, ServiceFailure> {
         Ok(unsafe { ptr::addr_of_mut!((*pawn.cast::<APlayerPawn>()).game_state_master_list) }
             .cast())
     }
-    unsafe fn pawn_game_state_token_len(&self, pawn: Obj) -> Result<i32, ()> {
+    unsafe fn pawn_game_state_token_len(&self, pawn: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*pawn.cast::<APlayerPawn>()).game_state_token_len })
     }
-    unsafe fn pawn_is_zone_visible(&self, pawn: Obj, zone: u8) -> Result<i32, ()> {
+    unsafe fn pawn_is_zone_visible(&self, pawn: Obj, zone: u8) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.pawn_is_zone_visible)(pawn, zone, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn pawn_get_player(&self, pawn: Obj) -> Result<Obj, ()> {
+    unsafe fn pawn_get_player(&self, pawn: Obj) -> Result<Obj, ServiceFailure> {
         Ok(unsafe { (*pawn.cast::<APlayerPawn>()).player })
     }
-    unsafe fn pawn_set_player(&self, pawn: Obj, player: Obj) -> Result<(), ()> {
+    unsafe fn pawn_set_player(&self, pawn: Obj, player: Obj) -> Result<(), ServiceFailure> {
         unsafe { (*pawn.cast::<APlayerPawn>()).player = player };
         Ok(())
     }
-    unsafe fn camera_player_viewport(&self, view: Obj) -> Result<Obj, ()> {
+    unsafe fn camera_player_viewport(&self, view: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.camera_player_viewport)(view, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn camera_restore_view(&self, view: Obj, viewport: Obj) -> Result<(), ()> {
+    unsafe fn camera_restore_view(&self, view: Obj, viewport: Obj) -> Result<(), ServiceFailure> {
         unsafe {
             let cam = view.cast::<APlayerPawn>();
             let vp = &*viewport.cast::<UViewport>();
@@ -665,17 +666,17 @@ impl Hp2LevelCoreServices {
         }
         Ok(())
     }
-    unsafe fn viewport_get_actor(&self, viewport: Obj) -> Result<Obj, ()> {
+    unsafe fn viewport_get_actor(&self, viewport: Obj) -> Result<Obj, ServiceFailure> {
         Ok(unsafe { (*viewport.cast::<UViewport>()).actor })
     }
-    unsafe fn viewport_match_actor(&self, viewport: Obj, actor: Obj) -> Result<(), ()> {
+    unsafe fn viewport_match_actor(&self, viewport: Obj, actor: Obj) -> Result<(), ServiceFailure> {
         unsafe {
             (*viewport.cast::<UViewport>()).actor = actor;
             (*actor.cast::<APlayerPawn>()).player = viewport;
         }
         Ok(())
     }
-    unsafe fn viewport_remember_actor(&self, viewport: Obj) -> Result<(), ()> {
+    unsafe fn viewport_remember_actor(&self, viewport: Obj) -> Result<(), ServiceFailure> {
         unsafe {
             let vp = viewport.cast::<UViewport>();
             let act = (*vp).actor.cast::<APlayerPawn>();
@@ -689,36 +690,36 @@ impl Hp2LevelCoreServices {
         }
         Ok(())
     }
-    unsafe fn check_result_assign(&self, dst: *mut c_void, src: *const c_void) -> Result<(), ()> {
+    unsafe fn check_result_assign(&self, dst: *mut c_void, src: *const c_void) -> Result<(), ServiceFailure> {
         unsafe { *dst.cast::<FCheckResult>() = *src.cast::<FCheckResult>() };
         Ok(())
     }
-    unsafe fn model_new_root(&self, outer: Obj, root_outside: i32) -> Result<Obj, ()> {
+    unsafe fn model_new_root(&self, outer: Obj, root_outside: i32) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.model_new_root)(outer, root_outside, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn model_new_brush(&self, outer: Obj, owner: Obj) -> Result<Obj, ()> {
+    unsafe fn model_new_brush(&self, outer: Obj, owner: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.model_new_brush)(outer, owner, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn model_modify(&self, model: Obj) -> Result<(), ()> {
+    unsafe fn model_modify(&self, model: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.model_modify)(model) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn model_shrink_model(&self, model: Obj) -> Result<(), ()> {
+    unsafe fn model_shrink_model(&self, model: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.model_shrink_model)(model) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn model_fast_line_check(
@@ -726,89 +727,89 @@ impl Hp2LevelCoreServices {
         model: Obj,
         end: *const c_void,
         start: *const c_void,
-    ) -> Result<i32, ()> {
+    ) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.model_fast_line_check)(model, end, start, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn brush_actor_set_brush(&self, actor: Obj, brush: Obj) -> Result<(), ()> {
+    unsafe fn brush_actor_set_brush(&self, actor: Obj, brush: Obj) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).brush = brush };
         Ok(())
     }
-    unsafe fn uobject_get_outer(&self, obj: Obj) -> Result<Obj, ()> {
+    unsafe fn uobject_get_outer(&self, obj: Obj) -> Result<Obj, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<Obj>::uninit();
         if unsafe { (self.uobject_get_outer)(obj, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn uobject_set_flags(&self, obj: Obj, flags: u32) -> Result<(), ()> {
+    unsafe fn uobject_set_flags(&self, obj: Obj, flags: u32) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_set_flags)(obj, flags) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn uobject_clear_flags(&self, obj: Obj, flags: u32) -> Result<(), ()> {
+    unsafe fn uobject_clear_flags(&self, obj: Obj, flags: u32) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_clear_flags)(obj, flags) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn uobject_serialize(&self, obj: Obj, ar: Obj) -> Result<(), ()> {
+    unsafe fn uobject_serialize(&self, obj: Obj, ar: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_serialize)(obj, ar) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn uobject_destroy(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn uobject_destroy(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_destroy)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn uobject_modify(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn uobject_modify(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_modify)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn uobject_post_load(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn uobject_post_load(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.uobject_post_load)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_is_loading(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_is_loading(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*ar.cast::<FArchive>()).ar_is_loading })
     }
-    unsafe fn archive_is_saving(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_is_saving(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*ar.cast::<FArchive>()).ar_is_saving })
     }
-    unsafe fn archive_is_trans(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_is_trans(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*ar.cast::<FArchive>()).ar_is_trans })
     }
-    unsafe fn archive_ver(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_ver(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         Ok(unsafe { (*ar.cast::<FArchive>()).ar_ver })
     }
-    unsafe fn archive_tell(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_tell(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.archive_tell)(ar, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn archive_supports_compact_index_trace(&self, ar: Obj) -> Result<i32, ()> {
+    unsafe fn archive_supports_compact_index_trace(&self, ar: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.archive_supports_compact_index_trace)(ar, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
@@ -816,116 +817,116 @@ impl Hp2LevelCoreServices {
         &self,
         ar: Obj,
         trace: *mut c_void,
-    ) -> Result<*mut c_void, ()> {
+    ) -> Result<*mut c_void, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<*mut c_void>::uninit();
         if unsafe { (self.archive_set_compact_index_trace)(ar, trace, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn archive_serialize_i32(&self, ar: Obj, value: *mut i32) -> Result<(), ()> {
+    unsafe fn archive_serialize_i32(&self, ar: Obj, value: *mut i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_i32)(ar, value) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_f32(&self, ar: Obj, value: *mut f32) -> Result<(), ()> {
+    unsafe fn archive_serialize_f32(&self, ar: Obj, value: *mut f32) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_f32)(ar, value) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_actors(&self, ar: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn archive_serialize_actors(&self, ar: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_actors)(ar, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_actor_slot(&self, ar: Obj, obj: Obj, i: i32) -> Result<(), ()> {
+    unsafe fn archive_serialize_actor_slot(&self, ar: Obj, obj: Obj, i: i32) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_actor_slot)(ar, obj, i) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_url(&self, ar: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn archive_serialize_url(&self, ar: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_url)(ar, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_net_driver(&self, ar: Obj, slot: *mut c_void) -> Result<(), ()> {
+    unsafe fn archive_serialize_net_driver(&self, ar: Obj, slot: *mut c_void) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_net_driver)(ar, slot) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_model(&self, ar: Obj, slot: *mut c_void) -> Result<(), ()> {
+    unsafe fn archive_serialize_model(&self, ar: Obj, slot: *mut c_void) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_model)(ar, slot) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_reach_specs(&self, ar: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn archive_serialize_reach_specs(&self, ar: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_reach_specs)(ar, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_actor_ptr(&self, ar: Obj, slot: *mut c_void) -> Result<(), ()> {
+    unsafe fn archive_serialize_actor_ptr(&self, ar: Obj, slot: *mut c_void) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_actor_ptr)(ar, slot) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_text_buffer(&self, ar: Obj, slot: *mut c_void) -> Result<(), ()> {
+    unsafe fn archive_serialize_text_buffer(&self, ar: Obj, slot: *mut c_void) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_text_buffer)(ar, slot) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_travel_info(&self, ar: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn archive_serialize_travel_info(&self, ar: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_travel_info)(ar, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_preload(&self, ar: Obj, model: Obj) -> Result<(), ()> {
+    unsafe fn archive_preload(&self, ar: Obj, model: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_preload)(ar, model) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actor_slot_dump_env_path(&self) -> Result<*const c_char, ()> {
+    unsafe fn actor_slot_dump_env_path(&self) -> Result<*const c_char, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<*const c_char>::uninit();
         if unsafe { (self.actor_slot_dump_env_path)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_slot_dump_hooks_linked(&self) -> Result<i32, ()> {
+    unsafe fn actor_slot_dump_hooks_linked(&self) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.actor_slot_dump_hooks_linked)(out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn actor_slot_dump_begin(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn actor_slot_dump_begin(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.actor_slot_dump_begin)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn actor_slot_dump_raw_actor(
@@ -938,7 +939,7 @@ impl Hp2LevelCoreServices {
         compact_index: i32,
         captured: i32,
         supported: i32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), ServiceFailure> {
         if unsafe {
             (self.actor_slot_dump_raw_actor)(
                 obj,
@@ -954,133 +955,133 @@ impl Hp2LevelCoreServices {
         {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn actor_slot_dump_end(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn actor_slot_dump_end(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.actor_slot_dump_end)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn screen_invalid_state(&self, pawn: Obj) -> Result<(), ()> {
+    unsafe fn screen_invalid_state(&self, pawn: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.screen_invalid_state)(pawn) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn exclude_caps_contains(&self, exclude: Obj, state: Obj) -> Result<i32, ()> {
+    unsafe fn exclude_caps_contains(&self, exclude: Obj, state: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.exclude_caps_contains)(exclude, state, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn screen_invalid_token(&self, buffer: Obj, token: Obj) -> Result<(), ()> {
+    unsafe fn screen_invalid_token(&self, buffer: Obj, token: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.screen_invalid_token)(buffer, token) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn debug_matched_viewport(&self, viewport: Obj) -> Result<(), ()> {
+    unsafe fn debug_matched_viewport(&self, viewport: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.debug_matched_viewport)(viewport) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn post_load_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn post_load_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.post_load_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn screen_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn screen_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.screen_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn collision_start_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn collision_start_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.collision_start_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn collision_end_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn collision_end_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.collision_end_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn reconcile_identical_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn reconcile_identical_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.reconcile_identical_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn reconcile_other_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn reconcile_other_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.reconcile_other_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn reconcile_kill_scope(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn reconcile_kill_scope(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.reconcile_kill_scope)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_base_serialize(&self, obj: Obj, ar: Obj) -> Result<(), ()> {
+    unsafe fn level_base_serialize(&self, obj: Obj, ar: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_base_serialize)(obj, ar) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn level_base_destroy(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn level_base_destroy(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.level_base_destroy)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn legacy_travel_scope(&self, ar: Obj, obj: Obj) -> Result<(), ()> {
+    unsafe fn legacy_travel_scope(&self, ar: Obj, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.legacy_travel_scope)(ar, obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn archive_serialize_strings(&self, ar: Obj, strings: Obj) -> Result<(), ()> {
+    unsafe fn archive_serialize_strings(&self, ar: Obj, strings: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.archive_serialize_strings)(ar, strings) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
-    unsafe fn strings_num(&self, strings: Obj) -> Result<i32, ()> {
+    unsafe fn strings_num(&self, strings: Obj) -> Result<i32, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<i32>::uninit();
         if unsafe { (self.strings_num)(strings, out.as_mut_ptr()) } != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         Ok(unsafe { out.assume_init() })
     }
-    unsafe fn travel_info_reset(&self, obj: Obj) -> Result<(), ()> {
+    unsafe fn travel_info_reset(&self, obj: Obj) -> Result<(), ServiceFailure> {
         if unsafe { (self.travel_info_reset)(obj) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn travel_info_set(
@@ -1089,11 +1090,11 @@ impl Hp2LevelCoreServices {
         names: Obj,
         items: Obj,
         index: i32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), ServiceFailure> {
         if unsafe { (self.travel_info_set)(obj, names, items, index) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
 }
@@ -1153,7 +1154,7 @@ fn vec_scale(scale: f32, v: FVector) -> FVector {
 ///
 /// # Safety
 /// `obj` must be a live ULevelBase; `ar` a live FArchive.
-pub unsafe fn level_base_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) -> Result<(), ()> {
+pub unsafe fn level_base_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         s.uobject_serialize(obj, ar)?;
         if s.archive_is_trans(ar)? != 0 {
@@ -1234,7 +1235,7 @@ pub unsafe fn level_base_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) 
 ///
 /// # Safety
 /// `obj` must be a live ULevelBase.
-pub unsafe fn level_base_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_base_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         if !(*level).base.net_driver.is_null() {
@@ -1254,8 +1255,8 @@ pub unsafe fn level_base_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(
 ///
 /// # Safety
 /// `obj` must be a freshly constructed ULevel.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
-pub unsafe fn level_init(s: &Hp2LevelCoreServices, obj: Obj, root_outside: i32) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+pub unsafe fn level_init(s: &Hp2LevelCoreServices, obj: Obj, root_outside: i32) -> Result<(), ServiceFailure> {
     unsafe {
         // Allocate subobjects.
         s.uobject_set_flags(obj, RF_TRANSACTIONAL)?;
@@ -1278,16 +1279,16 @@ pub unsafe fn level_init(s: &Hp2LevelCoreServices, obj: Obj, root_outside: i32) 
             0,
             0,
         )
-        .map_err(|_| ())?;
+        .map_err(|_| ServiceFailure)?;
         if s.level_get_level_info(obj)?.is_null()
             && s.check_failed(c"GetLevelInfo()".as_ptr(), 135) != 0
         {
-            return Err(());
+            return Err(ServiceFailure);
         }
         // Spawn the default brush.
         let temp = s.level_spawn_brush(obj)?;
         if temp != s.actors_get(obj, 1)? && s.check_failed(c"Temp==Actors(1)".as_ptr(), 139) != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
         let brush = s.model_new_brush(s.uobject_get_outer(obj)?, temp)?;
         s.brush_actor_set_brush(temp, brush)?;
@@ -1338,31 +1339,31 @@ pub(crate) trait ScreenActorsOps {
 }
 
 impl ScreenActorsOps for Hp2LevelCoreServices {
-    type Error = ();
-    unsafe fn actors_num(&self, o: Obj) -> Result<i32, ()> { unsafe { self.actors_num(o) } }
-    unsafe fn actors_get(&self, o: Obj, i: i32) -> Result<Obj, ()> { unsafe { self.actors_get(o, i) } }
-    unsafe fn actor_is_player(&self, a: Obj) -> Result<i32, ()> { unsafe { self.actor_is_player(a) } }
-    unsafe fn fstring_caps(&self, d: Obj, s: Obj) -> Result<(), ()> { unsafe { self.fstring_caps(d, s) } }
-    unsafe fn pawn_current_game_state(&self, p: Obj) -> Result<Obj, ()> { unsafe { self.pawn_current_game_state(p) } }
-    unsafe fn fstring_eq_chars(&self, s: Obj, c: *const u32) -> Result<i32, ()> { unsafe { self.fstring_eq_chars(s, c) } }
-    unsafe fn pawn_game_state_master_list(&self, p: Obj) -> Result<Obj, ()> { unsafe { self.pawn_game_state_master_list(p) } }
-    unsafe fn fstring_instr_fstring(&self, s: Obj, sub: Obj) -> Result<i32, ()> { unsafe { self.fstring_instr_fstring(s, sub) } }
-    unsafe fn screen_invalid_state(&self, p: Obj) -> Result<(), ()> { unsafe { self.screen_invalid_state(p) } }
-    unsafe fn fstring_assign_chars(&self, d: Obj, c: *const u32) -> Result<(), ()> { unsafe { self.fstring_assign_chars(d, c) } }
-    unsafe fn actor_group_chars(&self, a: Obj) -> Result<*const u32, ()> { unsafe { self.actor_group_chars(a) } }
-    unsafe fn actor_exclude_game_states(&self, a: Obj) -> Result<Obj, ()> { unsafe { self.actor_exclude_game_states(a) } }
-    unsafe fn fstring_len(&self, s: Obj) -> Result<i32, ()> { unsafe { self.fstring_len(s) } }
-    unsafe fn exclude_caps_contains(&self, e: Obj, s: Obj) -> Result<i32, ()> { unsafe { self.exclude_caps_contains(e, s) } }
-    unsafe fn fstring_instr_chars(&self, s: Obj, c: *const u32) -> Result<i32, ()> { unsafe { self.fstring_instr_chars(s, c) } }
-    unsafe fn is_editor(&self) -> Result<i32, ()> { unsafe { self.is_editor() } }
-    unsafe fn actor_set_hidden_ed(&self, a: Obj, v: i32) -> Result<(), ()> { unsafe { self.actor_set_hidden_ed(a, v) } }
-    unsafe fn fstring_mid(&self, d: Obj, s: Obj, i: i32, n: i32) -> Result<(), ()> { unsafe { self.fstring_mid(d, s, i, n) } }
-    unsafe fn pawn_game_state_token_len(&self, p: Obj) -> Result<i32, ()> { unsafe { self.pawn_game_state_token_len(p) } }
-    unsafe fn fstring_eq_fstring(&self, a: Obj, b: Obj) -> Result<i32, ()> { unsafe { self.fstring_eq_fstring(a, b) } }
-    unsafe fn actor_set_in_current_game_state(&self, a: Obj, v: i32) -> Result<(), ()> { unsafe { self.actor_set_in_current_game_state(a, v) } }
-    unsafe fn actor_event_on_resolve_game_state(&self, a: Obj) -> Result<(), ()> { unsafe { self.actor_event_on_resolve_game_state(a) } }
-    unsafe fn object_get_name(&self, d: Obj, o: Obj) -> Result<(), ()> { unsafe { self.object_get_name(d, o) } }
-    unsafe fn screen_invalid_token(&self, n: Obj, t: Obj) -> Result<(), ()> { unsafe { self.screen_invalid_token(n, t) } }
+    type Error = ServiceFailure;
+    unsafe fn actors_num(&self, o: Obj) -> Result<i32, ServiceFailure> { unsafe { self.actors_num(o) } }
+    unsafe fn actors_get(&self, o: Obj, i: i32) -> Result<Obj, ServiceFailure> { unsafe { self.actors_get(o, i) } }
+    unsafe fn actor_is_player(&self, a: Obj) -> Result<i32, ServiceFailure> { unsafe { self.actor_is_player(a) } }
+    unsafe fn fstring_caps(&self, d: Obj, s: Obj) -> Result<(), ServiceFailure> { unsafe { self.fstring_caps(d, s) } }
+    unsafe fn pawn_current_game_state(&self, p: Obj) -> Result<Obj, ServiceFailure> { unsafe { self.pawn_current_game_state(p) } }
+    unsafe fn fstring_eq_chars(&self, s: Obj, c: *const u32) -> Result<i32, ServiceFailure> { unsafe { self.fstring_eq_chars(s, c) } }
+    unsafe fn pawn_game_state_master_list(&self, p: Obj) -> Result<Obj, ServiceFailure> { unsafe { self.pawn_game_state_master_list(p) } }
+    unsafe fn fstring_instr_fstring(&self, s: Obj, sub: Obj) -> Result<i32, ServiceFailure> { unsafe { self.fstring_instr_fstring(s, sub) } }
+    unsafe fn screen_invalid_state(&self, p: Obj) -> Result<(), ServiceFailure> { unsafe { self.screen_invalid_state(p) } }
+    unsafe fn fstring_assign_chars(&self, d: Obj, c: *const u32) -> Result<(), ServiceFailure> { unsafe { self.fstring_assign_chars(d, c) } }
+    unsafe fn actor_group_chars(&self, a: Obj) -> Result<*const u32, ServiceFailure> { unsafe { self.actor_group_chars(a) } }
+    unsafe fn actor_exclude_game_states(&self, a: Obj) -> Result<Obj, ServiceFailure> { unsafe { self.actor_exclude_game_states(a) } }
+    unsafe fn fstring_len(&self, s: Obj) -> Result<i32, ServiceFailure> { unsafe { self.fstring_len(s) } }
+    unsafe fn exclude_caps_contains(&self, e: Obj, s: Obj) -> Result<i32, ServiceFailure> { unsafe { self.exclude_caps_contains(e, s) } }
+    unsafe fn fstring_instr_chars(&self, s: Obj, c: *const u32) -> Result<i32, ServiceFailure> { unsafe { self.fstring_instr_chars(s, c) } }
+    unsafe fn is_editor(&self) -> Result<i32, ServiceFailure> { unsafe { self.is_editor() } }
+    unsafe fn actor_set_hidden_ed(&self, a: Obj, v: i32) -> Result<(), ServiceFailure> { unsafe { self.actor_set_hidden_ed(a, v) } }
+    unsafe fn fstring_mid(&self, d: Obj, s: Obj, i: i32, n: i32) -> Result<(), ServiceFailure> { unsafe { self.fstring_mid(d, s, i, n) } }
+    unsafe fn pawn_game_state_token_len(&self, p: Obj) -> Result<i32, ServiceFailure> { unsafe { self.pawn_game_state_token_len(p) } }
+    unsafe fn fstring_eq_fstring(&self, a: Obj, b: Obj) -> Result<i32, ServiceFailure> { unsafe { self.fstring_eq_fstring(a, b) } }
+    unsafe fn actor_set_in_current_game_state(&self, a: Obj, v: i32) -> Result<(), ServiceFailure> { unsafe { self.actor_set_in_current_game_state(a, v) } }
+    unsafe fn actor_event_on_resolve_game_state(&self, a: Obj) -> Result<(), ServiceFailure> { unsafe { self.actor_event_on_resolve_game_state(a) } }
+    unsafe fn object_get_name(&self, d: Obj, o: Obj) -> Result<(), ServiceFailure> { unsafe { self.object_get_name(d, o) } }
+    unsafe fn screen_invalid_token(&self, n: Obj, t: Obj) -> Result<(), ServiceFailure> { unsafe { self.screen_invalid_token(n, t) } }
 }
 /// `ULevel::ScreenActorsByGameState` (`UnLevel.cpp:154`), native adapter.
 ///
@@ -1376,7 +1377,7 @@ pub unsafe fn level_screen_actors_body(
     cur_gstate: Obj,
     buffer: Obj,
     token: Obj,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe { level_screen_actors_body_with(services, obj, cur_gstate, buffer, token) }
 }
 
@@ -1386,7 +1387,7 @@ pub unsafe fn level_screen_actors_body(
 /// `obj` must be a live `ULevel` understood by `s`, and `cur_gstate`, `buffer` and
 /// `token` must be distinct, live, caller-owned `FString` values. The call runs
 /// `OnResolveGameState` script events, so no Rust borrows of actors may be held.
-pub unsafe fn level_screen_actors_body_with<O: ScreenActorsOps>(
+pub(crate) unsafe fn level_screen_actors_body_with<O: ScreenActorsOps>(
     s: &O,
     obj: Obj,
     cur_gstate: Obj,
@@ -1508,7 +1509,7 @@ pub unsafe fn level_screen_actors_body_with<O: ScreenActorsOps>(
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-pub unsafe fn level_shrink(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_shrink(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         s.model_shrink_model((*lv(obj)).model)?;
         s.level_reach_specs_shrink(obj)?;
@@ -1526,7 +1527,7 @@ pub(crate) trait DetailChangeOps {
 
 struct NativeDetailChangeOps<'a>(&'a Hp2LevelCoreServices);
 impl DetailChangeOps for NativeDetailChangeOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     fn set_high_detail(&mut self, level: Obj, value: i32) -> Result<(), Self::Error> {
         unsafe { self.0.level_info_set_high_detail(level, value) }
     }
@@ -1562,7 +1563,7 @@ pub unsafe fn level_detail_change(
     s: &Hp2LevelCoreServices,
     obj: Obj,
     new_detail: i32,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe { level_detail_change_with(&mut NativeDetailChangeOps(s), obj, new_detail) }
 }
 
@@ -1570,7 +1571,7 @@ pub unsafe fn level_detail_change(
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-pub unsafe fn level_modify(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_modify(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         s.uobject_modify(obj)?;
         s.model_modify((*lv(obj)).model)?;
@@ -1582,8 +1583,8 @@ pub unsafe fn level_modify(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()>
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-#[allow(clippy::result_unit_err)] // Err(()) means a native operation left an exception pending.
-pub unsafe fn level_post_load(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) means a native operation left an exception pending.
+pub unsafe fn level_post_load(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         s.uobject_post_load(obj)?;
 
@@ -1620,17 +1621,17 @@ struct NativeLevelPostLoad<'a> {
     iterator: Obj,
 }
 impl LevelPostLoadOps for NativeLevelPostLoad<'_> {
-    type Error = ();
-    fn current_actor(&mut self) -> Result<Obj, ()> {
+    type Error = ServiceFailure;
+    fn current_actor(&mut self) -> Result<Obj, ServiceFailure> {
         unsafe { self.services.actor_iterator_get(self.iterator) }
     }
-    unsafe fn object_outer(&mut self, object: Obj) -> Result<Obj, ()> {
+    unsafe fn object_outer(&mut self, object: Obj) -> Result<Obj, ServiceFailure> {
         unsafe { self.services.object_get_outer(object) }
     }
-    unsafe fn set_xlevel(&mut self, actor: Obj, level: Obj) -> Result<(), ()> {
+    unsafe fn set_xlevel(&mut self, actor: Obj, level: Obj) -> Result<(), ServiceFailure> {
         unsafe { self.services.actor_set_xlevel(actor, level) }
     }
-    fn advance_actor(&mut self) -> Result<(), ()> {
+    fn advance_actor(&mut self) -> Result<(), ServiceFailure> {
         unsafe { self.services.actor_iterator_next(self.iterator) }
     }
 }
@@ -1645,7 +1646,7 @@ pub unsafe fn level_post_load_body(
     s: &Hp2LevelCoreServices,
     obj: Obj,
     iterator: Obj,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe { level_post_load_with(&mut NativeLevelPostLoad { services: s, iterator }, obj) }
 }
 
@@ -1657,7 +1658,7 @@ pub unsafe fn level_set_actor_collision(
     s: &Hp2LevelCoreServices,
     obj: Obj,
     collision: i32,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         // Init collision if first time through.
@@ -1674,7 +1675,7 @@ pub unsafe fn level_set_actor_collision(
 ///
 /// # Safety
 /// `obj` must be a live ULevel; `ar` a live FArchive.
-pub unsafe fn level_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) -> Result<(), ()> {
+pub unsafe fn level_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         s.level_base_serialize(obj, ar)?;
@@ -1705,7 +1706,7 @@ pub unsafe fn level_serialize(s: &Hp2LevelCoreServices, obj: Obj, ar: Obj) -> Re
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-pub unsafe fn level_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         if !(*level).hash.is_null() {
@@ -1725,7 +1726,7 @@ pub unsafe fn level_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-pub unsafe fn level_remember_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_remember_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         if s.level_has_client(obj)? != 0 {
             let mut i = 0;
@@ -1743,11 +1744,11 @@ pub unsafe fn level_remember_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
 ///
 /// # Safety
 /// `obj` must be a live ULevel with an engine client.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
-pub unsafe fn level_reconcile_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+pub unsafe fn level_reconcile_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         if s.is_editor()? == 0 && s.check_failed(c"GIsEditor".as_ptr(), 1102) != 0 {
-            return Err(());
+            return Err(ServiceFailure);
         }
 
         // Dissociate all actor Viewports and remember their view properties.
@@ -1774,7 +1775,7 @@ pub unsafe fn level_reconcile_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Resu
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-pub unsafe fn level_init_stats(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_init_stats(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         (*level).net_tick_cycles = 0;
@@ -1805,7 +1806,7 @@ pub unsafe fn level_get_stats(
     s: &Hp2LevelCoreServices,
     obj: Obj,
     result: *mut u32,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         // `GSecondsPerCycle*1000 * X` evaluates as `(GSecondsPerCycle*1000) * X`.
@@ -1830,7 +1831,7 @@ pub unsafe fn level_get_stats(
 ///
 /// # Safety
 /// `info` must be a live ALevelInfo.
-pub unsafe fn level_update_time(s: &Hp2LevelCoreServices, info: Obj) -> Result<(), ()> {
+pub unsafe fn level_update_time(s: &Hp2LevelCoreServices, info: Obj) -> Result<(), ServiceFailure> {
     unsafe { s.app_system_time_from_level_info(info)? }
     Ok(())
 }
@@ -1847,7 +1848,7 @@ pub unsafe fn level_is_audible_at(
     sound_actor: Obj,
     sound_occlusion: i32,
     hit: *mut FCheckResult,
-) -> Result<i32, ()> {
+) -> Result<i32, ServiceFailure> {
     unsafe {
         Ok(match sound_occlusion {
             OCCLUSION_STATIC_MESHES => s.level_single_line_check(
@@ -1889,7 +1890,7 @@ pub unsafe fn level_calculate_radius_multiplier(obj: Obj, zone1: i32, zone2: i32
 ///
 /// # Safety
 /// `source` must be a live AActor.
-unsafe fn visible_player(s: &Hp2LevelCoreServices, source: Obj) -> Result<Obj, ()> {
+unsafe fn visible_player(s: &Hp2LevelCoreServices, source: Obj) -> Result<Obj, ServiceFailure> {
     unsafe {
         Ok(if s.actor_is_a_aplayer_pawn(source)? != 0 {
             source
@@ -1909,7 +1910,7 @@ unsafe fn find_visible_check(
     source: Obj,
     player: Obj,
     first_hit: *mut FCheckResult,
-) -> Result<Option<*mut FCheckResult>, ()> {
+) -> Result<Option<*mut FCheckResult>, ServiceFailure> {
     unsafe {
         let mut check = first_hit;
         while !check.is_null() {
@@ -1955,7 +1956,7 @@ pub unsafe fn level_trace_visible(
     trace_flags: u32,
     distance: i32,
     first_hit: *mut FCheckResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         let player = visible_player(s, source)?;
 
@@ -2008,7 +2009,7 @@ pub unsafe fn level_trace_visible_objects(
     trace_flags: u32,
     distance: i32,
     first_hit: *mut FCheckResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         let player = visible_player(s, source)?;
 
@@ -2064,7 +2065,7 @@ pub unsafe fn level_trace_visible_objects(
 /// `obj` must be a live `ULevel` with no collision hash (`Hash` is overwritten
 /// without being freed); actor entries must be null or live.
 /// `s` must be the initialized level-core services table.
-pub unsafe fn level_collision_start(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_collision_start(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         (*level).hash = s.collision_hash_new()?;
@@ -2084,7 +2085,7 @@ pub unsafe fn level_collision_start(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
 /// `obj` must be a live `ULevel` whose `Hash` is the live collision hash created
 /// by [`level_collision_start`]; the hash is freed and cleared. Actor entries must
 /// be null or live. `s` must be the initialized level-core services table.
-pub unsafe fn level_collision_end(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_collision_end(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         let level = lv(obj);
         // Destroy hash.
@@ -2125,7 +2126,7 @@ pub(crate) fn for_colliding_actors<E>(
 /// `obj` must be a live `ULevel` on the engine thread with a live engine client;
 /// its actor entries must be null or live and every viewport must still have no
 /// actor. `s` must be the initialized level-core services table.
-pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         // Match Viewports and Viewport-actors with identical names.
         let mut i = 0;
@@ -2134,7 +2135,7 @@ pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> R
             if !s.viewport_get_actor(viewport)?.is_null()
                 && s.check_failed(c"Viewport->Actor==NULL".as_ptr(), 1116) != 0
             {
-                return Err(());
+                return Err(ServiceFailure);
             }
             let mut j = 0;
             while j < s.actors_num(obj)? {
@@ -2162,7 +2163,7 @@ pub unsafe fn level_reconcile_identical(s: &Hp2LevelCoreServices, obj: Obj) -> R
 /// `obj` must be a live `ULevel` on the engine thread with a live engine client
 /// and viewports; spawning may grow the actor array and run script.
 /// `s` must be the initialized level-core services table.
-pub unsafe fn level_reconcile_other(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_reconcile_other(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         // Match up all remaining Viewports to actors.
         let mut i = 0;
@@ -2184,7 +2185,7 @@ pub unsafe fn level_reconcile_other(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
 /// `obj` must be a live `ULevel` on the engine thread whose actor entries are null
 /// or live; destroyed actors become invalid, so no actor pointers may be held
 /// across the call. `s` must be the initialized level-core services table.
-pub unsafe fn level_reconcile_kill(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ()> {
+pub unsafe fn level_reconcile_kill(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         // Handle remaining unassociated view actors.
         let mut i = 0;
@@ -2218,7 +2219,7 @@ pub unsafe fn level_legacy_travel(
     obj: Obj,
     names: Obj,
     items: Obj,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         s.archive_serialize_strings(ar, names)?;
         s.archive_serialize_strings(ar, items)?;
@@ -2242,7 +2243,7 @@ pub unsafe fn level_legacy_travel(
 pub unsafe fn level_screen_actors_by_game_state(
     s: &Hp2LevelCoreServices,
     obj: Obj,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     unsafe {
         s.screen_scope(obj)?;
     }

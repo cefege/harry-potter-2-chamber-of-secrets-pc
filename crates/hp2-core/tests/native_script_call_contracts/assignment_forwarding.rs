@@ -476,7 +476,7 @@ fn managed_object_vector_and_bool_assignment_on_exit_failure() {
         unsafe { access.add_root(object); for value in callers.into_iter().chain(leaves) { access.add_root(value.cast()); } }
         RECEIVER.set(object);
         let guard = unsafe { access.install_script_scope_observer("assignment-types", &leaves, type_scope).unwrap() };
-        for n in 0..5 {
+        for (n, &caller) in callers.iter().enumerate() {
             for fail in if n == 4 { &[true, false][..] } else { &[true][..] } {
             TYPE_CASE.set(n); TYPE_FAIL.set(*fail); TYPE_OBJECT.set(ptr::null_mut());
             let receiver = object.cast::<Receiver>();
@@ -488,7 +488,7 @@ fn managed_object_vector_and_bool_assignment_on_exit_failure() {
             let sentinel = unsafe { access.construct_object(access.native_class("Object").unwrap(), access.transient_package(), 0, 0, ptr::null_mut()).unwrap() };
             TYPE_SENTINEL.set(unsafe { (*sentinel).index });
             let mut params = 0_i32; let mut result = 0_i32;
-            let outcome = unsafe { access.execute_event(object, callers[n], (&raw mut params).cast(), (&raw mut result).cast()) };
+            let outcome = unsafe { access.execute_event(object, caller, (&raw mut params).cast(), (&raw mut result).cast()) };
             assert_eq!(outcome.is_err(), *fail, "case={n} compiled={compiled}");
             unsafe {
                 match n {

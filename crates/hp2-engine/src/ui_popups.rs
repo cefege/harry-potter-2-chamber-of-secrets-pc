@@ -602,7 +602,7 @@ mod popup_lesson_gc_witness {
                         let mut ppm = BufWriter::new(fs::File::create(
                             root.join(format!("paint-{modern}.ppm"))).unwrap());
                         ppm.write_all(b"P6\n640 480\n255\n").unwrap();
-                        for pixel in pixels.chunks_exact(4) {
+                        for pixel in pixels.as_chunks::<4>().0 {
                             ppm.write_all(&pixel[..3]).unwrap();
                         }
                         ppm.flush().unwrap();
@@ -658,9 +658,9 @@ mod popup_lesson_gc_witness {
             }
             #[cfg(feature = "renderer-wgpu")]
             if gpu {
-                assert!(images[0].chunks_exact(4).any(|pixel| pixel[..3].iter().any(|&channel| channel != 0)),
+                assert!(images[0].as_chunks::<4>().0.iter().any(|pixel| pixel[..3].iter().any(|&channel| channel != 0)),
                     "the completed stock bitmap text must produce visible foreground pixels");
-                let changed = images[0].chunks_exact(4).zip(images[1].chunks_exact(4))
+                let changed = images[0].as_chunks::<4>().0.iter().zip(images[1].as_chunks::<4>().0)
                     .filter(|(a, b)| a != b).count();
                 assert_eq!(changed, 0, "completed native bitmap pixels must match the stock producer");
             }

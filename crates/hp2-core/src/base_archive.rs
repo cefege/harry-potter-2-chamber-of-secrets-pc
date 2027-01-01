@@ -45,13 +45,25 @@ pub struct Hp2BaseArchiveServices {
         Option<unsafe extern "C" fn(*mut c_void, Hp2BaseArchiveLeaf, *mut Hp2BaseArchiveIo) -> i32>,
 }
 
+/// The native archive leaf was missing or reported failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BaseArchiveError;
+
+impl std::fmt::Display for BaseArchiveError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("base archive leaf failed")
+    }
+}
+
+impl std::error::Error for BaseArchiveError {}
+
 impl Hp2BaseArchiveServices {
-    fn call(self, leaf: Hp2BaseArchiveLeaf, io: &mut Hp2BaseArchiveIo) -> Result<(), ()> {
-        let invoke = self.invoke.ok_or(())?;
+    fn call(self, leaf: Hp2BaseArchiveLeaf, io: &mut Hp2BaseArchiveIo) -> Result<(), BaseArchiveError> {
+        let invoke = self.invoke.ok_or(BaseArchiveError)?;
         if unsafe { invoke(self.context, leaf, io) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(BaseArchiveError)
         }
     }
 }
@@ -99,7 +111,7 @@ pub unsafe fn run(
     op: Hp2BaseArchiveOp,
     data: *mut c_void,
     length: i32,
-) -> Result<i32, ()> {
+) -> Result<i32, BaseArchiveError> {
     let mut io = Hp2BaseArchiveIo {
         data,
         length,

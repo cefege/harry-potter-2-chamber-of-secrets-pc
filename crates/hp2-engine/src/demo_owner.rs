@@ -8,10 +8,6 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::ptr;
-const OPT_3RDPERSON: [u32; 10] = [51, 114, 100, 112, 101, 114, 115, 111, 110, 0];
-const OPT_TIMEBASED: [u32; 10] = [116, 105, 109, 101, 98, 97, 115, 101, 100, 0];
-const OPT_NOFRAMECAP: [u32; 11] = [110, 111, 102, 114, 97, 109, 101, 99, 97, 112, 0];
-const OPT_LOOP: [u32; 5] = [108, 111, 111, 112, 0];
 
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 const CLASS_TRANSIENT: u32 = 0x0000_0008;

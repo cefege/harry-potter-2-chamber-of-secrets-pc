@@ -6,21 +6,21 @@
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-pub static mut GTempTime: i64 = 0;
+pub static mut G_TEMP_TIME: i64 = 0;
 
-pub static mut GTicks: i64 = 1;
+pub static mut G_TICKS: i64 = 1;
 /// The process-wide nested script-entry tag shared with native Engine callbacks.
-pub static mut GScriptEntryTag: i32 = 0;
+pub static mut G_SCRIPT_ENTRY_TAG: i32 = 0;
 
 /// The original process-wide accumulated script-cycle counter.
-pub static mut GScriptCycles: i32 = 0;
+pub static mut G_SCRIPT_CYCLES: i32 = 0;
 
 /// Returns the accumulated canonical script-cycle count.
 ///
 /// # Safety
 /// Read only on the engine application thread, which serializes all script-counter access.
 pub unsafe fn script_cycles() -> i32 {
-    unsafe { GScriptCycles }
+    unsafe { G_SCRIPT_CYCLES }
 }
 
 /// Clears accumulated script-cycle statistics without altering live nesting.
@@ -28,7 +28,7 @@ pub unsafe fn script_cycles() -> i32 {
 /// # Safety
 /// Call only on the engine application thread, which serializes all script-counter access.
 pub unsafe fn reset_script_cycles() {
-    unsafe { GScriptCycles = 0; }
+    unsafe { G_SCRIPT_CYCLES = 0; }
 }
 
 /// Clears the shared script-entry nesting tag to match `ULevel::InitStats`.
@@ -36,7 +36,7 @@ pub unsafe fn reset_script_cycles() {
 /// # Safety
 /// Call only on the engine application thread, which serializes script-counter access.
 pub unsafe fn reset_script_entry_tag() {
-    unsafe { GScriptEntryTag = 0; }
+    unsafe { G_SCRIPT_ENTRY_TAG = 0; }
 }
 
 /// A nested script-timing scope that balances the process-wide application-thread tag.
@@ -62,9 +62,9 @@ impl Drop for ScriptScope {
 /// Enters a script scope, starting the clock only at the outermost level.
 pub(crate) fn enter_script_scope() {
     unsafe {
-        GScriptEntryTag = GScriptEntryTag.wrapping_add(1);
-        if GScriptEntryTag == 1 && hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
-            GScriptCycles = GScriptCycles.wrapping_sub(crate::unix_clock::cycles() as i32);
+        G_SCRIPT_ENTRY_TAG = G_SCRIPT_ENTRY_TAG.wrapping_add(1);
+        if G_SCRIPT_ENTRY_TAG == 1 && hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
+            G_SCRIPT_CYCLES = G_SCRIPT_CYCLES.wrapping_sub(crate::unix_clock::cycles() as i32);
         }
     }
 }
@@ -72,11 +72,11 @@ pub(crate) fn enter_script_scope() {
 /// Leaves a script scope, stopping the clock only after the outermost level exits.
 pub(crate) fn leave_script_scope() {
     unsafe {
-        GScriptEntryTag = GScriptEntryTag.wrapping_sub(1);
-        if GScriptEntryTag == 0 && hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
+        G_SCRIPT_ENTRY_TAG = G_SCRIPT_ENTRY_TAG.wrapping_sub(1);
+        if G_SCRIPT_ENTRY_TAG == 0 && hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
             // The native `unclock` macro subtracts its 34-cycle call overhead.
-            GScriptCycles =
-                GScriptCycles.wrapping_add(crate::unix_clock::cycles().wrapping_sub(34) as i32);
+            G_SCRIPT_CYCLES =
+                G_SCRIPT_CYCLES.wrapping_add(crate::unix_clock::cycles().wrapping_sub(34) as i32);
         }
     }
 }

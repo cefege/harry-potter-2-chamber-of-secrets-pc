@@ -13,6 +13,7 @@ use hp2_abi::engine::generated::{
 };
 use hp2_engine::level_net::{self, Hp2LevelNetContinuation, Hp2LevelNetServices};
 use hp2_engine::level_spawn_actor::Hp2SpawnActorContext;
+use hp2_engine::service_failure::ServiceFailure;
 
 #[path = "level_spawn_actor/mock.rs"]
 mod level_spawn_actor_mock;
@@ -958,7 +959,7 @@ unsafe extern "C" fn level_welcome_player(level: *mut c_void, conn: *mut c_void)
     let services = services();
     match unsafe { level_net::welcome_player(&services, level, conn, EMPTY_TEXT.as_ptr()) } {
         Ok(()) => 0,
-        Err(()) => 1,
+        Err(ServiceFailure) => 1,
     }
 }
 
@@ -1701,6 +1702,6 @@ fn captured_check_failure_stops_network_body() {
         unsafe {
             level_net::notify_accepting_connection(&s, (&mut level as *mut ULevel).cast::<c_void>())
         },
-        Err(())
+        Err(ServiceFailure)
     );
 }

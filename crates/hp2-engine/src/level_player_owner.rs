@@ -13,7 +13,6 @@ const SHOW_PLAYER_CTRL: u32 = 0x0000_0800;
 const SHOW_REAL_TIME: u32 = 0x0000_4000;
 const SHOW_BACKDROP: u32 = 0x0000_0004;
 const SHOW_ACTORS: u32 = 0x0000_0008;
-const CPF_TRAVEL: u32 = 0x0001_0000;
 const CLASS_BUFFER: usize = 256;
 const DEFAULT_USER: [u32; 27] = [117, 115, 114, 58, 68, 101, 102, 97, 117, 108, 116, 80, 108, 97, 121, 101, 114, 46, 67, 108, 97, 115, 115, 0, 0, 0, 0];
 const DEFAULT_INI: [u32; 14] = [105, 110, 105, 58, 85, 82, 76, 46, 67, 108, 97, 115, 115, 0];
@@ -309,7 +308,13 @@ impl Backend for CoreSpawnPlayBackend<'_> {
             Op::Advance => unsafe { (a as *const u32).add(b) as usize },
             Op::Alnum => usize::from({let c=a as i32; (b'a' as i32..=b'z' as i32).contains(&c) || (b'A' as i32..=b'Z' as i32).contains(&c) || (b'0' as i32..=b'9' as i32).contains(&c)}),
             Op::Digit => usize::from((b'0' as i32..=b'9' as i32).contains(&(a as i32))),
-            Op::VarChar => { let mut s=self.scratch.borrow_mut(); if a>=CLASS_BUFFER{return Err(RuntimeError::new("Travel property name exceeds limit"));} if s.variable.len()<=a{s.variable.resize(a+1,0);} s.variable[a]=b as u32; 0 }
+            Op::VarChar => {
+                let mut s=self.scratch.borrow_mut();
+                if a>=CLASS_BUFFER{return Err(RuntimeError::new("Travel property name exceeds limit"));}
+                if s.variable.len()<=a{s.variable.resize(a+1,0);}
+                s.variable[a]=b as u32;
+                0
+            }
             Op::Atoi => self.atoi(a as *const u32)? as usize,
             Op::SaveValue => { let mut s=self.scratch.borrow_mut(); s.value=self.terminated_text(a as *const u32)?; s.element=b as i32; 0 }
             Op::IteratorValid => usize::from(!self.scratch.borrow().iterator.is_null()),

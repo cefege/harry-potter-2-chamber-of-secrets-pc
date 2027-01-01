@@ -379,7 +379,6 @@ pub unsafe fn serialize_roots(
     life: &Hp2ObjectLifecycleServices,
     services: &Hp2ObjectGcRootServices,
 ) -> Result<(), i32> {
-    let mut archive = archive;
     serialize_roots_with(
         &archive,
         keep,
@@ -418,7 +417,6 @@ pub unsafe fn mark_object(
     life: &Hp2ObjectLifecycleServices,
     services: &Hp2ObjectGcMarkServices,
 ) -> Result<(), i32> {
-    let mut archive = archive;
     unsafe {
         mark_object_with(
             &archive,
@@ -452,7 +450,6 @@ pub unsafe fn collect(
     roots: unsafe extern "C" fn(*mut c_void, u32, u32) -> i32,
     purge: unsafe extern "C" fn() -> i32,
 ) -> Result<(), i32> {
-    let mut archive = archive;
     collect_with(&archive, keep, &LegacyCollectOps { roots, purge })
 }
 
@@ -494,7 +491,6 @@ pub unsafe fn reference_marked(
     life: &Hp2ObjectLifecycleServices,
     services: &Hp2ObjectGcReferenceServices,
 ) -> Result<i32, i32> {
-    let mut archive = archive;
     unsafe {
         reference_marked_with(
             &archive,

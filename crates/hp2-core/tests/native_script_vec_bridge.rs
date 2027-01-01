@@ -49,6 +49,9 @@ static BAD_RECEIVER: &[ScriptBindingDescriptor] = &[ScriptBindingDescriptor {
     ..DESCRIPTOR
 }];
 
+/// Script object index and address, captured to check GC identity.
+type ObjectIdentity = (i32, usize);
+
 thread_local! {
     static VEC_FN: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
     static BODY_CALLS: Cell<usize> = const { Cell::new(0) };
@@ -56,7 +59,7 @@ thread_local! {
     static PRE_CALLS: Cell<usize> = const { Cell::new(0) };
     static READY: Cell<Option<bool>> = const { Cell::new(None) };
     static FAIL_EXIT: Cell<bool> = const { Cell::new(false) };
-    static GC: Cell<Option<((i32, usize), (i32, usize))>> = const { Cell::new(None) };
+    static GC: Cell<Option<(ObjectIdentity, ObjectIdentity)>> = const { Cell::new(None) };
     static TRACE: RefCell<Vec<(bool, bool, Phase)>> = const { RefCell::new(Vec::new()) };
     static RESULTS: RefCell<Vec<[u32; 3]>> = const { RefCell::new(Vec::new()) };
 }

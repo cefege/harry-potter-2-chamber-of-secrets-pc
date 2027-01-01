@@ -6,7 +6,7 @@ use std::{ffi::c_void, mem::MaybeUninit, ptr};
 
 use hp2_abi::engine::generated::FFrame;
 use hp2_core::{
-    core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    core_access::{CoreAccess, RuntimeResult},
     core_native_catalog::CoreNative,
     object_owner::CanonicalNativeBinding,
     ScriptCallArguments,

@@ -380,15 +380,6 @@ impl Rig {
         std::mem::size_of::<APlayerPawn>() + BOOL_STRIDE * i
     }
 
-    fn read_u32(&self, off: usize) -> u32 {
-        // SAFETY: offsets lie inside the buffer allocated in `new`.
-        unsafe {
-            (self.pawn.cast::<u8>().add(off))
-                .cast::<u32>()
-                .read_unaligned()
-        }
-    }
-
     fn write_u32(&mut self, off: usize, value: u32) {
         // SAFETY: offsets lie inside the buffer allocated in `new`.
         unsafe {
@@ -396,10 +387,6 @@ impl Rig {
                 .cast::<u32>()
                 .write_unaligned(value)
         }
-    }
-
-    fn flags(&self) -> u32 {
-        (0..NUM_BOOLS).fold(0, |f, i| f | ((self.read_u32(Self::bool_off(i)) & 1) << i))
     }
 
     fn configure(&mut self, klass: usize, bits: u32, state: usize, modern: bool) {

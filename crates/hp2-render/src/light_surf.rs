@@ -876,10 +876,7 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         let mut shadow = params.static_light_bits;
         if params.static_light_index != -1 {
             let mut i = params.static_light_index;
-            loop {
-                let Some(geom) = (unsafe { surf_model_light(params.active_model, i) }) else {
-                    break;
-                };
+            while let Some(geom) = unsafe { surf_model_light(params.active_model, i) } {
                 if unsafe {
                     ops.add_light(std::ptr::null_mut(), geom.actor)?
                 } != 0
@@ -897,10 +894,7 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
     } else if params.mover_leaf != -1 && params.model_has_leaves != 0 {
         if params.leaf_permeating != -1 {
             let mut i = params.leaf_permeating;
-            loop {
-                let Some(geom) = (unsafe { surf_model_light(params.level_model, i) }) else {
-                    break;
-                };
+            while let Some(geom) = unsafe { surf_model_light(params.level_model, i) } {
                 if dot_positive(
                     geom.location,
                     params.frame_coords[0],

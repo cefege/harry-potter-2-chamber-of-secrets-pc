@@ -1,5 +1,6 @@
 //! Canonical Core host for the complete shared scene-pipeline draw traversal.
 
+use hp2_render::RenderError;
 use hp2_abi::{
     engine::generated::{
         AActor, ALevelInfo, APlayerPawn, FSceneNode, FTransform, UClient, ULevel, UModel,
@@ -78,9 +79,9 @@ impl<'a> CoreDrawOps<'a> {
         self.error.borrow_mut().take()
     }
 
-    fn fail<T>(&self, error: RuntimeError) -> Result<T, ()> {
+    fn fail<T>(&self, error: RuntimeError) -> Result<T, RenderError> {
         self.remember(error);
-        Err(())
+        Err(RenderError)
     }
 
     unsafe fn dispatch(
@@ -318,7 +319,7 @@ impl<'a> CoreDrawOps<'a> {
 }
 
 impl DrawOps for CoreDrawOps<'_> {
-    unsafe fn push(&self, bytes: usize) -> Result<*mut u8, ()> {
+    unsafe fn push(&self, bytes: usize) -> Result<*mut u8, RenderError> {
         let stack = self.stacks.stack_ptrs()[0];
         let size = match i32::try_from(bytes) {
             Ok(size) => size,
@@ -345,7 +346,7 @@ impl DrawOps for CoreDrawOps<'_> {
         op: DrawOperation,
         frame: *mut render_scene::FSceneNode,
         packet: &mut Hp2ScenePipelineDrawPacket,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         match unsafe { self.dispatch(op, frame, packet) } {
             Ok(()) => Ok(()),
             Err(error) => self.fail(error),

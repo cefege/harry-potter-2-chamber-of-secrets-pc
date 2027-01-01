@@ -391,11 +391,6 @@ impl CoreActorOps<'_> {
         self.access.emit_log(category, &units)
     }
 
-    unsafe fn actor_map(&self, connection: *mut UNetConnection) -> RuntimeResult<*mut TArrayRaw> {
-        if connection.is_null() { return Err(RuntimeError::new("Null actor-channel connection")); }
-        Ok(unsafe { ptr::addr_of_mut!((*connection).actor_channels.pairs) })
-    }
-
     unsafe fn is_class(&self, object: *mut c_void, class_name: &str) -> RuntimeResult<bool> {
         if object.is_null() { return Ok(false); }
         let target = self.access.native_class(class_name)?;
@@ -908,11 +903,6 @@ pub unsafe fn received_bunch(
         )
     }
 }
-
-/// Visits the UObject references owned by UActorChannel and its UChannel base.
-///
-/// # Safety
-/// `object` must be a live canonical actor channel and `archive` must remain valid.
 
 const MAX_CHANNELS: u32 = 1023;
 

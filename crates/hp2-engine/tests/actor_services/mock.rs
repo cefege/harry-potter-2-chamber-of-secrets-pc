@@ -151,6 +151,7 @@ unsafe extern "C" fn stub_26(_a0: *mut c_void, _a1: f32) -> i32 {
 }
 
 /// Publish once per test binary; safe to call from every test (idempotent).
+#[allow(dead_code, reason = "shared test module; not every test binary uses it")]
 pub fn publish() {
     static PUBLISHED: Once = Once::new();
     PUBLISHED.call_once(|| {
@@ -224,6 +225,7 @@ fn build_table(
 /// `mesh_extent` instead of the no-op stub, for fixtures that recorded
 /// `GetCylinderExtent`'s result directly (the brush branch is unreachable once
 /// every actor carries a non-null mesh, so it stays a no-op).
+#[allow(dead_code, reason = "shared test module; not every test binary uses it")]
 pub fn publish_with_mesh_collision_extent(
     mesh_extent: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32,
 ) {
@@ -241,6 +243,7 @@ pub fn publish_with_mesh_collision_extent(
 /// `SetBase` override is a pure log, with no base-chain/standing-count
 /// bookkeeping, so `base_change` is expected to reset `Base` back to null
 /// after each call to keep every call's internal mutation-guard open).
+#[allow(dead_code, reason = "shared test module; not every test binary uses it")]
 pub fn publish_with_mesh_and_base_change(
     mesh_extent: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32,
     base_change: unsafe extern "C" fn(*mut c_void) -> i32,

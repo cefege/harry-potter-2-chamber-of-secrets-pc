@@ -87,6 +87,7 @@ fn open_scope(
 ///
 /// # Safety
 /// `parent` is the live calling frame.
+#[cfg(any(test, feature = "script-reference"))]
 pub(crate) unsafe fn begin_bytecode_scope(
     access: CoreAccess<'_>, spec: &crate::canonical_vm_native::FrameFreeNativeSpec, object: *mut UObject,
     parent: *mut hp2_abi::engine::generated::FFrame,

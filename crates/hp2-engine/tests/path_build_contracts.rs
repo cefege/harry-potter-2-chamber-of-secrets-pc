@@ -21,9 +21,7 @@ enum Event {
     ClearSpecs,
     ClearList,
     Status,
-    Collision,
     Zone,
-    Size,
     Class,
     Spawn,
     Name,
@@ -43,7 +41,6 @@ struct World {
     level: *mut ULevel,
     specs: Vec<FReachSpec>,
     clocks: usize,
-    configured: bool,
 }
 thread_local! { static WORLD: RefCell<World> = RefCell::new(World::default()); }
 fn with<R>(f: impl FnOnce(&mut World) -> R) -> R {
@@ -167,19 +164,6 @@ unsafe extern "C" fn spawn(_: *const Hp2SpawnActorContext, _: usize, out: *mut u
 }
 unsafe extern "C" fn zone(_: *mut c_void, _: *mut c_void) -> i32 {
     with(|w| event(w, Event::Zone) as i32)
-}
-unsafe extern "C" fn size(a: *mut c_void, _: f32, _: f32) -> i32 {
-    with(|w| {
-        if event(w, Event::Size) {
-            return 1;
-        }
-        let p = unsafe { &*a.cast::<APawn>() };
-        w.configured = p.jump_z == -1.0
-            && p.ground_speed == 320.0
-            && p.max_step_height == 24.0
-            && p.base.b_collide_world();
-        0
-    })
 }
 unsafe extern "C" fn name(_: *mut c_void, _: i32, out: *mut i32) -> i32 {
     with(|w| {

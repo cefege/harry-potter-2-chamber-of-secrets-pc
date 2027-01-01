@@ -144,10 +144,10 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
         let viewport=(int_of(a,canvas,"SizeX")?,int_of(a,canvas,"SizeY")?);
         let positions=icon_positions(x,y,scale);
         let target=Target(CanvasTarget{canvas,tile_style:None,fonts:[ptr::null_mut();4]});
-        for i in 0..5 {
+        for (i, position) in positions.iter().enumerate() {
             if !live(a,receiver)||!live(a,canvas){return Err(RuntimeError::new("Vendor destroyed during artwork callback"));}
             // Only button identities are locals. Artwork fields are read after each prior draw.
-            target.0.set_pos(a,positions[i].0,positions[i].1)?;
+            target.0.set_pos(a,position.0,position.1)?;
             let texture=match i {
                 0=>object(a,receiver,"textureVendorBarLeft")?,
                 1=>object(a,receiver,"textureVendorBarRight")?,
@@ -155,9 +155,10 @@ unsafe fn draw(a:CoreAccess<'_>,receiver:*mut UObject,canvas:*mut UObject)->Runt
                 3=>yes_texture_slot.read(),
                 _=>no_texture_slot.read(),
             };
-            if texture.is_null(){continue;}if !live(a,texture){return Err(RuntimeError::new("Vendor artwork destroyed during callback"));}
+            if texture.is_null(){continue;}
+            if !live(a,texture){return Err(RuntimeError::new("Vendor artwork destroyed during callback"));}
             let w=int_of(a,texture,"USize")? as f32;let h=int_of(a,texture,"VSize")? as f32;
-            let icon=Icon{texture:TextureRef(format!("#{}",(*texture).index)),rect:Rect::new(positions[i].0,positions[i].1,w*scale,h*scale),source:Rect::new(0.,0.,w,h)};
+            let icon=Icon{texture:TextureRef(format!("#{}",(*texture).index)),rect:Rect::new(position.0,position.1,w*scale,h*scale),source:Rect::new(0.,0.,w,h)};
             paint(a,receiver,&target,Vendor{size:viewport,icons:vec![icon],text:None,tint:tint(a,canvas)?})?;
         }
         // Inventory lookup is intentionally AFTER all five images, including its creation effects.

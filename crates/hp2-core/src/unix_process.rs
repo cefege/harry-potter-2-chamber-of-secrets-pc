@@ -91,13 +91,12 @@ struct ChildSlot {
 /// `pid_t` 0 is never a real child pid (reserved for the scheduler), so it
 /// is a safe "slot is empty" sentinel.
 #[cfg(not(windows))]
-static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = {
-    const EMPTY: ChildSlot = ChildSlot {
+static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = [const {
+    ChildSlot {
         pid: std::sync::atomic::AtomicI32::new(0),
         code: std::sync::atomic::AtomicI32::new(0),
-    };
-    [EMPTY; MAX_PENDING_CHILDREN]
-};
+    }
+}; MAX_PENDING_CHILDREN];
 
 /// Claims an empty slot for `pid`/`code` via a single `compare_exchange`
 /// (no locks, no allocation: sound to call from a signal handler). If every

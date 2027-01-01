@@ -111,6 +111,7 @@ impl Archive {
 }
 struct Host {
     storage: MetadataStorage,
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
     objects: Vec<Box<Object>>,
     root: P,
     flushed: usize,

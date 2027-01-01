@@ -1386,7 +1386,9 @@ fn direct_string_assignment_uses_allocator_failure_and_self_identity_contracts()
             "failed realloc retains its old allocation"
         );
         assert_eq!(old_data.cast::<i32>().read(), 90);
-        state.fail_at = 0;
+        // The allocator context reads `state` through the raw pointer it was given.
+        let state_ptr = &raw mut state;
+        (*state_ptr).fail_at = 0;
         assert_eq!(
             run(
                 Hp2ValueKind::ValueString,

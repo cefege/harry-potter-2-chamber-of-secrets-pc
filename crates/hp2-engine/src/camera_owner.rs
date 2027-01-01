@@ -452,7 +452,7 @@ unsafe fn parse_camera_token(cursor: &mut *const u32, capacity: usize) -> Option
     let mut text = String::with_capacity(capacity.min(256));
     for unit in units {
         if unit == 0 { break; }
-        let Some(character) = char::from_u32(unit as u32) else { return None; };
+        let character = char::from_u32(unit as u32)?;
         text.push(character);
     }
     Some(text)

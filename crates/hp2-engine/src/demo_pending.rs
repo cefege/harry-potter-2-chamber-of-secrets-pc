@@ -4,6 +4,7 @@
 //! `FString`/package-array storage, and exception capture. This module owns the
 //! demo pending-level control flow and all command/data selection.
 
+use crate::service_failure::ServiceFailure;
 use core::{ffi::c_void, mem, ptr};
 
 use hp2_abi::engine::generated::UDemoPlayPendingLevel;
@@ -112,17 +113,17 @@ pub struct Hp2DemoPendingServices {
 macro_rules! value {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = mem::MaybeUninit::uninit();
-        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(()); }
+        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(ServiceFailure); }
         out.assume_init()
     }};
 }
 macro_rules! action {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
-        if ($callback)($($arg),*) != 0 { return Err(()); }
+        if ($callback)($($arg),*) != 0 { return Err(ServiceFailure); }
     }};
 }
 
-type R<T> = core::result::Result<T, ()>;
+type R<T> = core::result::Result<T, ServiceFailure>;
 
 unsafe fn driver_slot(this: *mut c_void) -> *mut *mut c_void {
     unsafe { ptr::addr_of_mut!((*this.cast::<UDemoPlayPendingLevel>()).base.demo_rec_driver) }
@@ -171,27 +172,27 @@ pub(crate) unsafe fn constructor_with_ops<O: PendingConstructorOps>(
 
 struct NativePendingConstructorOps<'a>(&'a Hp2DemoPendingServices);
 impl PendingConstructorOps for NativePendingConstructorOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     unsafe fn load_recording_driver_class(&mut self) -> R<*mut c_void> {
         let mut out = ptr::null_mut();
-        if unsafe { (self.0.static_load_driver_class)(DEVICE.as_ptr(), &mut out) } != 0 { Err(()) } else { Ok(out) }
+        if unsafe { (self.0.static_load_driver_class)(DEVICE.as_ptr(), &mut out) } != 0 { Err(ServiceFailure) } else { Ok(out) }
     }
     unsafe fn construct_recording_driver(&mut self, class: *mut c_void) -> R<*mut c_void> {
         let mut out = ptr::null_mut();
-        if unsafe { (self.0.construct_driver)(class, &mut out) } != 0 { Err(()) } else { Ok(out) }
+        if unsafe { (self.0.construct_driver)(class, &mut out) } != 0 { Err(ServiceFailure) } else { Ok(out) }
     }
     unsafe fn init_connect(
         &mut self, driver: *mut c_void, pending: *mut c_void, url: *mut c_void, error: *mut c_void,
     ) -> R<bool> {
         let mut connected = 0;
         if unsafe { (self.0.driver_init_connect)(driver, pending, url, error, &mut connected) } != 0 {
-            Err(())
+            Err(ServiceFailure)
         } else {
             Ok(connected != 0)
         }
     }
     unsafe fn delete_driver(&mut self, driver: *mut c_void) -> R<()> {
-        if unsafe { (self.0.driver_delete)(driver) } != 0 { Err(()) } else { Ok(()) }
+        if unsafe { (self.0.driver_delete)(driver) } != 0 { Err(ServiceFailure) } else { Ok(()) }
     }
 }
 
@@ -307,7 +308,7 @@ struct NativeNotifyReceivedTextOps<'a> {
 }
 
 impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
 
     fn log_received_text(&mut self, text: *const u32) -> R<()> {
         unsafe { action!(self.services.log_received_text, text); }
@@ -395,7 +396,7 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
         unsafe {
             let mut parsed = mem::MaybeUninit::uninit();
             if (self.services.parse_fstring)(text, key.as_ptr(), parsed.as_mut_ptr()) != 0 {
-                return Err(());
+                return Err(ServiceFailure);
             }
             Ok(parsed.assume_init() != 0)
         }
@@ -448,7 +449,7 @@ pub unsafe fn tick(s: &Hp2DemoPendingServices, this: *mut c_void, delta: f32) ->
                 c"UnDemoPenLev.cpp".as_ptr(),
                 95
             );
-            return Err(());
+            return Err(ServiceFailure);
         }
         if value!(s.driver_server_connection, demo_driver).is_null() {
             action!(
@@ -457,7 +458,7 @@ pub unsafe fn tick(s: &Hp2DemoPendingServices, this: *mut c_void, delta: f32) ->
                 c"UnDemoPenLev.cpp".as_ptr(),
                 96
             );
-            return Err(());
+            return Err(ServiceFailure);
         }
         action!(s.driver_tick_dispatch, demo_driver, delta);
         action!(s.driver_tick_flush, demo_driver);

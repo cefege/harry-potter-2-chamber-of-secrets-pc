@@ -16,7 +16,7 @@ struct Storage {
     model: UModel, frame: FStateFrame, specs: [FReachSpec; 2], list: [*mut AActor; 5],
 }
 #[derive(Default)]
-struct World { actors: [usize; POOL], level: usize, info: usize, frame: usize, case: usize, random: u32, trace: Vec<String> }
+struct World { actors: [usize; POOL], info: usize, frame: usize, case: usize, random: u32, trace: Vec<String> }
 thread_local! { static WORLD: RefCell<World> = RefCell::new(World::default()); }
 fn with<T>(body: impl FnOnce(&mut World) -> T) -> T { WORLD.with(|world| body(&mut world.borrow_mut())) }
 fn actor(index: usize) -> *mut AActor { with(|world| world.actors[index]) as *mut AActor }
@@ -188,7 +188,7 @@ unsafe fn setup(storage: &mut Storage, case: usize) {
         ptr::write_bytes(storage, 0, 1);
         let level = &raw mut storage.level; let info = &raw mut storage.info;
         let addresses = std::array::from_fn(|i| storage.actors[i].0.as_mut_ptr() as usize);
-        with(|world| { *world = World { actors: addresses, level: level as usize, info: info as usize, frame: (&raw mut storage.frame) as usize, case, random: case as u32 + 1, trace: Vec::new() }; });
+        with(|world| { *world = World { actors: addresses, info: info as usize, frame: (&raw mut storage.frame) as usize, case, random: case as u32 + 1, trace: Vec::new() }; });
         (*info).game = (&raw mut storage.game).cast(); (*info).base.zone_gravity.z = -950.; (*info).base.set_b_water_zone(case & 16 != 0); (*info).net_mode = (case % 4) as u8;
         (*level).model = (&raw mut storage.model).cast(); storage.list[0] = info.cast();
         (*level).base.actors.data = storage.list.as_mut_ptr().cast(); (*level).base.actors.array_num = 5; (*level).base.actors.array_max = 5;

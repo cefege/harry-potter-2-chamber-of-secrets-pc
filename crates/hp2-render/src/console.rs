@@ -236,7 +236,7 @@ mod tests {
             }
             Some(unsafe { std::slice::from_raw_parts(tail, length) }.to_vec())
         };
-        let leaf = unsafe { std::mem::transmute(op) };
+        let leaf = unsafe { std::mem::transmute::<u32, Hp2RenderConsoleLeaf>(op) };
         recording.calls.push((leaf, tail));
         0
     }

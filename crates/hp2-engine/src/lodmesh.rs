@@ -9,6 +9,7 @@
 //! (f32) at 20. The 8-byte align hint puts `CachedVerts` at 32. No C++ code
 //! reads this block.
 
+use crate::service_failure::ServiceFailure;
 use hp2_abi::{FCoords, FVector};
 
 use crate::coords::Trig;
@@ -26,7 +27,7 @@ pub fn construct(
     verts: i32,
     frames: i32,
     leaf: &mut impl FnMut(mesh::MeshLifecycleAction, i32, f32) -> mesh::LifecycleResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     use mesh::MeshLifecycleAction::*;
     leaf(LodMinVerts, 10, 0.0)?;
     leaf(LodStrength, 0, 1.0)?;
@@ -39,7 +40,7 @@ pub fn construct(
 /// Only the vertex lazy array is used by the LOD frame path.
 pub fn prepare_frame(
     leaf: &mut impl FnMut(mesh::MeshLifecycleAction, i32, f32) -> mesh::LifecycleResult,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     leaf(mesh::MeshLifecycleAction::LoadVerts, 0, 0.0)?;
     Ok(())
 }

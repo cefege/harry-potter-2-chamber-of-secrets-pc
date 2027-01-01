@@ -3,12 +3,16 @@
 //! Windowed choices use native logical bounds and are reconciled with the
 //! window system's applied size. They do not imply exclusive fullscreen.
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use hp2_abi::engine::generated::{USDLViewport, UViewport};
+#[cfg(feature = "native-window")]
+use hp2_abi::engine::generated::USDLViewport;
+use hp2_abi::engine::generated::UViewport;
 
+#[cfg(any(test, feature = "native-window"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Mode { width: i32, height: i32, bits: i32 }
 
 /// Physical output modes, not fullscreen-desktop sizes.
+#[cfg(any(test, feature = "native-window"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PhysicalDisplayMode {
     pub width_px: i32,
@@ -17,12 +21,15 @@ pub(crate) struct PhysicalDisplayMode {
     pub refresh_hz: i32,
 }
 /// Source of the logical bounds used for window-size suggestions.
+#[cfg(any(test, feature = "native-window"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(feature = "native-window"), expect(dead_code, reason = "only the native-window display provider reports Output and RenderTarget bounds; unit tests build without it"))]
 pub(crate) enum WindowBoundsSource { WorkArea, Output, RenderTarget }
 
 
 /// Physical display information and conservative logical-window suggestions.
 /// Window sizes are logical coordinates, not exclusive physical modes.
+#[cfg(any(test, feature = "native-window"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayCapabilities {
     pub display_index: i32,
@@ -34,12 +41,14 @@ pub(crate) struct DisplayCapabilities {
     pub windowed_presets: Vec<(i32, i32)>,
 }
 
+#[cfg(any(test, feature = "native-window"))]
 const STANDARD_LOGICAL_SIZES: &[(i32, i32)] = &[
     (640, 480), (800, 600), (1024, 768), (1280, 720), (1280, 800),
     (1280, 1024), (1366, 768), (1440, 900), (1600, 900), (1680, 1050),
     (1920, 1080), (1920, 1200), (2560, 1440), (2560, 1600), (3440, 1440), (3840, 2160),
 ];
 
+#[cfg(any(test, feature = "native-window"))]
 fn windowed_presets(usable: (i32, i32), min: (i32, i32), max: (i32, i32), renderer_max: u32) -> Vec<(i32, i32)> {
     STANDARD_LOGICAL_SIZES.iter().copied().filter(|&(w, h)| {
         w <= usable.0 && h <= usable.1 && w >= min.0.max(1) && h >= min.1.max(1)
@@ -50,6 +59,7 @@ fn windowed_presets(usable: (i32, i32), min: (i32, i32), max: (i32, i32), render
 
 /// Physical output modes are used only as candidate dimensions. Fullscreen uses
 /// them as logical scene sizes, not requests for exclusive display switches.
+#[cfg(any(test, feature = "native-window"))]
 fn logical_choices(caps: &DisplayCapabilities, current: Mode, fullscreen: bool, window_allowed: impl Fn(i32, i32) -> bool) -> Vec<Mode> {
     let mut choices = vec![current];
     let allowed = |w: i32, h: i32| w > 0 && h > 0 && (w as u32) <= caps.max_texture_dimension
@@ -65,10 +75,12 @@ fn logical_choices(caps: &DisplayCapabilities, current: Mode, fullscreen: bool, 
     }
     choices
 }
+#[cfg(any(test, feature = "native-window"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SetOutcome { Applied, Pending, Adjusted(Mode) }
 
 
+#[cfg(any(test, feature = "native-window"))]
 trait Display {
     fn modes(&mut self) -> Result<Vec<Mode>, &'static str>;
     fn color_depths(&mut self) -> Result<Vec<i32>, &'static str> {
@@ -78,6 +90,7 @@ trait Display {
     fn set(&mut self, mode: Mode) -> Result<SetOutcome, &'static str>;
 }
 
+#[cfg(any(test, feature = "native-window"))]
 fn response(display: &mut impl Display, command: &str) -> Option<String> {
     let (verb, _args) = command.trim().split_once(char::is_whitespace).unwrap_or((command.trim(), ""));
     if verb.eq_ignore_ascii_case("GETRES") {
@@ -748,72 +761,39 @@ pub(crate) unsafe fn resized(access: CoreAccess<'_>, viewport: *mut USDLViewport
 
 /// Whether a resolution transaction owns this viewport. The display-mode
 /// selector must not change fullscreen state while this is true.
+#[cfg(feature = "native-window")]
 pub(crate) fn preview_pending(viewport: *mut UViewport) -> bool {
-    #[cfg(feature = "native-window")]
-    { sdl::has_preview(viewport.cast()) }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = viewport; false }
+    sdl::has_preview(viewport.cast())
 }
 
 /// Start before the stock preview SetRes. Only the requested size is allowed
 /// until confirmation; neither client config fields nor the INI are changed.
 /// The caller must pass a live SDL viewport and must pair every successful
 /// begin with confirm or rollback on the video thread.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn begin_preview(access: CoreAccess<'_>, viewport: *mut UViewport, width: i32, height: i32) -> RuntimeResult<()> {
-    #[cfg(feature = "native-window")]
-    { unsafe { sdl::begin_preview(access, viewport.cast(), width, height) } }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = (access, viewport, width, height); Err(RuntimeError::new("SDL display provider is disabled")) }
+    unsafe { sdl::begin_preview(access, viewport.cast(), width, height) }
 }
 /// Commit only on the stock Yes result.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn confirm_preview(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<()> {
-    #[cfg(feature = "native-window")]
-    { unsafe { sdl::confirm_preview(access, viewport.cast()) } }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = (access, viewport); Err(RuntimeError::new("SDL display provider is disabled")) }
+    unsafe { sdl::confirm_preview(access, viewport.cast()) }
 }
 /// Before stock No, permit only its SetRes to the original live resolution.
 /// Follow with finish_rollback after the script returns, even if it errors.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn arm_rollback(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<()> {
-    #[cfg(feature = "native-window")]
-    { unsafe { sdl::arm_rollback(access, viewport.cast()) } }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = (access, viewport); Err(RuntimeError::new("SDL display provider is disabled")) }
+    unsafe { sdl::arm_rollback(access, viewport.cast()) }
 }
 /// Finish stock No: restore if the script skipped SetRes, and retain failures.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn finish_rollback(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<()> {
-    #[cfg(feature = "native-window")]
-    { unsafe { sdl::finish_rollback(access, viewport.cast()) } }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = (access, viewport); Err(RuntimeError::new("SDL display provider is disabled")) }
+    unsafe { sdl::finish_rollback(access, viewport.cast()) }
 }
 /// Restore on No or timeout; a failed restore remains pending and is queued.
+#[cfg(feature = "native-window")]
 pub(crate) unsafe fn rollback_preview(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<()> {
-    #[cfg(feature = "native-window")]
-    { unsafe { sdl::rollback_preview(access, viewport.cast()) } }
-    #[cfg(not(feature = "native-window"))]
-    { let _ = (access, viewport); Err(RuntimeError::new("SDL display provider is disabled")) }
-}
-
-/// Query native display bounds, or actual GPU bounds for a windowless viewport.
-///
-/// Physical modes remain empty without a monitor. Native windowed presets use
-/// logical work-area/output bounds; offscreen presets use the render-target limit.
-/// High-DPI allocation can still fail at apply time, so callers must preserve the
-/// normal SetRes error path. No mode implies exclusive fullscreen support.
-pub(crate) unsafe fn display_capabilities(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<DisplayCapabilities> {
-    if viewport.is_null() || !unsafe { hp2_core::object_model::is_a(viewport.cast(), access.native_class("SDLDrv.SDLViewport")?.cast()) } {
-        return Err(RuntimeError::new("Display capabilities require an SDL viewport"));
-    }
-    #[cfg(feature = "native-window")]
-    {
-        let viewport = viewport.cast::<USDLViewport>();
-        let window = unsafe { (*viewport).sdl_window };
-        if window.is_null() && !hp2_platform::background_mode() { return Err(RuntimeError::new("Native window unavailable")); }
-        sdl::Backend { window: window.cast(), access, viewport }.capabilities().map_err(RuntimeError::new)
-    }
-    #[cfg(not(feature = "native-window"))]
-    { Err(RuntimeError::new("SDL display provider is disabled")) }
+    unsafe { sdl::rollback_preview(access, viewport.cast()) }
 }
 
 /// Read the same live dimensions exposed by GetCurrentRes.
@@ -865,7 +845,7 @@ pub(super) unsafe fn exec(access: CoreAccess<'_>, viewport: *mut UViewport, comm
 #[cfg(any(test, feature = "native-window-test-support"))]
 pub mod tests {
     use super::*;
-    #[cfg(feature = "native-window")]
+    #[cfg(feature = "native-window-test-support")]
     fn native_test_window() -> *mut std::ffi::c_void {
         hp2_platform::native_window::initialize().expect("native event loop");
         let window = hp2_platform::window_lifecycle::create_window(777, 555, 0x8);
@@ -873,7 +853,7 @@ pub mod tests {
         window.cast()
     }
 
-    #[cfg(feature = "native-window")]
+    #[cfg(feature = "native-window-test-support")]
     unsafe fn resize_test_window(window: *mut std::ffi::c_void, width: i32, height: i32) {
         unsafe { hp2_platform::window_lifecycle::set_window_size(window.cast(), width, height) };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
@@ -887,7 +867,7 @@ pub mod tests {
         }
     }
 
-    #[cfg(feature = "native-window")]
+    #[cfg(feature = "native-window-test-support")]
     unsafe fn fullscreen_test_window(window: *mut std::ffi::c_void, enabled: bool) {
         let mode = if enabled {
             hp2_platform::live_display_mode::DisplayMode::BorderlessFullscreen
@@ -899,7 +879,7 @@ pub mod tests {
         hp2_platform::native_window::pump_events();
     }
 
-    #[cfg(feature = "native-window")]
+    #[cfg(feature = "native-window-test-support")]
     unsafe fn destroy_test_window(window: *mut std::ffi::c_void) {
         unsafe { hp2_platform::window_lifecycle::destroy_window(window.cast()) };
     }

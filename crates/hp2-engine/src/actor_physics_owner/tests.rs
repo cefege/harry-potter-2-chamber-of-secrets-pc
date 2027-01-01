@@ -149,7 +149,7 @@ unsafe fn script_event(access: CoreAccess<'_>, owner: *mut UStruct, source: *mut
     }
 }
 
-unsafe fn script(access: CoreAccess<'_>, function: *mut UFunction, code: &[u8]) {
+unsafe fn script(function: *mut UFunction, code: &[u8]) {
     unsafe {
         let raw = ptr::addr_of_mut!((*function.cast::<UStruct>()).script).cast::<TArrayRaw>();
         array_storage::set(Hp2ArraySlots { data: &raw mut (*raw).data, num: &raw mut (*raw).num,
@@ -208,7 +208,7 @@ fn hit_wall_delivers_both_packed_arguments_to_the_active_state_override() {
         let other = world_actor(access, level, info, "Engine.InterpolationPoint", "Wall");
         let original = field(access, class.cast(), "HitWall", "Core.Function").cast::<UFunction>();
         let fallback = script_event(access, class.cast(), original);
-        script(access, fallback, &[0x04, 0x0b]);
+        script(fallback, &[0x04, 0x0b]);
         let state = construct(access, "Core.State", class.cast(), "CollisionState").cast::<UState>();
         let function = script_event(access, state.cast(), original);
         let velocity = field(access, class.cast(), "Velocity", "Core.StructProperty");
@@ -219,7 +219,7 @@ fn hit_wall_delivers_both_packed_arguments_to_the_active_state_override() {
         assignment(&mut code, velocity, normal, false);
         set_owner_call(&mut code, set_owner, wall);
         code.extend([0x04, 0x0b]);
-        script(access, function, &code);
+        script(function, &code);
         access.initialize_execution(receiver.cast()).unwrap();
         (*(*receiver.cast::<UObject>()).state_frame.cast::<FStateFrame>()).state_node = state.cast();
         let expected = FVector { x: 0.25, y: -0.5, z: 1.0 };
@@ -262,7 +262,7 @@ fn interpolate_end_delivers_manager_and_bool_without_host_tail_padding() {
         set_owner_call(&mut code, set_owner, other);
         assignment(&mut code, visibility, forward, true);
         code.extend([0x04, 0x0b]);
-        script(access, function, &code);
+        script(function, &code);
         access.initialize_execution(receiver.cast()).unwrap();
         (*(*receiver.cast::<UObject>()).state_frame.cast::<FStateFrame>()).state_node = state.cast();
         (*receiver).set_b_hidden(false);

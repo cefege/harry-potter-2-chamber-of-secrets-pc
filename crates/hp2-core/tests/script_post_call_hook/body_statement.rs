@@ -114,10 +114,9 @@ unsafe fn replacement(access: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction
     assert!(header.data.is_null());
     assert_eq!((header.num, header.max), (0, 0));
     SCRATCH.with(|slot| slot.set(scratch));
-    loop {
-        // SAFETY: this is the currently executing replacement, the original
-        // frame and bytecode remain live, and its result slot is VM-owned.
-        let Some(captured) = (unsafe { state.begin(access, frame)? }) else { break; };
+    // SAFETY: this is the currently executing replacement, the original
+    // frame and bytecode remain live, and its result slot is VM-owned.
+    while let Some(captured) = unsafe { state.begin(access, frame)? } {
         let pc = (captured as usize).wrapping_sub(BASE.with(Cell::get) as usize);
         assert!(pc < LENGTH.with(Cell::get));
         CAPTURED.with(|values| values.borrow_mut().push(pc));

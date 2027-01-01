@@ -398,7 +398,7 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
         if status != 0 { return Err(status); }
         if unsafe { (self.svc.archive_is_loading)(self.ar) } != 0 {
             unsafe { replace_generations(addr_of_mut!((*self.summary).generations), count, self.svc) }
-                .map_err(|code| code)?;
+                ?;
         }
         for index in 0..count {
             let length = unsafe { addr_of!((*self.summary).generations.num).read_unaligned() };
@@ -429,7 +429,7 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
         let status = unsafe { (self.svc.archive_seek)(self.ar, saved) };
         if status != 0 { return Err(status); }
         if unsafe { (self.svc.archive_is_loading)(self.ar) } != 0 {
-            unsafe { set_legacy_generation(self.summary, self.svc) }.map_err(|code| code)?;
+            unsafe { set_legacy_generation(self.summary, self.svc) }?;
         }
         Ok(())
     }

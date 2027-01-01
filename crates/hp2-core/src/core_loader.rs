@@ -356,7 +356,10 @@ impl LoadObjectsOps for DirectLoadObjects<'_> {
         Ok(unsafe { (*self.0.loader_state()).loaded_objects.len() })
     }
     fn loaded_at(&self, index: usize) -> RuntimeResult<usize> {
-        unsafe { (&(*self.0.loader_state()).loaded_objects).get(index).copied() }
+        unsafe {
+            let loaded = &(*self.0.loader_state()).loaded_objects;
+            loaded.get(index).copied()
+        }
             .map(|object| object as usize)
             .ok_or_else(|| RuntimeError::new("Loaded object index is out of range"))
     }
@@ -640,14 +643,13 @@ unsafe fn get_package_linker_body(
         // Even an absent explicit saved path must not bypass admission through a parent.
         return Err(saved_package_admission::unresolved_error(access, path));
     }
-    if let Some(package) = access.content_profile().and_then(|profile| profile.package_override(path)) {
-        if expected_guid.is_some_and(|guid| *guid != package.guid) {
+    if let Some(package) = access.content_profile().and_then(|profile| profile.package_override(path))
+        && expected_guid.is_some_and(|guid| *guid != package.guid) {
             return Err(RuntimeError::new("Package GUID does not match admitted replacement")
                 .with_context(&path.display().to_string()));
         }
-    }
-    if !parent.is_null() {
-        if let Some(linker) = linker_for_root(access, parent) {
+    if !parent.is_null()
+        && let Some(linker) = linker_for_root(access, parent) {
             if save_candidate && resolved.is_none()
                 && unsafe { (*tail_ptr(linker)?).path.as_deref().is_some_and(saved_package_admission::is_saved) }
             {
@@ -660,7 +662,6 @@ unsafe fn get_package_linker_body(
             }
             return Ok(linker);
         }
-    }
     let path = if let Some(guid) = expected_guid {
         let name = crate::native_path::path_to_units(path)?;
         let mut resolved = [0u32; 256];
@@ -792,15 +793,14 @@ unsafe fn get_package_linker_body(
         if let Ok(tail) = unsafe { tail_mut_ptr(linker) } { unsafe { (*tail).loading = false; } }
         return Err(unsafe { discard_failed_linker(access, linker, error) });
     }
-    if flags & hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.no_verify == 0 {
-        if let Err(error) = verify_linker_imports(access, linker) {
+    if flags & hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.no_verify == 0
+        && let Err(error) = verify_linker_imports(access, linker) {
             if let Ok(tail) = unsafe { tail_mut_ptr(linker) } {
                 unsafe { (*tail).loading = false; }
             }
             let error = error.with_context(&path.display().to_string());
             return Err(unsafe { discard_failed_linker(access, linker, error) });
         }
-    }
     let tail = match unsafe { tail_mut_ptr(linker) } {
         Ok(tail) => tail,
         Err(error) => return Err(unsafe { discard_failed_linker(access, linker, error) }),
@@ -827,7 +827,8 @@ unsafe fn discard_failed_linker(
     let teardown_ready = slot_is_linker
         && unsafe { (*access.storage()).teardown_bucket(index).is_some() };
     let still_registered = unsafe {
-        (&(*access.loader_state()).linkers).contains(&linker)
+        let linkers = &(*access.loader_state()).linkers;
+        linkers.contains(&linker)
     };
     let tail_release_safe = if slot_is_linker {
         let owner = linker.cast::<OwnedLinkerLoad>();
@@ -1031,8 +1032,8 @@ pub(crate) unsafe fn resolve_index(
             // Bind a matching package export onto the registered class before
             // preloading its reflected metadata. Keep the import cache canonical.
             let mut should_preload = !unsafe { (*object)._linker }.is_null();
-            if !should_preload {
-                if let Some(bound) = unsafe { resolve_class_import_export(access, linker, row)? } {
+            if !should_preload
+                && let Some(bound) = unsafe { resolve_class_import_export(access, linker, row)? } {
                     if bound.is_null() {
                         let slot = import_slot(linker, row)?;
                         unsafe {
@@ -1051,7 +1052,6 @@ pub(crate) unsafe fn resolve_index(
                     }
                     should_preload = true;
                 }
-            }
             if should_preload {
                 unsafe { preload(access, object)?; }
             }
@@ -1577,11 +1577,10 @@ pub(crate) fn linker_for_root(access: CoreAccess<'_>, root: *mut UObject) -> Opt
         let linker = unsafe { (&(*access.loader_state()).linkers)[index] };
         if linker.is_null() { continue; }
         let owner = linker.cast::<OwnedLinkerLoad>();
-        if unsafe { (*owner).initialized && (*owner).raw.base.linker_root.cast::<UObject>() == root } {
-            if unsafe { (*owner).raw.base.success != 0 || (*(*owner).tail.as_ptr()).loading } {
+        if unsafe { (*owner).initialized && (*owner).raw.base.linker_root.cast::<UObject>() == root }
+            && unsafe { (*owner).raw.base.success != 0 || (*(*owner).tail.as_ptr()).loading } {
                 return Some(linker);
             }
-        }
     }
     None
 }
@@ -1602,9 +1601,8 @@ pub(crate) fn package_root_and_linker_flags(
     let package_name = native_name_for(name);
     let package_name_index = access.intern(name, crate::name_owner::FindName::Add)?;
     let root = find_package_root(access, package_name_index)?;
-    if !root.is_null() {
-        if let Some(linker) = linker_for_root(access, root) { return Ok((root, linker)); }
-    }
+    if !root.is_null()
+        && let Some(linker) = linker_for_root(access, root) { return Ok((root, linker)); }
     let linker = unsafe { get_package_linker(access, Path::new(&package_name), flags, ptr::null_mut(), None) }
         .map_err(|error| error.with_context("UObject::GetPackageLinker"))?;
     let root = unsafe { (*linker.cast::<OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>() };
@@ -1804,7 +1802,7 @@ impl ArchiveMapping for LinkerMapping<'_> {
         let raw = unsafe { &(*owner).raw };
         for row in 0..raw.base.export_map.num.max(0) as usize {
             let export = unsafe { ptr::read_unaligned(raw.base.export_map.data.cast::<FObjectExport>().add(row)) };
-            if export._object.cast::<UObject>() == object { return Ok(i32::try_from(row + 1).map_err(|_| RuntimeError::new("Export index exceeds package index range"))?); }
+            if export._object.cast::<UObject>() == object { return i32::try_from(row + 1).map_err(|_| RuntimeError::new("Export index exceeds package index range")); }
         }
         for row in 0..raw.base.import_map.num.max(0) as usize {
             let import = unsafe { ptr::read_unaligned(raw.base.import_map.data.cast::<FObjectImport>().add(row)) };
@@ -1903,10 +1901,13 @@ fn linker_for_archive(access: CoreAccess<'_>, archive: *mut c_void) -> RuntimeRe
     Err(RuntimeError::new("Saved lazy archive is not owned by this Core"))
 }
 
+/// Package bytes, serial start and end, then file version and licensee.
+type ExportPayload = (Rc<Vec<u8>>, usize, usize, u16, u16);
+
 fn export_payload(
     linker: *mut UObject,
     row: usize,
-) -> RuntimeResult<(Rc<Vec<u8>>, usize, usize, u16, u16)> {
+) -> RuntimeResult<ExportPayload> {
     let owner = linker.cast::<OwnedLinkerLoad>();
     let tail = unsafe { &*tail_ptr(linker)? };
     let export = tail.exports.get(row).ok_or_else(|| RuntimeError::new("Lazy export index out of range"))?;
@@ -2212,11 +2213,10 @@ pub(crate) unsafe fn serialize_lazy_array_source(
     let cursor = archive.tell().and_then(|relative| {
         start.checked_add(relative).ok_or_else(|| RuntimeError::new("Lazy archive position overflow"))
     });
-    if let Ok(cursor) = cursor {
-        if registered_linker(access, linker).is_ok() {
+    if let Ok(cursor) = cursor
+        && registered_linker(access, linker).is_ok() {
             unsafe { (&mut *tail_mut_ptr(linker)?).archive_position = cursor; }
         }
-    }
     match result {
         Err(error) => Err(error),
         Ok(()) => {
@@ -2331,37 +2331,6 @@ pub(crate) unsafe fn loader_serialize(
     Ok(())
 }
 
-/// Visits canonical import/export references without holding table borrows over callbacks.
-///
-/// # Safety
-/// `linker` is live, and the reference archive was created for the same owning Core access.
-pub(crate) unsafe fn loader_visit_references(
-    access: CoreAccess<'_>, linker: *mut UObject, archive: &ObjectArchive<'_>,
-) -> RuntimeResult<()> {
-    let owner = linker.cast::<OwnedLinkerLoad>();
-    let (names, imports, exports) = unsafe {
-        ((*owner).raw.base.name_map, (*owner).raw.base.import_map, (*owner).raw.base.export_map)
-    };
-    unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*owner).raw.base.linker_root).cast())?; }
-    for row in 0..names.num.max(0) as usize {
-        let slot = unsafe { ptr::addr_of_mut!((*names.data.cast::<FName>().add(row)).index) };
-        unsafe { archive.serialize_name_slot(slot)?; }
-    }
-    for row in 0..exports.num.max(0) as usize {
-        let export = unsafe { exports.data.cast::<FObjectExport>().add(row) };
-        unsafe { archive.serialize_name_slot(ptr::addr_of_mut!((*export).object_name).cast())?; }
-    }
-    for row in 0..imports.num.max(0) as usize {
-        let import = unsafe { imports.data.cast::<FObjectImport>().add(row) };
-        unsafe {
-            archive.serialize_object_slot(ptr::addr_of_mut!((*import).source_linker).cast())?;
-            archive.serialize_name_slot(ptr::addr_of_mut!((*import).class_package).cast())?;
-            archive.serialize_name_slot(ptr::addr_of_mut!((*import).class_name).cast())?;
-        }
-    }
-    let _ = access;
-    Ok(())
-}
 /// Tears down direct Rust-owned LinkerLoad state before releasing its owned tail.
 ///
 /// # Safety
@@ -2374,8 +2343,9 @@ pub(crate) unsafe fn loader_destroy(access: CoreAccess<'_>, linker: *mut UObject
     let policy = crate::linker_runtime::destroy_load_direct_with(&mut ops, linker as usize);
     let owner = linker.cast::<OwnedLinkerLoad>();
     let (still_registered, tail_release_safe) = unsafe {
+        let linkers = &(*access.loader_state()).linkers;
         (
-            (&(*access.loader_state()).linkers).contains(&linker),
+            linkers.contains(&linker),
             !(*owner).initialized || (*owner).tail_release_safe,
         )
     };
@@ -2498,9 +2468,8 @@ impl crate::linker_runtime::DestroyLoadOps for CoreDestroyLoadOps<'_> {
                 if first_error.is_none() {
                     first_error = Some(RuntimeError::new("Lazy-loader list has an unregistered identity"));
                 }
-                if let Err(error) = unsafe { clear_lazy_loader_fields(loader) } {
-                    if first_error.is_none() { first_error = Some(error); }
-                }
+                if let Err(error) = unsafe { clear_lazy_loader_fields(loader) }
+                    && first_error.is_none() { first_error = Some(error); }
                 index += 1;
                 continue;
             };
@@ -2538,14 +2507,11 @@ impl crate::linker_runtime::DestroyLoadOps for CoreDestroyLoadOps<'_> {
                     ptr::write_unaligned(entry.saved_archive, ptr::null_mut());
                     ptr::write_unaligned(entry.saved_position, 0);
                 }
-            } else if let Err(error) = unsafe { clear_lazy_loader_fields(entry.loader) } {
-                if first_error.is_none() { first_error = Some(error); }
-            }
-            if let Some(loader) = loader.filter(|loader| *loader != entry.loader) {
-                if let Err(error) = unsafe { clear_lazy_loader_fields(loader) } {
-                    if first_error.is_none() { first_error = Some(error); }
-                }
-            }
+            } else if let Err(error) = unsafe { clear_lazy_loader_fields(entry.loader) }
+                && first_error.is_none() { first_error = Some(error); }
+            if let Some(loader) = loader.filter(|loader| *loader != entry.loader)
+                && let Err(error) = unsafe { clear_lazy_loader_fields(loader) }
+                    && first_error.is_none() { first_error = Some(error); }
             index += 1;
         }
         unsafe {
@@ -2895,7 +2861,10 @@ pub(crate) fn visit_loaded_linkers(
 ) -> RuntimeResult<()> {
     let mut index = 0;
     loop {
-        let linker = unsafe { (&(*access.loader_state()).linkers).get(index).copied() };
+        let linker = unsafe {
+            let linkers = &(*access.loader_state()).linkers;
+            linkers.get(index).copied()
+        };
         let Some(linker) = linker else { break; };
         index += 1;
         if linker.is_null() { continue; }

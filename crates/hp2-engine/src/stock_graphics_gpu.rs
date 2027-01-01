@@ -85,7 +85,12 @@ mod tests {
     impl Backend for Fake {type Error=&'static str;
         fn current(&mut self,_:Value)->Result<Value,Self::Error>{self.calls.push("read"); Ok(self.actual)}
         fn supports(&mut self,_:Value)->Result<bool,Self::Error>{self.calls.push("supports"); Ok(self.supported)}
-        fn apply(&mut self,v:Value)->Result<(),Self::Error>{self.calls.push("apply"); if self.fail_apply==Some(v){if self.mutate_on_failure {self.actual=v;} return Err("GPU");} if !self.lie {self.actual=v;} Ok(())}
+        fn apply(&mut self,v:Value)->Result<(),Self::Error>{
+            self.calls.push("apply");
+            if self.fail_apply==Some(v){if self.mutate_on_failure {self.actual=v;} return Err("GPU");}
+            if !self.lie {self.actual=v;}
+            Ok(())
+        }
         fn persist(&mut self,_:Value)->Result<(),Self::Error>{self.calls.push("persist");if self.fail_save{Err("disk")}else{Ok(())}}
     }
     fn fake(value:Value)->Fake {Fake {actual:value,supported:true,fail_apply:None,mutate_on_failure:false,fail_save:false,lie:false,calls:vec![]}}

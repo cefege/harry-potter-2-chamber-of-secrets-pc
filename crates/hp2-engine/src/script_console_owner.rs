@@ -194,7 +194,7 @@ unsafe extern "C" fn owned(context: *mut c_void, actor: *mut c_void, owner: *mut
     unsafe { out.write(crate::actor::is_owned_by(actor.cast(), owner.cast())); complete(context, Ok(())) }
 }
 unsafe extern "C" fn radius(context: *mut c_void, out: *mut f32) -> i32 {
-    unsafe { out.write(hp2_core::audio_globals::GAudioDefaultRadius); complete(context, Ok(())) }
+    unsafe { out.write(hp2_core::audio_globals::G_AUDIO_DEFAULT_RADIUS); complete(context, Ok(())) }
 }
 unsafe extern "C" fn play(context: *mut c_void, audio: *mut c_void, actor: *mut c_void, id: i32, sound: *mut c_void, location: *const c_void, volume: f32, radius: f32, pitch: f32, flags: i32) -> i32 {
     let point = unsafe { location.cast::<FVector>().read_unaligned() };

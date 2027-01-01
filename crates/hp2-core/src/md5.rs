@@ -189,8 +189,8 @@ pub unsafe fn transform(state: *mut u32, block: *const u8) {
 
 fn transform_words(state: &mut [u32; 4], block: &[u8; 64]) {
     let mut words = [0u32; 16];
-    for (word, bytes) in words.iter_mut().zip(block.chunks_exact(4)) {
-        *word = u32::from_le_bytes(bytes.try_into().expect("four-byte word"));
+    for (word, bytes) in words.iter_mut().zip(block.as_chunks::<4>().0) {
+        *word = u32::from_le_bytes(*bytes);
     }
 
     let [mut a, mut b, mut c, mut d] = *state;
@@ -233,7 +233,7 @@ pub unsafe fn encode(output: *mut u8, input: *const u32, length: i32) {
     let input = unsafe { std::slice::from_raw_parts(input, words) };
     // SAFETY: required by this function's contract.
     let output = unsafe { std::slice::from_raw_parts_mut(output, words * 4) };
-    for (chunk, word) in output.chunks_exact_mut(4).zip(input) {
+    for (chunk, word) in output.as_chunks_mut::<4>().0.iter_mut().zip(input) {
         chunk.copy_from_slice(&word.to_le_bytes());
     }
 }
@@ -252,8 +252,8 @@ pub unsafe fn decode(output: *mut u32, input: *const u8, length: i32) {
     let output = unsafe { std::slice::from_raw_parts_mut(output, words) };
     // SAFETY: required by this function's contract.
     let input = unsafe { std::slice::from_raw_parts(input, words * 4) };
-    for (word, chunk) in output.iter_mut().zip(input.chunks_exact(4)) {
-        *word = u32::from_le_bytes(chunk.try_into().expect("four-byte word"));
+    for (word, chunk) in output.iter_mut().zip(input.as_chunks::<4>().0) {
+        *word = u32::from_le_bytes(*chunk);
     }
 }
 

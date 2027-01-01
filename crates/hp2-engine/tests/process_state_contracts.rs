@@ -258,8 +258,7 @@ fn latent_poll_runs_once_and_only_completion_allows_steps() {
 
 #[test]
 fn unchanged_state_has_no_step_count_limit() {
-    let mut context = Context::default();
-    context.after_steps = vec![state(1); 9].into();
+    let mut context = Context { after_steps: vec![state(1); 9].into(), ..Context::default() };
     assert_eq!(context.run(), 0);
     assert_eq!(context.step_count(), 10);
     assert_eq!(context.diagnostic_state, 1);
@@ -268,8 +267,8 @@ fn unchanged_state_has_no_step_count_limit() {
 #[test]
 fn four_transitions_continue_but_the_fifth_breaks_immediately() {
     for transitions in [4, 5] {
-        let mut context = Context::default();
-        context.after_steps = (2..=transitions + 1).map(state).collect();
+        let mut context =
+            Context { after_steps: (2..=transitions + 1).map(state).collect(), ..Context::default() };
         context.after_steps.push_back(state(transitions + 1));
         assert_eq!(context.run(), 0);
         assert_eq!(context.diagnostic_state, transitions + 1);

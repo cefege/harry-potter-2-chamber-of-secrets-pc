@@ -469,14 +469,6 @@ fn emit_wide(output: &mut crate::exec_output::ExecOutput<'_>, text: *const u32) 
 }
 
 
-fn ascii_upper(unit: u32) -> u32 {
-    if (u32::from(b'a')..=u32::from(b'z')).contains(&unit) {
-        unit - u32::from(b'a') + u32::from(b'A')
-    } else {
-        unit
-    }
-}
-
 fn parse_float(command: *const u32, key: &[u32], value: &mut f32) {
     let length = |_| Ok::<_, std::convert::Infallible>(key.len() - 1);
     let number = |suffix| {

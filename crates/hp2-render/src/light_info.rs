@@ -295,7 +295,7 @@ pub fn global(
     random_base: &[f32; 256],
     p: &mut GlobalParams,
 ) {
-    let mut ops = NativeComputeOps { render, light };
+    let mut ops = NativeComputeOps { light };
     let gm = GMath::new(render);
     match global_with_ops(&gm, &mut ops, random_base, p) {
         Ok(()) => (),
@@ -654,7 +654,6 @@ pub fn compute_from_actor_with_ops<O: ComputeOps>(
 }
 
 struct NativeComputeOps<'a> {
-    render: &'a Hp2RenderServices,
     light: &'a Hp2LightServices,
 }
 
@@ -739,7 +738,7 @@ pub fn compute_from_actor(
     random_base: &[f32; 256],
     p: &mut ComputeParams,
 ) {
-    let mut ops = NativeComputeOps { render, light };
+    let mut ops = NativeComputeOps { light };
     let gm = GMath::new(render);
     match compute_from_actor_with_ops(&gm, &mut ops, random_base, p) {
         Ok(()) => (),

@@ -61,7 +61,7 @@ impl<'a> CoreAccess<'a> {
                 return Err(error);
             }
         };
-        let mut temporary = TemporaryObject {
+        let temporary = TemporaryObject {
             access: self,
             class,
             object,
@@ -359,7 +359,7 @@ impl<'a> CoreAccess<'a> {
             supplied: ptr::null_mut(), flags,
         };
         let ops = DirectConstruction {
-            access: self, class, name: std::cell::Cell::new(name), outer, flags, export_origin,
+            access: self, class, name: std::cell::Cell::new(name), export_origin,
             staged: std::cell::RefCell::new(None),
             constructor: std::cell::RefCell::new(constructor),
         };
@@ -503,8 +503,6 @@ struct DirectConstruction<'a, F> {
     access: CoreAccess<'a>,
     class: *mut UClass,
     name: std::cell::Cell<i32>,
-    outer: *mut UObject,
-    flags: u32,
     export_origin: Option<(crate::script_profile::FrozenPackageId, i32)>,
     staged: std::cell::RefCell<Option<OwnedObject>>,
     constructor: std::cell::RefCell<Option<F>>,

@@ -2,24 +2,35 @@
 //! retain their package widths; no expression or callback is executed here.
 
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use crate::core_class_specs::NativeRecordKind as Kind;
-use crate::expression_archive::{self, ExpressionOps, Hp2ExprOperand, token};
-use hp2_abi::engine::generated::{FFrame, TArrayRaw, UArrayProperty, UClass, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty, UStruct, UStructProperty};
-use std::{cell::Cell, ptr};
+use crate::expression_archive::{self, ExpressionOps, Hp2ExprOperand};
+use std::cell::Cell;
+// Used only by the null-context result evaluation behind script-reference.
+#[cfg(any(test, feature = "script-reference"))]
+use crate::{core_class_specs::NativeRecordKind as Kind, expression_archive::token};
+#[cfg(any(test, feature = "script-reference"))]
+use hp2_abi::engine::generated::{
+    FFrame, TArrayRaw, UArrayProperty, UClass, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty,
+    UStruct, UStructProperty,
+};
+#[cfg(any(test, feature = "script-reference"))]
+use std::ptr;
 
 #[derive(Clone, Copy)]
+#[cfg(any(test, feature = "script-reference"))]
 enum ValueType {
     Property(*mut UProperty, bool),
     Object { class: *mut UClass, represented_class: *mut UClass },
     Bytes(usize),
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 enum IndexedFunction {
     UnknownNative,
     MissingDeclaration,
     Found(*mut UFunction),
 }
 
+#[cfg(any(test, feature = "script-reference"))]
 impl ValueType {
     fn extent(self) -> RuntimeResult<usize> {
         match self {
@@ -47,6 +58,10 @@ impl ValueType {
 }
 
 struct Types<'access, 'script> {
+    #[cfg_attr(
+        not(any(test, feature = "script-reference")),
+        expect(dead_code, reason = "read only by the null-context result evaluation behind script-reference")
+    )]
     access: CoreAccess<'access>,
     script: &'script [u8],
     position: Cell<i32>,
@@ -64,6 +79,7 @@ impl Types<'_, '_> {
         Ok(i32::from_ne_bytes(self.operand(offset, 4)?.try_into().expect("four-byte operand")))
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn object(&self, offset: i32) -> RuntimeResult<*mut UObject> {
         let index = self.index(offset)?;
         if index == -1 { return Ok(ptr::null_mut()); }
@@ -72,6 +88,7 @@ impl Types<'_, '_> {
         Ok(object)
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn property(&self, offset: i32) -> RuntimeResult<*mut UProperty> {
         let property = self.object(offset)?;
         if property.is_null() || !crate::script_binding::is_property(unsafe { self.access.record_kind(property)? }) {
@@ -89,6 +106,7 @@ impl Types<'_, '_> {
         Ok(end)
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn function_result(&self, function: *mut UFunction) -> RuntimeResult<ValueType> {
         if function.is_null() || unsafe { self.access.record_kind(function.cast())? } != Kind::Function {
             return Err(RuntimeError::new("Context operand is not function metadata"));
@@ -101,6 +119,7 @@ impl Types<'_, '_> {
         })
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn named_function(&self, scope: *mut UClass, name: i32) -> RuntimeResult<*mut UFunction> {
         let function_class = self.access.native_class("Function")?;
         // SAFETY: scope is canonical declared receiver metadata, not a fabricated
@@ -110,6 +129,7 @@ impl Types<'_, '_> {
         Ok(function)
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn indexed_function(&self, opcode: u16) -> RuntimeResult<*mut UFunction> {
         match self.find_indexed_function(opcode)? {
             IndexedFunction::Found(function) => Ok(function),
@@ -118,6 +138,7 @@ impl Types<'_, '_> {
         }
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn find_indexed_function(&self, opcode: u16) -> RuntimeResult<IndexedFunction> {
         let class_name = if let Some(spec) = crate::core_native_catalog::by_opcode(i32::from(opcode)) {
             spec.token_name.strip_prefix("intU").and_then(|name| name.split_once("exec")).map(|(class, _)| class)
@@ -144,6 +165,7 @@ impl Types<'_, '_> {
         Ok(IndexedFunction::MissingDeclaration)
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn object_type(&self, object: *mut UObject) -> RuntimeResult<ValueType> {
         if object.is_null() { return Ok(ValueType::Object { class: self.access.native_class("Object")?, represented_class: ptr::null_mut() }); }
         Ok(ValueType::Object {
@@ -152,6 +174,7 @@ impl Types<'_, '_> {
         })
     }
 
+    #[cfg(any(test, feature = "script-reference"))]
     fn value_type(&self, offset: i32, scope: *mut UClass) -> RuntimeResult<ValueType> {
         use token::*;
         let opcode = self.byte(offset)?;
@@ -263,6 +286,7 @@ pub(super) fn expression_end(access: CoreAccess<'_>, script: &[u8], offset: i32)
 /// # Safety
 /// The receiver and declaring struct are live canonical metadata and `script`
 /// is the active frame's retained script.
+#[cfg(any(test, feature = "script-reference"))]
 pub(super) unsafe fn member_parent(
     access: CoreAccess<'_>,
     script: &[u8],
@@ -304,6 +328,7 @@ pub(super) unsafe fn member_parent(
 /// # Safety
 /// The canonical frame/script and receiver remain live throughout this pure
 /// metadata query. No callback or expression execution occurs under its borrows.
+#[cfg(any(test, feature = "script-reference"))]
 pub(super) unsafe fn result_size(
     access: CoreAccess<'_>, frame: *mut FFrame, object: *mut UObject,
     receiver_code: *mut u8, result_code: *mut u8, class_context: bool,
@@ -331,6 +356,7 @@ pub(super) unsafe fn result_size(
 /// # Safety
 /// The frame and skipped expression belong to live canonical script storage.
 /// This examines indexed-call metadata only; it never evaluates skipped arguments.
+#[cfg(any(test, feature = "script-reference"))]
 pub(super) unsafe fn skip_null_iterator(
     access: CoreAccess<'_>, frame: *mut FFrame, result_code: *mut u8,
 ) -> RuntimeResult<()> {

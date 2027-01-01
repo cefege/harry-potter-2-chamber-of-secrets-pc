@@ -409,7 +409,7 @@ const SERVICES: Hp2PropertyTextServices = Hp2PropertyTextServices {
     native: 8,
     out_parm: 16,
     ansi: &ANSI,
-    atoi_file: b"UnAnsi.cpp\0".as_ptr().cast(),
+    atoi_file: c"UnAnsi.cpp".as_ptr().cast(),
     atoi_line: 2213,
     integer,
     pointer,

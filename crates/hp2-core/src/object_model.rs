@@ -97,6 +97,7 @@ mod tests {
         }
     }
 
+    #[expect(clippy::vec_box, reason = "each class links to its parent by raw pointer; boxing keeps those addresses independent of the Vec")]
     fn make_chain(depth: usize) -> Vec<Box<FakeClass>> {
         let mut classes: Vec<Box<FakeClass>> = (0..depth).map(|_| Box::new(new_fake())).collect();
         for i in (1..depth).rev() {

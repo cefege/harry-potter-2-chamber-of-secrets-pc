@@ -1,5 +1,5 @@
 //! Canonical UCanvas metadata and direct Core operations.
-use hp2_abi::{engine::generated::{AActor, APlayerPawn, FCanvasTextLayout, FCanvasTextRequest, FColor, FSceneNode, FTextureInfo, UFont, URender, URenderDevice, UCanvas, UObject, UTexture, UViewport}, FPlane, FVector};
+use hp2_abi::{engine::generated::{AActor, APlayerPawn, FColor, FSceneNode, FTextureInfo, UFont, URender, URenderDevice, UCanvas, UObject, UTexture, UViewport}, FPlane};
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind, StartupScalarKind, StartupStructField},
@@ -162,95 +162,6 @@ pub(crate) unsafe fn draw_tile(
     };
     let unlock = unsafe { crate::texture_owner::unlock(access, texture, &mut info) };
     draw.and(unlock)
-}
-
-/// Submits one canonical Canvas 2D line through the owned render device.
-///
-/// # Safety
-/// Canvas and endpoints must belong to the active canonical draw graph.
-pub(crate) unsafe fn draw_2d_line(
-    access: CoreAccess<'_>, canvas: *mut UCanvas, color: FPlane,
-    line_flags: u32, start: FVector, end: FVector,
-) -> RuntimeResult<()> {
-    if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let (frame, viewport) = unsafe {
-        (ptr::addr_of!((*canvas).frame).read_unaligned().cast::<FSceneNode>(),
-         ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>())
-    };
-    if frame.is_null() || viewport.is_null() {
-        return Err(RuntimeError::new("Canonical Canvas line has no active render graph"));
-    }
-    let device = unsafe { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
-    if device.is_null() { return Err(RuntimeError::new("Canonical Canvas viewport has no render device")); }
-    unsafe { crate::render_device_owner::draw_2d_line(access, device, frame, color, line_flags, start, end) }
-}
-
-/// Submits one canonical Canvas 2D point through the owned render device.
-///
-/// # Safety
-/// Canvas must belong to the active canonical draw graph.
-#[allow(clippy::too_many_arguments)]
-pub(crate) unsafe fn draw_2d_point(
-    access: CoreAccess<'_>, canvas: *mut UCanvas, color: FPlane, line_flags: u32,
-    x1: f32, y1: f32, x2: f32, y2: f32, z: f32,
-) -> RuntimeResult<()> {
-    if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
-    let (frame, viewport) = unsafe {
-        (ptr::addr_of!((*canvas).frame).read_unaligned().cast::<FSceneNode>(),
-         ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>())
-    };
-    if frame.is_null() || viewport.is_null() { return Err(RuntimeError::new("Canonical Canvas has no active frame or viewport")); }
-    let device = unsafe { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
-
-    if device.is_null() { return Err(RuntimeError::new("Canonical Canvas viewport has no render device")); }
-    unsafe { crate::render_device_owner::draw_2d_point(access, device, frame, color, line_flags, x1, y1, x2, y2, z) }
-}
-/// Creates, measures, optionally draws, and always destroys a typed canonical
-/// text layout. `request` is built by the shared Canvas text policy.
-///
-/// # Safety
-/// Canvas and request must be valid; draw requires an active canonical frame.
-pub(crate) unsafe fn draw_text_layout(
-    access: CoreAccess<'_>, canvas: *mut UCanvas, request: *const FCanvasTextRequest,
-    draw: bool,
-) -> RuntimeResult<Option<(i32, i32)>> {
-    if canvas.is_null() || request.is_null() {
-        return Err(RuntimeError::new("Invalid canonical Canvas text request"));
-    }
-    let (viewport, frame) = unsafe {
-        (ptr::addr_of!((*canvas).viewport).read_unaligned().cast::<UViewport>(),
-         ptr::addr_of!((*canvas).frame).read_unaligned().cast::<FSceneNode>())
-    };
-    if viewport.is_null() { return Err(RuntimeError::new("Canonical Canvas has no viewport")); }
-    let device = unsafe { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
-    if device.is_null() { return Err(RuntimeError::new("Canonical Canvas viewport has no render device")); }
-    let mut layout: *mut FCanvasTextLayout = ptr::null_mut();
-    if !unsafe { crate::render_device_owner::create_canvas_text_layout(access, device, request, &mut layout)? } {
-        return Ok(None);
-    }
-    if layout.is_null() {
-        return Err(RuntimeError::new("Canonical text provider created no layout"));
-    }
-    let mut width = 0;
-    let mut height = 0;
-    let result = (|| {
-        if !unsafe { crate::render_device_owner::measure_canvas_text(access, device, layout, &mut width, &mut height)? } {
-            return Ok(None);
-        }
-        if draw {
-            if frame.is_null() { return Err(RuntimeError::new("Canonical Canvas has no active frame")); }
-            if !unsafe { crate::render_device_owner::draw_canvas_text(access, device, frame, layout)? } {
-                return Ok(None);
-            }
-        }
-        Ok(Some((width, height)))
-    })();
-    let destroyed = unsafe { crate::render_device_owner::destroy_canvas_text_layout(access, device, layout) };
-    match (result, destroyed) {
-        (Err(error), _) => Err(error),
-        (Ok(_), Err(error)) => Err(error),
-        (Ok(value), Ok(())) => Ok(value),
-    }
 }
 
 /// Attempts the renderer's native-text provider path for a shared-policy
@@ -552,16 +463,6 @@ pub(crate) unsafe fn canvas_printf_fps(access: CoreAccess<'_>, canvas: *mut UCan
     unsafe { wrapped_printf(access, canvas, font.cast::<UFont>(), false, text.as_nul_terminated()) }
 }
 
-/// Runs canonical `UCanvas::DrawString` through the shared bitmap/native policy.
-pub(crate) unsafe fn draw_string(access: CoreAccess<'_>, canvas: *mut UCanvas, args: &canvas_text::DrawStringArgs, text: &[u16]) -> RuntimeResult<i32> {
-    let view = canvas_view(canvas)?;
-    let mut host = CanonicalTextHost { access, canvas, slots: [ptr::null_mut(); canvas_text::TEXT_SLOTS], infos: unsafe { std::mem::zeroed() }, error: None };
-    let advance = canvas_text::draw_string(&mut host, &view, args, text);
-    for slot in 0..canvas_text::TEXT_SLOTS { host.slot_unlock(slot); }
-    host.take_error()?;
-    Ok(advance)
-}
-
 /// Implements `execDrawText` state, wrapping, and cursor behavior on a canonical Canvas.
 pub(crate) unsafe fn draw_text(access: CoreAccess<'_>, canvas: *mut UCanvas, text: &[u16], cr: bool, num_chars: i32) -> RuntimeResult<()> {
     let mut view = canvas_view(canvas)?;
@@ -584,11 +485,6 @@ pub(crate) unsafe fn draw_text_clipped(access: CoreAccess<'_>, canvas: *mut UCan
     if canvas.is_null() { return Err(RuntimeError::new("Null canonical UCanvas")); }
     unsafe { ptr::addr_of_mut!((*canvas).font).write_unaligned(view.font.0); }
     Ok(())
-}
-
-/// Measures wrapped source text while preserving all cursor and clip state.
-pub(crate) unsafe fn wrapped_str_lenf(access: CoreAccess<'_>, canvas: *mut UCanvas, font: *mut UFont, text: &[u16]) -> RuntimeResult<(i32, i32)> {
-    unsafe { wrapped_strlenf(access, canvas, font, text) }
 }
 
 struct CanvasTextBuffer {
@@ -687,18 +583,4 @@ pub(crate) unsafe fn draw_icon(access: CoreAccess<'_>, canvas: *mut UCanvas, arg
     let draw = canvas_text::draw_icon(args, size);
     host.draw_tile_texture(&view, &draw);
     host.take_error()
-}
-
-/// Returns the source Canvas `FFrame::Logf` literal associated with a log code.
-pub(crate) fn source_log_message(code: u32) -> Option<&'static str> {
-    match code {
-        canvas_text::LOG_DRAW_TEXT_NO_FONT => Some("DrawText: No font"),
-        canvas_text::LOG_DRAW_TEXT_CLIPPED_NO_FONT => Some("DrawTextClipped: No font"),
-        canvas_text::LOG_TEXT_SIZE_NO_FONT => Some("TextSize: No font"),
-        canvas_text::LOG_DRAW_TILE_MISSING_TEXTURE => Some("DrawTile: Missing Texture"),
-        canvas_text::LOG_DRAW_TILE_CLIPPED_MISSING_TEXTURE => Some("DrawTileClipped: Missing Texture"),
-        canvas_text::LOG_DRAW_ACTOR_MISSING_ACTOR => Some("DrawActor: Missing Actor"),
-        canvas_text::LOG_DRAW_CLIPPED_ACTOR_MISSING_ACTOR => Some("DrawClippedActor: Missing Actor"),
-        _ => None,
-    }
 }

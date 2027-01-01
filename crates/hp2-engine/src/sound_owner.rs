@@ -261,6 +261,7 @@ pub(crate) unsafe fn get_duration(
         return Err(error("Null canonical Sound duration receiver"));
     }
     let duration = unsafe { ptr::addr_of!((*sound).duration).read_unaligned() };
+    #[expect(clippy::neg_cmp_op_on_partial_ord, reason = "a NaN duration must be returned as-is, as in the original")]
     if !(duration < 0.0) {
         return Ok(duration);
     }

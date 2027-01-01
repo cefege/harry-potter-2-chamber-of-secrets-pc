@@ -292,9 +292,9 @@ fn based_actors_uses_direct_base_equality_after_class_filtering() {
     let mut based: AActor = unsafe { std::mem::zeroed() };
     let mut class_storage = 0_u8;
     let owner_ptr = (&mut owner as *mut AActor).cast::<c_void>();
+    based.base = owner_ptr;
     let unbased_ptr = (&mut unbased as *mut AActor).cast::<c_void>();
     let based_ptr = (&mut based as *mut AActor).cast::<c_void>();
-    based.base = owner_ptr;
     let mut harness = Harness {
         actors: [
             unbased_ptr,

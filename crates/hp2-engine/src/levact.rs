@@ -2124,14 +2124,6 @@ impl crate::level_move_owner::FarMoveActorOps for NativeFarMoveActorOps<'_> {
     }
 }
 
-fn rot_eq(a: FRotator, b: FRotator) -> bool {
-    a.pitch == b.pitch && a.yaw == b.yaw && a.roll == b.roll
-}
-
-fn nearly_zero(v: FVector) -> bool {
-    v.x.abs() < 1.0e-4 && v.y.abs() < 1.0e-4 && v.z.abs() < 1.0e-4
-}
-
 /// `ULevel::MoveActor`. Owns the guard and the `check(Actor!=NULL)`
 /// precondition.
 ///
@@ -2265,9 +2257,4 @@ impl crate::level_move_owner::MoveActorOps for NativeMoveActorOps<'_> {
         let tracker = unsafe { (*level).brush_tracker };
         unsafe { self.0.svc.tracker_update(tracker, actor.cast()) }
     }
-}
-
-/// Reuses the shared `AActor::IsBasedOn` policy.
-unsafe fn is_based_on(actor: *mut c_void, other: *mut c_void) -> bool {
-    unsafe { crate::actor::is_based_on(actor.cast(), other.cast()) }
 }

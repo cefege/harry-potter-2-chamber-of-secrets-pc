@@ -10,15 +10,17 @@
 //!
 //! All native leaves, including fatal diagnostics, return checked status.
 
+use crate::service_failure::ServiceFailure;
 use std::ffi::{CStr, c_void};
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AGameInfo, ALevelInfo, FName, FRotator, FURL, UChannel, UGameEngine, ULevel,
+    AGameInfo, ALevelInfo, FName, FRotator, FURL, UGameEngine, ULevel,
     UNetConnection, UNetDriver, UObject,
 };
 
-use hp2_core::native_text::{TextPart as A, fmt, scoped};
+use hp2_core::native_text::{TextPart as A, fmt};
+use crate::service_failure::scoped;
 use hp2_core::lit;
 
 /// `ACCEPTC_Reject` / `ACCEPTC_Accept` / `ACCEPTC_Ignore` (UnLevel.h).
@@ -225,36 +227,20 @@ pub struct Hp2LevelNetServices {
 /// Trivial mirror field reads/writes: UE1 non-virtual accessors and plain
 /// struct members, each verified against its generated ABI mirror.
 impl Hp2LevelNetServices {
-    /// `UObject::GetOuter()` (`UnObj.h`): `{return Outer;}`, non-virtual trivial.
-    unsafe fn uobject_get_outer(&self, obj: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*obj.cast::<UObject>()).outer })
-    }
     /// `UObject::GetLinker()` (`UnObj.h`): `{return _Linker;}`, non-virtual trivial.
-    unsafe fn level_get_linker(&self, level: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn level_get_linker(&self, level: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { (*level.cast::<UObject>())._linker })
     }
     /// `&FURL::Map`: address only, no read of the underlying `FString`.
-    unsafe fn furl_map(&self, h: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn furl_map(&self, h: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { std::ptr::addr_of_mut!((*h.cast::<FURL>()).map).cast::<c_void>() })
     }
     /// `UNetDriver::ServerConnection`: a plain field, no virtual dispatch.
-    unsafe fn netdriver_server_connection(&self, drv: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn netdriver_server_connection(&self, drv: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { (*drv.cast::<UNetDriver>()).server_connection })
     }
-    /// `UNetDriver::ServerTravelPause`: a plain field, no virtual dispatch.
-    unsafe fn netdriver_server_travel_pause(&self, drv: *mut c_void) -> Result<f32, ()> {
-        Ok(unsafe { (*drv.cast::<UNetDriver>()).server_travel_pause })
-    }
-    /// `UNetDriver::MaxClientRate`: a plain field, no virtual dispatch.
-    unsafe fn netdriver_max_client_rate(&self, drv: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*drv.cast::<UNetDriver>()).max_client_rate })
-    }
-    /// `UNetDriver::MasterMap`: a plain field, no virtual dispatch.
-    unsafe fn netdriver_master_map(&self, drv: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*drv.cast::<UNetDriver>()).master_map })
-    }
     /// `UGameEngine::GPendingLevel`: a plain field, no virtual dispatch.
-    unsafe fn game_engine_gpending_level(&self, ge: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn game_engine_gpending_level(&self, ge: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { (*ge.cast::<UGameEngine>()).g_pending_level })
     }
     /// `UGameEngine::GPendingLevel = V`: a plain field assignment.
@@ -262,7 +248,7 @@ impl Hp2LevelNetServices {
         &self,
         ge: *mut c_void,
         v: *mut c_void,
-    ) -> Result<(), ()> {
+    ) -> Result<(), ServiceFailure> {
         unsafe { (*ge.cast::<UGameEngine>()).g_pending_level = v };
         Ok(())
     }
@@ -270,121 +256,12 @@ impl Hp2LevelNetServices {
     /// shared `ULevelBase`, at the same offset for `ULevel` and
     /// `UDemoPlayPendingLevel`; `UDemoPlayPendingLevel` (288 bytes) is large
     /// enough that the `ULevel` mirror's field offset (216) stays in bounds.
-    unsafe fn pending_level_demo_rec_driver(&self, p: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn pending_level_demo_rec_driver(&self, p: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { (*p.cast::<ULevel>()).base.demo_rec_driver })
     }
-    /// `UEngine::Client`: declared on `UEngine`, at the same offset for every
-    /// `UEngine` subtype; cast through the `UGameEngine` mirror.
-    unsafe fn engine_client(&self, engine: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*engine.cast::<UGameEngine>()).client })
-    }
-    /// `&ULevel::URL`: address only, no read of the underlying `FURL`.
-    unsafe fn level_url(&self, level: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { std::ptr::addr_of_mut!((*level.cast::<ULevel>()).base.url).cast::<c_void>() })
-    }
-    /// `ALevelInfo::Game`: a plain field, no virtual dispatch.
-    unsafe fn level_info_game(&self, li: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*li.cast::<ALevelInfo>()).game })
-    }
     /// `&ALevelInfo::NextURL`: address only, no read of the underlying `FURL`.
-    unsafe fn level_info_next_url(&self, li: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn level_info_next_url(&self, li: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { std::ptr::addr_of_mut!((*li.cast::<ALevelInfo>()).next_url).cast::<c_void>() })
-    }
-    /// `ALevelInfo::bLonePlayer`: a plain bitfield, no virtual dispatch.
-    unsafe fn level_info_b_lone_player(&self, li: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*li.cast::<ALevelInfo>()).b_lone_player() as i32 })
-    }
-    /// `ALevelInfo::NextSwitchCountdown = V`: a plain field assignment.
-    unsafe fn level_info_set_next_switch_countdown(
-        &self,
-        li: *mut c_void,
-        v: f32,
-    ) -> Result<(), ()> {
-        unsafe { (*li.cast::<ALevelInfo>()).next_switch_countdown = v };
-        Ok(())
-    }
-    /// `ALevelInfo::NetMode = V`: a plain field assignment.
-    unsafe fn level_info_set_net_mode(&self, li: *mut c_void, v: u8) -> Result<(), ()> {
-        unsafe { (*li.cast::<ALevelInfo>()).net_mode = v };
-        Ok(())
-    }
-    /// `AGameInfo::bWorldLog`: a plain bitfield, no virtual dispatch.
-    unsafe fn game_info_b_world_log(&self, game: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*game.cast::<AGameInfo>()).b_world_log() as i32 })
-    }
-    /// `UObject::GetClass()` (`UnObj.h`): `{return Class;}`, non-virtual trivial.
-    unsafe fn actor_get_class(&self, actor: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*actor.cast::<UObject>()).class })
-    }
-    /// `UNetConnection::Driver`: a plain field, no virtual dispatch.
-    unsafe fn connection_driver(&self, conn: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).driver })
-    }
-    /// `UNetConnection::PackageMap`: a plain field, no virtual dispatch.
-    unsafe fn connection_package_map(&self, conn: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).package_map })
-    }
-    /// `UNetConnection::RemoteVersion`: a plain field, no virtual dispatch.
-    unsafe fn connection_remote_version(&self, conn: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).remote_version })
-    }
-    /// `UNetConnection::RemoteVersion = V`: a plain field assignment.
-    unsafe fn connection_set_remote_version(&self, conn: *mut c_void, v: i32) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).remote_version = v };
-        Ok(())
-    }
-    /// `UNetConnection::State = USOCK_Closed`: a plain field assignment.
-    unsafe fn connection_set_state_closed(&self, conn: *mut c_void) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).state = USOCK_CLOSED };
-        Ok(())
-    }
-    /// `UNetConnection::NegotiatedVer = V`: a plain field assignment.
-    unsafe fn connection_set_negotiated_ver(&self, conn: *mut c_void, v: i32) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).negotiated_ver = v };
-        Ok(())
-    }
-    /// `UNetConnection::Challenge`: a plain field, no virtual dispatch.
-    unsafe fn connection_challenge(&self, conn: *mut c_void) -> Result<u32, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).challenge as u32 })
-    }
-    /// `UNetConnection::Challenge = V`: a plain field assignment.
-    unsafe fn connection_set_challenge(&self, conn: *mut c_void, v: u32) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).challenge = v as i32 };
-        Ok(())
-    }
-    /// `UNetConnection::UserFlags = V`: a plain field assignment.
-    unsafe fn connection_set_user_flags(&self, conn: *mut c_void, v: i32) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).user_flags = v };
-        Ok(())
-    }
-    /// `UNetConnection::CurrentNetSpeed = V`: a plain field assignment.
-    unsafe fn connection_set_current_net_speed(
-        &self,
-        conn: *mut c_void,
-        v: i32,
-    ) -> Result<(), ()> {
-        unsafe { (*conn.cast::<UNetConnection>()).current_net_speed = v };
-        Ok(())
-    }
-    /// `UNetConnection::CurrentNetSpeed`: a plain field, no virtual dispatch.
-    unsafe fn connection_current_net_speed(&self, conn: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).current_net_speed })
-    }
-    /// `UNetConnection::Actor`: a plain field, no virtual dispatch.
-    unsafe fn connection_actor(&self, conn: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*conn.cast::<UNetConnection>()).actor })
-    }
-    /// `UChannel::Connection`: a plain field, no virtual dispatch.
-    unsafe fn channel_connection(&self, ch: *mut c_void) -> Result<*mut c_void, ()> {
-        Ok(unsafe { (*ch.cast::<UChannel>()).connection })
-    }
-    /// `UChannel::ChType`: a plain field, no virtual dispatch.
-    unsafe fn channel_ch_type(&self, ch: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*ch.cast::<UChannel>()).ch_type })
-    }
-    /// `UChannel::ChIndex`: a plain field, no virtual dispatch.
-    unsafe fn channel_ch_index(&self, ch: *mut c_void) -> Result<i32, ()> {
-        Ok(unsafe { (*ch.cast::<UChannel>()).ch_index })
     }
 }
 
@@ -396,21 +273,21 @@ pub type Hp2LevelNetContinuation = unsafe extern "C" fn(*mut c_void, *mut c_void
 macro_rules! value {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = std::mem::MaybeUninit::uninit();
-        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(()); }
+        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(ServiceFailure); }
         out.assume_init()
     }};
 }
 macro_rules! action {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
-        if ($callback)($($arg),*) != 0 { return Err(()); }
+        if ($callback)($($arg),*) != 0 { return Err(ServiceFailure); }
     }};
 }
 
 unsafe fn with_string<T>(
     s: &Hp2LevelNetServices,
     source: *mut c_void,
-    body: impl FnOnce(*mut c_void) -> Result<T, ()>,
-) -> Result<T, ()> {
+    body: impl FnOnce(*mut c_void) -> Result<T, ServiceFailure>,
+) -> Result<T, ServiceFailure> {
     unsafe {
         scoped(
             |context, resume| (s.string_scope)(source, context, resume),
@@ -421,15 +298,15 @@ unsafe fn with_string<T>(
 unsafe fn with_url<T>(
     s: &Hp2LevelNetServices,
     text: *const u32,
-    body: impl FnOnce(*mut c_void) -> Result<T, ()>,
-) -> Result<T, ()> {
+    body: impl FnOnce(*mut c_void) -> Result<T, ServiceFailure>,
+) -> Result<T, ServiceFailure> {
     unsafe { scoped(|context, resume| (s.url_scope)(text, context, resume), body) }
 }
 unsafe fn with_properties<T>(
     s: &Hp2LevelNetServices,
     class: *mut c_void,
-    body: impl FnOnce(*mut c_void) -> Result<T, ()>,
-) -> Result<T, ()> {
+    body: impl FnOnce(*mut c_void) -> Result<T, ServiceFailure>,
+) -> Result<T, ServiceFailure> {
     unsafe {
         scoped(
             |context, resume| (s.property_scope)(class, context, resume),
@@ -471,7 +348,7 @@ pub unsafe fn exec(
     level: *mut c_void,
     cmd0: *const u32,
     ar: *mut c_void,
-) -> Result<i32, ()> {
+) -> Result<i32, ServiceFailure> {
     let lv = level.cast::<ULevel>();
     let mut cmd = cmd0;
     unsafe {
@@ -711,86 +588,86 @@ pub(crate) unsafe fn listen_with<O: ListenOps>(
 
 struct NativeListenOps<'a>(&'a Hp2LevelNetServices);
 impl ListenOps for NativeListenOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
     type Properties = *mut c_void;
-    unsafe fn localize_error(&mut self, level: *mut c_void, error: *mut c_void, key: &'static CStr) -> Result<(), ()> {
+    unsafe fn localize_error(&mut self, level: *mut c_void, error: *mut c_void, key: &'static CStr) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.localize_error_assign, level, error, key.as_ptr()); }
         Ok(())
     }
-    unsafe fn level_linker(&mut self, level: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn level_linker(&mut self, level: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         unsafe { self.0.level_get_linker(level) }
     }
-    unsafe fn load_class(&mut self, actor: bool, name: *const u32) -> Result<*mut c_void, ()> {
+    unsafe fn load_class(&mut self, actor: bool, name: *const u32) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { value!(self.0.static_load_class, i32::from(actor), name) })
     }
-    unsafe fn construct_driver(&mut self, class: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn construct_driver(&mut self, class: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { value!(self.0.static_construct_net_driver, class) })
     }
-    unsafe fn init_driver(&mut self, driver: *mut c_void, level: *mut c_void, url: *mut c_void, error: *mut c_void) -> Result<bool, ()> {
+    unsafe fn init_driver(&mut self, driver: *mut c_void, level: *mut c_void, url: *mut c_void, error: *mut c_void) -> Result<bool, ServiceFailure> {
         Ok(unsafe { value!(self.0.netdriver_init_listen, driver, level, url, error) } != 0)
     }
-    unsafe fn delete_driver(&mut self, driver: *mut c_void) -> Result<(), ()> {
+    unsafe fn delete_driver(&mut self, driver: *mut c_void) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.netdriver_delete, driver); }
         Ok(())
     }
-    unsafe fn error_text(&mut self, error: *mut c_void) -> Result<*const u32, ()> {
+    unsafe fn error_text(&mut self, error: *mut c_void) -> Result<*const u32, ServiceFailure> {
         Ok(unsafe { value!(self.0.fstring_text, error) })
     }
-    unsafe fn log(&mut self, text: *const u32) -> Result<(), ()> {
+    unsafe fn log(&mut self, text: *const u32) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.debugf_log, text); }
         Ok(())
     }
-    unsafe fn game_engine(&mut self, engine: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn game_engine(&mut self, engine: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { value!(self.0.cast_game_engine, engine) })
     }
-    unsafe fn build_master_map(&mut self, engine: *mut c_void, driver: *mut c_void, level: *mut c_void) -> Result<(), ()> {
+    unsafe fn build_master_map(&mut self, engine: *mut c_void, driver: *mut c_void, level: *mut c_void) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.game_build_server_master_map, engine, driver, level); }
         Ok(())
     }
-    unsafe fn server_actor_count(&mut self, engine: *mut c_void) -> Result<i32, ()> {
+    unsafe fn server_actor_count(&mut self, engine: *mut c_void) -> Result<i32, ServiceFailure> {
         Ok(unsafe { value!(self.0.game_engine_server_actors_num, engine) })
     }
-    unsafe fn server_actor_text(&mut self, engine: *mut c_void, index: i32) -> Result<*const u32, ()> {
+    unsafe fn server_actor_text(&mut self, engine: *mut c_void, index: i32) -> Result<*const u32, ServiceFailure> {
         Ok(unsafe { value!(self.0.game_engine_server_actor_text, engine, index) })
     }
-    unsafe fn parse_token(&mut self, stream: &mut *const u32, buffer: &mut [u32; 240]) -> Result<bool, ()> {
+    unsafe fn parse_token(&mut self, stream: &mut *const u32, buffer: &mut [u32; 240]) -> Result<bool, ServiceFailure> {
         Ok(unsafe { value!(self.0.parse_token_buf, stream, buffer.as_mut_ptr(), 240, 1) } != 0)
     }
-    unsafe fn spawn_actor(&mut self, level: *mut c_void, class: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn spawn_actor(&mut self, level: *mut c_void, class: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         unsafe {
             crate::level_spawn_actor::virtual_spawn_actor(
                 level, class, FName { index: 0 }, std::ptr::null_mut(), std::ptr::null_mut(),
                 FVector { x: 0.0, y: 0.0, z: 0.0 }, FRotator { pitch: 0, yaw: 0, roll: 0 },
                 std::ptr::null_mut(), 0, 0,
-            ).map(|actor| actor as *mut c_void).map_err(|_| ())
+            ).map(|actor| actor as *mut c_void).map_err(|_| ServiceFailure)
         }
     }
-    unsafe fn find_equals(&mut self, text: *const u32) -> Result<*const u32, ()> {
+    unsafe fn find_equals(&mut self, text: *const u32) -> Result<*const u32, ServiceFailure> {
         Ok(unsafe { value!(self.0.app_strchr, text, u32::from(b'=')) })
     }
     unsafe fn with_properties<T>(&mut self, class: *mut c_void,
-        body: impl FnOnce(&mut Self, &mut Self::Properties) -> Result<T, ()>) -> Result<T, ()> {
+        body: impl FnOnce(&mut Self, &mut Self::Properties) -> Result<T, ServiceFailure>) -> Result<T, ServiceFailure> {
         let services = self.0;
         unsafe { with_properties(services, class, |mut properties| body(self, &mut properties)) }
     }
-    unsafe fn property_valid(&mut self, properties: &mut Self::Properties) -> Result<bool, ()> {
+    unsafe fn property_valid(&mut self, properties: &mut Self::Properties) -> Result<bool, ServiceFailure> {
         Ok(unsafe { value!(self.0.tfield_iter_valid, *properties) } != 0)
     }
-    unsafe fn property_next(&mut self, properties: &mut Self::Properties) -> Result<(), ()> {
+    unsafe fn property_next(&mut self, properties: &mut Self::Properties) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.tfield_iter_next, *properties); }
         Ok(())
     }
-    unsafe fn property_name_matches(&mut self, properties: &mut Self::Properties, name: *const u32) -> Result<bool, ()> {
+    unsafe fn property_name_matches(&mut self, properties: &mut Self::Properties, name: *const u32) -> Result<bool, ServiceFailure> {
         Ok(unsafe { value!(self.0.uproperty_name_stricmp, *properties, name) } == 0)
     }
-    unsafe fn property_is_config(&mut self, properties: &mut Self::Properties) -> Result<bool, ()> {
+    unsafe fn property_is_config(&mut self, properties: &mut Self::Properties) -> Result<bool, ServiceFailure> {
         Ok(unsafe { value!(self.0.uproperty_is_config, *properties) } != 0)
     }
-    unsafe fn import_property(&mut self, properties: &mut Self::Properties, text: *const u32, actor: *mut c_void) -> Result<(), ()> {
+    unsafe fn import_property(&mut self, properties: &mut Self::Properties, text: *const u32, actor: *mut c_void) -> Result<(), ServiceFailure> {
         unsafe { action!(self.0.uproperty_import_text, *properties, text, actor); }
         Ok(())
     }
-    unsafe fn level_info(&mut self, level: *mut c_void) -> Result<*mut c_void, ()> {
+    unsafe fn level_info(&mut self, level: *mut c_void) -> Result<*mut c_void, ServiceFailure> {
         Ok(unsafe { value!(self.0.level_get_level_info, level) })
     }
 }
@@ -801,7 +678,7 @@ impl ListenOps for NativeListenOps<'_> {
 /// `level` must be a live `ULevel`; `error` a live `FString` handle.
 pub unsafe fn listen(
     services: &Hp2LevelNetServices, level: *mut c_void, error: *mut c_void,
-) -> Result<i32, ()> {
+) -> Result<i32, ServiceFailure> {
     unsafe { listen_with(&mut NativeListenOps(services), level, error) }
 }
 
@@ -809,7 +686,7 @@ pub unsafe fn listen(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`.
-pub unsafe fn is_server(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i32, ()> {
+pub unsafe fn is_server(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i32, ServiceFailure> {
     let lv = level.cast::<ULevel>();
     unsafe {
         let nd = (*lv).base.net_driver;
@@ -830,16 +707,16 @@ pub unsafe fn is_server(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i
 ///
 /// # Safety
 /// `level` must be a live `ULevel`.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
 pub unsafe fn notify_accepting_connection(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
-) -> Result<i32, ()> {
+) -> Result<i32, ServiceFailure> {
     let lv = level.cast::<ULevel>();
     unsafe {
         let nd = (*lv).base.net_driver;
         if check(s, c"NetDriver", 1328, nd.is_null()) {
-            return Err(());
+            return Err(ServiceFailure);
         }
         if !s.netdriver_server_connection(nd)?.is_null() {
             action!(
@@ -878,17 +755,17 @@ pub unsafe fn notify_accepting_connection(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`; `conn` a live `UNetConnection`.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
 pub unsafe fn notify_accepted_connection(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
     conn: *mut c_void,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     let lv = level.cast::<ULevel>();
     unsafe {
         let nd = (*lv).base.net_driver;
         if check(s, c"NetDriver!=NULL", 1356, nd.is_null()) {
-            return Err(());
+            return Err(ServiceFailure);
         }
         if check(
             s,
@@ -896,7 +773,7 @@ pub unsafe fn notify_accepted_connection(
             1357,
             !s.netdriver_server_connection(nd)?.is_null(),
         ) {
-            return Err(());
+            return Err(ServiceFailure);
         }
         let name = value!(s.uobject_get_name, level);
         let ts = value!(s.app_timestamp);
@@ -922,12 +799,12 @@ pub unsafe fn notify_accepted_connection(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`; `ch` a live `UChannel`.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
 pub unsafe fn notify_accepting_channel(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
     ch: *mut c_void,
-) -> Result<i32, ()> {
+) -> Result<i32, ServiceFailure> {
     // SAFETY: the native caller supplies the source channel/connection/driver graph.
     unsafe {
         crate::level_net_owner::notify_accepting_channel_with(
@@ -946,7 +823,7 @@ pub unsafe fn welcome_player(
     level: *mut c_void,
     conn: *mut c_void,
     optional: *const u32,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     let mut ops = NativeWelcomePlayerOps(s);
     unsafe { crate::level_net_owner::welcome_player_with(&mut ops, level, conn, optional) }
 }
@@ -954,29 +831,29 @@ pub unsafe fn welcome_player(
 struct NativeWelcomePlayerOps<'a>(&'a Hp2LevelNetServices);
 
 impl crate::level_net_owner::WelcomePlayerOps for NativeWelcomePlayerOps<'_> {
-    type Error = ();
+    type Error = ServiceFailure;
 
-    unsafe fn copy_package_map(&mut self, conn: *mut c_void) -> Result<(), ()> {
+    unsafe fn copy_package_map(&mut self, conn: *mut c_void) -> Result<(), ServiceFailure> {
         let connection = conn.cast::<UNetConnection>();
         let driver = unsafe { (*connection).driver.cast::<UNetDriver>() };
         let package_map = unsafe { (*connection).package_map };
         let master_map = unsafe { (*driver).master_map };
-        if unsafe { (self.0.package_map_copy)(package_map, master_map) } == 0 { Ok(()) } else { Err(()) }
+        if unsafe { (self.0.package_map_copy)(package_map, master_map) } == 0 { Ok(()) } else { Err(ServiceFailure) }
     }
 
-    unsafe fn send_package_map(&mut self, conn: *mut c_void) -> Result<(), ()> {
-        if unsafe { (self.0.connection_send_package_map)(conn) } == 0 { Ok(()) } else { Err(()) }
+    unsafe fn send_package_map(&mut self, conn: *mut c_void) -> Result<(), ServiceFailure> {
+        if unsafe { (self.0.connection_send_package_map)(conn) } == 0 { Ok(()) } else { Err(ServiceFailure) }
     }
 
-    unsafe fn welcome_values(&mut self, level: *mut c_void) -> Result<(Vec<u32>, i32), ()> {
+    unsafe fn welcome_values(&mut self, level: *mut c_void) -> Result<(Vec<u32>, i32), ServiceFailure> {
         let outer = unsafe { (*level.cast::<UObject>()).outer };
         let mut name = std::mem::MaybeUninit::uninit();
-        if unsafe { (self.0.uobject_get_name)(outer, name.as_mut_ptr()) } != 0 { return Err(()); }
+        if unsafe { (self.0.uobject_get_name)(outer, name.as_mut_ptr()) } != 0 { return Err(ServiceFailure); }
         let name_ptr = unsafe { name.assume_init() };
         let mut info = std::mem::MaybeUninit::uninit();
-        if unsafe { (self.0.level_get_level_info)(level, info.as_mut_ptr()) } != 0 { return Err(()); }
+        if unsafe { (self.0.level_get_level_info)(level, info.as_mut_ptr()) } != 0 { return Err(ServiceFailure); }
         let info = unsafe { info.assume_init().cast::<ALevelInfo>() };
-        if info.is_null() { return Err(()); }
+        if info.is_null() { return Err(ServiceFailure); }
         let lone = unsafe { (*info).b_lone_player() as i32 };
         let mut units = Vec::new();
         let mut cursor = name_ptr;
@@ -984,14 +861,14 @@ impl crate::level_net_owner::WelcomePlayerOps for NativeWelcomePlayerOps<'_> {
         Ok((units, lone))
     }
 
-    unsafe fn connection_log(&mut self, conn: *mut c_void, message: &[u32]) -> Result<(), ()> {
+    unsafe fn connection_log(&mut self, conn: *mut c_void, message: &[u32]) -> Result<(), ServiceFailure> {
         let mut text = message.to_vec();
         text.push(0);
-        if unsafe { (self.0.connection_log)(conn, text.as_ptr()) } == 0 { Ok(()) } else { Err(()) }
+        if unsafe { (self.0.connection_log)(conn, text.as_ptr()) } == 0 { Ok(()) } else { Err(ServiceFailure) }
     }
 
-    unsafe fn flush_net(&mut self, conn: *mut c_void) -> Result<(), ()> {
-        if unsafe { (self.0.connection_flush_net)(conn) } == 0 { Ok(()) } else { Err(()) }
+    unsafe fn flush_net(&mut self, conn: *mut c_void) -> Result<(), ServiceFailure> {
+        if unsafe { (self.0.connection_flush_net)(conn) } == 0 { Ok(()) } else { Err(ServiceFailure) }
     }
 }
 
@@ -1458,8 +1335,8 @@ struct NativeNotifyReceivedTextOps<'a> {
 }
 
 impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
-    type Error = ();
-    fn invalid_error(&mut self) {}
+    type Error = ServiceFailure;
+    fn invalid_error(&mut self) -> ServiceFailure { ServiceFailure }
 
     unsafe fn call(
         &mut self,
@@ -1467,7 +1344,7 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
         a: usize,
         b: usize,
         c: usize,
-    ) -> Result<usize, ()> {
+    ) -> Result<usize, ServiceFailure> {
         let mut out = std::mem::MaybeUninit::<usize>::new(0);
         let s = self.services;
         let p = |value: usize| value as *mut c_void;
@@ -1558,14 +1435,14 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
                 NotifyTextOp::ConnectionActorPlayerName => (s.connection_actor_player_name)(p(a), out.as_mut_ptr().cast()),
             }
         };
-        if status != 0 { return Err(()); }
+        if status != 0 { return Err(ServiceFailure); }
         Ok(unsafe { out.assume_init() })
     }
 
     unsafe fn with_pre_login<T>(
         &mut self,
-        body: impl FnOnce(&mut Self, *mut c_void, *mut c_void) -> Result<T, ()>,
-    ) -> Result<T, ()> {
+        body: impl FnOnce(&mut Self, *mut c_void, *mut c_void) -> Result<T, ServiceFailure>,
+    ) -> Result<T, ServiceFailure> {
         unsafe {
             with_string(self.services, std::ptr::null_mut(), |error| {
                 with_string(self.services, std::ptr::null_mut(), |fail_code| {
@@ -1582,17 +1459,17 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
         options: *const u32,
         error: *mut c_void,
         fail_code: *mut c_void,
-    ) -> Result<(), ()> {
+    ) -> Result<(), ServiceFailure> {
         if unsafe { (self.services.game_pre_login)(game, conn, options, error, fail_code) } == 0 {
             Ok(())
         } else {
-            Err(())
+            Err(ServiceFailure)
         }
     }
     unsafe fn with_join_error<T>(
         &mut self,
-        body: impl FnOnce(&mut Self, *mut c_void) -> Result<T, ()>,
-    ) -> Result<T, ()> {
+        body: impl FnOnce(&mut Self, *mut c_void) -> Result<T, ServiceFailure>,
+    ) -> Result<T, ServiceFailure> {
         unsafe {
             with_string(self.services, std::ptr::null_mut(), |error| {
                 self.join_error = error;
@@ -1606,8 +1483,8 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     unsafe fn with_url<T>(
         &mut self,
         text: *const u32,
-        body: impl FnOnce(&mut Self, *mut c_void) -> Result<T, ()>,
-    ) -> Result<T, ()> {
+        body: impl FnOnce(&mut Self, *mut c_void) -> Result<T, ServiceFailure>,
+    ) -> Result<T, ServiceFailure> {
         unsafe { with_url(self.services, text, |url| body(self, url)) }
     }
 }
@@ -1622,7 +1499,7 @@ pub unsafe fn notify_received_text(
     level: *mut c_void,
     conn: *mut c_void,
     text: *const u32,
-) -> Result<(), ()> {
+) -> Result<(), ServiceFailure> {
     let mut ops = NativeNotifyReceivedTextOps {
         services: s,
         join_error: std::ptr::null_mut(),
@@ -1636,12 +1513,12 @@ pub unsafe fn notify_received_text(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`.
-pub unsafe fn notify_sending_file(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i32, ()> {
+pub unsafe fn notify_sending_file(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i32, ServiceFailure> {
     let lv = level.cast::<ULevel>();
     unsafe {
         let server = !s.netdriver_server_connection((*lv).base.net_driver)?.is_null();
         crate::level_net_owner::file_send_admission(server, |message| {
-            if (s.debugf_dev_net)(message.as_ptr()) == 0 { Ok(()) } else { Err(()) }
+            if (s.debugf_dev_net)(message.as_ptr()) == 0 { Ok(()) } else { Err(ServiceFailure) }
         }).map(i32::from)
     }
 }
@@ -1652,11 +1529,11 @@ pub unsafe fn notify_sending_file(s: &Hp2LevelNetServices, level: *mut c_void) -
 ///
 /// # Safety
 /// `s` must be a fully populated services table.
-#[allow(clippy::result_unit_err)] // Err(()) = C++ exception pending; the unit error carries no payload.
-pub unsafe fn notify_received_file(s: &Hp2LevelNetServices) -> Result<(), ()> {
+#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+pub unsafe fn notify_received_file(s: &Hp2LevelNetServices) -> Result<(), ServiceFailure> {
     unsafe {
         if (s.app_errorf)(lit!("Level received unexpected file").as_ptr()) != 0 {
-            Err(())
+            Err(ServiceFailure)
         } else {
             Ok(())
         }
@@ -1666,23 +1543,23 @@ pub unsafe fn notify_received_file(s: &Hp2LevelNetServices) -> Result<(), ()> {
 struct NativeAcceptChannelOps<'a>(&'a Hp2LevelNetServices);
 
 impl crate::level_net_owner::AcceptChannelOps for NativeAcceptChannelOps<'_> {
-    type Error = ();
-    fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> Result<(), ()> {
-        if check(self.0, expression, line, !valid) { Err(()) } else { Ok(()) }
+    type Error = ServiceFailure;
+    fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> Result<(), ServiceFailure> {
+        if check(self.0, expression, line, !valid) { Err(ServiceFailure) } else { Ok(()) }
     }
     unsafe fn with_full_name<T>(
         &mut self,
         object: *mut UObject,
-        body: impl FnOnce(&mut Self, *const u32) -> Result<T, ()>,
-    ) -> Result<T, ()> {
+        body: impl FnOnce(&mut Self, *const u32) -> Result<T, ServiceFailure>,
+    ) -> Result<T, ServiceFailure> {
         // SAFETY: the common policy passes a native level and checks thunk status.
         let source = unsafe { value!(self.0.uobject_get_full_name, object.cast()) };
         body(self, source)
     }
-    fn log(&mut self, message: &[u32]) -> Result<(), ()> {
+    fn log(&mut self, message: &[u32]) -> Result<(), ServiceFailure> {
         // SAFETY: fmt supplies a live NUL-terminated native TCHAR buffer.
         unsafe {
-            if (self.0.debugf_dev_net)(message.as_ptr()) == 0 { Ok(()) } else { Err(()) }
+            if (self.0.debugf_dev_net)(message.as_ptr()) == 0 { Ok(()) } else { Err(ServiceFailure) }
         }
     }
 }

@@ -171,15 +171,15 @@ pub unsafe fn final_digest(digest: *mut u8, context: *mut Sha256Context) {
     let digest = unsafe { std::slice::from_raw_parts_mut(digest, 32) };
     // SAFETY: `context` is valid per this function's contract.
     let state = unsafe { (*context).state };
-    for (word, chunk) in state.iter().zip(digest.chunks_exact_mut(4)) {
+    for (word, chunk) in state.iter().zip(digest.as_chunks_mut::<4>().0) {
         chunk.copy_from_slice(&word.to_be_bytes());
     }
 }
 
 fn transform(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut schedule = [0u32; 64];
-    for (word, bytes) in schedule[..16].iter_mut().zip(block.chunks_exact(4)) {
-        *word = u32::from_be_bytes(bytes.try_into().expect("four-byte word"));
+    for (word, bytes) in schedule[..16].iter_mut().zip(block.as_chunks::<4>().0) {
+        *word = u32::from_be_bytes(*bytes);
     }
     for index in 16..64 {
         let s0 = schedule[index - 15].rotate_right(7)

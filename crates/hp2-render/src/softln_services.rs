@@ -8,6 +8,7 @@
 //! callback boundary. Only `RenderLine`/`DeviceLine` reach native methods
 //! (`URender::Draw3DLine`/`URenderDevice::Draw3DLine`) and stay leaves.
 
+use crate::RenderError;
 use core::ffi::c_void;
 use hp2_abi::engine::generated::{APlayerPawn, UViewport};
 use hp2_abi::render_scene::FSceneNode;
@@ -54,13 +55,13 @@ impl Native {
     pub unsafe fn from_raw(
         services: *const Hp2SoftlnServices,
         frame: *const c_void,
-    ) -> Result<Self, ()> {
+    ) -> Result<Self, RenderError> {
         if services.is_null() || frame.is_null() {
-            return Err(());
+            return Err(RenderError);
         }
         let services = unsafe { services.read() };
         if services.invoke.is_none() {
-            return Err(());
+            return Err(RenderError);
         }
         Ok(Self {
             services,
@@ -83,40 +84,40 @@ impl Native {
         }
     }
 
-    pub fn rend_map(&self) -> Result<i32, ()> {
-        let actor = self.actor().ok_or(())?;
+    pub fn rend_map(&self) -> Result<i32, RenderError> {
+        let actor = self.actor().ok_or(RenderError)?;
         Ok(unsafe { (*actor).rend_map })
     }
-    pub fn zoom(&self) -> Result<f32, ()> {
+    pub fn zoom(&self) -> Result<f32, RenderError> {
         Ok(unsafe { (*self.frame).zoom })
     }
-    pub fn fx2(&self) -> Result<f32, ()> {
+    pub fn fx2(&self) -> Result<f32, RenderError> {
         Ok(unsafe { (*self.frame).fx2 })
     }
-    pub fn fy2(&self) -> Result<f32, ()> {
+    pub fn fy2(&self) -> Result<f32, RenderError> {
         Ok(unsafe { (*self.frame).fy2 })
     }
-    pub fn proj_z(&self) -> Result<f32, ()> {
+    pub fn proj_z(&self) -> Result<f32, RenderError> {
         Ok(unsafe { (*self.frame).proj.z })
     }
-    pub fn coords(&self) -> Result<FCoords, ()> {
+    pub fn coords(&self) -> Result<FCoords, RenderError> {
         Ok(unsafe { (*self.frame).coords })
     }
     /// `UViewport::IsOrtho`: `Actor->RendMap` is one of the three ortho maps.
-    pub fn is_ortho(&self) -> Result<bool, ()> {
+    pub fn is_ortho(&self) -> Result<bool, RenderError> {
         let rend_map = self.rend_map()?;
         Ok((REN_ORTH_XY..=REN_ORTH_YZ).contains(&rend_map))
     }
-    pub fn ortho_zoom(&self) -> Result<f32, ()> {
-        let actor = self.actor().ok_or(())?;
+    pub fn ortho_zoom(&self) -> Result<f32, RenderError> {
+        let actor = self.actor().ok_or(RenderError)?;
         Ok(unsafe { (*actor).base.ortho_zoom })
     }
     /// Rust-owned global; never crosses the native boundary.
-    pub fn unit_coords(&self) -> Result<FCoords, ()> {
+    pub fn unit_coords(&self) -> Result<FCoords, RenderError> {
         Ok(hp2_core::math::unit_coords())
     }
     /// Rust-owned global; never crosses the native boundary.
-    pub fn trig_table(&self) -> Result<&'static [f32; hp2_core::math::NUM_ANGLES], ()> {
+    pub fn trig_table(&self) -> Result<&'static [f32; hp2_core::math::NUM_ANGLES], RenderError> {
         Ok(hp2_core::math::trig_table())
     }
 
@@ -126,7 +127,7 @@ impl Native {
         start: FVector,
         end: FVector,
         flags: u32,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let line = Hp2SoftlnLine {
             points: [start.x, start.y, start.z, end.x, end.y, end.z],
             flags,
@@ -139,12 +140,12 @@ impl Native {
                 core::ptr::null_mut(),
             )
         };
-        if status == 0 { Ok(()) } else { Err(()) }
+        if status == 0 { Ok(()) } else { Err(RenderError) }
     }
-    pub fn render_line(&self, start: FVector, end: FVector, flags: u32) -> Result<(), ()> {
+    pub fn render_line(&self, start: FVector, end: FVector, flags: u32) -> Result<(), RenderError> {
         self.line(Hp2SoftlnLeaf::RenderLine, start, end, flags)
     }
-    pub fn device_line(&self, start: FVector, end: FVector, flags: u32) -> Result<(), ()> {
+    pub fn device_line(&self, start: FVector, end: FVector, flags: u32) -> Result<(), RenderError> {
         self.line(Hp2SoftlnLeaf::DeviceLine, start, end, flags)
     }
 }

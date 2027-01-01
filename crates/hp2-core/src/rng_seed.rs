@@ -313,7 +313,7 @@ mod tests {
             // SAFETY: the literal is NUL-terminated; both outputs are null.
             unsafe {
                 prepare(
-                    b"1\0".as_ptr(),
+                    c"1".as_ptr().cast(),
                     RAND_MAX,
                     std::ptr::null_mut(),
                     std::ptr::null_mut(),
@@ -341,7 +341,7 @@ mod tests {
             // SAFETY: the literal is NUL-terminated; `requested` is live.
             unsafe {
                 prepare(
-                    b"1\0".as_ptr(),
+                    c"1".as_ptr().cast(),
                     RAND_MAX,
                     &mut requested,
                     std::ptr::null_mut(),
@@ -359,7 +359,7 @@ mod tests {
             // SAFETY: the literal is NUL-terminated; `effective_seed` is live.
             unsafe {
                 prepare(
-                    b"1\0".as_ptr(),
+                    c"1".as_ptr().cast(),
                     RAND_MAX,
                     std::ptr::null_mut(),
                     &mut effective_seed,
@@ -379,7 +379,7 @@ mod tests {
         let slot = std::ptr::addr_of_mut!(aliased);
         // SAFETY: both output arguments are the same live, writable slot.
         assert_eq!(
-            unsafe { prepare(b"0\0".as_ptr(), RAND_MAX, slot, slot) },
+            unsafe { prepare(c"0".as_ptr().cast(), RAND_MAX, slot, slot) },
             DiagnosticRngSeedBootstrap::Accepted,
             "aliased bootstrap outputs lost effective-seed publication order"
         );

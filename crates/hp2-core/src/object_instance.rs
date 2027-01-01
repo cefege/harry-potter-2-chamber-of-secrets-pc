@@ -533,7 +533,7 @@ pub unsafe fn execute_core_console_with<'access, 'borrow>(
     ) -> crate::core_access::RuntimeResult<()>,
 ) -> crate::core_access::RuntimeResult<bool> {
     use crate::core_access::RuntimeError;
-    use hp2_abi::engine::generated::{UFunction, UObject};
+    use hp2_abi::engine::generated::UFunction;
     if object.is_null() || command.is_null() {
         return Err(RuntimeError::new("Invalid canonical ScriptConsoleExec arguments"));
     }

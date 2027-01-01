@@ -194,6 +194,7 @@ fn failed_checks_stop_before_later_mutations_and_keep_original_order() {
 
 struct Scan {
     table: *mut ObjectStorage,
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
     created: Vec<Box<Object>>,
     seen: Vec<i32>,
     fail: bool,

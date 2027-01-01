@@ -251,16 +251,29 @@ pub enum Hp2LauncherWorldCollisionProtocol {
     Full,
 }
 
+/// More than one world collision gate was requested; native reports it with
+/// the conflict `appErrorf`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldCollisionGateConflict;
+
+impl std::fmt::Display for WorldCollisionGateConflict {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("at most one world collision gate (full, touch, bump) may be requested")
+    }
+}
+
+impl std::error::Error for WorldCollisionGateConflict {}
+
 /// Replaces the world collision gate validation and protocol selection
-/// (2296-2307): at most one of the three gates may be requested; `Err(())`
-/// is the conflict `appErrorf`, `Ok(None)` is "no gate requested".
+/// (2296-2307): at most one of the three gates may be requested; `Err` is the
+/// conflict `appErrorf`, `Ok(None)` is "no gate requested".
 pub fn validate_world_collision_protocol(
     full: bool,
     touch: bool,
     bump: bool,
-) -> Result<Option<Hp2LauncherWorldCollisionProtocol>, ()> {
+) -> Result<Option<Hp2LauncherWorldCollisionProtocol>, WorldCollisionGateConflict> {
     if (full && (touch || bump)) || (touch && bump) {
-        return Err(());
+        return Err(WorldCollisionGateConflict);
     }
     if bump {
         Ok(Some(Hp2LauncherWorldCollisionProtocol::Bump))
@@ -377,7 +390,7 @@ pub unsafe fn run_after_launcher(services: &Hp2LauncherBootServices) -> Result<i
     let touch = services.call(WorldCollisionTouchEnabled, 0)? != 0;
     let bump = services.call(WorldCollisionBumpEnabled, 0)? != 0;
     match validate_world_collision_protocol(full, touch, bump) {
-        Err(()) => {
+        Err(WorldCollisionGateConflict) => {
             services.call(ErrorWorldCollisionConflict, 0)?;
         }
         Ok(Some(protocol)) => {
@@ -483,7 +496,7 @@ mod tests {
     fn world_collision_protocol_selects_bump_over_touch_over_full() {
         assert!(matches!(
             validate_world_collision_protocol(true, false, true),
-            Err(())
+            Err(WorldCollisionGateConflict)
         ));
         assert!(matches!(
             validate_world_collision_protocol(false, false, true).unwrap(),
@@ -585,7 +598,10 @@ mod tests {
         0
     }
 
-    fn run_with_script(script: &[(&'static str, i32)]) -> (Result<Option<i32>, i32>, Vec<(&'static str, i32)>) {
+    /// `(leaf name, integer)`: a scripted return value or a recorded call argument.
+    type LeafCall = (&'static str, i32);
+
+    fn run_with_script(script: &[LeafCall]) -> (Result<Option<i32>, i32>, Vec<LeafCall>) {
         CALLS.with(|c| c.borrow_mut().clear());
         SCRIPT.with(|s| {
             let mut s = s.borrow_mut();

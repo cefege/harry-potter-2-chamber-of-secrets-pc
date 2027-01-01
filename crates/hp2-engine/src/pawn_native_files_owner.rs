@@ -7,9 +7,7 @@ use hp2_core::{
     name_owner::FindName,
 };
 use hp2_core::native_path::{from_utf32, from_utf16_units, path_from_units, path_to_units, to_utf16};
-use std::{ffi::CStr, path::PathBuf, ptr};
-#[cfg(not(windows))]
-use std::os::unix::ffi::OsStrExt;
+use std::ptr;
 
 
 struct CoreMapNameOps<'a> {
@@ -681,25 +679,6 @@ fn command_line_cd_path(access: CoreAccess<'_>) -> RuntimeResult<Option<Vec<u32>
     Ok(parsed.then(|| value.into_iter().take_while(|&unit| unit != 0).collect()))
 }
 
-unsafe fn bytes_path(path: *const u8) -> PathBuf {
-    let bytes = unsafe { CStr::from_ptr(path.cast()) }.to_bytes();
-    #[cfg(not(windows))]
-    return PathBuf::from(std::ffi::OsStr::from_bytes(bytes));
-    #[cfg(windows)]
-    return PathBuf::from(std::str::from_utf8(bytes).unwrap_or(""));
-}
-
-unsafe fn tchar_string(text: *const std::ffi::c_void) -> RuntimeResult<String> {
-    let units = unsafe { tchar_units(text) }?;
-    let mut output = String::new();
-    for unit in units {
-        let character = char::from_u32(unit)
-            .ok_or_else(|| RuntimeError::new("Filesystem path contains invalid TCHAR data"))?;
-        output.push(character);
-    }
-    Ok(output)
-}
-
 unsafe fn tchar_units(text: *const std::ffi::c_void) -> RuntimeResult<Vec<u32>> {
     if text.is_null() { return Err(RuntimeError::new("Null filesystem text")); }
     let native = text.cast::<hp2_core::ansi::Tchar>();
@@ -722,10 +701,6 @@ fn wide(value: &str) -> Vec<u32> {
     value.chars().map(u32::from).chain([0]).collect()
 }
 
-
-fn path_to_utf16(path: &std::path::Path) -> RuntimeResult<Vec<u16>> {
-    to_utf16(&path_to_units(path)?)
-}
 
 
 /// Resets the live local viewport input class's configuration in source order.

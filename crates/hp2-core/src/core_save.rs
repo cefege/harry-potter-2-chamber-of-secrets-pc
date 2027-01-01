@@ -225,7 +225,7 @@ impl SaveMapping<'_> {
         if object.is_null() { return Ok(()); }
         match self.mode {
             TagTraversal::Exports => unsafe { tag_export(self.access, self.linker, object, self) },
-            TagTraversal::Imports => unsafe { tag_import(self.access, self.linker, object, self) },
+            TagTraversal::Imports => unsafe { tag_import(self.linker, object, self) },
             TagTraversal::None => Err(save_error("Reference visited outside a package tagging pass")),
         }
     }
@@ -273,7 +273,7 @@ unsafe fn tag_export(access: CoreAccess<'_>, linker: *mut OwnedLinkerSave, objec
     if unsafe { (*object).object_flags } & (RF_TRANSIENT | RF_TAG_EXP) != 0 { return Ok(()); }
     if !object_is_in(access, object, context.outer)? { return Ok(()); }
     unsafe { (*object).object_flags |= RF_TAG_EXP; }
-    apply_load_context(access, object)?;
+    apply_load_context(object)?;
     let archive = ObjectArchive::tag_exports(save_archive_flags(), map);
     let class = unsafe { (*object).class.cast::<UObject>() };
     let outer = unsafe { (*object).outer.cast::<UObject>() };
@@ -282,7 +282,7 @@ unsafe fn tag_export(access: CoreAccess<'_>, linker: *mut OwnedLinkerSave, objec
     unsafe { access.serialize_object(object, &archive) }
 }
 
-unsafe fn tag_import(access: CoreAccess<'_>, linker: *mut OwnedLinkerSave, object: *mut UObject, map: &SaveMapping<'_>) -> RuntimeResult<()> {
+unsafe fn tag_import(linker: *mut OwnedLinkerSave, object: *mut UObject, map: &SaveMapping<'_>) -> RuntimeResult<()> {
     if object.is_null() { return Ok(()); }
     let flags = unsafe { (*object).object_flags };
     if flags & RF_TRANSIENT != 0 && flags & RF_PUBLIC == 0 { return Ok(()); }
@@ -294,7 +294,7 @@ unsafe fn tag_import(access: CoreAccess<'_>, linker: *mut OwnedLinkerSave, objec
     })?;
     if flags & RF_TAG_EXP != 0 || flags & RF_TAG_IMP != 0 { return Ok(()); }
     unsafe { (*object).object_flags |= RF_TAG_IMP; }
-    apply_load_context(access, object)?;
+    apply_load_context(object)?;
     let outer = unsafe { (*object).outer.cast::<UObject>() };
     if !outer.is_null() { map.traverse(outer)?; }
     Ok(())
@@ -317,7 +317,7 @@ fn save_archive_flags() -> ArchiveFlags {
     ArchiveFlags::new(constants.version as u16, constants.licensee as u16, true)
 }
 
-fn apply_load_context(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
+fn apply_load_context(object: *mut UObject) -> RuntimeResult<()> {
     let constants = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS;
     let flags = unsafe { (*object).object_flags };
     let mut load = 0;
@@ -702,9 +702,6 @@ impl<'a> PackageSaveOps for DirectSaveOps<'a> {
     fn set_name_usage(&mut self, name: i32, usage: i32) -> RuntimeResult<()> {
         self.with_tail(|tail| { tail.name_usage.insert(name, usage); Ok(()) })
     }
-    fn name_usage(&mut self, name: i32) -> RuntimeResult<i32> {
-        Ok(self.owner().tail()?.name_usage.get(&name).copied().unwrap_or(0))
-    }
     fn find_name(&mut self, name: i32) -> RuntimeResult<Option<usize>> {
         Ok(self.owner().tail()?.names.iter().position(|candidate| *candidate == name))
     }
@@ -833,9 +830,6 @@ impl<'a> PackageSaveOps for DirectSaveOps<'a> {
     fn set_object_usage(&mut self, object: *mut UObject, usage: i32) -> RuntimeResult<()> {
         if object.is_null() { return Err(save_error("Null object map identity")); }
         self.with_tail(|tail| { tail.object_indices.insert(object as usize, usage); Ok(()) })
-    }
-    fn object_usage(&mut self, object: *mut UObject) -> RuntimeResult<i32> {
-        self.owner().tail()?.object_indices.get(&(object as usize)).copied().ok_or_else(|| save_error("Object missing from package map"))
     }
 
     fn original_export_count(&mut self) -> RuntimeResult<usize> {
@@ -1065,8 +1059,8 @@ fn fill_guid(guid: &mut [u32; 4]) -> RuntimeResult<()> {
     }
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    for (word, bytes) in guid.iter_mut().zip(bytes.chunks_exact(4)) {
-        *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    for (word, chunk) in guid.iter_mut().zip(bytes.as_chunks::<4>().0) {
+        *word = u32::from_le_bytes(*chunk);
     }
     Ok(())
 }

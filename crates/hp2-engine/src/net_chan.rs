@@ -540,7 +540,7 @@ macro_rules! checked {
     ($s:expr,$expr:literal,$line:expr) => {
         call!(($s.chan_check_failed)(
             concat!($expr, "\0").as_ptr().cast(),
-            b"UnChan.cpp\0".as_ptr().cast(),
+            c"UnChan.cpp".as_ptr().cast(),
             $line
         ))
     };
@@ -559,7 +559,7 @@ impl ChannelTickOps for NativeChannelTickOps<'_> {
         unsafe {
             call!((self.0.chan_check_failed)(
                 expression.as_ptr(),
-                b"UnChan.cpp\0".as_ptr().cast(),
+                c"UnChan.cpp".as_ptr().cast(),
                 line,
             ));
             Ok(())
@@ -1044,7 +1044,7 @@ impl SendBunchOps for NativeSendBunchOps<'_> {
         let status = unsafe {
             (self.0.chan_check_failed)(
                 expression.as_ptr().cast(),
-                b"UnChan.cpp\0".as_ptr().cast(),
+                c"UnChan.cpp".as_ptr().cast(),
                 line,
             )
         };
@@ -2891,7 +2891,7 @@ struct NativeActorOps<'a> {
 impl ActorSetActorOps for NativeActorOps<'_> {
     type Error = Thrown;
     unsafe fn check_fail(&mut self, expression: &'static std::ffi::CStr, line: i32) -> Result<(), Thrown> { unsafe {
-        call!((self.services.chan_check_failed)(expression.as_ptr(), b"UnChan.cpp\0".as_ptr().cast(), line));
+        call!((self.services.chan_check_failed)(expression.as_ptr(), c"UnChan.cpp".as_ptr().cast(), line));
         Err(Thrown)
     }}
     unsafe fn actor_class(&mut self, actor: *mut c_void) -> Result<*mut UClass, Thrown> { unsafe {

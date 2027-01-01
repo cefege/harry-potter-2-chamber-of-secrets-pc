@@ -317,8 +317,10 @@ enum Event {
 }
 #[derive(Default)]
 struct Heap {
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
     objects: Vec<Box<Object>>,
     slots: Vec<*mut c_void>,
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
     names: Vec<Box<Object>>,
     name_slots: Vec<*mut c_void>,
     events: Vec<Event>,

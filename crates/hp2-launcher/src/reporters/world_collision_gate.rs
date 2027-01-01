@@ -755,6 +755,18 @@ impl Default for EventCapture {
 }
 
 
+/// A movement event arrived while the observer was already recording one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MovementReentered;
+
+impl std::fmt::Display for MovementReentered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("world collision movement event was reentered")
+    }
+}
+
+impl std::error::Error for MovementReentered {}
+
 /// Independent synchronous event sink; it can be entered while `State::run`
 /// is inside a canonical movement operation.
 #[derive(Clone, Default)]
@@ -766,8 +778,8 @@ impl MovementObserver {
         event: MovementEvent,
         recipient: *mut c_void,
         other: *mut c_void,
-    ) -> Result<(), ()> {
-        let mut capture = self.0.try_borrow_mut().map_err(|_| ())?;
+    ) -> Result<(), MovementReentered> {
+        let mut capture = self.0.try_borrow_mut().map_err(|_| MovementReentered)?;
         Self::record_into(&mut capture, event, recipient, other);
         Ok(())
     }

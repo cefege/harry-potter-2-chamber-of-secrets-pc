@@ -1,5 +1,6 @@
 //! Core-backed source operations for dynamic actor rendering.
 
+use hp2_render::RenderError;
 use crate::render_owner::{CoreSceneStackOps, RenderGraphState, URender};
 use hp2_abi::engine::generated::{AActor, AParticleFX, APlayerPawn, FBspSurf, FSceneNode, ULevel, UModel, UTexture, UViewport};
 use hp2_abi::FVector;
@@ -150,18 +151,19 @@ impl<'a> CoreDynamicOps<'a> {
         }
     }
 
-    fn remember<T>(&self, result: RuntimeResult<T>) -> Result<T, ()> {
+    fn remember<T>(&self, result: RuntimeResult<T>) -> Result<T, RenderError> {
         result.map_err(|error| {
             self.record(error);
+            RenderError
         })
     }
 
-    fn fail<T>(&self, message: &'static str) -> Result<T, ()> {
+    fn fail<T>(&self, message: &'static str) -> Result<T, RenderError> {
         self.record(RuntimeError::new(message));
-        Err(())
+        Err(RenderError)
     }
 
-    fn model(&self) -> Result<*mut UModel, ()> {
+    fn model(&self) -> Result<*mut UModel, RenderError> {
         if self.frame.is_null() {
             return self.fail("Canonical dynamic renderer has no scene frame");
         }
@@ -176,7 +178,7 @@ impl<'a> CoreDynamicOps<'a> {
         Ok(model)
     }
 
-    fn node(&self, index: i32) -> Result<*mut hp2_abi::render_scene::FBspNode, ()> {
+    fn node(&self, index: i32) -> Result<*mut hp2_abi::render_scene::FBspNode, RenderError> {
         let model = self.model()?;
         let nodes = unsafe { ptr::addr_of!((*model).nodes).read_unaligned() };
         if index < 0 || index >= nodes.array_num || nodes.data.is_null() {
@@ -185,7 +187,7 @@ impl<'a> CoreDynamicOps<'a> {
         Ok(unsafe { nodes.data.cast::<hp2_abi::render_scene::FBspNode>().add(index as usize) })
     }
 
-    fn leaf_slot(&self, leaf: i32) -> Result<*mut *mut FVolActorLink, ()> {
+    fn leaf_slot(&self, leaf: i32) -> Result<*mut *mut FVolActorLink, RenderError> {
         if leaf < 0 {
             return self.fail("Dynamic renderer leaf index is negative");
         }
@@ -212,7 +214,7 @@ impl<'a> CoreDynamicOps<'a> {
         }
     }
 
-    fn surf_slot(&self, surf: i32) -> Result<*mut *mut FActorLink, ()> {
+    fn surf_slot(&self, surf: i32) -> Result<*mut *mut FActorLink, RenderError> {
         if surf < 0 {
             return self.fail("Dynamic renderer surface index is negative");
         }
@@ -232,17 +234,17 @@ impl<'a> CoreDynamicOps<'a> {
         }
     }
 
-    fn allocate_link<T>(&self, value: T, stack: &MemStackOwner) -> Result<*mut T, ()> {
+    fn allocate_link<T>(&self, value: T, stack: &MemStackOwner) -> Result<*mut T, RenderError> {
         let size = i32::try_from(std::mem::size_of::<T>())
-            .map_err(|_| { self.record(RuntimeError::new("Dynamic renderer link allocation size overflow"));  })?;
+            .map_err(|_| { self.record(RuntimeError::new("Dynamic renderer link allocation size overflow")); RenderError })?;
         let ptr = unsafe { stack.push_bytes(size, std::mem::align_of::<T>() as i32) }
-            .map_err(|error| { self.record(error.with_context("dynamic renderer link allocation"));  })?;
+            .map_err(|error| { self.record(error.with_context("dynamic renderer link allocation")); RenderError })?;
         let link = ptr.cast::<T>();
         unsafe { link.write(value); }
         Ok(link)
     }
 
-    fn render_bounds(&self, actor: *mut AActor) -> Result<hp2_abi::FCoords, ()> {
+    fn render_bounds(&self, actor: *mut AActor) -> Result<hp2_abi::FCoords, RenderError> {
         let actor_ref = unsafe { &*actor };
         if !actor_ref.mesh.is_null() {
             return self.remember(unsafe {
@@ -295,7 +297,7 @@ impl<'a> CoreDynamicOps<'a> {
         }
     }
 
-    fn project_box(&self, result: &mut DynamicBounds, visible: &mut bool) -> Result<(), ()> {
+    fn project_box(&self, result: &mut DynamicBounds, visible: &mut bool) -> Result<(), RenderError> {
         let frame = self.frame;
         let mut stats = hp2_render::scene_pipeline::hp2_scene_pipeline_helper_geometry::Hp2ScenePipelineHelperBoundStats::default();
         let viewport = unsafe { ptr::addr_of!((*frame).viewport).read_unaligned().cast::<UViewport>() };
@@ -326,7 +328,7 @@ impl<'a> CoreDynamicOps<'a> {
 }
 
 impl DynamicOps for CoreDynamicOps<'_> {
-    unsafe fn operation(&mut self, frame: *mut hp2_abi::render_scene::FSceneNode, operation: DynamicOperation<'_>) -> Result<(), ()> { unsafe {
+    unsafe fn operation(&mut self, frame: *mut hp2_abi::render_scene::FSceneNode, operation: DynamicOperation<'_>) -> Result<(), RenderError> { unsafe {
         let frame = frame.cast::<FSceneNode>();
         use DynamicOperation as Op;
         match operation {
@@ -420,14 +422,14 @@ impl DynamicOps for CoreDynamicOps<'_> {
             }
             Op::AllocateRaster { start_y, end_y, raster } => {
                 let line_count = end_y.checked_sub(start_y).filter(|count| *count >= 0)
-                    .ok_or_else(|| { self.record(RuntimeError::new("Invalid dynamic raster line range"));  })? as usize;
+                    .ok_or_else(|| { self.record(RuntimeError::new("Invalid dynamic raster line range")); RenderError })? as usize;
                 let bytes = std::mem::size_of::<FRasterPolyHeader>()
-                    .checked_add(line_count.checked_mul(std::mem::size_of::<hp2_abi::render_span::FRasterSpan>()).ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow"));  })?)
-                    .ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow"));  })?;
-                let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("Dynamic raster exceeds memory stack limit"));  })?;
+                    .checked_add(line_count.checked_mul(std::mem::size_of::<hp2_abi::render_span::FRasterSpan>()).ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow")); RenderError })?)
+                    .ok_or_else(|| { self.record(RuntimeError::new("Dynamic raster size overflow")); RenderError })?;
+                let size = i32::try_from(bytes).map_err(|_| { self.record(RuntimeError::new("Dynamic raster exceeds memory stack limit")); RenderError })?;
                 let memory = self.remember(self.graph.dynamic_memory())?;
                 *raster = { memory.push_bytes(size, std::mem::align_of::<FRasterPolyHeader>() as i32) }
-                    .map_err(|error| { self.record(error.with_context("dynamic raster allocation"));  })?.cast();
+                    .map_err(|error| { self.record(error.with_context("dynamic raster allocation")); RenderError })?.cast();
                 Ok(())
             }
             Op::BspSplit { index, split } => {
@@ -452,7 +454,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let memory: &hp2_core::mem_owner::MemStackOwner = match &dynamic {
                     Some(memory) => memory,
                     None => {
-                        let engine = engine.ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner"));  })?;
+                        let engine = engine.ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner")); RenderError })?;
                         if self.span_mark.borrow().is_some() { return self.fail("Dynamic span mark is already active"); }
                         let mark = engine.memory.mark();
                         *self.span_mark.borrow_mut() = Some(mark);
@@ -461,7 +463,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     }
                 };
                 let allocated = { memory.push_bytes(std::mem::size_of::<FSpanBuffer>() as i32, std::mem::align_of::<FSpanBuffer>() as i32) }
-                    .map_err(|error| { self.record(error.with_context("dynamic span allocation"));  })?.cast::<FSpanBuffer>();
+                    .map_err(|error| { self.record(error.with_context("dynamic span allocation")); RenderError })?.cast::<FSpanBuffer>();
                 { allocated.write(std::mem::zeroed()); }
                 if let Some(field) = destination { { field.write(allocated); } }
                 let start = { ptr::addr_of!((*raster).start_y).read_unaligned() };
@@ -469,7 +471,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let stack = memory.as_ptr().cast::<c_void>();
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 { hp2_render::span::alloc_index(&alloc, &mut *allocated, start, end, stack) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span index allocation failed"));  })?;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span index allocation failed")); RenderError })?;
                 *span = allocated;
                 Ok(())
             }
@@ -479,7 +481,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     self.remember(self.graph.dynamic_memory())?
                 } else {
                     let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                        .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic link has no Engine owner"));  })?;
+                        .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic link has no Engine owner")); RenderError })?;
                     { head.write_unaligned(self.allocate_link(FActorLink { actor, next: head.read_unaligned() }, &engine.memory)?); }
                     return Ok(());
                 };
@@ -555,7 +557,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let end = { ptr::addr_of!((*raster).end_y).read_unaligned() };
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 *drawn = { hp2_render::span::copy_from_raster(&alloc, &mut *destination, &*source, start, end, raster.add(1).cast()) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic raster span copy failed"));  })? != 0;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic raster span copy failed")); RenderError })? != 0;
                 Ok(())
             }
             Op::ReleaseSpan { span } => {
@@ -568,13 +570,13 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 if destination.is_null() || source.is_null() { return self.fail("Invalid dynamic span merge buffers"); }
                 let alloc = DynamicSpanAlloc { stacks: &self.stacks, error: &self.error };
                 { hp2_render::span::merge_with(&alloc, &mut *destination, &*source) }
-                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span merge failed"));  })?;
+                    .map_err(|_| { self.record(RuntimeError::new("Canonical dynamic span merge failed")); RenderError })?;
                 Ok(())
             }
             Op::PopSpanMark => {
                 let Some(mark) = self.span_mark.borrow_mut().take() else { return self.fail("Dynamic span-mark cleanup has no active mark"); };
                 let engine = self.access.owner_context::<crate::core_owner::EngineState>()
-                    .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner"));  })?;
+                    .ok_or_else(|| { self.record(RuntimeError::new("Canonical dynamic span has no Engine owner")); RenderError })?;
                 { engine.memory.pop(&mark); }
                 Ok(())
             }
@@ -608,7 +610,7 @@ impl SpanAlloc for DynamicSpanAlloc<'_, '_> {
     }
 }
 
-fn finish<T>(result: Result<T, ()>, ops: &CoreDynamicOps<'_>, message: &'static str) -> RuntimeResult<T> {
+fn finish<T>(result: Result<T, RenderError>, ops: &CoreDynamicOps<'_>, message: &'static str) -> RuntimeResult<T> {
     ops.discard_span_mark();
     let stack_error = ops.stacks.take_error();
     let error = ops.error.borrow_mut().take().or(stack_error);
@@ -617,7 +619,7 @@ fn finish<T>(result: Result<T, ()>, ops: &CoreDynamicOps<'_>, message: &'static 
             Some(error) => Err(error),
             None => Ok(value),
         },
-        Err(()) => Err(error.unwrap_or_else(|| RuntimeError::new(message))),
+        Err(RenderError) => Err(error.unwrap_or_else(|| RuntimeError::new(message))),
     }
 }
 
@@ -655,7 +657,6 @@ pub(super) unsafe fn render_bounds_with_ops(
 ///
 /// # Safety
 /// `render` and `frame` must be live records in the canonical active scene graph.
-
 pub(super) unsafe fn setup_dynamics(
     access: CoreAccess<'_>,
     render: *mut URender,
@@ -754,7 +755,7 @@ pub(super) unsafe fn setup_dynamics(
                         Ok(value) => Ok(value),
                         Err(error) => {
                             *operation_error.borrow_mut() = Some(error);
-                            Err(())
+                            Err(RenderError)
                         }
                     };
                 }
@@ -815,6 +816,7 @@ pub(super) unsafe fn setup_dynamics(
             let actor_ref = { &*actor };
             let mut max_radius = 0.0;
             let light_admitted = hp2_render::sprite::dynamics_light_admitted(|op| {
+                #[expect(clippy::neg_cmp_op_on_partial_ord, reason = "a NaN plane distance must admit the light, as in the original")]
                 let plane_admits = |index: usize, radius: f32| {
                     let plane = { (*frame).view_planes[index] };
                     !(hp2_core::math::plane_dot(plane, actor_ref.location) < -radius)
@@ -1083,7 +1085,7 @@ fn update_dynamic_shadow(
                     max_z: 0.0,
                 };
                 let mut visible = false;
-                ops.project_box(&mut bounds, &mut visible).map_err(|_| ())?;
+                ops.project_box(&mut bounds, &mut visible).map_err(|_| RenderError)?;
                 visible
             }
             _ => false,
@@ -1136,7 +1138,7 @@ fn update_dynamic_shadow(
         })?;
         if event.is_null() {
             ops.record(RuntimeError::new("Canonical dynamic shadow has no Update event"));
-            return Err(());
+            return Err(RenderError);
         }
         let mut level_actor = ptr::null_mut::<AActor>();
         ops.remember(unsafe {
@@ -1150,40 +1152,6 @@ fn update_dynamic_shadow(
         })
     })
     .map_err(|_| ops.error.borrow_mut().take().unwrap_or_else(|| RuntimeError::new("Canonical dynamic shadow dispatch failed")))
-}
-
-fn reflected_actor_object(
-    access: CoreAccess<'_>,
-    actor: *mut AActor,
-    property_name: &str,
-) -> RuntimeResult<*mut c_void> {
-    let object_class = unsafe {
-        ptr::addr_of!((*actor.cast::<hp2_abi::engine::generated::UObject>()).class)
-            .read_unaligned()
-            .cast::<hp2_abi::engine::generated::UClass>()
-    };
-    let name = access.intern_str(property_name, hp2_core::name_owner::FindName::Find)?;
-    let property_class = access.native_class("ObjectProperty")?;
-    let property = unsafe { access.find_field(object_class.cast(), name, property_class) };
-    if property.is_null() {
-        return Ok(ptr::null_mut());
-    }
-    let offset = unsafe {
-        ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UProperty>()).offset)
-            .read_unaligned()
-    };
-    if offset < 0 {
-        return Err(RuntimeError::new(
-            "Canonical dynamic actor object property has a negative offset",
-        ));
-    }
-    Ok(unsafe {
-        actor
-            .cast::<u8>()
-            .add(offset as usize)
-            .cast::<*mut c_void>()
-            .read_unaligned()
-    })
 }
 
 
@@ -1347,7 +1315,8 @@ mod render_host_contracts {
         node.i_front = -1;
         node.i_back = -1;
         let mut model: UModel = unsafe { std::mem::zeroed() };
-        model.nodes.data = ptr::addr_of_mut!(node).cast();
+        let node_ptr = ptr::addr_of_mut!(node);
+        model.nodes.data = node_ptr.cast();
         model.nodes.array_num = 1;
         model.nodes.array_max = 1;
         let mut level: ULevel = unsafe { std::mem::zeroed() };
@@ -1371,8 +1340,11 @@ mod render_host_contracts {
             (4, 0x20, Action::None),  // NF_IsNew.
             (0, 0x08, Action::None),  // Empty planes cannot split solid space.
         ] {
-            node.num_vertices = vertices;
-            node.node_flags = flags;
+            // Write through the pointer the model already holds.
+            unsafe {
+                (*node_ptr).num_vertices = vertices;
+                (*node_ptr).node_flags = flags;
+            }
             let mut split: DynamicBspSplit = unsafe { std::mem::zeroed() };
             unsafe {
                 ops.operation(

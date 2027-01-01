@@ -113,17 +113,29 @@ pub struct Hp2UccServices {
 macro_rules! value {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
         let mut out = mem::MaybeUninit::uninit();
-        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(()); }
+        if ($callback)($($arg,)* out.as_mut_ptr()) != 0 { return Err(UccServiceError); }
         out.assume_init()
     }};
 }
 macro_rules! action {
     ($callback:expr $(, $arg:expr)* $(,)?) => {{
-        if ($callback)($($arg),*) != 0 { return Err(()); }
+        if ($callback)($($arg),*) != 0 { return Err(UccServiceError); }
     }};
 }
 
-type R<T> = core::result::Result<T, ()>;
+/// A native UCC service callback reported failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UccServiceError;
+
+impl core::fmt::Display for UccServiceError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("UCC service callback failed")
+    }
+}
+
+impl std::error::Error for UccServiceError {}
+
+type R<T> = core::result::Result<T, UccServiceError>;
 
 /// Direct Rust operations required by the shared UCC session policy.
 ///
@@ -250,7 +262,7 @@ struct LegacyHost<'a> {
     process: &'a Hp2UccProcess,
 }
 impl UccHost for LegacyHost<'_> {
-    type Error = ();
+    type Error = UccServiceError;
 
     fn app_init(&self, command_line: &[u32]) -> R<()> {
         unsafe { action!(self.services.app_init, command_line.as_ptr()) };
@@ -266,7 +278,7 @@ impl UccHost for LegacyHost<'_> {
         where F: FnOnce(*const TArrayRaw) -> R<T> {
             let context = unsafe { &mut *context.cast::<Context<T, F>>() };
             let Some(body) = context.body.take() else {
-                context.result = Some(Err(()));
+                context.result = Some(Err(UccServiceError));
                 return 1;
             };
             context.result = Some(body(list.cast()));
@@ -279,7 +291,7 @@ impl UccHost for LegacyHost<'_> {
                 action!(services.registry_scope,
                     (&mut context as *mut Context<T, F>).cast(), resume::<T, F>);
             }
-            context.result.unwrap_or(Err(()))
+            context.result.unwrap_or(Err(UccServiceError))
         }
         invoke(self.services, body)
     }

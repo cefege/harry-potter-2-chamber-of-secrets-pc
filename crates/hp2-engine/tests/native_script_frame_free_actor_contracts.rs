@@ -188,7 +188,9 @@ fn actor_array_iterators_run_through_the_bridge_and_compiled_cursors() {
 
         // (name, declaring class, receiver, bridge arguments, compiled cursor, expected visit order)
         type Build = Box<dyn Fn(*mut c_void) -> ActorCursor>;
-        let cases: Vec<(&str, &str, *mut AActor, Box<dyn Fn(&mut Vec<u8>, &[i32; 4])>, Build, &[&str])> = vec![
+        type Bridge<'a> = Box<dyn Fn(&mut Vec<u8>, &[i32; 4]) + 'a>;
+        type Case<'a> = (&'static str, &'static str, *mut AActor, Bridge<'a>, Build, &'static [&'static str]);
+        let cases: Vec<Case<'_>> = vec![
             ("ChildActors", "Engine.Actor", w.req, Box::new(|code, p| { class_arg(code); local(code, p[0]); }),
              { let r = nn(w.req); Box::new(move |class| ActorCursor::child_actors(r, class)) },
              &["req", "a", "b", "c"]),

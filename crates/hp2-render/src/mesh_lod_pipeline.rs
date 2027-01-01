@@ -1,4 +1,5 @@
 //! DrawLodMesh orchestration using the Rust-owned shared mesh clip/batch state.
+use crate::RenderError;
 use crate::mesh;
 use core::ffi::c_void;
 use hp2_abi::engine::generated::{AActor, AZoneInfo, FTextureInfo, UTexture};
@@ -334,76 +335,76 @@ pub enum LodAnimationKind {
 ///
 /// Implementations perform one native operation per method; this trait keeps
 /// operation selection and draw ordering in [`draw_with_ops`].
-pub trait LodDrawOps: crate::mesh_shared::MeshSharedOps<Error = ()> {
+pub trait LodDrawOps: crate::mesh_shared::MeshSharedOps<Error = RenderError> {
     /// Records the initial LOD vertex subset.
-    fn record_vertex_subset(&mut self, count: i32) -> Result<(), ()>;
+    fn record_vertex_subset(&mut self, count: i32) -> Result<(), RenderError>;
     /// Enables skeletal debug display.
-    fn enable_skeletal_debug(&mut self) -> Result<(), ()>;
+    fn enable_skeletal_debug(&mut self) -> Result<(), RenderError>;
     /// Allocates a vertex array with the requested capacity.
-    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, ()>;
+    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, RenderError>;
     /// Transforms mesh vertices using the requested native coordinate mode.
     fn transform_vertices(
         &mut self,
         allocation: &mut LodAllocation,
         coordinate_mode: LodCoordinateMode,
-    ) -> Result<(), ()>;
+    ) -> Result<(), RenderError>;
     /// Reads skeletal debug data into `debug`.
-    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), ()>;
+    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), RenderError>;
     /// Draws a world-space debug line.
-    fn draw_line(&mut self, line: &LodLine) -> Result<(), ()>;
+    fn draw_line(&mut self, line: &LodLine) -> Result<(), RenderError>;
     /// Draws a screen-space debug line.
-    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), ()>;
+    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), RenderError>;
     /// Completes the wireframe rendering phase.
-    fn finish_wireframe(&mut self) -> Result<(), ()>;
+    fn finish_wireframe(&mut self) -> Result<(), RenderError>;
     /// Checks and starts material rendering for a non-empty face batch.
-    fn begin_material_batch(&mut self) -> Result<(), ()>;
+    fn begin_material_batch(&mut self) -> Result<(), RenderError>;
     /// Retrieves the mesh texture at `index`.
-    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()>;
+    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError>;
     /// Resolves a mesh texture and its current LOD.
-    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()>;
+    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError>;
     /// Locks a resolved mesh texture.
-    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()>;
+    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError>;
     /// Completes native material preparation.
-    fn finish_material_preparation(&mut self) -> Result<(), ()>;
+    fn finish_material_preparation(&mut self) -> Result<(), RenderError>;
     /// Locks the environment texture.
-    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()>;
+    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError>;
     /// Adds actor lighting setup flags to `flags`.
-    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), ()>;
+    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), RenderError>;
     /// Reports that a non-empty face batch is ready for lighting.
-    fn begin_vertex_lighting(&mut self) -> Result<(), ()>;
+    fn begin_vertex_lighting(&mut self) -> Result<(), RenderError>;
     /// Uses the native light manager to light and fog one vertex.
-    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, flags: u32) -> Result<(), ()>;
+    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, flags: u32) -> Result<(), RenderError>;
     /// Lights a vertex with the Rust-owned light manager.
     fn light_and_fog_rust(
         &mut self,
         vertex: &mut crate::light::FogVertex,
         flags: u32,
-    ) -> Result<bool, ()>;
+    ) -> Result<bool, RenderError>;
     /// Reports the visible face count to native rendering statistics.
-    fn record_visible_faces(&mut self, count: i32) -> Result<(), ()>;
+    fn record_visible_faces(&mut self, count: i32) -> Result<(), RenderError>;
     /// Finishes actor lighting.
-    fn finish_actor_lighting(&mut self) -> Result<(), ()>;
+    fn finish_actor_lighting(&mut self) -> Result<(), RenderError>;
     /// Starts native texture rendering.
-    fn begin_texture_rendering(&mut self) -> Result<(), ()>;
+    fn begin_texture_rendering(&mut self) -> Result<(), RenderError>;
     /// Unlocks one indexed mesh texture.
-    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), ()>;
+    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), RenderError>;
     /// Releases temporary vertex storage after the wireframe pass.
-    fn release_wire_vertices(&mut self) -> Result<(), ()>;
+    fn release_wire_vertices(&mut self) -> Result<(), RenderError>;
     /// Reports whether the Rust-owned light manager is active.
-    fn uses_rust_light_manager(&mut self) -> Result<bool, ()>;
+    fn uses_rust_light_manager(&mut self) -> Result<bool, RenderError>;
     /// Unlocks the environment texture.
-    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()>;
+    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError>;
     /// Completes mesh rendering statistics.
-    fn finish_mesh_draw(&mut self) -> Result<(), ()>;
+    fn finish_mesh_draw(&mut self) -> Result<(), RenderError>;
     /// Resolves whether an animation sequence exists.
     fn animation_sequence(&mut self, owner: LodAnimationOwner, anim: &mut LodAnim)
-        -> Result<(), ()>;
+        -> Result<(), RenderError>;
     /// Retrieves animation sequence and display state.
     fn animation_details(&mut self, kind: LodAnimationKind, anim: &mut LodAnim)
-        -> Result<(), ()>;
+        -> Result<(), RenderError>;
     /// Draws animation statistics for the current frame.
     fn draw_animation_stats(&mut self, vertex_count: i32, anim: &mut LodAnim)
-        -> Result<(), ()>;
+        -> Result<(), RenderError>;
 }
 
 struct LegacyLodDrawOps {
@@ -414,20 +415,20 @@ struct LegacyLodDrawOps {
 }
 
 impl LegacyLodDrawOps {
-    unsafe fn call<T>(&mut self, op: u32, n: i32, data: &mut T) -> Result<(), ()> {
+    unsafe fn call<T>(&mut self, op: u32, n: i32, data: &mut T) -> Result<(), RenderError> {
         if unsafe { (self.service)(self.context, op, n, (data as *mut T).cast()) } != 0 {
             Ok(())
         } else {
-            Err(())
+            Err(RenderError)
         }
     }
 
-    unsafe fn event(&mut self, op: u32, n: i32) -> Result<(), ()> {
+    unsafe fn event(&mut self, op: u32, n: i32) -> Result<(), RenderError> {
         unsafe { self.call(op, n, &mut 0i32) }
     }
 }
 impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
-    type Error = ();
+    type Error = RenderError;
 
     unsafe fn allocate_bytes(
         &mut self,
@@ -436,7 +437,7 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
         alignment: i32,
         slow_checks: bool,
         memory_error: *mut i32,
-    ) -> Result<*mut c_void, ()> {
+    ) -> Result<*mut c_void, RenderError> {
         unsafe {
             match hp2_core::mem::push_bytes(
                 &mut *memory.cast::<hp2_abi::engine::generated::FMemStack>(),
@@ -449,13 +450,13 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
                 Ok(ptr) => Ok(ptr.cast()),
                 Err(frame) => {
                     *memory_error = frame;
-                    Err(())
+                    Err(RenderError)
                 }
             }
         }
     }
 
-    fn batch_capacity(&mut self) -> Result<usize, ()> {
+    fn batch_capacity(&mut self) -> Result<usize, RenderError> {
         let mut capacity = 0i32;
         unsafe {
             if (self.shared.service)(self.shared.context, 0, (&mut capacity as *mut i32).cast())
@@ -463,7 +464,7 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
             {
                 Ok(capacity as usize)
             } else {
-                Err(())
+                Err(RenderError)
             }
         }
     }
@@ -471,7 +472,7 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
     fn draw_triangles(
         &mut self,
         draw: &mut crate::mesh_shared::MeshBatchDraw,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         unsafe {
             if (self.shared.service)(
                 self.shared.context,
@@ -481,24 +482,24 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
             {
                 Ok(())
             } else {
-                Err(())
+                Err(RenderError)
             }
         }
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), ()> {
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> {
         unsafe { self.shared_event(2) }
     }
-    fn surface_ready(&mut self) -> Result<(), ()> {
+    fn surface_ready(&mut self) -> Result<(), RenderError> {
         unsafe { self.shared_event(4) }
     }
-    fn surface_timer_begin(&mut self) -> Result<(), ()> {
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> {
         unsafe { self.shared_event(3) }
     }
-    fn surface_timer_end(&mut self) -> Result<(), ()> {
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> {
         unsafe { self.shared_event(5) }
     }
-    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), ()> {
+    fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         unsafe {
             if (self.shared.service)(
                 self.shared.context,
@@ -508,14 +509,14 @@ impl crate::mesh_shared::MeshSharedOps for LegacyLodDrawOps {
             {
                 Ok(())
             } else {
-                Err(())
+                Err(RenderError)
             }
         }
     }
 }
 
 impl LegacyLodDrawOps {
-    unsafe fn shared_event(&mut self, op: u32) -> Result<(), ()> {
+    unsafe fn shared_event(&mut self, op: u32) -> Result<(), RenderError> {
         let mut value = 0u8;
         if unsafe {
             (self.shared.service)(
@@ -527,19 +528,19 @@ impl LegacyLodDrawOps {
         {
             Ok(())
         } else {
-            Err(())
+            Err(RenderError)
         }
     }
 }
 
 impl LodDrawOps for LegacyLodDrawOps {
-    fn record_vertex_subset(&mut self, count: i32) -> Result<(), ()> {
+    fn record_vertex_subset(&mut self, count: i32) -> Result<(), RenderError> {
         unsafe { self.event(1, count) }
     }
-    fn enable_skeletal_debug(&mut self) -> Result<(), ()> {
+    fn enable_skeletal_debug(&mut self) -> Result<(), RenderError> {
         unsafe { self.event(2, 0) }
     }
-    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, ()> {
+    fn allocate_vertices(&mut self, count: i32) -> Result<*mut FTransTexture, RenderError> {
         let mut allocation = LodAllocation { count, data: core::ptr::null_mut() };
         unsafe { self.call(3, 0, &mut allocation)?; }
         Ok(allocation.data)
@@ -548,63 +549,63 @@ impl LodDrawOps for LegacyLodDrawOps {
         &mut self,
         allocation: &mut LodAllocation,
         coordinate_mode: LodCoordinateMode,
-    ) -> Result<(), ()> {
+    ) -> Result<(), RenderError> {
         let mode = i32::from(coordinate_mode == LodCoordinateMode::Unit);
         unsafe { self.call(4, mode, allocation) }
     }
-    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), ()> {
+    fn skeletal_debug(&mut self, debug: &mut LodDebug) -> Result<(), RenderError> {
         unsafe { self.call(33, 0, debug) }
     }
-    fn draw_line(&mut self, line: &LodLine) -> Result<(), ()> {
+    fn draw_line(&mut self, line: &LodLine) -> Result<(), RenderError> {
         let mut line = *line;
         unsafe { self.call(6, 0, &mut line) }
     }
-    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), ()> {
+    fn draw_screen_line(&mut self, line: &LodLine) -> Result<(), RenderError> {
         let mut line = *line;
         unsafe { self.call(7, 0, &mut line) }
     }
-    fn finish_wireframe(&mut self) -> Result<(), ()> { unsafe { self.event(8, 0) } }
-    fn release_wire_vertices(&mut self) -> Result<(), ()> { unsafe { self.event(9, 0) } }
-    fn begin_material_batch(&mut self) -> Result<(), ()> { unsafe { self.event(11, 0) } }
-    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn finish_wireframe(&mut self) -> Result<(), RenderError> { unsafe { self.event(8, 0) } }
+    fn release_wire_vertices(&mut self) -> Result<(), RenderError> { unsafe { self.event(9, 0) } }
+    fn begin_material_batch(&mut self) -> Result<(), RenderError> { unsafe { self.event(11, 0) } }
+    fn mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { self.call(12, index, texture) }
     }
-    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn resolve_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { self.call(29, index, texture) }
     }
-    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), ()> {
+    fn lock_mesh_texture(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { self.call(30, index, texture) }
     }
-    fn finish_material_preparation(&mut self) -> Result<(), ()> { unsafe { self.event(34, 0) } }
-    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()> {
+    fn finish_material_preparation(&mut self) -> Result<(), RenderError> { unsafe { self.event(34, 0) } }
+    fn lock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError> {
         unsafe { self.call(13, 0, texture) }
     }
-    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), ()> { unsafe { self.call(14, 0, flags) } }
-    fn begin_vertex_lighting(&mut self) -> Result<(), ()> { unsafe { self.event(15, 0) } }
-    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, _flags: u32) -> Result<(), ()> { unsafe { self.call(16, 0, vertex) } }
+    fn setup_actor_lighting(&mut self, flags: &mut u32) -> Result<(), RenderError> { unsafe { self.call(14, 0, flags) } }
+    fn begin_vertex_lighting(&mut self) -> Result<(), RenderError> { unsafe { self.event(15, 0) } }
+    fn light_and_fog(&mut self, vertex: &mut LodLightVertex, _flags: u32) -> Result<(), RenderError> { unsafe { self.call(16, 0, vertex) } }
     fn light_and_fog_rust(
         &mut self,
         vertex: &mut crate::light::FogVertex,
         flags: u32,
-    ) -> Result<bool, ()> {
+    ) -> Result<bool, RenderError> {
         Ok(unsafe {
             crate::light_manager::light_and_fog(&*self.render_services, vertex, flags)
         })
     }
-    fn record_visible_faces(&mut self, count: i32) -> Result<(), ()> { unsafe { self.event(17, count) } }
-    fn finish_actor_lighting(&mut self) -> Result<(), ()> { unsafe { self.event(22, 0) } }
-    fn begin_texture_rendering(&mut self) -> Result<(), ()> { unsafe { self.event(23, 0) } }
-    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), ()> { unsafe { self.event(24, index) } }
-    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), ()> { unsafe { self.call(25, 0, texture) } }
-    fn finish_mesh_draw(&mut self) -> Result<(), ()> { unsafe { self.event(26, 0) } }
-    fn animation_sequence(&mut self, owner: LodAnimationOwner, anim: &mut LodAnim) -> Result<(), ()> {
+    fn record_visible_faces(&mut self, count: i32) -> Result<(), RenderError> { unsafe { self.event(17, count) } }
+    fn finish_actor_lighting(&mut self) -> Result<(), RenderError> { unsafe { self.event(22, 0) } }
+    fn begin_texture_rendering(&mut self) -> Result<(), RenderError> { unsafe { self.event(23, 0) } }
+    fn unlock_mesh_texture(&mut self, index: i32) -> Result<(), RenderError> { unsafe { self.event(24, index) } }
+    fn unlock_environment(&mut self, texture: &mut *mut UTexture) -> Result<(), RenderError> { unsafe { self.call(25, 0, texture) } }
+    fn finish_mesh_draw(&mut self) -> Result<(), RenderError> { unsafe { self.event(26, 0) } }
+    fn animation_sequence(&mut self, owner: LodAnimationOwner, anim: &mut LodAnim) -> Result<(), RenderError> {
         unsafe { self.call(27, i32::from(owner == LodAnimationOwner::Owner), anim) }
     }
-    fn animation_details(&mut self, kind: LodAnimationKind, anim: &mut LodAnim) -> Result<(), ()> {
+    fn animation_details(&mut self, kind: LodAnimationKind, anim: &mut LodAnim) -> Result<(), RenderError> {
         unsafe { self.call(31, i32::from(kind == LodAnimationKind::Skeletal), anim) }
     }
-    fn draw_animation_stats(&mut self, vertex_count: i32, anim: &mut LodAnim) -> Result<(), ()> { unsafe { self.call(28, vertex_count, anim) } }
-    fn uses_rust_light_manager(&mut self) -> Result<bool, ()> {
+    fn draw_animation_stats(&mut self, vertex_count: i32, anim: &mut LodAnim) -> Result<(), RenderError> { unsafe { self.call(28, vertex_count, anim) } }
+    fn uses_rust_light_manager(&mut self) -> Result<bool, RenderError> {
         let mut active = 0;
         unsafe { self.call(35, 0, &mut active)?; }
         Ok(active != 0)
@@ -659,7 +660,7 @@ fn draw_line<O: LodDrawOps>(
     a: FVector,
     b: FVector,
     screen: bool,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     let line = LodLine { color, flags, a, b };
     if screen {
         ops.draw_screen_line(&line)
@@ -740,7 +741,7 @@ pub(crate) fn sort_faces<T>(a: &mut [(*const T, i32)]) {
 pub unsafe fn draw_with_ops<O: LodDrawOps>(
     i: &mut LodDrawState,
     ops: &mut O,
-) -> Result<(), ()> {
+) -> Result<(), RenderError> {
     unsafe {
         let lod = mesh::lod_subset(&mesh::LodInputs {
             lod_strength: i.lod_strength,
@@ -835,7 +836,7 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
             p.transform.flags = outcode(p.transform.point, i);
             mesh_out &= p.transform.flags;
         }
-        crate::mesh_shared::HasSpecialCoords = 0;
+        crate::mesh_shared::HAS_SPECIAL_COORDS = 0;
         if weapon_out == 0 {
             let face = &*i.special_faces.at::<LodFace>(0);
             let a = &*all.add(face.wedges[0] as usize);
@@ -859,8 +860,8 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
                     y_axis: v(0., 1., 0.),
                     z_axis: v(0., 0., 1.),
                 };
-                crate::mesh_shared::SpecialCoords = math::coords_mul(unit, axes);
-                crate::mesh_shared::HasSpecialCoords = 1;
+                crate::mesh_shared::SPECIAL_COORDS = math::coords_mul(unit, axes);
+                crate::mesh_shared::HAS_SPECIAL_COORDS = 1;
             }
         }
         if i.wire != 0 && i.skeletal != 0 && *i.bones != 0 && i.pivot_count > 1 {
@@ -890,12 +891,12 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
                 if (*i.levels.at::<u16>(f) as i32) <= count {
                     let face = i.faces.at::<LodFace>(f);
                     let mut ids = [0; 3];
-                    for w in 0..3 {
+                    for (w, id) in ids.iter_mut().enumerate() {
                         let mut k = (*face).wedges[w] as usize;
                         while (*i.wedges.at::<LodWedge>(k)).vertex as i32 >= count {
                             k = *i.collapse_wedges.at::<u16>(k) as usize
                         }
-                        ids[w] = (*i.wedges.at::<LodWedge>(k)).vertex as usize
+                        *id = (*i.wedges.at::<LodWedge>(k)).vertex as usize
                     }
                     let mut p = (*samples.add(ids[2])).transform.point;
                     for id in ids {
@@ -966,8 +967,8 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
             return Ok(());
         }
         if i.skeletal != 0 && i.weapon_bone > -1 {
-            crate::mesh_shared::SpecialCoords = i.weapon_coords;
-            crate::mesh_shared::HasSpecialCoords = 1;
+            crate::mesh_shared::SPECIAL_COORDS = i.weapon_coords;
+            crate::mesh_shared::HAS_SPECIAL_COORDS = 1;
         }
         let unlit = mesh::unlit(*i.scale_glow, *i.ambient_glow);
         let mut color = v(unlit, unlit, unlit);
@@ -1005,7 +1006,7 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
                     };
                 }
                 let mut ids = [0; 3];
-                for w in 0..3 {
+                for (w, id) in ids.iter_mut().enumerate() {
                     let start = face.wedges[w] as usize;
                     let mut wedge = *i.wedges.at::<LodWedge>(start);
                     if lod.do_lod {
@@ -1047,7 +1048,7 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
                     } else {
                         wedges[start] = wedge
                     }
-                    ids[w] = wedge.vertex as usize;
+                    *id = wedge.vertex as usize;
                 }
                 let a = (*samples.add(ids[0])).transform.point;
                 let b = (*samples.add(ids[1])).transform.point;
@@ -1203,9 +1204,9 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
             }
             ops.record_visible_faces(faces.len() as i32)?;
             let verts = ops.allocate_vertices(used)?;
-            for w in 0..used as usize {
+            for (w, wedge) in wedges.iter().enumerate().take(used as usize) {
                 core::ptr::copy_nonoverlapping(
-                    samples.add(wedges[w].vertex as usize),
+                    samples.add(wedge.vertex as usize),
                     verts.add(w),
                     1,
                 )
@@ -1249,13 +1250,13 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
                     };
                 }
                 let mut pts = [core::ptr::null_mut(); 6];
-                for w in 0..3 {
+                for (w, pt) in pts.iter_mut().enumerate().take(3) {
                     let id = (*face).wedges[w] as usize;
                     let p = &mut *verts.add(id);
                     p.u = wedges[id].u as f32 * *i.u_scale;
                     p.v = wedges[id].v as f32 * *i.v_scale;
                     p.transform.rz /= p.transform.rz.mul_add(sort_bias, 1.);
-                    pts[w] = p;
+                    *pt = p;
                 }
                 if *i.mirror == -1. {
                     pts.swap(0, 2)
@@ -1338,7 +1339,7 @@ pub unsafe fn draw_with_ops<O: LodDrawOps>(
 ///
 /// # Safety
 /// All pointers in `input` must remain valid for the duration of the draw.
-pub unsafe fn draw(input: &mut LodPipelineInput) -> Result<(), ()> {
+pub unsafe fn draw(input: &mut LodPipelineInput) -> Result<(), RenderError> {
     let mut ops = LegacyLodDrawOps {
         context: input.context,
         service: input.service,

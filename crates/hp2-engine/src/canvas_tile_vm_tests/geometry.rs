@@ -10,6 +10,9 @@ const NATIVE: usize = 0x2d2;
 const FLOAT_STARTS: [usize; 6] = [0x2d9, 0x2ef, 0x2fb, 0x300, 0x305, 0x314];
 const FLOAT_ENDS: [usize; 6] = [0x2ef, 0x2fb, 0x300, 0x305, 0x314, 0x319];
 
+/// Captured script error: message, call stack and optional dump path.
+type CapturedError = (Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>);
+
 #[derive(Clone, Copy)]
 struct Selection {
     function: *mut UFunction,
@@ -159,7 +162,7 @@ struct Observed {
     after: CanvasBits,
     logs: Vec<(Vec<u32>, Vec<u32>)>,
     debug_calls: u32,
-    error: Option<(Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>)>,
+    error: Option<CapturedError>,
 }
 
 fn run_one(label: &str, null_icon: bool, debug: bool, selected: bool, expected_script: Option<&[u8]>) -> (Vec<u8>, Observed) {

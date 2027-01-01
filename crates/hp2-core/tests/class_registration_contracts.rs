@@ -25,7 +25,10 @@ struct Class {
     constructed: usize,
     allocated: usize,
 }
-struct Fixture { classes: Vec<Box<Class>> }
+struct Fixture {
+    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    classes: Vec<Box<Class>>,
+}
 impl Fixture {
     fn new() -> Self { Self { classes: vec![] } }
     fn add(&mut self, parent: P, constructor: Hp2ClassStaticConstructor) -> P {

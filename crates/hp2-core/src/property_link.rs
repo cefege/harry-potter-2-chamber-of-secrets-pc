@@ -1296,7 +1296,7 @@ pub(crate) unsafe fn link_struct_owned(
     unsafe {
         let mut size = 0i32;
         let mut alignment = 4i32;
-        let mut super_field = if access.record_kind(structure.cast())? == K::Function {
+        let super_field = if access.record_kind(structure.cast())? == K::Function {
             ptr::null_mut()
         } else {
             ptr::addr_of!((*structure.cast::<UField>()).super_field).read_unaligned()

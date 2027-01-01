@@ -32,6 +32,9 @@ impl ObjectCollection {
     pub fn len(&self) -> i32 {
         self.objects.len() as i32
     }
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty()
+    }
     pub fn capacity(&self) -> usize {
         self.objects.capacity()
     }
@@ -198,6 +201,9 @@ impl PendingLocalized {
     }
     pub fn len(&self) -> i32 {
         self.num
+    }
+    pub fn is_empty(&self) -> bool {
+        self.num == 0
     }
     pub fn contains(&self, object: *mut c_void) -> bool {
         (0..self.num).any(|i| unsafe { self.slots[i as usize].assume_init() == object })

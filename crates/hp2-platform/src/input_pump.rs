@@ -50,6 +50,7 @@ pub mod gameplay_gate {
 /// events other than window and quit events once gameplay is active.
 /// `HP2_INPUT_REPLAY=<path>` disables physical polling and supplies due trace
 /// entries to the input pump.
+#[cfg(feature = "native-window")]
 mod input_trace {
     use super::SdlEvent;
     use std::sync::LazyLock;
@@ -613,6 +614,7 @@ struct MenuPointer {
     dpad: [bool; 4],
     held: [Option<i32>; 15],
     mouse_buttons: u32,
+    #[cfg(feature = "native-window")]
     last_step: Option<std::time::Instant>,
 }
 
@@ -636,6 +638,7 @@ impl MenuPointer {
         }
     }
 
+    #[cfg(any(test, feature = "native-window"))]
     fn step(&mut self, ctx: &Context, dt: f32) -> Option<Action> {
         let curve = |v: f32| {
             let magnitude = ((v.abs() - 0.2) / 0.8).clamp(0.0, 1.0);

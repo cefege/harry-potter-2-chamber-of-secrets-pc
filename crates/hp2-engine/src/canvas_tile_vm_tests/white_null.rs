@@ -11,6 +11,9 @@ thread_local! {
     // Values read synchronously after each successful actual Let callback.
     static WRITES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
+/// Captured script error: message, call stack and optional dump path.
+type CapturedError = (Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>);
+
 struct WriteGuard;
 impl Drop for WriteGuard { fn drop(&mut self) { WRITES.with(|v| v.borrow_mut().clear()); } }
 
@@ -69,7 +72,7 @@ fn expected_logs(a: CoreAccess<'_>, canvas: *mut UCanvas, f: *mut UFunction, cas
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct CaseOutcome { before: CanvasState, after: CanvasState, logs: Vec<(Vec<u32>, Vec<u32>)>, error: Option<(Vec<u32>, Vec<Vec<u32>>, Option<PathBuf>)>, debug_calls: u32 }
+struct CaseOutcome { before: CanvasState, after: CanvasState, logs: Vec<(Vec<u32>, Vec<u32>)>, error: Option<CapturedError>, debug_calls: u32 }
 
 fn run_case(case: Scenario, selected: bool, expected_script: Option<&[u8]>) -> (Vec<u8>, CaseOutcome) {
     let mode = if selected { "selected" } else { "canonical" };

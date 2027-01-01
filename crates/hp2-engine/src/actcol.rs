@@ -275,10 +275,13 @@ pub struct CollisionHash {
     checks: i32,
 }
 
+/// Integer cell indices of a bounding box's minimum and maximum corners.
+type CellExtent = ((i32, i32, i32), (i32, i32, i32));
+
 unsafe fn extent(
     s: &impl ActColOps,
     actor: *mut AActor,
-) -> Checked<((i32, i32, i32), (i32, i32, i32))> {
+) -> Checked<CellExtent> {
     unsafe {
         let mut bx = std::mem::MaybeUninit::<FBox>::uninit();
         checked(s.actor_collision_bounding_box(

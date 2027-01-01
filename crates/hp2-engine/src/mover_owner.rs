@@ -126,17 +126,6 @@ unsafe fn renumber_brush_polys(model: *mut UModel) -> RuntimeResult<()> {
     Ok(())
 }
 
-/// Runs canonical AActor Spawned validation, then Mover's keyed-position policy.
-///
-/// # Safety
-/// `mover` is a live canonical `AMover` with initialized level and Engine references.
-pub(crate) unsafe fn spawned(access: CoreAccess<'_>, mover: *mut AMover) -> RuntimeResult<()> {
-    if mover.is_null() { return Err(RuntimeError::new("Null Mover in Spawned")); }
-    unsafe { actor_owner::spawned(access, mover.cast::<AActor>())?; }
-    unsafe { mover::spawned(&mut *mover); }
-    Ok(())
-}
-
 /// Runs Mover's `PostEditMove` policy after Brush's editor policy.
 ///
 /// # Safety

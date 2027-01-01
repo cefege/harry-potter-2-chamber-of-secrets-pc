@@ -3,6 +3,7 @@
 mod render_actor_mesh_provider;
 #[path = "render_actor_lod_provider.rs"]
 mod render_actor_lod_provider;
+#[cfg(feature = "renderer-wgpu")]
 pub(crate) use render_actor_lod_provider::set_high_detail_models;
 
 pub(crate) use render_actor_lod_provider::{

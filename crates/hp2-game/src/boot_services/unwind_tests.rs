@@ -65,9 +65,12 @@ fn dirty(host: &BootHost) {
         .expect("dirty real config cache");
 }
 
+/// Each drop-time read of the probed INI: its bytes, or the I/O error text.
+type ProbeReads = Rc<RefCell<Vec<Result<Vec<u8>, String>>>>;
+
 struct Probe {
     path: PathBuf,
-    observed: Rc<RefCell<Vec<Result<Vec<u8>, String>>>>,
+    observed: ProbeReads,
 }
 impl SpawnInstrumentation for Probe {
     fn on_spawn_instrumentation(
@@ -86,7 +89,7 @@ impl Drop for Probe {
     }
 }
 
-fn probe(host: &BootHost, root: &Path, observed: &Rc<RefCell<Vec<Result<Vec<u8>, String>>>>) {
+fn probe(host: &BootHost, root: &Path, observed: &ProbeReads) {
     host.owner
         .as_ref()
         .unwrap()
@@ -107,7 +110,7 @@ fn assert_flushed(root: &Path) {
     );
 }
 
-fn assert_probe(observed: &Rc<RefCell<Vec<Result<Vec<u8>, String>>>>) {
+fn assert_probe(observed: &ProbeReads) {
     assert_eq!(
         &*observed.borrow(),
         &[Ok(Vec::new())],

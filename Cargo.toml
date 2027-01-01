@@ -23,6 +23,10 @@ unused_unsafe = "deny"
 correctness = { level = "deny", priority = -1 }
 mut_from_ref = "deny"
 not_unsafe_ptr_arg_deref = "deny"
+# Integer widths differ by target (TCHAR is u32 on Linux ARM64 and i32
+# elsewhere; libc time and long fields vary), so a cast that is redundant on
+# one platform is required on another.
+unnecessary_cast = "allow"
 
 [workspace.dependencies]
 hp2-ffi-support = { path = "crates/hp2-ffi-support" }

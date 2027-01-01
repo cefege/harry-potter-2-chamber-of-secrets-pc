@@ -709,7 +709,7 @@ impl<'a, C: Scope> Frame<'a, C> {
             if size <= 0 { return Err(RuntimeError::new("Invalid dynamic array growth")); }
             let count = index.wrapping_add(1).wrapping_sub(unsafe { (*header).num });
             let slots = unsafe { crate::vm_string::slots(header) };
-            unsafe { crate::array_storage::add(slots, count, size, b"CoreVmArray\0".as_ptr().cast(), crate::array_storage::system_allocator()) }
+            unsafe { crate::array_storage::add(slots, count, size, c"CoreVmArray".as_ptr().cast(), crate::array_storage::system_allocator()) }
                 .map_err(|status| RuntimeError::new("Core VM array operation failed").with_context(&status.to_string()))?;
         }
         // SAFETY: the index is now within the array's storage.
@@ -960,6 +960,10 @@ impl<'a, C: Scope> Frame<'a, C> {
     /// `destination` is a live constructed property matching the callee's return ABI
     /// and writable for `extent` bytes. The remaining requirements are those of
     /// [`Frame::invoke`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "generated hp2-script-aot call sites pass these positional arguments"
+    )]
     pub unsafe fn invoke_into<const P: usize, const R: usize>(
         &self, callee: Callee, object: *mut UObject, entry: C::Position, after: C::Position,
         iteration: Option<IterationHost<'_>>, destination: *mut u8, extent: usize, return_kind: &str,
@@ -1207,9 +1211,9 @@ impl<'a, C: Scope> Frame<'a, C> {
         // SAFETY: the localized truth strings are fixed 64-unit NUL-terminated tables.
         unsafe {
             let source = if value {
-                (&raw const crate::vm_convert::GTrue).cast::<crate::ansi::Tchar>()
+                (&raw const crate::vm_convert::G_TRUE).cast::<crate::ansi::Tchar>()
             } else {
-                (&raw const crate::vm_convert::GFalse).cast::<crate::ansi::Tchar>()
+                (&raw const crate::vm_convert::G_FALSE).cast::<crate::ansi::Tchar>()
             };
             computed((0..64).map(|offset| source.add(offset).read() as u32).take_while(|&unit| unit != 0).collect())
         }

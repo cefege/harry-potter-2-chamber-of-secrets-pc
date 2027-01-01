@@ -308,7 +308,7 @@ mod tests {
         assert!(pollster::block_on(validation.pop()).is_none());
         let pixels = crate::capture::read_texture_rgba8(&gpu, &resolve).unwrap();
         assert!(
-            pixels.chunks_exact(4).any(|p| p[0] > 0 && p[0] < 255),
+            pixels.as_chunks::<4>().0.iter().any(|p| p[0] > 0 && p[0] < 255),
             "resolved triangle must have partially covered pixels"
         );
     }

@@ -42,6 +42,8 @@ mod native_mouse_x11;
 mod native_mouse_wayland;
 #[path = "sdl_runtime.rs"]
 pub mod native_runtime;
+#[cfg(target_os = "macos")]
+mod objc_runtime;
 pub mod speech;
 #[cfg(windows)]
 pub mod task_dialog;

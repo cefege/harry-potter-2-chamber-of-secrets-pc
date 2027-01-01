@@ -188,10 +188,13 @@ unsafe fn release_block(block: *mut c_void) {
     debug_assert_eq!(status, 0, "Core system allocator release is infallible");
 }
 
+/// Borrowed sink that receives each `DUMPCACHE` output line.
+type CacheOutputSink<'output> = dyn FnMut(&[u32]) -> RuntimeResult<()> + 'output;
+
 struct CacheServicesBinding<'access, 'output> {
     access: CoreAccess<'access>,
     failure: RefCell<Option<RuntimeError>>,
-    output: RefCell<Option<&'output mut dyn FnMut(&[u32]) -> RuntimeResult<()>>>,
+    output: RefCell<Option<&'output mut CacheOutputSink<'output>>>,
 }
 
 impl<'access, 'output> CacheServicesBinding<'access, 'output> {

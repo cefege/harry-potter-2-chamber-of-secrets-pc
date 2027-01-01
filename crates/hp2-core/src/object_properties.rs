@@ -155,6 +155,10 @@ pub unsafe fn exit_properties(
 /// # Safety
 /// The supplied pointers and property links remain valid for their individual
 /// operations. Callbacks may reenter and replace the current property's successor.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each property leaf is a separate callback injected by the legacy service adapter and the direct Rust owner"
+)]
 pub(crate) unsafe fn init_typed_properties<E>(
     data: *mut u8,
     data_count: i32,

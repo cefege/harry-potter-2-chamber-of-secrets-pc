@@ -48,7 +48,6 @@ pub(crate) trait PackageSaveOps {
     fn set_import_count(&mut self, count: usize) -> Result<(), Self::Error>;
     fn save_name(&mut self, name: NameIndex) -> Result<(), Self::Error>;
     fn set_name_usage(&mut self, name: NameIndex, usage: i32) -> Result<(), Self::Error>;
-    fn name_usage(&mut self, name: NameIndex) -> Result<i32, Self::Error>;
     fn find_name(&mut self, name: NameIndex) -> Result<Option<usize>, Self::Error>;
     fn append_name_slot(&mut self) -> Result<usize, Self::Error>;
     fn swap_names(&mut self, left: usize, right: usize) -> Result<(), Self::Error>;
@@ -69,7 +68,6 @@ pub(crate) trait PackageSaveOps {
     fn import_count(&mut self) -> Result<usize, Self::Error>;
     fn import_at(&mut self, index: usize) -> Result<*mut UObject, Self::Error>;
     fn set_object_usage(&mut self, object: *mut UObject, usage: i32) -> Result<(), Self::Error>;
-    fn object_usage(&mut self, object: *mut UObject) -> Result<i32, Self::Error>;
 
     fn original_export_count(&mut self) -> Result<usize, Self::Error>;
     fn map_original_export_name(&mut self, index: usize) -> Result<(), Self::Error>;
@@ -276,6 +274,10 @@ pub(crate) fn export_names<O: PackageSaveOps>(ops: &mut O) -> Result<(), O::Erro
 }
 
 /// Applies the ordered name/class traversal used by every package-save adapter.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each traversal leaf is a separate callback injected by every package-save adapter, called in the original order"
+)]
 pub(crate) fn export_names_with<S, E>(
     state: &mut S,
     tag_export: u32,
@@ -554,6 +556,10 @@ pub(crate) fn conform_exports<O: PackageSaveOps>(ops: &mut O) -> Result<usize, O
 }
 
 /// Matches conform exports to current candidates, then appends unused candidates.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each conform leaf is a separate callback injected by every package-save adapter, called in the original order"
+)]
 pub(crate) fn conform_exports_with<S, E>(
     state: &mut S,
     check: bool,
@@ -693,28 +699,6 @@ pub(crate) fn save_exports_with<S, E>(
         set_size(state, index, (end as i32).wrapping_sub(start as i32))?;
     }
     Ok(())
-}
-
-/// Returns the legacy qsort difference: second mapped key minus first.
-pub(crate) fn compare_qsort_usage<O: PackageSaveOps>(
-    ops: &mut O,
-    first: *mut UObject,
-    second: *mut UObject,
-) -> Result<i32, O::Error> {
-    let first = ops.object_usage(first)?;
-    let second = ops.object_usage(second)?;
-    Ok(second.wrapping_sub(first))
-}
-
-/// Compares mapped names in native qsort operand order (second minus first).
-pub(crate) fn compare_qsort_name_usage<O: PackageSaveOps>(
-    ops: &mut O,
-    first: NameIndex,
-    second: NameIndex,
-) -> Result<i32, O::Error> {
-    let first = ops.name_usage(first)?;
-    let second = ops.name_usage(second)?;
-    Ok(second.wrapping_sub(first))
 }
 
 /// Applies native qsort's wrapping difference: second mapped key minus first.

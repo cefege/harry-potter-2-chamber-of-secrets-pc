@@ -199,8 +199,16 @@ pub(crate) fn play(access: CoreAccess<'_>, actor: *mut AActor, sequence: FName, 
     Ok(result)
 }
 
-unsafe extern "C" fn linked_animation(_ctx: *mut c_void, actor: *mut c_void, out: *mut *mut c_void) -> i32 { if actor.is_null() || out.is_null() { return PLAY_ERROR; } unsafe { out.write((*actor.cast::<AActor>()).skel_anim) }; 0 }
-unsafe extern "C" fn default_animation(_ctx: *mut c_void, mesh: *mut c_void, out: *mut *mut c_void) -> i32 { if mesh.is_null() || out.is_null() { return PLAY_ERROR; } unsafe { out.write((*mesh.cast::<USkeletalMesh>()).default_animation) }; 0 }
+unsafe extern "C" fn linked_animation(_ctx: *mut c_void, actor: *mut c_void, out: *mut *mut c_void) -> i32 {
+    if actor.is_null() || out.is_null() { return PLAY_ERROR; }
+    unsafe { out.write((*actor.cast::<AActor>()).skel_anim) };
+    0
+}
+unsafe extern "C" fn default_animation(_ctx: *mut c_void, mesh: *mut c_void, out: *mut *mut c_void) -> i32 {
+    if mesh.is_null() || out.is_null() { return PLAY_ERROR; }
+    unsafe { out.write((*mesh.cast::<USkeletalMesh>()).default_animation) };
+    0
+}
 unsafe extern "C" fn play_subchannel(ctx: *mut c_void, channel: *mut c_void, sequence: *mut c_void, looping: i32, rate: f32, tween: f32, min_rate: f32, out: *mut i32) -> i32 {
     if ctx.is_null() || channel.is_null() || sequence.is_null() || out.is_null() { return PLAY_ERROR; }
     let context = unsafe { &mut *ctx.cast::<AnimContext<'_>>() };

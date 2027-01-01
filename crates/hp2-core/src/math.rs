@@ -14,6 +14,7 @@
 //! called here through `f64` methods with the same argument casts as the C++.
 
 use std::cell::UnsafeCell;
+use std::cmp::Ordering;
 use std::f32::consts::PI;
 use std::sync::Once;
 
@@ -1541,7 +1542,7 @@ pub fn positive_clamp(a: f32, b: f32, c: f32) -> f32 {
 /// The original macro rereads its operands, evaluates the range lazily, and
 /// performs no store when already in range. Actions are value/range reads and
 /// a value store; each native access can fail before the next side effect.
-pub fn clip_zero(mut access: impl FnMut(i32, f32) -> Result<f32, ()>) -> Result<(), ()> {
+pub fn clip_zero<E>(mut access: impl FnMut(i32, f32) -> Result<f32, E>) -> Result<(), E> {
     if access(0, 0.0)?.to_bits() >= 0x80000000 {
         access(2, 0.0)?;
     } else if access(0, 0.0)?.to_bits() > access(1, 0.0)?.to_bits() {
@@ -2052,7 +2053,7 @@ pub fn quat_normalize_inline(a: FQuat, checks: bool) -> (i32, FQuat) {
     if abs(sq - 1.0) > DELTA {
         if sq >= DELTA {
             let s = (-sq).mul_add(0.5, 1.5);
-            if checks && !(abs(s * s / sq - 1.0) > DELTA) {
+            if checks && abs(s * s / sq - 1.0).partial_cmp(&DELTA) != Some(Ordering::Greater) {
                 return (2, a);
             }
             return (
@@ -2101,7 +2102,7 @@ pub fn coplanar(a: FVector, b: FVector, c: FVector, d: FVector) -> i32 {
     if parallel(b, d) == 0 {
         0
     } else {
-        (!(point_plane_distance(c, a, b) > 0.1)) as i32
+        i32::from(point_plane_distance(c, a, b).partial_cmp(&0.1) != Some(Ordering::Greater))
     }
 }
 
@@ -2222,7 +2223,7 @@ pub fn random_vector(mut random: impl FnMut() -> f32) -> FVector {
             random().mul_add(2.0, -1.0),
             random().mul_add(2.0, -1.0),
         );
-        if !(sum_sq(a) > 1.0) {
+        if sum_sq(a).partial_cmp(&1.0) != Some(Ordering::Greater) {
             return vector_unsafe_normal(a);
         }
     }
@@ -2494,7 +2495,7 @@ mod inline_contract_tests {
                     }
                 }
             }),
-            Ok(())
+            Ok::<(), ()>(())
         );
         assert_eq!(value.to_bits(), 0.0f32.to_bits());
 

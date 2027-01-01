@@ -32,25 +32,7 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     use std::ffi::{CString, c_void};
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {}
-    #[link(name = "objc")]
-    unsafe extern "C" {
-        fn objc_getClass(name: *const libc::c_char) -> *mut c_void;
-        fn sel_registerName(name: *const libc::c_char) -> *const c_void;
-        #[link_name = "objc_msgSend"]
-        fn send0(object: *mut c_void, selector: *const c_void) -> *mut c_void;
-        #[link_name = "objc_msgSend"]
-        fn send_void0(object: *mut c_void, selector: *const c_void);
-        #[link_name = "objc_msgSend"]
-        fn send1(object: *mut c_void, selector: *const c_void, value: *mut c_void) -> *mut c_void;
-        #[link_name = "objc_msgSend"]
-        fn send_void1(object: *mut c_void, selector: *const c_void, value: *mut c_void);
-        #[link_name = "objc_msgSend"]
-        fn send_integer(object: *mut c_void, selector: *const c_void) -> isize;
-        #[link_name = "objc_msgSend"]
-        fn send_set_integer(object: *mut c_void, selector: *const c_void, value: isize);
-        #[link_name = "objc_msgSend"]
-        fn send_cstr(object: *mut c_void, selector: *const c_void, value: *const libc::c_char) -> *mut c_void;
-    }
+    use crate::objc_runtime::{msg_send_fn, objc_getClass, sel_registerName};
     if buttons.is_empty() || cancel >= buttons.len() { return None; }
     let title = CString::new(title).ok()?;
     let message = CString::new(message).ok()?;
@@ -58,7 +40,15 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     // SAFETY: AppKit is called on the window thread; selectors match these
     // Objective-C signatures. The alert retains each autoreleased string.
     unsafe {
-        let selector = |name: &std::ffi::CStr| sel_registerName(name.as_ptr());
+        let send0: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void = msg_send_fn();
+        let send_void0: unsafe extern "C" fn(*mut c_void, *const c_void) = msg_send_fn();
+        let send1: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) -> *mut c_void = msg_send_fn();
+        let send_void1: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) = msg_send_fn();
+        let send_integer: unsafe extern "C" fn(*mut c_void, *const c_void) -> isize = msg_send_fn();
+        let send_set_integer: unsafe extern "C" fn(*mut c_void, *const c_void, isize) = msg_send_fn();
+        let send_cstr: unsafe extern "C" fn(*mut c_void, *const c_void, *const libc::c_char) -> *mut c_void =
+            msg_send_fn();
+        let selector = |name: &std::ffi::CStr| sel_registerName(name.as_ptr()).cast_const();
         let string_class = objc_getClass(c"NSString".as_ptr());
         let string = |text: &std::ffi::CStr| send_cstr(string_class, selector(c"stringWithUTF8String:"), text.as_ptr());
         let class = objc_getClass(c"NSAlert".as_ptr());

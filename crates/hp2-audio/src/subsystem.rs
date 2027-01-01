@@ -337,8 +337,7 @@ impl Subsystem {
         }
 
         let verification = crate::verification::enabled();
-        let mut listener = Listener::default();
-        listener.doppler_factor = config.doppler_factor;
+        let listener = Listener { doppler_factor: config.doppler_factor, ..Listener::default() };
         let create = move |rate, hrtf| -> Result<_, std::io::Error> {
             let pair = if hrtf {
                 let binaural = crate::binaural::Binaural::new(rate)

@@ -1,5 +1,6 @@
 //! Live SDK software debug geometry, preserving the original edge and cap policy.
 
+use crate::RenderError;
 use crate::{softln::solve_quadratic, softln_services::Native};
 use hp2_abi::{FCoords, FVector};
 use hp2_core::{
@@ -39,7 +40,7 @@ pub trait SoftlnDrawOps {
 }
 
 impl SoftlnDrawOps for Native {
-    type Error = ();
+    type Error = RenderError;
 
     fn rend_map(&mut self) -> Result<i32, Self::Error> { Native::rend_map(self) }
     fn zoom(&mut self) -> Result<f32, Self::Error> { Native::zoom(self) }
