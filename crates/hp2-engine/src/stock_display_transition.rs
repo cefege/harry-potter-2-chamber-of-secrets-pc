@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(backend.saved().unwrap(), DisplayMode::Windowed);
         backend.persist(DisplayMode::ExclusiveFullscreen).unwrap();
         assert_eq!(client.startup_fullscreen, 1);
-        drop(backend); first.shutdown().unwrap();
+        first.shutdown().unwrap();
         let second = open();
         assert_eq!(saved_mode(second.access(), &mut client).unwrap(), DisplayMode::ExclusiveFullscreen);
         let external = b"[SDLDrv.SDLClient]\nHP2DisplayMode=Windowed\nStartupFullscreen=False\nOther=external\n";
@@ -204,6 +204,6 @@ mod tests {
         assert!(backend.persist(DisplayMode::BorderlessFullscreen).is_err());
         assert_eq!(fs::read(&ini).unwrap(), external);
         assert_eq!(client.startup_fullscreen, 1);
-        drop(backend); second.shutdown().unwrap();
+        second.shutdown().unwrap();
     }
 }

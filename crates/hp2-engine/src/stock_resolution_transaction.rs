@@ -9,23 +9,23 @@ use crate::camera_owner::sdl_display_exec as backend;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Answer { Yes, No, Timeout }
 #[derive(Debug, PartialEq, Eq)]
-enum Finish { Confirm, FinishRollback, Rollback }
+enum Outcome { Confirm, FinishRollback, Rollback }
 fn answer(result: &[u32], yes: &[u32], timeout: bool) -> Answer {
     if timeout { Answer::Timeout } else if !result.is_empty() && !yes.is_empty() && result == yes { Answer::Yes } else { Answer::No }
 }
-fn finish(answer: Answer, succeeded: bool) -> Finish {
-    match answer { Answer::Yes if succeeded => Finish::Confirm, Answer::No => Finish::FinishRollback, _ => Finish::Rollback }
+fn finish(answer: Answer, succeeded: bool) -> Outcome {
+    match answer { Answer::Yes if succeeded => Outcome::Confirm, Answer::No => Outcome::FinishRollback, _ => Outcome::Rollback }
 }
 fn complete(
-    action: Finish,
+    action: Outcome,
     confirm: impl FnOnce() -> RuntimeResult<()>,
     finish_rollback: impl FnOnce() -> RuntimeResult<()>,
     rollback: impl FnOnce() -> RuntimeResult<()>,
 ) -> RuntimeResult<()> {
     match action {
-        Finish::Confirm => confirm(),
-        Finish::FinishRollback => finish_rollback(),
-        Finish::Rollback => rollback(),
+        Outcome::Confirm => confirm(),
+        Outcome::FinishRollback => finish_rollback(),
+        Outcome::Rollback => rollback(),
     }
 }
 fn parse_setres(text: &str) -> RuntimeResult<Option<(i32, i32)>> {
@@ -217,6 +217,8 @@ pub(crate) unsafe fn process_timeouts(a: CoreAccess<'_>) {
 #[cfg(any(test, feature = "native-window-test-support"))]
 pub mod tests {
     use super::*;
+    #[cfg(feature = "native-window-test-support")]
+    use std::ptr;
     #[test]
     fn command_parser_only_begins_on_valid_setres() {
         assert_eq!(parse_setres("GetCurrentRes").unwrap(), None);
@@ -230,7 +232,7 @@ pub mod tests {
         let confirms = Cell::new(0);
         let rollbacks = Cell::new(0);
         let queued = Cell::new(false);
-        let result = complete(Finish::Confirm,
+        let result = complete(Outcome::Confirm,
             || { confirms.set(confirms.get() + 1); queued.set(true); Err(RuntimeError::new("injected save and rollback failure")) },
             || { rollbacks.set(rollbacks.get() + 1); Ok(()) },
             || { rollbacks.set(rollbacks.get() + 1); Ok(()) });
@@ -246,11 +248,11 @@ pub mod tests {
         assert_eq!(answer(&no, &yes, false), Answer::No);
         assert_eq!(answer(&[], &yes, true), Answer::Timeout);
         assert_eq!(answer(&[63], &yes, false), Answer::No);
-        assert_eq!(finish(Answer::Yes, true), Finish::Confirm);
-        assert_eq!(finish(Answer::Yes, false), Finish::Rollback);
-        assert_eq!(finish(Answer::No, true), Finish::FinishRollback);
-        assert_eq!(finish(Answer::No, false), Finish::FinishRollback);
-        assert_eq!(finish(Answer::Timeout, true), Finish::Rollback);
+        assert_eq!(finish(Answer::Yes, true), Outcome::Confirm);
+        assert_eq!(finish(Answer::Yes, false), Outcome::Rollback);
+        assert_eq!(finish(Answer::No, true), Outcome::FinishRollback);
+        assert_eq!(finish(Answer::No, false), Outcome::FinishRollback);
+        assert_eq!(finish(Answer::Timeout, true), Outcome::Rollback);
     }
     #[cfg(feature = "native-window-test-support")]
     pub fn retail_timeout_scope_restores_deferred_request_after_script_error() {
@@ -358,7 +360,7 @@ pub mod tests {
             assert!(!argument.is_null());
             let invoke = |sender: *mut UObject| {
                 let n = usize::from((*done).parms_size);
-                let mut params = vec![0u64; (n + 7) / 8];
+                let mut params = vec![0u64; n.div_ceil(8)];
                 params.as_mut_ptr().cast::<u8>().add((*argument).offset as usize)
                     .cast::<*mut UObject>().write_unaligned(sender);
                 a.execute_event(page, done, params.as_mut_ptr().cast(), ptr::null_mut())

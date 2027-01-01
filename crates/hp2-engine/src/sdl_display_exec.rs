@@ -256,7 +256,9 @@ mod sdl {
         }
         Ok(())
     }
-    pub(super) fn physical_display_info(window: *mut c_void) -> Result<(i32, (i32, i32), WindowBoundsSource, Vec<PhysicalDisplayMode>), &'static str> {
+    /// Display index, usable logical bounds, their source, and the physical modes.
+    pub(super) type PhysicalDisplayInfo = (i32, (i32, i32), WindowBoundsSource, Vec<PhysicalDisplayMode>);
+    pub(super) fn physical_display_info(window: *mut c_void) -> Result<PhysicalDisplayInfo, &'static str> {
         let (usable, source) = hp2_platform::display_workarea::window_bounds(window)
             .map_err(|_| "display bounds unavailable")?;
         let source = match source {
@@ -883,7 +885,9 @@ pub mod tests {
     unsafe fn destroy_test_window(window: *mut std::ffi::c_void) {
         unsafe { hp2_platform::window_lifecycle::destroy_window(window.cast()) };
     }
+    #[cfg(test)]
     struct Mock { current: Mode }
+    #[cfg(test)]
     impl Display for Mock {
         fn modes(&mut self) -> Result<Vec<Mode>, &'static str> { Ok(vec![Mode { width: 800, height: 600, bits: 32 }, Mode { width: 800, height: 600, bits: 32 }, Mode { width: 1920, height: 1080, bits: 24 }]) }
         fn current(&mut self) -> Result<Mode, &'static str> { Ok(self.current) }
@@ -893,6 +897,7 @@ pub mod tests {
             Ok(SetOutcome::Applied)
         }
     }
+    #[cfg(test)]
     fn mock() -> Mock { Mock { current: Mode { width: 777, height: 555, bits: 32 } } }
     #[test]
     fn setres_reports_pending_and_applied_clamped_size() {

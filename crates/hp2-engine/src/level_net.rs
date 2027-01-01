@@ -707,7 +707,9 @@ pub unsafe fn is_server(s: &Hp2LevelNetServices, level: *mut c_void) -> Result<i
 ///
 /// # Safety
 /// `level` must be a live `ULevel`.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn notify_accepting_connection(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
@@ -755,7 +757,9 @@ pub unsafe fn notify_accepting_connection(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`; `conn` a live `UNetConnection`.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn notify_accepted_connection(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
@@ -799,7 +803,9 @@ pub unsafe fn notify_accepted_connection(
 ///
 /// # Safety
 /// `level` must be a live `ULevel`; `ch` a live `UChannel`.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn notify_accepting_channel(
     s: &Hp2LevelNetServices,
     level: *mut c_void,
@@ -1529,7 +1535,9 @@ pub unsafe fn notify_sending_file(s: &Hp2LevelNetServices, level: *mut c_void) -
 ///
 /// # Safety
 /// `s` must be a fully populated services table.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn notify_received_file(s: &Hp2LevelNetServices) -> Result<(), ServiceFailure> {
     unsafe {
         if (s.app_errorf)(lit!("Level received unexpected file").as_ptr()) != 0 {

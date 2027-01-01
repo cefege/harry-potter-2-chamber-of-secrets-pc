@@ -1255,7 +1255,9 @@ pub unsafe fn level_base_destroy(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(
 ///
 /// # Safety
 /// `obj` must be a freshly constructed ULevel.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn level_init(s: &Hp2LevelCoreServices, obj: Obj, root_outside: i32) -> Result<(), ServiceFailure> {
     unsafe {
         // Allocate subobjects.
@@ -1583,7 +1585,9 @@ pub unsafe fn level_modify(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), Ser
 ///
 /// # Safety
 /// `obj` must be a live ULevel.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) means a native operation left an exception pending.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn level_post_load(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         s.uobject_post_load(obj)?;
@@ -1744,7 +1748,9 @@ pub unsafe fn level_remember_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Resul
 ///
 /// # Safety
 /// `obj` must be a live ULevel with an engine client.
-#[allow(clippy::result_unit_err)] // Err(ServiceFailure) = C++ exception pending; the unit error carries no payload.
+///
+/// # Errors
+/// Returns `ServiceFailure` when a native operation left a C++ exception pending.
 pub unsafe fn level_reconcile_actors(s: &Hp2LevelCoreServices, obj: Obj) -> Result<(), ServiceFailure> {
     unsafe {
         if s.is_editor()? == 0 && s.check_failed(c"GIsEditor".as_ptr(), 1102) != 0 {
