@@ -130,7 +130,7 @@ class GameStateScreenTraceSourceTests(unittest.TestCase):
         self.assertIn("event=trace_end", finish)
 
     def test_screen_return_and_callback_observations_surround_real_calls(self):
-        body = LEVEL.split("pub unsafe fn level_screen_actors_body_with", 1)[1].split('/// `ULevel::ShrinkLevel`', 1)[0]
+        body = LEVEL.split("unsafe fn level_screen_actors_body_with", 1)[1].split('/// `ULevel::ShrinkLevel`', 1)[0]
         for event in ("player", "none_state", "invalid_state", "valid_state", "actor_group", "actor_exclude", "decision", "screen_complete"):
             self.assertIn(f'screen_trace("{event}"', body)
         start = body.index('screen_trace("resolve_begin"')
@@ -156,7 +156,7 @@ class GameStateScreenTraceSourceTests(unittest.TestCase):
         self.assertLess(reset, complete)
 
     def test_no_player_or_invalid_state_does_not_report_a_valid_screen(self):
-        body = LEVEL.split("pub unsafe fn level_screen_actors_body_with", 1)[1].split("// *** Screen Actors:", 1)[0]
+        body = LEVEL.split("unsafe fn level_screen_actors_body_with", 1)[1].split("// *** Screen Actors:", 1)[0]
         none_branch = body.split('screen_trace("none_state"', 1)[1].split("}", 1)[0]
         invalid_branch = body.split('screen_trace("invalid_state"', 1)[1].split("}", 1)[0]
         self.assertIn("return Ok(())", none_branch)
