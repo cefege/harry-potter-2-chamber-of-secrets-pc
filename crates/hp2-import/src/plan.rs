@@ -670,8 +670,8 @@ pub fn plan(
             .expect("retail_default is always under retail_root");
         let defuser_rel = lexically_relative(retail_root, &retail_defuser)
             .expect("retail_defuser is always under retail_root");
-        default_sources = vec![format!("retail:{}", utf8(&default_rel)?)];
-        defuser_sources = vec![format!("retail:{}", utf8(&defuser_rel)?)];
+        default_sources = vec![format!("retail:{}", crate::util::overlay_path(&default_rel)?)];
+        defuser_sources = vec![format!("retail:{}", crate::util::overlay_path(&defuser_rel)?)];
         default_template = retail_default.clone();
         defuser_template = retail_defuser.clone();
     } else {

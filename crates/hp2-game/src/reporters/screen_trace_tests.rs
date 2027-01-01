@@ -73,7 +73,7 @@ fn child() {
     fs::write(root.join("System/DefUser.ini"), b"").unwrap();
     let trace = root.join("trace.log");
     if case == "stale" { fs::write(&trace, b"old evidence\n").unwrap(); }
-    let owner = Box::new(EngineOwner::new(CoreOptions {
+    let owner = Box::new(crate::boot_services::new_fixture_engine_owner(CoreOptions {
         content_profile: None,
         data_root: root.clone(), system_ini: root.join("System/Default.ini"),
         user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,

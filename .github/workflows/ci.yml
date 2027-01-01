@@ -25,6 +25,10 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
 
       - name: Free disk space
         # The full build plus the per-domain test Cargo caches exceed the runner's free disk
@@ -64,10 +68,10 @@ jobs:
           # CMake reads File API queries before it executes CMakeLists.txt.
           mkdir -p "out/macos-arm64/.cmake/api/v1/query"
           touch "out/macos-arm64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset macos-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset macos-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
           # Settle SDL/libarchive probe sharing and Corrosion cache types before compilation.
           # The post-build guard must still reject any later configuration drift.
-          cmake --preset macos-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset macos-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
 
       - name: Agent and required-test contracts
         env:
@@ -150,6 +154,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang make cmake ninja-build pkg-config \
+            git python3 libarchive-tools libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
+            libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
+            libgtk-3-dev libudev-dev xvfb
 
       - name: Rust workspace tests
         env:
@@ -173,24 +191,14 @@ jobs:
       - name: Rust clippy (renderer-wgpu feature)
         run: cargo clippy --locked -p hp2-engine --features renderer-wgpu --all-targets -- -D warnings
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang make cmake ninja-build pkg-config \
-            git python3 libarchive-tools libgl1-mesa-dev libegl1-mesa-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
-            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
-            libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
-            libgtk-3-dev xvfb
-
       - name: Configure
         run: |
           set -euo pipefail
           mkdir -p "out/linux-x64/.cmake/api/v1/query"
           touch "out/linux-x64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
           # Settle SDL/libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
 
       - name: Agent and required-test contracts
         env:
@@ -216,7 +224,7 @@ jobs:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-x64/Testing/HP2/native_header_refresh/Artifacts
         run: |
           python3 -B Build/refresh_native_provenance.py --record-build-state --preset linux-x64 --build-dir out/linux-x64
-          cmake --build --preset linux-x64 --target hp2_verification_binaries
+          cmake --build --preset linux-x64 --target hp2_verification_binaries --parallel 1
 
       - name: Refresh generated-header provenance
         env:
@@ -231,6 +239,20 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang make cmake ninja-build pkg-config \
+            git python3 libarchive-tools libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
+            libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
+            libgtk-3-dev libudev-dev xvfb
 
       - name: Rust workspace tests
         env:
@@ -254,24 +276,14 @@ jobs:
       - name: Rust clippy (renderer-wgpu feature)
         run: cargo clippy --locked -p hp2-engine --features renderer-wgpu --all-targets -- -D warnings
 
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang make cmake ninja-build pkg-config \
-            git python3 libarchive-tools libgl1-mesa-dev libegl1-mesa-dev \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
-            libxi-dev libxss-dev libwayland-dev libxkbcommon-dev libasound2-dev \
-            libpulse-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
-            libgtk-3-dev xvfb
-
       - name: Configure
         run: |
           set -euo pipefail
           mkdir -p "out/linux-arm64/.cmake/api/v1/query"
           touch "out/linux-arm64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
           # Settle SDL/libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
 
       - name: Agent and required-test contracts
         env:
@@ -297,7 +309,7 @@ jobs:
           HP2_ARTIFACT_DIR: ${{ github.workspace }}/out/linux-arm64/Testing/HP2/native_header_refresh/Artifacts
         run: |
           python3 -B Build/refresh_native_provenance.py --record-build-state --preset linux-arm64 --build-dir out/linux-arm64
-          cmake --build --preset linux-arm64 --target hp2_verification_binaries
+          cmake --build --preset linux-arm64 --target hp2_verification_binaries --parallel 1
 
       - name: Refresh generated-header provenance
         env:
@@ -325,6 +337,10 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
 
       - name: Install the pinned Rust toolchain
         # The runner has a stable toolchain only. Pin the host so the toolchain named in
@@ -353,9 +369,9 @@ jobs:
           set -euo pipefail
           mkdir -p "out/windows-x64/.cmake/api/v1/query"
           touch "out/windows-x64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
           # Settle libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset windows-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
         shell: bash
 
       - name: Agent and required-test contracts
@@ -487,6 +503,11 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: arm64
+      - run: "python -m pip install --only-binary=:all: Pillow==12.2.0"
 
       - name: Install the pinned Rust toolchain
         # Pin the host as well: an x64 rustup under emulation would otherwise install
@@ -515,9 +536,9 @@ jobs:
           set -euo pipefail
           mkdir -p "out/windows-arm64/.cmake/api/v1/query"
           touch "out/windows-arm64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
           # Settle libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON
+          cmake --preset windows-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())')"
         shell: bash
 
       - name: Agent and required-test contracts
@@ -658,18 +679,14 @@ jobs:
 
   web:
     if: github.event_name == 'workflow_dispatch'
-    # Browser build: pinned emsdk from ThirdParty/sources.json, then the
-    # data-none smoke (cross-origin isolation + wasm64 module instantiation
-    # in headless Chrome). No game data exists on the runner, so the
-    # data-prototype boot smoke is not registered here; see
-    # Docs/BEHAVIOR_MATRIX.md for what each data profile covers.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Rust has no wasm64-emscripten target, so the browser build checks
-          # out the frozen pure-C++ tag until the web build returns.
-          ref: web-cpp-freeze
+
+      - name: Install Rust wasm64 toolchain
+        run: |
+          rustup toolchain install nightly-2026-11-02 --profile minimal --component rust-src
+          echo "HP2_WEB_TOOLCHAIN=nightly-2026-11-02" >> "$GITHUB_ENV"
 
       # The toolchain is not a repo submodule or an action: it is fetched at
       # the exact tag recorded in ThirdParty/sources.json, so the version
@@ -684,11 +701,16 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" activate "$tag"
           echo "EMSDK=$RUNNER_TEMP/emsdk" >> "$GITHUB_ENV"
 
-      - name: Configure
-        run: source "$EMSDK/emsdk_env.sh" && cmake --preset web-wasm64
-
       - name: Build
-        run: source "$EMSDK/emsdk_env.sh" && cmake --build --preset web-wasm64
+        run: source "$EMSDK/emsdk_env.sh" && bash Build/build_web_rust.sh
 
       - name: Test (data-none profile)
-        run: source "$EMSDK/emsdk_env.sh" && ctest --preset web-wasm64 -L data-none --output-on-failure
+        env:
+          HP2_ARTIFACT_DIR: ${{ runner.temp }}/hp2-web-smoke
+        run: python3 -B Build/web_smoke.py --mode rust-shell --root out/web-rust-build/public
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-smoke
+          path: ${{ runner.temp }}/hp2-web-smoke/

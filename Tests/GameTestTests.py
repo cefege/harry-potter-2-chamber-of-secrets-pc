@@ -177,14 +177,15 @@ class GameTestContracts(unittest.TestCase):
 
     def test_launch_command_preserves_sound_by_default(self) -> None:
         ini_file = Path("/artifacts/wgpu-engine.ini")
+        application = self.root / "application"
         command = game_test.build_launch_command(
-            Path("/application"), self.data_root, "..\\Maps\\Entryhall_hub.unr", "wgpu", 42,
+            application, self.data_root, "..\\Maps\\Entryhall_hub.unr", "wgpu", 42,
             ini_file=ini_file,
         )
         self.assertEqual(
             command,
             [
-                "/application", f"-datadir={self.data_root}", "..\\Maps\\Entryhall_hub.unr",
+                str(application), f"-datadir={self.data_root}", "..\\Maps\\Entryhall_hub.unr",
                 "-wgpu", "-NOFRONTEND", "-window", "-testticks=42", "-log", f"-INI={ini_file}",
             ],
         )
@@ -192,7 +193,7 @@ class GameTestContracts(unittest.TestCase):
         self.assertIn(
             "-nosound",
             game_test.build_launch_command(
-                Path("/application"), self.data_root, "..\\Maps\\Entryhall_hub.unr", "wgpu", 1,
+                application, self.data_root, "..\\Maps\\Entryhall_hub.unr", "wgpu", 1,
                 no_sound=True, ini_file=ini_file,
             ),
         )
@@ -384,7 +385,7 @@ class GameTestContracts(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["command"], command)
         self.assertEqual(log_path.read_text(), "controlled child output\n")
-        self.assertEqual(result["captured_output_bytes"], len(b"controlled child output\n"))
+        self.assertEqual(result["captured_output_bytes"], len(log_path.read_bytes()))
         self.assertNotIn("isolated_home", result)
 
     def test_timeout_kills_the_complete_process_group(self) -> None:

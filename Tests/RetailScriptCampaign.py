@@ -102,7 +102,7 @@ def sha256_file(path: Path) -> str:
 
 def require_retail_root(root: Path) -> dict[str, str]:
     """Refuse prototype/other roots: the frozen Core.u and Engine.u must match."""
-    text = str(root.resolve())
+    text = root.resolve().as_posix()
     for part in PROTECTED_DATA_PARTS:
         if part in text:
             raise CampaignError(f"prototype data root refused: {root}")

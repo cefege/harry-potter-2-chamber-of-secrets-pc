@@ -189,7 +189,7 @@ fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
             let path = entry.path();
             let relative = lexically_relative(output, &path)
                 .ok_or_else(|| fail(format!("cannot inspect output {}", display(&path))))?;
-            let relative_str = utf8(&relative)?;
+            let relative_str = crate::util::overlay_path(&relative)?;
             let entry_meta = entry.metadata().map_err(|e| {
                 fail(format!(
                     "cannot stat output {}: {}",
@@ -302,7 +302,7 @@ pub fn validate_output(output: &Path, assets: &[Asset], manifest: &str) -> Resul
             .expect("key presence already checked by the missing/extra pass above");
         let relative = lexically_relative(output, path)
             .ok_or_else(|| fail(format!("cannot inspect output {}", display(path))))?;
-        let relative_str = utf8(&relative)?;
+        let relative_str = crate::util::overlay_path(&relative)?;
         if relative_str != expected_rel {
             return Err(fail(format!(
                 "{description} has incorrect canonical case: {relative_str}, expected {expected_rel}"
@@ -1028,9 +1028,14 @@ mod tests {
         write(src.path(), "core.u", b"new content");
         let stage = tempdir();
         write(stage.path(), "System/Core.u", b"PRE-EXISTING");
+        let already_exists = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(stage.path().join("System/Core.u"))
+            .unwrap_err();
         let assets = vec![minimal_asset("System/Core.u", &src.path().join("core.u"))];
         let err = materialize(stage.path(), &assets, "M\n", LinkMode::Copy, None).unwrap_err();
-        assert_eq!(err, "cannot materialize System/Core.u: File exists");
+        assert_eq!(err, format!("cannot materialize System/Core.u: {}", strerror_of(&already_exists)));
         assert_eq!(
             fs::read(stage.path().join("System/Core.u")).unwrap(),
             b"PRE-EXISTING"

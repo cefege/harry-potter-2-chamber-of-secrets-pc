@@ -240,17 +240,16 @@ fn actor_file_natives_roundtrip_real_reflected_objects_and_save_info() {
                 .collect::<Vec<_>>()
         );
 
-        let absolute_leaf = root.join("absolute-leaf.sav");
-        let source_join = root
-            .join("Slots")
-            .join(absolute_leaf.strip_prefix("/").unwrap());
+        // A rooted component tests the original string concatenation on both
+        // POSIX and Windows, where a drive prefix cannot occur inside a path.
+        let source_join = root.join("Slots/absolute-looking/leaf.sav");
         fs::create_dir_all(source_join.parent().unwrap()).unwrap();
         assert!(
             call_file(
                 access,
                 actor,
                 325,
-                absolute_leaf.to_str().unwrap(),
+                "/absolute-looking/leaf.sav",
                 info.cast()
             )
             .unwrap()

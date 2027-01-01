@@ -105,7 +105,7 @@ fn rejects_ambiguous_ownership_even_when_values_match() {
     let fixture = Fixture::new();
     let first = fixture.selected("first", &manifest("first", "[Flipendo]\nhorizontal_scale=2"));
     let second = fixture.selected("second", &manifest("second", "[Flipendo]\nhorizontal_scale=2"));
-    let error = rejection(fixture.load(&[first.clone(), second.clone()]));
+    let error = rejection(fixture.load(&[first.clone(), second.clone()])).replace('\\', "/");
     for expected in ["Flipendo.horizontal_scale", "mod first", "mod second", "first/mod.ini", "second/mod.ini"] { assert!(error.contains(expected), "{error}"); }
     assert!(rejection(fixture.load(&[first.clone(), first])).contains("duplicate canonical root"));
     fs::write(second.join("mod.ini"), manifest("first", "[Flipendo]\nvertical_scale=1")).unwrap();
@@ -133,7 +133,7 @@ fn rejects_bad_schema_fields_and_values_without_permissive_ini_fallback() {
     ];
     for (text, expected) in cases {
         fs::write(path.join("mod.ini"), text).unwrap();
-        let error = rejection(fixture.load(std::slice::from_ref(&path)));
+        let error = rejection(fixture.load(std::slice::from_ref(&path))).replace('\\', "/");
         assert!(error.contains(expected) && error.contains("candidate/mod.ini"), "{text}: {error}");
     }
     for value in ["NaN", "inf", "-inf", "-0.01", "10.01", "1e99", "oops"] {

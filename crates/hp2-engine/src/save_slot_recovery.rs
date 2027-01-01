@@ -51,12 +51,16 @@ pub(crate) fn validate(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn copy_and_sync(from: &Path, stage: &Path) -> io::Result<()> {
+    fs::copy(from, stage)?;
+    // Windows requires a writable handle for FlushFileBuffers.
+    fs::OpenOptions::new().write(true).open(stage)?.sync_all()
+}
+
 /// Copies `from` to `to` through a sibling stage file and an atomic rename.
 fn copy_atomic(from: &Path, to: &Path, stage_suffix: &str) -> io::Result<()> {
     let stage = with_suffix(to, stage_suffix);
-    let result = fs::copy(from, &stage)
-        .and_then(|_| fs::File::open(&stage)?.sync_all())
-        .and_then(|()| fs::rename(&stage, to));
+    let result = copy_and_sync(from, &stage).and_then(|()| fs::rename(&stage, to));
     if result.is_err() {
         let _ = fs::remove_file(&stage);
     }
@@ -86,7 +90,7 @@ pub(crate) fn recover_slot(slot: &Path) -> Recovery {
         return Recovery::Unrecoverable(format!("{failure}; backup unusable: {reason}"));
     }
     let stage = with_suffix(slot, ".restore.tmp");
-    if let Err(error) = fs::copy(&backup, &stage).and_then(|_| fs::File::open(&stage)?.sync_all()) {
+    if let Err(error) = copy_and_sync(&backup, &stage) {
         let _ = fs::remove_file(&stage);
         return Recovery::Unrecoverable(format!("{failure}; backup copy failed: {error}"));
     }
@@ -107,10 +111,18 @@ mod tests {
     use super::*;
 
     fn fixture(name: &str) -> Vec<u8> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../Tests/Fixtures/save-format-golden")
-            .join(name);
-        fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        macro_rules! golden {
+            ($($name:literal),+ $(,)?) => {
+                match name {
+                    $($name => include_bytes!(concat!("../../../Tests/Fixtures/save-format-golden/", $name)).to_vec(),)+
+                    _ => panic!("unknown save fixture: {name}"),
+                }
+            };
+        }
+        golden!(
+            "Save0.usa", "Save1.usa", "Save2.usa", "truncated_tail.usa",
+            "empty.usa", "bad_magic.usa", "bad_version.usa", "zeroed_name_count.usa",
+        )
     }
 
     fn scratch(case: &str) -> PathBuf {

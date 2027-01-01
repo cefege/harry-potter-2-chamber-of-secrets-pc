@@ -287,13 +287,10 @@ default-feature library qualification is not production-linked headroom proof.
 
 ## Runtime switches
 
-`HP2_SCRIPT_MODE` (read once by `hp2-game` `boot_services`, logged as
-`<HP2_SCRIPT_MODE> mode=<name>` on stderr): unset or `production` keeps the shipping
-owner (compiled bodies from the default catalog, bytecode VM for the rest);
-`reference` builds the owner with `EngineOwner::new_for_script_reference_with_fire_trace_observer`
-(`unsafe`: pure-VM, no compiled bodies or compiled replication) so one binary can be the VM
-baseline for `Tests/RetailScriptCampaign.py`. Any other value aborts startup. The switch exists
-only until the VM is removed (G11) and is never a user setting.
+`HP2_SCRIPT_MODE` is a desktop diagnostic switch. Unset or `production`
+uses the build's default backend. `retail-bytecode` and `compiled-rust`
+select a specific linked backend. Startup rejects unknown values and
+unavailable backends, and logs the selected `<HP2_SCRIPT_BACKEND>` on stderr.
 
 ## Transitional script calls
 
@@ -904,10 +901,10 @@ the channel serializer for both demo and network sends. No Engine RPC parameter
 stepper or demo bytecode-cursor save/restore service remains. Exact
 `native_script_call_contracts` and `actor_remote_function_contracts` pass after
 the API/caller migration (`V02-rpc-frame-removal-01/qualification.json`).
-Core's bytecode evaluator and frame argument adapters are available only in unit
-tests or with the non-default `script-reference` feature. Engine forwards that
-feature for explicit reference builds; product builds do not request it.
-Shipping events dispatch compiled functions or frame-free natives, nested calls
+ Core's bytecode evaluator and frame argument adapters are available in unit
+ tests and through the `script-reference` feature, which the player requests via
+ Engine's `retail-bytecode` feature. In the compiled comparison backend, events
+ dispatch compiled functions or frame-free natives, nested calls
 require compiled bindings, replication requires compiled predicates, and active
 states require semantic continuations. Missing bindings fail explicitly rather
 than evaluating the package bytecode. Reflected roots, local lifetime, callback
@@ -927,11 +924,16 @@ tracked owner, so the test compares Core assignment behavior against its stock
 VM path without depending on a retail UI policy or package.
 The compiled-only cutover still requires its recorded behavioral and linked-product
 qualification; earlier native-event contracts alone do not prove that cutover.
-The game accepts only unset or `production` for `HP2_SCRIPT_MODE`; obsolete
-`reference` requests fail explicitly. Startup no longer selects a reference
-owner, and the unused Fire-observer reference constructor is removed.
-The exact `game_script_mode_contracts` passes after the full SDK/AOT test build.
-Its first 900-second cold-build timeout is retained, not a behavioral pass.
+The default desktop build runs the original retail UnrealScript. Build
+`hp2-game` with `--no-default-features --features compiled-scripts` for a
+standalone compiled comparison, including custom Flipendo tuning. Adding
+`compiled-scripts` without disabling default features links both backends
+and lets `HP2_SCRIPT_MODE=compiled-rust` select the comparison. The interpreter uses the retail owner
+and the same frozen package admission, so it does not admit demo or unknown
+script builds. The browser defaults to the interpreter too.
+`Build/build_web_rust.sh --compiled` stages a comparison in `public-compiled/`.
+The exact boot selection contracts are
+`game_script_mode_contracts` and `game_script_interpreter_mode_contracts`.
 Selected Canvas VM argument scopes exist only in test baselines; shipping tile
 handlers consume typed `NativeCall` parameters. The final linked no-VM game/UCC
 graph and rebuilt retail map/save smoke remain separate qualification gates.

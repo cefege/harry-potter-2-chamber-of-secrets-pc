@@ -30,7 +30,11 @@ unsafe fn inspect_during_bootstrap(
         access.construct_object(access.native_class("Function")?, class.cast(), name,
             0x4000, ptr::null_mut())?
     }.cast::<UFunction>();
-    let mut code = vec![0x04, 0x1d, 7, 0, 0, 0, 0x16]; // Return IntConst(7); native-argument terminator.
+    let mut code = vec![0x04, 0x1d, 7, 0, 0, 0]; // Return IntConst(7).
+    let native_offset = code.len();
+    for axis in [10_i32, 20, 30] {
+        code.extend(axis.to_le_bytes());
+    }
     // SAFETY: the function owns no managed locals. This temporary script storage
     // stays live through each call and is detached before returning to Core.
     unsafe {
@@ -89,43 +93,45 @@ unsafe fn inspect_during_bootstrap(
     }
     assert!(!PRE_CONSUMED.get(), "source rejection must precede a consuming pre-hook");
 
-    // The same native query first receives a genuinely published NativeSpec
+    // The same direct native first receives a genuinely published NativeSpec
     // class as its source, then a constructed function with no package origin.
-    // GetStateName (284) consumes no value arguments and returns one FName index.
-    let mut native_value = 91_i32;
+    // RotationConst is available before any package declares reflected natives.
+    const ROTATION_CONST: u16 = 0x22;
+    let sentinel = [91_i32; 3];
+    let mut native_value = sentinel;
     let mut native_frame = FFrame {
-        node: class.cast(), object: object.cast(), code: unsafe { code.as_mut_ptr().add(6) },
+        node: class.cast(), object: object.cast(), code: unsafe { code.as_mut_ptr().add(native_offset) },
         locals: ptr::null_mut(), parent: ptr::null_mut(),
     };
     let cursor = native_frame.code;
     let native_reference = unsafe {
-        access.execute_vm_native_index(object, 284, &raw mut native_frame, (&raw mut native_value).cast())
+        access.execute_vm_native_index(object, u32::from(ROTATION_CONST), &raw mut native_frame, (&raw mut native_value).cast())
     };
     if disabled {
         assert!(native_reference.is_err());
         assert_eq!(native_frame.code, cursor);
-        assert_eq!(native_value, 91);
+        assert_eq!(native_value, sentinel);
     } else {
         native_reference?;
-        assert_eq!(native_frame.code, unsafe { cursor.add(1) });
+        assert_eq!(native_frame.code, unsafe { cursor.add(size_of_val(&native_value)) });
+        assert_eq!(native_value, [10, 20, 30]);
     }
-    let expected_name = native_value;
     // Mutable Native flags and an indexed-native claim do not create origin.
-    unsafe { (*function).function_flags = 0x400; (*function).i_native = 284; }
+    unsafe { (*function).function_flags = 0x400; (*function).i_native = ROTATION_CONST; }
     native_frame.node = function.cast();
     native_frame.code = cursor;
-    native_value = 91;
+    native_value = sentinel;
     let native_outcome = unsafe {
-        access.execute_vm_native_index(object, 284, &raw mut native_frame, (&raw mut native_value).cast())
+        access.execute_vm_native_index(object, u32::from(ROTATION_CONST), &raw mut native_frame, (&raw mut native_value).cast())
     };
     if EXPECT_FIXTURE.get() {
         native_outcome?;
-        assert_eq!(native_frame.code, unsafe { cursor.add(1) });
-        assert_eq!(native_value, expected_name);
+        assert_eq!(native_frame.code, unsafe { cursor.add(size_of_val(&native_value)) });
+        assert_eq!(native_value, [10, 20, 30]);
     } else {
         assert!(native_outcome.is_err(), "direct native dispatch must authenticate its code owner");
         assert_eq!(native_frame.code, cursor, "denied native dispatch must not consume arguments");
-        assert_eq!(native_value, 91, "denied native dispatch must not publish a result");
+        assert_eq!(native_value, sentinel, "denied native dispatch must not publish a result");
     }
     drop(pre_observer);
     drop(borrowed_script);

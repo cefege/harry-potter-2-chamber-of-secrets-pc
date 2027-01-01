@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use crate::classify::{is_debris, is_prohibited};
 use crate::files::{child, child_file, walk};
 use crate::lower::lower;
-use crate::util::{fail, lexically_relative, lower_extension, utf8, valid_destination};
+use crate::util::{fail, lexically_relative, lower_extension, overlay_path, utf8, valid_destination};
 use hp2_file_hash::hash;
 
 /// Replaces `Posix`: backslash-to-forward-slash, nothing else (not a full
@@ -88,8 +88,7 @@ pub fn make_asset(source: &str, root: &Path, file: &Path, dest: String) -> Resul
         )));
     }
     let rel = lexically_relative(root, file).unwrap_or_default();
-    let rel_str = utf8(&rel)?;
-    if rel_str.is_empty() || rel_str.starts_with("../") {
+    if rel.as_os_str().is_empty() || rel.starts_with("..") {
         return Err(fail(format!(
             "input asset escapes {source} root: {}",
             utf8(file)?
@@ -106,7 +105,7 @@ pub fn make_asset(source: &str, root: &Path, file: &Path, dest: String) -> Resul
     let (size, digest) = hash(file)?;
     Ok(Asset {
         source: source.to_string(),
-        source_path: rel_str,
+        source_path: overlay_path(&rel)?,
         path: dest,
         hash: digest,
         disk: file.to_path_buf(),
@@ -379,10 +378,9 @@ mod tests {
             lexically_relative(Path::new("/a/b"), Path::new("/a/b")).unwrap(),
             Path::new("")
         );
-        assert_eq!(
-            lexically_relative(Path::new("/a/b"), Path::new("relative/path")),
-            None
-        );
+        assert_eq!(lexically_relative(Path::new("/a/b"), Path::new("relative/path")), None);
+        #[cfg(windows)]
+        assert_eq!(lexically_relative(Path::new("C:/a/b"), Path::new("D:/a/b")), None);
     }
 
     #[test]

@@ -2,6 +2,9 @@
 // runs still see stderr (`windows_console`); unit tests keep the console subsystem.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[cfg(not(any(feature = "compiled-scripts", feature = "script-interpreter")))]
+compile_error!("Enable either compiled-scripts or script-interpreter to build the game");
+
 mod first_run;
 mod boot_services;
 mod fire_probe;

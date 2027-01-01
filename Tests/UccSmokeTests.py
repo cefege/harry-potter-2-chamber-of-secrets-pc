@@ -85,11 +85,12 @@ def discover_ucc_binary(explicit: str | None = None) -> Path | None:
                 return candidate
         return None
     candidates: list[Path] = []
+    executable = "hp2_ucc_rust.exe" if os.name == "nt" else "hp2_ucc_rust"
     for preset in PRESET_CANDIDATES:
-        candidates.append(REPOSITORY_ROOT / "out" / preset / "hp2_ucc_rust")
+        candidates.append(REPOSITORY_ROOT / "out" / preset / executable)
     out_root = REPOSITORY_ROOT / "out"
     if out_root.is_dir():
-        candidates.extend(sorted(out_root.glob("*/hp2_ucc_rust")))
+        candidates.extend(sorted(out_root.glob(f"*/{executable}")))
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):
             return candidate
@@ -98,7 +99,7 @@ def discover_ucc_binary(explicit: str | None = None) -> Path | None:
 
 def classify_data_profile(data_root: Path) -> str:
     """Map a data root to the data-none|data-prototype|data-retail taxonomy."""
-    resolved = str(data_root)
+    resolved = data_root.as_posix()
     if resolved.endswith("out/retail-data") or "/retail-data" in resolved:
         return "data-retail"
     if resolved.endswith("HarryPotter2/Unreal"):
@@ -298,13 +299,15 @@ def _finalize(
 class UccSmokeContracts(unittest.TestCase):
     """Deterministic contracts over the smoke runner using a stub binary."""
 
+    help_message = 'print(\'Commands for "ucc":\\nucc help <command>\')'
+    executable = "hp2_ucc_rust.exe" if os.name == "nt" else "hp2_ucc_rust"
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="hp2-ucc-smoke-contracts-")
         self.root = Path(self.temporary.name)
         self.addCleanup(self.temporary.cleanup)
-        self.binary = self.root / "stub-ucc"
-        self.binary.write_text("#!/bin/sh\nexit 0\n")
-        self.binary.chmod(0o755)
+        self.binary = self.root / ("stub-ucc.cmd" if os.name == "nt" else "stub-ucc")
+        self._stub("raise SystemExit(0)")
         self.data_root = self.root / "Unreal"
         (self.data_root / "System").mkdir(parents=True)
         (self.data_root / "System" / "Default.ini").write_text("[Core.System]\n")
@@ -324,7 +327,14 @@ class UccSmokeContracts(unittest.TestCase):
                 os.environ[key] = value
 
     def _stub(self, body: str) -> None:
-        self.binary.write_text(f"#!/bin/sh\n{body}\n")
+        script = self.root / "stub-ucc.py"
+        script.write_text(f"import os, sys, time\nfrom pathlib import Path\n{body}\n", encoding="utf-8")
+        if os.name == "nt":
+            launcher = f'@echo off\n"{sys.executable}" "{script}" %*\n'
+        else:
+            import shlex
+            launcher = f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n'
+        self.binary.write_text(launcher, encoding="utf-8")
         self.binary.chmod(0o755)
 
     def test_missing_binary_reports_blocked_with_reason(self) -> None:
@@ -335,9 +345,7 @@ class UccSmokeContracts(unittest.TestCase):
         self.assertEqual(report["data"], {"profile": "data-none"})
 
     def test_pass_report_carries_full_schema(self) -> None:
-        self._stub(
-            'printf \'Usage:\\nCommands for "ucc":\\n   ucc help <command>\\n\''
-        )
+        self._stub(self.help_message)
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "pass")
         self.assertEqual(report["schema"], 1)
@@ -350,10 +358,9 @@ class UccSmokeContracts(unittest.TestCase):
 
     def test_synthesized_data_root_contains_required_defaults(self) -> None:
         self._stub(
-            'root=${2#-datadir=}\n'
-            '[ -f "$root/System/Default.ini" ] && '
-            '[ -f "$root/System/DefUser.ini" ] || exit 29\n'
-            'printf \'Commands for "ucc":\\nucc help <command>\\n\''
+            'root = Path(sys.argv[2].removeprefix("-datadir="))\n'
+            'if not all((root / "System" / name).is_file() for name in ("Default.ini", "DefUser.ini")):\n'
+            '    raise SystemExit(29)\n' + self.help_message
         )
         report = run_ucc_help_smoke(self.binary, None, artifact_dir=self.root / "synth-artifacts")
         self.assertEqual(report["status"], "pass", report)
@@ -393,7 +400,7 @@ class UccSmokeContracts(unittest.TestCase):
         for has_target in (False, True):
             build = self.root / ("with-target" if has_target else "without-target")
             subprocess.run(
-                ["cmake", "-S", str(source), "-B", str(build),
+                ["cmake", "-G", "Ninja", "-S", str(source), "-B", str(build),
                  f"-DADD_UCC_TARGET={'ON' if has_target else 'OFF'}"],
                 env=env, check=True, capture_output=True, text=True,
             )
@@ -422,35 +429,34 @@ class UccSmokeContracts(unittest.TestCase):
                     (evidence / "missing-binary-report.json").write_text(json.dumps(report, indent=2) + "\n")
 
     def test_nonzero_exit_fails_with_exit_status_reason(self) -> None:
-        self._stub("exit 7")
+        self._stub("raise SystemExit(7)")
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["reason_code"], "ucc.exit_status")
         self.assertIn("7", report["exit_reason"])
 
     def test_failure_marker_fails_even_with_zero_exit(self) -> None:
-        self._stub('printf \'Commands for "ucc":\\nucc help <command>\\n\'; printf "Critical: bad" >&2')
+        self._stub(self.help_message + '\nprint("Critical: bad", file=sys.stderr)')
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["reason_code"], "ucc.failure_marker")
         self.assertIn("critical", report["exit_reason"])
 
     def test_missing_stdout_marker_fails(self) -> None:
-        self._stub("printf 'nothing useful\\n'")
+        self._stub("print('nothing useful')")
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["reason_code"], "ucc.stdout_marker_missing")
 
     def test_timeout_exceeding_run_fails_with_budget_reason(self) -> None:
-        self._stub("sleep 5")
+        self._stub("time.sleep(5)")
         report = run_ucc_help_smoke(self.binary, self.data_root, timeout_seconds=0.5)
         self.assertEqual(report["status"], "fail")
         self.assertEqual(report["reason_code"], "ucc.timeout")
 
     def test_data_mutation_fails_with_mutation_reason(self) -> None:
         self._stub(
-            'printf \'Commands for "ucc":\\nucc help <command>\\n\'; '
-            f"touch '{self.data_root / 'System' / 'Default.ini'}'"
+            self.help_message + f"\nPath({str(self.data_root / 'System' / 'Default.ini')!r}).write_text('changed')"
         )
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "fail")
@@ -460,8 +466,8 @@ class UccSmokeContracts(unittest.TestCase):
     def test_smoke_runs_with_isolated_home_and_c_locale(self) -> None:
         observed = self.root / "observed-env"
         self._stub(
-            'printf \'Commands for "ucc":\\nucc help <command>\\n\'; '
-            'printf "%s\\n" "$HOME" "$LC_ALL" "$TZ" > \'' + str(observed) + "'"
+            self.help_message + f"\nPath({str(observed)!r}).write_text("
+            "'\\n'.join(os.environ[key] for key in ('HOME', 'LC_ALL', 'TZ')))"
         )
         report = run_ucc_help_smoke(self.binary, self.data_root)
         self.assertEqual(report["status"], "pass")
@@ -471,7 +477,7 @@ class UccSmokeContracts(unittest.TestCase):
         self.assertEqual(lines[2], "UTC")
 
     def test_artifacts_land_in_artifact_dir(self) -> None:
-        self._stub('printf \'Commands for "ucc":\\nucc help <command>\\n\'')
+        self._stub(self.help_message)
         artifacts = self.root / "artifacts"
         report = run_ucc_help_smoke(self.binary, self.data_root, artifact_dir=artifacts)
         self.assertEqual(report["status"], "pass")
@@ -495,8 +501,8 @@ class UccSmokeContracts(unittest.TestCase):
     def test_default_discovery_prefers_rust_preset(self) -> None:
         import unittest.mock
 
-        preset = self.root / "out" / "macos-arm64" / "hp2_ucc_rust"
-        fallback = self.root / "out" / "aaa-other" / "hp2_ucc_rust"
+        preset = self.root / "out" / "macos-arm64" / self.executable
+        fallback = self.root / "out" / "aaa-other" / self.executable
         legacy = self.root / "out" / "macos-arm64" / "hp2_ucc"
         for binary in (preset, fallback, legacy):
             binary.parent.mkdir(parents=True, exist_ok=True)
@@ -509,13 +515,19 @@ class UccSmokeContracts(unittest.TestCase):
     def test_default_discovery_sorts_rust_fallbacks(self) -> None:
         import unittest.mock
 
-        later = self.root / "out" / "z-other" / "hp2_ucc_rust"
-        first = self.root / "out" / "a-other" / "hp2_ucc_rust"
-        non_executable = self.root / "out" / "0-other" / "hp2_ucc_rust"
-        for binary in (later, first, non_executable):
+        later = self.root / "out" / "z-other" / self.executable
+        first = self.root / "out" / "a-other" / self.executable
+        non_executable = self.root / "out" / "0-other" / self.executable
+        for binary in (later, first):
             binary.parent.mkdir(parents=True, exist_ok=True)
             binary.write_text("stub")
-            binary.chmod(0o644 if binary == non_executable else 0o755)
+            binary.chmod(0o755)
+        if os.name == "nt":
+            non_executable.mkdir(parents=True)
+        else:
+            non_executable.parent.mkdir(parents=True)
+            non_executable.touch()
+            non_executable.chmod(0o644)
         with unittest.mock.patch.dict(globals(), {"REPOSITORY_ROOT": self.root}):
             with unittest.mock.patch.dict(os.environ, {"HP2_UCC_BINARY": ""}):
                 self.assertEqual(discover_ucc_binary(), first)

@@ -44,7 +44,8 @@ def main() -> int:
     args = ap.parse_args()
 
     repo = Path(__file__).resolve().parent.parent
-    binary = (Path(args.engine_bin) if args.engine_bin else Path(args.build_dir) / "hp2_game_rust").resolve()
+    executable = "hp2_game_rust.exe" if os.name == "nt" else "hp2_game_rust"
+    binary = (Path(args.engine_bin) if args.engine_bin else Path(args.build_dir) / executable).resolve()
     data_root = (repo / args.data_root).resolve()
 
     if not binary.is_file():

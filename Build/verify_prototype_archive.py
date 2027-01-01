@@ -4,7 +4,7 @@
 Cross-checks ``prototype-data.7z`` (a BagIt bag stored as a 7z archive)
 against the unpacked ``bag/`` checkout and its manifests:
 
-* streams the archive member list with /usr/bin/bsdtar -tf (never extracts),
+ * streams the archive member list with libarchive's tar -tf (never extracts),
 * parses bag manifest-*.txt / tagmanifest-*.txt files (BagIt 1.0 layout),
 * verifies the local payload against the recorded hashes and Payload-Oxum,
 * reports every archive member that no recorded hash can vouch for instead
@@ -28,7 +28,11 @@ from typing import Iterator
 
 SCHEMA_VERSION = 1
 REPORT_NAME = "prototype_archive"
-BSDTAR = "/usr/bin/bsdtar"
+BSDTAR = (
+    str(Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/tar.exe")
+    if os.name == "nt"
+    else "/usr/bin/bsdtar"
+)
 
 BAGIT_ALGORITHMS = {
     "md5": 32,

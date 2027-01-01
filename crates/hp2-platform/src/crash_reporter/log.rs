@@ -668,9 +668,11 @@ mod tests {
             app_root(home, None, true).join("Logs"),
             Path::new("/Users/someone/Library/Application Support/Harry Potter 2/Logs")
         );
+        let data_home = std::env::temp_dir();
+        assert!(data_home.is_absolute());
         assert_eq!(
-            app_root(home, Some(Path::new("/data")), false).join("Logs"),
-            Path::new("/data/harry-potter-2/Logs")
+            app_root(home, Some(&data_home), false).join("Logs"),
+            data_home.join("harry-potter-2/Logs")
         );
         assert_eq!(
             app_root(home, Some(Path::new("relative")), false).join("Logs"),

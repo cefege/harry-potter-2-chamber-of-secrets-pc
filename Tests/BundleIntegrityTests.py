@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import plistlib
 from pathlib import Path
-import subprocess
 import shutil
 import sys
 import tempfile
@@ -92,29 +93,19 @@ class BundleIntegrityContracts(unittest.TestCase):
         self.assertEqual(report["artifacts"], [{"kind": "report", "path": str(written)}])
 
     def test_cli_exit_codes_follow_status(self) -> None:
-        stub = self.root / "codesign-stub.sh"
-        stub.write_text(
-            "#!/bin/sh\n"
-            'if [ "$1" = "--verify" ]; then exit 0; fi\n'
-            'echo "Signature=adhoc-stub" >&2\n'
-            "exit 0\n"
-        )
-        stub.chmod(0o755)
-        environment = dict(os.environ, HP2_CODESIGN_BIN=str(stub))
+        def run_cli(bundle: Path) -> tuple[int, dict]:
+            output = io.StringIO()
+            with self._codesign(), contextlib.redirect_stdout(output):
+                status = check_bundle.main(["--repo-root", str(self.root), "--bundle", str(bundle)])
+            return status, json.loads(output.getvalue())
 
-        passed = subprocess.run(
-            [sys.executable, str(REPOSITORY_ROOT / "Build" / "check_bundle.py"),
-             "--repo-root", str(self.root), "--bundle", str(self.bundle)],
-            capture_output=True, text=True, check=False, env=environment)
-        self.assertEqual(passed.returncode, 0)
-        self.assertEqual(json.loads(passed.stdout)["status"], "pass")
+        status, report = run_cli(self.bundle)
+        self.assertEqual(status, 0)
+        self.assertEqual(report["status"], "pass")
 
-        blocked = subprocess.run(
-            [sys.executable, str(REPOSITORY_ROOT / "Build" / "check_bundle.py"),
-             "--repo-root", str(self.root), "--bundle", str(self.root / "absent.app")],
-            capture_output=True, text=True, check=False, env=environment)
-        self.assertEqual(blocked.returncode, 2)
-        self.assertEqual(json.loads(blocked.stdout)["reason_code"], "bundle.dist_missing")
+        status, report = run_cli(self.root / "absent.app")
+        self.assertEqual(status, 2)
+        self.assertEqual(report["reason_code"], "bundle.dist_missing")
 
     # -- blocked -----------------------------------------------------------
 

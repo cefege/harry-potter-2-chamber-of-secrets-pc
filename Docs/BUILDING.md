@@ -203,6 +203,12 @@ Open the URL printed by the server and choose a prepared retail overlay
 folder. The browser checks each indexed file locally. No game data is
 included in the browser build.
 
+Desktop and browser builds normally run retail UnrealScript through the
+interpreter. Build the desktop comparison with `cargo build --locked --release
+-p hp2-game --no-default-features --features compiled-scripts`. For the browser
+comparison, `bash Build/build_web_rust.sh --compiled` stages its files under
+`out/web-rust-build/public-compiled`.
+
 ## Build
 
 For a verification-only build, use the explicit target after configuration:

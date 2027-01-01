@@ -573,17 +573,22 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
         fs::remove_file(root.join("System/Core.u")).unwrap();
         fs::remove_file(root.join("System/Engine.u")).unwrap();
 
+        let (create_marker, exit_success) = if cfg!(windows) {
+            ("type nul >", "ver >nul & rem")
+        } else {
+            ("/usr/bin/touch", "/usr/bin/true")
+        };
         let local_marker = root.join("local-batcher");
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*log.cast::<AStatLog>()).local_batcher_url),
-                &wide("/usr/bin/touch"),
+                &wide(create_marker),
             )
             .unwrap();
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*game).local_log_file_name),
-                &wide(local_marker.to_str().unwrap()),
+                &wide(&format!("\"{}\"", local_marker.display())),
             )
             .unwrap();
         call_void(
@@ -597,7 +602,7 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*log.cast::<AStatLog>()).local_batcher_url),
-                &wide("/usr/bin/true"),
+                &wide(exit_success),
             )
             .unwrap();
         call_void(
@@ -615,13 +620,13 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*defaults).local_batcher_url),
-                &wide("/usr/bin/touch"),
+                &wide(create_marker),
             )
             .unwrap();
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*defaults).local_log_dir),
-                &wide(default_marker.to_str().unwrap()),
+                &wide(&format!("\"{}\"", default_marker.display())),
             )
             .unwrap();
         call_void(access, log.cast(), "Engine.StatLog", "BatchLocal", &[]);
@@ -629,7 +634,7 @@ fn stat_log_natives_write_source_bytes_hashes_script_events_and_real_batch_effec
         access
             .assign_fstring(
                 ptr::addr_of_mut!((*log.cast::<AStatLog>()).world_batcher_url),
-                &wide("/usr/bin/true"),
+                &wide(exit_success),
             )
             .unwrap();
         (*log.cast::<AStatLog>()).set_b_world_batcher_error(true);

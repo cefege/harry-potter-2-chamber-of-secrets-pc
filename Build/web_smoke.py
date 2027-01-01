@@ -7,6 +7,8 @@ Emits a report-schema-v1 JSON document:
 
 - ``shell`` serves only the staged page and waits for it to report that the
   wasm64 module instantiated with IDBFS mounted. Data profile ``data-none``.
+- ``rust-shell`` checks that the Rust wasm64 module instantiates and the
+  cross-origin-isolated page reports the missing retail manifest without data.
 - ``boot`` additionally serves prototype data under ``/dev-data/`` and waits
   for the engine to enter its main loop and render 300 frames. Data profile
   ``data-prototype``.
@@ -51,12 +53,16 @@ EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_BLOCKED = 2
 
-DEFAULT_TIMEOUT = {"shell": 120, "boot": 900, "launcher": 120}
+DEFAULT_TIMEOUT = {"shell": 120, "rust-shell": 120, "boot": 900, "launcher": 120}
 
 INVARIANTS = {
     "shell": (
         "the staged page is cross-origin isolated and instantiates the wasm64 "
         "module with IDBFS mounted"
+    ),
+    "rust-shell": (
+        "the staged Rust page is cross-origin isolated, instantiates its wasm64 module, "
+        "and reports missing retail data"
     ),
     "boot": (
         "the staged page imports prototype data, enters the engine main loop, "
@@ -85,7 +91,7 @@ def real_home() -> str | None:
 _BROWSER_HOME = real_home()
 
 # The stage a mode must reach to pass, mirroring the page's reportSmoke calls.
-PASS_STAGE = {"shell": "ready", "boot": "running", "launcher": "ready"}
+PASS_STAGE = {"shell": "ready", "rust-shell": "ready", "boot": "running", "launcher": "ready"}
 
 MACOS_BROWSERS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -268,6 +274,8 @@ def page_url(port: int, mode: str, map_name: str, settings: list[str]) -> str:
         )
     if mode == "launcher":
         return f"http://127.0.0.1:{port}/?smoke=launcher"
+    if mode == "rust-shell":
+        return f"http://127.0.0.1:{port}/?smoke=rust-shell&devdata"
     return f"http://127.0.0.1:{port}/?smoke=shell"
 
 
@@ -301,7 +309,8 @@ def main(argv: list[str] | None = None) -> int:
         write_report(report, args.output)
         return EXIT_BLOCKED
 
-    if not (root / "index.html").is_file() or not (root / "hp2_game.wasm").is_file():
+    module = "boot-dist/hp2_browser_boot_probe.wasm" if mode == "rust-shell" else "hp2_game.wasm"
+    if not (root / "index.html").is_file() or not (root / module).is_file():
         return blocked("web_smoke.dist_missing", f"{root} is not a staged web build")
 
     data_root: Path | None = None

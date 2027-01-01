@@ -198,16 +198,17 @@ def check_installer(path: Path, findings: list[str], expect_version: str | None 
     return report
 
 
-def launch_importer(zip_path: Path, findings: list[str]) -> dict[str, object]:
-    with tempfile.TemporaryDirectory(prefix="hp2-package-") as work:
-        with zipfile.ZipFile(zip_path) as archive:
-            archive.extractall(work)
-        result = subprocess.run([str(Path(work) / "hp2_import.exe")], capture_output=True,
-                                timeout=120, check=False)
+def launch_importer(zip_path: Path, artifact_dir: Path, findings: list[str]) -> dict[str, object]:
+    # Windows can retain a handle to the image after an emulated process exits.
+    # Keep the exact executable used by the launch probe with the test report.
+    work = tempfile.mkdtemp(prefix="importer-launch-", dir=artifact_dir.resolve())
+    with zipfile.ZipFile(zip_path) as archive:
+        executable = archive.extract("hp2_import.exe", work)
+    result = subprocess.run([executable], capture_output=True, timeout=120, check=False)
     stderr = result.stderr.decode("utf-8", "replace")
     if result.returncode != 2 or "--retail-root" not in stderr:
         findings.append(f"hp2_import.exe without arguments exited {result.returncode:#x}: {stderr.strip()!r}")
-    return {"returncode": result.returncode, "stderr": stderr}
+    return {"returncode": result.returncode, "stderr": stderr, "executable": executable}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -239,11 +240,11 @@ def main(argv: list[str] | None = None) -> int:
                                  "zip": check_zip(args.zip, args.arch, findings, args.expect_version)}
     if args.installer:
         report["installer"] = check_installer(args.installer, findings, args.expect_version)
+    output.parent.mkdir(parents=True, exist_ok=True)
     if args.launch and args.zip.is_file():
-        report["launch"] = launch_importer(args.zip, findings)
+        report["launch"] = launch_importer(args.zip, output.parent, findings)
     report["findings"] = findings
     report["ok"] = not findings
-    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     for finding in findings:
         print("FAIL:", finding, file=sys.stderr)

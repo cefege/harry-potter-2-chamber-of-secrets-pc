@@ -10,6 +10,8 @@
 import { attachRetailInput } from './retail-input.mjs';
 const status = document.querySelector('#status');
 const params = new URLSearchParams(location.search);
+const shellSmoke = params.get('smoke') === 'rust-shell';
+let engineLoaded = false;
 try {
   const chooser = document.querySelector('#choose');
   let file;
@@ -47,6 +49,7 @@ try {
     console.log(message);
   };
   const engine = await createEngine({ print, printErr: print, noInitialRun: true, canvas: document.querySelector('#canvas') });
+  engineLoaded = true;
   const verifier = {
     buffer: () => engine.HEAPF32.buffer,
     input: engine._hp2_web_verify_buffer,
@@ -166,5 +169,12 @@ try {
 } catch (error) {
   status.textContent = `HP2_BROWSER_BOOT_FAILED: ${error}`;
   console.error(error);
+  if (shellSmoke) {
+    const ready = engineLoaded && crossOriginIsolated && error.message === 'overlay-manifest.json: HTTP 404';
+    await fetch('/__hp2_smoke', {
+      method: 'POST',
+      body: JSON.stringify({ stage: ready ? 'ready' : 'failed', detail: status.textContent }),
+    });
+  }
 }
 </script>

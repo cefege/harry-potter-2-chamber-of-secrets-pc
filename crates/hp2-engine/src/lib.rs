@@ -284,7 +284,7 @@ pub use fractal_owner::{fire_texture_probe_step, FireTextureProbeStep};
 
 #[cfg(test)]
 mod core_script_object_profile_tests;
-#[cfg(test)]
+#[cfg(any(test, feature = "native-window-test-support"))]
 #[path = "../tests/support/fixture_assets.rs"]
 mod fixture_assets;
 #[cfg(test)]

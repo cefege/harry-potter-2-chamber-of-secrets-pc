@@ -11,13 +11,40 @@ mod unwind_tests;
 
 const SCRIPT_MODE_ENV: &str = "HP2_SCRIPT_MODE";
 
-/// Reject obsolete reference-mode requests rather than silently changing execution policy.
-fn validate_script_mode(value: Option<&std::ffi::OsStr>) -> RuntimeResult<()> {
-    match value.map(|text| text.to_str()) {
-        None | Some(Some("production")) => Ok(()),
-        Some(_) => Err(RuntimeError::new(
-            "HP2_SCRIPT_MODE must be unset or 'production'; runtime VM reference mode is unsupported",
+#[cfg(test)]
+pub(crate) fn new_fixture_engine_owner(options: CoreOptions) -> RuntimeResult<EngineOwner> {
+    #[cfg(feature = "compiled-scripts")]
+    let owner = EngineOwner::new(options);
+    #[cfg(all(not(feature = "compiled-scripts"), feature = "script-interpreter"))]
+    let owner = EngineOwner::new_retail_bytecode(options);
+    owner
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScriptBackend {
+    Compiled,
+    RetailBytecode,
+}
+
+fn select_script_backend(value: Option<&std::ffi::OsStr>) -> RuntimeResult<ScriptBackend> {
+    let backend = match value.map(std::ffi::OsStr::to_str) {
+        None | Some(Some("production")) if cfg!(feature = "script-interpreter") => {
+            ScriptBackend::RetailBytecode
+        }
+        None | Some(Some("production" | "compiled-rust")) => ScriptBackend::Compiled,
+        Some(Some("retail-bytecode")) => ScriptBackend::RetailBytecode,
+        _ => return Err(RuntimeError::new(
+            "HP2_SCRIPT_MODE must be unset, 'production', 'compiled-rust', or 'retail-bytecode'",
         )),
+    };
+    match backend {
+        ScriptBackend::Compiled if !cfg!(feature = "compiled-scripts") => {
+            Err(RuntimeError::new("The 'compiled-rust' mode requires the compiled-scripts feature"))
+        }
+        ScriptBackend::RetailBytecode if !cfg!(feature = "script-interpreter") => {
+            Err(RuntimeError::new("The 'retail-bytecode' mode requires the script-interpreter feature"))
+        }
+        _ => Ok(backend),
     }
 }
 
@@ -484,12 +511,28 @@ impl BootHost {
         if hp2_platform::input_pump::deterministic_verification() {
             hp2_core::guid::use_deterministic_sequence();
         }
-        validate_script_mode(std::env::var_os(SCRIPT_MODE_ENV).as_deref())?;
-        eprintln!("<HP2_SCRIPT_MODE> mode=production");
-        let owner = EngineOwner::new_with_content(
-            options, content, Some(crate::reporters::fire_observer),
-        )?;
-        eprintln!("<HP2_SCRIPT_BACKEND> compiled-rust");
+        let owner = match select_script_backend(std::env::var_os(SCRIPT_MODE_ENV).as_deref())? {
+            #[cfg(feature = "compiled-scripts")]
+            ScriptBackend::Compiled => {
+                eprintln!("<HP2_SCRIPT_MODE> mode=production");
+                let owner = EngineOwner::new_with_content(
+                    options, content, Some(crate::reporters::fire_observer),
+                )?;
+                eprintln!("<HP2_SCRIPT_BACKEND> compiled-rust");
+                owner
+            }
+            #[cfg(feature = "script-interpreter")]
+            ScriptBackend::RetailBytecode => {
+                eprintln!("<HP2_SCRIPT_MODE> mode=retail-bytecode");
+                let owner = EngineOwner::new_retail_bytecode_with_content(
+                    options, content, Some(crate::reporters::fire_observer),
+                )?;
+                eprintln!("<HP2_SCRIPT_BACKEND> retail-bytecode");
+                owner
+            }
+            #[cfg(not(all(feature = "compiled-scripts", feature = "script-interpreter")))]
+            _ => return Err(RuntimeError::new("Selected script backend is unavailable in this build")),
+        };
         owner.access().initialize_application_system()?;
         self.owner = Some(owner);
         apply_portable_config(
@@ -920,16 +963,28 @@ unsafe extern "C" fn bootstrap_unix_fatal(
 
 #[cfg(test)]
 mod script_mode_tests {
-    use super::validate_script_mode;
+    use super::{ScriptBackend, select_script_backend};
     use std::ffi::OsStr;
 
     #[test]
     fn script_mode_selection_is_explicit() {
-        assert!(validate_script_mode(None).is_ok());
-        assert!(validate_script_mode(Some(OsStr::new("production"))).is_ok());
+        let default = if cfg!(feature = "script-interpreter") {
+            ScriptBackend::RetailBytecode
+        } else {
+            ScriptBackend::Compiled
+        };
+        assert_eq!(select_script_backend(None).unwrap(), default);
+        assert_eq!(select_script_backend(Some(OsStr::new("production"))).unwrap(), default);
+        for (mode, enabled, backend) in [
+            ("compiled-rust", cfg!(feature = "compiled-scripts"), ScriptBackend::Compiled),
+            ("retail-bytecode", cfg!(feature = "script-interpreter"), ScriptBackend::RetailBytecode),
+        ] {
+            let result = select_script_backend(Some(OsStr::new(mode)));
+            assert_eq!(result.ok(), enabled.then_some(backend), "{mode}");
+        }
         for rejected in ["reference", "", "Reference", "vm", "1"] {
             assert!(
-                validate_script_mode(Some(OsStr::new(rejected))).is_err(),
+                select_script_backend(Some(OsStr::new(rejected))).is_err(),
                 "{rejected}",
             );
         }

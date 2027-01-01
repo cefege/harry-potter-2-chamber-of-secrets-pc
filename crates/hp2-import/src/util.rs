@@ -2,7 +2,7 @@
 //! conversions, failure-message construction, and (behind `#[cfg(test)]`)
 //! a scratch-directory helper every module's tests use.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::lower::lower;
 
@@ -27,6 +27,16 @@ pub(crate) fn utf8(p: &Path) -> Result<String, String> {
     p.to_str()
         .map(str::to_string)
         .ok_or_else(|| fail(format!("non-UTF-8 path: {}", p.to_string_lossy())))
+}
+
+/// Encodes a native path for the overlay's slash-separated paths and index.
+pub(crate) fn overlay_path(path: &Path) -> Result<String, String> {
+    let text = utf8(path)?;
+    if cfg!(windows) {
+        Ok(text.replace('\\', "/"))
+    } else {
+        Ok(text)
+    }
 }
 
 /// `std::error_code::message()`/`ec.message()` equivalent for a Rust
@@ -84,9 +94,8 @@ pub(crate) fn lower_extension(path: &Path) -> String {
 /// behavior for "path turned out not to be under base" across the
 /// crate, not a different one in each call site.
 ///
-/// `None` matches C++ returning an empty path: `base`/`path` disagree on
-/// absolute-vs-relative (the only mismatch this project's inputs can hit
-/// in practice; both come from directory walks under an absolute root).
+/// `None` matches C++ returning an empty path when `base` and `path`
+/// disagree on rooting or on their drive/share prefix.
 /// Otherwise returns `base`'s number of non-shared trailing components
 /// worth of `..`, followed by `path`'s own non-shared trailing
 /// components -- e.g. `/a/b/c` relative to `/a/x/y` is `../../b/c`. When
@@ -99,7 +108,10 @@ pub(crate) fn lower_extension(path: &Path) -> String {
 /// answer to a visible one) for a path that turns out not to be under
 /// base after all.
 pub(crate) fn lexically_relative(base: &Path, path: &Path) -> Option<PathBuf> {
-    if base.is_absolute() != path.is_absolute() {
+    let is_prefix = |component: &Component<'_>| matches!(component, Component::Prefix(_));
+    if base.has_root() != path.has_root()
+        || base.components().take_while(is_prefix).ne(path.components().take_while(is_prefix))
+    {
         return None;
     }
     let base_components: Vec<_> = base.components().collect();

@@ -461,12 +461,22 @@ mod tests {
         );
         let trace_path =
             std::path::Path::new(&artifact_directory).join("context-post-seam-rng-trace.json");
-        // SAFETY: single-threaded fresh process, before any concurrent env read.
-        unsafe { std::env::set_var("HP2_RNG_SEED", "42") };
         // SAFETY: single-threaded fresh process.
         unsafe { crate::unix_rng_bootstrap::bootstrap_diagnostic_rng_seed(RAND_MAX) };
+        #[cfg(not(windows))]
         // SAFETY: the trace environment is armed only after the bootstrap returns.
         unsafe { std::env::set_var("HP2_RNG_TRACE", &trace_path) };
+        #[cfg(windows)]
+        {
+            unsafe extern "C" {
+                fn _putenv_s(name: *const std::ffi::c_char, value: *const std::ffi::c_char) -> i32;
+            }
+            // The trace reads the CRT's narrow environment. Rust's set_var
+            // updates the Win32 environment, not this CRT copy.
+            let trace = std::ffi::CString::new(trace_path.as_os_str().as_encoded_bytes()).unwrap();
+            // SAFETY: both strings are terminated and this is the only test in the child.
+            assert_eq!(unsafe { _putenv_s(c"HP2_RNG_TRACE".as_ptr(), trace.as_ptr()) }, 0);
+        }
         crate::ansi_trace::with_process_state(crate::ansi_trace::direct_rand_value);
         crate::ansi_trace::flush_process_state();
         assert!(
@@ -658,8 +668,8 @@ mod tests {
         std::fs::create_dir_all(&directory).unwrap();
         let output = run_bootstrap_child(
             "rng_seed::tests::bootstrap_late_trace_context_child",
-            &[("HP2_ARTIFACT_DIR", directory.to_str().unwrap())],
-            &["HP2_RNG_SEED", "HP2_RNG_TRACE", "HP2_RNG_TRACE_LIMIT"],
+            &[("HP2_ARTIFACT_DIR", directory.to_str().unwrap()), ("HP2_RNG_SEED", "42")],
+            &["HP2_RNG_TRACE", "HP2_RNG_TRACE_LIMIT"],
         );
         let trace = directory.join("context-post-seam-rng-trace.json");
         let trace_exists = trace.is_file();
@@ -667,7 +677,8 @@ mod tests {
         assert_eq!(
             output.status.code(),
             Some(0),
-            "late trace child failed: {}",
+            "late trace child failed: {}{}",
+            String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(

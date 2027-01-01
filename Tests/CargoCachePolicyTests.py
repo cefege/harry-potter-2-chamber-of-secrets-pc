@@ -30,7 +30,7 @@ class CargoCachePolicyTests(unittest.TestCase):
     def check_command(self, enabled, args, expected, repeat=False):
         work = ARTIFACTS / self.id().split(".")[-1] / "build tree with spaces"
         work.mkdir(parents=True, exist_ok=True)
-        shared = str(work / "Testing/HP2/CargoCache")
+        shared = (work / "Testing/HP2/CargoCache").as_posix()
         args = [a.replace("@CMAKE@", "${CMAKE_COMMAND}") for a in args]
         expected = [a.replace("@SHARED@", shared) for a in expected]
 
@@ -81,6 +81,7 @@ class CargoCachePolicyTests(unittest.TestCase):
             "cmake_minimum_required(VERSION 3.20)",
             f"include({quote(str(HELPER))})",
             'set(ENV{HOME} "/configured home")',
+            'set(ENV{USERPROFILE} "C:/configured profile")',
             f"set(ENV{{RUSTUP_HOME}} {quote(explicit)})",
             "hp2_test_rustup_home(result)",
             # A later isolated test HOME must not change the resolved build input.
@@ -104,6 +105,10 @@ class CargoCachePolicyTests(unittest.TestCase):
         ]
         work_root = ARTIFACTS / self.id().split(".")[-1]
         work_root.mkdir(parents=True, exist_ok=True)
+        bash = "bash"
+        if os.name == "nt":
+            git_exec_path = subprocess.check_output(["git", "--exec-path"], text=True).strip()
+            bash = str(Path(git_exec_path).parents[2] / "bin/bash.exe")
         for workflow, expected_presets in cases:
             text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
             blocks = re.findall(
@@ -147,7 +152,7 @@ class CargoCachePolicyTests(unittest.TestCase):
                         script_lines.append(line)
                 script = "\n".join(script_lines)
                 (work / "configure.sh").write_text(script + "\n", encoding="utf-8")
-                result = subprocess.run(["bash", "-euo", "pipefail", "-c", script],
+                result = subprocess.run([bash, "-euo", "pipefail", "-c", script],
                                         cwd=work, text=True, capture_output=True, check=False)
                 (work / "configure.log").write_text(result.stdout + result.stderr, encoding="utf-8")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -167,9 +172,8 @@ class CargoCachePolicyTests(unittest.TestCase):
         work = Path(tempfile.mkdtemp(prefix="lifecycle-", dir=root))
         source = work / "source"
         build = source / "out/synthetic"
-        sdl = build / "_deps/hp2_sdl2-src"
-        openal = build / "_deps/hp2_openal_soft-src"
-        for directory in (source / "Build/CMake", sdl / "include", openal / "cmake", openal / "hrtf"):
+        archive = build / "_deps/hp2_libarchive-src"
+        for directory in (source / "Build/CMake", archive / "build/cmake", archive / "libarchive"):
             directory.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "Build/CMake/HP2NativeFree.cmake", source / "Build/CMake/HP2NativeFree.cmake")
         shutil.copy2(ROOT / "Build/refresh_native_provenance.py", source / "Build/refresh_native_provenance.py")
@@ -182,29 +186,21 @@ class CargoCachePolicyTests(unittest.TestCase):
                                   "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug",
                                                      "HP2_TEST_SECRET": "sentinel-secret-never-in-report"}}],
         }), encoding="utf-8")
-        (sdl / "include/SDL_config.h.cmake").write_text("sdl template\n", encoding="utf-8")
-        (sdl / "CMakeLists.txt").write_text(
-            'add_custom_target(SDL2-static)\n'
-            'file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/include-config-release/SDL2/SDL_config.h" CONTENT "sdl generated\\n")\n',
-            encoding="utf-8",
-        )
-        (openal / "cmake/bin2h.script.cmake").write_text("# synthetic generator\n", encoding="utf-8")
-        (openal / "hrtf/Default HRTF.mhr").write_text("hrtf bytes\n", encoding="utf-8")
-        (openal / "CMakeLists.txt").write_text(
-            'add_custom_target(OpenAL ALL\n'
-            '  COMMAND "${CMAKE_COMMAND}" -E copy_if_different\n'
-            '    "${CMAKE_CURRENT_SOURCE_DIR}/hrtf/Default HRTF.mhr"\n'
-            '    "${CMAKE_CURRENT_BINARY_DIR}/default_hrtf.hpp"\n'
-            '  BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/default_hrtf.hpp" VERBATIM)\n',
-            encoding="utf-8",
-        )
+        template = archive / "build/cmake/config.h.in"
+        template.write_text("#define GENERATED_FIXTURE 1\n", encoding="utf-8")
+        (archive / "CMakeLists.txt").write_text(
+            'add_subdirectory(libarchive)\n'
+            'file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/config.h" '
+            'INPUT "${CMAKE_CURRENT_SOURCE_DIR}/build/cmake/config.h.in")\n', encoding="utf-8")
+        (archive / "libarchive/CMakeLists.txt").write_text(
+            'add_custom_target(archive_static ALL COMMAND "${CMAKE_COMMAND}" -E echo archive VERBATIM)\n',
+            encoding="utf-8")
         (source / "CMakeLists.txt").write_text(
             'cmake_minimum_required(VERSION 3.20)\n'
             'project(GeneratedHeaderLifecycle LANGUAGES NONE)\n'
             'add_custom_target(graph_probe ALL COMMAND "${CMAKE_COMMAND}" -E echo "$ENV{HP2_GRAPH_VALUE}" VERBATIM)\n'
             'include("${CMAKE_SOURCE_DIR}/Build/CMake/HP2NativeFree.cmake")\n'
-            'add_subdirectory("${CMAKE_BINARY_DIR}/_deps/hp2_sdl2-src" "${CMAKE_BINARY_DIR}/_deps/hp2_sdl2-build")\n'
-            'add_subdirectory("${CMAKE_BINARY_DIR}/_deps/hp2_openal_soft-src" "${CMAKE_BINARY_DIR}/_deps/hp2_openal_soft-build")\n'
+            'add_subdirectory("${CMAKE_BINARY_DIR}/_deps/hp2_libarchive-src" "${CMAKE_BINARY_DIR}/_deps/hp2_libarchive-build")\n'
             '_hp2_native_free_generated_headers(headers)\n'
             'file(WRITE "${CMAKE_BINARY_DIR}/hp2-native-free-manifest.json" "[${headers}]")\n',
             encoding="utf-8",
@@ -225,12 +221,14 @@ class CargoCachePolicyTests(unittest.TestCase):
         run("initial-configure", configure)
         snapshot = build / "hp2-native-free-manifest.json"
         self.assertEqual(json.loads(snapshot.read_text(encoding="utf-8")), [])
-        paths = {
-            "_deps/hp2_sdl2-build/include-config-release/SDL2/SDL_config.h": "SDL2-static",
-            "_deps/hp2_openal_soft-build/default_hrtf.hpp": "OpenAL",
-        }
-        self.assertTrue((build / next(iter(paths))).is_file(), "SDL output is generated after configure")
-        self.assertFalse((build / "_deps/hp2_openal_soft-build/default_hrtf.hpp").exists())
+        header_path = "_deps/hp2_libarchive-build/config.h"
+        paths = {header_path: "archive_static"}
+        self.assertTrue((build / header_path).is_file(), "archive output is generated after configure")
+        if scenario == "prefix_symlink":
+            policy_path = source / "Build/native-free-allowlist.json"
+            policy = json.loads(policy_path.read_text(encoding="utf-8"))
+            policy["generated_native_headers"].append({"path_prefix": "synthetic-includes"})
+            policy_path.write_text(json.dumps(policy), encoding="utf-8")
         run("record-build-state", helper + ["--record-build-state"])
         self.assertTrue((artifact_dir / "native-build-state.json").is_file())
         run("build", ["cmake", "--build", str(build)])
@@ -239,10 +237,7 @@ class CargoCachePolicyTests(unittest.TestCase):
         commands_before = subprocess.run(["ninja", "-C", str(build), "-t", "commands"],
                                          check=True, capture_output=True).stdout
         if scenario == "regenerate":
-            sdl_cmake = sdl / "CMakeLists.txt"
-            old = sdl_cmake.read_text(encoding="utf-8")
-            self.assertIn("sdl generated", old)
-            sdl_cmake.write_text(old.replace("sdl generated", "sdl changed"), encoding="utf-8")
+            template.write_text("#define GENERATED_FIXTURE 2\n", encoding="utf-8")
         elif scenario == "cache":
             presets = source / "CMakePresets.json"
             config = json.loads(presets.read_text(encoding="utf-8"))
@@ -258,7 +253,7 @@ class CargoCachePolicyTests(unittest.TestCase):
         elif scenario == "missing_state":
             (artifact_dir / "native-build-state.json").unlink()
         elif scenario == "header_symlink":
-            header = build / "_deps/hp2_sdl2-build/include-config-release/SDL2/SDL_config.h"
+            header = build / header_path
             first = build / "identical-first.h"
             second = build / "identical-second.h"
             first.write_bytes(header.read_bytes())
@@ -270,7 +265,7 @@ class CargoCachePolicyTests(unittest.TestCase):
             header.symlink_to(second)
             self.assertEqual(header.read_bytes(), before[next(iter(paths))])
         elif scenario == "prefix_symlink":
-            prefix = build / "_deps/hp2_sdl2-build/include/SDL2"
+            prefix = build / "synthetic-includes"
             prefix.parent.mkdir(parents=True, exist_ok=True)
             first = build / "prefix-first"
             second = build / "prefix-second"
@@ -315,7 +310,7 @@ class CargoCachePolicyTests(unittest.TestCase):
         self.assertTrue((evidence[0] / "manifest-after.json").is_file())
         self.assertEqual(set(old_hashes), set(paths))
         if scenario == "regenerate":
-            changed_path = "_deps/hp2_sdl2-build/include-config-release/SDL2/SDL_config.h"
+            changed_path = header_path
             self.assertNotEqual(result.returncode, 0, "changed generated header must be rejected")
             self.assertFalse(report["ok"])
             self.assertEqual(report["changed"], [changed_path])
@@ -501,7 +496,8 @@ class CargoCachePolicyTests(unittest.TestCase):
         self.check_rustup_home("/toolchain path", "/toolchain path")
 
     def test_default_rustup_home(self):
-        self.check_rustup_home("", "/configured home/.rustup")
+        home = "C:/configured profile" if os.name == "nt" else "/configured home"
+        self.check_rustup_home("", f"{home}/.rustup")
 
     def test_off_equivalence(self):
         args = ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/old cache", "cargo", "test"]

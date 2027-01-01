@@ -351,11 +351,16 @@ mod tests {
         .unwrap();
         fs::write(root.join("Maps/NativeProbe.unr"), b"later map candidate").unwrap();
         // Exercise the public relative-data-root entry, without changing global CWD.
-        let mut relative_root = PathBuf::new();
-        for _ in std::env::current_dir().unwrap().ancestors().skip(1) {
-            relative_root.push("..");
-        }
-        relative_root.push(root.strip_prefix("/").unwrap());
+        let current_dir = std::env::current_dir().unwrap();
+        let (relative_root, suffix) = current_dir
+            .ancestors()
+            .enumerate()
+            .find_map(|(levels, ancestor)| {
+                root.strip_prefix(ancestor).ok().map(|suffix| (levels, suffix))
+            })
+            .expect("working directory and isolated artifacts must share a filesystem root");
+        let mut relative_root: PathBuf = std::iter::repeat_n("..", relative_root).collect();
+        relative_root.push(suffix);
         let owner = CoreOwner::new(CoreOptions {
             content_profile: None,
             data_root: relative_root,

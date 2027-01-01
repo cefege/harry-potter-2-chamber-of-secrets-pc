@@ -147,7 +147,7 @@ fn sort_by_relative_path(base: &Path, paths: Vec<PathBuf>) -> Result<Vec<PathBuf
     let mut keyed: Vec<(String, String, PathBuf)> = Vec::with_capacity(paths.len());
     for f in paths {
         let rel = lexically_relative(base, &f).unwrap_or_default();
-        let rel_str = utf8(&rel)?;
+        let rel_str = crate::util::overlay_path(&rel)?;
         let folded = lower(&rel_str);
         keyed.push((folded, rel_str, f));
     }
@@ -360,7 +360,7 @@ mod tests {
         let files = deterministic_files(dir.path()).unwrap();
         let rels: Vec<String> = files
             .iter()
-            .map(|f| utf8(f.strip_prefix(dir.path()).unwrap()).unwrap())
+            .map(|f| crate::util::overlay_path(f.strip_prefix(dir.path()).unwrap()).unwrap())
             .collect();
         assert_eq!(
             rels,

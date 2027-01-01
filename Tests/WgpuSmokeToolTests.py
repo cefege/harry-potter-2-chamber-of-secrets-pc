@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise renderer-smoke executable selection without starting a GPU process."""
 
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -8,9 +10,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = Path(os.environ["HP2_ARTIFACT_DIR"]).resolve()
+sys.path.insert(0, str(ROOT / "Build"))
+import run_wgpu_smoke  # noqa: E402
 
 
 class WgpuSmokeToolTests(unittest.TestCase):
@@ -22,29 +27,38 @@ class WgpuSmokeToolTests(unittest.TestCase):
         self.data = self.work / "data"
         (self.data / "System").mkdir(parents=True)
         (self.data / "System/Default.ini").write_text("[Engine.Engine]\nGameRenderDevice=fixture\n")
+        self.results = {}
 
     def engine(self, name, tally=True, status=0, legacy=False, presented=2):
-        binary = self.build / name
+        binary = self.build / (name + (".exe" if os.name == "nt" else ""))
         marker = ('WgpuDrv: adapter "fixture adapter" backend Metal' if legacy else
                   'WgpuDrv: selected adapter fixture adapter')
-        script = ["#!" + sys.executable, f"print({marker!r})"]
+        lines = [marker]
         if tally:
-            script.append(f'print("WgpuDrv: frames presented={presented} occluded=0 outdated=0 other_failure=0")')
-        script.append(f"raise SystemExit({status})")
-        binary.write_text("\n".join(script) + "\n")
-        binary.chmod(0o755)
-        return binary.resolve()
+            lines.append(f"WgpuDrv: frames presented={presented} occluded=0 outdated=0 other_failure=0")
+        binary = binary.resolve()
+        binary.touch()
+        self.results[str(binary)] = (status, ("\n".join(lines) + "\n").encode())
+        return binary
 
     def run_smoke(self, *extra):
-        env = dict(os.environ, HP2_ARTIFACT_DIR=str(self.work / "evidence"))
-        command = [sys.executable, "-B", str(ROOT / "Build/run_wgpu_smoke.py"),
+        command = [str(ROOT / "Build/run_wgpu_smoke.py"),
                    "--build-dir", str(self.build), "--data-root", str(self.data),
                    "--ticks", "2", *extra]
-        result = subprocess.run(command, env=env, text=True, capture_output=True, check=False)
-        (self.work / "stdout.log").write_text(result.stdout)
-        (self.work / "stderr.log").write_text(result.stderr)
-        self.assertTrue(result.stdout.strip(), result.stderr)
-        return result.returncode, json.loads(result.stdout)
+
+        def run_engine(args, **kwargs):
+            status, stdout = self.results[args[0]]
+            return subprocess.CompletedProcess(args, status, stdout, b"")
+
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", command),
+            patch.dict(os.environ, HP2_ARTIFACT_DIR=str(self.work / "evidence")),
+            patch.object(run_wgpu_smoke.subprocess, "run", side_effect=run_engine),
+            contextlib.redirect_stdout(output),
+        ):
+            status = run_wgpu_smoke.main()
+        return status, json.loads(output.getvalue())
 
     def test_defaults_to_current_rust_product(self):
         binary = self.engine("hp2_game_rust")

@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 hp2-abi.workspace = true
 hp2-core.workspace = true
-hp2-engine = { workspace = true, features = ["native-window", "native-audio", "renderer-wgpu", "compiled-script-catalog"] }
+hp2-engine = { workspace = true, features = ["native-window", "native-audio", "renderer-wgpu"] }
 hp2-launcher.workspace = true
 hp2-platform = { workspace = true, features = ["native-window"] }
 hp2-wgpu.workspace = true
@@ -21,3 +21,8 @@ libc.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 hp2-engine = { workspace = true, features = ["text-coretext"] }
+
+[features]
+default = ["script-interpreter"]
+compiled-scripts = ["hp2-engine/compiled-script-catalog"]
+script-interpreter = ["hp2-engine/retail-bytecode"]

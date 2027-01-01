@@ -55,8 +55,11 @@ fn boot() -> RuntimeResult<()> {
         output,
         log_file: None,
     };
-    let owner = EngineOwner::new(options)?;
-    println!("<HP2_SCRIPT_BACKEND> compiled-rust");
+    #[cfg(feature = "script-interpreter")]
+    let (owner, backend) = (EngineOwner::new_retail_bytecode(options)?, "retail-bytecode");
+    #[cfg(not(feature = "script-interpreter"))]
+    let (owner, backend) = (EngineOwner::new(options)?, "compiled-rust");
+    println!("<HP2_SCRIPT_BACKEND> {backend}");
     let access = owner.access();
     access.initialize_application_system()?;
     if let Some(language) = access.config_get_units(

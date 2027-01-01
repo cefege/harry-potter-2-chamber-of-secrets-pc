@@ -1486,6 +1486,7 @@ hp2_add_behavior_test(actor_inline_contracts "${CMAKE_COMMAND}" -E env
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine
+    --lib
     actor_inline_tests::
 )
 set_tests_properties(actor_inline_contracts PROPERTIES LABELS "fast;data-none")
@@ -1497,6 +1498,7 @@ hp2_add_behavior_test(engine_world_collision_contracts "${CMAKE_COMMAND}" -E env
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine
+    --no-default-features # Physics and animation replays do not install a script catalog.
     --test=actcol_fixtures
     --test=dynbsp_fixtures
     --test=mover_fixtures
@@ -1547,6 +1549,7 @@ hp2_add_behavior_test(actor_save_game_exists "${CMAKE_COMMAND}" -E env
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine
+    --lib
     actor::save_game_exists_tests
 )
 set_tests_properties(actor_save_game_exists PROPERTIES LABELS "fast;data-none")
@@ -2822,6 +2825,18 @@ hp2_add_behavior_test(game_script_mode_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
     "CARGO_ENCODED_RUSTFLAGS=${HP2_GAME_TEST_RUSTFLAGS}"
+    # Backend selection does not need an optimized copy of the generated catalog.
+    "${HP2_CARGO_EXECUTABLE}" test --locked --offline
+    "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
+    --package=hp2-game --bin=hp2_game_rust --no-default-features --features=compiled-scripts
+    boot_services::script_mode_tests::script_mode_selection_is_explicit
+    -- --exact --test-threads=1
+)
+set_tests_properties(game_script_mode_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
+hp2_add_behavior_test(game_script_interpreter_mode_contracts "${CMAKE_COMMAND}" -E env
+    "CARGO_HOME=${HP2_CARGO_HOME}"
+    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_ENCODED_RUSTFLAGS=${HP2_GAME_TEST_RUSTFLAGS}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2829,7 +2844,7 @@ hp2_add_behavior_test(game_script_mode_contracts "${CMAKE_COMMAND}" -E env
     boot_services::script_mode_tests::script_mode_selection_is_explicit
     -- --exact --test-threads=1
 )
-set_tests_properties(game_script_mode_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
+set_tests_properties(game_script_interpreter_mode_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_gameplay_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"

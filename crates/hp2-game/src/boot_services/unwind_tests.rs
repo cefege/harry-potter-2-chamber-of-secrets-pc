@@ -23,7 +23,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn owner(root: &Path) -> EngineOwner {
-    EngineOwner::new(CoreOptions {
+    super::new_fixture_engine_owner(CoreOptions {
         content_profile: None,
         data_root: root.to_path_buf(),
         system_ini: root.join("System/Default.ini"),

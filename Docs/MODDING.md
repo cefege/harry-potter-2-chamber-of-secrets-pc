@@ -72,11 +72,17 @@ or a new spell/encounter. Unmodded scale1 avoids an extra floating-point multipl
 Select mods explicitly with repeatable **`--mod=PATH`**, for example:
 
 ```sh
-EXE="$PWD/out/macos-arm64-retail/hp2_game_rust"
+cargo build --locked --release -p hp2-game --no-default-features \
+  --features compiled-scripts --target-dir out/compiled-comparison
+EXE="$PWD/out/compiled-comparison/release/hp2_game_rust"
 python3 -B Tests/CurrentSaveSmoke.py --engine-bin "$EXE" --data-root "$RETAIL" \
   --inventory "$INVENTORY" --mod="$PWD/Examples/Mods/strong-flipendo" \
   --artifact-dir "$HP2_ARTIFACT_DIR/flipendo-authoring"
 ```
+
+Custom Flipendo tuning requires the compiled comparison build. The standard
+interpreter build uses the original spell behavior; texture-only mods do not
+require the compiled backend.
 
 `RETAIL` must name an imported, verified retail-only overlay. Import missing or
 invalid data with `hp2_import`; do not substitute prototype data. Use a private

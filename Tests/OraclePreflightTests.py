@@ -95,7 +95,7 @@ class OraclePreflightTests(unittest.TestCase):
             script.write_text(header + '\nget_property(_value CACHE HP2_CPP_ORACLE_APP PROPERTY VALUE)\n'
                               'get_property(_type CACHE HP2_CPP_ORACLE_APP PROPERTY TYPE)\n'
                               'file(WRITE "${RESULT_FILE}" "${_type}\\n${_value}")\n', encoding="utf-8")
-            candidate = str(root / "reference path" / "Candidate.app")
+            candidate = (root / "reference path" / "Candidate.app").as_posix()
             for value in (None, candidate):
                 with self.subTest(preseed=value):
                     output = root / ("fresh.txt" if value is None else "preseed.txt")
