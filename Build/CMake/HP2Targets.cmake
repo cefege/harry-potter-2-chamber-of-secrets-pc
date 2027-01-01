@@ -22,6 +22,15 @@ option(HP2_ENABLE_INTERACTIVE_MENU_TESTS
 set(HP2_RETAIL_TEST_INVENTORY "" CACHE FILEPATH
     "Verified retail file inventory for interactive menu smoke tests")
 
+if(DEFINED ENV{CARGO_HOME} AND NOT "$ENV{CARGO_HOME}" STREQUAL "")
+    set(HP2_CARGO_HOME "$ENV{CARGO_HOME}")
+elseif(CMAKE_HOST_WIN32)
+    # The product build and isolated CTest replay must use the same Cargo home.
+    file(TO_CMAKE_PATH "$ENV{USERPROFILE}/.cargo" HP2_CARGO_HOME)
+else()
+    set(HP2_CARGO_HOME "$ENV{HOME}/.cargo")
+endif()
+
 # The Rust workspace builds the shipping products through corrosion: hp2_game_rust,
 # hp2_ucc_rust, and the standalone hp2_import importer CLI. Each is imported and
 # configured below; the former native (C++) engine target graph is gone.
@@ -38,6 +47,11 @@ corrosion_import_crate(MANIFEST_PATH "${PROJECT_SOURCE_DIR}/Cargo.toml"
     hp2_enable_cargo_provenance(hp2_ucc_rust)
     hp2_enable_cargo_provenance(hp2_game_rust)
     hp2_enable_cargo_provenance(hp2_import)
+    if(CMAKE_HOST_WIN32)
+        foreach(_product IN ITEMS hp2_ucc_rust hp2_game_rust hp2_import)
+            corrosion_set_env_vars(${_product} "CARGO_HOME=${HP2_CARGO_HOME}")
+        endforeach()
+    endif()
     corrosion_set_features(hp2_import FEATURES archive)
     # Corrosion's binary linker does not traverse CMake INTERFACE libraries.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -251,14 +265,6 @@ add_custom_target(hp2_state
     COMMENT "Validating hp2-state.json drift")
 
 find_program(HP2_CARGO_EXECUTABLE cargo REQUIRED)
-if(DEFINED ENV{CARGO_HOME} AND NOT "$ENV{CARGO_HOME}" STREQUAL "")
-    set(HP2_CARGO_HOME "$ENV{CARGO_HOME}")
-elseif(CMAKE_HOST_WIN32)
-    # rustup's Windows default; HOME is usually unset outside POSIX shells.
-    file(TO_CMAKE_PATH "$ENV{USERPROFILE}/.cargo" HP2_CARGO_HOME)
-else()
-    set(HP2_CARGO_HOME "$ENV{HOME}/.cargo")
-endif()
 
 hp2_add_behavior_test(import_path_safety_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"

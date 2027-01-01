@@ -613,6 +613,7 @@ PROVENANCE_ENV_KEYS = {
     "CARGO_BUILD_RUSTC", "CARGO_BUILD_RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
     "CARGO_HOME", "CARGO_ENCODED_RUSTFLAGS",
     "CARGO_NET_OFFLINE", "CARGO_INCREMENTAL", "BINDGEN_EXTRA_CLANG_ARGS", "CORROSION_BUILD_DIR",
+    "HP2_PRODUCT_VERSION",
 }
 
 
@@ -1469,7 +1470,15 @@ def cargo_closure_findings(
 
 
 def cargo_target_matches(event_target: dict, package_target: dict) -> bool:
-    for key in ("name", "kind", "crate_types", "src_path", "edition", "doc", "doctest", "test"):
+    if "src_path" in package_target:
+        try:
+            event_source = cargo_reported_path(event_target.get("src_path"), "Cargo artifact source")
+            metadata_source = cargo_reported_path(package_target["src_path"], "Cargo metadata source")
+        except GuardError:
+            return False
+        if event_source != metadata_source:
+            return False
+    for key in ("name", "kind", "crate_types", "edition", "doc", "doctest", "test"):
         if key in package_target and event_target.get(key) != package_target.get(key):
             return False
     return True
