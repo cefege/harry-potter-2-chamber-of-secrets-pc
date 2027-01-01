@@ -227,9 +227,8 @@ def ninja_line_arguments(line: str) -> tuple[list[str], bool]:
     """Read a CMake Ninja command, including its cmd.exe wrapper on Windows."""
     wrapper = re.fullmatch(r'\s*(?:"[^"]*[\\/]cmd\.exe"|[^\s"]*cmd\.exe)\s+/C\s+"(.*)"\s*',
                            line, re.IGNORECASE)
-    direct_cmake = re.match(r'^\s*(?:"[^"]*[\\/]cmake\.exe"|[^\s"]*cmake\.exe)(?:\s|$)',
-                            line, re.IGNORECASE)
-    if os.name != "nt" or not (wrapper or direct_cmake):
+    direct_exe = re.match(r'^\s*(?:"[^"]+\.exe"|[^\s"]+\.exe)(?:\s|$)', line, re.IGNORECASE)
+    if os.name != "nt" or not (wrapper or direct_exe):
         return shlex.split(line), False
     # Ninja emits cmd /C with one outer quote pair. Tokenize the unwrapped
     # command with the Windows argument rules; shlex loses drive separators.
@@ -1028,6 +1027,27 @@ def linux_library_directory() -> Path | None:
     return None
 
 
+def windows_sdk_directory(kind: str) -> Path | None:
+    if os.name != "nt":
+        return None
+    root = Path(os.environ.get("WindowsSdkDir", ""))
+    version = os.environ.get("WindowsSDKVersion", "").strip("\\/")
+    if root.is_absolute() and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", version):
+        return (root / kind / version).resolve()
+    return None
+
+
+def windows_toolchain_header(path: Path) -> bool:
+    sdk_include = windows_sdk_directory("Include")
+    if sdk_include and beneath(path, sdk_include):
+        return True
+    if os.name == "nt":
+        msvc = Path(os.environ.get("VCToolsInstallDir", ""))
+        if msvc.is_absolute() and beneath(path, (msvc / "include").resolve()):
+            return True
+    return False
+
+
 def apple_sdk_root(build: Path, allow: dict) -> Path | None:
     cache_sysroot = cmake_cache_values(build).get("CMAKE_OSX_SYSROOT")
     configured = os.environ.get("SDKROOT")
@@ -1275,22 +1295,30 @@ def generated_native_header(
         expected = {
             "target": spec.get("target"),
             "path": spec.get("path"),
-            "source_dir": str(source_root),
-            "cmake_source": str(source_root / spec.get("producer_cmake", "")),
-            "input_source": str(source_root / spec.get("input", "")),
+        }
+        producer_paths = {
+            "source_dir": source_root,
+            "cmake_source": source_root / spec.get("producer_cmake", ""),
+            "input_source": source_root / spec.get("input", ""),
         }
         for record in records:
             if (
                 not isinstance(record, dict)
                 or any(record.get(key) != value for key, value in expected.items())
+                or any(
+                    not isinstance(record.get(key), str)
+                    or not Path(record[key]).is_absolute()
+                    or Path(record[key]).resolve() != value.resolve()
+                    for key, value in producer_paths.items()
+                )
                 or not isinstance(record.get("template_path"), str)
                 or resolved(record["template_path"], build) != template_path
             ):
                 continue
             if expected["target"] not in targets or not path.is_file():
                 continue
-            cmake_source = Path(expected["cmake_source"])
-            input_source = Path(expected["input_source"])
+            cmake_source = producer_paths["cmake_source"]
+            input_source = producer_paths["input_source"]
             try:
                 cmake_hash = hashlib.sha256(cmake_source.read_bytes()).hexdigest()
                 input_hash = hashlib.sha256(input_source.read_bytes()).hexdigest()
@@ -1815,6 +1843,7 @@ def native_input_proven(
     return bool(
         clang_resource_header(path, build)
         or (sdk and beneath(path.resolve(), sdk))
+        or windows_toolchain_header(path)
         or (beneath(path, Path("/usr/include"))
             and debian_system_input(path, ("libc6-dev", "linux-libc-dev")))
         or locked_external(path, repo, allow)
@@ -1829,7 +1858,7 @@ def normalized_compile_tokens(tokens: list[str]) -> list[str]:
     while index < len(tokens):
         token = tokens[index]
         index += 1
-        if token in {"-MD", "-MMD", "-MP", "-M"}:
+        if token in {"-MD", "-MMD", "-MP", "-M", "/showIncludes", "-showIncludes"}:
             continue
         if token in depfile_options:
             index += 1
@@ -1842,12 +1871,16 @@ def compile_command_details(tokens: list[str], directory: Path) -> tuple[Path | 
     source = None
     output = None
     for index, token in enumerate(tokens):
-        if token == "-c" and index + 1 < len(tokens):
-            source = resolved(tokens[index + 1], directory)
-        elif token == "-o" and index + 1 < len(tokens):
+        if token in {"-c", "/c"} and index + 1 < len(tokens):
+            source_index = index + (2 if tokens[index + 1] == "--" else 1)
+            if source_index < len(tokens):
+                source = resolved(tokens[source_index], directory)
+        elif token in {"-o", "/Fo", "-Fo"} and index + 1 < len(tokens):
             output = resolved(tokens[index + 1], directory)
         elif token.startswith("-o") and len(token) > 2:
             output = resolved(token[2:], directory)
+        elif token.startswith(("/Fo", "-Fo")) and len(token) > 3:
+            output = resolved(token[3:], directory)
     return source, output
 
 
@@ -1855,7 +1888,7 @@ def selected_ninja_compile_commands(text: str, build: Path) -> set[tuple[str, ..
     commands = set()
     for line in text.splitlines():
         try:
-            tokens = shlex.split(line)
+            tokens, _ = ninja_line_arguments(line)
         except ValueError as exc:
             raise GuardError(f"cannot parse selected Ninja command: {exc}") from exc
         if len(tokens) > 1 and tokens[0] == "cd":
@@ -1881,10 +1914,8 @@ def selected_ninja_compile_commands(text: str, build: Path) -> set[tuple[str, ..
                 while index < len(segment) and "=" in segment[index] and not segment[index].startswith("-"):
                     index += 1
                 segment = segment[index:]
-            if any(token == "-c" for token in segment) and any(
-                token == "-o" or (token.startswith("-o") and len(token) > 2)
-                for token in segment
-            ):
+            source, obj = compile_command_details(segment, build)
+            if source is not None and obj is not None:
                 commands.add(tuple(normalized_compile_tokens(segment)))
     return commands
 
@@ -1965,7 +1996,7 @@ def compile_commands(
         if source.suffix in NATIVE_SUFFIXES and not native_input_proven(source, build, repo, allow, item, targets, sdk):
             failures.append(f"unproven native compilation input: {source}")
         try:
-            tokens = shlex.split(command)
+            tokens, _ = ninja_line_arguments(command)
         except ValueError as exc:
             failures.append(f"cannot parse compile command for {source}: {exc}")
             continue
@@ -2041,14 +2072,12 @@ def compile_object_sources(build: Path) -> dict[Path, Path]:
         source = resolved(entry.get("file", ""), directory)
         command = entry.get("command") or " ".join(entry.get("arguments", []))
         try:
-            tokens = shlex.split(command)
+            tokens, _ = ninja_line_arguments(command)
         except ValueError as exc:
             raise GuardError(f"cannot parse compile command for {source}: {exc}") from exc
-        for index, token in enumerate(tokens):
-            if token == "-o" and index + 1 < len(tokens):
-                output_sources[resolved(tokens[index + 1], directory)] = source
-            elif token.startswith("-o") and len(token) > 2:
-                output_sources[resolved(token[2:], directory)] = source
+        command_source, output = compile_command_details(tokens, directory)
+        if command_source == source and output is not None:
+            output_sources[output] = source
     return output_sources
 
 
@@ -2061,7 +2090,7 @@ def archive_producers(text: str, build: Path) -> dict[Path, set[Path]]:
         line, command_dir = lines[line_index]
         line_index += 1
         try:
-            tokens = shlex.split(line)
+            tokens, _ = ninja_line_arguments(line)
         except ValueError as exc:
             raise GuardError(f"cannot parse Ninja command: {exc}") from exc
         if len(tokens) > 1 and tokens[0] == "cd":
@@ -2088,7 +2117,7 @@ def archive_producers(text: str, build: Path) -> dict[Path, set[Path]]:
         for command in segments:
             if not command:
                 continue
-            tool = Path(command[0]).name.lower()
+            tool = Path(command[0]).name.lower().removesuffix(".exe")
             archive_token = None
             object_tokens = []
             if tool in ar_tools:
@@ -2111,7 +2140,7 @@ def archive_producers(text: str, build: Path) -> dict[Path, set[Path]]:
                 if output_index >= 0 and output_index + 1 < len(command):
                     archive_token = command[output_index + 1]
                     object_tokens = command[output_index + 2:]
-            elif tool == "llvm-lib":
+            elif tool in {"llvm-lib", "lib"}:
                 output = next((value.split(":", 1)[1] for value in command[1:] if value.upper().startswith("/OUT:")), None)
                 if output:
                     archive_token = output
@@ -2209,8 +2238,10 @@ def audit_link_file(
     repo: Path, build: Path, allow: dict, item: dict, targets: set[str], sdk: Path | None,
 ) -> list[str]:
     candidate = candidate.resolve()
+    if candidate in cargo_archives:
+        return []
     if is_archive(candidate):
-        if candidate in cargo_archives or candidate in rust_outputs:
+        if candidate in rust_outputs:
             return []
         if candidate in api_artifacts:
             if not producers.get(candidate):
@@ -2220,7 +2251,7 @@ def audit_link_file(
             return []
         return [f"unapproved archive input in {product}: {candidate}"]
     if is_native_object(candidate) or candidate.suffix.lower() in {".o", ".obj"}:
-        if candidate in rust_outputs or candidate in cargo_archives:
+        if candidate in rust_outputs:
             return []
         source = object_sources.get(candidate)
         if source and native_input_proven(source, build, repo, allow, item, targets, sdk):
@@ -2317,6 +2348,13 @@ def audit_link_inputs(
                     failures.append(f"unresolved Apple framework input in {product}: {framework}")
                 continue
             candidate = resolve_link_library(library, search_dirs, sdk)
+            if candidate is None and product == "hp2_import" and library == "bcrypt":
+                sdk_lib = windows_sdk_directory("Lib")
+                arch = os.environ.get("VSCMD_ARG_TGT_ARCH")
+                if sdk_lib and arch in {"x64", "arm64"}:
+                    system_library = (sdk_lib / "um" / arch / "bcrypt.lib").resolve()
+                    if system_library.is_file() and beneath(system_library, sdk_lib):
+                        continue
             if candidate is None:
                 failures.append(f"unresolved linker library in {product}: -l{library}")
             else:
@@ -2350,8 +2388,8 @@ def audit_link_inputs(
             continue
         candidate = resolved(token, cwd)
         if candidate.exists() and (
-            is_archive(candidate) or is_native_object(candidate)
-            or candidate.suffix.lower() in {".o", ".obj", ".a", ".lib"}
+            candidate in cargo_archives or is_archive(candidate) or is_native_object(candidate)
+            or candidate.suffix.lower() in {".o", ".obj", ".a", ".lib", ".res"}
         ):
             failures.extend(audit_link_file(
                 candidate, product, api_artifacts, producers, object_sources,
@@ -2359,7 +2397,7 @@ def audit_link_inputs(
             ))
         elif candidate.exists():
             failures.append(f"unclassified file-valued linker input in {product}: {candidate}")
-        elif candidate.suffix.lower() in {".o", ".obj", ".a", ".lib"}:
+        elif candidate.suffix.lower() in {".o", ".obj", ".a", ".lib", ".res"}:
             failures.append(f"missing native linker input in {product}: {candidate}")
     return failures
 
@@ -2534,6 +2572,7 @@ def audit_cargo_build_scripts(
     for (package_id, role), (event, out_dir) in sorted(selected_events.items()):
         package = packages[package_id]
         package_root = Path(package["manifest_path"]).parent.resolve()
+        package_provenance = locked_package_provenance(package, metadata, allow, repo)
         output = out_dir.parent / "output"
         if not generated_output(output):
             failures.append(
@@ -2570,6 +2609,12 @@ def audit_cargo_build_scripts(
                         any(beneath(search_dir, out_dir) for out_dir in selected_out_dirs)
                         or (sdk and beneath(search_dir, sdk))
                         or (package["name"] == "libudev-sys" and search_dir == linux_library_directory())
+                        or (
+                            os.name == "nt" and package_provenance
+                            and package_provenance.startswith("registry:")
+                            and package["name"] in {"windows_aarch64_msvc", "windows_x86_64_msvc"}
+                            and search_dir == package_root / "lib"
+                        )
                         or locked_external(search_dir, repo, allow)
                         or pinned_generated_source(search_dir, build, repo, allow)
                     ):
@@ -2659,7 +2704,18 @@ def audit_cargo_build_scripts(
                 failures.append(str(exc))
 
         for artifact in output_files:
-            if is_archive(artifact):
+            if (
+                os.name == "nt" and package_id == root_package_id and package["name"] == "hp2-game"
+                and role == "target" and artifact == out_dir / "hp2_game.res"
+                and package_provenance == "workspace" and generated_output(artifact)
+            ):
+                with artifact.open("rb") as stream:
+                    resource_header = stream.read(16)
+                if resource_header == bytes.fromhex("0000000020000000ffff0000ffff0000"):
+                    trusted_archives.add(artifact)
+                else:
+                    failures.append(f"invalid Windows resource header: {artifact}")
+            elif is_archive(artifact):
                 members = archive_members(artifact)
                 if not members:
                     failures.append(f"empty Cargo build-script archive cannot be provenance-checked: {artifact}")
