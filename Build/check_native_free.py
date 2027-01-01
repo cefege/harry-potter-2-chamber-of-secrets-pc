@@ -1860,6 +1860,9 @@ def native_input_proven(
 
 
 def normalized_compile_tokens(tokens: list[str]) -> list[str]:
+    if tokens and Path(tokens[0]).name.lower() in {"cl.exe", "clang-cl.exe", "clang-cl"}:
+        # In CL mode -MT selects the static CRT; it does not take a depfile argument.
+        return [token for token in tokens if token.lower() not in {"/showincludes", "-showincludes"}]
     normalized, index = [], 0
     depfile_options = {"-MF", "-MT", "-MQ"}
     while index < len(tokens):
@@ -1927,7 +1930,7 @@ def selected_ninja_compile_commands(text: str, build: Path) -> set[tuple[str, ..
     return commands
 
 
-def ninja_deps_inputs(build: Path, object_path: Path) -> tuple[list[Path], str]:
+def ninja_deps_inputs(build: Path, object_path: Path, *, msvc: bool = False) -> tuple[list[Path], str]:
     if not beneath(object_path, build):
         raise GuardError(f"selected compiler object is outside Ninja build directory: {object_path}")
     relative = object_path.relative_to(build).as_posix()
@@ -1960,7 +1963,10 @@ def ninja_deps_inputs(build: Path, object_path: Path) -> tuple[list[Path], str]:
         for line in lines[1:]
         if line.startswith((" ", "\t")) and line.strip()
     ]
-    if int(match.group(2)) == 0 or len(dependencies) != int(match.group(2)):
+    count = int(match.group(2))
+    # MSVC /showIncludes reports headers only. A translation unit with no
+    # includes still gets a valid dependency record for its compiled object.
+    if len(dependencies) != count or (count == 0 and not (msvc and match.group(3) == "VALID")):
         raise GuardError(
             f"Ninja dependency count does not match retained inputs for {object_path}: "
             f"{match.group(2)} != {len(dependencies)}"
@@ -2015,6 +2021,7 @@ def compile_commands(
         if declared_output and resolved(declared_output, directory) != command_object:
             failures.append(f"compile_commands output differs from command for {source}")
         normalized = tuple(normalized_compile_tokens(tokens))
+        msvc = bool(tokens and Path(tokens[0]).name.lower() in {"cl.exe", "clang-cl.exe", "clang-cl"})
         if normalized not in ninja_commands:
             failures.append(
                 f"compile command is not the selected Ninja producer for {source}: {command_object}"
@@ -2027,8 +2034,8 @@ def compile_commands(
             if token == "-MF"
         ), None)
         try:
-            dependencies, _ = ninja_deps_inputs(build, command_object)
-            if source not in dependencies:
+            dependencies, _ = ninja_deps_inputs(build, command_object, msvc=msvc)
+            if not msvc and source not in dependencies:
                 failures.append(f"Ninja dependency record omits selected source {source}")
             dependency_source = f"Ninja deps for {command_object}"
             if depfile is not None and depfile.is_file():
@@ -2151,7 +2158,17 @@ def archive_producers(text: str, build: Path) -> dict[Path, set[Path]]:
                 output = next((value.split(":", 1)[1] for value in command[1:] if value.upper().startswith("/OUT:")), None)
                 if output:
                     archive_token = output
-                    object_tokens = command[1:]
+                    for value in command[1:]:
+                        if not value.startswith("@"):
+                            object_tokens.append(value)
+                            continue
+                        response = resolved(value[1:], command_dir)
+                        if not beneath(response, build) or not response.is_file():
+                            raise GuardError(f"archive response file missing or outside build: {response}")
+                        response_tokens, _ = ninja_line_arguments("lib.exe " + response.read_text(encoding="utf-8-sig"))
+                        if any(token.startswith("@") for token in response_tokens[1:]):
+                            raise GuardError(f"nested archive response file is unsupported: {response}")
+                        object_tokens.extend(response_tokens[1:])
             if not archive_token:
                 continue
             archive = resolved(archive_token, command_dir)
@@ -2176,6 +2193,21 @@ def archive_members(path: Path) -> list[str]:
     if result.returncode:
         raise GuardError(f"cannot inspect archive members in {path}: {result.stderr.strip()}")
     return [name for name in result.stdout.splitlines() if not name.startswith("__.SYMDEF")]
+
+
+def cmake_archive_members_match(members: list[str], objects: set[Path], build: Path) -> bool:
+    remaining = set(objects)
+    basenames = []
+    for member in members:
+        member_path = member.replace("\\", "/")
+        if "/" not in member_path:
+            basenames.append(member_path)
+            continue
+        obj = resolved(member_path, build)
+        if obj not in remaining:
+            return False
+        remaining.remove(obj)
+    return Counter(basenames) == Counter(obj.name for obj in remaining)
 
 
 
@@ -2729,7 +2761,7 @@ def audit_cargo_build_scripts(
                     continue
                 if artifact in api_artifacts:
                     objects = producers.get(artifact, set())
-                    if not objects or sorted(members) != sorted(obj.name for obj in objects):
+                    if not objects or not cmake_archive_members_match(members, objects, build):
                         failures.append(f"Cargo build-script archive producer mismatch: {artifact}")
                         continue
                     for obj in objects:
@@ -3004,7 +3036,7 @@ def main() -> int:
                     findings.append(f"missing CMake archive artifact for {name}: {artifact}")
                     continue
                 members = archive_members(artifact)
-                if sorted(members) != sorted(obj.name for obj in objects):
+                if not cmake_archive_members_match(members, objects, build):
                     findings.append(f"archive member list does not match producer inputs: {artifact}")
                 for obj in objects:
                     source = object_sources.get(obj)

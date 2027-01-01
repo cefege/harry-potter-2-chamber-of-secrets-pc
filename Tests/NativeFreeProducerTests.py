@@ -1161,6 +1161,21 @@ class CargoArtifactClosureTests(unittest.TestCase):
 
 
 class SelectedCompilerDependencyTests(unittest.TestCase):
+    def test_msvc_dependency_tracking_preserves_the_static_crt_switch(self):
+        command = ["cl.exe", "-MT", "/Foowner.obj", "-c", "owner.c"]
+        ninja = [*command[:2], "/showIncludes", *command[2:]]
+        self.assertEqual(check_native_free.normalized_compile_tokens(ninja), command)
+
+    def test_cmake_archive_matches_coff_member_paths(self):
+        build = ROOT
+        objects = {build / "first" / "owner.obj", build / "second" / "owner.obj"}
+        self.assertTrue(check_native_free.cmake_archive_members_match(
+            ["first\\owner.obj", "second/owner.obj"], objects, build,
+        ))
+        self.assertFalse(check_native_free.cmake_archive_members_match(
+            ["first\\owner.obj", "third/owner.obj"], objects, build,
+        ))
+
     def make_compile_fixture(self, root: Path) -> tuple[Path, Path, Path, Path, str]:
         root = root.resolve()
         build = root / "build"
