@@ -524,39 +524,68 @@ pub struct AnimVec {
 }
 
 unsafe extern "C" {
-    #[link_name = "asinf"]
-    fn libm_asinf(x: f32) -> f32;
-    #[link_name = "sinf"]
-    fn libm_sinf(x: f32) -> f32;
     #[link_name = "acos"]
     fn libm_acos(x: f64) -> f64;
     #[link_name = "sin"]
     fn libm_sin(x: f64) -> f64;
 }
 
-/// `asinf` as resolved by the original TU (UnSkeletalMesh.o calls `_asinf`).
-/// Calls the real libm symbol through a `black_box`ed pointer so LLVM cannot
-/// substitute the `llvm.asin` intrinsic. No mismatch observed on a 200k random
-/// sample; routed this way for the same reason as `sin_anim`.
-#[inline(never)]
+/// ANIM48 encode uses the scalar arcsine rounding of the frozen macOS oracle.
+/// Native `asinf` implementations can cross a truncation boundary on the same input.
 fn asin_anim(x: f32) -> f32 {
-    let f: unsafe extern "C" fn(f32) -> f32 =
-        std::hint::black_box(libm_asinf as unsafe extern "C" fn(f32) -> f32);
-    unsafe { f(x) }
+    let magnitude = x.abs();
+    if magnitude < 7.450580596923828e-9 {
+        return x;
+    }
+    if magnitude <= 0.5 {
+        let x = f64::from(x);
+        let square = x * x;
+        let fourth = square * square;
+        let high = square.mul_add(0.03392107098559122, 0.017005792259508826);
+        let middle = square.mul_add(0.03113191845966743, 0.044596625218188204);
+        let low = square.mul_add(0.07500103158302872, 0.16666666294795343);
+        let polynomial = fourth.mul_add(fourth.mul_add(high, middle), low);
+        return x.mul_add(square * polynomial, x) as f32;
+    }
+
+    // Reduce around |x| = 1 before taking the square root. The subtraction
+    // and final conversion both use f32, with fused f64 evaluation between.
+    let distance = f64::from(1.0_f32 - magnitude);
+    let square = distance * distance;
+    let high = distance.mul_add(0.0018866627454690213, 0.002105758391974362);
+    let middle = distance.mul_add(0.008053538408076452, 0.026496590400740767);
+    let low = distance.mul_add(0.11785201800307596, 1.4142135559781581);
+    let polynomial = square.mul_add(square.mul_add(high, middle), low);
+    ((-distance.sqrt()).mul_add(polynomial, std::f64::consts::FRAC_PI_2) as f32).copysign(x)
 }
 
-/// `sinf` as resolved by the original TU (UnSkeletalMesh.o calls `_sinf`).
-/// Same routing as `asin_anim`. `f32::sin()` gives a 1-ulp diff at -O on the
-/// fixture input `-14662 * (1.57079633 / 32767)` (math case 4, lane 0).
-#[inline(never)]
+/// Decode a scaled signed ANIM48 component using the frozen oracle's
+/// polynomial and rounding. The input range is one signed 16-bit component
+/// multiplied by `ANIM_DECODE_SCALE`.
 fn sin_anim(x: f32) -> f32 {
-    let f: unsafe extern "C" fn(f32) -> f32 =
-        std::hint::black_box(libm_sinf as unsafe extern "C" fn(f32) -> f32);
-    unsafe { f(x) }
+    if x.abs() < 0.000244140625 {
+        return x;
+    }
+
+    let angle = f64::from(x);
+    let quadrant = (angle * std::f64::consts::FRAC_2_PI).round_ties_even();
+    let reduced = (-quadrant).mul_add(std::f64::consts::FRAC_PI_2, angle);
+    let square = reduced * reduced;
+    let quadrant = quadrant as i32;
+    let value = if quadrant & 1 != 0 {
+        let high = square.mul_add(2.43835673118386e-5, -0.0013886681647984319);
+        let low = square.mul_add(0.041666620357131375, -0.4999999969447599);
+        square.mul_add((square * square).mul_add(high, low), 1.0)
+    } else {
+        let cubic = reduced * square;
+        let high = square.mul_add(-0.00019515283191485737, 0.008332160761855575);
+        (square * cubic).mul_add(high, cubic.mul_add(-0.16666654609548576, reduced))
+    };
+    (if quadrant & 2 != 0 { -value } else { value }) as f32
 }
 
 /// `sin` (double) as resolved by the original `appSin` (UnFile.h: `DOUBLE appSin(DOUBLE)`).
-/// Same `black_box`ed libm routing as `sin_anim`; `f64::sin` would lower to `llvm.sin`.
+/// The black-boxed pointer prevents lowering to the `llvm.sin` intrinsic.
 #[inline(never)]
 fn sin_d(x: f64) -> f64 {
     let f: unsafe extern "C" fn(f64) -> f64 =
