@@ -1176,6 +1176,20 @@ class SelectedCompilerDependencyTests(unittest.TestCase):
             ["first\\owner.obj", "third/owner.obj"], objects, build,
         ))
 
+    def test_msvc_archive_response_separates_object_paths_on_newlines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            build = Path(directory).resolve()
+            archive = build / "native.lib"
+            archive.write_bytes(b"!<arch>\n")
+            (build / "native.rsp").write_bytes(b'"one space.obj"\r\nsecond.obj\r\n')
+            with mock.patch.object(check_native_free, "ninja_line_arguments",
+                                   wraps=check_native_free.ninja_line_arguments) as parse:
+                producers = check_native_free.archive_producers(
+                    "lib.exe /OUT:native.lib @native.rsp", build,
+                )
+            parse.assert_called_with('lib.exe "one space.obj" second.obj')
+            self.assertEqual(producers[archive], {build / "one space.obj", build / "second.obj"})
+
     def make_compile_fixture(self, root: Path) -> tuple[Path, Path, Path, Path, str]:
         root = root.resolve()
         build = root / "build"

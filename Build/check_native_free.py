@@ -2165,7 +2165,10 @@ def archive_producers(text: str, build: Path) -> dict[Path, set[Path]]:
                         response = resolved(value[1:], command_dir)
                         if not beneath(response, build) or not response.is_file():
                             raise GuardError(f"archive response file missing or outside build: {response}")
-                        response_tokens, _ = ninja_line_arguments("lib.exe " + response.read_text(encoding="utf-8-sig"))
+                        # CMake's archive response writes one object per line.
+                        # CommandLineToArgvW only separates arguments at spaces and tabs.
+                        response_text = " ".join(response.read_text(encoding="utf-8-sig").splitlines())
+                        response_tokens, _ = ninja_line_arguments("lib.exe " + response_text)
                         if any(token.startswith("@") for token in response_tokens[1:]):
                             raise GuardError(f"nested archive response file is unsupported: {response}")
                         object_tokens.extend(response_tokens[1:])
