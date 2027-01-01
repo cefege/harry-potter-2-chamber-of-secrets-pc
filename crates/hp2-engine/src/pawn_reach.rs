@@ -707,7 +707,7 @@ impl Reach<'_> {
             let mut max_zdiff = self.ch();
             if !goal.is_null() {
                 // SAFETY: `goal` is a live actor (the caller's contract).
-                max_zdiff = max_f(self.ch(), { (*goal).collision_height });
+                max_zdiff = max_f(self.ch(), (*goal).collision_height);
             }
             // One `Hit` for the whole loop, as in the original.
             with_hit(&self.svc.pawn, |hit| {
@@ -818,7 +818,7 @@ impl Reach<'_> {
                                     let mut adj_rad = 46.0f32; // Navigation point default
                                     if !goal.is_null() {
                                         // SAFETY: `goal` is a live actor.
-                                        adj_rad = { (*goal).collision_radius };
+                                        adj_rad = (*goal).collision_radius;
                                     }
                                     let rhs = f64::from(adj_rad + 15.0 - self.cr())
                                         .mul_add(slope, f64::from(max_zdiff));

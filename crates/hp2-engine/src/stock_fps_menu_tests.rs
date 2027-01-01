@@ -161,7 +161,7 @@ fn retail_layout_supports_adapter() {
 }
 
 thread_local! {
-    static RETAIL_FPS_LOG: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    static RETAIL_FPS_LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 fn retail_fps_output(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
@@ -225,7 +225,7 @@ fn retail_notify_commits_only_the_tracked_checkbox_and_rolls_back_conflicts() {
     });
     let event_notify = |sender: *mut UObject, event: u8| {
         let n = usize::from(unsafe { (*b.notify).parms_size });
-        let mut params = vec![0u64; (n + 7) / 8];
+        let mut params = vec![0u64; n.div_ceil(8)];
         let p = params.as_mut_ptr().cast::<u8>();
         unsafe {
             p.add(b.notify_control).cast::<*mut UObject>().write_unaligned(sender);

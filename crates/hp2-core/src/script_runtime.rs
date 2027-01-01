@@ -238,11 +238,10 @@ impl<'owner> CoreAccess<'owner> {
         }
         let metadata_epoch = self.reflection_epoch();
         let catalog_epoch = runtime.catalog_epoch.get();
-        if let Some(cached) = unsafe { OwnedFunctionRecord::compiled(function.cast())? } {
-            if cached.metadata_epoch == metadata_epoch && cached.catalog_epoch == catalog_epoch {
+        if let Some(cached) = unsafe { OwnedFunctionRecord::compiled(function.cast())? }
+            && cached.metadata_epoch == metadata_epoch && cached.catalog_epoch == catalog_epoch {
                 return Ok(cached.binding);
             }
-        }
         // A cold descriptor must see the final linked/postload layout. Function
         // postload clears its owned tail, so cache only after it has completed.
         unsafe { self.conditional_post_load(function.cast())?; }
@@ -463,7 +462,7 @@ impl<'owner> CoreAccess<'owner> {
                     }
                 }
             }
-            { self.run_frame_free_native(object, function, spec, call) }
+            self.run_frame_free_native(object, function, spec, call)
         }) }.map_err(|error| error.with_context(&crate::vm_owner::native_error_context(native, opcode)))
     }
 
@@ -583,9 +582,8 @@ impl<'owner> CoreAccess<'owner> {
             })();
             if constructed {
                 if parameter_size != 0 { ptr::copy_nonoverlapping(locals, parameters, parameter_size); }
-                if let Err(error) = crate::core_vm::destroy_function_values(self, function, locals, false) {
-                    if outcome.is_ok() { outcome = Err(error.with_context("destroying Core VM locals")); }
-                }
+                if let Err(error) = crate::core_vm::destroy_function_values(self, function, locals, false)
+                    && outcome.is_ok() { outcome = Err(error.with_context("destroying Core VM locals")); }
             }
             if entered { end_event(self); }
             outcome
@@ -969,12 +967,11 @@ unsafe fn serialize_storage(access: CoreAccess<'_>, root: &FunctionStorage, arch
             let storage = CallStorage { address: unsafe { root.storage.address.add(offset) }, len: extent };
             unsafe { serialize_property(access, property, storage, archive)?; }
         }
-        if flags & CPF_RETURN_PARM != 0 && root.result_ready() {
-            if let Some(result) = root.result {
+        if flags & CPF_RETURN_PARM != 0 && root.result_ready()
+            && let Some(result) = root.result {
                 let in_place = offset >= 0 && result.address == { root.storage.address.wrapping_add(offset as usize) };
                 if !in_place || !visit_storage { unsafe { serialize_property(access, property, result, archive)?; } }
             }
-        }
         // Reload after the potentially reentrant archive operation.
         property = unsafe { (*property).property_link_next.cast() };
     }

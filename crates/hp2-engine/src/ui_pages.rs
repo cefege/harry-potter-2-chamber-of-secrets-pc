@@ -1055,7 +1055,7 @@ pub(crate) mod tests {
             Command::Extra(BLOOM_STRENGTH_EXTRA, value) => Some(*value),
             _ => None,
         }).expect("slider must queue the bloom strength change");
-        assert!(value < 100. && value >= 0. && value % 5. == 0.);
+        assert!((0. ..100.).contains(&value) && value % 5. == 0.);
         value
     }
 

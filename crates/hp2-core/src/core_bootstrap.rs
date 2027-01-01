@@ -163,13 +163,12 @@ unsafe fn startup_default_declaration(
     access: CoreAccess<'_>, mut class: *mut UClass, field: &str,
 ) -> RuntimeResult<Option<&'static crate::core_class_specs::StartupProperty>> {
     while !class.is_null() {
-        if let Some(spec) = unsafe { access.class_metadata(class)? }.native_spec {
-            if let Some(declaration) = spec.properties.iter()
+        if let Some(spec) = unsafe { access.class_metadata(class)? }.native_spec
+            && let Some(declaration) = spec.properties.iter()
                 .find(|property| property.name == field && property.array_dim == 1)
             {
                 return Ok(Some(declaration));
             }
-        }
         class = unsafe { (*class).super_field.cast() };
     }
     Ok(None)

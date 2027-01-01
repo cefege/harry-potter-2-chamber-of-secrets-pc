@@ -265,8 +265,8 @@ unsafe extern "C" fn array_operation(
             array_wire::FAST => { value.cast::<i32>().write(i32::from(context.fast)) },
             array_wire::NEEDS_DESTRUCTOR => { value.cast::<i32>().write(i32::from(context.destroy.is_some())) },
             array_wire::COUNT_BYTES => {
-                let count = usize::try_from({ slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
-                let max = usize::try_from({ slots.max.read() }).map_err(|_| error("Negative animation array capacity"))?;
+                let count = usize::try_from(slots.num.read()).map_err(|_| error("Negative animation array count"))?;
+                let max = usize::try_from(slots.max.read()).map_err(|_| error("Negative animation array capacity"))?;
                 let used = count.checked_mul(context.width).ok_or_else(|| error("Animation array size overflow"))?;
                 let capacity = max.checked_mul(context.width).ok_or_else(|| error("Animation array capacity overflow"))?;
                 context.archive.count_bytes(used, capacity)?;
@@ -277,14 +277,14 @@ unsafe extern "C" fn array_operation(
                 if count < 0 { return Err(error("Negative animation array count")); }
                 context.loading_count.set(count);
             }
-            array_wire::COUNT_INDEX => context.archive.serialize_compact_index({ &mut *slots.num })?,
-            array_wire::COMPACT => context.archive.serialize_compact_index({ &mut *value.cast::<i32>() })?,
+            array_wire::COUNT_INDEX => context.archive.serialize_compact_index(&mut *slots.num)?,
+            array_wire::COMPACT => context.archive.serialize_compact_index(&mut *value.cast::<i32>())?,
             array_wire::SET_EXACT => {
                 let count = context.loading_count.get();
                 allocate_zeroed(slots, count, context.width)?;
             }
             array_wire::RAW_SERIALIZE => {
-                let count = usize::try_from({ slots.num.read() }).map_err(|_| error("Negative animation array count"))?;
+                let count = usize::try_from(slots.num.read()).map_err(|_| error("Negative animation array count"))?;
                 let bytes = count.checked_mul(context.width).ok_or_else(|| error("Animation array size overflow"))?;
                 let bytes_i32 = i32::try_from(bytes).map_err(|_| error("Animation array exceeds native byte count"))?;
                 let data = { slots.data.read_unaligned().cast::<u8>() };
@@ -292,7 +292,7 @@ unsafe extern "C" fn array_operation(
                 if context.archive.is_loading() {
                     { context.archive.read_raw(data, bytes)?; }
                 } else if context.archive.is_saving() {
-                    let data = if bytes == 0 { &[] } else { { std::slice::from_raw_parts(data, bytes) } };
+                    let data = if bytes == 0 { &[] } else { std::slice::from_raw_parts(data, bytes) };
                     context.archive.write(data)?;
                 }
             }

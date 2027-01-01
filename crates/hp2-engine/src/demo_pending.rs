@@ -458,7 +458,7 @@ mod tests {
         panic!("demo_pending test: unexpected native service")
     }
     unsafe extern "C" fn load(_name: *const u32, out: *mut *mut c_void) -> i32 {
-        unsafe { *out = 1usize as *mut c_void };
+        unsafe { *out = std::ptr::dangling_mut::<c_void>() };
         0
     }
     unsafe extern "C" fn construct(_class: *mut c_void, out: *mut *mut c_void) -> i32 {
@@ -481,7 +481,7 @@ mod tests {
     }
 
     fn services() -> Hp2DemoPendingServices {
-        let raw = [unused as usize; SERVICE_COUNT];
+        let raw = [unused as *const () as usize; SERVICE_COUNT];
         let mut services: Hp2DemoPendingServices = unsafe { mem::transmute(raw) };
         services.static_load_driver_class = load;
         services.construct_driver = construct;

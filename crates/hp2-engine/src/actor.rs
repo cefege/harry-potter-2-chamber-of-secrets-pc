@@ -2899,7 +2899,7 @@ mod actor_inline_tests {
     fn level_default_zone_matches_any_zone_and_explicit_zone_matches_itself() {
         let mut actor: AActor = unsafe { std::mem::zeroed() };
         let level = 3usize as *mut c_void;
-        let zone = 1usize as *mut c_void;
+        let zone = std::ptr::dangling_mut::<c_void>();
         let other_zone = 2usize as *mut c_void;
 
         actor.level = level;
@@ -2986,7 +2986,7 @@ mod actor_inline_tests {
         );
         assert_eq!(calls.get(), 0);
 
-        actor.brush = 1usize as *mut c_void;
+        actor.brush = std::ptr::dangling_mut::<c_void>();
         assert!(
             unsafe {
                 is_brush_with(&actor, |_, class| {

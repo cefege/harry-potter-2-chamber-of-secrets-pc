@@ -209,12 +209,12 @@ unsafe extern "C" fn call(
                 })?;
                 Ok(0)
             }
-            L::Flags => Ok(unsafe { (*((a as *mut UObject))).object_flags as usize }),
-            L::SetFlags => { unsafe { (*((a as *mut UObject))).object_flags |= b as u32; } Ok(0) }
-            L::ClearFlags => { unsafe { (*((a as *mut UObject))).object_flags &= !(b as u32); } Ok(0) }
+            L::Flags => Ok(unsafe { (*(a as *mut UObject)).object_flags as usize }),
+            L::SetFlags => { unsafe { (*(a as *mut UObject)).object_flags |= b as u32; } Ok(0) }
+            L::ClearFlags => { unsafe { (*(a as *mut UObject)).object_flags &= !(b as u32); } Ok(0) }
             L::ParseObject => parse_object(access, state, a, b),
-            L::ObjectClass => Ok(unsafe { (*((a as *mut UObject))).class as usize }),
-            L::Outer => Ok(unsafe { (*((a as *mut UObject))).outer as usize }),
+            L::ObjectClass => Ok(unsafe { (*(a as *mut UObject)).class as usize }),
+            L::Outer => Ok(unsafe { (*(a as *mut UObject)).outer as usize }),
             L::IsIn => {
                 let mut object = a as *mut UObject;
                 while !object.is_null() && object != b as *mut UObject { object = unsafe { (*object).outer.cast() }; }
@@ -263,15 +263,15 @@ unsafe extern "C" fn call(
                 Ok(0)
             }
             L::ExcludePackage => exclude_package(access, state, a),
-            L::SuperClass => Ok(unsafe { (*((a as *mut UClass))).super_field as usize }),
+            L::SuperClass => Ok(unsafe { (*(a as *mut UClass)).super_field as usize }),
             L::Serialize => {
                 let archive = unsafe { &*(b as *const crate::object_archive::ObjectArchive<'_>) };
                 unsafe { access.serialize_object(a as *mut UObject, archive)?; }
                 Ok(0)
             }
             L::HashCount => Ok(256),
-            L::HashHead => Ok(unsafe { (*((a as *mut UState))).vf_hash[b] as usize }),
-            L::HashNext => Ok(unsafe { (*((a as *mut UObject))).hash_next as usize }),
+            L::HashHead => Ok(unsafe { (*(a as *mut UState)).vf_hash[b] as usize }),
+            L::HashNext => Ok(unsafe { (*(a as *mut UObject)).hash_next as usize }),
             L::LoaderLen | L::LoaderAt | L::NameLen | L::NameSize => {
                 linker_leaf(access, operation, a, b)
             }
@@ -338,7 +338,7 @@ unsafe fn set_stock_actor_config_property(access: CoreAccess<'_>, class: *mut UC
     }
     let kind = unsafe { access.record_kind(property.cast())? };
     let (size, mask) = match kind {
-        K::BoolProperty => (4, unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32 }),
+        K::BoolProperty => (4, unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask }),
         K::ByteProperty => (1, 0),
         _ => return Err(RuntimeError::new("Expected stock bool or enum property")),
     };
@@ -559,7 +559,7 @@ fn linker_leaf(access: CoreAccess<'_>, operation: Leaf, a: usize, b: usize) -> R
     match operation {
         L::LoaderLen => Ok(access.loader_count() as usize),
         L::LoaderAt => Ok(access.loader_at(a as i32) as usize),
-        L::NameLen => Ok(unsafe { (*((a as *mut ULinkerLoad))).base.name_map.num as usize }),
+        L::NameLen => Ok(unsafe { (*(a as *mut ULinkerLoad)).base.name_map.num as usize }),
         L::NameSize => {
             let linker = a as *mut ULinkerLoad;
             let map = unsafe { &(*linker).base.name_map };
@@ -731,14 +731,13 @@ unsafe extern "C" fn archive(
     let archive = crate::object_archive::ObjectArchive::reference(
         crate::object_archive::ArchiveFlags::new(0, 0, false), &mapping,
     );
-    *mapping.archive.borrow_mut() = (&archive as *const _ as *mut c_void);
+    *mapping.archive.borrow_mut() = &archive as *const _ as *mut c_void;
     let result = if mode == 1 {
         let native = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.native;
         for index in 0..context.access.object_count() {
             let object = context.access.object_at(index);
-            if !object.is_null() && (unsafe { (*object).object_flags } & native != 0 || (0..context.access.root_count()).any(|i| context.access.root_at(i) == object)) {
-                if let Err(error) = unsafe { context.access.serialize_object(object, &archive) } { return context.fail(error); }
-            }
+            if !object.is_null() && (unsafe { (*object).object_flags } & native != 0 || (0..context.access.root_count()).any(|i| context.access.root_at(i) == object))
+                && let Err(error) = unsafe { context.access.serialize_object(object, &archive) } { return context.fail(error); }
         }
         Ok(())
     } else {

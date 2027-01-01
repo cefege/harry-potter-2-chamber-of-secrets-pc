@@ -335,7 +335,7 @@ pub(crate) unsafe fn construct_core(
     tag.info |= size_info(tag.size);
     if index != 0 { tag.info |= 0x80; }
     if kind == crate::property_value::Hp2ValueKind::ValueBool
-        && unsafe { *value.cast::<u32>() & (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32 != 0 }
+        && unsafe { *value.cast::<u32>() & (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask != 0 }
     {
         tag.info |= 0x80;
     }
@@ -412,7 +412,7 @@ pub(crate) unsafe fn payload_core(
     let class = unsafe { (*property.cast::<hp2_abi::engine::generated::UObject>()).class };
     let bool_class = access.native_class("BoolProperty")?;
     if kind == crate::property_value::Hp2ValueKind::ValueBool && class == bool_class.cast() {
-        let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32 };
+        let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask };
         if mask == 0 { return Err(crate::core_access::RuntimeError::new("Invalid boolean property bit mask")); }
         if archive.is_loading() {
             unsafe {

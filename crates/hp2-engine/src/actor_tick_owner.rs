@@ -268,7 +268,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         if frame.is_null() {
             return Err(RuntimeError::new("Canonical Actor has no state frame for LatentAction"));
         }
-        Ok({ ptr::addr_of!((*frame).latent_action).read_unaligned() })
+        Ok(ptr::addr_of!((*frame).latent_action).read_unaligned())
     }}
 
     unsafe fn actor_show_self(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
@@ -799,7 +799,7 @@ unsafe fn process_state(
         );
         return Ok(());
     }
-    let role = i32::from({ ptr::addr_of!((*actor).role).read_unaligned() });
+    let role = i32::from(ptr::addr_of!((*actor).role).read_unaligned());
     let simulated = !state_node.is_null()
         && role < 4
         && {

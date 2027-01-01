@@ -294,15 +294,14 @@ pub(super) unsafe fn try_leaf(
 ) -> RuntimeResult<Option<i64>> { unsafe {
     use FractalLeaf::*;
     let answer = match leaf {
-        WaveTablePointer => Some({ array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64 }),
+        WaveTablePointer => Some(array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64),
         AllocateBytes => Some(allocate(a)? as i64),
         DeleteBytes => {
             free(a as usize)?;
             Some(0)
         }
         WaterPaint => {
-            {
-                run_water_kernel(
+            run_water_kernel(
                     access,
                     object,
                     false,
@@ -314,13 +313,11 @@ pub(super) unsafe fn try_leaf(
                         .map_err(|e| fire_error(e, "WaterPaint kernel failed"))?;
                         Ok(0)
                     },
-                )?
-            };
+                )?;
             Some(0)
         }
         AddDrop => {
-            {
-                run_water_kernel(
+            run_water_kernel(
                     access,
                     object,
                     false,
@@ -330,13 +327,11 @@ pub(super) unsafe fn try_leaf(
                             .map_err(|e| fire_error(e, "AddDrop kernel failed"))?;
                         Ok(0)
                     },
-                )?
-            };
+                )?;
             Some(0)
         }
         DeleteDrops => {
-            {
-                run_water_kernel(
+            run_water_kernel(
                     access,
                     object,
                     false,
@@ -355,13 +350,11 @@ pub(super) unsafe fn try_leaf(
                         );
                         Ok(0)
                     },
-                )?
-            };
+                )?;
             Some(0)
         }
         WaterRedrawDrops => {
-            {
-                run_water_kernel(
+            run_water_kernel(
                     access,
                     object,
                     true,
@@ -371,13 +364,11 @@ pub(super) unsafe fn try_leaf(
                             .map_err(|e| fire_error(e, "WaterRedrawDrops kernel failed"))?;
                         Ok(0)
                     },
-                )?
-            };
+                )?;
             Some(0)
         }
         CalculateWater => {
-            {
-                run_water_kernel(
+            run_water_kernel(
                     access,
                     object,
                     true,
@@ -395,8 +386,7 @@ pub(super) unsafe fn try_leaf(
                         );
                         Ok(0)
                     },
-                )?
-            };
+                )?;
             Some(0)
         }
         SetWaveLight => {
@@ -649,14 +639,14 @@ pub(super) unsafe fn try_leaf(
             } else if r0.0 == ice.destination {
                 IceRead::Dest
             } else {
-                IceRead::Separate({ bytes(r0.0, r0.1, "Invalid ice read span")? })
+                IceRead::Separate(bytes(r0.0, r0.1, "Invalid ice read span")?)
             };
             let second = if state.local_source_bitmap != 0 {
                 IceRead::Separate(&empty)
             } else if r1.0 == ice.destination {
                 IceRead::Dest
             } else {
-                IceRead::Separate({ bytes(r1.0, r1.1, "Invalid ice read span")? })
+                IceRead::Separate(bytes(r1.0, r1.1, "Invalid ice read span")?)
             };
             let destination = {
                 bytes_mut(

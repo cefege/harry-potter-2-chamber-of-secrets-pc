@@ -862,11 +862,11 @@ unsafe fn destroy_render_device(access: CoreAccess<'_>, object: *mut UObject) ->
     if object.is_null() { return Err(RuntimeError::new("Null canonical RenderDevice")); }
     let device = object.cast::<URenderDevice>();
     if !state(access)?.resources.borrow().contains_key(&(device as usize)) {
-        return { (BASE.destroy)(access, object) };
+        return (BASE.destroy)(access, object);
     }
     destroy(access, device)?;
     state(access)?.unregister(device as usize)?;
-    { (BASE.destroy)(access, object) }
+    (BASE.destroy)(access, object)
 }}
 
 unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> { unsafe {
@@ -876,7 +876,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
         destroy(access, device.cast())?;
         state(access)?.unregister(device as usize)?;
     }
-    { (BASE.destroy)(access, object) }
+    (BASE.destroy)(access, object)
 }}
 
 /// Creates and initializes the canonical RenderDevice for an SDL viewport.

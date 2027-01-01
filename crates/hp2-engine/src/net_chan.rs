@@ -761,7 +761,7 @@ impl CloseOps for NativeCloseOps<'_> {
     type Error = Thrown;
 
     unsafe fn channel_is_registered(&self, channel: *mut UChannel) -> Result<bool, Thrown> {
-        Ok({ slot_is(channel) })
+        Ok(slot_is(channel))
     }
 
     unsafe fn connection_state(&self, channel: *mut UChannel) -> Result<i32, Thrown> {
@@ -971,7 +971,7 @@ impl SendBunchOps for NativeSendBunchOps<'_> {
     type Error = Thrown;
 
     unsafe fn channel_registered(&self, channel: *mut UChannel) -> bool {
-        { slot_is(channel) }
+        slot_is(channel)
     }
 
     unsafe fn check(&self, expression: &'static [u8], line: i32) -> Result<(), Thrown> {

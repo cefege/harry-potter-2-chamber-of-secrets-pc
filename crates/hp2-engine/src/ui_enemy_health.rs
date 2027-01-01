@@ -176,12 +176,11 @@ mod tests {
     }
 
     fn fail_scale(_: CoreAccess<'_>, observation: VmObservation) -> RuntimeResult<()> {
-        if let VmObservation::FunctionEnter { object, function, .. } = observation {
-            if FAIL_SCALE.with(|target| target.get() == function) {
+        if let VmObservation::FunctionEnter { object, function, .. } = observation
+            && FAIL_SCALE.with(|target| target.get() == function) {
                 OBSERVED.with(|events| events.borrow_mut().push((object, function)));
                 return Err(RuntimeError::new("enemy health scale observer failure"));
             }
-        }
         Ok(())
     }
 

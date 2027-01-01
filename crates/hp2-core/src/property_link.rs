@@ -333,17 +333,16 @@ pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
                     (*property).property_flags |= CTOR as u32;
                 }
             }
-            TypeLayoutStruct => {
+            TypeLayoutStruct
                 if !(*(*property.cast::<UStructProperty>())
                     .r#struct
                     .cast::<UStruct>())
                 .constructor_link
                 .is_null()
                     && (*property).property_flags & NATIVE == 0
-                {
+                => {
                     (*property).property_flags |= CTOR as u32;
                 }
-            }
             _ => {}
         }
     }
@@ -1178,7 +1177,7 @@ unsafe fn authored_native_offset(
             .collect()
     };
     Err(RuntimeError::new("Native property missing from static declaration")
-        .with_context(&spec.short_name)
+        .with_context(spec.short_name)
         .with_context(&owner_name)
         .with_context(&property_name))
 }
@@ -1367,11 +1366,10 @@ pub(crate) unsafe fn link_struct_owned(
                     ptr::addr_of_mut!((*property).offset).write_unaligned(saved_offset);
                 }
                 if link_properties {
-                    if object_loading_layout {
-                        if let Some(offset) = owned_object_member_offset(access, property)? {
+                    if object_loading_layout
+                        && let Some(offset) = owned_object_member_offset(access, property)? {
                             ptr::addr_of_mut!((*property).offset).write_unaligned(offset);
                         }
-                    }
                     let offset = ptr::addr_of!((*property).offset).read_unaligned();
                     let span = dim.checked_mul(element_size)
                         .ok_or_else(|| RuntimeError::new("Reflected property layout overflow"))?;

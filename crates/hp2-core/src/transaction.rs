@@ -610,14 +610,14 @@ mod tests {
                     })
                 }
                 Serializer => {
-                    let value = (&mut (*object).array).as_mut_ptr().add(a);
+                    let value = (*object).array.as_mut_ptr().add(a);
                     transfer(active, value)
                 }
                 ArrayInsertZeroed => {
-                    (&mut (*object).array).splice(a..a, std::iter::repeat_n(0, b));
+                    (*object).array.splice(a..a, std::iter::repeat_n(0, b));
                     Ok(())
                 }
-                ArrayRemove => { (&mut (*object).array).drain(a..a + b); Ok(()) }
+                ArrayRemove => { (*object).array.drain(a..a + b); Ok(()) }
                 SelectWriterFlip => {
                     (*active).buffer = (*active).flip;
                     (*active).loading = false;
@@ -712,13 +712,13 @@ mod tests {
             // provenance rather than creating a competing Rust &mut to its Vec.
             unsafe {
                 match oper {
-                    -1 => { (&mut (*object_ptr).array).remove(1); }
+                    -1 => { (*object_ptr).array.remove(1); }
                     0 => (&mut (*object_ptr).array)[1] = 99,
                     1 => {}
                     _ => unreachable!(),
                 }
             }
-            let changed = unsafe { (&(*object_ptr).array).clone() };
+            let changed = unsafe { (*object_ptr).array.clone() };
             unsafe { apply(state, context, SERVICES) }.unwrap();
             let expected = if oper == 1 { vec![10, 30] } else { vec![10, 20, 30] };
             assert_eq!(unsafe { &(*object_ptr).array }, &expected, "undo operation {oper}");

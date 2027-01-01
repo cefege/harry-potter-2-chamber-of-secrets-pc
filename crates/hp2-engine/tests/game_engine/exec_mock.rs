@@ -809,7 +809,7 @@ unsafe extern "C" fn ex_parse_command(
     result_out: *mut i32,
 ) -> i32 {
     unsafe {
-        result_out.write({ match_command(stream, m) });
+        result_out.write(match_command(stream, m));
     }
     0
 }
@@ -920,7 +920,7 @@ unsafe extern "C" fn ex_format_load_game_url(
             emit(&format!("format_load_game_url {slot} ret={r}"));
             if r != 0 {
                 // SAFETY: `exec` passes a buffer of at least `_capacity` units.
-                { write_tchar(out, &format!("Load{slot}.usa")) };
+                write_tchar(out, &format!("Load{slot}.usa"));
             }
             r
         });

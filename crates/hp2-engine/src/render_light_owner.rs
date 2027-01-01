@@ -121,39 +121,39 @@ unsafe fn setup_surface_selected(
     let mover_candidate = if { !(*level).brush_tracker.is_null() }
         && { crate::dynbsp_owner::surf_is_dynamic(level, draw_record.i_surf)? }
     {
-        { ptr::addr_of!((*surf).actor).read_unaligned().cast::<AMover>() }
+        ptr::addr_of!((*surf).actor).read_unaligned().cast::<AMover>()
     } else {
         ptr::null_mut()
     };
     let active_model = if mover_candidate.is_null() {
         level_model
     } else {
-        { ptr::addr_of!((*mover_candidate).base.brush).read_unaligned().cast::<UModel>() }
+        ptr::addr_of!((*mover_candidate).base.brush).read_unaligned().cast::<UModel>()
     };
     let light_index = { model_array::<hp2_abi::engine::generated::FLightMapIndex>(ptr::addr_of!((*active_model).light_map).cast(), i_light_map)? };
     let light_index = { &*light_index };
     let mover_dynamic = if mover_candidate.is_null() {
         0
     } else {
-        u32::from({ (*mover_candidate).b_dynamic_light_mover() })
+        u32::from((*mover_candidate).b_dynamic_light_mover())
     };
     let mover = if mover_dynamic != 0 { mover_candidate } else { ptr::null_mut() };
     let zone = draw_record.zone.cast::<AZoneInfo>();
     let leaves = { ptr::addr_of!((*level_model).leaves).cast::<hp2_abi::engine::generated::TArrayRaw>().read_unaligned() };
     let model_has_leaves = u32::from(leaves.num != 0);
-    let mover_leaf = if mover.is_null() { -1 } else { { (*mover).base.region.i_leaf } };
+    let mover_leaf = if mover.is_null() { -1 } else { (*mover).base.region.i_leaf };
     let leaf_permeating = if mover.is_null() || mover_leaf == -1 || leaves.num == 0 {
         -1
     } else {
         let leaf = { model_array::<FLeaf>(ptr::addr_of!((*level_model).leaves).cast(), mover_leaf)? };
-        { ptr::addr_of!((*leaf).i_permeating).read_unaligned() }
+        ptr::addr_of!((*leaf).i_permeating).read_unaligned()
     };
     let static_light_bits = if mover.is_null() {
-        { (*active_model).light_bits.data.cast::<u8>().offset(light_index.data_offset as isize) }
+        (*active_model).light_bits.data.cast::<u8>().offset(light_index.data_offset as isize)
     } else {
         ptr::null_mut()
     };
-    let zone_fog = if zone.is_null() { 0 } else { u32::from({ (*zone).b_fog_zone() }) };
+    let zone_fog = if zone.is_null() { 0 } else { u32::from((*zone).b_fog_zone()) };
     let state = light_manager::state();
     let mut light_out = ptr::null_mut();
     let mut fog_out = ptr::null_mut();
@@ -174,7 +174,7 @@ unsafe fn setup_surface_selected(
         out_fog_map: ptr::addr_of_mut!(fog_out),
         i_surf: draw_record.i_surf,
         i_light_map,
-        zone_id: if zone.is_null() { 255 } else { { (*zone).base.base.region.zone_number as u32 } },
+        zone_id: if zone.is_null() { 255 } else { (*zone).base.base.region.zone_number as u32 },
         poly_flags: draw_record.poly_flags,
         merged: u32::from(merged != 0),
         uclamp: light_index.u_clamp,
@@ -185,7 +185,7 @@ unsafe fn setup_surface_selected(
         vscale: light_index.v_scale,
         mover_dynamic_light: mover_dynamic,
         mover_leaf,
-        mover_special_lit: if mover.is_null() { 0 } else { u32::from({ (*mover).base.b_special_lit() }) },
+        mover_special_lit: if mover.is_null() { 0 } else { u32::from((*mover).base.b_special_lit()) },
         model_has_leaves,
         leaf_permeating,
         zone_fog,
@@ -215,7 +215,7 @@ unsafe fn setup_surface_selected(
         fog_realtime_changed: 0,
     };
     let ops = CoreSurfSetupOps { access, graph };
-    { light_surf::setup_for_surf_with(&mut params, &ops, &light::GMath::canonical())? };
+    light_surf::setup_for_surf_with(&mut params, &ops, &light::GMath::canonical())?;
     *maps = (light_out.cast(), fog_out.cast());
     Ok(())
 }}
@@ -259,7 +259,7 @@ impl light_surf::SurfSetupOps for CoreSurfSetupOps<'_> {
     type Error = RuntimeError;
 
     unsafe fn add_light(&self, mover: *mut c_void, actor: *mut c_void) -> RuntimeResult<u32> {
-        Ok(u32::from({ add_light(self.access, mover.cast(), actor.cast())? }))
+        Ok(u32::from(add_light(self.access, mover.cast(), actor.cast())?))
     }
 
     unsafe fn surf_map_setup(&self, params: *mut light_surf::SurfSetupParams, which: u32) -> RuntimeResult<()> {
@@ -288,7 +288,7 @@ impl light_surf::SurfSetupOps for CoreSurfSetupOps<'_> {
     unsafe fn surf_light_compute(&self, index: u32, which: u32) -> RuntimeResult<()> { unsafe {
         let state = light_manager::state();
         let map: *mut FTextureInfo = if which == 0 { ptr::addr_of_mut!((*state).LightMap).cast() } else { ptr::addr_of_mut!((*state).FogMap).cast() };
-        { compute_light_with_map(self.access, index, map.cast()) }
+        compute_light_with_map(self.access, index, map.cast())
     }}
 
     unsafe fn surf_cache_get(&self, id: u64) -> RuntimeResult<*mut c_void> {

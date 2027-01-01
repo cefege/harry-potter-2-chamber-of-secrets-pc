@@ -510,9 +510,8 @@ mod tests {
     unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             COLLECTING.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.parent { call.body_entries += 1; state.set(Some(call)); }
-                }
+                if let Some(mut call) = state.get()
+                    && function == call.parent { call.body_entries += 1; state.set(Some(call)); }
             });
         }
         Ok(())
@@ -659,9 +658,8 @@ mod tests {
     unsafe fn item_body_scope(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             COLLECTING_ITEM.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.render { call.body_entries += 1; state.set(Some(call)); }
-                }
+                if let Some(mut call) = state.get()
+                    && function == call.render { call.body_entries += 1; state.set(Some(call)); }
             });
         }
         Ok(())

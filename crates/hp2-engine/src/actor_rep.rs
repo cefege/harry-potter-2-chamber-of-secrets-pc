@@ -2286,7 +2286,7 @@ unsafe fn inventory_update_frequency_core(
         let owner = (*this).base.owner;
         if (*this).base.b_hidden() && !owner.is_null() {
             let pawn = access.native_class("Engine.Pawn")?;
-            if { hp2_core::object_model::is_a(owner, pawn.cast()) } {
+            if hp2_core::object_model::is_a(owner, pawn.cast()) {
                 let weapon = (*owner.cast::<APawn>()).weapon;
                 if weapon.cast_const() != this.cast() {
                     return Ok(min_f32((*this).base.net_update_frequency, 4.0));

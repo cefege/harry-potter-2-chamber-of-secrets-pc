@@ -56,23 +56,6 @@ fn msaa_label(requested:i32, configured:i32, observed:bool, unavailable:bool, fa
     let text=match configured {0=>"Off",2=>"2x",4=>"4x",_=>"Custom"};
     label(text, fallback || requested!=configured)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn labels_show_effective_values_and_fallbacks() {
-        assert_eq!(msaa_label(4,0,false,false,true),"Off (fallback)");
-        assert_eq!(msaa_label(4,4,false,false,false),"Pending");
-        assert_eq!(msaa_label(4,4,true,true,false),"Partial/off!");
-        assert_eq!(msaa_label(0,0,false,false,false),"Off");
-        assert_eq!(msaa_label(2,2,true,false,false),"2x");
-        assert_eq!(msaa_label(4,4,true,false,false),"4x");
-        assert_eq!(msaa_label(8,8,true,false,false),"Custom");
-        assert_eq!(preference_label(anisotropy_label(0),16,0,false),"Off (fallback)");
-        assert_eq!(preference_label(vsync_label(1),0,1,false),"On (fallback)");
-        assert_eq!(preference_label(vsync_label(1),1,1,true),"On (fallback)");
-        assert_eq!(preference_label(vsync_label(1),1,1,false),"On");
-    }
-}
 impl Backend for Live<'_> {
     type Error = String;
     fn current(&mut self, kind: Value) -> Result<Value, String> {
@@ -134,5 +117,22 @@ impl Backend for Live<'_> {
             Value::VSync(VSync::Adaptive) => return Err("Adaptive is a rollback-only value".into()),
         };
         settings_config::apply(self.access,&patch).map(|_|()).map_err(|e|format!("{e:?}"))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn labels_show_effective_values_and_fallbacks() {
+        assert_eq!(msaa_label(4,0,false,false,true),"Off (fallback)");
+        assert_eq!(msaa_label(4,4,false,false,false),"Pending");
+        assert_eq!(msaa_label(4,4,true,true,false),"Partial/off!");
+        assert_eq!(msaa_label(0,0,false,false,false),"Off");
+        assert_eq!(msaa_label(2,2,true,false,false),"2x");
+        assert_eq!(msaa_label(4,4,true,false,false),"4x");
+        assert_eq!(msaa_label(8,8,true,false,false),"Custom");
+        assert_eq!(preference_label(anisotropy_label(0),16,0,false),"Off (fallback)");
+        assert_eq!(preference_label(vsync_label(1),0,1,false),"On (fallback)");
+        assert_eq!(preference_label(vsync_label(1),1,1,true),"On (fallback)");
+        assert_eq!(preference_label(vsync_label(1),1,1,false),"On");
     }
 }

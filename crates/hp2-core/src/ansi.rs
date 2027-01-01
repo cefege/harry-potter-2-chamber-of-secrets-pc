@@ -269,9 +269,7 @@ pub unsafe fn trim_spaces(string: *mut u8) {
     while end < 1024 && unsafe { *string.add(end) } != 0 {
         end += 1;
     }
-    if end > 0 {
-        end -= 1;
-    }
+    end = end.saturating_sub(1);
     while end > 0 && unsafe { *string.add(end) } == b' ' {
         unsafe { string.add(end).write(0) };
         end -= 1;
@@ -752,29 +750,29 @@ pub unsafe fn to_utf8_in_place(dest: *mut i8, src: *const Tchar, capacity: i32) 
             // `static_cast<DWORD>(*Src)`: a negative wchar_t wraps to a large scalar and fails below.
             let scalar = *src as u32;
             let mut encoded = [0i8; 4];
-            let encoded_length: usize;
-            if scalar <= 0x7f {
+            
+            let encoded_length: usize = if scalar <= 0x7f {
                 encoded[0] = scalar as i8;
-                encoded_length = 1;
+                1
             } else if scalar <= 0x7ff {
                 encoded[0] = (0xc0 | (scalar >> 6)) as i8;
                 encoded[1] = (0x80 | (scalar & 0x3f)) as i8;
-                encoded_length = 2;
+                2
             } else if scalar <= 0xffff && !(0xd800..=0xdfff).contains(&scalar) {
                 encoded[0] = (0xe0 | (scalar >> 12)) as i8;
                 encoded[1] = (0x80 | ((scalar >> 6) & 0x3f)) as i8;
                 encoded[2] = (0x80 | (scalar & 0x3f)) as i8;
-                encoded_length = 3;
+                3
             } else if scalar <= 0x10ffff {
                 encoded[0] = (0xf0 | (scalar >> 18)) as i8;
                 encoded[1] = (0x80 | ((scalar >> 12) & 0x3f)) as i8;
                 encoded[2] = (0x80 | ((scalar >> 6) & 0x3f)) as i8;
                 encoded[3] = (0x80 | (scalar & 0x3f)) as i8;
-                encoded_length = 4;
+                4
             } else {
                 *dest = 0;
                 return 0;
-            }
+            };
             if encoded_length as i32 >= capacity.wrapping_sub(dest_index) {
                 *dest = 0;
                 return 0;

@@ -691,11 +691,10 @@ mod tests {
             static FAIL_FUNCTION: std::cell::Cell<*mut UFunction> = const { std::cell::Cell::new(ptr::null_mut()) };
         }
         fn fail_nested_max(_: CoreAccess<'_>, observation: hp2_core::core_access::VmObservation) -> RuntimeResult<()> {
-            if let hp2_core::core_access::VmObservation::FunctionEnter { function, .. } = observation {
-                if FAIL_FUNCTION.with(|target| target.get() == function) {
+            if let hp2_core::core_access::VmObservation::FunctionEnter { function, .. } = observation
+                && FAIL_FUNCTION.with(|target| target.get() == function) {
                     return Err(RuntimeError::new("HUD nested max observer failure"));
                 }
-            }
             Ok(())
         }
 
@@ -978,12 +977,11 @@ mod gc_witness {
     ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             CALL.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.parent {
+                if let Some(mut call) = state.get()
+                    && function == call.parent {
                         call.body_entries += 1;
                         state.set(Some(call));
                     }
-                }
             });
         }
         Ok(())

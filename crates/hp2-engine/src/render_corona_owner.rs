@@ -139,7 +139,7 @@ impl<'a> CoronaState<'a> {
                 if frame.is_null() { return Err(RuntimeError::new("Invalid Corona frame")); }
                 let level = { (*frame).level.cast::<ULevel>() };
                 if packet.n[1] == 0 {
-                    packet.n[0] = { crate::level_owner::actor_count(level)? };
+                    packet.n[0] = crate::level_owner::actor_count(level)?;
                 } else if packet.n[1] == 1 {
                     let count = { crate::level_owner::actor_count(level)? };
                     if packet.n[0] >= 0 && packet.n[0] < count {

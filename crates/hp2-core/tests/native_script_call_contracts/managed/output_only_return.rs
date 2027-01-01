@@ -104,6 +104,6 @@ fn lowered_output_only_string_is_not_read_or_written_before_return() {
     }
     RAW.set(false); RAW_RESULT.set(ptr::null_mut());
     FAILURE.set(0); drop(guard);
-    { for value in [object, leaf.cast(), function.cast()] { access.remove_root(value); } }
+    for value in [object, leaf.cast(), function.cast()] { access.remove_root(value); }
     owner.shutdown().unwrap();
 }

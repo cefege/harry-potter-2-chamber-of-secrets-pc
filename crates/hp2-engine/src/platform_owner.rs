@@ -500,7 +500,7 @@ pub(crate) unsafe fn exec(
             |client, allow| {
                 let engine = { (*client.cast::<UClient>()).engine.cast::<UEngine>() };
                 if engine.is_null() { return Err(RuntimeError::new("UClient has no Engine for Flush")); }
-                { crate::engine_owner::flush(access, engine, allow != 0) }
+                crate::engine_owner::flush(access, engine, allow != 0)
             },
             |client| { access.save_config(client.cast(), 0x4000, None) },
             |client| {
@@ -513,7 +513,7 @@ pub(crate) unsafe fn exec(
                 validate_client_viewports(array)?;
                 if array.num == 0 { return Ok(ptr::null_mut()); }
                 let viewport = { array.data.cast::<*mut UViewport>().read_unaligned() };
-                Ok(if viewport.is_null() { ptr::null_mut() } else { { (*viewport).actor } })
+                Ok(if viewport.is_null() { ptr::null_mut() } else { (*viewport).actor })
             },
             |client, level| { send_brightness_message(access, client.cast(), level) },
         )
@@ -588,7 +588,7 @@ pub(crate) unsafe fn flush(
                     return Err(RuntimeError::new("UClient viewport index is outside its live array"));
                 }
                 let viewport = { viewports.data.cast::<*mut UViewport>().add(index as usize).read_unaligned() };
-                Ok(if viewport.is_null() { ptr::null_mut() } else { { (*viewport).ren_dev } })
+                Ok(if viewport.is_null() { ptr::null_mut() } else { (*viewport).ren_dev })
             },
             |device, allow| { crate::render_device_owner::flush(access, device.cast(), allow != 0) },
         )

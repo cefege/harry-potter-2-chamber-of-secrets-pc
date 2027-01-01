@@ -199,7 +199,7 @@ where
                     object,
                     &value,
                     default,
-                    PROPERTY_IMPORT_LOCALIZED as u32,
+                    PROPERTY_IMPORT_LOCALIZED,
                 )?;
             }
             Ok(())

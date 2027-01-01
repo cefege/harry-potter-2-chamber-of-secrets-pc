@@ -1371,544 +1371,6 @@ fn rotator_vector(engine: &Hp2EngineServices, rot: *const FRotator) -> FVector {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn spec(distance: i32) -> FReachSpec {
-        // SAFETY: FReachSpec is plain old data; all-zero is a valid value.
-        let mut s: FReachSpec = unsafe { std::mem::zeroed() };
-        s.distance = distance;
-        s
-    }
-
-    #[test]
-    fn insert_keeps_longest_first_and_drops_shortest_when_full() {
-        // Table index i holds distance i, so larger index = longer spec.
-        let mut table: Vec<FReachSpec> = (0..40).map(spec).collect();
-        // SAFETY: ULevel is plain old data; only reach_specs is read here.
-        let mut level: ULevel = unsafe { std::mem::zeroed() };
-        level.reach_specs.data = table.as_mut_ptr().cast();
-        let lp: *mut ULevel = &mut level;
-
-        let mut arr = [-1i32; 16];
-        unsafe {
-            // Empty array: first insert lands at slot 0.
-            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(10)), 0);
-            assert_eq!(arr[0], -1); // caller fills the slot; nothing stored yet
-            arr[0] = 10;
-            // Longer spec (distance 20) goes in front of distance 10 (index 10).
-            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(20)), 0);
-            arr[0] = 20;
-            assert_eq!(arr[..2], [20, 10]);
-        }
-    }
-
-    #[test]
-    fn insert_full_array_rejects_longer_than_all_and_evicts_front() {
-        let mut table: Vec<FReachSpec> = (0..40).map(spec).collect();
-        // SAFETY: as above.
-        let mut level: ULevel = unsafe { std::mem::zeroed() };
-        level.reach_specs.data = table.as_mut_ptr().cast();
-        let lp: *mut ULevel = &mut level;
-
-        // Full array of distances 15..=0 (index 0 longest, index 15 shortest).
-        let mut arr: [i32; 16] = std::array::from_fn(|i| (15 - i) as i32);
-        unsafe {
-            // Distance 100 is longer than every entry of a full array: rejected.
-            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(100)), -1);
-            assert_eq!(arr[0], 15);
-            // Distance 5: shifted in; slot is n-1 = 9 and the front (15) is dropped.
-            let pos = insert_reach_spec(lp, arr.as_mut_ptr(), &spec(5));
-            assert_eq!(pos, 9);
-            assert_eq!(arr[..9], [14, 13, 12, 11, 10, 9, 8, 7, 6]);
-        }
-    }
-
-    #[test]
-    fn spec_for_finds_first_matching_end() {
-        let mut table: Vec<FReachSpec> = (0..4).map(spec).collect();
-        let end_a = 0x10 as *mut c_void;
-        let end_b = 0x20 as *mut c_void;
-        table[1].end = end_a;
-        table[2].end = end_b;
-        // SAFETY: as above.
-        let mut level: ULevel = unsafe { std::mem::zeroed() };
-        level.reach_specs.data = table.as_mut_ptr().cast();
-        // SAFETY: ANavigationPoint is plain old data.
-        let mut node: ANavigationPoint = unsafe { std::mem::zeroed() };
-        node.paths = [-1; 16];
-        node.paths[0] = 1;
-        node.paths[1] = 2;
-        let np: *mut ANavigationPoint = &mut node;
-        let lp: *mut ULevel = &mut level;
-        unsafe {
-            assert_eq!(spec_for(lp, np, end_b), 2);
-            assert_eq!(spec_for(lp, np, end_a), 1);
-            assert_eq!(spec_for(lp, np, 0x30 as *mut c_void), -1);
-        }
-    }
-
-    #[test]
-    fn prune_removes_straight_spec_dominated_by_two_hop_alternate() {
-        // Specs: 0 = U (A->N, dist 10), 1 = P (N->C, dist 10), 2 = S (A->C, dist 100).
-        let mut table: Vec<FReachSpec> = (0..3).map(|_| spec(0)).collect();
-        for s in table.iter_mut() {
-            s.collision_radius = 18;
-            s.collision_height = 39;
-        }
-        // Nodes: 0 = A, 1 = N, 2 = C. Their addresses must stay fixed.
-        let mut nodes: Vec<ANavigationPoint> = (0..3)
-            .map(|_| {
-                // SAFETY: ANavigationPoint is plain old data.
-                let mut n: ANavigationPoint = unsafe { std::mem::zeroed() };
-                n.paths = [-1; 16];
-                n.upstream_paths = [-1; 16];
-                n.pruned_paths = [-1; 16];
-                n
-            })
-            .collect();
-        let a = &mut nodes[0] as *mut ANavigationPoint as *mut c_void;
-        let nn = &mut nodes[1] as *mut ANavigationPoint as *mut c_void;
-        let c = &mut nodes[2] as *mut ANavigationPoint as *mut c_void;
-        table[0].start = a;
-        table[0].end = nn;
-        table[0].distance = 10;
-        table[1].start = nn;
-        table[1].end = c;
-        table[1].distance = 10;
-        table[2].start = a;
-        table[2].end = c;
-        table[2].distance = 100;
-
-        nodes[0].paths[0] = 2;
-        nodes[2].upstream_paths[0] = 2;
-        nodes[1].upstream_paths[0] = 0;
-        nodes[1].paths[0] = 1;
-
-        // SAFETY: as above.
-        let mut level: ULevel = unsafe { std::mem::zeroed() };
-        level.reach_specs.data = table.as_mut_ptr().cast();
-        let lp: *mut ULevel = &mut level;
-        let np = &mut nodes[1] as *mut ANavigationPoint;
-
-        unsafe {
-            assert_eq!(prune(lp, np), 1);
-        }
-        assert_eq!(nodes[0].paths[0], -1);
-        assert_eq!(nodes[0].pruned_paths[0], 2);
-        assert_eq!(nodes[2].upstream_paths[0], -1);
-        assert_eq!(table[2].b_pruned, 1);
-        assert_eq!(table[0].b_pruned, 0);
-    }
-    #[test]
-    fn lift_reach_specs_are_registered_in_both_navigation_directions() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        static LIFT_CENTER: AtomicUsize = AtomicUsize::new(0);
-        static LIFT_EXIT: AtomicUsize = AtomicUsize::new(0);
-
-        #[repr(C)]
-        struct Fixture {
-            level: ULevel,
-            actors: [*mut AActor; 2],
-            specs: [FReachSpec; 4],
-            spec_count: usize,
-        }
-
-        unsafe extern "C" fn far_move(
-            _: *mut c_void,
-            _: *mut c_void,
-            _: *const c_void,
-            _: i32,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn line_hit(
-            _: *mut c_void,
-            _: *mut c_void,
-            _: *const c_void,
-            _: *const c_void,
-            out: *mut *mut c_void,
-        ) -> i32 {
-            unsafe {
-                *out = ptr::null_mut();
-            }
-            0
-        }
-        unsafe extern "C" fn nav_list(_: *mut c_void, out: *mut *mut c_void) -> i32 {
-            unsafe {
-                *out = ptr::null_mut();
-            }
-            0
-        }
-        unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
-            2
-        }
-        unsafe extern "C" fn actor_at(
-            level: *mut c_void,
-            index: i32,
-            out: *mut *mut c_void,
-        ) -> i32 {
-            unsafe {
-                *out = (*(level.cast::<Fixture>())).actors[index as usize].cast();
-            }
-            0
-        }
-        unsafe extern "C" fn actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
-            let address = actor as usize;
-            unsafe {
-                *out = match kind {
-                    PCLASS_LIFT_CENTER => (address == LIFT_CENTER.load(Ordering::Relaxed)) as i32,
-                    PCLASS_LIFT_EXIT => (address == LIFT_EXIT.load(Ordering::Relaxed)) as i32,
-                    _ => 0,
-                };
-            }
-            0
-        }
-        unsafe extern "C" fn vis_set(_: *mut c_void, _: i32, _: *mut c_void) {}
-        unsafe extern "C" fn lift_tag(_: *mut c_void, _: i32) -> i32 {
-            1
-        }
-        unsafe extern "C" fn special_match(_: *mut c_void, _: *mut c_void, out: *mut i32) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn node_one_way(_: *mut c_void) -> i32 {
-            0
-        }
-        unsafe extern "C" fn add_spec(
-            level: *mut c_void,
-            spec: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                let fixture = &mut *level.cast::<Fixture>();
-                let index = fixture.spec_count;
-                let source = spec.cast::<FReachSpec>();
-                let dest = &mut fixture.specs[index];
-                dest.distance = (*source).distance;
-                dest.start = (*source).start;
-                dest.end = (*source).end;
-                dest.collision_radius = (*source).collision_radius;
-                dest.collision_height = (*source).collision_height;
-                dest.reach_flags = (*source).reach_flags;
-                dest.b_pruned = (*source).b_pruned;
-                fixture.spec_count += 1;
-                *out = index as i32;
-                0
-            }
-        }
-        unsafe extern "C" fn warn(_: *mut c_void, _: *mut c_void) -> i32 {
-            0
-        }
-        unsafe extern "C" fn random_float(out: *mut f32) -> i32 {
-            unsafe {
-                *out = 0.0;
-            }
-            0
-        }
-        unsafe extern "C" fn random_int(out: *mut i32) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn engine_far_move(
-            _: *mut c_void,
-            _: *mut c_void,
-            _: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn point_reachable_mock(
-            _: *mut c_void,
-            _: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn model_line(_: *mut c_void, _: *const c_void, _: *const c_void) -> u8 {
-            0
-        }
-        unsafe extern "C" fn rotator_vector(_: *const c_void, _: *mut c_void) {}
-        unsafe extern "C" fn wind_count() -> i32 {
-            0
-        }
-        unsafe extern "C" fn wind_at(_: i32) -> *mut c_void {
-            ptr::null_mut()
-        }
-        unsafe extern "C" fn wind_random() -> *mut c_void {
-            ptr::null_mut()
-        }
-        unsafe extern "C" fn reach_define(
-            _: *mut c_void,
-            _: *mut c_void,
-            _: *mut c_void,
-            _: *mut c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-        unsafe extern "C" fn reach_best(
-            _: *mut c_void,
-            _: *const c_void,
-            _: *const c_void,
-            _: *mut c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                *out = 0;
-            }
-            0
-        }
-
-        let path_services = Hp2PathServices {
-            far_move_actor: far_move,
-            single_line_hit_actor: line_hit,
-            navigation_point_list: nav_list,
-            actor_count,
-            actor_at,
-            actor_is_a,
-            vis_no_reach_set: vis_set,
-            lift_tag,
-            teleporter_match: special_match,
-            warp_zone_match: special_match,
-            node_one_way,
-            reach_spec_add: add_spec,
-            warn_too_close: warn,
-        };
-        let engine_services = Hp2EngineServices {
-            app_frand: random_float,
-            app_rand: random_int,
-            far_move_actor: engine_far_move,
-            point_reachable: point_reachable_mock,
-            model_fast_line_check: model_line,
-            rotator_vector,
-            wind_count,
-            wind_at,
-            wind_random,
-            reach_define_for: reach_define,
-            reach_find_best: reach_best,
-        };
-
-        // SAFETY: ABI structs are plain old data and are initialized before use.
-        let mut center: ANavigationPoint = unsafe { std::mem::zeroed() };
-        let mut exit: ANavigationPoint = unsafe { std::mem::zeroed() };
-        center.paths = [-1; PATH_SLOTS];
-        center.upstream_paths = [-1; PATH_SLOTS];
-        exit.paths = [-1; PATH_SLOTS];
-        exit.upstream_paths = [-1; PATH_SLOTS];
-        let center_actor = ptr::addr_of_mut!(center.base);
-        let exit_actor = ptr::addr_of_mut!(exit.base);
-        LIFT_CENTER.store(center_actor as usize, Ordering::Relaxed);
-        LIFT_EXIT.store(exit_actor as usize, Ordering::Relaxed);
-
-        let mut fixture = Fixture {
-            // SAFETY: the Rust algorithm reads only `reach_specs.data`.
-            level: unsafe { std::mem::zeroed() },
-            actors: [center_actor, exit_actor],
-            // SAFETY: FReachSpec is plain old data.
-            specs: unsafe { std::mem::zeroed() },
-            spec_count: 0,
-        };
-        fixture.level.reach_specs.data = fixture.specs.as_mut_ptr().cast();
-        let mut scout: APawn = unsafe { std::mem::zeroed() };
-
-        // SAFETY: the fixture owns the engine objects and callback storage.
-        unsafe {
-            add_reach_specs(
-                &path_services,
-                &engine_services,
-                &mut fixture.level,
-                &mut scout,
-                center_actor,
-            )
-            .unwrap();
-        }
-
-        assert_eq!(fixture.spec_count, 2);
-        assert_eq!(fixture.specs[0].start, center_actor.cast());
-        assert_eq!(fixture.specs[0].end, exit_actor.cast());
-        assert_eq!(fixture.specs[1].start, exit_actor.cast());
-        assert_eq!(fixture.specs[1].end, center_actor.cast());
-        assert_eq!(
-            (fixture.specs[0].distance, fixture.specs[1].distance),
-            (500, 500)
-        );
-        assert_eq!(
-            (fixture.specs[0].reach_flags, fixture.specs[1].reach_flags),
-            (R_SPECIAL, R_SPECIAL)
-        );
-        assert_eq!(center.paths[0], 0);
-        assert_eq!(exit.upstream_paths[0], 0);
-        assert_eq!(exit.paths[0], 1);
-        assert_eq!(center.upstream_paths[0], 1);
-    }
-    #[test]
-    fn active_define_paths_connects_same_class_nodes_and_excludes_player_starts() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-
-        static FIRST: AtomicUsize = AtomicUsize::new(0);
-        static SECOND: AtomicUsize = AtomicUsize::new(0);
-        static PLAYER_START: AtomicUsize = AtomicUsize::new(0);
-
-        #[repr(C)]
-        struct Fixture {
-            level: ULevel,
-            actors: [*mut AActor; 3],
-            specs: [FReachSpec; 8],
-            spec_count: usize,
-            navigation_list_cleared: bool,
-        }
-
-        unsafe extern "C" fn clear_navigation_points(level: *mut c_void) -> i32 {
-            unsafe { (*level.cast::<Fixture>()).navigation_list_cleared = true };
-            0
-        }
-        unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
-            3
-        }
-        unsafe extern "C" fn actor_at(
-            level: *mut c_void,
-            index: i32,
-            out: *mut *mut c_void,
-        ) -> i32 {
-            unsafe { *out = (*level.cast::<Fixture>()).actors[index as usize].cast() };
-            0
-        }
-        unsafe extern "C" fn actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
-            let known = [
-                FIRST.load(Ordering::Relaxed),
-                SECOND.load(Ordering::Relaxed),
-                PLAYER_START.load(Ordering::Relaxed),
-            ];
-            unsafe {
-                *out = (kind == PCLASS_NAVIGATION_POINT && known.contains(&(actor as usize))) as i32
-            };
-            0
-        }
-        unsafe extern "C" fn class_name_is(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
-            unsafe {
-                *out = (kind == PCLASS_PLAYER_START
-                    && actor as usize == PLAYER_START.load(Ordering::Relaxed))
-                    as i32;
-            }
-            0
-        }
-        unsafe extern "C" fn same_class(
-            actor1: *mut c_void,
-            actor2: *mut c_void,
-            out: *mut i32,
-        ) -> i32 {
-            let first = FIRST.load(Ordering::Relaxed);
-            let second = SECOND.load(Ordering::Relaxed);
-            unsafe {
-                *out = ((actor1 as usize == first && actor2 as usize == second)
-                    || (actor1 as usize == second && actor2 as usize == first))
-                    as i32;
-            }
-            0
-        }
-        unsafe extern "C" fn add_spec(
-            level: *mut c_void,
-            spec: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
-            unsafe {
-                let fixture = &mut *level.cast::<Fixture>();
-                let index = fixture.spec_count;
-                fixture.specs[index] = *spec.cast::<FReachSpec>();
-                fixture.spec_count += 1;
-                *out = index as i32;
-            }
-            0
-        }
-
-        let path_services = Hp2PathDefinitionServices {
-            actor_count,
-            actor_at,
-            actor_is_a,
-            clear_navigation_point_list: clear_navigation_points,
-            actor_class_name_is: class_name_is,
-            actor_same_class: same_class,
-            reach_spec_add: add_spec,
-        };
-
-        let mut first: ANavigationPoint = unsafe { std::mem::zeroed() };
-        let mut second: ANavigationPoint = unsafe { std::mem::zeroed() };
-        let mut player_start: ANavigationPoint = unsafe { std::mem::zeroed() };
-        first.paths = [-1; PATH_SLOTS];
-        second.paths = [-1; PATH_SLOTS];
-        player_start.paths = [-1; PATH_SLOTS];
-        first.base.location = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        second.base.location = FVector {
-            x: 100.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        player_start.base.location = FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let first_actor = ptr::addr_of_mut!(first.base);
-        let second_actor = ptr::addr_of_mut!(second.base);
-        let player_start_actor = ptr::addr_of_mut!(player_start.base);
-        FIRST.store(first_actor as usize, Ordering::Relaxed);
-        SECOND.store(second_actor as usize, Ordering::Relaxed);
-        PLAYER_START.store(player_start_actor as usize, Ordering::Relaxed);
-
-        let mut fixture = Fixture {
-            level: unsafe { std::mem::zeroed() },
-            actors: [first_actor, second_actor, player_start_actor],
-            specs: unsafe { std::mem::zeroed() },
-            spec_count: 0,
-            navigation_list_cleared: false,
-        };
-        fixture.level.reach_specs.data = fixture.specs.as_mut_ptr().cast();
-
-        assert_eq!(
-            unsafe { define_paths(&path_services, &mut fixture.level) },
-            Ok(())
-        );
-
-        assert!(fixture.navigation_list_cleared);
-        assert_eq!(fixture.spec_count, 4);
-        assert_eq!(fixture.specs[0].start, first_actor.cast());
-        assert_eq!(fixture.specs[0].end, second_actor.cast());
-        assert_eq!(fixture.specs[1].start, second_actor.cast());
-        assert_eq!(fixture.specs[1].end, first_actor.cast());
-        assert_eq!(fixture.specs[2].start, second_actor.cast());
-        assert_eq!(fixture.specs[2].end, first_actor.cast());
-        assert_eq!(fixture.specs[3].start, first_actor.cast());
-        assert_eq!(fixture.specs[3].end, second_actor.cast());
-        assert_eq!(fixture.specs[0].reach_flags, R_SPECIAL);
-        assert_eq!(fixture.specs[0].distance, 500);
-        assert!(player_start.paths.iter().all(|index| *index == -1));
-    }
-}
-
 /// Creation-only engine leaves. No selection or traversal is performed by these callbacks.
 #[repr(C)]
 pub struct Hp2PathCreationServices {
@@ -2797,5 +2259,543 @@ pub unsafe fn pass2_from(
             0.0,
             0.0,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(distance: i32) -> FReachSpec {
+        // SAFETY: FReachSpec is plain old data; all-zero is a valid value.
+        let mut s: FReachSpec = unsafe { std::mem::zeroed() };
+        s.distance = distance;
+        s
+    }
+
+    #[test]
+    fn insert_keeps_longest_first_and_drops_shortest_when_full() {
+        // Table index i holds distance i, so larger index = longer spec.
+        let mut table: Vec<FReachSpec> = (0..40).map(spec).collect();
+        // SAFETY: ULevel is plain old data; only reach_specs is read here.
+        let mut level: ULevel = unsafe { std::mem::zeroed() };
+        level.reach_specs.data = table.as_mut_ptr().cast();
+        let lp: *mut ULevel = &mut level;
+
+        let mut arr = [-1i32; 16];
+        unsafe {
+            // Empty array: first insert lands at slot 0.
+            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(10)), 0);
+            assert_eq!(arr[0], -1); // caller fills the slot; nothing stored yet
+            arr[0] = 10;
+            // Longer spec (distance 20) goes in front of distance 10 (index 10).
+            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(20)), 0);
+            arr[0] = 20;
+            assert_eq!(arr[..2], [20, 10]);
+        }
+    }
+
+    #[test]
+    fn insert_full_array_rejects_longer_than_all_and_evicts_front() {
+        let mut table: Vec<FReachSpec> = (0..40).map(spec).collect();
+        // SAFETY: as above.
+        let mut level: ULevel = unsafe { std::mem::zeroed() };
+        level.reach_specs.data = table.as_mut_ptr().cast();
+        let lp: *mut ULevel = &mut level;
+
+        // Full array of distances 15..=0 (index 0 longest, index 15 shortest).
+        let mut arr: [i32; 16] = std::array::from_fn(|i| (15 - i) as i32);
+        unsafe {
+            // Distance 100 is longer than every entry of a full array: rejected.
+            assert_eq!(insert_reach_spec(lp, arr.as_mut_ptr(), &spec(100)), -1);
+            assert_eq!(arr[0], 15);
+            // Distance 5: shifted in; slot is n-1 = 9 and the front (15) is dropped.
+            let pos = insert_reach_spec(lp, arr.as_mut_ptr(), &spec(5));
+            assert_eq!(pos, 9);
+            assert_eq!(arr[..9], [14, 13, 12, 11, 10, 9, 8, 7, 6]);
+        }
+    }
+
+    #[test]
+    fn spec_for_finds_first_matching_end() {
+        let mut table: Vec<FReachSpec> = (0..4).map(spec).collect();
+        let end_a = 0x10 as *mut c_void;
+        let end_b = 0x20 as *mut c_void;
+        table[1].end = end_a;
+        table[2].end = end_b;
+        // SAFETY: as above.
+        let mut level: ULevel = unsafe { std::mem::zeroed() };
+        level.reach_specs.data = table.as_mut_ptr().cast();
+        // SAFETY: ANavigationPoint is plain old data.
+        let mut node: ANavigationPoint = unsafe { std::mem::zeroed() };
+        node.paths = [-1; 16];
+        node.paths[0] = 1;
+        node.paths[1] = 2;
+        let np: *mut ANavigationPoint = &mut node;
+        let lp: *mut ULevel = &mut level;
+        unsafe {
+            assert_eq!(spec_for(lp, np, end_b), 2);
+            assert_eq!(spec_for(lp, np, end_a), 1);
+            assert_eq!(spec_for(lp, np, 0x30 as *mut c_void), -1);
+        }
+    }
+
+    #[test]
+    fn prune_removes_straight_spec_dominated_by_two_hop_alternate() {
+        // Specs: 0 = U (A->N, dist 10), 1 = P (N->C, dist 10), 2 = S (A->C, dist 100).
+        let mut table: Vec<FReachSpec> = (0..3).map(|_| spec(0)).collect();
+        for s in table.iter_mut() {
+            s.collision_radius = 18;
+            s.collision_height = 39;
+        }
+        // Nodes: 0 = A, 1 = N, 2 = C. Their addresses must stay fixed.
+        let mut nodes: Vec<ANavigationPoint> = (0..3)
+            .map(|_| {
+                // SAFETY: ANavigationPoint is plain old data.
+                let mut n: ANavigationPoint = unsafe { std::mem::zeroed() };
+                n.paths = [-1; 16];
+                n.upstream_paths = [-1; 16];
+                n.pruned_paths = [-1; 16];
+                n
+            })
+            .collect();
+        let a = &mut nodes[0] as *mut ANavigationPoint as *mut c_void;
+        let nn = &mut nodes[1] as *mut ANavigationPoint as *mut c_void;
+        let c = &mut nodes[2] as *mut ANavigationPoint as *mut c_void;
+        table[0].start = a;
+        table[0].end = nn;
+        table[0].distance = 10;
+        table[1].start = nn;
+        table[1].end = c;
+        table[1].distance = 10;
+        table[2].start = a;
+        table[2].end = c;
+        table[2].distance = 100;
+
+        nodes[0].paths[0] = 2;
+        nodes[2].upstream_paths[0] = 2;
+        nodes[1].upstream_paths[0] = 0;
+        nodes[1].paths[0] = 1;
+
+        // SAFETY: as above.
+        let mut level: ULevel = unsafe { std::mem::zeroed() };
+        level.reach_specs.data = table.as_mut_ptr().cast();
+        let lp: *mut ULevel = &mut level;
+        let np = &mut nodes[1] as *mut ANavigationPoint;
+
+        unsafe {
+            assert_eq!(prune(lp, np), 1);
+        }
+        assert_eq!(nodes[0].paths[0], -1);
+        assert_eq!(nodes[0].pruned_paths[0], 2);
+        assert_eq!(nodes[2].upstream_paths[0], -1);
+        assert_eq!(table[2].b_pruned, 1);
+        assert_eq!(table[0].b_pruned, 0);
+    }
+    #[test]
+    fn lift_reach_specs_are_registered_in_both_navigation_directions() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static LIFT_CENTER: AtomicUsize = AtomicUsize::new(0);
+        static LIFT_EXIT: AtomicUsize = AtomicUsize::new(0);
+
+        #[repr(C)]
+        struct Fixture {
+            level: ULevel,
+            actors: [*mut AActor; 2],
+            specs: [FReachSpec; 4],
+            spec_count: usize,
+        }
+
+        unsafe extern "C" fn far_move(
+            _: *mut c_void,
+            _: *mut c_void,
+            _: *const c_void,
+            _: i32,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn line_hit(
+            _: *mut c_void,
+            _: *mut c_void,
+            _: *const c_void,
+            _: *const c_void,
+            out: *mut *mut c_void,
+        ) -> i32 {
+            unsafe {
+                *out = ptr::null_mut();
+            }
+            0
+        }
+        unsafe extern "C" fn nav_list(_: *mut c_void, out: *mut *mut c_void) -> i32 {
+            unsafe {
+                *out = ptr::null_mut();
+            }
+            0
+        }
+        unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
+            2
+        }
+        unsafe extern "C" fn actor_at(
+            level: *mut c_void,
+            index: i32,
+            out: *mut *mut c_void,
+        ) -> i32 {
+            unsafe {
+                *out = (*(level.cast::<Fixture>())).actors[index as usize].cast();
+            }
+            0
+        }
+        unsafe extern "C" fn actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
+            let address = actor as usize;
+            unsafe {
+                *out = match kind {
+                    PCLASS_LIFT_CENTER => (address == LIFT_CENTER.load(Ordering::Relaxed)) as i32,
+                    PCLASS_LIFT_EXIT => (address == LIFT_EXIT.load(Ordering::Relaxed)) as i32,
+                    _ => 0,
+                };
+            }
+            0
+        }
+        unsafe extern "C" fn vis_set(_: *mut c_void, _: i32, _: *mut c_void) {}
+        unsafe extern "C" fn lift_tag(_: *mut c_void, _: i32) -> i32 {
+            1
+        }
+        unsafe extern "C" fn special_match(_: *mut c_void, _: *mut c_void, out: *mut i32) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn node_one_way(_: *mut c_void) -> i32 {
+            0
+        }
+        unsafe extern "C" fn add_spec(
+            level: *mut c_void,
+            spec: *const c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                let fixture = &mut *level.cast::<Fixture>();
+                let index = fixture.spec_count;
+                let source = spec.cast::<FReachSpec>();
+                let dest = &mut fixture.specs[index];
+                dest.distance = (*source).distance;
+                dest.start = (*source).start;
+                dest.end = (*source).end;
+                dest.collision_radius = (*source).collision_radius;
+                dest.collision_height = (*source).collision_height;
+                dest.reach_flags = (*source).reach_flags;
+                dest.b_pruned = (*source).b_pruned;
+                fixture.spec_count += 1;
+                *out = index as i32;
+                0
+            }
+        }
+        unsafe extern "C" fn warn(_: *mut c_void, _: *mut c_void) -> i32 {
+            0
+        }
+        unsafe extern "C" fn random_float(out: *mut f32) -> i32 {
+            unsafe {
+                *out = 0.0;
+            }
+            0
+        }
+        unsafe extern "C" fn random_int(out: *mut i32) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn engine_far_move(
+            _: *mut c_void,
+            _: *mut c_void,
+            _: *const c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn point_reachable_mock(
+            _: *mut c_void,
+            _: *const c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn model_line(_: *mut c_void, _: *const c_void, _: *const c_void) -> u8 {
+            0
+        }
+        unsafe extern "C" fn rotator_vector(_: *const c_void, _: *mut c_void) {}
+        unsafe extern "C" fn wind_count() -> i32 {
+            0
+        }
+        unsafe extern "C" fn wind_at(_: i32) -> *mut c_void {
+            ptr::null_mut()
+        }
+        unsafe extern "C" fn wind_random() -> *mut c_void {
+            ptr::null_mut()
+        }
+        unsafe extern "C" fn reach_define(
+            _: *mut c_void,
+            _: *mut c_void,
+            _: *mut c_void,
+            _: *mut c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+        unsafe extern "C" fn reach_best(
+            _: *mut c_void,
+            _: *const c_void,
+            _: *const c_void,
+            _: *mut c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                *out = 0;
+            }
+            0
+        }
+
+        let path_services = Hp2PathServices {
+            far_move_actor: far_move,
+            single_line_hit_actor: line_hit,
+            navigation_point_list: nav_list,
+            actor_count,
+            actor_at,
+            actor_is_a,
+            vis_no_reach_set: vis_set,
+            lift_tag,
+            teleporter_match: special_match,
+            warp_zone_match: special_match,
+            node_one_way,
+            reach_spec_add: add_spec,
+            warn_too_close: warn,
+        };
+        let engine_services = Hp2EngineServices {
+            app_frand: random_float,
+            app_rand: random_int,
+            far_move_actor: engine_far_move,
+            point_reachable: point_reachable_mock,
+            model_fast_line_check: model_line,
+            rotator_vector,
+            wind_count,
+            wind_at,
+            wind_random,
+            reach_define_for: reach_define,
+            reach_find_best: reach_best,
+        };
+
+        // SAFETY: ABI structs are plain old data and are initialized before use.
+        let mut center: ANavigationPoint = unsafe { std::mem::zeroed() };
+        let mut exit: ANavigationPoint = unsafe { std::mem::zeroed() };
+        center.paths = [-1; PATH_SLOTS];
+        center.upstream_paths = [-1; PATH_SLOTS];
+        exit.paths = [-1; PATH_SLOTS];
+        exit.upstream_paths = [-1; PATH_SLOTS];
+        let center_actor = ptr::addr_of_mut!(center.base);
+        let exit_actor = ptr::addr_of_mut!(exit.base);
+        LIFT_CENTER.store(center_actor as usize, Ordering::Relaxed);
+        LIFT_EXIT.store(exit_actor as usize, Ordering::Relaxed);
+
+        let mut fixture = Fixture {
+            // SAFETY: the Rust algorithm reads only `reach_specs.data`.
+            level: unsafe { std::mem::zeroed() },
+            actors: [center_actor, exit_actor],
+            // SAFETY: FReachSpec is plain old data.
+            specs: unsafe { std::mem::zeroed() },
+            spec_count: 0,
+        };
+        fixture.level.reach_specs.data = fixture.specs.as_mut_ptr().cast();
+        let mut scout: APawn = unsafe { std::mem::zeroed() };
+
+        // SAFETY: the fixture owns the engine objects and callback storage.
+        unsafe {
+            add_reach_specs(
+                &path_services,
+                &engine_services,
+                &mut fixture.level,
+                &mut scout,
+                center_actor,
+            )
+            .unwrap();
+        }
+
+        assert_eq!(fixture.spec_count, 2);
+        assert_eq!(fixture.specs[0].start, center_actor.cast());
+        assert_eq!(fixture.specs[0].end, exit_actor.cast());
+        assert_eq!(fixture.specs[1].start, exit_actor.cast());
+        assert_eq!(fixture.specs[1].end, center_actor.cast());
+        assert_eq!(
+            (fixture.specs[0].distance, fixture.specs[1].distance),
+            (500, 500)
+        );
+        assert_eq!(
+            (fixture.specs[0].reach_flags, fixture.specs[1].reach_flags),
+            (R_SPECIAL, R_SPECIAL)
+        );
+        assert_eq!(center.paths[0], 0);
+        assert_eq!(exit.upstream_paths[0], 0);
+        assert_eq!(exit.paths[0], 1);
+        assert_eq!(center.upstream_paths[0], 1);
+    }
+    #[test]
+    fn active_define_paths_connects_same_class_nodes_and_excludes_player_starts() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static FIRST: AtomicUsize = AtomicUsize::new(0);
+        static SECOND: AtomicUsize = AtomicUsize::new(0);
+        static PLAYER_START: AtomicUsize = AtomicUsize::new(0);
+
+        #[repr(C)]
+        struct Fixture {
+            level: ULevel,
+            actors: [*mut AActor; 3],
+            specs: [FReachSpec; 8],
+            spec_count: usize,
+            navigation_list_cleared: bool,
+        }
+
+        unsafe extern "C" fn clear_navigation_points(level: *mut c_void) -> i32 {
+            unsafe { (*level.cast::<Fixture>()).navigation_list_cleared = true };
+            0
+        }
+        unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
+            3
+        }
+        unsafe extern "C" fn actor_at(
+            level: *mut c_void,
+            index: i32,
+            out: *mut *mut c_void,
+        ) -> i32 {
+            unsafe { *out = (*level.cast::<Fixture>()).actors[index as usize].cast() };
+            0
+        }
+        unsafe extern "C" fn actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
+            let known = [
+                FIRST.load(Ordering::Relaxed),
+                SECOND.load(Ordering::Relaxed),
+                PLAYER_START.load(Ordering::Relaxed),
+            ];
+            unsafe {
+                *out = (kind == PCLASS_NAVIGATION_POINT && known.contains(&(actor as usize))) as i32
+            };
+            0
+        }
+        unsafe extern "C" fn class_name_is(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
+            unsafe {
+                *out = (kind == PCLASS_PLAYER_START
+                    && actor as usize == PLAYER_START.load(Ordering::Relaxed))
+                    as i32;
+            }
+            0
+        }
+        unsafe extern "C" fn same_class(
+            actor1: *mut c_void,
+            actor2: *mut c_void,
+            out: *mut i32,
+        ) -> i32 {
+            let first = FIRST.load(Ordering::Relaxed);
+            let second = SECOND.load(Ordering::Relaxed);
+            unsafe {
+                *out = ((actor1 as usize == first && actor2 as usize == second)
+                    || (actor1 as usize == second && actor2 as usize == first))
+                    as i32;
+            }
+            0
+        }
+        unsafe extern "C" fn add_spec(
+            level: *mut c_void,
+            spec: *const c_void,
+            out: *mut i32,
+        ) -> i32 {
+            unsafe {
+                let fixture = &mut *level.cast::<Fixture>();
+                let index = fixture.spec_count;
+                fixture.specs[index] = *spec.cast::<FReachSpec>();
+                fixture.spec_count += 1;
+                *out = index as i32;
+            }
+            0
+        }
+
+        let path_services = Hp2PathDefinitionServices {
+            actor_count,
+            actor_at,
+            actor_is_a,
+            clear_navigation_point_list: clear_navigation_points,
+            actor_class_name_is: class_name_is,
+            actor_same_class: same_class,
+            reach_spec_add: add_spec,
+        };
+
+        let mut first: ANavigationPoint = unsafe { std::mem::zeroed() };
+        let mut second: ANavigationPoint = unsafe { std::mem::zeroed() };
+        let mut player_start: ANavigationPoint = unsafe { std::mem::zeroed() };
+        first.paths = [-1; PATH_SLOTS];
+        second.paths = [-1; PATH_SLOTS];
+        player_start.paths = [-1; PATH_SLOTS];
+        first.base.location = FVector {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        second.base.location = FVector {
+            x: 100.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        player_start.base.location = FVector {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        };
+        let first_actor = ptr::addr_of_mut!(first.base);
+        let second_actor = ptr::addr_of_mut!(second.base);
+        let player_start_actor = ptr::addr_of_mut!(player_start.base);
+        FIRST.store(first_actor as usize, Ordering::Relaxed);
+        SECOND.store(second_actor as usize, Ordering::Relaxed);
+        PLAYER_START.store(player_start_actor as usize, Ordering::Relaxed);
+
+        let mut fixture = Fixture {
+            level: unsafe { std::mem::zeroed() },
+            actors: [first_actor, second_actor, player_start_actor],
+            specs: unsafe { std::mem::zeroed() },
+            spec_count: 0,
+            navigation_list_cleared: false,
+        };
+        fixture.level.reach_specs.data = fixture.specs.as_mut_ptr().cast();
+
+        assert_eq!(
+            unsafe { define_paths(&path_services, &mut fixture.level) },
+            Ok(())
+        );
+
+        assert!(fixture.navigation_list_cleared);
+        assert_eq!(fixture.spec_count, 4);
+        assert_eq!(fixture.specs[0].start, first_actor.cast());
+        assert_eq!(fixture.specs[0].end, second_actor.cast());
+        assert_eq!(fixture.specs[1].start, second_actor.cast());
+        assert_eq!(fixture.specs[1].end, first_actor.cast());
+        assert_eq!(fixture.specs[2].start, second_actor.cast());
+        assert_eq!(fixture.specs[2].end, first_actor.cast());
+        assert_eq!(fixture.specs[3].start, first_actor.cast());
+        assert_eq!(fixture.specs[3].end, second_actor.cast());
+        assert_eq!(fixture.specs[0].reach_flags, R_SPECIAL);
+        assert_eq!(fixture.specs[0].distance, 500);
+        assert!(player_start.paths.iter().all(|index| *index == -1));
     }
 }

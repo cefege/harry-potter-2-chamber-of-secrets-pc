@@ -299,9 +299,9 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
     unsafe fn prepare_receive(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let name = { parent_name(self.services, (*download).info)? };
         let message = wide(&format!("Receiving package '{name}'"));
-        st({ (self.services.demo_debugf_devnet_text)(message.as_ptr().cast()) })?;
+        st((self.services.demo_debugf_devnet_text)(message.as_ptr().cast()))?;
         let cache = out(|p| { (self.services.demo_sys_cache_path)(p) })?;
-        st({ (self.services.demo_fm_make_directory)(cache) })?;
+        st((self.services.demo_fm_make_directory)(cache))?;
         st({
             (self.services.demo_app_create_temp_filename)(
                 cache,
@@ -332,8 +332,8 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
         unsafe { open_error(self.services, download.cast()) }
     }
     unsafe fn write_error(&mut self, download: *mut UDownload) -> R<()> { unsafe {
-        let filename = text({ (*download).temp_filename.as_ptr().cast() });
-        { localized_error(self.services, download.cast(), c"NetWrite", &[FormatArg::Text(&filename)]) }
+        let filename = text((*download).temp_filename.as_ptr().cast());
+        localized_error(self.services, download.cast(), c"NetWrite", &[FormatArg::Text(&filename)])
     }}
     unsafe fn report_progress(&mut self, download: *mut UDownload) -> R<()> { unsafe {
         let flags = out(|p| { (self.services.demo_info_package_flags)((*download).info, p) })?;
@@ -347,7 +347,7 @@ impl crate::download_owner::DownloadOps for NativeDownloadOps<'_> {
         })?);
         let size = out(|p| { (self.services.demo_info_file_size)((*download).info, p) })?;
         let (message, progress) = crate::download_owner::receive_progress(
-            &name, { (*download).transfered }, size, &receive_format, &size_format,
+            &name, (*download).transfered, size, &receive_format, &size_format,
         );
         st({
             (self.services.demo_conn_notify_progress)(
@@ -459,7 +459,7 @@ impl crate::download_owner::DownloadCompletionOps for NativeDownloadOps<'_> {
         let url = out::<*mut c_void>(|p| {
             (self.services.demo_info_url_chars)((*download).info, p)
         })?;
-        let value = if { *url.cast::<u32>() != 0 } {
+        let value = if *url.cast::<u32>() != 0 {
             url
         } else {
             out(|p| { (self.services.demo_info_parent_name)((*download).info, p) })?
@@ -495,7 +495,7 @@ impl crate::download_owner::DownloadDestroyOps for NativeDownloadOps<'_> {
             && out::<*mut c_void>(|p| { (self.services.demo_conn_download)(connection, p) })?
                 == download.cast()
         {
-            st({ (self.services.demo_conn_set_download)(connection, null_mut()) })?;
+            st((self.services.demo_conn_set_download)(connection, null_mut()))?;
         }
         { (*download).connection = null_mut(); }
         Ok(())

@@ -261,11 +261,11 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
         s.gcache_tick()?;
 
         // TickLevel: GameCycles=0; clock(GameCycles)?; ... unclock(GameCycles)?.
-        { super::set_engine_game_cycles(e, 0) };
-        let v = clock(s, { super::engine_game_cycles(e) })?;
-        { super::set_engine_game_cycles(e, v) };
+        super::set_engine_game_cycles(e, 0);
+        let v = clock(s, super::engine_game_cycles(e))?;
+        super::set_engine_game_cycles(e, v);
         if !{ super::g_level(e) }.is_null() {
-            s.level_tick_all({ super::g_level(e) }, dt)?;
+            s.level_tick_all(super::g_level(e), dt)?;
         }
         let entry = { super::g_entry(e) };
         if !entry.is_null() && entry != { super::g_level(e) } {
@@ -279,8 +279,8 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
                 s.level_tick_all(actor_level, dt)?;
             }
         }
-        let v = unclock(s, { super::engine_game_cycles(e) })?;
-        { super::set_engine_game_cycles(e, v) };
+        let v = unclock(s, super::engine_game_cycles(e))?;
+        super::set_engine_game_cycles(e, v);
 
         // SaveRepair (UnGame.cpp:2028–2044).
         if s.g_repair_save_pending()? != 0 && s.g_repair_save_slot()? != -1 {
@@ -292,7 +292,7 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
                     && { super::actor_level(repair_player) } == { super::g_level(e) }
                 {
                     let repair_slot = s.g_repair_save_slot()?;
-                    { super::set_player_queued_save(repair_player, 0) };
+                    super::set_player_queued_save(repair_player, 0);
                     s.set_g_repair_save_pending(0)?;
                     s.set_g_repair_save_slot(-1)?;
                     s.engine_save_game(e, repair_slot)?;
@@ -341,7 +341,7 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
             }
             filename[len] = 0;
             s.log_saving_game(filename.as_ptr().cast())?;
-            { super::set_player_queued_save(player, 0) };
+            super::set_player_queued_save(player, 0);
             s.engine_save_game(e, 0)?;
             s.engine_exec_restart_sounds(e)?;
             s.engine_flush(e)?;
@@ -354,7 +354,7 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
             let li = s.level_info(level)?;
             if s.level_info_next_url_nonempty(li)? != 0 {
                 let countdown = { super::level_info_next_switch_countdown(li) } - dt;
-                { super::set_level_info_next_switch_countdown(li, countdown) };
+                super::set_level_info_next_switch_countdown(li, countdown);
                 if countdown <= 0.0 {
                     // 0: "?RESTART", 1: export items, 2: no travel info.
                     let mode = if s.level_info_next_url_is_restart(li)? != 0 {
@@ -395,7 +395,7 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
             let pending = { super::g_pending(e) };
             if s.pending_error_nonempty(pending)? != 0 {
                 s.pending_set_failure_progress(e, pending)?;
-                s.pending_log_failure({ super::g_pending(e) })?;
+                s.pending_log_failure(super::g_pending(e))?;
                 if s.pending_fail_code_nonempty(super::g_pending(e))? != 0 {
                     let client = { super::engine_client(e) };
                     if !client.is_null() {
@@ -403,13 +403,13 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
                         if !vp0.is_null() {
                             let console = { super::viewport_console(vp0) };
                             if !console.is_null() {
-                                s.console_connect_failure(console, { super::g_pending(e) })?;
+                                s.console_connect_failure(console, super::g_pending(e))?;
                             }
                         }
                     }
                 }
-                s.pending_level_delete({ super::g_pending(e) })?;
-                { super::set_g_pending(e, std::ptr::null_mut()) };
+                s.pending_level_delete(super::g_pending(e))?;
+                super::set_g_pending(e, std::ptr::null_mut());
             } else if { super::pending_success(pending) } != 0
                 && { super::pending_files_needed(pending) } == 0
                 && { super::pending_sent_join(pending) } == 0
@@ -418,7 +418,7 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
                 s.pending_load_scope(e)?;
                 let pending = { super::g_pending(e) };
                 s.pending_level_delete(pending)?;
-                { super::set_g_pending(e, std::ptr::null_mut()) };
+                super::set_g_pending(e, std::ptr::null_mut());
             }
         }
 
@@ -432,10 +432,10 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
             s.client_tick(client)?;
             local_client = unclock(s, local_client)?;
         }
-        { super::set_engine_client_cycles(e, local_client) };
+        super::set_engine_client_cycles(e, local_client);
 
         local_tick = unclock(s, local_tick)?;
-        { super::set_engine_tick_cycles(e, local_tick) };
+        super::set_engine_tick_cycles(e, local_tick);
 
         // Replay input, only while replaying (oracle: if( Replay.Replaying() )).
         if s.replay_replaying(e)? != 0 {
@@ -445,14 +445,14 @@ pub unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Result<()
             while s.replay_serialize_frame_input(e, &mut key, &mut state, &mut delta)? != 0 {
                 if state == IST_MAX {
                     if key == IK_MOUSE_X {
-                        { super::set_viewport_mouse(super::g_viewport(e), AXIS_X, delta) };
+                        super::set_viewport_mouse(super::g_viewport(e), AXIS_X, delta);
                     } else if key == IK_MOUSE_Y {
-                        { super::set_viewport_mouse(super::g_viewport(e), AXIS_Y, delta) };
+                        super::set_viewport_mouse(super::g_viewport(e), AXIS_Y, delta);
                     } else {
-                        s.engine_key(e, { super::g_viewport(e) }, key)?;
+                        s.engine_key(e, super::g_viewport(e), key)?;
                     }
                 } else {
-                    s.engine_input_event(e, { super::g_viewport(e) }, key, state, delta)?;
+                    s.engine_input_event(e, super::g_viewport(e), key, state, delta)?;
                 }
             }
         }
@@ -476,7 +476,7 @@ pub unsafe fn tick(s: &S, e: *mut c_void, dt: f32) -> Result<(), i32> {
 /// `error` is the live native stack string supplied by `pending_load_scope`.
 pub unsafe fn pending_load(s: &S, e: *mut c_void, error: *mut c_void) -> Result<(), i32> {
     unsafe {
-        s.pending_load_map(e, { super::g_pending(e) }, error)?;
+        s.pending_load_map(e, super::g_pending(e), error)?;
         if s.string_nonempty(error)? != 0 {
             s.set_progress(
                 e,
@@ -485,15 +485,15 @@ pub unsafe fn pending_load(s: &S, e: *mut c_void, error: *mut c_void) -> Result<
                 4.0,
             )?;
         } else if { super::pending_lone_player(super::g_pending(e)) } == 0 {
-            { super::level_info_set_action(s.level_info(super::g_level(e))?, 1) };
-            { super::level_info_set_action(s.level_info(super::g_entry(e))?, 1) };
+            super::level_info_set_action(s.level_info(super::g_level(e))?, 1);
+            super::level_info_set_action(s.level_info(super::g_entry(e))?, 1);
             let client = { super::engine_client(e) };
             if !client.is_null() {
                 s.client_tick(client)?;
             }
-            s.pending_send_join({ super::g_pending(e) })?;
-            { super::pending_clear_net_driver(super::g_pending(e)) };
-            { super::pending_clear_demo_driver(super::g_pending(e)) };
+            s.pending_send_join(super::g_pending(e))?;
+            super::pending_clear_net_driver(super::g_pending(e));
+            super::pending_clear_demo_driver(super::g_pending(e));
         }
         Ok(())
     }

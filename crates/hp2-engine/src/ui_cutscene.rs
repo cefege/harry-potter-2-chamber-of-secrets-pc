@@ -481,12 +481,11 @@ mod gc_witness {
     ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             CALL.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.parent {
+                if let Some(mut call) = state.get()
+                    && function == call.parent {
                         call.body_entries += 1;
                         state.set(Some(call));
                     }
-                }
             });
         }
         Ok(())

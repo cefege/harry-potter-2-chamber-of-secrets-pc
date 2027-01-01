@@ -147,7 +147,7 @@ pub(crate) unsafe fn process(
                 },
                 |cursor, token| {
                     // SAFETY: both command pointers are NUL-terminated TCHAR arrays.
-                    Ok({ hp2_core::command::parse_command(cursor.cast(), token.cast()) != 0 })
+                    Ok(hp2_core::command::parse_command(cursor.cast(), token.cast()) != 0)
                 },
                 |viewport, command| {
                     crate::camera_owner::exec(

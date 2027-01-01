@@ -179,6 +179,118 @@ pub unsafe fn localize(
         return 0;
     }
 }
+impl crate::core_access::CoreAccess<'_> {
+    /// Returns a localized value, falling back to the international package file.
+    pub fn localize_text(
+        self,
+        section: &[u32],
+        key: &[u32],
+        package: Option<&[u32]>,
+        lang_ext: Option<&[u32]>,
+        optional: bool,
+    ) -> crate::core_access::RuntimeResult<Vec<u32>> {
+        if self.core_package().is_null() {
+            return Ok(key.iter().copied().take_while(|&unit| unit != 0).take(1023).collect());
+        }
+        let package = package.unwrap_or(&[40, 110, 117, 108, 108, 41]);
+        let config = self.config_storage();
+        let active_language = unsafe { (&*config).language_text() };
+        let requested_language = lang_ext
+            .map(|text| text.iter().copied().take_while(|&unit| unit != 0).collect())
+            .unwrap_or(active_language);
+        let mut selected_language = requested_language.clone();
+        loop {
+            let filename = path_text(&unsafe { &*config }
+                .localization_filename_for(package, Some(&selected_language))?);
+            if let Some(value) = unsafe { &mut *config }.get(Some(&filename), section, key)? {
+                return Ok(value.into_iter().take(1023).collect());
+            }
+            if !ascii_equal(&selected_language, &[105, 110, 116]) {
+                selected_language = vec![105, 110, 116];
+                continue;
+            }
+            break;
+        }
+        if optional { return Ok(Vec::new()); }
+        let mut message = Vec::new();
+        message.extend("No localization: ".encode_utf16().map(u32::from));
+        append(&mut message, package);
+        message.push(46);
+        append(&mut message, section);
+        message.push(46);
+        append(&mut message, key);
+        message.extend(" (".encode_utf16().map(u32::from));
+        append(&mut message, &selected_language);
+        message.push(41);
+        let category = self.intern_str("Localization", crate::name_owner::FindName::Add)?;
+        self.emit_log(category, &message)?;
+        let mut missing = vec![60, 63];
+        append(&mut missing, &selected_language);
+        missing.push(63);
+        append(&mut missing, package);
+        missing.push(46);
+        append(&mut missing, section);
+        missing.push(46);
+        append(&mut missing, key);
+        if missing.len() > 1023 {
+            return Ok(Vec::new());
+        }
+        Ok(missing)
+    }
+    /// Returns the configured Core language as an owned UTF-32 snapshot.
+    pub fn language_text(self) -> crate::core_access::RuntimeResult<Vec<u32>> {
+        Ok(unsafe { &*self.config_storage() }.language_text())
+    }
+
+    /// Changes language and reloads localized values on the live object graph.
+    pub fn set_language(self, language: &[u32]) -> crate::core_access::RuntimeResult<()> {
+        let config = self.config_storage();
+        let previous = unsafe { (&*config).language_text() };
+        unsafe { &mut *config }.set_language(language)?;
+        let current = unsafe { (&*config).language_text() };
+        if ascii_equal(&previous, &current) {
+            return Ok(());
+        }
+        let mut index = -1;
+        loop {
+            // SAFETY: the table publishes each cursor step before any reentrant load.
+            unsafe {
+                crate::object_storage::next_index(
+                    self.storage(),
+                    &mut index,
+                    std::ptr::null_mut(),
+                    any_object,
+                )
+            }
+            .map_err(|status| crate::core_access::RuntimeError::new("Object iteration failed")
+                .with_context(&format!("status {status}")))?;
+            if index >= self.object_count() { break; }
+            let object = self.object_at(index);
+            if !object.is_null() { unsafe { self.load_localized(object)?; } }
+        }
+        self.flush_localized()
+    }
+}
+
+fn ascii_equal(a: &[u32], b: &[u32]) -> bool {
+    a.iter().copied().take_while(|&unit| unit != 0)
+        .map(lower_ascii_unit)
+        .eq(b.iter().copied().take_while(|&unit| unit != 0).map(lower_ascii_unit))
+}
+
+fn lower_ascii_unit(unit: u32) -> u32 {
+    if (65..=90).contains(&unit) { unit + 32 } else { unit }
+}
+fn path_text(path: &std::path::Path) -> Vec<u32> {
+    path.to_string_lossy().encode_utf16().map(u32::from).collect()
+}
+fn append(output: &mut Vec<u32>, input: &[u32]) {
+    output.extend(input.iter().copied().take_while(|&unit| unit != 0));
+}
+unsafe extern "C" fn any_object(_: *mut std::ffi::c_void, _: *mut std::ffi::c_void, found: *mut i32) -> i32 {
+    unsafe { found.write(1); }
+    0
+}
 
 #[cfg(test)]
 mod tests {
@@ -429,116 +541,4 @@ mod tests {
         let files: Vec<_> = mock.lookups.iter().map(|l| l.2.clone()).collect();
         assert_eq!(files, [format!("{over}.det"), format!("{over}.int")]);
     }
-}
-impl crate::core_access::CoreAccess<'_> {
-    /// Returns a localized value, falling back to the international package file.
-    pub fn localize_text(
-        self,
-        section: &[u32],
-        key: &[u32],
-        package: Option<&[u32]>,
-        lang_ext: Option<&[u32]>,
-        optional: bool,
-    ) -> crate::core_access::RuntimeResult<Vec<u32>> {
-        if self.core_package().is_null() {
-            return Ok(key.iter().copied().take_while(|&unit| unit != 0).take(1023).collect());
-        }
-        let package = package.unwrap_or(&[40, 110, 117, 108, 108, 41]);
-        let config = self.config_storage();
-        let active_language = unsafe { (&*config).language_text() };
-        let requested_language = lang_ext
-            .map(|text| text.iter().copied().take_while(|&unit| unit != 0).collect())
-            .unwrap_or(active_language);
-        let mut selected_language = requested_language.clone();
-        loop {
-            let filename = path_text(&unsafe { &*config }
-                .localization_filename_for(package, Some(&selected_language))?);
-            if let Some(value) = unsafe { &mut *config }.get(Some(&filename), section, key)? {
-                return Ok(value.into_iter().take(1023).collect());
-            }
-            if !ascii_equal(&selected_language, &[105, 110, 116]) {
-                selected_language = vec![105, 110, 116];
-                continue;
-            }
-            break;
-        }
-        if optional { return Ok(Vec::new()); }
-        let mut message = Vec::new();
-        message.extend("No localization: ".encode_utf16().map(u32::from));
-        append(&mut message, package);
-        message.push(46);
-        append(&mut message, section);
-        message.push(46);
-        append(&mut message, key);
-        message.extend(" (".encode_utf16().map(u32::from));
-        append(&mut message, &selected_language);
-        message.push(41);
-        let category = self.intern_str("Localization", crate::name_owner::FindName::Add)?;
-        self.emit_log(category, &message)?;
-        let mut missing = vec![60, 63];
-        append(&mut missing, &selected_language);
-        missing.push(63);
-        append(&mut missing, package);
-        missing.push(46);
-        append(&mut missing, section);
-        missing.push(46);
-        append(&mut missing, key);
-        if missing.len() > 1023 {
-            return Ok(Vec::new());
-        }
-        Ok(missing)
-    }
-    /// Returns the configured Core language as an owned UTF-32 snapshot.
-    pub fn language_text(self) -> crate::core_access::RuntimeResult<Vec<u32>> {
-        Ok(unsafe { &*self.config_storage() }.language_text())
-    }
-
-    /// Changes language and reloads localized values on the live object graph.
-    pub fn set_language(self, language: &[u32]) -> crate::core_access::RuntimeResult<()> {
-        let config = self.config_storage();
-        let previous = unsafe { (&*config).language_text() };
-        unsafe { &mut *config }.set_language(language)?;
-        let current = unsafe { (&*config).language_text() };
-        if ascii_equal(&previous, &current) {
-            return Ok(());
-        }
-        let mut index = -1;
-        loop {
-            // SAFETY: the table publishes each cursor step before any reentrant load.
-            unsafe {
-                crate::object_storage::next_index(
-                    self.storage(),
-                    &mut index,
-                    std::ptr::null_mut(),
-                    any_object,
-                )
-            }
-            .map_err(|status| crate::core_access::RuntimeError::new("Object iteration failed")
-                .with_context(&format!("status {status}")))?;
-            if index >= self.object_count() { break; }
-            let object = self.object_at(index);
-            if !object.is_null() { unsafe { self.load_localized(object)?; } }
-        }
-        self.flush_localized()
-    }
-}
-
-fn ascii_equal(a: &[u32], b: &[u32]) -> bool {
-    a.iter().copied().take_while(|&unit| unit != 0)
-        .map(lower_ascii_unit)
-        .eq(b.iter().copied().take_while(|&unit| unit != 0).map(lower_ascii_unit))
-}
-
-fn lower_ascii_unit(unit: u32) -> u32 {
-    if (65..=90).contains(&unit) { unit + 32 } else { unit }
-}
-fn path_text(path: &std::path::Path) -> Vec<u32> {
-    path.to_string_lossy().encode_utf16().map(u32::from).collect()
-}
-fn append(output: &mut Vec<u32>, input: &[u32]) {
-    output.extend(input.iter().copied().take_while(|&unit| unit != 0));
-}
-unsafe extern "C" fn any_object(_: *mut std::ffi::c_void, _: *mut std::ffi::c_void, found: *mut i32) -> i32 {
-    unsafe { found.write(1); }
-    0
 }

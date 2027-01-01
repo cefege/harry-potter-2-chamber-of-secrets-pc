@@ -1048,12 +1048,12 @@ pub mod tests {
             crate::stock_resolution_deferred::process(access, engine).unwrap();
             let expected_pending = pending.read_unaligned();
             assert_eq!(expected_pending.num as usize, old.len() + 1, "failed restore must remain pending");
-            let actual = std::slice::from_raw_parts(expected_pending.data.cast::<i32>(), old.len());
+            let actual = std::slice::from_raw_parts(expected_pending.data.cast::<hp2_core::ansi::Tchar>(), old.len());
             assert_eq!(actual, old.as_slice(), "retry must retain the exact original settings");
             crate::stock_resolution_deferred::process(access, engine).unwrap();
             let still_pending = pending.read_unaligned();
             assert_eq!(still_pending.num as usize, old.len() + 1, "a throttled retry must not consume the failed restore");
-            assert_eq!(std::slice::from_raw_parts(still_pending.data.cast::<i32>(), old.len()), old.as_slice());
+            assert_eq!(std::slice::from_raw_parts(still_pending.data.cast::<hp2_core::ansi::Tchar>(), old.len()), old.as_slice());
             // A live stock page belongs to this viewport through Root.Console.
             // Its resolution display must follow current mode, not startup config.
             let construct = |name| crate::render_owner::render_test_support::construct(access, name);

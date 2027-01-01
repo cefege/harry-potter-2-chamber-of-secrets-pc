@@ -344,9 +344,9 @@ impl DynamicOps for CoreDynamicOps<'_> {
                 let mut texture = { ptr::addr_of!((*actor).texture).read_unaligned().cast::<UTexture>() };
                 if icons && texture.is_null() {
                     let class = self.remember(self.access.native_class("Engine.Actor"))?;
-                    let defaults = self.remember({ self.access.default_object(class) })?.cast::<AActor>();
+                    let defaults = self.remember(self.access.default_object(class))?.cast::<AActor>();
                     if defaults.is_null() { return self.fail("Canonical default Actor is unavailable for icon rendering"); }
-                    texture = { ptr::addr_of!((*defaults).texture).read_unaligned().cast::<UTexture>() };
+                    texture = ptr::addr_of!((*defaults).texture).read_unaligned().cast::<UTexture>();
                 }
                 let particle = self.remember(self.access.native_class("Engine.ParticleFX"))?;
                 let shell_only = !particle.is_null()
@@ -362,14 +362,14 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     is_ortho: matches!(rend_map, 13..=15),
                     is_realtime: flags & (SHOW_REAL_TIME | SHOW_PLAYER_CTRL) != 0,
                     texture_present: !texture.is_null(),
-                    texture_width: if texture.is_null() { 0 } else { { ptr::addr_of!((*texture).base.u_size).read_unaligned() } },
-                    texture_height: if texture.is_null() { 0 } else { { ptr::addr_of!((*texture).base.v_size).read_unaligned() } },
+                    texture_width: if texture.is_null() { 0 } else { ptr::addr_of!((*texture).base.u_size).read_unaligned() },
+                    texture_height: if texture.is_null() { 0 } else { ptr::addr_of!((*texture).base.v_size).read_unaligned() },
                     shell_only,
                     viewport_width,
                     viewport_height,
                     location: { ptr::addr_of!((*actor).location).read_unaligned() },
                     sprite_proj_forward: { ptr::addr_of!((*actor).sprite_proj_forward).read_unaligned() },
-                    draw_scale: if icons { 1.0 } else { { ptr::addr_of!((*actor).draw_scale).read_unaligned() } },
+                    draw_scale: if icons { 1.0 } else { ptr::addr_of!((*actor).draw_scale).read_unaligned() },
                 };
                 Ok(())
             }
@@ -412,7 +412,7 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     return self.fail("Canonical dynamic item cache index is invalid");
                 }
                 let cache = self.graph.with_dynamics_cache(|items| {
-                    if index >= items.len() as i32 { None } else { Some({ items.as_mut_ptr().cast::<hp2_abi::render_scene::FDynamicsCache>().add(index as usize) }) }
+                    if index >= items.len() as i32 { None } else { Some(items.as_mut_ptr().cast::<hp2_abi::render_scene::FDynamicsCache>().add(index as usize)) }
                 });
                 let Some(cache) = cache else { return self.fail("Canonical dynamic item cache is not initialized"); };
                 *slot = { ptr::addr_of_mut!((*cache).dynamics[back as usize]) };
@@ -498,8 +498,8 @@ impl DynamicOps for CoreDynamicOps<'_> {
                     back_leaf: node.i_leaf[0],
                     special_lit: { (*actor).b_special_lit() },
                     location: { ptr::addr_of!((*actor).location).read_unaligned() },
-                    light_radius: crate::actor::world_light_radius({ &*actor }),
-                    volumetric_radius: crate::actor::world_volumetric_radius({ &*actor }),
+                    light_radius: crate::actor::world_light_radius(&*actor),
+                    volumetric_radius: crate::actor::world_volumetric_radius(&*actor),
                 };
                 Ok(())
             }
@@ -694,7 +694,7 @@ pub(super) unsafe fn setup_dynamics(
     let high_detail = if frame_device.is_null() {
         false
     } else {
-        { (*frame_device).high_detail_actors() }
+        (*frame_device).high_detail_actors()
     };
     let shadow_trace_pass = crate::live_trace_owner::shadow_admission_begin_pass(access);
     let allocated = ops.graph.with_dynamics_cache(|cache| {
@@ -741,9 +741,9 @@ pub(super) unsafe fn setup_dynamics(
                 true,
                 high_detail_actor,
                 high_detail,
-                { (*frame.cast::<hp2_abi::render_scene::FSceneNode>()).recursion },
-                { (*view).base.b_behind_view() },
-                { (*view).view_target.cast::<AActor>() == actor },
+                (*frame.cast::<hp2_abi::render_scene::FSceneNode>()).recursion,
+                (*view).base.b_behind_view(),
+                (*view).view_target.cast::<AActor>() == actor,
             )
         };
         if outer_admitted {
@@ -772,7 +772,7 @@ pub(super) unsafe fn setup_dynamics(
                     3 => actor_ref.visibility_radius == 0.0 || {
                         let delta = hp2_core::math::vector_sub(
                             actor_ref.location,
-                            { (*frame).coords.origin },
+                            (*frame).coords.origin,
                         );
                         hp2_core::ansi_math::sqrt(hp2_core::math::vector_size_sq_2d(delta) as f64)
                             < actor_ref.visibility_radius as f64

@@ -99,6 +99,6 @@ fn nothing_and_consumed_body_leave_old_and_output_only_untouched() {
         unsafe { access.destroy_owned_fstring(&raw mut old).unwrap(); access.destroy_owned_fstring(&raw mut parameters).unwrap(); }
         drop(guard);
     }
-    { for value in [object, functions[0].cast(), functions[1].cast(), string.cast()] { access.remove_root(value); } }
+    for value in [object, functions[0].cast(), functions[1].cast(), string.cast()] { access.remove_root(value); }
     owner.shutdown().unwrap();
 }

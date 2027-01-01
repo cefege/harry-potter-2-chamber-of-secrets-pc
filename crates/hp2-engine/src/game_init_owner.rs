@@ -340,7 +340,7 @@ impl InitOps for CoreInitOps<'_> {
                 }
                 Ok(0)
             }
-            IsValidUrl => Ok(i32::from({ self.url.valid != 0 })),
+            IsValidUrl => Ok(i32::from(self.url.valid != 0)),
             IsErrorEmpty => Ok(i32::from(self.error.num <= 1)),
             IsDefaultMap => {
                 let local = self.default_local_map()?;

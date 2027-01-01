@@ -47,54 +47,6 @@ pub(crate) fn resize_in_flight(viewport: *mut UViewport) -> bool {
 
 pub(crate) fn retry_active() -> bool { ACTIVE.with(Cell::get) }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn failure_injection_retains_original_request_throttles_and_warns_once() {
-        let key = (10, 1, 20, 2);
-        let old: Vec<u32> = "800x600x32".chars().map(u32::from).collect();
-        let now = Instant::now();
-        let mut entries = Vec::new();
-        // The adapter first rejects the restore. A second failure must not
-        // replace the original request even if the script field was cleared.
-        assert!(remember_failure(&mut entries, key, old.clone(), now));
-        assert_eq!(entries[0].units, old);
-        assert!(entries[0].next_attempt > now);
-        assert!(!remember_failure(&mut entries, key, Vec::new(), now + Duration::from_secs(1)));
-        assert_eq!(entries[0].units, old);
-        assert_eq!(entries.len(), 1);
-        // A confirmed successful dispatch removes the retry, not a failure.
-        entries.retain(|p| !matches(p, key));
-        assert!(entries.is_empty());
-    }
-    #[test]
-    fn asynchronous_restore_waits_for_acknowledgement() {
-        let viewport = 0x1234usize as *mut UViewport;
-        PENDING.with(|entries| {
-            entries.borrow_mut().push(Pending {
-                viewport: viewport as usize, viewport_index: 1, console: 2, console_index: 3,
-                units: vec![u32::from('8')], next_attempt: Instant::now(), warned: false,
-                in_flight: true, completed: false,
-            });
-        });
-        let before = Instant::now();
-        complete_resize(viewport, false);
-        PENDING.with(|entries| {
-            let entries = entries.borrow();
-            assert!(!entries[0].in_flight && !entries[0].completed);
-            assert!(entries[0].next_attempt > before);
-        });
-        PENDING.with(|entries| entries.borrow_mut()[0].in_flight = true);
-        complete_resize(viewport, true);
-        PENDING.with(|entries| {
-            let mut entries = entries.borrow_mut();
-            assert!(!entries[0].in_flight && entries[0].completed);
-            entries.clear();
-        });
-    }
-}
-
 fn text(value: &TArrayRaw) -> RuntimeResult<Vec<u32>> {
     if value.num < 0 || value.max < value.num || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid deferred resolution string"));
@@ -274,4 +226,52 @@ pub(crate) unsafe fn process(access: CoreAccess<'_>, engine: *mut UGameEngine) -
         PENDING.with(|entries| entries.borrow_mut().retain(|p| !matches(p, key)));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failure_injection_retains_original_request_throttles_and_warns_once() {
+        let key = (10, 1, 20, 2);
+        let old: Vec<u32> = "800x600x32".chars().map(u32::from).collect();
+        let now = Instant::now();
+        let mut entries = Vec::new();
+        // The adapter first rejects the restore. A second failure must not
+        // replace the original request even if the script field was cleared.
+        assert!(remember_failure(&mut entries, key, old.clone(), now));
+        assert_eq!(entries[0].units, old);
+        assert!(entries[0].next_attempt > now);
+        assert!(!remember_failure(&mut entries, key, Vec::new(), now + Duration::from_secs(1)));
+        assert_eq!(entries[0].units, old);
+        assert_eq!(entries.len(), 1);
+        // A confirmed successful dispatch removes the retry, not a failure.
+        entries.retain(|p| !matches(p, key));
+        assert!(entries.is_empty());
+    }
+    #[test]
+    fn asynchronous_restore_waits_for_acknowledgement() {
+        let viewport = 0x1234usize as *mut UViewport;
+        PENDING.with(|entries| {
+            entries.borrow_mut().push(Pending {
+                viewport: viewport as usize, viewport_index: 1, console: 2, console_index: 3,
+                units: vec![u32::from('8')], next_attempt: Instant::now(), warned: false,
+                in_flight: true, completed: false,
+            });
+        });
+        let before = Instant::now();
+        complete_resize(viewport, false);
+        PENDING.with(|entries| {
+            let entries = entries.borrow();
+            assert!(!entries[0].in_flight && !entries[0].completed);
+            assert!(entries[0].next_attempt > before);
+        });
+        PENDING.with(|entries| entries.borrow_mut()[0].in_flight = true);
+        complete_resize(viewport, true);
+        PENDING.with(|entries| {
+            let mut entries = entries.borrow_mut();
+            assert!(!entries[0].in_flight && entries[0].completed);
+            entries.clear();
+        });
+    }
 }

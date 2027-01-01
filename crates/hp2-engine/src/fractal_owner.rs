@@ -535,7 +535,7 @@ unsafe fn dispatch_leaf(
             return Ok(value);
         }
     } else if matches!(leaf, L::ArchiveSparkByte) {
-        return { archive_spark_byte(context, a as i32) };
+        return archive_spark_byte(context, a as i32);
     } else {
         return Err(error("Fire spark archive leaf has no Core access"));
     }
@@ -560,9 +560,9 @@ unsafe fn dispatch_leaf(
                 .ok_or_else(|| error("Fire fractal client is unavailable"))?;
             let client = client.as_ptr();
             if matches!(leaf, L::NoFractalAnim) {
-                Ok({ (*client).no_fractal_anim() as i64 })
+                Ok((*client).no_fractal_anim() as i64)
             } else {
-                { (*client).set_no_fractal_anim(a != 0) };
+                (*client).set_no_fractal_anim(a != 0);
                 Ok(0)
             }
         }
@@ -601,7 +601,7 @@ unsafe fn dispatch_leaf(
             let archive = { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
             let archive = { archive.as_ref() }
                 .ok_or_else(|| error("Fire texture Serialize has no archive"))?;
-            { crate::texture_owner::serialize_base(access, object, archive)? };
+            crate::texture_owner::serialize_base(access, object, archive)?;
             Ok(0)
         }
         L::TextureTick => {
@@ -1430,7 +1430,7 @@ unsafe fn lock_source(
         _ => return Err(error("Invalid fractal source lock time mode")),
     };
     let info = { ptr::addr_of_mut!((*context).source_info) };
-    { crate::texture_owner::lock(access, source, info, time, 0, ptr::null_mut()) }
+    crate::texture_owner::lock(access, source, info, time, 0, ptr::null_mut())
 }}
 unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<()> { unsafe {
     let source = source_texture(context, selector)?;
@@ -1439,7 +1439,7 @@ unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> Runt
     }
     let access = { context_access(context)? };
     let info = { ptr::addr_of_mut!((*context).source_info) };
-    { crate::texture_owner::unlock(access, source, info) }
+    crate::texture_owner::unlock(access, source, info)
 }}
 unsafe fn source_texture(
     context: *mut FractalContext<'_>,
@@ -1591,7 +1591,7 @@ pub(crate) unsafe fn lock_virtual(
     if info.is_null() {
         return Err(error("Fractal texture Lock has no FTextureInfo"));
     }
-    { info.write_unaligned(std::mem::zeroed()) };
+    info.write_unaligned(std::mem::zeroed());
     run_entry_inner(
         access,
         object,

@@ -159,7 +159,7 @@ pub unsafe fn exec(
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;
-                { exec_viewport_commands(svc, viewport, command.cast(), ar) }
+                exec_viewport_commands(svc, viewport, command.cast(), ar)
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;

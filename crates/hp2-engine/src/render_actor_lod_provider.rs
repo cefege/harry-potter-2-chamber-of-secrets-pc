@@ -1111,7 +1111,7 @@ unsafe fn draw_actor_mesh(
     let device = { (*viewport).ren_dev.cast::<generated::URenderDevice>() };
     if device.is_null() { return Err(RuntimeError::new("LOD mesh draw has no render device")); }
     let engine_object = { (*render).base.engine.cast::<generated::UEngine>() };
-    let client = if engine_object.is_null() { ptr::null_mut() } else { { (*engine_object).client.cast::<UClient>() } };
+    let client = if engine_object.is_null() { ptr::null_mut() } else { (*engine_object).client.cast::<UClient>() };
     if client.is_null() { return Err(RuntimeError::new("LOD mesh draw has no Engine client")); }
     let engine = access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| RuntimeError::new("LOD mesh draw has no Engine owner"))?;
     let memory = engine.memory.as_ptr().cast::<c_void>();
@@ -1155,40 +1155,40 @@ unsafe fn draw_actor_mesh(
     state.live = live_ptr;
     state.shared = shared;
     state.shared_stage = &mut shared_stage;
-    state.span = { ptr::addr_of!((*sprite).span_buffer).cast() };
+    state.span = ptr::addr_of!((*sprite).span_buffer).cast();
     state.faces = array_view(faces); state.special_faces = array_view(special_faces);
     state.wedges = array_view(wedges); state.materials = array_view(materials); state.levels = array_view(levels);
     state.collapse_points = array_view(collapse_points); state.collapse_wedges = array_view(collapse_wedges);
-    state.model_verts = { (*mesh).model_verts };
+    state.model_verts = (*mesh).model_verts;
     state.special_verts = { ptr::addr_of!((*mesh).special_verts) };
-    state.collapse_count = { (*mesh).collapse_point_thus.num };
-    state.lod_min = { (*mesh).lod_min_verts };
-    state.lod_strength = { (*mesh).lod_strength };
-    state.lod_bias = { (*actor).lod_bias };
-    state.global_lod = { (*render).global_shape_lod };
-    state.global_adjust = { (*render).global_shape_lod_adjust };
-    state.rect = { [(*sprite).x1, (*sprite).y1, (*sprite).x2, (*sprite).y2] };
-    state.fx = { (*frame).fx };
+    state.collapse_count = (*mesh).collapse_point_thus.num;
+    state.lod_min = (*mesh).lod_min_verts;
+    state.lod_strength = (*mesh).lod_strength;
+    state.lod_bias = (*actor).lod_bias;
+    state.global_lod = (*render).global_shape_lod;
+    state.global_adjust = (*render).global_shape_lod_adjust;
+    state.rect = [(*sprite).x1, (*sprite).y1, (*sprite).x2, (*sprite).y2];
+    state.fx = (*frame).fx;
     if HIGH_DETAIL_MODELS.load(std::sync::atomic::Ordering::Relaxed) {
         // Fixed mode at full vertex count: every mesh keeps all its detail.
         state.mode = &FULL_DETAIL_LOD_MODE;
         state.fix = 1.0;
     } else {
         state.mode = { ptr::addr_of!((*render).shape_lod_mode) };
-        state.fix = { (*render).shape_lod_fix };
+        state.fix = (*render).shape_lod_fix;
     }
     state.morph = { ptr::addr_of!((*mesh).lod_morph) };
     state.morph_enabled = 0;
-    state.wire = { (*render).wire_show as i32 };
-    state.rend_wire = { i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| a.rend_map == 1)) };
+    state.wire = (*render).wire_show as i32;
+    state.rend_wire = i32::from((*viewport).actor.cast::<generated::APlayerPawn>().as_ref().is_some_and(|a| a.rend_map == 1));
     state.skeletal = i32::from(skeletal);
-    state.bones = { ptr::addr_of!((*render).bone_show).cast::<i32>() };
-    state.blend = { ptr::addr_of!((*render).blend_show).cast::<i32>() };
-    state.software = { i32::from((*device).span_based != 0) };
-    state.not_weapon = { i32::from((*actor).owner != (*viewport).actor) };
+    state.bones = ptr::addr_of!((*render).bone_show).cast::<i32>();
+    state.blend = ptr::addr_of!((*render).blend_show).cast::<i32>();
+    state.software = i32::from((*device).span_based != 0);
+    state.not_weapon = i32::from((*actor).owner != (*viewport).actor);
     let editor = i32::from(access.process_mode().is_editor);
     state.editor = &editor;
-    state.anim_stats = { ptr::addr_of!((*render).anim_stats).cast::<i32>() };
+    state.anim_stats = ptr::addr_of!((*render).anim_stats).cast::<i32>();
     state.scale_glow = { ptr::addr_of!((*actor).scale_glow) };
     state.ambient_glow = { ptr::addr_of!((*actor).ambient_glow) };
     state.fatness = { ptr::addr_of!((*actor).fatness) };
@@ -1206,7 +1206,7 @@ unsafe fn draw_actor_mesh(
     state.v_scale = { ptr::addr_of_mut!((*storage).v_scale) };
     state.influences = LodArrayView { data: ptr::null(), len: ptr::null() };
     state.weapon_bone = -1;
-    state.weapon_coords = { (*frame).coords };
+    state.weapon_coords = (*frame).coords;
     let graph = super::super::super::state(access)?;
     state.randoms = graph.random_values_ptr();
     state.owner = actor;
@@ -1220,7 +1220,7 @@ unsafe fn draw_actor_mesh(
             let replay = { &(*engine_object.cast::<generated::UGameEngine>()).replay };
             (!replay.file_ar.is_null() && replay.b_recording == 0).then_some(replay.frame_num)
         } else { None };
-        crate::render_owner::lighting::ron_trace_draw(access, actor, { (*viewport).frame_count }, replay_frame)
+        crate::render_owner::lighting::ron_trace_draw(access, actor, (*viewport).frame_count, replay_frame)
     } else { None };
     if let Some(trace) = trace {
         // Record the inputs, not a second LOD calculation, before any draw callback.

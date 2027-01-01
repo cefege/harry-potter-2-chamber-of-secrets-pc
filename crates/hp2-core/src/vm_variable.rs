@@ -84,6 +84,12 @@ impl EngineLvalueStorage {
         RecordedProperty::Name(unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(address as *const u8, length)) })
     }
 }
+
+impl Default for EngineLvalueStorage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 struct LegacyLvalueStorage(UnsafeCell<LvalueState>);
 // SAFETY: the legacy process singleton is accessed only under the documented
 // engine-thread serialization contract, including synchronous reentry.
@@ -462,7 +468,7 @@ unsafe fn operand<S: VmVariableStorage>(
 }
 
 unsafe fn offset<S: VmVariableStorage>(property: Object, s: &S) -> isize {
-    { s.field(property, Hp2VmVariableField::VmVariableOffset) as isize }
+    s.field(property, Hp2VmVariableField::VmVariableOffset) as isize
 }
 
 /// Execute one reflected variable/context/assignment operation against direct

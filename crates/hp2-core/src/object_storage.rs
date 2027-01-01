@@ -142,11 +142,9 @@ impl ObjectStorage {
     pub(crate) fn cache_state_receiver(
         &self, object: *mut UObject, binding: crate::script_state_binding::CachedStateReceiver,
     ) {
-        if let Some(index) = self.index_of(object.cast()) {
-            if let Some(ObjectSlot::Owned(owner)) = self.objects.get(index as usize) {
-                if owner.needs_teardown() { owner.state_receiver.set(Some(binding)); }
-            }
-        }
+        if let Some(index) = self.index_of(object.cast())
+            && let Some(ObjectSlot::Owned(owner)) = self.objects.get(index as usize)
+                && owner.needs_teardown() { owner.state_receiver.set(Some(binding)); }
     }
 
     pub(crate) fn attach_script_export(
@@ -382,7 +380,7 @@ pub unsafe fn reserve_replacement(
     services: &Hp2ObjectStorageServices,
 ) -> Result<(), i32> {
     unsafe {
-        let matches = (&(*storage).available).last().copied() == Some(index);
+        let matches = (*storage).available.last().copied() == Some(index);
         require(services, 3, matches)?;
         (*storage).available.pop();
         Ok(())

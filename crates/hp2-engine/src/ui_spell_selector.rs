@@ -230,7 +230,7 @@ unsafe fn paint_phase(
     retained.ui.relayout();
     // SAFETY: this phase owns its commands and holds no view-registry borrow
     // across the target's synchronous native/script callbacks.
-    { render_commands(target, a, &retained.ui.draw(), &retained.metrics) }
+    render_commands(target, a, &retained.ui.draw(), &retained.metrics)
 }}
 
 unsafe fn selector_scale(
@@ -556,12 +556,11 @@ mod gc_witness {
     ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             CALL.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.parent {
+                if let Some(mut call) = state.get()
+                    && function == call.parent {
                         call.body_entries += 1;
                         state.set(Some(call));
                     }
-                }
             });
         }
         Ok(())

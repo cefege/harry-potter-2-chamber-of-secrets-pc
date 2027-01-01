@@ -33,7 +33,7 @@ unsafe fn replacement_for_cases(a: CoreAccess<'_>, object: *mut UObject, functio
         || unsafe { (*frame).node.cast::<UFunction>() } != function || unsafe { (*frame).object.cast::<UCanvas>() } != selection.canvas
     { return Err(RuntimeError::new("white case current body mismatch")); }
     let mut statements = ScriptBodyStatements::new();
-    while let Some(_) = unsafe { statements.begin(a, frame)? } {
+    while unsafe { statements.begin(a, frame)? }.is_some() {
         let live = unsafe { (*frame).code.cast_const() };
         let current = SITES.iter().position(|(site, _)| live == unsafe { selection.base.add(*site) });
         let step = if let Some(i) = current {

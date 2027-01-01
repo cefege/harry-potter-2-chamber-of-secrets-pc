@@ -239,7 +239,7 @@ pub(crate) unsafe fn notify_accepting_channel_with<O: AcceptChannelOps>(
         }
         ops.log(&fmt(&[
             A::L("Client refusing unwanted channel of type "),
-            A::I({ (*channel).ch_type }),
+            A::I((*channel).ch_type),
         ]))?;
         return Ok(false);
     }

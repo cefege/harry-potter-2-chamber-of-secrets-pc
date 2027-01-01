@@ -15,8 +15,8 @@ thread_local! {
     static FAIL_TICK: Cell<bool> = const { Cell::new(false) };
 }
 fn observe(access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
-    if let VmObservation::StateBodyStep { object, native, .. } = event {
-        if object == TARGET.get() {
+    if let VmObservation::StateBodyStep { object, native, .. } = event
+        && object == TARGET.get() {
             let mut counts = COUNTS.get();
             counts[usize::from(native)] += 1;
             COUNTS.set(counts);
@@ -41,7 +41,6 @@ fn observe(access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
                 unsafe { access.goto_state_and_label(object, next, 0, current)?; }
             }
         }
-    }
     Ok(())
 }
 unsafe fn landing_reentry(

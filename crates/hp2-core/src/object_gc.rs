@@ -497,7 +497,7 @@ pub unsafe fn reference_marked(
     let mut archive = archive;
     unsafe {
         reference_marked_with(
-            &mut archive,
+            &archive,
             original,
             slot,
             keep,

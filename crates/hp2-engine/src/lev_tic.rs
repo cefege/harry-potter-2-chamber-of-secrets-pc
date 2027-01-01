@@ -1985,9 +1985,9 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(0, |ops| {
             let net = (*lv).base.net_driver;
             if !net.is_null() {
-                { ops.driver_tick(net, delta)? };
+                ops.driver_tick(net, delta)?;
                 if !{ ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
-                    { ops.tick_net_client(level, delta)? };
+                    ops.tick_net_client(level, delta)?;
                 }
             }
             Ok(())
@@ -1995,20 +1995,20 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(1, |ops| {
             let demo = (*lv).base.demo_rec_driver;
             if !demo.is_null() {
-                { ops.driver_tick(demo, delta)? };
+                ops.driver_tick(demo, delta)?;
                 if !{
                     ops.driver_server_connection((*lv).base.demo_rec_driver)?
                 }
                 .is_null()
                 {
-                    { ops.tick_demo_playback(level, delta)? };
+                    ops.tick_demo_playback(level, delta)?;
                 }
             }
             Ok(())
         })?;
         ops.guarded(2, |ops| {
             if !(*lv).hash.is_null() {
-                { ops.hash_tick(level)? };
+                ops.hash_tick(level)?;
             }
             Ok(())
         })?;
@@ -2019,8 +2019,8 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             let time = ftime_add_f32(i64::from_ne_bytes((*lv).time_seconds), delta);
             (*lv).time_seconds = time.to_ne_bytes();
             (*info_ref).time_seconds = ftime_get_float(time);
-            { ops.update_time(info)? };
-            tick_type = if { ops.players_only(info)? } {
+            ops.update_time(info)?;
+            tick_type = if ops.players_only(info)? {
                 LEVELTICK_VIEWPORTS_ONLY
             } else {
                 tick_type
@@ -2040,27 +2040,27 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             }
         {
             ops.guarded(4, |ops| {
-                { ops.clear_newly_spawned(level) };
-                { ops.startup_trace(level)? };
+                ops.clear_newly_spawned(level);
+                ops.startup_trace(level)?;
                 let mut updated = 0;
                 let mut i = (*lv).i_first_dynamic_actor;
                 while i < { ops.actor_count(level)? } {
                     let actor = { ops.actor_at(level, i)? };
                     if !actor.is_null() {
-                        updated += { ops.tick_actor(actor, delta, tick_type)? };
+                        updated += ops.tick_actor(actor, delta, tick_type)?;
                     }
                     i += 1;
                 }
                 while !(*lv).newly_spawned.is_null() && updated != 0 {
                     let mut link = { ops.newly_spawned(level) };
-                    { ops.clear_newly_spawned(level) };
+                    ops.clear_newly_spawned(level);
                     updated = 0;
                     while !link.is_null() {
                         let actor = { ops.link_actor(link)? };
                         if { ops.actor_ticked(actor)? } != ((*lv).ticked != 0) {
-                            updated += { ops.tick_actor(actor, delta, tick_type)? };
+                            updated += ops.tick_actor(actor, delta, tick_type)?;
                         }
-                        link = { ops.link_next(link)? };
+                        link = ops.link_next(link)?;
                     }
                 }
                 Ok(())
@@ -2078,7 +2078,7 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
                     let player = if pawn.is_null() {
                         ptr::null_mut()
                     } else {
-                        { ops.pawn_player(actor) }
+                        ops.pawn_player(actor)
                     };
                     if !player.is_null() {
                         // Clear only mouse history before script callbacks: MenuTick can
@@ -2090,10 +2090,10 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
                             (*pawn).borrowed_mouse_y = 0.0;
                             ops.player_read_input(player, delta)?;
                         }
-                        { ops.player_input_event(actor, delta)? };
-                        { ops.zero_input_floats(actor)? };
+                        ops.player_input_event(actor, delta)?;
+                        ops.zero_input_floats(actor)?;
                     } else if !actor.is_null() && { ops.actor_always_tick(actor) } {
-                        { ops.tick_actor(actor, delta, tick_type)? };
+                        ops.tick_actor(actor, delta, tick_type)?;
                     }
                     i += 1;
                 }
@@ -2106,9 +2106,9 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             let net = (*lv).base.net_driver;
             if !net.is_null() {
                 if { ops.driver_server_connection((*lv).base.net_driver)? }.is_null() {
-                    { ops.tick_net_server(level, delta)? };
+                    ops.tick_net_server(level, delta)?;
                 }
-                { ops.driver_flush((*lv).base.net_driver)? };
+                ops.driver_flush((*lv).base.net_driver)?;
             }
             Ok(())
         })?;
@@ -2117,9 +2117,9 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             if !demo.is_null() {
                 if { ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null()
                 {
-                    { ops.tick_demo_record(level, delta)? };
+                    ops.tick_demo_record(level, delta)?;
                 }
-                { ops.driver_flush((*lv).base.demo_rec_driver)? };
+                ops.driver_flush((*lv).base.demo_rec_driver)?;
             }
             Ok(())
         })?;
@@ -2434,31 +2434,6 @@ pub unsafe fn process_state_steps(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn avg_ai_update_uses_fused_rounding() {
-        let average = f32::from_bits(0x3f80_0001);
-        let rounded_product = average * 0.95_f32;
-        let gspc = -rounded_product / 50.0_f32;
-        let cycles = 1_i32;
-        let t = 0.05_f32 * 1000.0_f32 * gspc * cycles as f32;
-        let fused = average.mul_add(0.95_f32, t);
-        assert_ne!(fused.to_bits(), (average * 0.95_f32 + t).to_bits());
-
-        let mut level = unsafe { std::mem::zeroed::<ULevel>() };
-        let mut info = unsafe { std::mem::zeroed::<ALevelInfo>() };
-        level.actor_tick_cycles = cycles;
-        info.avg_ai_time = average;
-        unsafe {
-            level_update_avg_ai(gspc, &mut level, &mut info);
-        }
-        assert_eq!(info.avg_ai_time.to_bits(), fused.to_bits());
-    }
-}
-
 /// `FRotator::Vector()` through the native service table.
 ///
 /// # Safety
@@ -2493,4 +2468,29 @@ pub unsafe fn actor_can_see(
     src_location: FVector,
 ) -> Result<bool, i32> {
     unsafe { actor_can_see_with(&crate::lev_tic_net::NativeNetTickOps(svc), actor, real_viewer, viewer, src_location) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn avg_ai_update_uses_fused_rounding() {
+        let average = f32::from_bits(0x3f80_0001);
+        let rounded_product = average * 0.95_f32;
+        let gspc = -rounded_product / 50.0_f32;
+        let cycles = 1_i32;
+        let t = 0.05_f32 * 1000.0_f32 * gspc * cycles as f32;
+        let fused = average.mul_add(0.95_f32, t);
+        assert_ne!(fused.to_bits(), (average * 0.95_f32 + t).to_bits());
+
+        let mut level = unsafe { std::mem::zeroed::<ULevel>() };
+        let mut info = unsafe { std::mem::zeroed::<ALevelInfo>() };
+        level.actor_tick_cycles = cycles;
+        info.avg_ai_time = average;
+        unsafe {
+            level_update_avg_ai(gspc, &mut level, &mut info);
+        }
+        assert_eq!(info.avg_ai_time.to_bits(), fused.to_bits());
+    }
 }

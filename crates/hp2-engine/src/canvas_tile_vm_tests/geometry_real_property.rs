@@ -120,7 +120,7 @@ unsafe fn managed_class(a: CoreAccess<'_>, root: &Path, name: &str, minimum: usi
     let size = unsafe { ptr::addr_of!((*class).properties_size).read_unaligned() };
     let alignment = unsafe { ptr::addr_of!((*class.cast::<UStruct>()).properties_align).read_unaligned() };
     assert!(size >= i32::try_from(minimum).expect("native size fits"), "{name} includes its native layout");
-    assert!(alignment > 0 && (alignment as u32).is_power_of_two() && native_align % alignment as usize == 0, "{name} reflected alignment is supported by native allocation");
+    assert!(alignment > 0 && (alignment as u32).is_power_of_two() && native_align.is_multiple_of(alignment as usize), "{name} reflected alignment is supported by native allocation");
     let defaults = unsafe { ptr::addr_of!((*class).defaults).read_unaligned() };
     assert!(!defaults.data.is_null() && defaults.num == size && defaults.max >= size, "{name} has complete class-owned defaults");
     assert_eq!((defaults.data as usize) % native_align, 0, "{name} defaults alignment");

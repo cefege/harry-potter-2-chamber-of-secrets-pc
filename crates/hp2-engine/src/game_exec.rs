@@ -400,12 +400,12 @@ pub unsafe fn browse_condition(
     browse_result: i32,
     error: *mut c_void,
 ) -> Result<i32, i32> {
-    { Ok((browse_result == 0 && checked!(s.browse_error_is_empty, error) == 0) as i32) }
+    Ok((browse_result == 0 && checked!(s.browse_error_is_empty, error) == 0) as i32)
 }
 
 /// `GIsServer && !GIsClient`.
 unsafe fn is_server_only(s: &Hp2GameExecServices) -> Result<bool, i32> {
-    { Ok(checked!(s.is_server) != 0 && checked!(s.is_client) == 0) }
+    Ok(checked!(s.is_server) != 0 && checked!(s.is_client) == 0)
 }
 /// Cursor ParseCommand uses in the original GameEngine policy.
 #[derive(Clone, Copy)]

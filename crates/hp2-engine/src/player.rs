@@ -130,10 +130,10 @@ impl PlayerDestroyOps for NativeDestroyOps<'_> {
         Ok({ checked!(self.0.is_running) } != 0)
     }
     unsafe fn actor(&mut self, player: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.player_actor, player) })
+        Ok(checked!(self.0.player_actor, player))
     }
     unsafe fn level(&mut self, actor: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.actor_get_level, actor) })
+        Ok(checked!(self.0.actor_get_level, actor))
     }
     unsafe fn clear_player(&mut self, actor: *mut c_void) -> Result<(), i32> {
         { checked_void!(self.0.actor_clear_player, actor); }
@@ -250,31 +250,31 @@ impl PlayerExecOps for NativePlayerExecOps<'_> {
     type Error = i32;
 
     unsafe fn actor(&mut self, player: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.player_actor, player) })
+        Ok(checked!(self.0.player_actor, player))
     }
     unsafe fn actor_level(&mut self, actor: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.actor_level, actor) })
+        Ok(checked!(self.0.actor_level, actor))
     }
     unsafe fn actor_get_level(&mut self, actor: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.actor_get_level, actor) })
+        Ok(checked!(self.0.actor_get_level, actor))
     }
     unsafe fn level_exec(&mut self, level: *mut c_void, command: &mut Self::Command) -> Result<bool, i32> {
         Ok({ checked!(self.0.level_exec, level, command.cmd, command.ar) } != 0)
     }
     unsafe fn level_game(&mut self, level: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.level_game, level) })
+        Ok(checked!(self.0.level_game, level))
     }
     unsafe fn actor_hud(&mut self, actor: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.actor_hud, actor) })
+        Ok(checked!(self.0.actor_hud, actor))
     }
     unsafe fn actor_inventory(&mut self, actor: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.actor_inventory, actor) })
+        Ok(checked!(self.0.actor_inventory, actor))
     }
     unsafe fn inventory_next(&mut self, inventory: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.inventory_next, inventory) })
+        Ok(checked!(self.0.inventory_next, inventory))
     }
     unsafe fn engine(&mut self, level: *mut c_void) -> Result<*mut c_void, i32> {
-        Ok({ checked!(self.0.level_engine, level) })
+        Ok(checked!(self.0.level_engine, level))
     }
     unsafe fn script_console_exec(
         &mut self, object: *mut c_void, command: &mut Self::Command, executor: *mut c_void,

@@ -123,7 +123,7 @@ fn native_frame_free_registry_reconciliation_core() {
     let access = fixture.access();
 
     // Load every class export of the retail Core package.
-    let package = OwnedPackage::open(&root.join("System/Core.u")).unwrap();
+    let package = OwnedPackage::open(root.join("System/Core.u")).unwrap();
     let mut classes = Vec::new();
     for (at, export) in package.exports().iter().enumerate() {
         if !is_class_export(&package, at) { continue; }

@@ -149,8 +149,8 @@ pub(crate) fn goto_state_with<O: StateOps>(
         new_name = ops.name(state)?;
     }
 
-    if old_name != NAME_NONE && new_name != old_name {
-        if ops.probing(object, ops.end_state_name())? && ops.object_flags(object)? & RF_IN_END_STATE == 0 {
+    if old_name != NAME_NONE && new_name != old_name
+        && ops.probing(object, ops.end_state_name())? && ops.object_flags(object)? & RF_IN_END_STATE == 0 {
             ops.clear_flags(object, RF_STATE_CHANGED)?;
             ops.set_flags(object, RF_IN_END_STATE)?;
             ops.end_state(object)?;
@@ -159,7 +159,6 @@ pub(crate) fn goto_state_with<O: StateOps>(
                 return Ok(GOTO_PREEMPTED);
             }
         }
-    }
     ops.publish_state(object, state)?;
     let class = ops.object_class(object)?;
     let mask = (ops.probe_mask(state)? | ops.probe_mask(class)?) & ops.ignore_mask(state)?;

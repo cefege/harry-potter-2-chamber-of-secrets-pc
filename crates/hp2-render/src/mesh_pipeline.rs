@@ -642,5 +642,5 @@ pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), ()> { unsafe {
         light_count_stat: input.light_count_stat,
         owner: input.owner.cast(),
     };
-    { draw_with_ops(&state, &mut LegacyMeshDrawOps(input)) }
+    draw_with_ops(&state, &mut LegacyMeshDrawOps(input))
 }}

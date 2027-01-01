@@ -603,7 +603,7 @@ pub unsafe fn copy_linkers(
                 if (*build_package(other_packages, index, s)?.linker).is_null() {
                     Ok(None)
                 } else {
-                    Ok(Some((*build_package(other_packages, index, s)?.linker)))
+                    Ok(Some(*build_package(other_packages, index, s)?.linker))
                 }
             },
             |linker| {

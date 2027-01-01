@@ -329,7 +329,7 @@ fn lookup(storage: &NameStorage, text: &[u32]) -> RuntimeResult<(usize, *mut FNa
     let found = unsafe {
         name::find_entry::<RuntimeError>(head, |entry| {
             // SAFETY: the chain's entry remains live for this synchronous comparison.
-            Ok(equal_folded_text(text, { &(*entry).name }))
+            Ok(equal_folded_text(text, &(*entry).name))
         })
     }?;
     Ok((hash, found.unwrap_or(std::ptr::null_mut())))

@@ -88,9 +88,8 @@ pub(crate) unsafe fn destroy_array_with(
     if let Some(destroy) = destroy {
         for i in (0..value.num as usize).rev() {
             let slot = unsafe { value.data.cast::<u8>().add(i * width) };
-            if let Err(error) = unsafe { destroy(slot) } {
-                if first.is_none() { first = Some(error); }
-            }
+            if let Err(error) = unsafe { destroy(slot) }
+                && first.is_none() { first = Some(error); }
         }
     }
     unsafe { libc::free(value.data); set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
@@ -120,7 +119,7 @@ pub(crate) unsafe fn empty_array(array: *mut TArrayRaw, slack: i32, width: usize
     if old.num < 0 || (old.num > 0 && old.data.is_null()) { return Err(RuntimeError::new("Invalid TArray storage")); }
     let mut first = None;
     for i in (0..old.num as usize).rev() {
-        if let Err(error) = unsafe { (ops.destroy)(old.data.cast::<u8>().add(i * width)) } { if first.is_none() { first = Some(error); } }
+        if let Err(error) = unsafe { (ops.destroy)(old.data.cast::<u8>().add(i * width)) } && first.is_none() { first = Some(error); }
     }
     let capacity = bytes_for(slack, width)?;
     let data = if capacity == 0 { ptr::null_mut() } else {
@@ -179,9 +178,8 @@ pub(crate) unsafe fn empty_array_with(
     let mut first = None;
     for index in (0..value.num as usize).rev() {
         let element = unsafe { value.data.cast::<u8>().add(index * width) };
-        if let Err(error) = destroy(element) {
-            if first.is_none() { first = Some(error); }
-        }
+        if let Err(error) = destroy(element)
+            && first.is_none() { first = Some(error); }
     }
     if !value.data.is_null() { unsafe { libc::free(value.data); } }
     unsafe { set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
@@ -338,9 +336,8 @@ pub(crate) unsafe fn destroy_owned_fstring_array(array: *mut TArrayRaw) -> Runti
     let items = value.data.cast::<TArrayRaw>();
     let mut first_error = None;
     for index in (0..value.num as usize).rev() {
-        if let Err(error) = unsafe { destroy_owned_fstring(items.add(index)) } {
-            if first_error.is_none() { first_error = Some(error); }
-        }
+        if let Err(error) = unsafe { destroy_owned_fstring(items.add(index)) }
+            && first_error.is_none() { first_error = Some(error); }
     }
     if let Err(error) = unsafe {
         crate::array_storage::release(array_slots(array), crate::array_storage::system_allocator())
@@ -673,7 +670,7 @@ unsafe fn rehash_map(
             |index| {
                 let pair = { pairs.add(index as usize * pair_width) };
                 let key = { ptr::read_unaligned(pair.add(8).cast::<*mut hp2_abi::engine::generated::UObject>()) };
-                Ok(if key.is_null() { 0 } else { { ptr::addr_of!((*key).index).read_unaligned() } })
+                Ok(if key.is_null() { 0 } else { ptr::addr_of!((*key).index).read_unaligned() })
             },
             |index, next| {
                 let pair = { pairs.add(index as usize * pair_width) };

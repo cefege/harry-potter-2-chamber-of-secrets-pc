@@ -131,11 +131,10 @@ impl TemporaryObject<'_> {
             return Ok(());
         }
         let mut first_error = None;
-        if self.initialized {
-            if let Err(error) = unsafe { self.access.exit_properties(self.object.cast(), self.class) } {
+        if self.initialized
+            && let Err(error) = unsafe { self.access.exit_properties(self.object.cast(), self.class) } {
                 first_error = Some(error);
             }
-        }
         let state_frame = unsafe { ptr::addr_of_mut!((*self.object).state_frame).read() };
         if !state_frame.is_null() {
             unsafe { crate::script_state::release(state_frame.cast()) };
@@ -244,20 +243,18 @@ impl<'a> CoreAccess<'a> {
                             *first_error.borrow_mut() =
                                 Some(RuntimeError::new("Invalid reflected property offset"));
                         }
-                    } else if offset != 0 {
-                        if let Err(error) = self.property_value(
+                    } else if offset != 0
+                        && let Err(error) = self.property_value(
                             Hp2ValueOperation::ValueDestroy,
                             property.cast(),
                             slot,
                             ptr::null_mut(),
                             0,
                             None,
-                        ) {
-                            if first_error.borrow().is_none() {
+                        )
+                            && first_error.borrow().is_none() {
                                 *first_error.borrow_mut() = Some(error);
                             }
-                        }
-                    }
                     Ok(())
                 },
                 RuntimeError::new,
@@ -383,9 +380,8 @@ impl<'a> CoreAccess<'a> {
         let data = unsafe { (*defaults).data.cast::<u8>() };
         let count = unsafe { (*defaults).num };
         let mut first_error = None;
-        if !data.is_null() && count > 0 {
-            if let Err(error) = unsafe { self.exit_properties(data, class) } { first_error = Some(error); }
-        }
+        if !data.is_null() && count > 0
+            && let Err(error) = unsafe { self.exit_properties(data, class) } { first_error = Some(error); }
         unsafe { crate::array_storage::release_owned(
             ptr::addr_of_mut!((*defaults).data),
             ptr::addr_of_mut!((*defaults).num),
@@ -692,11 +688,10 @@ where
                     (*snapshot.bool_property).bit_mask = mask;
                 }
             }
-            if !snapshot.class.is_null() {
-                if let Some(data) = snapshot.class_data {
+            if !snapshot.class.is_null()
+                && let Some(data) = snapshot.class_data {
                     OwnedClassRecord::replace_metadata(snapshot.class.cast(), data);
                 }
-            }
         }
     }
     fn allocate_record(&self, properties_size: i32) -> RuntimeResult<*mut c_void> {

@@ -66,51 +66,6 @@ fn texture_combo_left(label_left: f32, label_width: f32, combo_left: f32, combo_
     (new_left + combo_width <= right_limit).then_some(new_left)
 }
 
-#[cfg(test)]
-mod texture_layout_tests {
-    use super::texture_combo_left;
-    #[test]
-    fn texture_edit_reserves_label_region_without_overlapping_next_column() {
-        assert_eq!(texture_combo_left(100.0, 130.0, 82.0, 242.0, 134.0, 380.0), Some(126.0));
-        assert_eq!(texture_combo_left(100.0, 130.0, 126.0, 242.0, 134.0, 380.0), Some(126.0));
-        assert_eq!(texture_combo_left(100.0, 130.0, 82.0, 242.0, 134.0, 360.0), None);
-        assert_eq!(texture_combo_left(f32::NAN, 130.0, 82.0, 242.0, 134.0, 380.0), None);
-    }
-
-    #[test]
-    fn selection_tracks_destroyed_and_reused_slots() {
-        use hp2_core::core_access::CoreOptions;
-        use std::{path::PathBuf, ptr, rc::Rc};
-        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("test artifact directory"));
-        let owner = crate::EngineOwner::new(CoreOptions {
-            content_profile: None, data_root: root.clone(),
-            system_ini: root.join("Default.ini"), user_ini: root.join("DefUser.ini"),
-            command_line: vec![], output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
-        let access = owner.access();
-        unsafe {
-            let class = access.native_class("Core.Package").unwrap();
-            let other_class = access.native_class("Core.TextBuffer").unwrap();
-            let make = |class| access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut()).unwrap();
-            let package = make(class);
-            let index = (*package).index;
-            let selected = super::pages(access, class);
-            assert!(selected.indices.contains(&index));
-            assert!(Rc::ptr_eq(&selected, &super::pages(access, class)));
-            access.delete_object(package).unwrap();
-            let other = make(other_class);
-            assert_eq!((*other).index, index, "the freed slot should be reused");
-            let replaced = super::pages(access, class);
-            assert!(!replaced.indices.contains(&index), "a reused slot with another class is not a page");
-            access.delete_object(other).unwrap();
-            let recreated = make(class);
-            assert_eq!((*recreated).index, index);
-            assert!(super::pages(access, class).indices.contains(&index));
-        }
-        owner.shutdown().unwrap();
-    }
-}
-
 /// The engine and its client are live. Page slots are cached by owner and
 /// invalidated on object or reflection changes; objects are borrowed per pass.
 pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeResult<()> {
@@ -205,4 +160,49 @@ pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> R
         if current > desired.len() as i32 { unsafe { caret.write_unaligned(desired.len() as i32); } }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod texture_layout_tests {
+    use super::texture_combo_left;
+    #[test]
+    fn texture_edit_reserves_label_region_without_overlapping_next_column() {
+        assert_eq!(texture_combo_left(100.0, 130.0, 82.0, 242.0, 134.0, 380.0), Some(126.0));
+        assert_eq!(texture_combo_left(100.0, 130.0, 126.0, 242.0, 134.0, 380.0), Some(126.0));
+        assert_eq!(texture_combo_left(100.0, 130.0, 82.0, 242.0, 134.0, 360.0), None);
+        assert_eq!(texture_combo_left(f32::NAN, 130.0, 82.0, 242.0, 134.0, 380.0), None);
+    }
+
+    #[test]
+    fn selection_tracks_destroyed_and_reused_slots() {
+        use hp2_core::core_access::CoreOptions;
+        use std::{path::PathBuf, ptr, rc::Rc};
+        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("test artifact directory"));
+        let owner = crate::EngineOwner::new(CoreOptions {
+            content_profile: None, data_root: root.clone(),
+            system_ini: root.join("Default.ini"), user_ini: root.join("DefUser.ini"),
+            command_line: vec![], output: |_, _, _| Ok(()), log_file: None,
+        }).unwrap();
+        let access = owner.access();
+        unsafe {
+            let class = access.native_class("Core.Package").unwrap();
+            let other_class = access.native_class("Core.TextBuffer").unwrap();
+            let make = |class| access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let package = make(class);
+            let index = (*package).index;
+            let selected = super::pages(access, class);
+            assert!(selected.indices.contains(&index));
+            assert!(Rc::ptr_eq(&selected, &super::pages(access, class)));
+            access.delete_object(package).unwrap();
+            let other = make(other_class);
+            assert_eq!((*other).index, index, "the freed slot should be reused");
+            let replaced = super::pages(access, class);
+            assert!(!replaced.indices.contains(&index), "a reused slot with another class is not a page");
+            access.delete_object(other).unwrap();
+            let recreated = make(class);
+            assert_eq!((*recreated).index, index);
+            assert!(super::pages(access, class).indices.contains(&index));
+        }
+        owner.shutdown().unwrap();
+    }
 }

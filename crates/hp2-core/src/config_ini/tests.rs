@@ -14,11 +14,13 @@ struct FStr {
 }
 
 /// Native `FConfigSection` (`TMultiMap<FString,FString>`, insertion-ordered).
+#[derive(Default)]
 struct FSection {
     values: Vec<(Vec<Tchar>, Box<FStr>)>,
 }
 
 /// Native `FConfigFile` (`TMap<FString,FConfigSection>` plus flags).
+#[derive(Default)]
 struct FFile {
     sections: Vec<(Vec<Tchar>, Box<FSection>)>,
     dirty: i32,
@@ -37,21 +39,7 @@ struct FContext {
     scratch: FStr,
 }
 
-impl Default for FSection {
-    fn default() -> Self {
-        Self { values: Vec::new() }
-    }
-}
 
-impl Default for FFile {
-    fn default() -> Self {
-        Self {
-            sections: Vec::new(),
-            dirty: 0,
-            no_save: 0,
-        }
-    }
-}
 
 impl Default for FContext {
     fn default() -> Self {
@@ -909,7 +897,7 @@ fn section_value(file: *mut FFile, section: &[Tchar], key: &[Tchar]) -> Option<V
             .iter()
             .rev()
             .find(|(name, _)| ansi::stricmp(name.as_ptr(), key.as_ptr()) == 0)?;
-        Some((**value).text.clone())
+        Some(value.text.clone())
     }
 }
 

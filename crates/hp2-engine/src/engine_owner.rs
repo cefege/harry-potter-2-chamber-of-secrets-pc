@@ -218,7 +218,7 @@ pub(crate) unsafe fn flush(
                 cache.as_mut().ok_or_else(|| RuntimeError::new("Engine cache is unavailable during Flush"))?
                     .flush(access, 0, u32::MAX, 0)
             },
-            |engine| Ok({ (*engine.cast::<UEngine>()).client }),
+            |engine| Ok((*engine.cast::<UEngine>()).client),
             |client, allow| {
                 crate::platform_owner::flush(access, client.cast(), allow != 0)
             },

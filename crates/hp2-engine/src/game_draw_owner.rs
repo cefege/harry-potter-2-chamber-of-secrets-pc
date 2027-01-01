@@ -185,7 +185,7 @@ unsafe fn compute_render_size(
                     .read_unaligned()
                     .cast::<URenderDevice>()
             };
-            match { crate::render_device_owner::set_scene_node(access, device, frame) } {
+            match crate::render_device_owner::set_scene_node(access, device, frame) {
                 Ok(()) => Ok(()),
                 Err(error) => {
                     leaf_error = Some(error);

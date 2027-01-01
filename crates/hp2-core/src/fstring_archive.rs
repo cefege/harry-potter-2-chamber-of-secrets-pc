@@ -158,7 +158,7 @@ pub unsafe fn serialize(
     let text = unsafe { (svc.string_data)(string) }.cast::<Tchar>();
     if saved_num >= 0 {
         for index in 0..length {
-            let mut byte = unsafe { (svc.tchar_to_ansi)(*text.add(index as usize) as i32) };
+            let mut byte = unsafe { (svc.tchar_to_ansi)(*text.add(index as usize)) };
             let status = unsafe { (svc.archive_serialize_byte)(ar, &mut byte) };
             if status != 0 {
                 return status;

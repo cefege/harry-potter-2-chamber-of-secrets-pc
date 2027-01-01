@@ -75,7 +75,7 @@ unsafe fn replacement(
         return Err(RuntimeError::new("selected tile replacement is not the current admitted body"));
     }
     let mut statements = ScriptBodyStatements::new();
-    while let Some(_) = unsafe { statements.begin(a, frame)? } {
+    while unsafe { statements.begin(a, frame)? }.is_some() {
         let live = unsafe { ptr::addr_of!((*frame).code).read_unaligned().cast_const() };
         let flow = if live == selection.base {
             HANDOFFS.with(|count| count.set(count.get() + 1));

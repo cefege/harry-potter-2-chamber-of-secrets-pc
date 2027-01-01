@@ -130,7 +130,7 @@ fn forwarded_new_object_survives_collecting_exit_and_exit_error() {
                 assert!(access.object_at(RETURNED.get()).is_null(), "return root ends with the call");
             }
         }
-        drop(guard); { for object in [receiver, caller.cast(), leaf.cast()] { access.remove_root(object); } }
+        drop(guard); for object in [receiver, caller.cast(), leaf.cast()] { access.remove_root(object); }
         owner.shutdown().unwrap();
     }
     FAIL.set(false);

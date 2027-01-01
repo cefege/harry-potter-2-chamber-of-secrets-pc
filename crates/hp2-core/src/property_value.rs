@@ -754,7 +754,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                         } else {
                             b.cast::<u32>().read()
                         })
-                        & (*p.cast::<UBoolProperty>()).bit_mask as u32)
+                        & (*p.cast::<UBoolProperty>()).bit_mask)
                         == 0
                 }
                 ValueObject => {
@@ -791,7 +791,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                 match kind {
                     ValueGeneric => memory_copy(a, b, (*p.cast::<UProperty>()).element_size),
                     ValueBool => {
-                        let mask = (*p.cast::<UBoolProperty>()).bit_mask as u32;
+                        let mask = (*p.cast::<UBoolProperty>()).bit_mask;
                         a.cast::<u32>().write(
                             (a.cast::<u32>().read() & !mask) | (b.cast::<u32>().read() & mask),
                         );
@@ -823,7 +823,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                     return call(s, p, c, ValueCallObjectNet, a, b);
                 }
                 if kind == ValueBool {
-                    let mask = (*p.cast::<UBoolProperty>()).bit_mask as u32;
+                    let mask = (*p.cast::<UBoolProperty>()).bit_mask;
                     let mut value = u8::from(a.cast::<u32>().read() & mask != 0);
                     s.wire(
                         c,
@@ -836,7 +836,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                         1,
                     )?;
                     // Re-read both mask and data after the potentially reentrant archive call.
-                    let mask = (*p.cast::<UBoolProperty>()).bit_mask as u32;
+                    let mask = (*p.cast::<UBoolProperty>()).bit_mask;
                     let old = a.cast::<u32>().read();
                     a.cast::<u32>()
                         .write(if value != 0 { old | mask } else { old & !mask });

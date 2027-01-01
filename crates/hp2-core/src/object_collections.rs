@@ -56,11 +56,10 @@ impl ObjectCollection {
         previous: *mut c_void,
         replacement: *mut c_void,
     ) {
-        if let Some(slot) = self.objects.get_mut(index as usize) {
-            if *slot == previous {
+        if let Some(slot) = self.objects.get_mut(index as usize)
+            && *slot == previous {
                 *slot = replacement;
             }
-        }
     }
     pub(crate) fn take_if(&mut self, index: i32, expected: *mut c_void) -> bool {
         if self.objects.get(index as usize).copied() != Some(expected) {

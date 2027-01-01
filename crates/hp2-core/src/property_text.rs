@@ -245,10 +245,10 @@ fn optional_at(p: Object, offset: i32) -> Object {
     if p.is_null() { p } else { at(p, offset) }
 }
 fn digit(c: Tchar) -> bool {
-    c >= 48 && c <= 57
+    (48..=57).contains(&c)
 }
 fn alnum(c: Tchar) -> bool {
-    digit(c) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+    digit(c) || (65..=90).contains(&c) || (97..=122).contains(&c)
 }
 fn hex(c: Tchar) -> Tchar {
     match c {

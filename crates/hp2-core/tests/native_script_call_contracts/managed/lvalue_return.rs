@@ -184,7 +184,7 @@ fn constructed_lvalues_are_updated_before_collecting_leaf_exit() {
             }
         }
         drop(replacement); drop(guard); DESTINATION.set(ptr::null_mut()); CALLER.set(ptr::null_mut()); BODY_FAIL.set(false);
-        { for value in [object, functions[0].cast(), functions[1].cast(), callers[0].cast(), callers[1].cast(), callers[2].cast(), callers[3].cast()] { access.remove_root(value); } }
+        for value in [object, functions[0].cast(), functions[1].cast(), callers[0].cast(), callers[1].cast(), callers[2].cast(), callers[3].cast()] { access.remove_root(value); }
         owner.shutdown().unwrap();
     }
 }

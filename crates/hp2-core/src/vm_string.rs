@@ -169,7 +169,7 @@ pub unsafe fn scalar(op: u32, a: Hp2VmStringView, b: Hp2VmStringView, result: *m
                     found.offset_from(a_data) as i32
                 }
             }
-            237 => a_data.read() as i32,
+            237 => a_data.read(),
             _ => unreachable!("invalid string scalar native"),
         };
         result.write(value);

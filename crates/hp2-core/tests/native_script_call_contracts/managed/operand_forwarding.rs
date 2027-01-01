@@ -99,7 +99,7 @@ fn constructed_vm_condition_preserves_raw_replacement_write() {
             assert_eq!(result, if fail { 77 } else { 22 }, "compiled={compiled}");
         }
         drop(replacement); drop(observer); RESULT.set(ptr::null_mut());
-        { for value in [object, caller.cast(), wrapper.cast(), leaf.cast()] { access.remove_root(value); } }
+        for value in [object, caller.cast(), wrapper.cast(), leaf.cast()] { access.remove_root(value); }
         owner.shutdown().unwrap();
     }
 }

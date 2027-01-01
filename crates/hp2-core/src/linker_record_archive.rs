@@ -580,7 +580,7 @@ mod tests {
         import.class_package = 1i32.to_ne_bytes();
         import.class_name = 2i32.to_ne_bytes();
         import.object_name = 3i32.to_ne_bytes();
-        import.x_object = 1usize as *mut c_void;
+        import.x_object = std::ptr::dangling_mut::<c_void>();
         import.source_linker = 2usize as *mut c_void;
         import.source_index = 88;
         let status = unsafe {
@@ -701,7 +701,7 @@ mod tests {
         ar.int_input = -6;
         let mut import: Import = unsafe { std::mem::zeroed() };
         import.object_name = 3i32.to_ne_bytes();
-        import.x_object = 1usize as *mut c_void;
+        import.x_object = std::ptr::dangling_mut::<c_void>();
         import.source_linker = 2usize as *mut c_void;
         import.source_index = 88;
         let status = unsafe {
@@ -716,7 +716,7 @@ mod tests {
         assert_eq!(i32::from_ne_bytes(import.class_name), 12);
         assert_eq!(import.package_index, -6);
         assert_eq!(i32::from_ne_bytes(import.object_name), 3);
-        assert_eq!(import.x_object, 1usize as *mut c_void);
+        assert_eq!(import.x_object, std::ptr::dangling_mut::<c_void>());
         assert_eq!(import.source_linker, 2usize as *mut c_void);
         assert_eq!(import.source_index, 88);
     }

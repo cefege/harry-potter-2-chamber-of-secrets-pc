@@ -165,11 +165,10 @@ impl<'owner> CoreAccess<'owner> {
             .with_context(spec.function_name))?;
         let key = std::ptr::from_ref(spec) as usize;
         let epoch = self.reflection_epoch();
-        if let Some(cached) = self.script_runtime().frame_free.functions.borrow().get(&key) {
-            if cached.epoch == epoch && self.object_at(cached.index) == cached.function.cast() {
+        if let Some(cached) = self.script_runtime().frame_free.functions.borrow().get(&key)
+            && cached.epoch == epoch && self.object_at(cached.index) == cached.function.cast() {
                 return Ok(cached.function);
             }
-        }
         let mut class = self.native_class(spec.class_name)?.cast::<UField>();
         let mut class_budget = self.object_count().max(0) as usize;
         while !class.is_null() && class_budget != 0 {

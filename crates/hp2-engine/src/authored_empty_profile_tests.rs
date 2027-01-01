@@ -75,7 +75,7 @@ fn stage(compiled: bool, bindings: &[&ScriptBindingDescriptor]) -> PathBuf {
 // Aligned, zero-constructed storage for the reflected parameter prefix and result.
 struct Buffer(Vec<u128>);
 impl Buffer {
-    fn new(size: usize) -> Self { Self(vec![0; (size + 15) / 16 + 1]) }
+    fn new(size: usize) -> Self { Self(vec![0; size.div_ceil(16) + 1]) }
     fn address(&mut self) -> *mut u8 { self.0.as_mut_ptr().cast() }
 }
 
@@ -147,12 +147,11 @@ unsafe fn invoke(access: CoreAccess<'_>, receiver: *mut UObject, function: *mut 
     let before: Vec<_> = args.iter().map(|f| unsafe { snapshot(base, f) }).collect();
     let mut return_buffer = Buffer::new(ret.map_or(0, |f| f.element_size * f.array_dim));
     let return_address = return_buffer.address();
-    if separate_result {
-        if let Some(field) = ret {
+    if separate_result
+        && let Some(field) = ret {
             let mut descriptor = *field; descriptor.offset = 0;
             unsafe { initialize(access, return_address, &descriptor, seed_return) };
         }
-    }
     let result = if separate_result && ret.is_some() { return_address.cast() } else { ptr::null_mut() };
     COUNTS.set([0; 2]); TARGET.set(function);
     // SAFETY: the canonical receiver and function remain live; the parameter
@@ -169,15 +168,13 @@ unsafe fn invoke(access: CoreAccess<'_>, receiver: *mut UObject, function: *mut 
             unsafe { snapshot(return_address, &descriptor) }
         } else { unsafe { snapshot(base, field) } }
     });
-    if let Some(value) = &result {
-        if !seed_return {
+    if let Some(value) = &result
+        && !seed_return {
             assert!(value.iter().all(|byte| *byte == 0), "{} initialized default return", binding.identity);
         }
-    }
     for field in &fields { unsafe { destroy(access, base, field) }; }
-    if separate_result {
-        if let Some(field) = ret { let mut descriptor = *field; descriptor.offset = 0; unsafe { destroy(access, return_address, &descriptor) }; }
-    }
+    if separate_result
+        && let Some(field) = ret { let mut descriptor = *field; descriptor.offset = 0; unsafe { destroy(access, return_address, &descriptor) }; }
     Outcome { values, result, outs }
 }
 

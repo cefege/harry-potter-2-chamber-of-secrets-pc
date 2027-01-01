@@ -1054,7 +1054,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                 let value = vm_convert::name_to_bool(unsafe { index.assume_init() }, none);
                 unsafe { result.cast::<u32>().write_unaligned(value) };
                 self.host.result_written(result);
-                return Ok(Some(StepControl::Continue));
+                Ok(Some(StepControl::Continue))
             }
             N::intUObjectexecVectorToRotator => {
                 let input = unsafe { self.read_argument::<FVector>(frame)? };
@@ -1064,7 +1064,7 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         .write_unaligned(math::vector_rotation(input))
                 };
                 self.host.result_written(result);
-                return Ok(Some(StepControl::Continue));
+                Ok(Some(StepControl::Continue))
             }
             N::intUObjectexecRotatorToVector => {
                 let input = unsafe { self.read_argument::<FRotator>(frame)? };
@@ -1074,9 +1074,9 @@ impl<'host, H: VmHost> VmExecutor<'host, H> {
                         .write_unaligned(math::rotator_vector(input, math::trig_table()))
                 };
                 self.host.result_written(result);
-                return Ok(Some(StepControl::Continue));
+                Ok(Some(StepControl::Continue))
             }
-            _ => return Ok(None),
+            _ => Ok(None),
         }
     }
 

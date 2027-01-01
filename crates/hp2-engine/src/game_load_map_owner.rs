@@ -397,7 +397,7 @@ impl LoadMapOps for CoreOps<'_> {
             match op {
                 ClearError => { self.set_empty_error()?; Ok(0) }
                 Level => self.output((*engine).g_level as usize),
-                ResetGuard => { { hp2_core::vm_guard::reset(1) }; Ok(0) }
+                ResetGuard => { hp2_core::vm_guard::reset(1); Ok(0) }
                 SaveHub => { self.context.saved_hub.set(a as i32); Ok(0) }
                 SavedHub => self.output(self.context.saved_hub.get() as usize),
                 Client => self.output((*engine).client as usize),
@@ -925,7 +925,7 @@ impl LoadMapOps for CoreOps<'_> {
                     const NAMES: [&[u32]; 5] = [&[108,111,97,100,0], &[112,117,115,104,0], &[112,111,112,0], &[112,101,101,114,0], &[76,105,115,116,101,110,0]];
                     let name = NAMES.get(a).ok_or_else(|| RuntimeError::new("LoadMap URL option index is out of range"))?;
                     let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
-                    self.output(usize::from({ crate::url_owner::UrlOwner::has_option(self.access, &defaults, self.context.url, name.as_ptr())? }))
+                    self.output(usize::from(crate::url_owner::UrlOwner::has_option(self.access, &defaults, self.context.url, name.as_ptr())?))
                 }
                 LoadOption => {
                     const LOAD: [u32; 5] = [108,111,97,100,0];
@@ -999,7 +999,7 @@ impl LoadMapOps for CoreOps<'_> {
                     // Localization returns counted units; SetProgress consumes a NUL-terminated TCHAR string.
                     let mut msg = self.access.localize_text(&section, &key, Some(&[67,111,114,101,0]), None, false)?;
                     msg.push(0);
-                    let error = string_units({ &*self.context.error });
+                    let error = string_units(&*self.context.error);
                     let empty = [0u32];
                     crate::game_engine_owner::set_progress(self.access, engine, msg.as_ptr(), if error.is_empty() { empty.as_ptr() } else { error.as_ptr() }, 6.0)?;
                     Ok(0)
@@ -1137,7 +1137,7 @@ impl LoadMapOps for CoreOps<'_> {
                         .map_err(|_| RuntimeError::new("appComputerName failed"))?;
                     let mut units = Vec::new();
                     let mut current = name;
-                    { while !current.is_null() && *current != 0 { units.push(*current as u32); current = current.add(1); } }
+                    while !current.is_null() && *current != 0 { units.push(*current as u32); current = current.add(1); }
                     units.push(0);
                     self.text(self.reflected_field(self.context.info.get().cast(), "ComputerName")?.cast(), &units)?;
                     Ok(0)
@@ -1214,7 +1214,7 @@ impl LoadMapOps for CoreOps<'_> {
                     let mut parsed = [0u32; 256];
                     let keyword = [71,65,77,69,61,0];
                     // Parse leaves the previous GAME value intact when this option does not match.
-                    if { hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32) } {
+                    if hp2_core::text_parse::parse_string(option.as_ptr().cast(), keyword.as_ptr(), parsed.as_mut_ptr().cast(), parsed.len() as i32) {
                         (*name).clear(); (*name).extend(parsed.into_iter().take_while(|&u| u != 0)); (*name).push(0);
                     }
                     Ok(0)

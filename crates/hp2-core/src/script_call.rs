@@ -296,7 +296,7 @@ impl<'call> NativeCall<'call> {
     ) -> RuntimeResult<NativeCall<'stage>> {
         if storage.len != self.signature.properties_size || storage.address.is_null()
             || (self.signature.properties_align != 0
-                && storage.address as usize % self.signature.properties_align != 0)
+                && !(storage.address as usize).is_multiple_of(self.signature.properties_align))
         {
             return Err(RuntimeError::new("native call compiled local storage mismatch"));
         }

@@ -108,7 +108,7 @@ pub unsafe fn vector_assign(
 
 pub fn rotator(op: u32, a: FRotator, b: FRotator, s: f32) -> FRotator {
     match op {
-        287 | 288 | 289 | 290 | 291 => {
+        287..=291 => {
             let s = if op == 289 || op == 291 {
                 1.0f32 / s
             } else {

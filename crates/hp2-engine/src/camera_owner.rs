@@ -81,7 +81,7 @@ unsafe fn exec_once(
                 }
             },
             |context, viewport, command| {
-                { crate::player_exec_owner::exec(context.access, viewport.cast::<UPlayer>(), command, context.output) }
+                crate::player_exec_owner::exec(context.access, viewport.cast::<UPlayer>(), command, context.output)
             },
         )?
     };
@@ -146,11 +146,11 @@ fn viewport_commands(
                             !driver.is_null(),
                             || {
                                 (*defaults).configured_internet_speed = rate;
-                                { context.access.save_config(defaults.cast(), 0x4000, None) }
+                                context.access.save_config(defaults.cast(), 0x4000, None)
                             },
                             || {
                                 let driver = { driver.cast::<UNetDriver>() };
-                                Ok({ ((*driver).server_connection.cast(), (*driver).max_client_rate) })
+                                Ok(((*driver).server_connection.cast(), (*driver).max_client_rate))
                             },
                             |connection| {
                                 let url_defaults = crate::url_owner::UrlOwner::current_defaults(context.access)?;
@@ -175,7 +175,7 @@ fn viewport_commands(
                                 let text = format!("NETSPEED {rate}");
                                 let mut units = text.chars().map(u32::from).collect::<Vec<_>>();
                                 units.push(0);
-                                { send_control_text(context.access, connection.cast(), units.as_ptr()) }
+                                send_control_text(context.access, connection.cast(), units.as_ptr())
                             },
                         )?;
                     }

@@ -1228,12 +1228,12 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
                 let _ = { crate::replay_owner::stop(self.access, replay)? };
             } else if state == IST_PRESS && key == IK_PAUSE {
                 let paused = { crate::replay_owner::paused(replay) };
-                { crate::replay_owner::pause(replay, !paused, 0) };
+                crate::replay_owner::pause(replay, !paused, 0);
             } else if state == IST_PRESS
                 && key == IK_SCROLL_LOCK
                 && { crate::replay_owner::paused(replay) }
             {
-                { crate::replay_owner::pause(replay, true, 1) };
+                crate::replay_owner::pause(replay, true, 1);
             }
             return Ok(());
         } else if { crate::replay_owner::recording(replay) }

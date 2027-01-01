@@ -278,6 +278,40 @@ unsafe fn callback(a: CoreAccess<'_>, page: *mut UObject, event: PageEvent, para
         }
     })
 }
+/// Register for the duration of each engine tick, before script delivery.
+/// The page's added 3D-scale slider, if it exists.
+pub(crate) fn slider_of(page: *mut UObject) -> Option<*mut UObject> {
+    STATE.with(|cell| cell.try_borrow().ok()?.controls.iter().find(|c| c.page.p == page).map(|c| c.slider.p))
+}
+pub(crate) fn install() -> RuntimeResult<stock_menu_extensions::Guard> { stock_menu_extensions::install("render-scale", callback) }
+/// Called every tick, even when the hook could not be installed. Never leave
+/// a visible interactive slider whose notifications are not being delivered.
+pub(crate) unsafe fn tick(a: CoreAccess<'_>, unavailable: Option<bool>) -> RuntimeResult<()> {
+    STATE.with(|cell| {
+        let mut state = cell.borrow_mut(); owner(a, &mut state)?;
+        for c in &state.controls {
+            // A surviving window must not keep an interactive orphan if its
+            // page or renderer is destroyed before the control itself.
+            if c.slider.live(a) && (!c.page.live(a) || !c.device.live(a)) {
+                unsafe { boolean(a, c.slider.p, "bAcceptsFocus", false)?; boolean(a, c.slider.p, "bWindowVisible", false)?; }
+            }
+        }
+        state.controls.retain(|c| c.page.live(a) && c.slider.live(a) && c.device.live(a));
+        for c in &mut state.controls {
+            let active = stock_menu_extensions::active();
+            unsafe { boolean(a, c.slider.p, "bAcceptsFocus", active)?; boolean(a, c.slider.p, "bWindowVisible", active)?; }
+            let actual = unsafe { live_scale(a, c.device.p)? };
+            let (requested, effective) = unsafe { graphics_scales(a)? };
+            if actual != effective { return Err(RuntimeError::new("Renderer scale reflection mismatch")); }
+            let unavailable = unavailable.unwrap_or(c.unavailable);
+            let refresh = actual != c.session.visible() || (c.failure.is_none() && requested != c.session.committed());
+            let changed = refresh || c.unavailable != unavailable;
+            if refresh { c.session = Session::with_fallback(requested, actual); }
+            if changed { unsafe { display(a, c.slider.p, c.session, unavailable, c.failure)?; } c.unavailable = unavailable; trace(a, "updated", actual, unavailable); }
+        }
+        Ok(())
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,38 +503,4 @@ mod tests {
         assert_eq!(&backend.calls[count..], [('L', 75), ('P', 75)]);
         assert_eq!(reopened.committed().percent(), 75);
     }
-}
-/// Register for the duration of each engine tick, before script delivery.
-/// The page's added 3D-scale slider, if it exists.
-pub(crate) fn slider_of(page: *mut UObject) -> Option<*mut UObject> {
-    STATE.with(|cell| cell.try_borrow().ok()?.controls.iter().find(|c| c.page.p == page).map(|c| c.slider.p))
-}
-pub(crate) fn install() -> RuntimeResult<stock_menu_extensions::Guard> { stock_menu_extensions::install("render-scale", callback) }
-/// Called every tick, even when the hook could not be installed. Never leave
-/// a visible interactive slider whose notifications are not being delivered.
-pub(crate) unsafe fn tick(a: CoreAccess<'_>, unavailable: Option<bool>) -> RuntimeResult<()> {
-    STATE.with(|cell| {
-        let mut state = cell.borrow_mut(); owner(a, &mut state)?;
-        for c in &state.controls {
-            // A surviving window must not keep an interactive orphan if its
-            // page or renderer is destroyed before the control itself.
-            if c.slider.live(a) && (!c.page.live(a) || !c.device.live(a)) {
-                unsafe { boolean(a, c.slider.p, "bAcceptsFocus", false)?; boolean(a, c.slider.p, "bWindowVisible", false)?; }
-            }
-        }
-        state.controls.retain(|c| c.page.live(a) && c.slider.live(a) && c.device.live(a));
-        for c in &mut state.controls {
-            let active = stock_menu_extensions::active();
-            unsafe { boolean(a, c.slider.p, "bAcceptsFocus", active)?; boolean(a, c.slider.p, "bWindowVisible", active)?; }
-            let actual = unsafe { live_scale(a, c.device.p)? };
-            let (requested, effective) = unsafe { graphics_scales(a)? };
-            if actual != effective { return Err(RuntimeError::new("Renderer scale reflection mismatch")); }
-            let unavailable = unavailable.unwrap_or(c.unavailable);
-            let refresh = actual != c.session.visible() || (c.failure.is_none() && requested != c.session.committed());
-            let changed = refresh || c.unavailable != unavailable;
-            if refresh { c.session = Session::with_fallback(requested, actual); }
-            if changed { unsafe { display(a, c.slider.p, c.session, unavailable, c.failure)?; } c.unavailable = unavailable; trace(a, "updated", actual, unavailable); }
-        }
-        Ok(())
-    })
 }

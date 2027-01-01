@@ -1342,7 +1342,7 @@ pub mod helpers_core {
                     let p = (*(*src.add(j))).point;
                     let q = (*(*src.add(i))).point;
                     ptr::addr_of_mut!((*t).point).write(lerp_vector(a / (a - b), &p, &q));
-                    crate::particle_shard::project_raw(t, { (*t).point }, &particle_frame(&*frame));
+                    crate::particle_shard::project_raw(t, (*t).point, &particle_frame(&*frame));
                 }
             }
             *result = n as i32;

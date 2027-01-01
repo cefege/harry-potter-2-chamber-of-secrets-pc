@@ -220,13 +220,12 @@ impl CoreConfig {
         let selected = filename.map(|name| terminated(name).to_vec());
         for index in 0..self.files.len() {
             let file = &mut self.files[index];
-            if selected.as_ref().is_none_or(|key| equal_fold(key, &file.key)) {
-                if let Some(bytes) = prepare_file(file)? {
+            if selected.as_ref().is_none_or(|key| equal_fold(key, &file.key))
+                && let Some(bytes) = prepare_file(file)? {
                     publish_file(&file.path, &file.original, &bytes)?;
                     file.original = Some(bytes);
                     file.dirty = false;
                 }
-            }
         }
         if reload {
             if let Some(key) = selected {

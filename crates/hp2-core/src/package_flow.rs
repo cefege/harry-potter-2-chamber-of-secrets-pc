@@ -2817,7 +2817,7 @@ mod tests {
                 }
                 // Reject the 256-character filename/partial buffer selector.
                 L::Buffer if a == 3 => Ok(fixture.scratch.as_mut_ptr() as usize),
-                L::AdvanceText => Ok(unsafe { (a as *const u16).offset(b as isize) } as usize),
+                L::AdvanceText => Ok(unsafe { (a as *const u16).add(b) } as usize),
                 L::CopyText => {
                     let count = unsafe { text_len(b) } + 1;
                     if a != fixture.scratch.as_mut_ptr() as usize || count > fixture.scratch.len() {
@@ -2827,7 +2827,7 @@ mod tests {
                     Ok(0)
                 }
                 L::TerminateText => {
-                    unsafe { *(a as *mut u16).offset(b as isize) = 0 };
+                    unsafe { *(a as *mut u16).add(b) = 0 };
                     Ok(0)
                 }
                 L::ConfigGet => {

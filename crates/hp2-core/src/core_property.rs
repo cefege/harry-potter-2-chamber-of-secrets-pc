@@ -604,11 +604,11 @@ impl crate::property_archive::PropertyArchiveOps for DirectArchiveOps<'_, '_, '_
         }
         Ok(unsafe { match field {
             ArchiveName => i32::from_ne_bytes((*object.cast::<UObject>()).name),
-            ArchiveIsProperty => i32::from(is_property_kind({ self.root.access.record_kind(object.cast())? })),
+            ArchiveIsProperty => i32::from(is_property_kind(self.root.access.record_kind(object.cast())?)),
             ArchiveArrayDim => (*object.cast::<UProperty>()).array_dim,
             ArchiveOffset => (*object.cast::<UProperty>()).offset,
             ArchiveElementSize => (*object.cast::<UProperty>()).element_size,
-            ArchiveType => return { property_id(self.root.access, object.cast()) },
+            ArchiveType => return property_id(self.root.access, object.cast()),
             ArchiveVersion => i32::from(self.root.archive.flags().version),
             ArchiveLoading => i32::from(self.root.archive.is_loading()),
         }})

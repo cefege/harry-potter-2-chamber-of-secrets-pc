@@ -208,14 +208,13 @@ static mut CACHE: Option<Rc<Cache>> = None;
 unsafe fn current() -> Option<Rc<Cache>> { unsafe { (*(&raw const CACHE)).clone() } }
 unsafe fn publish(cache: Option<Rc<Cache>>) -> Result {
     let old = unsafe { ptr::replace(&raw mut CACHE, cache) };
-    if let Some(old) = old {
-        if let Ok(old) = Rc::try_unwrap(old) {
+    if let Some(old) = old
+        && let Ok(old) = Rc::try_unwrap(old) {
             let preferences = { old.preferences.clear() };
             let drivers = { old.drivers.clear() };
             let language = { old.language.clear() };
             return preferences.and(drivers).and(language);
         }
-    }
     Ok(())
 }
 /// Release the registry generation, including its language, on subsystem exit.
@@ -389,11 +388,9 @@ impl RegistryDiscoveryOps for LegacyRegistryDiscovery<'_, '_> {
 
 unsafe fn cache(f: &Flow<'_>, force: i32, arrays: Hp2ArrayServices) -> Result<Rc<Cache>> {
     let language = unsafe { snapshot(current_language())? };
-    if force == 0 {
-        if let Some(old) = unsafe { current() } {
-            if unsafe { equal(text(old.language.header()), language.as_ptr()) } { return Ok(old); }
-        }
-    }
+    if force == 0
+        && let Some(old) = unsafe { current() }
+            && unsafe { equal(text(old.language.header()), language.as_ptr()) } { return Ok(old); }
     let cache = Rc::new(Cache::new(arrays));
     unsafe { assign(cache.language.header(), language.as_ptr(), arrays)?; publish(Some(cache.clone()))?; }
     discover_public_with(&LegacyRegistryDiscovery { flow: f, cache: &cache, arrays })?;

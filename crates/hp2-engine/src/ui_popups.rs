@@ -310,12 +310,11 @@ mod popup_lesson_gc_witness {
     ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             CALL.with(|state| {
-                if let Some(mut call) = state.get() {
-                    if function == call.parent {
+                if let Some(mut call) = state.get()
+                    && function == call.parent {
                         call.body_entries += 1;
                         state.set(Some(call));
                     }
-                }
             });
         }
         Ok(())
@@ -425,7 +424,7 @@ mod popup_lesson_gc_witness {
             let harry = construct(harry_class);
             let manager = construct(manager_class);
             let group = construct(group_class);
-            let items = if gpu { item_classes.map(|class| construct(class)) } else { [ptr::null_mut(); 4] };
+            let items = if gpu { item_classes.map(&construct) } else { [ptr::null_mut(); 4] };
             let level = construct(a.native_class("Engine.LevelInfo").unwrap());
             let world = construct(a.native_class("Engine.Level").unwrap());
             let canvas = construct(a.native_class("Engine.Canvas").unwrap());

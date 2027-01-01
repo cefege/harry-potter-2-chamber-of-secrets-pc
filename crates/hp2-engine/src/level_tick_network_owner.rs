@@ -386,7 +386,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
     }
     unsafe fn actor_check_recent_changes(&self, actor: *mut c_void) -> RuntimeResult<i32> {
         // `AActor::CheckRecentChanges` returns 0; `AInventory::CheckRecentChanges` returns 1.
-        Ok(i32::from({ self.class_is(actor, "Engine.Inventory")? }))
+        Ok(i32::from(self.class_is(actor, "Engine.Inventory")?))
     }
     unsafe fn conn_actor_channel(
         &self,
@@ -408,7 +408,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         actor: *mut c_void,
         old_version: *mut c_void,
     ) -> RuntimeResult<i32> {
-        if { self.class_is(actor, "Engine.Inventory")? } {
+        if self.class_is(actor, "Engine.Inventory")? {
             Ok(unsafe {
                 crate::actor_rep::inventory_no_variables_to_replicate(
                     actor.cast(),
@@ -424,7 +424,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         if recent.num == 0 || recent.data.is_null() {
             return Ok(ptr::null_mut());
         }
-        Ok({ recent.data })
+        Ok(recent.data)
     }
     unsafe fn channel_set_relevant_time(&self, channel: *mut c_void, time: i64) -> RuntimeResult<()> {
         let slot = unsafe { ptr::addr_of_mut!((*channel.cast::<UActorChannel>()).relevant_time) };
@@ -633,7 +633,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
             KIND_AWEAPON => "Engine.Weapon",
             _ => return Err(RuntimeError::new("LevTicActorIsA: bad kind")),
         };
-        Ok(i32::from({ self.class_is(actor, class)? }))
+        Ok(i32::from(self.class_is(actor, class)?))
     }
     unsafe fn conn_user_flags(&self, connection: *mut c_void) -> RuntimeResult<i32> {
         Ok(unsafe {
@@ -697,7 +697,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         time: f32,
         lag: f32,
     ) -> RuntimeResult<f32> {
-        if { self.class_is(actor, "Engine.Pawn")? } {
+        if self.class_is(actor, "Engine.Pawn")? {
             unsafe { crate::pawn_sense::get_net_priority(actor.cast(), sent.cast(), time, lag) }
                 .map_err(|_| RuntimeError::new("APawn::GetNetPriority failed"))
         } else {

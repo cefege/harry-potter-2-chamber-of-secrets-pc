@@ -778,19 +778,19 @@ unsafe fn frand(s: &impl ParticleFxOps) -> Result<f32, i32> {
 /// # Safety
 /// `s` must be populated.
 unsafe fn frand_range(s: &impl ParticleFxOps, lo: f32, hi: f32) -> Result<f32, i32> {
-    Ok({ unsafe { s.app_frand_range(lo, hi)? } })
+    Ok(unsafe { s.app_frand_range(lo, hi)? })
 }
 
 /// # Safety
 /// `s` must be populated.
 unsafe fn sin_f(s: &impl ParticleFxOps, x: f32) -> Result<f32, i32> {
-    Ok({ unsafe { s.sin_float(x)? } })
+    Ok(unsafe { s.sin_float(x)? })
 }
 
 /// # Safety
 /// `s` must be populated.
 unsafe fn cos_f(s: &impl ParticleFxOps, x: f32) -> Result<f32, i32> {
-    Ok({ unsafe { s.cos_float(x)? } })
+    Ok(unsafe { s.cos_float(x)? })
 }
 
 /// `FCoords` for `UnitCoords * Location * Rotation`.

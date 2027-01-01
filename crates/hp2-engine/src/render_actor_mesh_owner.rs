@@ -535,7 +535,7 @@ pub(super) unsafe fn draw_collision_bounds(
         let class = access.native_class(name)?;
         Ok(unsafe { hp2_core::object_model::is_a(primitive.cast(), class.cast()) })
     };
-    if { class_is("Engine.Box")? } {
+    if class_is("Engine.Box")? {
         let bounds = unsafe { crate::collision_owner::actor_collision_box_local(access, actor)? };
         let bounds = hp2_core::math::FBox {
             min: bounds.min,

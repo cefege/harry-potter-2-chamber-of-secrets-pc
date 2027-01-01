@@ -145,13 +145,13 @@ mod tests {
         // 300 ASCII units (2 bytes each): the 257th unit would push byte_count
         // from 512 to 514, so it flushes the first 256 units (512 bytes) before
         // appending, then the remaining 44 units (88 bytes) flush at the end.
-        let text: Vec<Tchar> = std::iter::repeat(b'A' as Tchar).take(300).collect();
+        let text: Vec<Tchar> = std::iter::repeat_n(b'A' as Tchar, 300).collect();
         let flushes = run(&text);
         assert_eq!(flushes.len(), 2);
         assert_eq!(flushes[0].len(), 512);
         assert_eq!(flushes[1].len(), 88);
-        assert!(flushes[0].iter().copied().eq(std::iter::repeat([0x41, 0x00]).take(256).flatten()));
-        assert!(flushes[1].iter().copied().eq(std::iter::repeat([0x41, 0x00]).take(44).flatten()));
+        assert!(flushes[0].iter().copied().eq(std::iter::repeat_n([0x41, 0x00], 256).flatten()));
+        assert!(flushes[1].iter().copied().eq(std::iter::repeat_n([0x41, 0x00], 44).flatten()));
     }
 
     #[test]

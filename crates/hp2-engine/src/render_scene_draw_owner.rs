@@ -96,18 +96,18 @@ impl<'a> CoreDrawOps<'a> {
         let actor = if view.is_null() {
             ptr::null_mut()
         } else {
-            { (*view).actor.cast::<AActor>() }
+            (*view).actor.cast::<AActor>()
         };
         let level = { (*frame).level.cast::<ULevel>() };
         let model = if level.is_null() {
             ptr::null_mut()
         } else {
-            { (*level).model.cast::<UModel>() }
+            (*level).model.cast::<UModel>()
         };
         let device = if view.is_null() {
             ptr::null_mut()
         } else {
-            { (*view).ren_dev.cast::<URenderDevice>() }
+            (*view).ren_dev.cast::<URenderDevice>()
         };
         match op {
             DrawOperation::Frame => {
@@ -125,9 +125,9 @@ impl<'a> CoreDrawOps<'a> {
                 let actor_ref = { &*actor };
                 packet.p[0] = nodes.data;
                 packet.p[4] = actor_ref.region.zone;
-                packet.n[0] = { (*device).span_based as i32 };
-                packet.n[1] = { (*actor.cast::<APlayerPawn>()).rend_map };
-                packet.n[2] = { (*model).light_map.num };
+                packet.n[0] = (*device).span_based as i32;
+                packet.n[1] = (*actor.cast::<APlayerPawn>()).rend_map;
+                packet.n[2] = (*model).light_map.num;
                 packet.n[3] = i32::from((*client).no_lighting());
                 packet.n[4] = actor_ref.region.i_leaf;
                 packet.n[5] = i32::from((*device).coronas());

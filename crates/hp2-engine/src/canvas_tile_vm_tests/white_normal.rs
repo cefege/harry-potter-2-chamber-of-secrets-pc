@@ -27,7 +27,7 @@ unsafe fn replacement(a: CoreAccess<'_>, object: *mut UObject, function: *mut UF
         || unsafe { (*frame).object.cast::<UCanvas>() } != selection.canvas
     { return Err(RuntimeError::new("white fixture current body mismatch")); }
     let mut statements = ScriptBodyStatements::new();
-    while let Some(_) = unsafe { statements.begin(a, frame)? } {
+    while unsafe { statements.begin(a, frame)? }.is_some() {
         let live = unsafe { (*frame).code.cast_const() };
         let current = SITES.iter().position(|(site, _)| live == unsafe { selection.base.add(*site) });
         let step = if let Some(i) = current {

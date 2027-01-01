@@ -1017,7 +1017,7 @@ impl<'a, C: Scope> Frame<'a, C> {
         // A return value is delivered through separate storage, as every interpreter call does.
         let return_extent = signature.fields.iter()
             .find(|field| field.property_flags & CPF_RETURN_PARM != 0)
-            .map(|field| field.element_size * field.array_dim as usize);
+            .map(|field| field.element_size * field.array_dim);
         let result_size = return_extent.unwrap_or(0);
         if size > params.1 || result_size > result.1 || align > 16 {
             return Err(self.native_call_error(callee, native_opcode,

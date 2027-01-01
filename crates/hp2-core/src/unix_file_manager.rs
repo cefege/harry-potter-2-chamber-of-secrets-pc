@@ -542,11 +542,10 @@ impl Hp2UnixManagerServices {
             return self.failure(false, 0);
         };
         let mut open = self.path_leaf(L::OpenRead, &path)?;
-        if open.handle.is_null() && self.missing(open.error) {
-            if let (Some(recovered), _) = self.recover(&path, false)? {
+        if open.handle.is_null() && self.missing(open.error)
+            && let (Some(recovered), _) = self.recover(&path, false)? {
                 open = self.path_leaf(L::OpenRead, &recovered)?;
             }
-        }
         let file = open.handle;
         if file.is_null() {
             return self.failure(false, 1);
@@ -582,11 +581,10 @@ impl Hp2UnixManagerServices {
         if flags & self.no_replace != 0 && existing.is_some() {
             return Ok(ptr::null_mut());
         }
-        if flags & self.even_read_only != 0 {
-            if let Some(existing) = &existing {
+        if flags & self.even_read_only != 0
+            && let Some(existing) = &existing {
                 self.make_writable(existing)?;
             }
-        }
         let write_path = if let Some(existing) = existing {
             existing
         } else {
@@ -791,11 +789,10 @@ impl Hp2UnixManagerServices {
         if ambiguous || (r.a == 0 && existing_dest.is_some()) {
             return Ok(false);
         }
-        if r.b != 0 {
-            if let Some(existing) = &existing_dest {
+        if r.b != 0
+            && let Some(existing) = &existing_dest {
                 self.make_writable(existing)?;
             }
-        }
         let dest = if let Some(existing) = existing_dest {
             existing
         } else {
@@ -935,12 +932,11 @@ impl Hp2UnixManagerServices {
         };
         let pattern = Path::new(if pattern.is_empty() { b"*" } else { pattern });
         let mut open = self.path_leaf(L::OpenDirectory, &dir)?;
-        if open.handle.is_null() && self.missing(open.error) {
-            if let (Some(recovered), _) = self.recover(&dir, false)? {
+        if open.handle.is_null() && self.missing(open.error)
+            && let (Some(recovered), _) = self.recover(&dir, false)? {
                 dir = recovered;
                 open = self.path_leaf(L::OpenDirectory, &dir)?;
             }
-        }
         if open.handle.is_null() {
             return Ok(());
         }

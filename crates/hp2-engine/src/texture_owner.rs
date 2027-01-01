@@ -909,13 +909,13 @@ unsafe fn texture_lock_dispatch(
         }
         L::MipEmpty => {
             let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            { empty_mips(access, mip_array(texture, a != 0), b as i32)? };
+            empty_mips(access, mip_array(texture, a != 0), b as i32)?;
             Ok(0)
         }
         L::MipAppend => {
             let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
             let raw = { mip_array(texture, a != 0) };
-            { append_mip(access, raw)? };
+            append_mip(access, raw)?;
             let count = { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
             let mip = { mip_at(texture, a != 0, count - 1)? };
             if b != usize::MAX {
@@ -938,7 +938,7 @@ unsafe fn texture_lock_dispatch(
         L::MipAppendSized => {
             let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
             let raw = { mip_array(texture, false) };
-            { append_mip(access, raw)? };
+            append_mip(access, raw)?;
             let count = { ptr::read_unaligned(ptr::addr_of!((*raw).num)) };
             let mip = { mip_at(texture, false, count - 1)? };
             let u_bits = ((a >> 8) & 0xff) as u32;
@@ -962,7 +962,7 @@ unsafe fn texture_lock_dispatch(
                 return Err(error("Invalid texture mip data during Clear"));
             }
             if raw.num > 0 {
-                crate::tex::mip_clear({ std::slice::from_raw_parts_mut(raw.data.cast::<u8>(), raw.num as usize) });
+                crate::tex::mip_clear(std::slice::from_raw_parts_mut(raw.data.cast::<u8>(), raw.num as usize));
             }
             Ok(0)
         }
@@ -981,7 +981,7 @@ unsafe fn texture_lock_dispatch(
         }
         L::AssignMips => {
             let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            { assign_mips(access, texture, a != 0)? };
+            assign_mips(access, texture, a != 0)?;
             Ok(0)
         }
         L::VirtualInit => {
@@ -1020,13 +1020,13 @@ unsafe fn texture_lock_dispatch(
                 data.data = array.data.cast();
                 data.len = array.num;
             }
-            { (b as *mut texture_runtime::TextureRuntimeData).write_unaligned(data) };
+            (b as *mut texture_runtime::TextureRuntimeData).write_unaligned(data);
             Ok(0)
         }
         L::DataLoad => {
             let mip = { mip_at(texture, a != 0, b as i32)? };
             let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-            { lazy_array::lazy_array_load(access, mip_slots(mip))? };
+            lazy_array::lazy_array_load(access, mip_slots(mip))?;
             Ok(0)
         }
         L::InfoBegin => {
@@ -1075,7 +1075,7 @@ unsafe fn texture_lock_dispatch(
             let palette_index = if palette.is_null() {
                 0
             } else {
-                { ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).index)) as u32 }
+                ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).index)) as u32
             };
             {
                 ptr::addr_of_mut!((*info).u_scale).write_unaligned(lock.scale);

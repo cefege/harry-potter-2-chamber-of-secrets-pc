@@ -411,8 +411,8 @@ fn dispatch(
                 }
                 let position = argument as usize;
                 archive.seek_file(position)?;
-                if let Some(binding) = context.binding {
-                    if !archive.is_trans() && archive.linker_identity() == Some(binding.linker) {
+                if let Some(binding) = context.binding
+                    && !archive.is_trans() && archive.linker_identity() == Some(binding.linker) {
                         unsafe {
                             crate::core_loader::set_lazy_archive_position(
                                 context.access,
@@ -422,7 +422,6 @@ fn dispatch(
                             )?;
                         }
                     }
-                }
                 Ok(())
             }
         }

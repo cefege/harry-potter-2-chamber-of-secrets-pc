@@ -130,7 +130,7 @@ unsafe fn replacement(a: CoreAccess<'_>, object: *mut UObject, function: *mut UF
         || unsafe { ptr::addr_of!((*frame).object).read_unaligned().cast::<UCanvas>() } != selection.canvas
     { return Err(RuntimeError::new("geometry replacement is not the current admitted body")); }
     let mut statements = ScriptBodyStatements::new();
-    while let Some(_) = unsafe { statements.begin(a, frame)? } {
+    while unsafe { statements.begin(a, frame)? }.is_some() {
         let live = unsafe { ptr::addr_of!((*frame).code).read_unaligned().cast_const() };
         let flow = if live == unsafe { selection.base.add(CONTEXT) } {
             HANDOFFS.with(|count| count.set(count.get() + 1));

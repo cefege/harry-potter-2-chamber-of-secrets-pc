@@ -250,7 +250,7 @@ unsafe extern "C" fn s_level_far_move_actor(
                 nm(level as usize),
                 vec3("dest", arr(&d))
             ));
-            { (*actor.cast::<AActor>()).location = d };
+            (*actor.cast::<AActor>()).location = d;
             1
         });
     }
@@ -620,7 +620,7 @@ unsafe extern "C" fn s_trace_line_texture_hit(
                 nm(actor as usize)
             ));
             let (kind, hit, surf) = with_st(|s| (s.trace_kind, s.hit_loc, s.surf));
-            { ptr::write(out_location.cast::<FVector>(), fv3(hit)) };
+            ptr::write(out_location.cast::<FVector>(), fv3(hit));
             emit(format!("hook bsp_surf kind={kind}"));
             if kind != 0 {
                 surf as *mut c_void

@@ -1687,7 +1687,7 @@ mod tests {
                 // Model a native outer-object callback that grows the map and
                 // publishes this export while recursively loading its parent.
                 unsafe {
-                    (&mut (*state).objects).extend(std::iter::repeat_n(0, 64));
+                    (*state).objects.extend(std::iter::repeat_n(0, 64));
                     (&mut (*state).objects)[0] = 456;
                 }
                 // No &mut state or vector element survives this recursive call.

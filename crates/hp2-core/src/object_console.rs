@@ -322,11 +322,10 @@ unsafe fn refs(f: Flow<'_>, target: usize) -> Result<(), i32> {
                 mode: References::Count { target, count: 0 },
             };
             f.archive(object, 0, &mut state)?;
-            if let References::Count { count, .. } = state.mode {
-                if count != 0 {
+            if let References::Count { count, .. } = state.mode
+                && count != 0 {
                     f.object_log(E::Referencer, object, 0)?;
                 }
-            }
             Ok(())
         })?;
         f.object_log(E::Blank, 0, 0)?;

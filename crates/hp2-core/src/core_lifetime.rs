@@ -274,9 +274,8 @@ unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject, kind: NativeReco
 }
 
 fn remember(first: &mut Option<RuntimeError>, result: RuntimeResult<()>) {
-    if let Err(error) = result {
-        if first.is_none() { *first = Some(error); }
-    }
+    if let Err(error) = result
+        && first.is_none() { *first = Some(error); }
 }
 
 unsafe fn destroy_class(access: CoreAccess<'_>, class: *mut UClass) -> RuntimeResult<()> {

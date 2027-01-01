@@ -1177,7 +1177,7 @@ unsafe fn next_class_instance(
         let index = *cursor;
         *cursor += 1;
         let object = access.object_at(index);
-        if !object.is_null() && class_is_child_of({ (*object).class.cast() }, expected_class) {
+        if !object.is_null() && class_is_child_of((*object).class.cast(), expected_class) {
             return object;
         }
     }
