@@ -242,9 +242,9 @@ jobs:
           set -euo pipefail
           mkdir -p "out/linux-x64/.cmake/api/v1/query"
           touch "out/linux-x64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --preset linux-x64 -G Ninja -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
           # Settle SDL/libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset linux-x64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --preset linux-x64 -G Ninja -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
 
       - name: Agent and required-test contracts
         env:
@@ -356,9 +356,9 @@ jobs:
           set -euo pipefail
           mkdir -p "out/linux-arm64/.cmake/api/v1/query"
           touch "out/linux-arm64/.cmake/api/v1/query/codemodel-v2"
-          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --preset linux-arm64 -G Ninja -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
           # Settle SDL/libarchive probe sharing and Corrosion cache types before compilation.
-          cmake --preset linux-arm64 -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
+          cmake --preset linux-arm64 -G Ninja -DHP2_SHARED_TEST_CARGO_CACHE=ON -DPython3_EXECUTABLE="$(command -v python)"
 
       - name: Agent and required-test contracts
         env:
