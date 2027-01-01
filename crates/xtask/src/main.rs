@@ -18,15 +18,17 @@ usage:
       Clippy (-D warnings) for the hand-written workspace and the feature
       configurations that must stay clean.
   cargo xtask lint-targets [--list]
-      `lint` for the host, then for aarch64-unknown-linux-gnu and
-      x86_64-pc-windows-msvc, skipping crates that need a target sysroot.
+      `lint` for the host, then for aarch64-unknown-linux-gnu,
+      x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc, skipping crates
+      that need a target sysroot.
   cargo xtask check <crate> [--no-ctest] [--list]
       Clippy for the crate, its library unit tests, then the CTests that
       Build/crate_tests.toml maps to it, using the host's CMake preset.";
 
 /// Generated crates are excluded from linting.
 const GENERATED_CRATES: &str = "hp2-script-aot*";
-const CROSS_TARGETS: [&str; 2] = ["aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+const CROSS_TARGETS: [&str; 3] =
+    ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
 /// Crates (and feature configurations) that need a system sysroot or SDK for the
 /// target and so are not linted by `lint-targets` when cross-compiling.
 const CROSS_SKIPPED_CRATES: [&str; 2] = ["hp2-wgpu", "hp2-game"];
