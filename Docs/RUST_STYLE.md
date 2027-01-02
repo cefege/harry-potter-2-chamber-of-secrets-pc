@@ -73,7 +73,8 @@ build script reading `CARGO_CFG_TARGET_{OS,FAMILY,VENDOR,ENV}`.
   `linux_output.rs`, `mac_output_route.rs`); other modules ask `hp2_core::sys`.
 - **Platform code** may test the OS anywhere: `hp2-platform`, `hp2-game`, `hp2-mobile`,
   `hp2-bootstrap-paths`, `xtask`, `hp2-import`'s `archive.rs`, `hp2-wgpu`'s `lib.rs`
-  (surface and backend creation) and `hp2-render`'s `coretext_sys.rs`.
+  (surface and backend creation) and `frame.rs` (frame acquire and present), and
+  `hp2-render`'s `coretext_sys.rs`.
 - Every other hand-written crate and file tests no OS.
 
 The use site reads a capability, not the OS: add or extend a named predicate, constant,

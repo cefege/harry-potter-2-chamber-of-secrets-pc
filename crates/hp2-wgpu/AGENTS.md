@@ -12,7 +12,10 @@ window (`hp2-platform`). Comments that mention `hp2-ffi` or C++ describe removed
 ## Where things are
 
 - `lib.rs`: backend choice (`BackendChoice`: Auto/Metal/Vulkan/Dx12/Gl), instance,
-  adapter and device creation, surface configuration, `RenderLoop`, `lock_frame*`.
+  adapter and device creation, the `RenderLoop` and queued-batch types, native pacing.
+- `render_loop.rs`, `queue.rs`: `RenderLoop` targets/settings/readback; draw queueing.
+- `surface.rs`: surface configuration and present mode. `scene_frame.rs`: frame uniforms.
+- `frame.rs`: `lock_frame*`, batch dispatch and `unlock_frame`. Unit tests: `tests.rs`.
 - `driver_policy.rs`: render-device action ordering, texture selection, lifecycle.
 - `draw.rs`: tile, gouraud, complex-surface and post-process pipelines.
 - `texture.rs`, `texture/conversion.rs`: `ETextureFormat` conversion, cache, upload.

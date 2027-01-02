@@ -20,6 +20,7 @@ crates = [
 files = [
     "crates/hp2-import/src/archive.rs", # libarchive backend
     "crates/hp2-wgpu/src/lib.rs",       # surface creation and backend selection
+    "crates/hp2-wgpu/src/frame.rs",     # frame acquire/present: macOS display sync, emscripten GL
 ]
 
 [seams]
