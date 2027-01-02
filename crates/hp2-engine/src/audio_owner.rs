@@ -668,11 +668,7 @@ struct AudioExecContext<'a> {
     host: *mut crate::audio_core_host::CoreHost<'a>,
 }
 
-unsafe extern "C" fn invoke_audio_exec(
-    opaque: *mut std::ffi::c_void,
-    leaf: u32,
-    text: *const std::ffi::c_void,
-) -> i32 {
+unsafe fn invoke_audio_exec(opaque: *mut std::ffi::c_void, leaf: u32, text: *const std::ffi::c_void) -> i32 {
     use hp2_core::ansi::Tchar;
     let Some(context) = (unsafe { opaque.cast::<AudioExecContext<'_>>().as_mut() }) else {
         return 1;

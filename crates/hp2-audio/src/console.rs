@@ -27,7 +27,7 @@ pub struct Hp2AudioConsoleServices {
     pub opaque: *mut c_void,
     /// Return zero on success, otherwise the captured native failure status.
     /// `text` is the parsed argument tail for property writes, null otherwise.
-    pub invoke: unsafe extern "C" fn(*mut c_void, u32, *const c_void) -> i32,
+    pub invoke: unsafe fn(*mut c_void, u32, *const c_void) -> i32,
 }
 
 impl Hp2AudioConsoleServices {

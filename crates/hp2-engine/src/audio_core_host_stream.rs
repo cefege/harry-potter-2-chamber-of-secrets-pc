@@ -37,7 +37,7 @@ unsafe fn rooted_ogg_path(
     Ok(path)
 }
 
-unsafe extern "C" fn stream_source(
+unsafe fn stream_source(
     opaque: *mut c_void,
     bytes: *mut *const u8,
     length: *mut usize,

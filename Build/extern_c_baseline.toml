@@ -6,9 +6,8 @@
 # same change. `python3 Build/extern_c_inventory.py --tables --list` shows every item.
 
 [crates]
-"hp2-audio" = 12
 "hp2-core" = 792
-"hp2-engine" = 2510
+"hp2-engine" = 2508
 "hp2-ffi-support" = 1
 "hp2-game" = 84
 "hp2-launcher" = 93

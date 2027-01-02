@@ -50,12 +50,8 @@ struct Hp2Stream {
 /// Called synchronously under the lifecycle and selected stream locks. For XA,
 /// `bytes`/`length` describe loaded data. Otherwise `bytes` points to a terminated
 /// native TCHAR path and `length` is ignored. Storage remains valid until return.
-pub type Hp2StreamSource = unsafe extern "C" fn(
-    context: *mut c_void,
-    bytes: *mut *const u8,
-    length: *mut usize,
-    valid: *mut i32,
-) -> i32;
+pub type Hp2StreamSource =
+    unsafe fn(context: *mut c_void, bytes: *mut *const u8, length: *mut usize, valid: *mut i32) -> i32;
 
 unsafe extern "C" {
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
@@ -369,7 +365,7 @@ fn worker(runtime: Arc<Runtime>) {
 
 /// # Safety
 /// `output` is writable. The returned identity is opaque and must not be freed.
-pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_void) -> i32 {
+pub unsafe fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_void) -> i32 {
     guard("hp2_rs_stream_init", 1, || unsafe {
         *output = ptr::null_mut();
         let _lifecycle = lock(&LIFECYCLE);
@@ -412,7 +408,7 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
 }
 
 /// Returns the current opaque manager identity, or null before init/after shutdown.
-pub extern "C" fn hp2_rs_stream_manager() -> *mut c_void {
+pub fn hp2_rs_stream_manager() -> *mut c_void {
     guard("hp2_rs_stream_manager", ptr::null_mut(), || {
         lock(&RUNTIME).as_ref().map_or(ptr::null_mut(), |runtime| Arc::as_ptr(runtime).cast_mut().cast())
     })
@@ -422,7 +418,7 @@ pub extern "C" fn hp2_rs_stream_manager() -> *mut c_void {
 /// resources. Queued destinations may be written until this call returns.
 /// # Safety
 /// Do not call while this thread holds an Enter lease.
-pub unsafe extern "C" fn hp2_rs_stream_shutdown() -> i32 {
+pub unsafe fn hp2_rs_stream_shutdown() -> i32 {
     guard("hp2_rs_stream_shutdown", 1, || unsafe {
         let mut lifecycle = lock(&LIFECYCLE);
         let Some(runtime) = lock(&RUNTIME).clone() else {
@@ -521,7 +517,11 @@ unsafe fn create_resource(
 /// Source/context must remain valid synchronously. Destination holds
 /// chunk_size*initial_chunks writable bytes, with no sample-alignment requirement;
 /// Ogg TDD is caller-owned until success.
-pub unsafe extern "C" fn hp2_rs_stream_create(
+#[expect(
+    clippy::too_many_arguments,
+    reason = "keeps the former C entry point's positional signature; a parameter struct is a separate change"
+)]
+pub unsafe fn hp2_rs_stream_create(
     instance: *mut c_void,
     source: Hp2StreamSource,
     context: *mut c_void,
@@ -582,11 +582,7 @@ pub unsafe extern "C" fn hp2_rs_stream_create(
 /// requirement, until completed, cancelled, or destroy returns. Capacity counts
 /// outstanding completions, not only pending reads.
 /// In deterministic verification mode the read completes before this returns.
-pub unsafe extern "C" fn hp2_rs_stream_request(
-    instance: *mut c_void,
-    id: i32,
-    destination: *mut c_void,
-) -> i32 {
+pub unsafe fn hp2_rs_stream_request(instance: *mut c_void, id: i32, destination: *mut c_void) -> i32 {
     guard("hp2_rs_stream_request", 0, || unsafe {
         let _lifecycle = lock(&LIFECYCLE);
         let Some(runtime) = runtime(instance) else {
@@ -639,7 +635,7 @@ pub unsafe extern "C" fn hp2_rs_stream_request(
 
 /// # Safety
 /// Output pointers are writable; outputs remain unchanged when no completion is ready.
-pub unsafe extern "C" fn hp2_rs_stream_pop(
+pub unsafe fn hp2_rs_stream_pop(
     instance: *mut c_void,
     id: i32,
     destination: *mut *mut c_void,
@@ -675,7 +671,7 @@ pub unsafe extern "C" fn hp2_rs_stream_pop(
 
 /// # Safety
 /// Instance is the opaque Arc allocation identity, never dereferenced here.
-pub unsafe extern "C" fn hp2_rs_stream_alive(instance: *mut c_void, id: i32) -> i32 {
+pub unsafe fn hp2_rs_stream_alive(instance: *mut c_void, id: i32) -> i32 {
     guard("hp2_rs_stream_alive", 0, || unsafe {
         let _lifecycle = lock(&LIFECYCLE);
         let Some(runtime) = runtime(instance) else {
@@ -692,7 +688,7 @@ pub unsafe extern "C" fn hp2_rs_stream_alive(instance: *mut c_void, id: i32) -> 
 
 /// # Safety
 /// Queued destinations remain writable through this call when drain is nonzero.
-pub unsafe extern "C" fn hp2_rs_stream_destroy(instance: *mut c_void, id: i32, drain: i32) -> i32 {
+pub unsafe fn hp2_rs_stream_destroy(instance: *mut c_void, id: i32, drain: i32) -> i32 {
     guard("hp2_rs_stream_destroy", 0, || unsafe {
         let _lifecycle = lock(&LIFECYCLE);
         let Some(runtime) = runtime(instance) else {
@@ -719,7 +715,7 @@ pub unsafe extern "C" fn hp2_rs_stream_destroy(instance: *mut c_void, id: i32, d
 /// # Safety
 /// Enter/Leave must pair on the same thread. Do not call another operation on
 /// the held stream, or Init/Destroy, while holding its nonrecursive lock.
-pub unsafe extern "C" fn hp2_rs_stream_enter(instance: *mut c_void, id: i32) {
+pub unsafe fn hp2_rs_stream_enter(instance: *mut c_void, id: i32) {
     guard("hp2_rs_stream_enter", (), || {
         let Some(runtime) = runtime(instance) else {
             return;
@@ -741,7 +737,7 @@ pub unsafe extern "C" fn hp2_rs_stream_enter(instance: *mut c_void, id: i32) {
 /// # Safety
 /// Must match this thread's Enter; it remains valid while another thread is
 /// joining the worker in Destroy (which must never block Leave's lookup).
-pub unsafe extern "C" fn hp2_rs_stream_leave(instance: *mut c_void, id: i32) {
+pub unsafe fn hp2_rs_stream_leave(instance: *mut c_void, id: i32) {
     guard("hp2_rs_stream_leave", (), || {
         LEASES.with(|leases| {
             let mut leases = leases.borrow_mut();
@@ -814,7 +810,7 @@ mod tests {
         bytes: [u8; 15],
         status: i32,
     }
-    unsafe extern "C" fn xa_source(
+    unsafe fn xa_source(
         context: *mut c_void,
         bytes: *mut *const u8,
         length: *mut usize,
@@ -833,7 +829,7 @@ mod tests {
         calls: usize,
     }
 
-    unsafe extern "C" fn one_shot_xa_source(
+    unsafe fn one_shot_xa_source(
         context: *mut c_void,
         bytes: *mut *const u8,
         length: *mut usize,

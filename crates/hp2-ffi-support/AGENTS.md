@@ -20,7 +20,7 @@ or any exported symbol itself; each consumer owns its own exports.
 
 ## Entry points
 
-- `hp2-audio` `file_stream.rs` wraps its `extern "C"` stream callbacks in `guard`.
+- `hp2-audio` `file_stream.rs` wraps its stream entry points in `guard`.
 - `hp2-ini` `lib.rs` and `hp2-import` `util.rs` call `strerror` for error text.
 - No current caller of `install_log_sink` was found outside this crate.
 
