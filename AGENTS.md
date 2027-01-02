@@ -198,7 +198,9 @@ repeats it for aarch64 Linux and x64 Windows, skipping and naming the crates tha
 target sysroot, then lints `hp2-game` and `hp2-import --lib --no-default-features` for
 iOS, the iOS simulator and Android (compile-only; CI's `mobile` job). `cargo xtask deps`
 runs `cargo deny check` (`deny.toml`) and `cargo machete` over the hand-written crates;
-every exception there is narrow and commented, and pins never change to satisfy it. See
+every exception there is narrow and commented, and pins never change to satisfy it.
+`cargo xtask miri` runs the curated hp2-core unit tests under Miri on a dated nightly used
+only for that check (CI's `miri` job); treat every Miri error as a finding. See
 "Checking a change" in [Docs/BUILDING.md](Docs/BUILDING.md).
 
 Test harnesses (`Build/game_test.py`, `Tests/InputScriptSmoke.py`, `Build/perf_baseline.py`)

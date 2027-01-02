@@ -161,11 +161,13 @@ mod tests {
     #[test]
     fn loading_resolves_valid_package_local_index() {
         let mut context = context(true, 2);
+        // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
+        let context_ptr: *mut c_void = (&raw mut context).cast();
         let mut name = FName { index: 999 };
         let status = unsafe {
             load_name(
-                (&mut context as *mut TestContext).cast(),
-                (&mut context as *mut TestContext).cast(),
+                context_ptr,
+                context_ptr,
                 &mut name,
                 &SERVICES,
             )
@@ -178,11 +180,13 @@ mod tests {
     fn loading_rejects_negative_and_one_past_end_indexes() {
         for invalid in [-1, 3] {
             let mut context = context(true, invalid);
+            // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
+            let context_ptr: *mut c_void = (&raw mut context).cast();
             let mut name = FName { index: 999 };
             let status = unsafe {
                 load_name(
-                    (&mut context as *mut TestContext).cast(),
-                    (&mut context as *mut TestContext).cast(),
+                    context_ptr,
+                    context_ptr,
                     &mut name,
                     &SERVICES,
                 )
@@ -197,11 +201,13 @@ mod tests {
     #[test]
     fn saving_maps_global_index_before_compact_archive_write() {
         let mut context = context(false, 0);
+        // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
+        let context_ptr: *mut c_void = (&raw mut context).cast();
         let name = FName { index: 4 };
         let status = unsafe {
             save_name(
-                (&mut context as *mut TestContext).cast(),
-                (&mut context as *mut TestContext).cast(),
+                context_ptr,
+                context_ptr,
                 &name,
                 &SERVICES,
             )

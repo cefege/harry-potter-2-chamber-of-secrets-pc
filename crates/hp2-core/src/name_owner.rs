@@ -29,7 +29,9 @@ pub enum FindName {
 /// `Send` or `Sync`. Entry pointers remain stable until removal or shutdown.
 pub struct NameOwner {
     storage: NameStorage,
-    intrinsic_slab: Option<Box<[FNameEntry]>>,
+    /// Intrinsic entries, referenced by raw pointers from the table. A `Vec` rather than
+    /// a `Box<[_]>`: moving a `Box` asserts unique access and invalidates those pointers.
+    intrinsic_slab: Vec<FNameEntry>,
     _engine_thread: PhantomData<Rc<()>>,
 }
 
@@ -44,7 +46,7 @@ impl NameOwner {
     pub const fn new() -> Self {
         Self {
             storage: NameStorage::new(),
-            intrinsic_slab: None,
+            intrinsic_slab: Vec::new(),
             _engine_thread: PhantomData,
         }
     }
@@ -65,15 +67,21 @@ impl NameOwner {
             };
             slab.push(spec);
         }
-        let mut slab = slab.into_boxed_slice();
         for bin in 0..NAME_HASH_BINS {
             self.storage.bins[bin] = std::ptr::null_mut();
         }
         self.storage.names_len = 0;
         self.storage.available.clear();
-        for (index, entry) in slab.iter_mut().enumerate() {
+        // Every published pointer comes from this one base; the buffer is never reallocated
+        // or reborrowed afterwards, so the pointers stay valid until `memory_cleanup`.
+        let base = slab.as_mut_ptr();
+        for index in 0..count {
+            // SAFETY: `index < slab.len()` and the entry is not otherwise borrowed.
+            let entry_ptr = unsafe { base.add(index) };
+            // SAFETY: as above; this reference is derived from `entry_ptr`, so using it
+            // does not invalidate the pointer stored in the table.
+            let entry = unsafe { &mut *entry_ptr };
             entry.index = index as i32;
-            let entry_ptr = entry as *mut FNameEntry;
             let hash = name::strihash_text(&entry.name) as usize & (NAME_HASH_BINS - 1);
             entry.hash_next = self.storage.bins[hash].cast();
             self.storage.bins[hash] = entry_ptr;
@@ -83,7 +91,7 @@ impl NameOwner {
             }
             self.storage.set_entry(index as i32, entry_ptr);
         }
-        self.intrinsic_slab = Some(slab);
+        self.intrinsic_slab = slab;
         self.storage.initialized = true;
         Ok(())
     }
@@ -302,7 +310,7 @@ impl NameOwner {
         self.storage.names.clear();
         self.storage.names_len = 0;
         self.storage.available.clear();
-        self.intrinsic_slab = None;
+        self.intrinsic_slab = Vec::new();
         self.storage.initialized = false;
     }
 

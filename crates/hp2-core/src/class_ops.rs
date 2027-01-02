@@ -140,6 +140,14 @@ mod tests {
         2.0
     }
 
+    /// Identifies the registered slot by calling it. Function addresses are not a
+    /// stable identity (Rust may give one function several addresses; Miri does).
+    fn slot_value(ops: ActorOps) -> f32 {
+        let slot = ops.update_frequency.expect("slot set");
+        // SAFETY: the slots in these tests are the probes, which ignore the actor.
+        unsafe { slot(std::ptr::null()) }
+    }
+
     #[test]
     fn unregistered_class_has_no_record() {
         let class = 0x1000 as *mut c_void;
@@ -159,10 +167,7 @@ mod tests {
             );
         }
         let ops = actor_ops(class).expect("registered");
-        assert_eq!(
-            ops.update_frequency.unwrap() as usize,
-            probe_a as *const () as usize
-        );
+        assert_eq!(slot_value(ops), 1.0);
     }
 
     #[test]
@@ -182,10 +187,7 @@ mod tests {
             register_actor_ops(child, ancestor, ActorOps::default());
         }
         let ops = actor_ops(child).expect("registered");
-        assert_eq!(
-            ops.update_frequency.unwrap() as usize,
-            probe_a as *const () as usize
-        );
+        assert_eq!(slot_value(ops), 1.0);
     }
 
     #[test]
@@ -209,10 +211,7 @@ mod tests {
             );
         }
         let ops = actor_ops(child).expect("registered");
-        assert_eq!(
-            ops.update_frequency.unwrap() as usize,
-            probe_b as *const () as usize
-        );
+        assert_eq!(slot_value(ops), 2.0);
     }
 
     #[test]
@@ -232,10 +231,7 @@ mod tests {
             inherit_actor_ops(script_child, native);
         }
         let ops = actor_ops(script_child).expect("inherited");
-        assert_eq!(
-            ops.update_frequency.unwrap() as usize,
-            probe_a as *const () as usize
-        );
+        assert_eq!(slot_value(ops), 1.0);
     }
 
     #[test]

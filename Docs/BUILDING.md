@@ -391,6 +391,7 @@ cargo xtask lint                      # Clippy -D warnings for the hand-written 
 cargo xtask lint --target aarch64-unknown-linux-gnu
 cargo xtask lint-targets              # host, aarch64 Linux, x64 Windows, iOS and Android
 cargo xtask deps                      # cargo deny check + cargo machete
+cargo xtask miri                      # curated hp2-core unit tests under Miri (dated nightly)
 ```
 
 - `check <crate>` runs Clippy for the crate (and its extra feature sets), `cargo test
@@ -412,6 +413,14 @@ cargo xtask deps                      # cargo deny check + cargo machete
   no SDK, NDK or Xcode project needed) for exactly `-p hp2-game` and `-p hp2-import --lib
   --no-default-features`, without `--all-targets`; CI's `mobile` job (push, or
   `platform` `all`/`mobile`) runs the same six commands.
+- `miri` runs the hp2-core library unit-test modules listed in `MIRI_FILTERS`
+  (`crates/xtask/src/main.rs`) under Miri with the default Stacked Borrows model and no
+  Miri flags, using the dated nightly `MIRI_TOOLCHAIN` only for this check (install it with
+  `rustup toolchain install nightly-2026-11-02 --profile minimal --component miri
+  --component rust-src`). Modules that need the filesystem, libc wide-string FFI or inline
+  assembly are excluded there with the reason; a Miri error is a finding to fix, never a
+  reason to drop a module. CI's `miri` job (Ubuntu x64; push, or `platform` `all`/`miri`,
+  skipped in focused `ctest_regex` runs) runs the same command.
 - `deps` runs `cargo deny check` against [`deny.toml`](../deny.toml) (licenses, bans,
   advisories, sources) and `cargo machete` over the hand-written crates (generated
   `hp2-script-aot*` crates excluded). Install the tools with `cargo install --locked

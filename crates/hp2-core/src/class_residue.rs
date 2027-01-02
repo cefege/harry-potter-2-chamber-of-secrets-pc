@@ -604,8 +604,10 @@ mod tests {
         let mut c1 = FakeField::default();
         let mut c2 = FakeField::default();
         let mut c3 = FakeField::default();
-        c1.next = (&raw mut c2).cast();
+        // Link from the tail: writing `c2.next` directly after taking `&raw mut c2`
+        // would invalidate that pointer.
         c2.next = (&raw mut c3).cast();
+        c1.next = (&raw mut c2).cast();
 
         #[repr(C)]
         struct FakeStruct {
@@ -715,10 +717,13 @@ mod tests {
             is_pending_kill: fixture_pending_kill,
             modify: fixture_modify_counted,
         };
+        // One pointer for the fixture and the cleanup: a second `as_mut_ptr` reborrows
+        // `data` mutably and invalidates the first.
+        let data_ptr = data.as_mut_ptr();
         MODIFY_CALLS.with(|calls| calls.set(0));
-        MODIFY_SLOT.with(|slot| slot.set(data.as_mut_ptr()));
+        MODIFY_SLOT.with(|slot| slot.set(data_ptr));
         unsafe {
-            cleanup_destroyed(structure_ptr, data.as_mut_ptr().cast(), &services)
+            cleanup_destroyed(structure_ptr, data_ptr.cast(), &services)
                 .expect("editor object-reference cleanup");
         }
         assert!(data[0].is_null());

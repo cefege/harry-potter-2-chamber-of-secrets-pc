@@ -28,7 +28,10 @@ usage:
       Build/crate_tests.toml maps to it, using the host's CMake preset.
   cargo xtask deps [--list]
       cargo deny check (deny.toml) and cargo machete; both tools must be
-      installed with `cargo install --locked`.";
+      installed with `cargo install --locked`.
+  cargo xtask miri [--list]
+      The curated hp2-core library unit-test modules under Miri, with the dated
+      nightly in MIRI_TOOLCHAIN (installed with the miri and rust-src components).";
 
 /// Generated crates are excluded from linting.
 const GENERATED_CRATES: &str = "hp2-script-aot*";
@@ -44,6 +47,69 @@ const CROSS_SKIPPED_CONFIGS: [&str; 2] =
 const MOBILE_TARGETS: [&str; 3] = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android"];
 const MOBILE_SELECTIONS: [&[&str]; 2] =
     [&["-p", "hp2-game", "-p", "hp2-mobile"], &["-p", "hp2-import", "--lib", "--no-default-features"]];
+
+/// Miri needs a nightly; this dated one (the same as CI's `web` job) is used only for
+/// `cargo xtask miri` and CI's `miri` job. The pinned toolchain is unchanged.
+const MIRI_TOOLCHAIN: &str = "nightly-2026-11-02";
+/// hp2-core library unit-test filters that pass under Miri with default features, the
+/// default Stacked Borrows model and no Miri flags. libtest filters are substrings, so
+/// each is a `<module>::` path prefix that matches no excluded module (`path::tests::`
+/// because `path::` also matches `unix_path::`).
+///
+/// Excluded modules, by the Miri stop that rules them out (not findings in the code):
+/// - Filesystem or `HP2_ARTIFACT_DIR` fixtures, which isolation rejects: `config_ini`,
+///   `content_profile`, `core_loader`, `core_metadata`, `core_property_text`,
+///   `core_save`, `frame_free_native` (reads config through `CoreOwner`),
+///   `native_runtime_init`, `package_file_owner`, `script_diagnostics`, `script_state`,
+///   `script_state_binding`, `script_state_runtime`, `unix_file_manager_owner`,
+///   `ansi_trace` (`unlink`), `rng_seed` and `unix_process` (`_NSGetExecutablePath`, fork).
+/// - libc wide-string FFI (`wcscasecmp`/`wcsncasecmp` in `ansi`) Miri cannot call:
+///   `command`, `core_ucc`, `localize`, `parse_integer`, `parse_object`, `parse_scalar`,
+///   `script_aot`, `search`, `text_parse`, `ucc`.
+/// - Inline assembly: `math`. Only `#[ignore]`d tests: `script_runtime`.
+/// - Time: `sha256::tests::fips_180_4_vectors_and_chunk_boundaries` passes but its
+///   one-million-byte vector takes about four minutes under Miri; the layout test runs.
+const MIRI_FILTERS: &[&str] = &[
+    "ansi::",
+    "app_format::",
+    "array_archive::",
+    "cache_id::",
+    "class_dependency_archive::",
+    "class_lifecycle::",
+    "class_ops::",
+    "class_residue::",
+    "compact_index::",
+    "core_net_archive::",
+    "crc::",
+    "expression_archive::",
+    "fast_hash::",
+    "fstring_archive::",
+    "ftime_archive::",
+    "guid::",
+    "linker_name_archive::",
+    "linker_record_archive::",
+    "linker_runtime::",
+    "md5::",
+    "mem::",
+    "native_property_offsets::",
+    "object_bootstrap::",
+    "object_config::",
+    "object_model::",
+    "output_device_file::",
+    "package_flow::",
+    "package_summary_archive::",
+    "path::tests::",
+    "printf_format::",
+    "rng_private::",
+    "sha256::tests::context_layout_matches_cc_sha256_ctx",
+    "spc::",
+    "state_resume_boundary::",
+    "stock_input_fix::",
+    "tokenize::",
+    "transaction::",
+    "unix_file_manager::",
+    "unix_path::",
+];
 
 /// One external command, printed the way a shell user would type it.
 struct Step {
@@ -150,6 +216,38 @@ fn deps(root: &Path, list_only: bool) -> Result<()> {
         require_cargo_tool(root, "machete", "cargo-machete")?;
     }
     run_all(root, &steps, list_only)
+}
+
+/// `cargo miri test` for the curated hp2-core modules, through `rustup run` so the
+/// dated nightly is selected even though `cargo xtask` itself runs on the pinned one.
+fn miri_step() -> Step {
+    let mut step = Step::new(
+        "rustup",
+        &["run", MIRI_TOOLCHAIN, "cargo", "miri", "test", "--locked", "-p", "hp2-core", "--lib", "--"],
+    );
+    step.args.extend(MIRI_FILTERS.iter().map(|filter| (*filter).to_owned()));
+    step
+}
+
+/// Fails with installation guidance unless Miri is installed for `toolchain`.
+fn require_miri(root: &Path, toolchain: &str) -> Result<()> {
+    let probe = Step::new("rustup", &["run", toolchain, "cargo", "miri", "--version"]);
+    match probe.command(root).output() {
+        Ok(output) if output.status.success() => Ok(()),
+        _ => Err(format!(
+            "Miri for {toolchain} is not installed (the toolchain or its miri component is \
+             missing); install it with `rustup toolchain install {toolchain} --profile minimal \
+             --component miri --component rust-src`"
+        )
+        .into()),
+    }
+}
+
+fn miri(root: &Path, list_only: bool) -> Result<()> {
+    if !list_only {
+        require_miri(root, MIRI_TOOLCHAIN)?;
+    }
+    run_all(root, &[miri_step()], list_only)
 }
 
 /// The workspace lint for `target` (the host when `None`). `cross` drops the
@@ -342,6 +440,7 @@ fn run(args: &[String]) -> Result<()> {
         (Some("lint"), ["--target", target]) => run_all(&root, &lint_steps(Some(target), false), list_only),
         (Some("lint-targets"), []) => lint_targets(&root, list_only),
         (Some("deps"), []) => deps(&root, list_only),
+        (Some("miri"), []) => miri(&root, list_only),
         (Some("check"), [krate]) => check(&root, krate, true, list_only),
         (Some("check"), [krate, "--no-ctest"] | ["--no-ctest", krate]) => {
             check(&root, krate, false, list_only)
@@ -362,5 +461,36 @@ fn main() -> ExitCode {
             eprintln!("xtask: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn miri_runs_the_curated_filters_with_the_dated_nightly() {
+        let step = miri_step();
+        let line = step.display();
+        assert!(line.starts_with(&format!(
+            "rustup run {MIRI_TOOLCHAIN} cargo miri test --locked -p hp2-core --lib -- "
+        )));
+        assert_eq!(&step.args[step.args.len() - MIRI_FILTERS.len()..], MIRI_FILTERS);
+    }
+
+    #[test]
+    fn miri_filters_are_sorted_unique_module_paths() {
+        assert!(MIRI_FILTERS.windows(2).all(|pair| pair[0] < pair[1]), "keep MIRI_FILTERS sorted and unique");
+        for filter in MIRI_FILTERS {
+            assert!(filter.contains("::") && !filter.starts_with("::"), "{filter} is not a module path");
+        }
+    }
+
+    #[test]
+    fn missing_miri_toolchain_names_the_install_command() {
+        let error = require_miri(&workspace_root(), "nightly-1970-01-01").expect_err("no such toolchain");
+        assert!(error.to_string().contains(
+            "rustup toolchain install nightly-1970-01-01 --profile minimal --component miri --component rust-src"
+        ));
     }
 }

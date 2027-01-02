@@ -2830,7 +2830,10 @@ mod tests {
                     Ok(0)
                 }
                 L::TerminateText => {
-                    unsafe { *(a as *mut u16).add(b) = 0 };
+                    // `b` is a signed TCHAR offset carried in a `usize`: `resolve_config`
+                    // passes `usize::MAX` for `key[-1]`. `add` would be an out-of-range
+                    // offset (undefined behaviour); wrapping gives the native `key - 1`.
+                    unsafe { *(a as *mut u16).wrapping_add(b) = 0 };
                     Ok(0)
                 }
                 L::ConfigGet => {

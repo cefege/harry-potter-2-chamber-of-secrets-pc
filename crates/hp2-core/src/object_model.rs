@@ -97,21 +97,42 @@ mod tests {
         }
     }
 
-    #[expect(clippy::vec_box, reason = "each class links to its parent by raw pointer; boxing keeps those addresses independent of the Vec")]
-    fn make_chain(depth: usize) -> Vec<Box<FakeClass>> {
-        let mut classes: Vec<Box<FakeClass>> = (0..depth).map(|_| Box::new(new_fake())).collect();
-        for i in (1..depth).rev() {
-            let parent: *mut c_void = (&mut *classes[i - 1] as *mut FakeClass).cast();
-            classes[i].super_field = parent;
+    /// A superclass chain, index 0 the root. The classes link to each other by raw
+    /// pointer, so they are owned as raw allocations: reborrowing a `Box` to take a
+    /// pointer would assert unique access and invalidate the links already stored.
+    struct Chain(Vec<*mut FakeClass>);
+
+    impl Chain {
+        fn new(depth: usize) -> Self {
+            let classes: Vec<*mut FakeClass> =
+                (0..depth).map(|_| Box::into_raw(Box::new(new_fake()))).collect();
+            for i in 1..depth {
+                // SAFETY: both pointers are live allocations owned by this chain.
+                let (class, parent) = (classes[i], classes[i - 1]);
+                unsafe { (*class).super_field = parent.cast() };
+            }
+            Self(classes)
         }
-        classes
+
+        fn class(&self, index: usize) -> *mut c_void {
+            self.0[index].cast()
+        }
+    }
+
+    impl Drop for Chain {
+        fn drop(&mut self) {
+            for &class in &self.0 {
+                // SAFETY: each pointer came from `Box::into_raw` in `Chain::new`.
+                drop(unsafe { Box::from_raw(class) });
+            }
+        }
     }
 
     #[test]
     fn is_a_walks_the_super_field_chain_and_matches_any_ancestor() {
-        let mut chain = make_chain(3);
-        let leaf_class: *mut c_void = (&mut *chain[2] as *mut FakeClass).cast();
-        let root_class: *mut c_void = (&mut *chain[0] as *mut FakeClass).cast();
+        let chain = Chain::new(3);
+        let leaf_class: *mut c_void = chain.class(2);
+        let root_class: *mut c_void = chain.class(0);
         let mut object = new_fake().object;
         object.class = leaf_class;
         let object_ptr: *const c_void = (&raw const object).cast();
@@ -122,9 +143,9 @@ mod tests {
 
     #[test]
     fn is_a_rejects_an_unrelated_class_and_accepts_null_as_the_universal_base() {
-        let mut chain = make_chain(2);
+        let chain = Chain::new(2);
         let other = Box::new(new_fake());
-        let leaf_class: *mut c_void = (&mut *chain[1] as *mut FakeClass).cast();
+        let leaf_class: *mut c_void = chain.class(1);
         let other_class: *const c_void = (&*other as *const FakeClass).cast();
         let mut object = new_fake().object;
         object.class = leaf_class;
@@ -140,10 +161,10 @@ mod tests {
 
     #[test]
     fn is_child_of_matches_the_class_itself_and_every_ancestor_but_not_null() {
-        let chain = make_chain(3);
-        let leaf: *const c_void = (&*chain[2] as *const FakeClass).cast();
-        let mid: *const c_void = (&*chain[1] as *const FakeClass).cast();
-        let root: *const c_void = (&*chain[0] as *const FakeClass).cast();
+        let chain = Chain::new(3);
+        let leaf: *const c_void = chain.class(2).cast_const();
+        let mid: *const c_void = chain.class(1).cast_const();
+        let root: *const c_void = chain.class(0).cast_const();
         assert!(unsafe { is_child_of(leaf, leaf) });
         assert!(unsafe { is_child_of(leaf, mid) });
         assert!(unsafe { is_child_of(leaf, root) });
@@ -152,10 +173,10 @@ mod tests {
 
     #[test]
     fn is_child_of_rejects_a_descendant_and_an_unrelated_class() {
-        let chain = make_chain(2);
+        let chain = Chain::new(2);
         let other = Box::new(new_fake());
-        let root: *const c_void = (&*chain[0] as *const FakeClass).cast();
-        let leaf: *const c_void = (&*chain[1] as *const FakeClass).cast();
+        let root: *const c_void = chain.class(0).cast_const();
+        let leaf: *const c_void = chain.class(1).cast_const();
         let other_class: *const c_void = (&*other as *const FakeClass).cast();
         assert!(!unsafe { is_child_of(root, leaf) });
         assert!(!unsafe { is_child_of(leaf, other_class) });

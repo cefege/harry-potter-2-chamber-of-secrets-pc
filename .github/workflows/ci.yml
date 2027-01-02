@@ -20,6 +20,7 @@ on:
           - windows-x64
           - windows-arm64
           - mobile
+          - miri
       ctest_regex:
         description: Run only matching data-none CTests; leave blank for the complete job
         type: string
@@ -879,6 +880,31 @@ jobs:
         run: |
           cargo clippy --locked --target aarch64-linux-android -p hp2-game -p hp2-mobile -- -D warnings
           cargo clippy --locked --target aarch64-linux-android -p hp2-import --lib --no-default-features -- -D warnings
+
+  # Miri over the curated hp2-core library unit tests: `cargo xtask miri` runs the same
+  # command locally, and crates/xtask/src/main.rs holds the list, every exclusion and the
+  # dated nightly (MIRI_TOOLCHAIN), used only here; the pinned toolchain is unchanged.
+  miri:
+    if: github.event_name != 'workflow_dispatch' || ((inputs.platform == 'all' || inputs.platform == 'miri') && inputs.ctest_regex == '')
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain and the Miri nightly
+        run: |
+          set -euo pipefail
+          channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "${channel}" --profile minimal
+          nightly="$(sed -n 's/^const MIRI_TOOLCHAIN: &str = "\(.*\)";$/\1/p' crates/xtask/src/main.rs)"
+          test -n "${nightly}"
+          rustup toolchain install "${nightly}" --profile minimal --component miri --component rust-src
+          rustup show active-toolchain
+
+      - name: Miri (curated hp2-core unit tests)
+        if: inputs.ctest_regex == ''
+        run: cargo xtask miri
 
   cask:
     if: github.event_name != 'workflow_dispatch' || (inputs.platform == 'all' && inputs.ctest_regex == '')
