@@ -41,6 +41,12 @@ usage:
       Build/os_cfg_allowlist.toml, or when a legacy file's recorded count is
       wrong (Docs/RUST_STYLE.md, \"OS conditionals\"). --inventory prints the
       per-crate, per-file table instead.
+  cargo xtask extern-c [--inventory] [--list]
+      Fails when a crate's count of Rust-to-Rust `extern \"C\" fn` items
+      (service/ops table fields, the functions assigned to them, and other
+      Rust fn pointers) differs from Build/extern_c_baseline.toml
+      (Docs/RUST_STYLE.md, \"Internal calls\"). --inventory prints the
+      per-crate family table and the per-table inventory instead.
   cargo xtask miri [--list]
       The curated hp2-core library unit-test modules under Miri, with the dated
       nightly in MIRI_TOOLCHAIN (installed with the miri and rust-src components).";
@@ -62,6 +68,8 @@ const MOBILE_SELECTIONS: [&[&str]; 2] =
 
 /// The OS-conditional inventory and ratchet (standard-library Python).
 const OS_CFG_SCRIPT: &str = "Build/os_cfg_inventory.py";
+/// The Rust-to-Rust C ABI inventory and ratchet (standard-library Python).
+const EXTERN_C_SCRIPT: &str = "Build/extern_c_inventory.py";
 /// The Python launcher: Windows installs `python`, other hosts `python3`.
 const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
@@ -262,6 +270,10 @@ fn require_miri(root: &Path, toolchain: &str) -> Result<()> {
 
 fn os_cfg_step(inventory: bool) -> Step {
     Step::new(PYTHON, &["-B", OS_CFG_SCRIPT, if inventory { "--files" } else { "--check" }])
+}
+
+fn extern_c_step(inventory: bool) -> Step {
+    Step::new(PYTHON, &["-B", EXTERN_C_SCRIPT, if inventory { "--tables" } else { "--check" }])
 }
 
 fn miri(root: &Path, list_only: bool) -> Result<()> {
@@ -481,6 +493,8 @@ fn run(args: &[String]) -> Result<()> {
         (Some("miri"), []) => miri(&root, list_only),
         (Some("os-cfg"), []) => run_all(&root, &[os_cfg_step(false)], list_only),
         (Some("os-cfg"), ["--inventory"]) => run_all(&root, &[os_cfg_step(true)], list_only),
+        (Some("extern-c"), []) => run_all(&root, &[extern_c_step(false)], list_only),
+        (Some("extern-c"), ["--inventory"]) => run_all(&root, &[extern_c_step(true)], list_only),
         (Some("check"), [krate]) => check(&root, krate, true, list_only),
         (Some("check"), [krate, "--no-ctest"] | ["--no-ctest", krate]) => {
             check(&root, krate, false, list_only)
@@ -524,6 +538,20 @@ mod tests {
         assert_eq!(os_cfg_step(false).display(), format!("{python} -B Build/os_cfg_inventory.py --check"));
         assert_eq!(os_cfg_step(true).display(), format!("{python} -B Build/os_cfg_inventory.py --files"));
         assert!(workspace_root().join(OS_CFG_SCRIPT).is_file());
+    }
+
+    #[test]
+    fn extern_c_runs_the_ratchet_or_the_inventory() {
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        assert_eq!(
+            extern_c_step(false).display(),
+            format!("{python} -B Build/extern_c_inventory.py --check")
+        );
+        assert_eq!(
+            extern_c_step(true).display(),
+            format!("{python} -B Build/extern_c_inventory.py --tables")
+        );
+        assert!(workspace_root().join(EXTERN_C_SCRIPT).is_file());
     }
 
     #[test]

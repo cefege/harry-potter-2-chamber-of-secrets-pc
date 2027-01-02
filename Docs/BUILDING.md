@@ -396,6 +396,8 @@ cargo xtask deps                      # cargo deny check + cargo machete
 cargo xtask miri                      # curated hp2-core unit tests under Miri (dated nightly)
 cargo xtask os-cfg                    # OS conditionals only in the allowed seams
 cargo xtask os-cfg --inventory        # per-crate/per-file table of OS conditionals
+cargo xtask extern-c                  # Rust-to-Rust extern "C" fn counts only fall
+cargo xtask extern-c --inventory      # extern "C" fn families and the service-table inventory
 ```
 
 - `fmt` runs `cargo fmt -p <crate>` for every hand-written crate (never the generated
@@ -423,6 +425,12 @@ cargo xtask os-cfg --inventory        # per-crate/per-file table of OS condition
   a legacy count that differs from the recorded one (see "OS conditionals" in
   [RUST_STYLE.md](RUST_STYLE.md)). CI's Linux x64 job runs it (skipped in focused
   `ctest_regex` runs).
+- `extern-c` runs `Build/extern_c_inventory.py --check` against
+  [`Build/extern_c_baseline.toml`](../Build/extern_c_baseline.toml): each crate's count of
+  `extern "C" fn` items that are Rust calling Rust (service/ops table fields, the functions
+  assigned to them, other Rust fn pointers) must equal the recorded one, so a new use fails
+  and a removal lowers the record in the same change (see "Internal calls" in
+  [RUST_STYLE.md](RUST_STYLE.md)). CI's Linux x64 job runs it next to `os-cfg`.
 - `lint` covers the workspace except the generated `hp2-script-aot*` crates, plus
   `hp2-engine --features renderer-wgpu` and, for Linux, `hp2-render --features
   freetype`.

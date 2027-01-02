@@ -91,3 +91,51 @@ counts. `cargo xtask os-cfg` (CI's Linux x64 job) fails when a conditional appea
 unlisted file, when a legacy count rises, and when it falls (lower the recorded number in
 the same change). `cargo xtask os-cfg --inventory` (`Build/os_cfg_inventory.py`) prints the
 per-crate and per-file table with a heuristic category for each conditional.
+
+## Internal calls
+
+The engine is Rust on both sides of every internal call, but the port kept the C++ ABI
+between modules: `#[repr(C)]` service/ops tables of `unsafe extern "C" fn` fields, the
+`extern "C" fn`s assigned to them, and other C-ABI fn pointers (continuations, visitors,
+leaf callbacks). Rust calling Rust does not need `extern "C"`. New code does not add it, and
+existing uses move to these shapes, one table (or one tight group) per change:
+
+- **A table that lets generic code be driven by a fake in tests** becomes a trait, following
+  the existing `*Ops` traits (`LoadMapOps`, `ScreenActorsOps`, `SaveGameOps`): `&self`
+  methods, `unsafe fn` when the caller must uphold pointer validity, `type Error` when the
+  C status is a failure channel, a generic `run_with<O: XOps>` policy, the production owner
+  as one implementation and the test fake as another. The fake asserts the same call
+  sequence as before.
+- **A table that is only indirection between modules of one crate** becomes direct calls.
+- **A fn pointer that is only stored and called in Rust** becomes a Rust-ABI pointer:
+  `unsafe fn(...)`, or `fn(...)` when the function body needs no `unsafe`.
+- **Keep `extern "C"`** for: the UnrealScript VM native table (`GNatives`, dispatched by
+  index: order and signature are a contract); callbacks handed to C libraries or the OS
+  (`qsort`, `atexit`, signal handlers, PulseAudio, Core Foundation, `objc_msgSend` casts);
+  exported symbols (`#[no_mangle]`, `#[export_name]`); and tables whose type the generated
+  compiled-script crates or `hp2-abi`'s generated layouts name (changing them needs
+  regeneration).
+
+A conversion is structural and keeps behaviour identical: the same functions in the same
+order with the same arguments; the same eager or lazy evaluation; the same status codes,
+first-error retention and partial side effects. A `*mut c_void` context becomes `&self` or
+`&mut self` only when no callback can reenter another through the same context; where one
+can (reentrant RNG hooks, relocating arenas), keep the raw pointer and say so, and never
+create aliasing `&mut`. Do not change `#[repr(C)]` structs that are part of saved, network
+or package bytes or of `hp2-abi`; a table's own `#[repr]` attribute stays unless removing it
+is argued separately.
+
+One observable difference is inherent and must be checked per conversion: the workspace
+unwinds on panic, and a panic cannot leave an `extern "C" fn`, so today it aborts the process
+there. Through a Rust-ABI call it unwinds instead, up to the nearest `catch_unwind` (the boot
+host's main-loop guard in `hp2-game`). Convert only callbacks whose bodies cannot panic on the
+paths they run (no indexing, `unwrap` or `expect` that the original guards did not already
+make unreachable), or record why unwinding there is acceptable.
+
+`cargo xtask extern-c` (CI's Linux x64 job) fails when a crate's count of Rust-to-Rust
+`extern "C" fn` occurrences (families a, b and g of `Build/extern_c_inventory.py`) differs
+from [`Build/extern_c_baseline.toml`](../Build/extern_c_baseline.toml): a new use fails, and a
+conversion lowers the record in the same change. `cargo xtask extern-c --inventory` prints the
+per-crate family table and, per table, its definition, fields, construction and call sites,
+crate boundary, static/raw-pointer storage and generated-code references; `--list` adds every
+occurrence with the reason for its family.

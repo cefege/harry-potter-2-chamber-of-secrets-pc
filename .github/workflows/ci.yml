@@ -273,6 +273,14 @@ jobs:
           cargo xtask os-cfg
           python3 -B Tests/OsCfgInventoryTests.py
 
+      # Rust-to-Rust `extern "C" fn` counts per crate (Build/extern_c_baseline.toml) may
+      # only fall (Docs/RUST_STYLE.md, "Internal calls"). Source text only, like os-cfg.
+      - name: Rust-to-Rust C ABI ratchet
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo xtask extern-c
+          python3 -B Tests/ExternCInventoryTests.py
+
       # cargo-deny (deny.toml: licenses, bans, advisories, sources) and cargo-machete over
       # the hand-written crates. Tool versions are pinned; raise them in a separate change.
       - name: Dependency hygiene

@@ -991,6 +991,10 @@ set_tests_properties(perf_baseline_tool_contracts PROPERTIES LABELS "fast;data-n
 hp2_add_behavior_test(os_cfg_inventory_contracts "${Python3_EXECUTABLE}" -B
     "${PROJECT_SOURCE_DIR}/Tests/OsCfgInventoryTests.py")
 set_tests_properties(os_cfg_inventory_contracts PROPERTIES LABELS "fast;data-none")
+# Build/extern_c_inventory.py: extern "C" fn families and the Rust-to-Rust ratchet.
+hp2_add_behavior_test(extern_c_inventory_contracts "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/Tests/ExternCInventoryTests.py")
+set_tests_properties(extern_c_inventory_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_render_scale_replay_contracts "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/RetailStockRenderScaleContracts.py")
 set_tests_properties(stock_render_scale_policy stock_render_scale_control stock_render_scale_launcher_parity stock_render_scale_replay_contracts
