@@ -102,11 +102,8 @@ fn parse_fidelity_manifest_bytes(text: &[u8]) -> Option<Vec<FidelityCheckpoint>>
             };
             let actor = json::string_member(&locator, "actor")?;
             let thread_slot = json::int_member(&locator, "thread_slot")?;
-            let path = if kind == RuntimeKind::Disk {
-                Some(json::string_member(&locator, "path")?)
-            } else {
-                None
-            };
+            let path =
+                if kind == RuntimeKind::Disk { Some(json::string_member(&locator, "path")?) } else { None };
             let line_index = if kind == RuntimeKind::Disk {
                 json::int_member(&locator, "line_index")?
             } else {
@@ -152,14 +149,15 @@ mod tests {
 
     #[test]
     fn rejects_nonpositive_or_incomplete_tick_rows() {
-        assert!(parse_fidelity_manifest_bytes(
-            br#"{"checkpoints":[{"id":"tick:0","position":"tick","tick":0}]}"#
-        ).is_none());
-        assert!(parse_fidelity_manifest_bytes(
-            br#"{"checkpoints":[{"id":"tick:1","position":"tick"}]}"#
-        ).is_none());
+        assert!(
+            parse_fidelity_manifest_bytes(br#"{"checkpoints":[{"id":"tick:0","position":"tick","tick":0}]}"#)
+                .is_none()
+        );
+        assert!(
+            parse_fidelity_manifest_bytes(br#"{"checkpoints":[{"id":"tick:1","position":"tick"}]}"#)
+                .is_none()
+        );
     }
-
 }
 
 /// Typed, source-specific result returned by the engine ABI leaf.
@@ -243,7 +241,8 @@ pub struct Hp2FidelityServices {
     /// `GetFidelityActiveSources`.
     pub audio_fidelity_source_count: unsafe extern "C" fn(engine: *mut c_void) -> i32,
     /// `appToAnsi(*Sources(Index).Id)`. Same buffer contract as `object_path_name` used to have.
-    pub audio_fidelity_source_id: unsafe extern "C" fn(engine: *mut c_void, index: i32, buf: *mut u8, cap: usize) -> i32,
+    pub audio_fidelity_source_id:
+        unsafe extern "C" fn(engine: *mut c_void, index: i32, buf: *mut u8, cap: usize) -> i32,
     /// `Sources(Index).Paused`.
     pub audio_fidelity_source_paused: unsafe extern "C" fn(engine: *mut c_void, index: i32) -> i32,
     /// Resolves the owning CutScene path and source-specific runtime cursor.
@@ -408,9 +407,7 @@ fn has_property(object: *mut c_void, name: &[u8]) -> bool {
     if class.is_null() {
         return false;
     }
-    unsafe {
-        !(svc.find_property)(class, nul_terminated(name).as_ptr() as *const c_char).is_null()
-    }
+    unsafe { !(svc.find_property)(class, nul_terminated(name).as_ptr() as *const c_char).is_null() }
 }
 
 /// Same lookup read as a `UBoolProperty`; `None` if the field does not
@@ -595,7 +592,10 @@ fn rotator_json(value: FRotator) -> String {
 /// retrying with an exactly sized buffer if the first call reports more
 /// bytes were available than the initial buffer held (matches the C++'s
 /// unbounded `std::string`; never silently truncates).
-fn fetch_text(object: *mut c_void, leaf: unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32) -> Vec<u8> {
+fn fetch_text(
+    object: *mut c_void,
+    leaf: unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32,
+) -> Vec<u8> {
     if object.is_null() {
         return Vec::new();
     }
@@ -773,7 +773,12 @@ impl State {
         for index in 0..count {
             let mut buffer = vec![0u8; NAME_BUFFER_CAP];
             let len = unsafe {
-                (self.services.audio_fidelity_source_id)(self.engine, index, buffer.as_mut_ptr(), buffer.len())
+                (self.services.audio_fidelity_source_id)(
+                    self.engine,
+                    index,
+                    buffer.as_mut_ptr(),
+                    buffer.len(),
+                )
             };
             let id = if len > 0 {
                 buffer.truncate((len as usize).min(buffer.len()));
@@ -782,10 +787,7 @@ impl State {
                 Vec::new()
             };
             let paused = unsafe { (self.services.audio_fidelity_source_paused)(self.engine, index) != 0 };
-            records.push(AudioRecord {
-                id,
-                state: if paused { "paused" } else { "playing" },
-            });
+            records.push(AudioRecord { id, state: if paused { "paused" } else { "playing" } });
         }
         records.sort_by(|a, b| {
             let folded_a = fold(&a.id);
@@ -864,7 +866,9 @@ impl State {
         }
         let mut value = vec![b'['];
         for (index, (thread, locator)) in threads.iter().enumerate() {
-            if index > 0 { value.push(b','); }
+            if index > 0 {
+                value.push(b',');
+            }
             value.extend_from_slice(&self.cutscene_observation(*thread, locator.as_ref()));
         }
         value.push(b']');
@@ -879,7 +883,9 @@ impl State {
         }
         let mut value = vec![b'['];
         for (index, (thread, _)) in threads.iter().enumerate() {
-            if index > 0 { value.push(b','); }
+            if index > 0 {
+                value.push(b',');
+            }
             if has_property(*thread, b"aCues") && has_property(*thread, b"nCues") {
                 Self::string_array_json(&self.string_array(*thread, b"aCues", b"nCues"), &mut value);
             } else {
@@ -904,13 +910,8 @@ impl State {
     fn build_runtime_locator(&self, thread: *mut c_void) -> Option<RuntimeLocator> {
         let mut actor_buffer = [0u8; NAME_BUFFER_CAP];
         let mut path_buffer = [0u8; NAME_BUFFER_CAP];
-        let mut result = Hp2RuntimeLocatorResult {
-            kind: 0,
-            thread_slot: -1,
-            cursor: -1,
-            actor_len: 0,
-            path_len: 0,
-        };
+        let mut result =
+            Hp2RuntimeLocatorResult { kind: 0, thread_slot: -1, cursor: -1, actor_len: 0, path_len: 0 };
         let status = unsafe {
             (self.services.build_runtime_locator)(
                 thread,
@@ -921,9 +922,13 @@ impl State {
                 &mut result,
             )
         };
-        if status <= 0 || result.thread_slot < 0 || result.cursor < 0
-            || result.actor_len <= 0 || result.actor_len as usize > actor_buffer.len()
-            || result.path_len < 0 || result.path_len as usize > path_buffer.len()
+        if status <= 0
+            || result.thread_slot < 0
+            || result.cursor < 0
+            || result.actor_len <= 0
+            || result.actor_len as usize > actor_buffer.len()
+            || result.path_len < 0
+            || result.path_len as usize > path_buffer.len()
         {
             return None;
         }
@@ -1063,7 +1068,11 @@ impl State {
         let mut readback_changed = false;
         for (index, pixel) in pixels.iter().enumerate() {
             let seed = ((index as u64).wrapping_mul(131).wrapping_add(17) & 255) as u8;
-            if pixel[0] != seed || pixel[1] != (seed ^ 0x5a) || pixel[2] != (seed ^ 0xa5) || pixel[3] != (seed ^ 0xff) {
+            if pixel[0] != seed
+                || pixel[1] != (seed ^ 0x5a)
+                || pixel[2] != (seed ^ 0xa5)
+                || pixel[3] != (seed ^ 0xff)
+            {
                 readback_changed = true;
                 break;
             }
@@ -1226,7 +1235,10 @@ impl State {
                 eprintln!("<HP2_FIDELITY> report_error=fidelity.report_unwritable path={}", self.report_path);
             }
             Err(ReportWriteError::WriteFailed) => {
-                eprintln!("<HP2_FIDELITY> report_error=fidelity.report_write_failed path={}", self.report_path);
+                eprintln!(
+                    "<HP2_FIDELITY> report_error=fidelity.report_write_failed path={}",
+                    self.report_path
+                );
             }
         }
     }

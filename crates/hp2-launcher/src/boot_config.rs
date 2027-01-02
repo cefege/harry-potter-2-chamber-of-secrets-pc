@@ -7,15 +7,8 @@
 
 use std::ffi::c_void;
 
-const LEGACY_RENDER_PREFIXES: &[&[u8]] = &[
-    b"D3DDrv.",
-    b"GlideDrv.",
-    b"SoftDrv.",
-    b"OpenGLDrv.",
-    b"XOpenGLDrv.",
-    b"VulkanDrv.",
-    b"WinDrv.",
-];
+const LEGACY_RENDER_PREFIXES: &[&[u8]] =
+    &[b"D3DDrv.", b"GlideDrv.", b"SoftDrv.", b"OpenGLDrv.", b"XOpenGLDrv.", b"VulkanDrv.", b"WinDrv."];
 
 /// Replaces the anonymous `IsLegacyRenderDevice` lambda (705-723): an
 /// ASCII case-insensitive *prefix* match (matching `appStrnicmp`, which
@@ -69,17 +62,10 @@ pub struct Hp2LauncherConfigServices {
     /// key, UTF-8 bytes are written into `buf` (capacity `cap`) and
     /// `*out_len` receives the written length; on a key not found,
     /// `*out_len` is written as `-1` and `buf` is untouched.
-    pub get_string: unsafe extern "C" fn(
-        *mut c_void,
-        Hp2LauncherConfigKey,
-        *mut u8,
-        usize,
-        *mut i32,
-    ) -> i32,
+    pub get_string: unsafe extern "C" fn(*mut c_void, Hp2LauncherConfigKey, *mut u8, usize, *mut i32) -> i32,
     /// `GConfig->SetString(TEXT("Engine.Engine"), <key>, <value>,
     /// TEXT("System"))` (732, 742, 752).
-    pub set_string:
-        unsafe extern "C" fn(*mut c_void, Hp2LauncherConfigKey, *const u8, usize) -> i32,
+    pub set_string: unsafe extern "C" fn(*mut c_void, Hp2LauncherConfigKey, *const u8, usize) -> i32,
     /// `debugf(NAME_Init, TEXT("%s"), Buffer)` (733, 743, 753) after
     /// converting the already fully formatted UTF-8 message.
     pub log_init: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32,
@@ -96,11 +82,7 @@ impl Hp2LauncherConfigServices {
         let mut buf = [0u8; 255 * 4];
         let mut len: i32 = -1;
         checked(unsafe { (self.get_string)(self.context, key, buf.as_mut_ptr(), buf.len(), &mut len) })?;
-        if len < 0 {
-            Ok(None)
-        } else {
-            Ok(Some(buf[..len as usize].to_vec()))
-        }
+        if len < 0 { Ok(None) } else { Ok(Some(buf[..len as usize].to_vec())) }
     }
 
     fn set(&self, key: Hp2LauncherConfigKey, value: &[u8]) -> Result<(), i32> {
@@ -135,25 +117,27 @@ pub unsafe fn apply(services: &Hp2LauncherConfigServices) -> Result<(), i32> {
     // one (736-745).
     for key in [GameRenderDevice, WindowedRenderDevice] {
         if let Some(current) = services.get(key)?
-            && is_legacy_render_device(&current) {
-                services.set(key, b"WgpuDrv.WgpuRenderDevice")?;
-                services.log(&format!(
-                    "Migrated [Engine.Engine] {}={} to WgpuDrv.WgpuRenderDevice",
-                    key.display_name(),
-                    String::from_utf8_lossy(&current)
-                ))?;
-            }
+            && is_legacy_render_device(&current)
+        {
+            services.set(key, b"WgpuDrv.WgpuRenderDevice")?;
+            services.log(&format!(
+                "Migrated [Engine.Engine] {}={} to WgpuDrv.WgpuRenderDevice",
+                key.display_name(),
+                String::from_utf8_lossy(&current)
+            ))?;
+        }
     }
 
     // ALAudio is the only shipped audio subsystem (747-754).
     if let Some(current) = services.get(AudioDevice)?
-        && !current.eq_ignore_ascii_case(b"ALAudio.ALAudioSubsystem") {
-            services.set(AudioDevice, b"ALAudio.ALAudioSubsystem")?;
-            services.log(&format!(
-                "Migrated [Engine.Engine] AudioDevice={} to ALAudio.ALAudioSubsystem",
-                String::from_utf8_lossy(&current)
-            ))?;
-        }
+        && !current.eq_ignore_ascii_case(b"ALAudio.ALAudioSubsystem")
+    {
+        services.set(AudioDevice, b"ALAudio.ALAudioSubsystem")?;
+        services.log(&format!(
+            "Migrated [Engine.Engine] AudioDevice={} to ALAudio.ALAudioSubsystem",
+            String::from_utf8_lossy(&current)
+        ))?;
+    }
 
     Ok(())
 }
@@ -274,12 +258,8 @@ mod tests {
 
     #[test]
     fn missing_viewport_manager_is_bound() {
-        let (sets, logs) = run(FakeStore {
-            viewport: None,
-            game_render: None,
-            windowed_render: None,
-            audio: None,
-        });
+        let (sets, logs) =
+            run(FakeStore { viewport: None, game_render: None, windowed_render: None, audio: None });
         assert_eq!(sets, vec![("ViewportManager", b"SDLDrv.SDLClient".to_vec())]);
         assert_eq!(logs, vec!["Bound [Engine.Engine] ViewportManager=SDLDrv.SDLClient"]);
     }
@@ -331,7 +311,9 @@ mod tests {
         assert_eq!(sets, vec![("AudioDevice", b"ALAudio.ALAudioSubsystem".to_vec())]);
         assert_eq!(
             logs,
-            vec!["Migrated [Engine.Engine] AudioDevice=WinDrv.WindowsAudioDevice to ALAudio.ALAudioSubsystem"]
+            vec![
+                "Migrated [Engine.Engine] AudioDevice=WinDrv.WindowsAudioDevice to ALAudio.ALAudioSubsystem"
+            ]
         );
     }
 

@@ -22,9 +22,9 @@
 //! their own `UObject`/`UClass` reflection leaves.
 
 use sha2::Digest;
+use std::ffi::{OsStr, OsString};
 use std::ffi::{c_char, c_void};
 use std::io::{Read, Write};
-use std::ffi::{OsStr, OsString};
 
 use super::trace_services::{self as svc, ansi, push_json_bool, push_json_string, write_report};
 
@@ -220,12 +220,7 @@ pub unsafe fn burn_write(texture: *mut c_void, spark_index: i32, offset: u32, be
         && texture == state.target
         && state.operation == Some(StepKind::Update)
     {
-        state.burn_writes.push(BurnWriteSample {
-            spark_index,
-            offset,
-            before,
-            value,
-        });
+        state.burn_writes.push(BurnWriteSample { spark_index, offset, before, value });
     }
 }
 
@@ -520,21 +515,15 @@ mod tests {
     // empty-input digest.
     #[test]
     fn sha256_hex_of_a_missing_file_is_empty() {
-        let path = std::env::temp_dir().join(format!(
-            "hp2_fire_texture_missing_{}_{}",
-            std::process::id(),
-            line!()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("hp2_fire_texture_missing_{}_{}", std::process::id(), line!()));
         assert!(sha256_hex(path.as_os_str()).is_empty());
     }
 
     #[test]
     fn sha256_hex_of_an_empty_file_is_the_well_known_empty_digest() {
-        let path = std::env::temp_dir().join(format!(
-            "hp2_fire_texture_empty_{}_{}",
-            std::process::id(),
-            line!()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("hp2_fire_texture_empty_{}_{}", std::process::id(), line!()));
         std::fs::write(&path, b"").unwrap();
         assert_eq!(
             sha256_hex(path.as_os_str()),
@@ -622,31 +611,18 @@ mod tests {
             first_speed_index: 5,
             first_speed_value: 9,
             operation: None,
-            burn_writes: vec![BurnWriteSample {
-                spark_index: 1,
-                offset: 100,
-                before: 10,
-                value: 20,
-            }],
+            burn_writes: vec![BurnWriteSample { spark_index: 1, offset: 100, before: 10, value: 20 }],
             steps: vec![Step {
                 name: StepKind::Lock.name(),
-                before: TextureState {
-                    realtime: false,
-                    dirty: false,
-                },
-                after: TextureState {
-                    realtime: true,
-                    dirty: true,
-                },
+                before: TextureState { realtime: false, dirty: false },
+                after: TextureState { realtime: true, dirty: true },
                 lock_reported_dirty: true,
             }],
             step_before: TextureState::default(),
         };
         let out = serialize(&state, &fake_services());
         let text = String::from_utf8(out).unwrap();
-        assert!(text.contains(
-            "\"first_speed_rand\":{\"index\":5,\"value\":9}"
-        ));
+        assert!(text.contains("\"first_speed_rand\":{\"index\":5,\"value\":9}"));
         assert!(text.contains(
             "\"burn_mip0_writes\":[{\"spark_index\":1,\"offset\":100,\"before\":10,\"value\":20}]"
         ));

@@ -36,8 +36,8 @@ use hp2_ini::launcher::Document;
 
 use crate::model::{
     ANISOTROPY_VALUES, ANTI_ALIASING_SAMPLE_VALUES, ControlMode, DataSource, Difficulty,
-    FRAME_RATE_LIMIT_VALUES, LauncherSettings, ObjectDetail, RENDER_SCALE_VALUES, ScreenMode,
-    TextureDetail, UI_SCALE_VALUES,
+    FRAME_RATE_LIMIT_VALUES, LauncherSettings, ObjectDetail, RENDER_SCALE_VALUES, ScreenMode, TextureDetail,
+    UI_SCALE_VALUES,
 };
 
 /// Replaces `Lower`.
@@ -181,16 +181,12 @@ fn format_general(value: f64, digits: i32) -> String {
     // threshold check and produced scientific notation for a value the
     // real C++ renders in fixed notation.
     let full_scientific = format!("{value:e}");
-    let (_, exp_str) = full_scientific
-        .split_once('e')
-        .expect("e-formatted float has an 'e'");
+    let (_, exp_str) = full_scientific.split_once('e').expect("e-formatted float has an 'e'");
     let exponent: i32 = exp_str.parse().expect("exponent is a valid integer");
     if exponent < -4 || exponent >= digits {
         let mantissa_decimals = (digits - 1).max(0) as usize;
         let formatted = format!("{value:.mantissa_decimals$e}");
-        let (mantissa, exp) = formatted
-            .split_once('e')
-            .expect("e-formatted float has an 'e'");
+        let (mantissa, exp) = formatted.split_once('e').expect("e-formatted float has an 'e'");
         let exp_value: i32 = exp.parse().unwrap_or(0);
         format!(
             "{}e{}{:02}",
@@ -246,13 +242,7 @@ fn load_number(doc: &Document, section: &str, key: &str, min: f64, max: f64, tar
     }
 }
 
-fn load_discrete_number(
-    doc: &Document,
-    section: &str,
-    key: &str,
-    accepted: &[f64],
-    target: &mut f64,
-) {
+fn load_discrete_number(doc: &Document, section: &str, key: &str, accepted: &[f64], target: &mut f64) {
     if let Some(text) = doc.get(section, key)
         && let Some(parsed) = number(&text)
         && accepted.contains(&parsed)
@@ -261,13 +251,7 @@ fn load_discrete_number(
     }
 }
 
-fn load_discrete_integer(
-    doc: &Document,
-    section: &str,
-    key: &str,
-    accepted: &[i32],
-    target: &mut i32,
-) {
+fn load_discrete_integer(doc: &Document, section: &str, key: &str, accepted: &[i32], target: &mut i32) {
     let Some(text) = doc.get(section, key) else {
         return;
     };
@@ -317,24 +301,9 @@ pub fn load_settings(game: &Document, user: &Document) -> LauncherSettings {
     let mut fullscreen = false;
     let mut borderless = false;
     let mut desktop = false;
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "StartupFullscreen",
-        &mut fullscreen,
-    );
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "BorderlessWindow",
-        &mut borderless,
-    );
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "UseDesktopResolution",
-        &mut desktop,
-    );
+    load_bool(game, "SDLDrv.SDLClient", "StartupFullscreen", &mut fullscreen);
+    load_bool(game, "SDLDrv.SDLClient", "BorderlessWindow", &mut borderless);
+    load_bool(game, "SDLDrv.SDLClient", "UseDesktopResolution", &mut desktop);
     if borderless || desktop {
         settings.screen_mode = ScreenMode::BorderlessDesktop;
     } else if fullscreen {
@@ -343,32 +312,16 @@ pub fn load_settings(game: &Document, user: &Document) -> LauncherSettings {
     let full_size = settings.screen_mode != ScreenMode::Windowed;
     load_dimension(
         game,
-        if full_size {
-            "FullscreenViewportX"
-        } else {
-            "WindowedViewportX"
-        },
+        if full_size { "FullscreenViewportX" } else { "WindowedViewportX" },
         &mut settings.resolution.width,
     );
     load_dimension(
         game,
-        if full_size {
-            "FullscreenViewportY"
-        } else {
-            "WindowedViewportY"
-        },
+        if full_size { "FullscreenViewportY" } else { "WindowedViewportY" },
         &mut settings.resolution.height,
     );
-    settings.resolution.label = format!(
-        "{} x {}",
-        settings.resolution.width, settings.resolution.height
-    );
-    load_bool(
-        game,
-        "WgpuDrv.WgpuRenderDevice",
-        "UseVSync",
-        &mut settings.vertical_sync,
-    );
+    settings.resolution.label = format!("{} x {}", settings.resolution.width, settings.resolution.height);
+    load_bool(game, "WgpuDrv.WgpuRenderDevice", "UseVSync", &mut settings.vertical_sync);
     load_discrete_number(
         game,
         "WgpuDrv.WgpuRenderDevice",
@@ -376,40 +329,12 @@ pub fn load_settings(game: &Document, user: &Document) -> LauncherSettings {
         &RENDER_SCALE_VALUES,
         &mut settings.render_scale,
     );
-    load_discrete_number(
-        game,
-        "SDLDrv.SDLClient",
-        "UIScale",
-        &UI_SCALE_VALUES,
-        &mut settings.ui_scale,
-    );
+    load_discrete_number(game, "SDLDrv.SDLClient", "UIScale", &UI_SCALE_VALUES, &mut settings.ui_scale);
     load_bool(game, "SDLDrv.SDLClient", "ShowFPS", &mut settings.show_fps);
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "MaintainVerticalFOV",
-        &mut settings.maintain_vertical_fov,
-    );
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "NativeText",
-        &mut settings.native_text,
-    );
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "ScreenFlashes",
-        &mut settings.screen_flashes,
-    );
-    load_number(
-        game,
-        "SDLDrv.SDLClient",
-        "Brightness",
-        0.1,
-        1.0,
-        &mut settings.brightness,
-    );
+    load_bool(game, "SDLDrv.SDLClient", "MaintainVerticalFOV", &mut settings.maintain_vertical_fov);
+    load_bool(game, "SDLDrv.SDLClient", "NativeText", &mut settings.native_text);
+    load_bool(game, "SDLDrv.SDLClient", "ScreenFlashes", &mut settings.screen_flashes);
+    load_number(game, "SDLDrv.SDLClient", "Brightness", 0.1, 1.0, &mut settings.brightness);
     load_anti_aliasing(game, &mut settings.anti_aliasing_samples);
     load_discrete_integer(
         game,
@@ -418,34 +343,10 @@ pub fn load_settings(game: &Document, user: &Document) -> LauncherSettings {
         &ANISOTROPY_VALUES,
         &mut settings.anisotropy,
     );
-    load_bool(
-        game,
-        "SDLDrv.SDLClient",
-        "UseJoystick",
-        &mut settings.joystick_enabled,
-    );
-    load_bool(
-        game,
-        "Engine.GameEngine",
-        "UseSound",
-        &mut settings.sound_enabled,
-    );
-    load_number(
-        game,
-        "ALAudio.ALAudioSubsystem",
-        "SoundVolume",
-        0.0,
-        1.0,
-        &mut settings.sound_volume,
-    );
-    load_number(
-        game,
-        "ALAudio.ALAudioSubsystem",
-        "MusicVolume",
-        0.0,
-        1.0,
-        &mut settings.music_volume,
-    );
+    load_bool(game, "SDLDrv.SDLClient", "UseJoystick", &mut settings.joystick_enabled);
+    load_bool(game, "Engine.GameEngine", "UseSound", &mut settings.sound_enabled);
+    load_number(game, "ALAudio.ALAudioSubsystem", "SoundVolume", 0.0, 1.0, &mut settings.sound_volume);
+    load_number(game, "ALAudio.ALAudioSubsystem", "MusicVolume", 0.0, 1.0, &mut settings.music_volume);
     if let Some(value) = game.get("Engine.GameEngine", "FrameRateLimit")
         && let Some(cap) = number(&value)
         && cap == cap.floor()
@@ -465,44 +366,14 @@ pub fn load_settings(game: &Document, user: &Document) -> LauncherSettings {
             settings.texture_detail = TextureDetail::High;
         }
     }
-    load_number(
-        user,
-        "Engine.PlayerPawn",
-        "MouseSensitivity",
-        0.2,
-        10.0,
-        &mut settings.mouse_sensitivity,
-    );
-    load_bool(
-        user,
-        "Engine.PlayerPawn",
-        "bInvertMouse",
-        &mut settings.invert_mouse,
-    );
+    load_number(user, "Engine.PlayerPawn", "MouseSensitivity", 0.2, 10.0, &mut settings.mouse_sensitivity);
+    load_bool(user, "Engine.PlayerPawn", "bInvertMouse", &mut settings.invert_mouse);
     let mut modern_third_person_controls = false;
-    load_bool(
-        user,
-        "Engine.PlayerPawn",
-        "bModernThirdPersonControls",
-        &mut modern_third_person_controls,
-    );
-    settings.control_mode = if modern_third_person_controls {
-        ControlMode::Modern
-    } else {
-        ControlMode::Classic
-    };
-    load_bool(
-        user,
-        "HGame.Harry",
-        "bAutoCenterCamera",
-        &mut settings.auto_center_camera,
-    );
-    load_bool(
-        user,
-        "HGame.Harry",
-        "bMoveWhileCasting",
-        &mut settings.move_while_casting,
-    );
+    load_bool(user, "Engine.PlayerPawn", "bModernThirdPersonControls", &mut modern_third_person_controls);
+    settings.control_mode =
+        if modern_third_person_controls { ControlMode::Modern } else { ControlMode::Classic };
+    load_bool(user, "HGame.Harry", "bAutoCenterCamera", &mut settings.auto_center_camera);
+    load_bool(user, "HGame.Harry", "bMoveWhileCasting", &mut settings.move_while_casting);
     load_bool(user, "HGame.Harry", "bAutoQuaff", &mut settings.auto_quaff);
     if let Some(value) = user.get("Engine.PlayerPawn", "Difficulty") {
         let value = trim(&value);
@@ -565,16 +436,8 @@ pub fn apply_game(game: &mut Document, settings: &LauncherSettings) {
     game.set("Engine.Engine", "WindowedRenderDevice", render_device);
     game.set("Engine.Engine", "RenderDevice", render_device);
     game.set("Engine.Engine", "AudioDevice", "ALAudio.ALAudioSubsystem");
-    game.set(
-        "Engine.GameEngine",
-        "UseSound",
-        bool_text(settings.sound_enabled),
-    );
-    game.set(
-        "Engine.GameEngine",
-        "FrameRateLimit",
-        &settings.frame_rate_limit.to_string(),
-    );
+    game.set("Engine.GameEngine", "UseSound", bool_text(settings.sound_enabled));
+    game.set("Engine.GameEngine", "FrameRateLimit", &settings.frame_rate_limit.to_string());
     let width = settings.resolution.width.to_string();
     let height = settings.resolution.height.to_string();
     game.set("SDLDrv.SDLClient", "WindowedViewportX", &width);
@@ -598,116 +461,36 @@ pub fn apply_game(game: &mut Document, settings: &LauncherSettings) {
         "UseDesktopResolution",
         bool_text(settings.screen_mode == ScreenMode::BorderlessDesktop),
     );
-    game.set(
-        "SDLDrv.SDLClient",
-        "Brightness",
-        &double_text(settings.brightness),
-    );
-    game.set(
-        "SDLDrv.SDLClient",
-        "TextureDetail",
-        texture_text(settings.texture_detail),
-    );
-    game.set(
-        "SDLDrv.SDLClient",
-        "UseJoystick",
-        bool_text(settings.joystick_enabled),
-    );
-    game.set(
-        "WgpuDrv.WgpuRenderDevice",
-        "UseVSync",
-        if settings.vertical_sync { "On" } else { "Off" },
-    );
-    game.set(
-        "WgpuDrv.WgpuRenderDevice",
-        "RenderScale",
-        &double_text(settings.render_scale),
-    );
-    game.set(
-        "SDLDrv.SDLClient",
-        "UIScale",
-        &double_text(settings.ui_scale),
-    );
+    game.set("SDLDrv.SDLClient", "Brightness", &double_text(settings.brightness));
+    game.set("SDLDrv.SDLClient", "TextureDetail", texture_text(settings.texture_detail));
+    game.set("SDLDrv.SDLClient", "UseJoystick", bool_text(settings.joystick_enabled));
+    game.set("WgpuDrv.WgpuRenderDevice", "UseVSync", if settings.vertical_sync { "On" } else { "Off" });
+    game.set("WgpuDrv.WgpuRenderDevice", "RenderScale", &double_text(settings.render_scale));
+    game.set("SDLDrv.SDLClient", "UIScale", &double_text(settings.ui_scale));
     game.set("SDLDrv.SDLClient", "ShowFPS", bool_text(settings.show_fps));
-    game.set(
-        "SDLDrv.SDLClient",
-        "MaintainVerticalFOV",
-        bool_text(settings.maintain_vertical_fov),
-    );
-    game.set(
-        "SDLDrv.SDLClient",
-        "NativeText",
-        bool_text(settings.native_text),
-    );
-    game.set(
-        "SDLDrv.SDLClient",
-        "ScreenFlashes",
-        bool_text(settings.screen_flashes),
-    );
-    game.set(
-        "WgpuDrv.WgpuRenderDevice",
-        "UseAA",
-        bool_text(settings.anti_aliasing_samples != 0),
-    );
-    game.set(
-        "WgpuDrv.WgpuRenderDevice",
-        "NumAASamples",
-        &settings.anti_aliasing_samples.to_string(),
-    );
-    game.set(
-        "WgpuDrv.WgpuRenderDevice",
-        "MaxAnisotropy",
-        &settings.anisotropy.to_string(),
-    );
-    game.set(
-        "ALAudio.ALAudioSubsystem",
-        "MusicVolume",
-        &double_text(settings.music_volume),
-    );
-    game.set(
-        "ALAudio.ALAudioSubsystem",
-        "SoundVolume",
-        &double_text(settings.sound_volume),
-    );
+    game.set("SDLDrv.SDLClient", "MaintainVerticalFOV", bool_text(settings.maintain_vertical_fov));
+    game.set("SDLDrv.SDLClient", "NativeText", bool_text(settings.native_text));
+    game.set("SDLDrv.SDLClient", "ScreenFlashes", bool_text(settings.screen_flashes));
+    game.set("WgpuDrv.WgpuRenderDevice", "UseAA", bool_text(settings.anti_aliasing_samples != 0));
+    game.set("WgpuDrv.WgpuRenderDevice", "NumAASamples", &settings.anti_aliasing_samples.to_string());
+    game.set("WgpuDrv.WgpuRenderDevice", "MaxAnisotropy", &settings.anisotropy.to_string());
+    game.set("ALAudio.ALAudioSubsystem", "MusicVolume", &double_text(settings.music_volume));
+    game.set("ALAudio.ALAudioSubsystem", "SoundVolume", &double_text(settings.sound_volume));
 }
 
 /// Replaces `ApplyUser`.
 pub fn apply_user(user: &mut Document, settings: &LauncherSettings) {
-    user.set(
-        "Engine.PlayerPawn",
-        "MouseSensitivity",
-        &double_text(settings.mouse_sensitivity),
-    );
-    user.set(
-        "Engine.PlayerPawn",
-        "bInvertMouse",
-        bool_text(settings.invert_mouse),
-    );
+    user.set("Engine.PlayerPawn", "MouseSensitivity", &double_text(settings.mouse_sensitivity));
+    user.set("Engine.PlayerPawn", "bInvertMouse", bool_text(settings.invert_mouse));
     user.set(
         "Engine.PlayerPawn",
         "bModernThirdPersonControls",
         bool_text(settings.control_mode == ControlMode::Modern),
     );
-    user.set(
-        "Engine.PlayerPawn",
-        "Difficulty",
-        difficulty_text(settings.difficulty),
-    );
-    user.set(
-        "Engine.PlayerPawn",
-        "ObjectDetail",
-        object_text(settings.object_detail),
-    );
-    user.set(
-        "HGame.Harry",
-        "bAutoCenterCamera",
-        bool_text(settings.auto_center_camera),
-    );
-    user.set(
-        "HGame.Harry",
-        "bMoveWhileCasting",
-        bool_text(settings.move_while_casting),
-    );
+    user.set("Engine.PlayerPawn", "Difficulty", difficulty_text(settings.difficulty));
+    user.set("Engine.PlayerPawn", "ObjectDetail", object_text(settings.object_detail));
+    user.set("HGame.Harry", "bAutoCenterCamera", bool_text(settings.auto_center_camera));
+    user.set("HGame.Harry", "bMoveWhileCasting", bool_text(settings.move_while_casting));
     user.set("HGame.Harry", "bAutoQuaff", bool_text(settings.auto_quaff));
 }
 
@@ -743,11 +526,7 @@ fn get_utf8(bytes: &[u8], i: &mut usize) -> Option<u32> {
         }
         cp = (cp << 6) | (next & 0x3f);
     }
-    if cp >= minimum && cp <= 0x10ffff && !(0xd800..=0xdfff).contains(&cp) {
-        Some(cp)
-    } else {
-        None
-    }
+    if cp >= minimum && cp <= 0x10ffff && !(0xd800..=0xdfff).contains(&cp) { Some(cp) } else { None }
 }
 
 /// Replaces `IsValidUtf8`.
@@ -968,11 +747,7 @@ mod tests {
     fn validate_launcher_settings_matches_cpp_cases() {
         validate_launcher_settings(&LauncherSettings::default()).unwrap();
         let mut s = LauncherSettings {
-            resolution: crate::model::DisplayResolution {
-                width: 100,
-                height: 600,
-                label: String::new(),
-            },
+            resolution: crate::model::DisplayResolution { width: 100, height: 600, label: String::new() },
             ..Default::default()
         };
         assert_eq!(
@@ -999,10 +774,7 @@ mod tests {
         );
         s = LauncherSettings::default();
         s.anisotropy = 2;
-        assert_eq!(
-            validate_launcher_settings(&s).unwrap_err(),
-            "Anisotropy must be off, 4x, 8x, or 16x."
-        );
+        assert_eq!(validate_launcher_settings(&s).unwrap_err(), "Anisotropy must be off, 4x, 8x, or 16x.");
     }
 
     fn fixture_documents() -> (Document, Document) {
@@ -1018,11 +790,7 @@ mod tests {
         game.set("SDLDrv.SDLClient", "ScreenFlashes", "False");
         game.set("SDLDrv.SDLClient", "Brightness", "0.65");
         game.set("SDLDrv.SDLClient", "UseJoystick", "False");
-        game.set(
-            "Engine.Engine",
-            "GameRenderDevice",
-            "WgpuDrv.WgpuRenderDevice",
-        );
+        game.set("Engine.Engine", "GameRenderDevice", "WgpuDrv.WgpuRenderDevice");
         game.set("WgpuDrv.WgpuRenderDevice", "UseVSync", "True");
         game.set("WgpuDrv.WgpuRenderDevice", "RenderScale", "0.75");
         game.set("WgpuDrv.WgpuRenderDevice", "UseAA", "True");
@@ -1101,34 +869,11 @@ mod tests {
             game_out.get("Engine.Engine", "GameRenderDevice").as_deref(),
             Some("WgpuDrv.WgpuRenderDevice")
         );
-        assert_eq!(
-            game_out
-                .get("SDLDrv.SDLClient", "WindowedViewportX")
-                .as_deref(),
-            Some("1024")
-        );
-        assert_eq!(
-            game_out
-                .get("WgpuDrv.WgpuRenderDevice", "UseVSync")
-                .as_deref(),
-            Some("On")
-        );
-        assert_eq!(
-            game_out
-                .get("ALAudio.ALAudioSubsystem", "MusicVolume")
-                .as_deref(),
-            Some("0.33")
-        );
-        assert_eq!(
-            user_out.get("Engine.PlayerPawn", "Difficulty").as_deref(),
-            Some("DifficultyHard")
-        );
-        assert_eq!(
-            user_out
-                .get("Engine.PlayerPawn", "bModernThirdPersonControls")
-                .as_deref(),
-            Some("True")
-        );
+        assert_eq!(game_out.get("SDLDrv.SDLClient", "WindowedViewportX").as_deref(), Some("1024"));
+        assert_eq!(game_out.get("WgpuDrv.WgpuRenderDevice", "UseVSync").as_deref(), Some("On"));
+        assert_eq!(game_out.get("ALAudio.ALAudioSubsystem", "MusicVolume").as_deref(), Some("0.33"));
+        assert_eq!(user_out.get("Engine.PlayerPawn", "Difficulty").as_deref(), Some("DifficultyHard"));
+        assert_eq!(user_out.get("Engine.PlayerPawn", "bModernThirdPersonControls").as_deref(), Some("True"));
     }
 
     /// `LoadSettings` on empty documents leaves every field at its
@@ -1145,9 +890,6 @@ mod tests {
         assert_eq!(settings.resolution.height, defaults.resolution.height);
         assert_eq!(settings.frame_rate_limit, defaults.frame_rate_limit);
         assert_eq!(settings.brightness, defaults.brightness);
-        assert_eq!(
-            settings.anti_aliasing_samples,
-            defaults.anti_aliasing_samples
-        );
+        assert_eq!(settings.anti_aliasing_samples, defaults.anti_aliasing_samples);
     }
 }

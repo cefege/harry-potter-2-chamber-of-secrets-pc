@@ -190,12 +190,8 @@ pub union Hp2LauncherMainLoopValue {
 #[derive(Clone, Copy)]
 pub struct Hp2LauncherMainLoopServices {
     pub context: *mut c_void,
-    pub call: unsafe extern "C" fn(
-        *mut c_void,
-        Hp2LauncherMainLoopLeaf,
-        f32,
-        *mut Hp2LauncherMainLoopValue,
-    ) -> i32,
+    pub call:
+        unsafe extern "C" fn(*mut c_void, Hp2LauncherMainLoopLeaf, f32, *mut Hp2LauncherMainLoopValue) -> i32,
     pub read_integer: unsafe extern "C" fn(*mut c_void, Hp2LauncherMainLoopField, *mut i32) -> i32,
     pub write_integer: unsafe extern "C" fn(*mut c_void, Hp2LauncherMainLoopField, i32) -> i32,
     pub reporter: unsafe extern "C" fn(
@@ -213,11 +209,7 @@ fn checked(status: i32) -> Result<(), i32> {
 }
 
 impl Hp2LauncherMainLoopServices {
-    fn call(
-        &self,
-        leaf: Hp2LauncherMainLoopLeaf,
-        argument: f32,
-    ) -> Result<Hp2LauncherMainLoopValue, i32> {
+    fn call(&self, leaf: Hp2LauncherMainLoopLeaf, argument: f32) -> Result<Hp2LauncherMainLoopValue, i32> {
         let mut value = Hp2LauncherMainLoopValue { integer: 0 };
         checked(unsafe { (self.call)(self.context, leaf, argument, &mut value) })?;
         Ok(value)
@@ -248,9 +240,7 @@ impl Hp2LauncherMainLoopServices {
         argument: f32,
     ) -> Result<i32, i32> {
         let mut value = 0;
-        checked(unsafe {
-            (self.reporter)(self.context, reporter, operation, argument, &mut value)
-        })?;
+        checked(unsafe { (self.reporter)(self.context, reporter, operation, argument, &mut value) })?;
         Ok(value)
     }
 
@@ -400,8 +390,7 @@ pub unsafe fn run_phase(
             s.call(L::CopyOldFromNew, 0.0)?;
             s.call(L::IncrementTickCount, 0.0)?;
             s.call(L::IncrementTraceTickIndex, 0.0)?;
-            if s.read(F::RemainingTestTicks)? > 0 && s.integer(L::DecrementRemainingTestTicks)? == 0
-            {
+            if s.read(F::RemainingTestTicks)? > 0 && s.integer(L::DecrementRemainingTestTicks)? == 0 {
                 s.call(L::RequestExit, 0.0)?;
             }
             if s.integer(L::RateIntervalElapsed)? != 0 {
@@ -414,11 +403,7 @@ pub unsafe fn run_phase(
             let mut target = s.scalar(L::GetMaxTickRate)?;
             // Keep <= rather than !(>), so NaN skips the keyboard focus query.
             if s.scalar(L::FixedDeltaSeconds)? <= 0.0 && s.integer(L::KeyboardFocusAbsent)? != 0 {
-                target = if target > 0.0 {
-                    if target <= 10.0 { target } else { 10.0 }
-                } else {
-                    10.0
-                };
+                target = if target > 0.0 { if target <= 10.0 { target } else { 10.0 } } else { 10.0 };
             }
             if target > 0.0 {
                 s.call(L::SleepFrameCap, target)?;

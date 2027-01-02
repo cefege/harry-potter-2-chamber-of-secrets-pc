@@ -22,10 +22,10 @@
 //! and `&str` paths; these reporters need the exact `<path>.tmp` suffix and
 //! raw-byte paths the original C++ uses).
 
+use std::ffi::OsStr;
 use std::ffi::{CStr, c_char, c_void};
 use std::fs;
 use std::io::Write;
-use std::ffi::OsStr;
 
 /// Engine reflection services shared by the five object-graph trace
 /// reporters. Every pointer-returning leaf returns null on a missing/absent
@@ -85,17 +85,13 @@ pub struct Hp2TraceReporterServices {
     /// `Cast<AActor>(Object)`, null when `Object` is not an `AActor`.
     pub cast_to_actor: unsafe extern "C" fn(obj: *mut c_void) -> *mut c_void,
     /// `FindField<UProperty>(Class, Name)` (untyped).
-    pub find_property:
-        unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
+    pub find_property: unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
     /// `Cast<UBoolProperty>(FindField<UProperty>(Class, Name))`.
-    pub find_bool_property:
-        unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
+    pub find_bool_property: unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
     /// `Cast<UIntProperty>(FindField<UProperty>(Class, Name))`.
-    pub find_int_property:
-        unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
+    pub find_int_property: unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
     /// `Cast<UFloatProperty>(FindField<UProperty>(Class, Name))`.
-    pub find_float_property:
-        unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
+    pub find_float_property: unsafe extern "C" fn(klass: *mut c_void, name: *const c_char) -> *mut c_void,
     /// `UProperty::Offset`.
     pub property_offset: unsafe extern "C" fn(prop: *mut c_void) -> i32,
     /// `UProperty::ArrayDim`.
@@ -141,11 +137,7 @@ pub unsafe fn published_services() -> Result<Hp2TraceReporterServices, i32> {
 /// `ptr` is either null or a live NUL-terminated C string for the duration
 /// of this call (the leaf's "static buffer until next call" contract).
 pub(crate) unsafe fn ansi(ptr: *const c_char) -> Vec<u8> {
-    if ptr.is_null() {
-        Vec::new()
-    } else {
-        unsafe { CStr::from_ptr(ptr) }.to_bytes().to_vec()
-    }
+    if ptr.is_null() { Vec::new() } else { unsafe { CStr::from_ptr(ptr) }.to_bytes().to_vec() }
 }
 
 /// `Object ? Text(Object->GetPathName()) : ""`.
@@ -153,11 +145,7 @@ pub(crate) unsafe fn ansi(ptr: *const c_char) -> Vec<u8> {
 /// # Safety
 /// `svc` is published; `obj` is null or a live `UObject*`.
 pub(crate) unsafe fn object_path(svc: &Hp2TraceReporterServices, obj: *mut c_void) -> Vec<u8> {
-    if obj.is_null() {
-        Vec::new()
-    } else {
-        unsafe { ansi((svc.object_path_ansi)(obj)) }
-    }
+    if obj.is_null() { Vec::new() } else { unsafe { ansi((svc.object_path_ansi)(obj)) } }
 }
 
 /// `Object ? Text(Object->GetName()) : ""`.
@@ -165,11 +153,7 @@ pub(crate) unsafe fn object_path(svc: &Hp2TraceReporterServices, obj: *mut c_voi
 /// # Safety
 /// `svc` is published; `obj` is null or a live `UObject*`.
 pub(crate) unsafe fn object_name(svc: &Hp2TraceReporterServices, obj: *mut c_void) -> Vec<u8> {
-    if obj.is_null() {
-        Vec::new()
-    } else {
-        unsafe { ansi((svc.object_name_ansi)(obj)) }
-    }
+    if obj.is_null() { Vec::new() } else { unsafe { ansi((svc.object_name_ansi)(obj)) } }
 }
 
 /// `Escape()`: backslash-escapes `\`, `"`, `\n`, `\r`, `\t`; every other
@@ -255,17 +239,9 @@ pub(crate) unsafe fn read_i32_at(obj: *mut c_void, offset: i32) -> i32 {
 /// call site must go through this, not a bare `{}`/`.to_string()`.
 pub(crate) fn push_cpp_float(value: f32, out: &mut Vec<u8>) {
     if value.is_nan() {
-        out.extend_from_slice(if value.is_sign_negative() {
-            b"-nan"
-        } else {
-            b"nan"
-        });
+        out.extend_from_slice(if value.is_sign_negative() { b"-nan" } else { b"nan" });
     } else if value.is_infinite() {
-        out.extend_from_slice(if value.is_sign_negative() {
-            b"-inf"
-        } else {
-            b"inf"
-        });
+        out.extend_from_slice(if value.is_sign_negative() { b"-inf" } else { b"inf" });
     } else {
         out.extend_from_slice(format!("{value:.6}").as_bytes());
     }
@@ -432,11 +408,8 @@ mod tests {
     // removes the tmp file.
     #[test]
     fn write_report_writes_atomically_via_tmp_and_rename() {
-        let dir = std::env::temp_dir().join(format!(
-            "hp2_trace_services_test_{}_{}",
-            std::process::id(),
-            line!()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("hp2_trace_services_test_{}_{}", std::process::id(), line!()));
         std::fs::create_dir_all(&dir).unwrap();
         let target = dir.join("é-report.json");
         write_report(target.as_os_str(), b"{\"ok\":true}\n").unwrap();
@@ -454,9 +427,6 @@ mod tests {
             line!()
         ));
         let bad = path.join("nested").join("report.json");
-        assert!(matches!(
-            write_report(bad.as_os_str(), b"data"),
-            Err(ReportWriteError::Unwritable)
-        ));
+        assert!(matches!(write_report(bad.as_os_str(), b"data"), Err(ReportWriteError::Unwritable)));
     }
 }

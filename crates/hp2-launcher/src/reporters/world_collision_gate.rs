@@ -50,11 +50,7 @@ pub(crate) struct Role {
     pub block_players: bool,
 }
 
-const ZERO_VECTOR: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO_VECTOR: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 
 /// `WorldCollisionGateScenario` (`SDLLaunch.cpp:1154-1172`).
 #[derive(Clone)]
@@ -110,10 +106,7 @@ pub(crate) fn parse_selector(selectors: &[u8], name: &str) -> Option<Role> {
     if cardinality != 1 {
         return None;
     }
-    Some(Role {
-        class,
-        ..Role::default()
-    })
+    Some(Role { class, ..Role::default() })
 }
 
 /// `ParseWorldCollisionGateTransient`.
@@ -143,21 +136,16 @@ fn validate_full_operations(document: &[u8], out: &mut Scenario) -> bool {
         "far_move",
         "set_base_and_carry",
     ];
-    const OPS: [&str; 6] = [
-        "FindSpot",
-        "MoveActor",
-        "FarMoveActor",
-        "MoveActor",
-        "FarMoveActor",
-        "MoveActor",
-    ];
+    const OPS: [&str; 6] =
+        ["FindSpot", "MoveActor", "FarMoveActor", "MoveActor", "FarMoveActor", "MoveActor"];
     (|| -> Option<()> {
         let values = json::object_array_member(document, "operations")?;
         if values.len() != IDS.len() {
             return None;
         }
         for (index, value) in values.iter().enumerate() {
-            if !json::string_equals(value, "id", IDS[index]) || !json::string_equals(value, "op", OPS[index]) {
+            if !json::string_equals(value, "id", IDS[index]) || !json::string_equals(value, "op", OPS[index])
+            {
                 return None;
             }
         }
@@ -231,10 +219,7 @@ pub(crate) fn parse_collision_scenario(filename: Option<&str>) -> Option<Scenari
     if version != 1 {
         return None;
     }
-    let mut out = Scenario {
-        fixture: json::string_member(&document, "fixture")?,
-        ..Scenario::default()
-    };
+    let mut out = Scenario { fixture: json::string_member(&document, "fixture")?, ..Scenario::default() };
     let map = json::object_member(&document, "map")?;
     out.map_relative = json::string_member(&map, "relative")?;
     out.map_sha256 = json::string_member(&map, "sha256")?;
@@ -250,7 +235,10 @@ pub(crate) fn parse_collision_scenario(filename: Option<&str>) -> Option<Scenari
     if !validate_full_operations(&document, &mut out) {
         return None;
     }
-    if out.fixture != "TriggerTest2WorldCollision" || out.fixed_delta_seconds <= 0.0 || out.requested_ticks < 0 {
+    if out.fixture != "TriggerTest2WorldCollision"
+        || out.fixed_delta_seconds <= 0.0
+        || out.requested_ticks < 0
+    {
         return None;
     }
     Some(out)
@@ -277,7 +265,9 @@ fn validate_touch_operations(document: &[u8], out: &mut Scenario) -> bool {
             return None;
         }
         let origin = json::object_member(&values[0], "origin")?;
-        if !json::has_exact_keys(&origin, &ORIGIN_KEYS) || !json::string_equals(&origin, "relative_to", "spawn_anchor") {
+        if !json::has_exact_keys(&origin, &ORIGIN_KEYS)
+            || !json::string_equals(&origin, "relative_to", "spawn_anchor")
+        {
             return None;
         }
         out.safe_origin_offset = json::vector_member(&origin, "offset")?;
@@ -320,14 +310,8 @@ pub(crate) fn parse_touch_scenario(filename: Option<&str>) -> Option<Scenario> {
     const SELECTOR_VALUE_KEYS: [&str; 2] = ["class", "cardinality"];
     const TRANSIENT_KEYS: [&str; 2] = ["probe", "touch_target"];
     const TRANSIENT_VALUE_KEYS: [&str; 2] = ["class", "collision"];
-    const COLLISION_KEYS: [&str; 6] = [
-        "radius",
-        "height",
-        "collide_actors",
-        "collide_world",
-        "block_actors",
-        "block_players",
-    ];
+    const COLLISION_KEYS: [&str; 6] =
+        ["radius", "height", "collide_actors", "collide_world", "block_actors", "block_players"];
     let document = json::read_document(filename)?;
     if !json::has_exact_keys(&document, &ROOT_KEYS) {
         return None;
@@ -422,7 +406,9 @@ fn validate_bump_operations(document: &[u8], out: &mut Scenario) -> bool {
             return None;
         }
         let origin = json::object_member(&values[0], "origin")?;
-        if !json::has_exact_keys(&origin, &ORIGIN_KEYS) || !json::string_equals(&origin, "relative_to", "spawn_anchor") {
+        if !json::has_exact_keys(&origin, &ORIGIN_KEYS)
+            || !json::string_equals(&origin, "relative_to", "spawn_anchor")
+        {
             return None;
         }
         out.safe_origin_offset = json::vector_member(&origin, "offset")?;
@@ -479,14 +465,8 @@ pub(crate) fn parse_bump_scenario(filename: Option<&str>) -> Option<Scenario> {
     const SELECTOR_VALUE_KEYS: [&str; 2] = ["class", "cardinality"];
     const TRANSIENT_KEYS: [&str; 2] = ["probe", "blocker"];
     const TRANSIENT_VALUE_KEYS: [&str; 2] = ["class", "collision"];
-    const COLLISION_KEYS: [&str; 6] = [
-        "radius",
-        "height",
-        "collide_actors",
-        "collide_world",
-        "block_actors",
-        "block_players",
-    ];
+    const COLLISION_KEYS: [&str; 6] =
+        ["radius", "height", "collide_actors", "collide_world", "block_actors", "block_players"];
     let document = json::read_document(filename)?;
     if !json::has_exact_keys(&document, &ROOT_KEYS) {
         return None;
@@ -607,8 +587,13 @@ pub struct Hp2WorldCollisionGateServices {
         assume_fit: i32,
     ) -> i32,
     /// `Level->FarMoveActor(Actor, Dest, Test, NoCheck)`.
-    pub far_move_actor:
-        unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void, dest: FVector, test: i32, no_check: i32) -> i32,
+    pub far_move_actor: unsafe extern "C" fn(
+        level: *mut c_void,
+        actor: *mut c_void,
+        dest: FVector,
+        test: i32,
+        no_check: i32,
+    ) -> i32,
     /// `Level->MoveActor(Actor, Delta, Rotation, Hit, Test, IgnorePawns, IgnoreBases, NoFail)`.
     #[allow(clippy::type_complexity)]
     pub move_actor: unsafe extern "C" fn(
@@ -754,7 +739,6 @@ impl Default for EventCapture {
     }
 }
 
-
 /// A movement event arrived while the observer was already recording one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MovementReentered;
@@ -819,8 +803,12 @@ impl MovementObserver {
         capture.pending_events.clone()
     }
 
-
-    fn record_into(capture: &mut EventCapture, event: MovementEvent, recipient: *mut c_void, other: *mut c_void) {
+    fn record_into(
+        capture: &mut EventCapture,
+        event: MovementEvent,
+        recipient: *mut c_void,
+        other: *mut c_void,
+    ) {
         if !capture.recording {
             return;
         }
@@ -901,10 +889,7 @@ pub fn create(protocol: Protocol, services: Hp2WorldCollisionGateServices) -> Bo
     let (trace_env, scenario_env) = match protocol {
         Protocol::Bump => ("HP2_WORLD_BUMP_GATE_TRACE", "HP2_WORLD_BUMP_GATE_SCENARIO"),
         Protocol::Touch => ("HP2_WORLD_TOUCH_GATE_TRACE", "HP2_WORLD_TOUCH_GATE_SCENARIO"),
-        Protocol::Full => (
-            "HP2_WORLD_COLLISION_GATE_TRACE",
-            "HP2_WORLD_COLLISION_GATE_SCENARIO",
-        ),
+        Protocol::Full => ("HP2_WORLD_COLLISION_GATE_TRACE", "HP2_WORLD_COLLISION_GATE_SCENARIO"),
     };
     let scenario_path = std::env::var(scenario_env).ok();
     let scenario = match protocol {
@@ -934,11 +919,7 @@ pub fn create(protocol: Protocol, services: Hp2WorldCollisionGateServices) -> Bo
 
 impl State {
     fn gate_marker(&self) -> &'static str {
-        if self.bump_only {
-            "HP2_WORLD_BUMP_GATE"
-        } else {
-            "HP2_WORLD_COLLISION_GATE"
-        }
+        if self.bump_only { "HP2_WORLD_BUMP_GATE" } else { "HP2_WORLD_COLLISION_GATE" }
     }
 
     fn class_path(&self, class: *mut c_void) -> Vec<u8> {
@@ -968,11 +949,7 @@ impl State {
             return requested;
         }
         let carrier = self.load_actor_class("Engine.Effects");
-        if !carrier.is_null() && !class_is_abstract(carrier) {
-            carrier
-        } else {
-            std::ptr::null_mut()
-        }
+        if !carrier.is_null() && !class_is_abstract(carrier) { carrier } else { std::ptr::null_mut() }
     }
 
     /// `WorldCollisionGateReporter::FindUniqueClassActor`.
@@ -993,11 +970,7 @@ impl State {
                 found = candidate;
             }
         }
-        let path = if match_count == 1 {
-            self.actor_path(found)
-        } else {
-            Vec::new()
-        };
+        let path = if match_count == 1 { self.actor_path(found) } else { Vec::new() };
         self.selector_details.push(SelectorDetail {
             id: id.to_string(),
             class: class_name.to_string(),
@@ -1045,21 +1018,20 @@ impl State {
 
     /// `WorldCollisionGateReporter::SpawnTransientRoles`.
     fn spawn_transient_roles(&mut self, level: *mut c_void) -> bool {
-        let secondary_role = if self.bump_only {
-            self.scenario.blocker.clone()
-        } else {
-            self.scenario.touch_target.clone()
-        };
+        let secondary_role =
+            if self.bump_only { self.scenario.blocker.clone() } else { self.scenario.touch_target.clone() };
         let probe_class = self.concrete_actor_class(&self.scenario.probe.clone());
         let secondary_class = self.concrete_actor_class(&secondary_role);
-        if !self.scenario.probe.transient || !secondary_role.transient || probe_class.is_null() || secondary_class.is_null()
+        if !self.scenario.probe.transient
+            || !secondary_role.transient
+            || probe_class.is_null()
+            || secondary_class.is_null()
         {
             return false;
         }
         let anchor_location = actor_location(self.spawn_anchor);
-        let probe = unsafe {
-            (self.services.spawn_actor)(level, probe_class, anchor_location, zero_rotator(), 1)
-        };
+        let probe =
+            unsafe { (self.services.spawn_actor)(level, probe_class, anchor_location, zero_rotator(), 1) };
         let secondary = unsafe {
             (self.services.spawn_actor)(level, secondary_class, anchor_location, zero_rotator(), 1)
         };
@@ -1154,9 +1126,10 @@ impl State {
                     continue;
                 }
                 if let Some(role) = self.role_name(other)
-                    && (role == "probe" || role == "touch_target" || (!self.touch_only && role == "blocker")) {
-                        roles.push(role);
-                    }
+                    && (role == "probe" || role == "touch_target" || (!self.touch_only && role == "blocker"))
+                {
+                    roles.push(role);
+                }
             }
         }
         roles.sort_unstable();
@@ -1746,11 +1719,7 @@ fn actor_touching(actor: *mut c_void) -> [*mut c_void; TOUCHING_SLOTS] {
 }
 
 fn add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 fn push_bool(value: bool, out: &mut Vec<u8>) {
@@ -1771,11 +1740,7 @@ fn rotation_json(value: FRotator) -> String {
 }
 
 fn zero_rotator() -> FRotator {
-    FRotator {
-        pitch: 0,
-        yaw: 0,
-        roll: 0,
-    }
+    FRotator { pitch: 0, yaw: 0, roll: 0 }
 }
 
 /// A fresh out-param for a `MoveActor` call: C++ default-constructs

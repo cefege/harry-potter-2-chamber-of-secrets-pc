@@ -3,9 +3,9 @@
 //! 3966-4158). Bounded, atomically-flushed JSON trace of per-pass shadow
 //! admission decisions, gated by `HP2_SHADOW_ADMISSION_TRACE`.
 
+use std::ffi::OsString;
 use std::ffi::c_void;
 use std::io::Write;
-use std::ffi::OsString;
 
 const DEFAULT_LIMIT: u64 = 4096;
 const MAX_LIMIT: u64 = 1_000_000;
@@ -165,9 +165,7 @@ pub unsafe fn record(
         owner_path: unsafe { super::trace_services::object_path(&svc, owner) },
         viewport_actor_path: unsafe { super::trace_services::object_path(&svc, viewport_actor) },
         view_target_path: unsafe { super::trace_services::object_path(&svc, view_target) },
-        recursion_parent_path: unsafe {
-            super::trace_services::object_path(&svc, recursion_parent_actor)
-        },
+        recursion_parent_path: unsafe { super::trace_services::object_path(&svc, recursion_parent_actor) },
         candidate_status,
         has_shadow: !shadow.is_null(),
         has_owner: !owner.is_null(),
@@ -208,11 +206,7 @@ fn serialize_event(event: &Event, out: &mut Vec<u8>) {
     out.extend_from_slice(b",\"behind_view\":");
     super::trace_services::push_json_bool(event.behind_view, out);
     out.extend_from_slice(b",\"recursion_parent_path\":");
-    push_quoted_or_null(
-        event.has_recursion_parent,
-        &event.recursion_parent_path,
-        out,
-    );
+    push_quoted_or_null(event.has_recursion_parent, &event.recursion_parent_path, out);
     out.extend_from_slice(b",\"perspective\":");
     super::trace_services::push_json_bool(event.perspective, out);
     out.extend_from_slice(b",\"world_dynamics\":");
@@ -256,7 +250,10 @@ pub unsafe fn flush() {
             let mut out = std::io::stdout().lock();
             let _ = out.write_all(b"<HP2_SHADOW_ADMISSION_TRACE> report=");
             let _ = out.write_all(state.report_path.as_encoded_bytes());
-            let _ = out.write_all(format!(" events={} truncated={}\n", state.events.len(), i32::from(state.truncated)).as_bytes());
+            let _ = out.write_all(
+                format!(" events={} truncated={}\n", state.events.len(), i32::from(state.truncated))
+                    .as_bytes(),
+            );
         }
         Err(kind) => {
             let reason: &[u8] = match kind {
@@ -399,7 +396,9 @@ mod tests {
         };
         let out = serialize(&state);
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("{\"version\":1,\"enabled\":true,\"limit\":1,\"count\":2,\"truncated\":true,\"events\":[{"));
+        assert!(text.starts_with(
+            "{\"version\":1,\"enabled\":true,\"limit\":1,\"count\":2,\"truncated\":true,\"events\":[{"
+        ));
         assert_eq!(text.matches("},{").count(), 1);
         assert!(text.ends_with("]}\n"));
     }

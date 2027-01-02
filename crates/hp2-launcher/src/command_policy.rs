@@ -24,8 +24,7 @@ pub enum Hp2LauncherCommandLeaf {
 #[derive(Clone, Copy)]
 pub struct Hp2LauncherCommandServices {
     pub context: *mut c_void,
-    pub invoke:
-        Option<unsafe extern "C" fn(*mut c_void, Hp2LauncherCommandLeaf, i32, *mut i32) -> i32>,
+    pub invoke: Option<unsafe extern "C" fn(*mut c_void, Hp2LauncherCommandLeaf, i32, *mut i32) -> i32>,
 }
 
 unsafe fn invoke(
@@ -68,10 +67,7 @@ pub unsafe fn forward(services: &Hp2LauncherCommandServices, argc: i32) -> Resul
 /// # Safety
 /// Services satisfy the checked callback contract. ConvertStatus uses the live
 /// raw pointer and original 512-TCHAR stack buffer; null must not be converted.
-pub unsafe fn status_buffer(
-    services: &Hp2LauncherCommandServices,
-    has_raw: bool,
-) -> Result<bool, i32> {
+pub unsafe fn status_buffer(services: &Hp2LauncherCommandServices, has_raw: bool) -> Result<bool, i32> {
     Ok(has_raw && unsafe { invoke(services, Hp2LauncherCommandLeaf::ConvertStatus, 0)? } != 0)
 }
 
@@ -153,10 +149,7 @@ mod tests {
     }
 
     fn services() -> Hp2LauncherCommandServices {
-        Hp2LauncherCommandServices {
-            context: std::ptr::null_mut(),
-            invoke: Some(fake_call),
-        }
+        Hp2LauncherCommandServices { context: std::ptr::null_mut(), invoke: Some(fake_call) }
     }
 
     fn calls() -> Vec<(&'static str, i32)> {
@@ -178,10 +171,7 @@ mod tests {
         script(&[("ConvertArgument", 0)]);
         let result = unsafe { forward(&services(), 2) };
         assert_eq!(result, Ok(()));
-        assert_eq!(
-            calls(),
-            vec![("IsDataDirectory", 1), ("ConvertArgument", 1), ("ReportInvalid", 1)]
-        );
+        assert_eq!(calls(), vec![("IsDataDirectory", 1), ("ConvertArgument", 1), ("ReportInvalid", 1)]);
     }
 
     #[test]

@@ -5,14 +5,13 @@
 //! property reads never resolve references or alter the VM's
 //! scheduler/RNG state. Gated by `HP2_CREATURE_GENERATOR_TRACE`.
 
+use std::ffi::OsString;
 use std::ffi::c_void;
 use std::io::Write;
-use std::ffi::OsString;
 
 use super::trace_services::{
-    self as svc, Hp2TraceReporterServices, object_name, object_path, push_cpp_float,
-    push_json_bool, push_json_string, push_json_string_or_null, read_i32_at, read_ptr_at,
-    write_report,
+    self as svc, Hp2TraceReporterServices, object_name, object_path, push_cpp_float, push_json_bool,
+    push_json_string, push_json_string_or_null, read_i32_at, read_ptr_at, write_report,
 };
 
 const DEFAULT_LIMIT: u64 = 4096;
@@ -143,11 +142,8 @@ pub unsafe fn set_frame(frame: u64) {
 }
 
 fn is_creature(services: &Hp2TraceReporterServices, actor: *mut c_void) -> bool {
-    let mut class = if actor.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (services.object_class)(actor) }
-    };
+    let mut class =
+        if actor.is_null() { std::ptr::null_mut() } else { unsafe { (services.object_class)(actor) } };
     while !class.is_null() {
         let name = unsafe { object_name(services, class) };
         if name.eq_ignore_ascii_case(b"CreatureGenerator") {
@@ -383,10 +379,8 @@ pub unsafe fn tick_dispatch(actor: *mut c_void, delta_seconds: f32) {
         event.curr_time = float_property(s, actor, c"fCurrTime".as_ptr()).unwrap_or(0.0);
         event.wait_time = float_property(s, actor, c"fWaitTime".as_ptr()).unwrap_or(0.0);
         event.b_off = bool_property(s, actor, c"bOff".as_ptr()).unwrap_or(false);
-        event.trigger_waiting_time =
-            float_property(s, actor, c"TriggerWaitingTime".as_ptr()).unwrap_or(0.0);
-        event.generate_creature =
-            bool_property(s, actor, c"bGenerateCreature".as_ptr()).unwrap_or(false);
+        event.trigger_waiting_time = float_property(s, actor, c"TriggerWaitingTime".as_ptr()).unwrap_or(0.0);
+        event.generate_creature = bool_property(s, actor, c"bGenerateCreature".as_ptr()).unwrap_or(false);
         let tag_index = unsafe { (s.actor_tag_fname)(actor) };
         event.tag = unsafe { svc::ansi((s.fname_ansi_or_empty)(tag_index)) };
         event.first_pp = make_slot(s, object_property(s, actor, c"FirstPP".as_ptr()));
@@ -401,11 +395,8 @@ pub unsafe fn tick_dispatch(actor: *mut c_void, delta_seconds: f32) {
 /// `object`/`function` null or live.
 pub unsafe fn function_enter(object: *mut c_void, function: *mut c_void) {
     with_state(|s, state| {
-        let actor = if object.is_null() {
-            std::ptr::null_mut()
-        } else {
-            unsafe { (s.cast_to_actor)(object) }
-        };
+        let actor =
+            if object.is_null() { std::ptr::null_mut() } else { unsafe { (s.cast_to_actor)(object) } };
         if !is_creature(s, actor) || function.is_null() {
             return;
         }
@@ -423,11 +414,8 @@ pub unsafe fn function_enter(object: *mut c_void, function: *mut c_void) {
 /// through an invalid Rust `bool`).
 pub unsafe fn function_exit(object: *mut c_void, function: *mut c_void, result: *const u8) {
     with_state(|s, state| {
-        let actor = if object.is_null() {
-            std::ptr::null_mut()
-        } else {
-            unsafe { (s.cast_to_actor)(object) }
-        };
+        let actor =
+            if object.is_null() { std::ptr::null_mut() } else { unsafe { (s.cast_to_actor)(object) } };
         if !is_creature(s, actor) || function.is_null() || state.active_generator != actor {
             return;
         }
@@ -471,8 +459,7 @@ pub unsafe fn software_rendering(actor: *mut c_void, is_software_rendering: i32)
         let event = &mut state.events[index];
         event.generate_prefix_recorded = true;
         event.active_max = if is_software_rendering != 0 { slow } else { fast };
-        event.active_count =
-            int_property(s, active_generator, c"NumCreatures".as_ptr()).unwrap_or(0);
+        event.active_count = int_property(s, active_generator, c"NumCreatures".as_ptr()).unwrap_or(0);
         append_generate_prefix(s, event, active_generator);
     });
 }
@@ -483,11 +470,8 @@ pub unsafe fn software_rendering(actor: *mut c_void, is_software_rendering: i32)
 /// `object` null or live.
 pub unsafe fn rand(object: *mut c_void, raw: i32, bound: i32, index: i32) {
     with_state(|s, state| {
-        let actor = if object.is_null() {
-            std::ptr::null_mut()
-        } else {
-            unsafe { (s.cast_to_actor)(object) }
-        };
+        let actor =
+            if object.is_null() { std::ptr::null_mut() } else { unsafe { (s.cast_to_actor)(object) } };
         if actor != state.active_generator {
             return;
         }
@@ -513,11 +497,8 @@ pub unsafe fn rand(object: *mut c_void, raw: i32, bound: i32, index: i32) {
 /// `object` null or live.
 pub unsafe fn rand_range(object: *mut c_void, raw: i32, min: f32, max: f32, value: f32) {
     with_state(|s, state| {
-        let actor = if object.is_null() {
-            std::ptr::null_mut()
-        } else {
-            unsafe { (s.cast_to_actor)(object) }
-        };
+        let actor =
+            if object.is_null() { std::ptr::null_mut() } else { unsafe { (s.cast_to_actor)(object) } };
         if !is_creature(s, actor) {
             return;
         }
@@ -749,12 +730,8 @@ pub unsafe fn flush() {
             let _ = out.write_all(b"<HP2_CREATURE_GENERATOR_TRACE> report=");
             let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(
-                format!(
-                    " events={} truncated={}\n",
-                    state.events.len(),
-                    i32::from(state.truncated)
-                )
-                .as_bytes(),
+                format!(" events={} truncated={}\n", state.events.len(), i32::from(state.truncated))
+                    .as_bytes(),
             );
         }
         Err(kind) => {
@@ -808,10 +785,7 @@ mod tests {
             first_pp: Slot::default(),
             has_camera_visible: false,
             camera_visible: false,
-            gates: vec![Gate {
-                name: b"tick_wait",
-                passed: true,
-            }],
+            gates: vec![Gate { name: b"tick_wait", passed: true }],
             rng: Vec::new(),
             spawn_request: Slot::default(),
             has_spawn_request: false,

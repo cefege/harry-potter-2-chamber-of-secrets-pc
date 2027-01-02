@@ -6,13 +6,13 @@
 //! participates in the observed control flow. Gated by
 //! `HP2_ACTOR_TRANSITION_LEDGER`.
 
+use std::ffi::OsString;
 use std::ffi::c_void;
 use std::io::Write;
-use std::ffi::OsString;
 
 use super::trace_services::{
-    self as svc, Hp2TraceReporterServices, object_name, object_path, push_json_bool,
-    push_json_string, push_json_string_or_null, read_ptr_at, write_report,
+    self as svc, Hp2TraceReporterServices, object_name, object_path, push_json_bool, push_json_string,
+    push_json_string_or_null, read_ptr_at, write_report,
 };
 
 const DEFAULT_LIMIT: u64 = 4096;
@@ -155,9 +155,7 @@ fn shadow_class_definer(services: &Hp2TraceReporterServices, actor: *mut c_void)
         return std::ptr::null_mut();
     }
     let class = unsafe { (services.object_class)(actor) };
-    let property = unsafe {
-        (services.find_property)(class, c"ShadowClass".as_ptr())
-    };
+    let property = unsafe { (services.find_property)(class, c"ShadowClass".as_ptr()) };
     if property.is_null() {
         return std::ptr::null_mut();
     }
@@ -250,10 +248,11 @@ fn find_or_add(services: &Hp2TraceReporterServices, state: &mut State, actor: *m
         return None;
     }
     let actor_path = unsafe { object_path(services, actor) };
-    let identity = match resolve_identity(&state.owners, identity, &actor_path, || active_slot(services, actor)) {
-        Resolved::Existing(index) => return Some(index),
-        Resolved::New(identity) => identity,
-    };
+    let identity =
+        match resolve_identity(&state.owners, identity, &actor_path, || active_slot(services, actor)) {
+            Resolved::Existing(index) => return Some(index),
+            Resolved::New(identity) => identity,
+        };
     if state.owners.len() >= state.limit {
         state.truncated = true;
         return None;
@@ -312,11 +311,8 @@ pub unsafe fn pre_begin_after(actor: *mut c_void) {
     with_state(|s, state| {
         set_snapshot(s, state, actor, SnapshotField::PreBeginAfter);
         if let Some(index) = find_or_add(s, state, actor) {
-            let shadow = if actor.is_null() {
-                std::ptr::null_mut()
-            } else {
-                unsafe { (s.actor_shadow)(actor) }
-            };
+            let shadow =
+                if actor.is_null() { std::ptr::null_mut() } else { unsafe { (s.actor_shadow)(actor) } };
             state.owners[index].shadow_post_continuation = unsafe { object_path(s, shadow) };
         }
     });
@@ -496,12 +492,8 @@ pub unsafe fn flush() {
             let _ = out.write_all(b"<HP2_ACTOR_TRANSITION_LEDGER> report=");
             let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(
-                format!(
-                    " owners={} truncated={}\n",
-                    state.owners.len(),
-                    i32::from(state.truncated)
-                )
-                .as_bytes(),
+                format!(" owners={} truncated={}\n", state.owners.len(), i32::from(state.truncated))
+                    .as_bytes(),
             );
         }
         Err(kind) => {
@@ -541,11 +533,7 @@ mod tests {
     // "class":null}` regardless of any stale `Path`/`Class` strings.
     #[test]
     fn push_slot_json_absent_ignores_stale_strings() {
-        let slot = Slot {
-            present: false,
-            path: b"stale".to_vec(),
-            class: b"stale".to_vec(),
-        };
+        let slot = Slot { present: false, path: b"stale".to_vec(), class: b"stale".to_vec() };
         let mut out = Vec::new();
         push_slot_json(&slot, &mut out);
         assert_eq!(out, b"{\"path\":null,\"class\":null}");
@@ -553,11 +541,7 @@ mod tests {
 
     #[test]
     fn push_slot_json_present_quotes_both_fields() {
-        let slot = Slot {
-            present: true,
-            path: b"Package.Actor".to_vec(),
-            class: b"Package.Class".to_vec(),
-        };
+        let slot = Slot { present: true, path: b"Package.Actor".to_vec(), class: b"Package.Class".to_vec() };
         let mut out = Vec::new();
         push_slot_json(&slot, &mut out);
         assert_eq!(out, b"{\"path\":\"Package.Actor\",\"class\":\"Package.Class\"}");
@@ -623,12 +607,7 @@ mod tests {
     // (SDLLaunch.cpp, deleted, formerly ~4236-4245).
     #[test]
     fn serialize_of_an_empty_state_matches_cpp_serialize() {
-        let state = State {
-            report_path: OsString::new(),
-            limit: 4096,
-            truncated: false,
-            owners: Vec::new(),
-        };
+        let state = State { report_path: OsString::new(), limit: 4096, truncated: false, owners: Vec::new() };
         assert_eq!(
             serialize(&state),
             b"{\"version\":2,\"enabled\":true,\"limit\":4096,\"count\":0,\"truncated\":false,\"owners\":[]}\n"

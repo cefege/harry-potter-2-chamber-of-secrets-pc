@@ -82,16 +82,13 @@ pub struct DisplayResolution {
 
 impl Default for DisplayResolution {
     fn default() -> Self {
-        DisplayResolution {
-            width: 800,
-            height: 600,
-            label: String::new(),
-        }
+        DisplayResolution { width: 800, height: 600, label: String::new() }
     }
 }
 
 // The stock graphics slider uses 5% steps. Keep 67% for existing configs.
-pub const RENDER_SCALE_VALUES: [f64; 12] = [0.50, 0.55, 0.60, 0.65, 0.67, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00];
+pub const RENDER_SCALE_VALUES: [f64; 12] =
+    [0.50, 0.55, 0.60, 0.65, 0.67, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00];
 pub const UI_SCALE_VALUES: [f64; 6] = [0.75, 1.00, 1.25, 1.50, 1.75, 2.00];
 pub const ANTI_ALIASING_SAMPLE_VALUES: [i32; 3] = [0, 2, 4];
 pub const ANISOTROPY_VALUES: [i32; 4] = [0, 4, 8, 16];
@@ -255,11 +252,7 @@ impl LaunchSelection {
 
 impl Default for LaunchSelection {
     fn default() -> Self {
-        LaunchSelection {
-            action: LaunchAction::Quit,
-            has_save: false,
-            save: SaveRecord::default(),
-        }
+        LaunchSelection { action: LaunchAction::Quit, has_save: false, save: SaveRecord::default() }
     }
 }
 

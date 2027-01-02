@@ -100,9 +100,7 @@ pub(crate) fn object_end(text: &[u8], begin: usize) -> Option<usize> {
 fn member_cursor(object: &[u8], key: &str) -> Option<usize> {
     let width = key.len() + 2;
     for (found, candidate) in object.windows(width).enumerate() {
-        if candidate[0] != b'"'
-            || candidate[width - 1] != b'"'
-            || &candidate[1..width - 1] != key.as_bytes()
+        if candidate[0] != b'"' || candidate[width - 1] != b'"' || &candidate[1..width - 1] != key.as_bytes()
         {
             continue;
         }
@@ -398,11 +396,7 @@ pub(crate) fn vector_member(object: &[u8], key: &str) -> Option<FVector> {
     if cursor >= object.len() || object[cursor] != b']' {
         return None;
     }
-    Some(FVector {
-        x: components[0],
-        y: components[1],
-        z: components[2],
-    })
+    Some(FVector { x: components[0], y: components[1], z: components[2] })
 }
 
 /// `ReadJsonDocument`: reads the whole file; `None` filename or missing file
@@ -456,19 +450,13 @@ pub(crate) fn string_equals(object: &[u8], key: &str, expected: &str) -> bool {
 pub(crate) fn format_g(value: f64, precision: usize) -> String {
     let p = precision.max(1);
     if value == 0.0 {
-        return if value.is_sign_negative() {
-            "-0".to_string()
-        } else {
-            "0".to_string()
-        };
+        return if value.is_sign_negative() { "-0".to_string() } else { "0".to_string() };
     }
     // Style E with precision p-1 significant digits after the point,
     // to discover the decimal exponent exactly as %e would print it.
     let sci = format!("{:.*e}", p - 1, value);
     let e_pos = sci.find('e').expect("scientific format always has 'e'");
-    let exp: i32 = sci[e_pos + 1..]
-        .parse()
-        .expect("exponent is a valid integer");
+    let exp: i32 = sci[e_pos + 1..].parse().expect("exponent is a valid integer");
     if exp < -4 || exp >= p as i32 {
         let trimmed = trim_trailing_zeros(&sci[..e_pos]);
         format!("{trimmed}e{}{:02}", if exp < 0 { "-" } else { "+" }, exp.abs())
@@ -553,10 +541,7 @@ mod tests {
     #[test]
     fn member_values_do_not_shadow_later_member_keys() {
         assert_eq!(int_member(br#"{"position":"tick","tick":4}"#, "tick"), Some(4));
-        assert_eq!(
-            string_member(br#"{"description":"name","name":"Harry"}"#, "name"),
-            Some("Harry".into()),
-        );
+        assert_eq!(string_member(br#"{"description":"name","name":"Harry"}"#, "name"), Some("Harry".into()),);
     }
 
     #[test]

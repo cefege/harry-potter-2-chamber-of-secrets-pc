@@ -5,9 +5,9 @@
 //! body returns, so event admission and `bTicked` are the engine's actual
 //! outcomes. Gated by `HP2_GLOBAL_TICK_TRACE`.
 
+use std::ffi::OsString;
 use std::ffi::{c_char, c_void};
 use std::io::Write;
-use std::ffi::OsString;
 
 use super::trace_services::{self as svc, ansi, object_path, push_json_bool, write_report};
 
@@ -131,24 +131,13 @@ fn actor_path(services: &svc::Hp2TraceReporterServices, actor: *mut c_void) -> V
 }
 
 fn class_path(services: &svc::Hp2TraceReporterServices, actor: *mut c_void) -> Vec<u8> {
-    let class = if actor.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (services.object_class)(actor) }
-    };
-    if class.is_null() {
-        b"<missing>".to_vec()
-    } else {
-        unsafe { object_path(services, class) }
-    }
+    let class =
+        if actor.is_null() { std::ptr::null_mut() } else { unsafe { (services.object_class)(actor) } };
+    if class.is_null() { b"<missing>".to_vec() } else { unsafe { object_path(services, class) } }
 }
 
 fn c_str_or(ptr: *const c_char, default_: &[u8]) -> Vec<u8> {
-    if ptr.is_null() {
-        default_.to_vec()
-    } else {
-        unsafe { ansi(ptr) }
-    }
+    if ptr.is_null() { default_.to_vec() } else { unsafe { ansi(ptr) } }
 }
 
 /// `BeginDispatch`.
@@ -246,11 +235,8 @@ pub unsafe fn end_dispatch(token: u64, tick_outcome: *const c_char) {
     }
     let event = &mut state.events[token as usize];
     event.tick_outcome = c_str_or(tick_outcome, b"skip_no_event");
-    event.tick_stamp = if event.actor.is_null() {
-        0
-    } else {
-        unsafe { (services.actor_ticked)(event.actor) as u64 }
-    };
+    event.tick_stamp =
+        if event.actor.is_null() { 0 } else { unsafe { (services.actor_ticked)(event.actor) as u64 } };
     event.rng_after = unsafe { (services.rand_trace_ordinal)() };
 }
 
@@ -314,12 +300,8 @@ pub unsafe fn flush() {
             let _ = out.write_all(b"<HP2_GLOBAL_TICK_TRACE> report=");
             let _ = out.write_all(state.report_path.as_encoded_bytes());
             let _ = out.write_all(
-                format!(
-                    " events={} truncated={}\n",
-                    state.events.len(),
-                    i32::from(state.truncated)
-                )
-                .as_bytes(),
+                format!(" events={} truncated={}\n", state.events.len(), i32::from(state.truncated))
+                    .as_bytes(),
             );
         }
         Err(kind) => {

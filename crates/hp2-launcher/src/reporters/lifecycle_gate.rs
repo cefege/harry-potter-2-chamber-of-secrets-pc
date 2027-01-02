@@ -92,7 +92,6 @@ pub struct State {
     checkpoints: Vec<Snapshot>,
 }
 
-
 fn env_non_empty(name: &str) -> Option<String> {
     match std::env::var(name) {
         Ok(value) if !value.is_empty() => Some(value),
@@ -258,9 +257,10 @@ impl State {
     /// a null `const TCHAR* Event`.
     pub fn on_actor_lifecycle_event(&mut self, actor: *mut c_void, event: Option<&[u8]>) {
         if self.is_gate_class(actor)
-            && let Some(event) = event {
-                self.startup_events.push(event.to_vec());
-            }
+            && let Some(event) = event
+        {
+            self.startup_events.push(event.to_vec());
+        }
     }
 
     /// `LifecycleGateReporter::OnActorSpawned`.
@@ -302,7 +302,8 @@ impl State {
         let Some(base_class_name) = base_class_name else {
             return;
         };
-        if !base_class_name.eq_ignore_ascii_case(b"Actor") || !tag.eq_ignore_ascii_case(b"LifecycleGateProbe") {
+        if !base_class_name.eq_ignore_ascii_case(b"Actor") || !tag.eq_ignore_ascii_case(b"LifecycleGateProbe")
+        {
             return;
         }
         if !yielded.is_null() {
@@ -324,11 +325,9 @@ impl State {
         }
         let events = match id {
             "spawn" => self.startup_events.clone(),
-            "scan" => vec![
-                b"AllActorsYield".to_vec(),
-                b"AllActorsYield".to_vec(),
-                b"AllActorsExhausted".to_vec(),
-            ],
+            "scan" => {
+                vec![b"AllActorsYield".to_vec(), b"AllActorsYield".to_vec(), b"AllActorsExhausted".to_vec()]
+            }
             "await_resume" => vec![b"EndState".to_vec(), b"BeginState".to_vec(), b"Sleep".to_vec()],
             "destroy" => vec![b"EndState".to_vec(), b"Destroyed".to_vec(), b"DestroyActor".to_vec()],
             _ => Vec::new(),

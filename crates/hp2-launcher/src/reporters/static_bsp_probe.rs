@@ -42,17 +42,9 @@ use std::ffi::c_void;
 const LOAD_CLASS_FLAGS: u32 = 0;
 const NAME_BUFFER_CAP: usize = 1024;
 
-const ZERO_VECTOR: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO_VECTOR: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 
-const ZERO_ROTATOR: FRotator = FRotator {
-    pitch: 0,
-    yaw: 0,
-    roll: 0,
-};
+const ZERO_ROTATOR: FRotator = FRotator { pitch: 0, yaw: 0, roll: 0 };
 
 /// `StaticMovementGateScenario` (`SDLLaunch.cpp:2247-2260`).
 #[derive(Clone)]
@@ -132,14 +124,13 @@ fn parse_transient(transients: &[u8]) -> Option<Role> {
 /// `ParseStaticMovementGateRotation`.
 fn parse_rotation(object: &[u8], key: &str) -> Option<FRotator> {
     let value = json::vector_member(object, key)?;
-    if value.x != (value.x as i32) as f32 || value.y != (value.y as i32) as f32 || value.z != (value.z as i32) as f32 {
+    if value.x != (value.x as i32) as f32
+        || value.y != (value.y as i32) as f32
+        || value.z != (value.z as i32) as f32
+    {
         return None;
     }
-    Some(FRotator {
-        pitch: value.x as i32,
-        yaw: value.y as i32,
-        roll: value.z as i32,
-    })
+    Some(FRotator { pitch: value.x as i32, yaw: value.y as i32, roll: value.z as i32 })
 }
 
 /// `ValidateStaticMovementGateOperations`.
@@ -231,10 +222,7 @@ pub(crate) fn parse_scenario(filename: Option<&str>) -> Option<Scenario> {
     if version != 1 {
         return None;
     }
-    let mut out = Scenario {
-        fixture: json::string_member(&document, "fixture")?,
-        ..Scenario::default()
-    };
+    let mut out = Scenario { fixture: json::string_member(&document, "fixture")?, ..Scenario::default() };
     if out.fixture != "TriggerTest2StaticMovement" {
         return None;
     }
@@ -353,8 +341,13 @@ pub struct Hp2StaticBspProbeServices {
         assume_fit: i32,
     ) -> i32,
     /// `Level->FarMoveActor(Actor, Dest, Test, NoCheck)`.
-    pub far_move_actor:
-        unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void, dest: FVector, test: i32, no_check: i32) -> i32,
+    pub far_move_actor: unsafe extern "C" fn(
+        level: *mut c_void,
+        actor: *mut c_void,
+        dest: FVector,
+        test: i32,
+        no_check: i32,
+    ) -> i32,
     /// `Level->MoveActor(Actor, Delta, Rotation, Hit, Test, IgnorePawns, IgnoreBases, NoFail)`.
     #[allow(clippy::type_complexity)]
     pub move_actor: unsafe extern "C" fn(
@@ -504,11 +497,7 @@ fn actor_zone(actor: *mut c_void) -> *mut c_void {
 }
 
 fn add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 fn size_squared(value: FVector) -> f32 {
@@ -516,11 +505,7 @@ fn size_squared(value: FVector) -> f32 {
 }
 
 fn sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 /// A fresh out-param for a `MoveActor`-shaped call: C++ default-constructs
@@ -599,17 +584,15 @@ impl State {
             )
         };
         let mut resolved_origin = requested_origin;
-        let find_spot_succeeded = unsafe {
-            (self.services.find_spot)(level, probe_extent, &mut resolved_origin, 0, 0) != 0
-        };
+        let find_spot_succeeded =
+            unsafe { (self.services.find_spot)(level, probe_extent, &mut resolved_origin, 0, 0) != 0 };
         let effects_class = self.load_actor_class("Engine.Effects");
         if effects_class.is_null() {
             self.error = "effects_class".to_string();
             return;
         }
-        let carrier = unsafe {
-            (self.services.spawn_actor)(level, effects_class, resolved_origin, zero_rotator(), 1)
-        };
+        let carrier =
+            unsafe { (self.services.spawn_actor)(level, effects_class, resolved_origin, zero_rotator(), 1) };
         if carrier.is_null() {
             self.error = "effects_spawn".to_string();
             return;
@@ -622,7 +605,11 @@ impl State {
         }
         unsafe {
             (self.services.actor_set_collision)(carrier, 0, 0, 0);
-            (self.services.actor_set_collision_size)(carrier, self.scenario.probe.radius, self.scenario.probe.height);
+            (self.services.actor_set_collision_size)(
+                carrier,
+                self.scenario.probe.radius,
+                self.scenario.probe.height,
+            );
         }
         self.add_step(
             "resolve_origin",
@@ -686,7 +673,8 @@ impl State {
             && sweep_hit_static_bsp
             && (hit.time - 0.742_187_5).abs() < 0.0001
             && size_squared(sub(hit.location, FVector { x: -3168.0, y: -7760.0, z: -231.5 })) < 0.0001
-            && size_squared(sub(actor_location(carrier), FVector { x: -3168.0, y: -7760.0, z: -229.5 })) < 0.0001
+            && size_squared(sub(actor_location(carrier), FVector { x: -3168.0, y: -7760.0, z: -229.5 }))
+                < 0.0001
             && hit.normal.x == 0.0
             && hit.normal.y == 0.0
             && hit.normal.z == 1.0
@@ -697,8 +685,7 @@ impl State {
             return;
         }
         unsafe { (*(carrier as *mut AActor)).rotation = self.scenario.far_move_rotation };
-        let far_moved =
-            unsafe { (self.services.far_move_actor)(level, carrier, resolved_origin, 0, 0) != 0 };
+        let far_moved = unsafe { (self.services.far_move_actor)(level, carrier, resolved_origin, 0, 0) != 0 };
         self.add_step(
             "static_far_move",
             format!(
@@ -751,12 +738,7 @@ impl State {
     /// `StaticBspProbeReporter::AddStep`.
     fn add_step(&mut self, id: &'static str, request: String, result: String, actor: *mut c_void) {
         let actor = self.actor_json(actor);
-        self.steps.push(Step {
-            id,
-            request,
-            result,
-            actor,
-        });
+        self.steps.push(Step { id, request, result, actor });
     }
 
     /// `StaticBspProbeReporter::Serialize`.
@@ -805,8 +787,7 @@ impl State {
                 if self.error.is_empty() {
                     println!(
                         "<HP2_STATIC_BSP_PROBE> report={} feasible={}",
-                        self.report_path,
-                        self.feasible as i32
+                        self.report_path, self.feasible as i32
                     );
                 } else {
                     eprintln!(

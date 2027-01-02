@@ -117,28 +117,17 @@ fn actor_json(
     out.extend_from_slice(b",\"role\":");
     out.extend_from_slice(unsafe { (services.actor_role)(actor) }.to_string().as_bytes());
     out.extend_from_slice(b",\"remote_role\":");
-    out.extend_from_slice(
-        unsafe { (services.actor_remote_role)(actor) }
-            .to_string()
-            .as_bytes(),
-    );
+    out.extend_from_slice(unsafe { (services.actor_remote_role)(actor) }.to_string().as_bytes());
     out.extend_from_slice(b",\"owner_path\":");
     object_path_json(services, owner, out);
     out.extend_from_slice(b",\"owner_class\":");
-    let owner_class = if owner.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (services.object_class)(owner) }
-    };
+    let owner_class =
+        if owner.is_null() { std::ptr::null_mut() } else { unsafe { (services.object_class)(owner) } };
     object_path_json(services, owner_class, out);
     out.extend_from_slice(b",\"effective_shadow_class\":");
     object_path_json(services, shadow_class, out);
     out.extend_from_slice(b",\"spawn_origin\":");
-    out.extend_from_slice(if is_dynamic_actor_shadow {
-        b"\"level_dynamic_slot\""
-    } else {
-        b"null"
-    });
+    out.extend_from_slice(if is_dynamic_actor_shadow { b"\"level_dynamic_slot\"" } else { b"null" });
     out.extend_from_slice(b",\"spawn_owner_path\":");
     if is_dynamic_actor_shadow {
         object_path_json(services, owner, out);
@@ -212,22 +201,18 @@ fn raw_actor_json(
 }
 
 /// `SerializeCheckpoint`.
-fn serialize_checkpoint(services: &Hp2TraceReporterServices, level: *mut c_void, checkpoint: &[u8]) -> Vec<u8> {
+fn serialize_checkpoint(
+    services: &Hp2TraceReporterServices,
+    level: *mut c_void,
+    checkpoint: &[u8],
+) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(b"{\"checkpoint\":\"");
     out.extend_from_slice(checkpoint);
     out.extend_from_slice(b"\",\"sequence\":\"rearranged\",\"i_first_net_relevant_actor\":");
-    out.extend_from_slice(
-        unsafe { (services.level_first_net_relevant_actor)(level) }
-            .to_string()
-            .as_bytes(),
-    );
+    out.extend_from_slice(unsafe { (services.level_first_net_relevant_actor)(level) }.to_string().as_bytes());
     out.extend_from_slice(b",\"i_first_dynamic_actor\":");
-    out.extend_from_slice(
-        unsafe { (services.level_first_dynamic_actor)(level) }
-            .to_string()
-            .as_bytes(),
-    );
+    out.extend_from_slice(unsafe { (services.level_first_dynamic_actor)(level) }.to_string().as_bytes());
     out.extend_from_slice(b",\"actors\":[");
     let count = unsafe { (services.level_actor_count)(level) };
     for slot in 0..count {
@@ -252,11 +237,8 @@ pub unsafe fn capture_post_startup_before_first_tick(engine: *mut c_void) {
     let Ok(services) = (unsafe { svc::published_services() }) else {
         return;
     };
-    let level = if engine.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (services.game_engine_level)(engine) }
-    };
+    let level =
+        if engine.is_null() { std::ptr::null_mut() } else { unsafe { (services.game_engine_level)(engine) } };
     let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if !level.is_null()
         && !state.raw_actor_table_open
@@ -359,11 +341,8 @@ pub unsafe fn write_if_ready_with<E>(
     let Ok(services) = (unsafe { svc::published_services() }) else {
         return Ok(0);
     };
-    let level = if engine.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { (services.game_engine_level)(engine) }
-    };
+    let level =
+        if engine.is_null() { std::ptr::null_mut() } else { unsafe { (services.game_engine_level)(engine) } };
     let state = unsafe { (&raw mut STATE).as_mut().unwrap() };
     if level.is_null()
         || state.raw_post_deserialize.is_empty()
@@ -449,11 +428,7 @@ mod tests {
         }
     }
     unsafe extern "C" fn fake_actor_owner(actor: *mut c_void) -> *mut c_void {
-        if actor as usize == ACTOR0 {
-            OWNER_PTR.get() as *mut c_void
-        } else {
-            std::ptr::null_mut()
-        }
+        if actor as usize == ACTOR0 { OWNER_PTR.get() as *mut c_void } else { std::ptr::null_mut() }
     }
     unsafe extern "C" fn fake_find_property(klass: *mut c_void, name: *const c_char) -> *mut c_void {
         let name = unsafe { std::ffi::CStr::from_ptr(name) };
@@ -579,19 +554,10 @@ mod tests {
     // populated from the owner instead of staying `null`.
     #[test]
     fn actor_json_of_a_dynamic_actor_shadow_populates_spawn_fields() {
-        let owner_mem = OwnerMem {
-            _pad: [0; 16],
-            shadow_class: ACTOR_CLASS0 as *mut c_void,
-        };
+        let owner_mem = OwnerMem { _pad: [0; 16], shadow_class: ACTOR_CLASS0 as *mut c_void };
         OWNER_PTR.set(std::ptr::addr_of!(owner_mem) as usize);
         let mut out = Vec::new();
-        actor_json(
-            &fake_services(),
-            0,
-            ACTOR0 as *mut c_void,
-            Some(0x4000 as *mut c_void),
-            &mut out,
-        );
+        actor_json(&fake_services(), 0, ACTOR0 as *mut c_void, Some(0x4000 as *mut c_void), &mut out);
         let text = String::from_utf8(out).unwrap();
         assert!(text.contains("\"owner_path\":\"Package.Owner0\",\"owner_class\":\"Package.OwnerClass\""));
         assert!(text.contains("\"effective_shadow_class\":null"));
@@ -643,11 +609,7 @@ mod tests {
             2
         }
         unsafe extern "C" fn level_actor_at(_level: *mut c_void, slot: i32) -> *mut c_void {
-            if slot == 1 {
-                ACTOR0 as *mut c_void
-            } else {
-                std::ptr::null_mut()
-            }
+            if slot == 1 { ACTOR0 as *mut c_void } else { std::ptr::null_mut() }
         }
         unsafe extern "C" fn first_net_relevant(_level: *mut c_void) -> i32 {
             5

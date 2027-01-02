@@ -19,7 +19,9 @@
 //! dispatch (rule 2), so their construction and `IsEnabled()` stay native
 //! leaves reusing those classes as-is.
 
-use crate::reporters::{actor_transition_ledger, creature_generator, fire_texture, global_tick, shadow_admission};
+use crate::reporters::{
+    actor_transition_ledger, creature_generator, fire_texture, global_tick, shadow_admission,
+};
 
 fn checked(status: i32) -> Result<(), i32> {
     if status == 0 { Ok(()) } else { Err(status) }
@@ -207,7 +209,13 @@ impl Hp2LauncherBootServices {
     fn run_main_loop(&self, test_ticks: i32, fixed_delta_seconds: f32) -> Result<(), i32> {
         let mut out = Hp2LauncherBootValue { integer: 0 };
         checked(unsafe {
-            (self.call)(self.context, Hp2LauncherBootLeaf::RunMainLoop, test_ticks, fixed_delta_seconds, &mut out)
+            (self.call)(
+                self.context,
+                Hp2LauncherBootLeaf::RunMainLoop,
+                test_ticks,
+                fixed_delta_seconds,
+                &mut out,
+            )
         })
     }
 }
@@ -389,7 +397,8 @@ pub unsafe fn run_before_main_loop(
     }
 
     if !frontend_suppressed(services.call(QueryNoFrontendParam, 0)? != 0) {
-        let splash_exists = services.call(SplashCandidateExists, Hp2LauncherSplashCandidate::Splash as i32)? != 0;
+        let splash_exists =
+            services.call(SplashCandidateExists, Hp2LauncherSplashCandidate::Splash as i32)? != 0;
         let logo_exists = if splash_exists {
             false
         } else {
@@ -658,10 +667,7 @@ mod tests {
 
     #[test]
     fn main_continues_directly_to_engine_without_a_launcher_round() {
-        let (result, calls) = run_with_script(&[
-            ("BootstrapPaths", 1),
-            ("ArgCount", 1),
-        ]);
+        let (result, calls) = run_with_script(&[("BootstrapPaths", 1), ("ArgCount", 1)]);
         assert_eq!(result, Ok(None));
         assert_eq!(
             calls,
@@ -676,11 +682,8 @@ mod tests {
 
     #[test]
     fn main_scans_every_argument_for_a_data_directory_override_until_found() {
-        let (_result, calls) = run_with_script(&[
-            ("BootstrapPaths", 1),
-            ("ArgCount", 4),
-            ("DataDirectoryArgument", 0),
-        ]);
+        let (_result, calls) =
+            run_with_script(&[("BootstrapPaths", 1), ("ArgCount", 4), ("DataDirectoryArgument", 0)]);
         let indices: Vec<i32> =
             calls.iter().filter(|(n, _)| *n == "DataDirectoryArgument").map(|(_, a)| *a).collect();
         assert_eq!(indices, vec![1, 2, 3]);
@@ -838,7 +841,8 @@ mod tests {
 
     #[test]
     fn requested_exit_skips_the_main_loop_arguments() {
-        let (_, whole_calls) = run_after_launcher_with_script(&[("CreateEngine", 1), ("IsRequestingExit", 1)]);
+        let (_, whole_calls) =
+            run_after_launcher_with_script(&[("CreateEngine", 1), ("IsRequestingExit", 1)]);
         assert!(!whole_calls.iter().any(|(name, _)| *name == "RunMainLoop"));
         let services = Hp2LauncherBootServices { context: std::ptr::null_mut(), call: fake_call };
         assert_eq!(unsafe { run_before_main_loop(&services) }, Ok(None));
@@ -848,13 +852,11 @@ mod tests {
     fn run_after_launcher_stops_immediately_on_a_failing_leaf() {
         CALLS.with(|c| c.borrow_mut().clear());
         SCRIPT.with(|s| s.borrow_mut().clear());
-        let services = Hp2LauncherBootServices { context: std::ptr::null_mut(), call: fake_call_app_init_fails };
+        let services =
+            Hp2LauncherBootServices { context: std::ptr::null_mut(), call: fake_call_app_init_fails };
         let result = unsafe { run_after_launcher(&services) };
         assert_eq!(result, Err(7));
         let calls = CALLS.with(|c| c.borrow().clone());
-        assert_eq!(
-            calls,
-            vec![("SetIsGuarded1", 0), ("InstallNativeLookups", 0), ("AppInit", 0)]
-        );
+        assert_eq!(calls, vec![("SetIsGuarded1", 0), ("InstallNativeLookups", 0), ("AppInit", 0)]);
     }
 }
