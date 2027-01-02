@@ -13,7 +13,7 @@ introduced by this workflow.
 | Retail ABI/native-call adapter | `crates/hp2-engine/src/gameplay/retail/flipendo.rs` | Same differential contract; preserve reentry and partial errors |
 | Another authored function cutover | `Build/script_gameplay_ownership.json`, generator, authored policy/adapter and production binding composition | Ownership, regeneration and declaration-specific differential contracts |
 | Mod admission and semantic identity | `crates/hp2-engine/src/content_profile.rs` | `content_mod_contracts` |
-| Package lookup/retained bytes | `crates/hp2-core/src/content_profile.rs`, `core_loader.rs` | `content_package_override_contracts`, `content_texture_gpu_contracts` |
+| Package lookup/retained bytes | `crates/hp2-core/src/content_profile.rs`, `core_loader.rs`, `core_loader_objects.rs` | `content_package_override_contracts`, `content_texture_gpu_contracts` |
 | Save namespace and admission | `crates/hp2-core/src/content_profile_save.rs`, `saved_package_admission.rs` | `content_save_profile_contracts`, `content_saved_package_admission_contracts` |
 | Gamepad inversion | `hp2-platform` controller/options owner; engine `input_options.rs`, `ui_pages.rs` | `game_controller_options_contracts`, `game_controller_sdl_inversion_contracts` |
 | Bloom strength | Engine `render_device_owner/live_graphics.rs`, `ui_pages.rs`; `hp2-wgpu` world post owner | `modern_camera_visual_options_contracts`, `wgpu_world_scale_gpu` |

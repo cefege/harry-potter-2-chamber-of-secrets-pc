@@ -15,7 +15,7 @@ on through `hp2-engine/retail-bytecode` (from `hp2-game`'s default `script-inter
 - Owner and access: `core_access.rs` (`CoreOptions`, `CoreOwner`, `CoreAccess`), `runtime_init.rs`.
 - Objects: `object_*.rs`, `class_*.rs`, `core_class_specs.rs`, `object_gc.rs`, `core_gc.rs`.
 - Properties: `property_*.rs`, `core_property*.rs`, `native_property_offsets.rs`.
-- Loader and packages: `core_loader.rs`, `linker_*.rs`, `package_*.rs`, `object_load.rs`.
+- Loader and packages: `core_loader*.rs`, `linker_*.rs`, `package_*.rs`, `object_load.rs`.
 - Saves: `core_save.rs`, `package_save.rs`, `saved_package_admission.rs`, `file_persistence.rs`.
 - VM: `vm_*.rs`, `core_vm*.rs`, `script_call.rs`, `script_runtime.rs`, `script_state*.rs`.
 - Natives: `core_native_catalog.rs`, `canonical_vm_native.rs`, `frame_free_native.rs`.
