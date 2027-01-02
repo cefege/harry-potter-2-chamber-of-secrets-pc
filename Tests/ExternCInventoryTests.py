@@ -33,7 +33,11 @@ class Fixture:
         self.root = Path(self._dir.name)
         for name in ("owner", "user", "hp2-script-aot-x"):
             write(self.root, f"crates/{name}/Cargo.toml", f'[package]\nname = "{name}"\n')
-        write(self.root, "crates/hp2-script-aot-x/src/lib.rs", 'pub extern "C" fn generated() {}\nstruct Named;\n')
+        write(
+            self.root,
+            "crates/hp2-script-aot-x/src/lib.rs",
+            'pub extern "C" fn generated() {}\nstruct Named;\n// Services in a comment is prose, not a use\n',
+        )
         write(
             self.root,
             "crates/owner/src/lib.rs",

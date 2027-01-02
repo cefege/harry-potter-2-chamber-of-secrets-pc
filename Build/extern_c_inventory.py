@@ -665,7 +665,13 @@ def generated_identifiers(root: Path) -> dict[str, set[str]]:
     for path in paths:
         key = path.relative_to(root).parts
         label = "/".join(key[:2]) if key[0] == "crates" and key[1] != "hp2-abi" and key[1].startswith(GENERATED_CRATE_PREFIX) else "/".join(key)
-        found.setdefault(label, set()).update(IDENT.findall(path.read_text(encoding="utf-8", errors="replace")))
+        text = path.read_text(encoding="utf-8", errors="replace")
+        # Comments name things in prose ("Native linker policy ..."), not in code.
+        if path.suffix == ".rs":
+            text = strip_noncode(text)
+        else:
+            text = re.sub(r"(?m)^\s*#.*$", "", text)
+        found.setdefault(label, set()).update(IDENT.findall(text))
     return found
 
 
