@@ -124,26 +124,19 @@ mod tests {
     unsafe extern "C" fn capture(text: *const u8, len: usize) {
         // SAFETY: Bridge::log passes a live UTF-8 buffer of `len` bytes.
         let bytes = unsafe { std::slice::from_raw_parts(text, len) };
-        LINES
-            .lock()
-            .push(String::from_utf8(bytes.to_vec()).unwrap());
+        LINES.lock().push(String::from_utf8(bytes.to_vec()).unwrap());
     }
 
     #[test]
     fn panic_is_contained_and_logged_with_export_name() {
         install_log_sink(Some(capture));
 
-        let value = guard("hp2_rs_test_export", -1, || -> i32 {
-            panic!("bad index {}", 7)
-        });
+        let value = guard("hp2_rs_test_export", -1, || -> i32 { panic!("bad index {}", 7) });
         assert_eq!(value, -1);
         assert_eq!(guard("hp2_rs_test_export", -1, || 5), 5);
 
         let lines = LINES.lock();
-        assert_eq!(
-            lines.as_slice(),
-            ["HP2Rust: panic in hp2_rs_test_export: bad index 7"]
-        );
+        assert_eq!(lines.as_slice(), ["HP2Rust: panic in hp2_rs_test_export: bad index 7"]);
     }
 
     #[test]
