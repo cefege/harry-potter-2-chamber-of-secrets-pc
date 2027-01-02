@@ -5,8 +5,7 @@ use std::ffi::c_void;
 use std::sync::Mutex;
 
 use hp2_abi::engine::generated::{
-    UFireTexture, UFractalTexture, UIceTexture, UObject, UTexture, UWaterTexture, UWaveTexture,
-    UWetTexture,
+    UFireTexture, UFractalTexture, UIceTexture, UObject, UTexture, UWaterTexture, UWaveTexture, UWetTexture,
 };
 
 /// Dispatch key for [`Host::get`]/[`Host::set`]/[`Host::float`]/[`Host::set_float`]. Every
@@ -427,7 +426,9 @@ impl Host {
                 Amplitude => (*(self.owner as *mut UIceTexture)).amplitude = value as u8,
                 MoveIce => (*(self.owner as *mut UIceTexture)).set_move_ice(value != 0),
                 TimeMethod => (*(self.owner as *mut UIceTexture)).time_method = value as u8,
-                MasterCount => (*(self.owner as *mut UIceTexture)).master_count = f32::from_bits(value as u32),
+                MasterCount => {
+                    (*(self.owner as *mut UIceTexture)).master_count = f32::from_bits(value as u32)
+                }
                 UDisplace => (*(self.owner as *mut UIceTexture)).u_displace = f32::from_bits(value as u32),
                 VDisplace => (*(self.owner as *mut UIceTexture)).v_displace = f32::from_bits(value as u32),
                 UPosition => (*(self.owner as *mut UIceTexture)).u_position = f32::from_bits(value as u32),
@@ -620,10 +621,7 @@ impl Host {
                 if self.get(ActiveSparkNum)? > self.get(SparksLimit)? {
                     self.cull(true)?;
                 }
-                self.set(
-                    ActiveSparkNum,
-                    self.get(ActiveSparkNum)?.min(self.get(SparksLimit)?),
-                )?;
+                self.set(ActiveSparkNum, self.get(ActiveSparkNum)?.min(self.get(SparksLimit)?))?;
                 self.call(
                     RemoveSparks,
                     self.get(SparksLimit)?,
@@ -631,12 +629,7 @@ impl Host {
                     0,
                 )?;
             } else {
-                self.call(
-                    AddSparks,
-                    self.get(SparksLimit)? - self.get(SparksNum)?,
-                    0,
-                    0,
-                )?;
+                self.call(AddSparks, self.get(SparksLimit)? - self.get(SparksNum)?, 0, 0)?;
             }
         }
         Ok(())
@@ -716,10 +709,7 @@ impl Host {
             self.free_water(1)?;
         }
         if self.get(WetSource)? != 0 && self.get(WetSource)? != self.get(WetOldSource)? {
-            self.set(
-                Palette,
-                self.texture_palette(self.get(WetSource)?)?,
-            )?;
+            self.set(Palette, self.texture_palette(self.get(WetSource)?)?)?;
         }
         self.set(WetOldSource, self.get(WetSource)?)?;
         if self.get(WaveAmp)? != self.get(OldWaveAmp)? {
@@ -737,13 +727,11 @@ impl Host {
                 self.set(IceSource, 0)?;
                 self.set(IceGlass, 0)?;
             } else {
-                let wrong_source = self.texture_size(self.get(IceSource)?, 0)?
-                    != self.get(USize)?
+                let wrong_source = self.texture_size(self.get(IceSource)?, 0)? != self.get(USize)?
                     || self.texture_size(self.get(IceSource)?, 1)? != self.get(VSize)?;
                 let mut wrong_glass = true;
                 if self.get(IceGlass)? != 0 {
-                    wrong_glass = self.texture_size(self.get(IceGlass)?, 0)?
-                        != self.get(USize)?
+                    wrong_glass = self.texture_size(self.get(IceGlass)?, 0)? != self.get(USize)?
                         || self.texture_size(self.get(IceGlass)?, 1)? != self.get(VSize)?;
                     if wrong_glass {
                         self.set(IceGlass, 0)?;
@@ -752,10 +740,8 @@ impl Host {
                 if !wrong_source && !wrong_glass {
                     self.set(IceLocal, 0)?;
                 } else {
-                    let u =
-                        self.get(UBits)? - self.texture_bits(self.get(IceSource)?, 0)?;
-                    let v =
-                        self.get(VBits)? - self.texture_bits(self.get(IceSource)?, 1)?;
+                    let u = self.get(UBits)? - self.texture_bits(self.get(IceSource)?, 0)?;
+                    let v = self.get(VBits)? - self.texture_bits(self.get(IceSource)?, 1)?;
                     if u >= 0 && v >= 0 {
                         self.set(IceLocal, self.leaf_pointer()?)?;
                         self.call(IceResample, u, v, 0)?;
@@ -766,10 +752,7 @@ impl Host {
             }
         }
         if self.get(IceSource)? != 0 && self.get(IceSource)? != self.get(IceOldSource)? {
-            self.set(
-                Palette,
-                self.texture_palette(self.get(IceSource)?)?,
-            )?;
+            self.set(Palette, self.texture_palette(self.get(IceSource)?)?)?;
             self.set(ForceRefresh, 1)?;
         }
         self.set(IceOldSource, self.get(IceSource)?)?;
@@ -849,22 +832,14 @@ static ICE_MOUSE: Mutex<(f32, f32)> = Mutex::new((0.0, 0.0));
 ///
 /// # Safety
 /// The caller must uphold the lifecycle owner and context invariants, and `slot` must be 0 or 1.
-#[expect(
-    clippy::result_unit_err,
-    reason = "Preserve the existing lifecycle error contract"
-)]
+#[expect(clippy::result_unit_err, reason = "Preserve the existing lifecycle error contract")]
 pub unsafe fn water_pointer(
     services: FractalServices,
     context: *mut c_void,
     owner: usize,
     slot: usize,
 ) -> std::result::Result<usize, ()> {
-    Host {
-        services,
-        context,
-        owner,
-    }
-    .water_pointer(slot)
+    Host { services, context, owner }.water_pointer(slot)
 }
 
 /// Calls the lifecycle entry through synchronous checked callbacks.
@@ -882,11 +857,7 @@ pub unsafe fn run(
     b: i64,
     c: i64,
 ) -> i32 {
-    let host = Host {
-        services,
-        context,
-        owner,
-    };
+    let host = Host { services, context, owner };
     match execute(&host, entry, a, b, c) {
         Ok(()) => 0,
         Err(()) => 1,
@@ -926,12 +897,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
         FireInit => {
             h.call(L::FractalInitBase, a, b, 0)?;
             h.palette(0, true)?;
-            h.defaults(&[
-                (RenderHeat, 220),
-                (ActiveSparkNum, 0),
-                (SparkType, 4),
-                (SparksLimit, 1024),
-            ])?;
+            h.defaults(&[(RenderHeat, 220), (ActiveSparkNum, 0), (SparkType, 4), (SparksLimit, 1024)])?;
             h.call(L::AddSparks, h.get(SparksLimit)?, 0, 0)?;
             h.defaults(&[
                 (FireFrequency, 16),
@@ -1004,9 +970,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
             let table = h.call(L::WaveTablePointer, 0, 0, 0)? as *mut u8;
             for t in 0i32..1536 {
                 unsafe {
-                    table
-                        .add(t as usize)
-                        .write((t / 2 - 256 + i32::from(t - 512 < 256)).clamp(0, 255) as u8);
+                    table.add(t as usize).write((t / 2 - 256 + i32::from(t - 512 < 256)).clamp(0, 255) as u8);
                 }
             }
             h.defaults(&[(OldWaveAmp, -1), (WaveParity, 0), (SourceFieldsLegacy, 0)])?;
@@ -1047,12 +1011,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
         WaveCtor | IceClick => {}
         WaveInit => {
             h.call(L::WaterInitBase, a, b, 0)?;
-            h.defaults(&[
-                (BumpMapAngle, 170),
-                (BumpMapLight, 50),
-                (PhongRange, 180),
-                (PhongSize, 32),
-            ])?;
+            h.defaults(&[(BumpMapAngle, 170), (BumpMapLight, 50), (PhongRange, 180), (PhongSize, 32)])?;
             h.palette(1, true)?;
         }
         WavePostLoad => {
@@ -1097,12 +1056,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
                         h.call(L::MipLength, h.get(WetSource)?, 0, 0)?,
                     )
                 };
-                h.call(
-                    L::ApplyWet,
-                    source,
-                    length,
-                    i64::from(source == destination),
-                )?;
+                h.call(L::ApplyWet, source, length, i64::from(source == destination))?;
             }
         }
         IceCtor => h.defaults(&[
@@ -1142,11 +1096,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
                     h.source_update(IceGlass, i64::from(current))?;
                     h.call(
                         L::RenderIce,
-                        if current {
-                            (1.0f32 / 120.0f32).to_bits() as i64
-                        } else {
-                            a
-                        },
+                        if current { (1.0f32 / 120.0f32).to_bits() as i64 } else { a },
                         0,
                         0,
                     )?;
@@ -1161,18 +1111,11 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
                 let (pointer, length) = if texture == 0 {
                     (0, 0)
                 } else {
-                    (
-                        h.call(L::MipPointer, texture, 0, 0)?,
-                        h.call(L::MipLength, h.get(field)?, 0, 0)?,
-                    )
+                    (h.call(L::MipPointer, texture, 0, 0)?, h.call(L::MipLength, h.get(field)?, 0, 0)?)
                 };
                 h.call(L::SetIceRead, slot, pointer, length)?;
             }
-            h.leaf(if matches!(entry, IceBlitTex) {
-                L::IceBlitTexKernel
-            } else {
-                L::IceBlitIceKernel
-            })?;
+            h.leaf(if matches!(entry, IceBlitTex) { L::IceBlitTexKernel } else { L::IceBlitIceKernel })?;
         }
         IceMouse => {
             let x = f32::from_bits(b as u32);
@@ -1191,14 +1134,7 @@ fn execute(h: &Host, entry: FractalEntry, a: i64, b: i64, c: i64) -> Result {
             if matches!(entry, IceLock) {
                 h.source_update(IceGlass, 2)?;
             }
-            h.source_update(
-                if matches!(entry, WetLock) {
-                    WetSource
-                } else {
-                    IceSource
-                },
-                2,
-            )?;
+            h.source_update(if matches!(entry, WetLock) { WetSource } else { IceSource }, 2)?;
             h.leaf(L::TextureLock)?;
         }
         SparkSerialize => {
@@ -1229,9 +1165,7 @@ mod field_tests {
 
     fn host_over(buffer: &mut [u8]) -> Host {
         Host {
-            services: FractalServices {
-                call: unreachable_call,
-            },
+            services: FractalServices { call: unreachable_call },
             context: std::ptr::null_mut(),
             owner: buffer.as_mut_ptr() as usize,
         }
@@ -1346,11 +1280,7 @@ mod field_tests {
         let mut buf = vec![0u8; 2048];
         let fire = buf.as_mut_ptr() as *mut UFireTexture;
         unsafe {
-            (*fire).sparks = TArrayRaw {
-                data: std::ptr::null_mut(),
-                num: 9,
-                max: 9,
-            };
+            (*fire).sparks = TArrayRaw { data: std::ptr::null_mut(), num: 9, max: 9 };
         }
         let host = host_over(&mut buf);
         assert_eq!(host.get(FractalField::SparksNum).unwrap(), 9);
@@ -1524,17 +1454,8 @@ mod field_tests {
     // (narrowed to FractalSourceField; the LockSource/UnlockSource selector).
     #[test]
     fn source_field_matches_the_three_lock_unlock_selectors() {
-        assert!(matches!(
-            source_field(FractalField::WetSource),
-            FractalSourceField::WetSource
-        ));
-        assert!(matches!(
-            source_field(FractalField::IceSource),
-            FractalSourceField::IceSource
-        ));
-        assert!(matches!(
-            source_field(FractalField::IceGlass),
-            FractalSourceField::IceGlass
-        ));
+        assert!(matches!(source_field(FractalField::WetSource), FractalSourceField::WetSource));
+        assert!(matches!(source_field(FractalField::IceSource), FractalSourceField::IceSource));
+        assert!(matches!(source_field(FractalField::IceGlass), FractalSourceField::IceGlass));
     }
 }

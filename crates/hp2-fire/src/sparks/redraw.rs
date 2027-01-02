@@ -8,13 +8,12 @@ use std::ffi::c_void;
 use super::{
     FireSparkState, ISPARK_CUSTOM, ISPARK_DRIFT_SLOW, ISPARK_DRIFTER, ISPARK_DROP, ISPARK_FALLER,
     ISPARK_GRAVITON, ISPARK_MOVE, ISPARK_SPAWNED_EEL, ISPARK_SPAWNED_SPERM, ISPARK_SPAWNED_TWIRL,
-    ISPARK_SPRINKLER_TWIRL, ISPARK_VSHOOTER, LOWEST_GLOW, SPARK_BLAZE, SPARK_BLAZE_LEFT,
-    SPARK_BLAZE_RIGHT, SPARK_BURN, SPARK_CONE, SPARK_CUSTOM_CLOUD, SPARK_CYLINDER,
-    SPARK_CYLINDER3D, SPARK_EELS, SPARK_EMIT, SPARK_FLOCKS, SPARK_FOUNTAIN, SPARK_GAMETES,
-    SPARK_JUGGLERS, SPARK_LINE_LIGHTNING, SPARK_LISSAJOUS, SPARK_LISSAJX, SPARK_LISSAJY,
-    SPARK_LOCAL_CLOUD, SPARK_ORGANIC, SPARK_OZ_HAS_SPOKEN, SPARK_PULSE, SPARK_RAMP_LIGHTNING,
-    SPARK_RANDOM_CLOUD, SPARK_SIGNAL, SPARK_SPARKLE, SPARK_SPHERE_LIGHTNING, SPARK_SPRINKLER,
-    SPARK_STARS, SPARK_WANDER_ORGANIC, SPARK_WHEEL, spawn_index, texel,
+    ISPARK_SPRINKLER_TWIRL, ISPARK_VSHOOTER, LOWEST_GLOW, SPARK_BLAZE, SPARK_BLAZE_LEFT, SPARK_BLAZE_RIGHT,
+    SPARK_BURN, SPARK_CONE, SPARK_CUSTOM_CLOUD, SPARK_CYLINDER, SPARK_CYLINDER3D, SPARK_EELS, SPARK_EMIT,
+    SPARK_FLOCKS, SPARK_FOUNTAIN, SPARK_GAMETES, SPARK_JUGGLERS, SPARK_LINE_LIGHTNING, SPARK_LISSAJOUS,
+    SPARK_LISSAJX, SPARK_LISSAJY, SPARK_LOCAL_CLOUD, SPARK_ORGANIC, SPARK_OZ_HAS_SPOKEN, SPARK_PULSE,
+    SPARK_RAMP_LIGHTNING, SPARK_RANDOM_CLOUD, SPARK_SIGNAL, SPARK_SPARKLE, SPARK_SPHERE_LIGHTNING,
+    SPARK_SPRINKLER, SPARK_STARS, SPARK_WANDER_ORGANIC, SPARK_WHEEL, spawn_index, texel,
 };
 use super::{clamp_sparks_limit, pixel_at, spark_at};
 use crate::abi::{FireArena, FireCallbackError, FireLineSeg, FireSpark, FireTraceHooks};
@@ -40,16 +39,8 @@ unsafe fn draw_flash_ramp(
             || (ll.xlen & 1 != 0 && (ll.ylen as i32) * 2 < ll.xlen as i32)
         {
             // Odd lengths step backwards from the start point.
-            let dx = if ll.xlen & 1 != 0 {
-                ll.xlen.wrapping_neg()
-            } else {
-                ll.xlen
-            };
-            let dy = if ll.ylen & 1 != 0 {
-                ll.ylen.wrapping_neg()
-            } else {
-                ll.ylen
-            };
+            let dx = if ll.xlen & 1 != 0 { ll.xlen.wrapping_neg() } else { ll.xlen };
+            let dy = if ll.ylen & 1 != 0 { ll.ylen.wrapping_neg() } else { ll.ylen };
             ll.xpos = ll.xpos.wrapping_add(dx);
             ll.ypos = ll.ypos.wrapping_add(dy);
             ll.xlen ^= 1;
@@ -68,16 +59,10 @@ unsafe fn draw_flash_ramp(
             flash_pos = flash_pos.wrapping_add(r as i32);
         }
 
-        let (xstep, real_xlen): (i32, i32) = if ll.xlen & 1 != 0 {
-            (-1, -(ll.xlen as i32))
-        } else {
-            (1, ll.xlen as i32)
-        };
-        let (ystep, real_ylen): (i32, i32) = if ll.ylen & 1 != 0 {
-            (-1, -(ll.ylen as i32))
-        } else {
-            (1, ll.ylen as i32)
-        };
+        let (xstep, real_xlen): (i32, i32) =
+            if ll.xlen & 1 != 0 { (-1, -(ll.xlen as i32)) } else { (1, ll.xlen as i32) };
+        let (ystep, real_ylen): (i32, i32) =
+            if ll.ylen & 1 != 0 { (-1, -(ll.ylen as i32)) } else { (1, ll.ylen as i32) };
 
         // Setup color ramp.
         let mut ramp_color: i32 = (c1 as i32).wrapping_shl(23);
@@ -233,21 +218,12 @@ pub unsafe fn redraw_sparks(
 
             match (*spark_at(sparks, t)).ty {
                 SPARK_BURN => {
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     let previous = *pixel_at(mips0, dest);
                     let value = g.speed_rand()?;
                     (*pixel_at(mips0, dest)) = value;
-                    trace.burn_write(
-                        (*st).texture as *mut c_void,
-                        s as i32,
-                        dest as u32,
-                        previous,
-                        value,
-                    )?;
+                    trace.burn_write((*st).texture as *mut c_void, s as i32, dest as u32, previous, value)?;
                 }
 
                 SPARK_SPARKLE => {
@@ -260,82 +236,62 @@ pub unsafe fn redraw_sparks(
                 }
 
                 SPARK_PULSE => {
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
-                    (*spark_at(sparks, t)).heat = (*spark_at(sparks, t))
-                        .heat
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).heat =
+                        (*spark_at(sparks, t)).heat.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_SIGNAL => {
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     if (*spark_at(sparks, t)).heat > (*spark_at(sparks, t)).byte_c {
                         (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
                     }
                     // The `< ByteD` test uses the stored BYTE, so wrap-around triggers a reseed.
-                    (*spark_at(sparks, t)).heat = (*spark_at(sparks, t))
-                        .heat
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).heat =
+                        (*spark_at(sparks, t)).heat.wrapping_add((*spark_at(sparks, t)).byte_d);
                     if (*spark_at(sparks, t)).heat < (*spark_at(sparks, t)).byte_d {
                         (*spark_at(sparks, t)).heat = g.speed_rand()?;
                     }
                 }
 
                 SPARK_CYLINDER => {
-                    let htemp = (g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize)
-                        as i32
+                    let htemp = (g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize) as i32
                         + (*spark_at(sparks, t)).heat as i32)
                         .min(255) as u8;
                     let xtemp = ((*spark_at(sparks, t)).x as i32
                         + ((g.phase((*spark_at(sparks, t)).byte_a as usize) as i32
                             * (*spark_at(sparks, t)).byte_b as i32)
                             >> 8)) as u8;
-                    let dest = texel(
-                        xtemp as i32 & (*st).u_mask,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel(xtemp as i32 & (*st).u_mask, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = htemp;
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_CYLINDER3D => {
                     // Only the front half of the cylinder is drawn.
                     if (*spark_at(sparks, t)).byte_a.wrapping_add(64) < 128 {
-                        let htemp = (g
-                            .phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize)
-                            as i32
+                        let htemp = (g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize) as i32
                             + (*spark_at(sparks, t)).heat as i32)
                             .min(255) as u8;
                         let xtemp = ((*spark_at(sparks, t)).x as i32
                             + ((g.phase((*spark_at(sparks, t)).byte_a as usize) as i32
                                 * (*spark_at(sparks, t)).byte_b as i32)
                                 >> 8)) as u8;
-                        let dest = texel(
-                            xtemp as i32 & (*st).u_mask,
-                            (*spark_at(sparks, t)).y as i32,
-                            (*st).u_bits,
-                        );
+                        let dest =
+                            texel(xtemp as i32 & (*st).u_mask, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                         (*pixel_at(mips0, dest)) = htemp;
                     }
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_JUGGLERS => {
-                    let htemp = (g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize)
-                        as i32
+                    let htemp = (g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize) as i32
                         + (*spark_at(sparks, t)).heat as i32)
                         .min(255) as u8;
                     let ytemp = ((*spark_at(sparks, t)).y as i32
@@ -343,20 +299,15 @@ pub unsafe fn redraw_sparks(
                             * (*spark_at(sparks, t)).byte_b as i32)
                             >> 8)) as u8;
                     // X is not masked by UMask here, unlike the other cylinder-style sparks.
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        ytemp as i32 & (*st).v_mask,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, ytemp as i32 & (*st).v_mask, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = htemp;
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_LISSAJOUS => {
-                    let htemp =
-                        g.light_phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize);
+                    let htemp = g.light_phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize);
                     let xtemp = ((*spark_at(sparks, t)).x as i32
                         + ((g.phase((*spark_at(sparks, t)).byte_a as usize) as i32
                             * (*spark_at(sparks, t)).heat as i32)
@@ -365,18 +316,12 @@ pub unsafe fn redraw_sparks(
                         + ((g.phase((*spark_at(sparks, t)).byte_b as usize) as i32
                             * (*spark_at(sparks, t)).heat as i32)
                             >> 8)) as u8;
-                    let dest = texel(
-                        xtemp as i32 & (*st).u_mask,
-                        ytemp as i32 & (*st).v_mask,
-                        (*st).u_bits,
-                    );
+                    let dest = texel(xtemp as i32 & (*st).u_mask, ytemp as i32 & (*st).v_mask, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = htemp;
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_c);
-                    (*spark_at(sparks, t)).byte_b = (*spark_at(sparks, t))
-                        .byte_b
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_c);
+                    (*spark_at(sparks, t)).byte_b =
+                        (*spark_at(sparks, t)).byte_b.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_LISSAJX => {
@@ -384,17 +329,12 @@ pub unsafe fn redraw_sparks(
                         + ((g.phase((*spark_at(sparks, t)).byte_a as usize) as i32
                             * (*spark_at(sparks, t)).heat as i32)
                             >> 8)) as u8;
-                    let htemp =
-                        g.light_phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize);
-                    let dest = texel(
-                        xtemp as i32 & (*st).u_mask,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let htemp = g.light_phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize);
+                    let dest =
+                        texel(xtemp as i32 & (*st).u_mask, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = htemp;
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_c);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_c);
                 }
 
                 SPARK_LISSAJY => {
@@ -402,17 +342,12 @@ pub unsafe fn redraw_sparks(
                         + ((g.phase((*spark_at(sparks, t)).byte_b as usize) as i32
                             * (*spark_at(sparks, t)).heat as i32)
                             >> 8)) as u8;
-                    let htemp =
-                        g.light_phase((*spark_at(sparks, t)).byte_b.wrapping_add(64) as usize);
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        ytemp as i32 & (*st).v_mask,
-                        (*st).u_bits,
-                    );
+                    let htemp = g.light_phase((*spark_at(sparks, t)).byte_b.wrapping_add(64) as usize);
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, ytemp as i32 & (*st).v_mask, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = htemp;
-                    (*spark_at(sparks, t)).byte_b = (*spark_at(sparks, t))
-                        .byte_b
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_b =
+                        (*spark_at(sparks, t)).byte_b.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_BLAZE => {
@@ -513,15 +448,11 @@ pub unsafe fn redraw_sparks(
                         (*spark_at(sparks, n)).ty = ISPARK_VSHOOTER;
                         (*spark_at(sparks, n)).x = ((*st).u_mask
                             & ((*spark_at(sparks, t)).x as i32
-                                + ((g.speed_rand()? as i32
-                                    * (*spark_at(sparks, t)).byte_c as i32)
-                                    >> 8)))
+                                + ((g.speed_rand()? as i32 * (*spark_at(sparks, t)).byte_c as i32) >> 8)))
                             as u8;
                         (*spark_at(sparks, n)).y = ((*st).v_mask
                             & ((*spark_at(sparks, t)).y as i32
-                                + ((g.speed_rand()? as i32
-                                    * (*spark_at(sparks, t)).byte_c as i32)
-                                    >> 8)))
+                                + ((g.speed_rand()? as i32 * (*spark_at(sparks, t)).byte_c as i32) >> 8)))
                             as u8;
                         (*spark_at(sparks, n)).byte_a = g.speed_rand()?.wrapping_sub(127);
                         (*spark_at(sparks, n)).byte_b = (256 - 127) as u8;
@@ -672,15 +603,11 @@ pub unsafe fn redraw_sparks(
                         (*spark_at(sparks, n)).ty = ISPARK_MOVE;
                         (*spark_at(sparks, n)).x = ((*st).u_mask
                             & ((*spark_at(sparks, t)).x as i32
-                                + ((g.speed_rand()? as i32
-                                    * (*spark_at(sparks, t)).byte_c as i32)
-                                    >> 8)))
+                                + ((g.speed_rand()? as i32 * (*spark_at(sparks, t)).byte_c as i32) >> 8)))
                             as u8;
                         (*spark_at(sparks, n)).y = ((*st).v_mask
                             & ((*spark_at(sparks, t)).y as i32
-                                + ((g.speed_rand()? as i32
-                                    * (*spark_at(sparks, t)).byte_c as i32)
-                                    >> 8)))
+                                + ((g.speed_rand()? as i32 * (*spark_at(sparks, t)).byte_c as i32) >> 8)))
                             as u8;
                         (*spark_at(sparks, n)).byte_a = (*spark_at(sparks, t)).byte_a;
                         (*spark_at(sparks, n)).byte_b = (*spark_at(sparks, t)).byte_b;
@@ -704,9 +631,8 @@ pub unsafe fn redraw_sparks(
                         (*spark_at(sparks, n)).byte_d = (*spark_at(sparks, t)).byte_d;
                         (*spark_at(sparks, n)).heat = (*spark_at(sparks, t)).heat;
                         // Turn the spawner's own direction; this is read before the update above.
-                        (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                            .byte_a
-                            .wrapping_add((*spark_at(sparks, t)).byte_c);
+                        (*spark_at(sparks, t)).byte_a =
+                            (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_c);
                     }
                     // Unspecified operand order in C, left to right here.
                     let dx1 = (g.speed_rand()? & 7) as i32;
@@ -731,9 +657,8 @@ pub unsafe fn redraw_sparks(
                         (*spark_at(sparks, n)).byte_d = (*spark_at(sparks, t)).byte_d;
                         (*spark_at(sparks, n)).heat = (*spark_at(sparks, t)).heat;
                     }
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_c);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_c);
                 }
 
                 SPARK_SPRINKLER => {
@@ -748,17 +673,13 @@ pub unsafe fn redraw_sparks(
                         (*spark_at(sparks, n)).byte_c = (*spark_at(sparks, t)).byte_c;
                         (*spark_at(sparks, n)).byte_d = 2;
                     }
-                    (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                        .byte_a
-                        .wrapping_add((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).byte_a =
+                        (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_d);
                 }
 
                 SPARK_STARS => {
-                    let dest = texel(
-                        (*spark_at(sparks, t)).x as i32,
-                        (*spark_at(sparks, t)).y as i32,
-                        (*st).u_bits,
-                    );
+                    let dest =
+                        texel((*spark_at(sparks, t)).x as i32, (*spark_at(sparks, t)).y as i32, (*st).u_bits);
                     (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).byte_b;
                 }
 
@@ -766,8 +687,7 @@ pub unsafe fn redraw_sparks(
                     // Too-small bolts have Heat 0.
                     if (*spark_at(sparks, t)).heat != 0 {
                         if (*spark_at(sparks, t)).byte_c > 0 {
-                            (*spark_at(sparks, t)).byte_c =
-                                (*spark_at(sparks, t)).byte_c.wrapping_sub(1);
+                            (*spark_at(sparks, t)).byte_c = (*spark_at(sparks, t)).byte_c.wrapping_sub(1);
                             let ll = FireLineSeg {
                                 xlen: (*spark_at(sparks, t)).byte_a,
                                 ylen: (*spark_at(sparks, t)).byte_b,
@@ -787,8 +707,7 @@ pub unsafe fn redraw_sparks(
                 SPARK_RAMP_LIGHTNING => {
                     if (*spark_at(sparks, t)).heat != 0 {
                         if (*spark_at(sparks, t)).byte_c > 0 {
-                            (*spark_at(sparks, t)).byte_c =
-                                (*spark_at(sparks, t)).byte_c.wrapping_sub(1);
+                            (*spark_at(sparks, t)).byte_c = (*spark_at(sparks, t)).byte_c.wrapping_sub(1);
                             let ll = FireLineSeg {
                                 xlen: (*spark_at(sparks, t)).byte_a,
                                 ylen: (*spark_at(sparks, t)).byte_b,
@@ -855,9 +774,8 @@ pub unsafe fn redraw_sparks(
                 }
 
                 ISPARK_DRIFT_SLOW => {
-                    (*spark_at(sparks, t)).heat = (*spark_at(sparks, t))
-                        .heat
-                        .wrapping_sub((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).heat =
+                        (*spark_at(sparks, t)).heat.wrapping_sub((*spark_at(sparks, t)).byte_d);
                     if (*spark_at(sparks, t)).heat > (*spark_at(sparks, t)).byte_d {
                         let dest = texel(
                             (*spark_at(sparks, t)).x as i32,
@@ -872,9 +790,8 @@ pub unsafe fn redraw_sparks(
                 }
 
                 ISPARK_CUSTOM => {
-                    (*spark_at(sparks, t)).heat = (*spark_at(sparks, t))
-                        .heat
-                        .wrapping_sub((*spark_at(sparks, t)).byte_c);
+                    (*spark_at(sparks, t)).heat =
+                        (*spark_at(sparks, t)).heat.wrapping_sub((*spark_at(sparks, t)).byte_c);
                     if (*spark_at(sparks, t)).heat < 250 {
                         let dest = texel(
                             (*spark_at(sparks, t)).x as i32,
@@ -899,8 +816,7 @@ pub unsafe fn redraw_sparks(
                         (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
                         move_spark(&mut g, st, sparks, t)?;
                         if ((*spark_at(sparks, t)).byte_b as i8) < 122 {
-                            (*spark_at(sparks, t)).byte_b =
-                                (*spark_at(sparks, t)).byte_b.wrapping_add(3);
+                            (*spark_at(sparks, t)).byte_b = (*spark_at(sparks, t)).byte_b.wrapping_add(3);
                         }
                     } else {
                         removed = true;
@@ -908,9 +824,8 @@ pub unsafe fn redraw_sparks(
                 }
 
                 ISPARK_GRAVITON => {
-                    (*spark_at(sparks, t)).heat = (*spark_at(sparks, t))
-                        .heat
-                        .wrapping_sub((*spark_at(sparks, t)).byte_d);
+                    (*spark_at(sparks, t)).heat =
+                        (*spark_at(sparks, t)).heat.wrapping_sub((*spark_at(sparks, t)).byte_d);
                     if (*spark_at(sparks, t)).heat as i32 > LOWEST_GLOW {
                         let dest = texel(
                             (*spark_at(sparks, t)).x as i32,
@@ -919,11 +834,8 @@ pub unsafe fn redraw_sparks(
                         );
                         (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
                         move_spark(&mut g, st, sparks, t)?;
-                        if (*st).global_phase & 1 != 0
-                            && ((*spark_at(sparks, t)).byte_b as i8) < 124
-                        {
-                            (*spark_at(sparks, t)).byte_b =
-                                (*spark_at(sparks, t)).byte_b.wrapping_add(3);
+                        if (*st).global_phase & 1 != 0 && ((*spark_at(sparks, t)).byte_b as i8) < 124 {
+                            (*spark_at(sparks, t)).byte_b = (*spark_at(sparks, t)).byte_b.wrapping_add(3);
                         }
                     } else {
                         removed = true;
@@ -1000,8 +912,7 @@ pub unsafe fn redraw_sparks(
                         );
                         (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
                         // Jiggle direction = ByteD using a zigzag ByteA.
-                        (*spark_at(sparks, t)).byte_a =
-                            (*spark_at(sparks, t)).byte_a.wrapping_add(7);
+                        (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t)).byte_a.wrapping_add(7);
                         let mut saw_tooth = 127 & (*spark_at(sparks, t)).byte_a;
                         if saw_tooth > 63 {
                             saw_tooth = 127 - saw_tooth;
@@ -1037,14 +948,7 @@ pub unsafe fn redraw_sparks(
                         let [lo, hi] = angle.to_le_bytes();
                         (*spark_at(sparks, t)).byte_a = lo;
                         (*spark_at(sparks, t)).byte_b = hi;
-                        move_spark_xy(
-                            &mut g,
-                            st,
-                            sparks,
-                            t,
-                            temp_speed_x as i8,
-                            temp_speed_y as i8,
-                        )?;
+                        move_spark_xy(&mut g, st, sparks, t, temp_speed_x as i8, temp_speed_y as i8)?;
                     } else {
                         removed = true;
                     }
@@ -1060,13 +964,12 @@ pub unsafe fn redraw_sparks(
                         );
                         (*pixel_at(mips0, dest)) = (*spark_at(sparks, t)).heat;
                         // C: BYTE TempSpeedX = -128 + (SBYTE)PhaseTable[(ByteA+64)&255];
-                        let phase = g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize)
-                            as i8 as i32;
+                        let phase =
+                            g.phase((*spark_at(sparks, t)).byte_a.wrapping_add(64) as usize) as i8 as i32;
                         let temp_speed_x = ((-128i32 + phase) as u8) as i8;
                         let temp_speed_y = (*spark_at(sparks, t)).byte_b as i8;
-                        (*spark_at(sparks, t)).byte_a = (*spark_at(sparks, t))
-                            .byte_a
-                            .wrapping_add((*spark_at(sparks, t)).byte_d);
+                        (*spark_at(sparks, t)).byte_a =
+                            (*spark_at(sparks, t)).byte_a.wrapping_add((*spark_at(sparks, t)).byte_d);
                         move_spark_xy(&mut g, st, sparks, t, temp_speed_x, temp_speed_y)?;
                     } else {
                         removed = true;

@@ -88,26 +88,12 @@ pub struct FireInitServices {
 }
 
 impl FireTraceHooks {
-    pub fn init_tables(
-        self,
-        before: u64,
-        after: u64,
-        fingerprint: u64,
-    ) -> Result<(), FireCallbackError> {
-        checked(self.init_tables.ok_or(FireCallbackError)?(
-            self.context,
-            before,
-            after,
-            fingerprint,
-        ))
+    pub fn init_tables(self, before: u64, after: u64, fingerprint: u64) -> Result<(), FireCallbackError> {
+        checked(self.init_tables.ok_or(FireCallbackError)?(self.context, before, after, fingerprint))
     }
 
     pub fn speed_rand(self, index: u32, value: u8) -> Result<(), FireCallbackError> {
-        checked(self.speed_rand.ok_or(FireCallbackError)?(
-            self.context,
-            index,
-            value,
-        ))
+        checked(self.speed_rand.ok_or(FireCallbackError)?(self.context, index, value))
     }
 
     pub fn burn_write(
@@ -137,11 +123,7 @@ impl FireTraceHooks {
 }
 
 pub(crate) fn checked(status: i32) -> Result<(), FireCallbackError> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(FireCallbackError)
-    }
+    if status == 0 { Ok(()) } else { Err(FireCallbackError) }
 }
 
 extern "C" fn noop_init_tables(_: *mut c_void, _: u64, _: u64, _: u64) -> i32 {
@@ -175,10 +157,7 @@ mod tests {
     extern "C" fn reenter(context: *mut c_void, _: u32, _: u8) -> i32 {
         // A distinct session must not deadlock on an outer global guard, and
         // its no-op hook must not replace the outer invocation's hook.
-        if crate::globals::FireSession::new(FireTraceHooks::NOOP)
-            .speed_rand()
-            .is_err()
-        {
+        if crate::globals::FireSession::new(FireTraceHooks::NOOP).speed_rand().is_err() {
             return 1;
         }
         unsafe {
@@ -226,24 +205,11 @@ mod tests {
     fn callback_relocation_is_live_and_failure_stops_water_writes() {
         let mut old = [77; 8];
         let mut replacement = [99; 8];
-        let mut water = FireArena {
-            data: old.as_mut_ptr(),
-            len: old.len(),
-        };
-        let mut context = Relocation {
-            arena: &raw mut water,
-            replacement: replacement.as_mut_ptr(),
-            calls: 0,
-            first: 0,
-        };
-        let mut drop_storage = [FireDrop {
-            ty: 5,
-            ..FireDrop::default()
-        }; 2];
-        let drops = FireArena {
-            data: drop_storage.as_mut_ptr(),
-            len: drop_storage.len(),
-        };
+        let mut water = FireArena { data: old.as_mut_ptr(), len: old.len() };
+        let mut context =
+            Relocation { arena: &raw mut water, replacement: replacement.as_mut_ptr(), calls: 0, first: 0 };
+        let mut drop_storage = [FireDrop { ty: 5, ..FireDrop::default() }; 2];
+        let drops = FireArena { data: drop_storage.as_mut_ptr(), len: drop_storage.len() };
         let mut state = crate::water::FireWaterState {
             u_size: 4,
             v_size: 4,
@@ -259,12 +225,7 @@ mod tests {
             ..FireTraceHooks::NOOP
         };
         let result = unsafe {
-            crate::water::water_redraw_drops(
-                trace,
-                &raw mut state,
-                &raw const drops,
-                &raw const water,
-            )
+            crate::water::water_redraw_drops(trace, &raw mut state, &raw const drops, &raw const water)
         };
         assert_eq!(result, Err(FireCallbackError));
         assert_eq!(context.calls, 2);

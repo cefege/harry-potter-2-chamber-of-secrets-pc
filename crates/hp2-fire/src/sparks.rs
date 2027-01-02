@@ -207,9 +207,7 @@ static EDITOR: Mutex<EditorState> = Mutex::new(EditorState {
 
 /// Locks one editor field access; never retain this guard across a kernel call.
 fn editor() -> MutexGuard<'static, EditorState> {
-    EDITOR
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    EDITOR.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Resolve an element against the current allocation, never a pre-callback base.
@@ -235,11 +233,8 @@ fn texel(lo: i32, hi: i32, ubits: u8) -> usize {
 /// `(GlobalPhase * FX_Frequency + FX_Phase) & 255`, the start phase of a twister spark.
 unsafe fn start_phase(st: *mut FireSparkState) -> u8 {
     unsafe {
-        ((*st)
-            .global_phase
-            .wrapping_mul((*st).fx_frequency as i32)
-            .wrapping_add((*st).fx_phase as i32)
-            & 255) as u8
+        ((*st).global_phase.wrapping_mul((*st).fx_frequency as i32).wrapping_add((*st).fx_phase as i32) & 255)
+            as u8
     }
 }
 
@@ -338,16 +333,13 @@ unsafe fn add_spark_inner(
                     (*spark_at(sparks, n)).x = (*spark_at(sparks, this_idx)).x;
                     (*spark_at(sparks, n)).y = mouse_y as u8;
                     (*spark_at(sparks, n)).heat = (*st).fx_heat;
-                    (*spark_at(sparks, n)).byte_a =
-                        (*spark_at(sparks, this_idx)).byte_a.wrapping_add(128);
+                    (*spark_at(sparks, n)).byte_a = (*spark_at(sparks, this_idx)).byte_a.wrapping_add(128);
                     (*spark_at(sparks, n)).byte_b = temp_size as u8; // size
                     (*spark_at(sparks, n)).byte_d = temp_speed as u8;
                 }
 
                 // Draw 2 more sparks at +.33/.67 phases.
-                if (*st).draw_mode == DRAW_LATHE_3
-                    && (*st).active_spark_num + 2 <= (*st).sparks_limit
-                {
+                if (*st).draw_mode == DRAW_LATHE_3 && (*st).active_spark_num + 2 <= (*st).sparks_limit {
                     for t in 1..3i32 {
                         let n = spawn_index(st);
                         (*spark_at(sparks, n)).ty = (*st).spark_type;
@@ -355,27 +347,23 @@ unsafe fn add_spark_inner(
                         (*spark_at(sparks, n)).y = mouse_y as u8;
                         (*spark_at(sparks, n)).heat = (*st).fx_heat;
                         // `256/3` is 85 in C integer arithmetic.
-                        (*spark_at(sparks, n)).byte_a = (*spark_at(sparks, this_idx))
-                            .byte_a
-                            .wrapping_add((t * (256 / 3)) as u8);
+                        (*spark_at(sparks, n)).byte_a =
+                            (*spark_at(sparks, this_idx)).byte_a.wrapping_add((t * (256 / 3)) as u8);
                         (*spark_at(sparks, n)).byte_b = temp_size as u8; // Size.
                         (*spark_at(sparks, n)).byte_d = temp_speed as u8;
                     }
                 }
 
                 // Draw 3 more sparks at +.25/.5/.75 phases.
-                if (*st).draw_mode == DRAW_LATHE_4
-                    && (*st).active_spark_num + 3 <= (*st).sparks_limit
-                {
+                if (*st).draw_mode == DRAW_LATHE_4 && (*st).active_spark_num + 3 <= (*st).sparks_limit {
                     for t in 1..4i32 {
                         let n = spawn_index(st);
                         (*spark_at(sparks, n)).ty = (*st).spark_type;
                         (*spark_at(sparks, n)).x = (*spark_at(sparks, this_idx)).x;
                         (*spark_at(sparks, n)).y = mouse_y as u8;
                         (*spark_at(sparks, n)).heat = (*st).fx_heat;
-                        (*spark_at(sparks, n)).byte_a = (*spark_at(sparks, this_idx))
-                            .byte_a
-                            .wrapping_add((t * 64) as u8);
+                        (*spark_at(sparks, n)).byte_a =
+                            (*spark_at(sparks, this_idx)).byte_a.wrapping_add((t * 64) as u8);
                         (*spark_at(sparks, n)).byte_b = temp_size as u8; // Size.
                         (*spark_at(sparks, n)).byte_d = temp_speed as u8;
                     }
@@ -527,9 +515,7 @@ unsafe fn close_spark_inner(
                 break;
             }
             let sp = spark_at(sparks, s as usize);
-            if ((*sp).ty == SPARK_LINE_LIGHTNING || (*sp).ty == SPARK_RAMP_LIGHTNING)
-                && (*sp).byte_d == 0
-            {
+            if ((*sp).ty == SPARK_LINE_LIGHTNING || (*sp).ty == SPARK_RAMP_LIGHTNING) && (*sp).byte_d == 0 {
                 break;
             }
         }
@@ -563,8 +549,7 @@ unsafe fn delete_sparks_inner(
                 let sp = spark_at(sparks, s as usize);
                 // Diamond-shaped eraser.
                 if area_width
-                    >= (spark_x - (*sp).x as i32).wrapping_abs()
-                        + (spark_y - (*sp).y as i32).wrapping_abs()
+                    >= (spark_x - (*sp).x as i32).wrapping_abs() + (spark_y - (*sp).y as i32).wrapping_abs()
                 {
                     // Delete spark by replacing it with last one (+ delete last one).
                     (*st).active_spark_num -= 1;
@@ -734,9 +719,7 @@ unsafe fn spawn_index(st: *mut FireSparkState) -> usize {
 /// Cap the spawn limit against the currently published arena length.
 unsafe fn clamp_sparks_limit(st: *mut FireSparkState, sparks: *const FireArena<FireSpark>) {
     unsafe {
-        (*st).sparks_limit = (*st)
-            .sparks_limit
-            .min((*sparks).len.min(i32::MAX as usize) as i32);
+        (*st).sparks_limit = (*st).sparks_limit.min((*sparks).len.min(i32::MAX as usize) as i32);
     }
 }
 

@@ -31,11 +31,7 @@ pub struct FireWetLayout {
 pub unsafe fn wet_layout_from_texture(texture: *const c_void) -> FireWetLayout {
     unsafe {
         let t = texture as *const UTexture;
-        FireWetLayout {
-            u_size: (*t).base.u_size,
-            v_size: (*t).base.v_size,
-            u_bits: (*t).base.u_bits as i32,
-        }
+        FireWetLayout { u_size: (*t).base.u_size, v_size: (*t).base.v_size, u_bits: (*t).base.u_bits as i32 }
     }
 }
 
@@ -108,14 +104,8 @@ pub unsafe fn apply_wet_texture(
     }
     // Largest index touched: last row base plus the last column (u_size - 1).
     let need = (((layout.v_size - 1) as usize) << (layout.u_bits as u32)) + layout.u_size as usize;
-    assert!(
-        bitmap.len >= need,
-        "apply_wet_texture: bitmap shorter than {need}"
-    );
-    assert!(
-        source.len >= need,
-        "apply_wet_texture: source shorter than {need}"
-    );
+    assert!(bitmap.len >= need, "apply_wet_texture: bitmap shorter than {need}");
+    assert!(source.len >= need, "apply_wet_texture: source shorter than {need}");
 
     let mask = layout.u_size - 1; // UMask = USize - 1
     for v in 0..layout.v_size {
@@ -170,23 +160,15 @@ pub unsafe fn resample_wet_source(
     let last_row = ((p.v_size - 1).wrapping_shr(p.v_scaler as u32)) as usize;
     let last_col = ((p.u_size - 1).wrapping_shr(p.u_scaler as u32)) as usize;
     let src_need = (last_row << (p.source_u_bits as u32)) + last_col + 1;
-    assert!(
-        dst.len >= dst_need,
-        "resample_wet_source: dst shorter than {dst_need}"
-    );
-    assert!(
-        src.len >= src_need,
-        "resample_wet_source: src shorter than {src_need}"
-    );
+    assert!(dst.len >= dst_need, "resample_wet_source: dst shorter than {dst_need}");
+    assert!(src.len >= src_need, "resample_wet_source: src shorter than {src_need}");
 
     for v in 0..p.v_size {
         for u in 0..p.u_size {
             let s = u.wrapping_shr(p.u_scaler as u32)
                 + (v.wrapping_shr(p.v_scaler as u32)).wrapping_shl(p.source_u_bits as u32);
             unsafe {
-                dst.data
-                    .add((u + v * p.u_size) as usize)
-                    .write(src.data.add(s as usize).read());
+                dst.data.add((u + v * p.u_size) as usize).write(src.data.add(s as usize).read());
             }
         }
     }
@@ -197,10 +179,7 @@ pub unsafe fn resample_wet_source(
 #[allow(clippy::needless_range_loop)] // index loop mirrors the C `for (i...)`
 pub fn set_refraction_table(trace: FireTraceHooks, wave_amp: u8, render_table: &mut [u8]) {
     let _ = trace;
-    assert!(
-        render_table.len() >= 1024,
-        "set_refraction_table: need 1024 entries"
-    );
+    assert!(render_table.len() >= 1024, "set_refraction_table: need 1024 entries");
 
     // 'zero' is 512
     let scale: f32 = (wave_amp as f32) / 512.0f32;

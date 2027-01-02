@@ -47,9 +47,7 @@ static GLOBALS: Mutex<FireGlobals> = Mutex::new(FireGlobals::new());
 /// Locks the fire globals. A poisoned lock is recovered: the state is plain
 /// data and every writer leaves it consistent.
 pub fn lock() -> MutexGuard<'static, FireGlobals> {
-    GLOBALS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    GLOBALS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Per-invocation hooks never live in the global state. Reentry gets its own

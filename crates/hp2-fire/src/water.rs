@@ -310,16 +310,7 @@ fn even(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
 
         c.output4pix(
             dc,
-            [
-                dc - 3,
-                dc - 2,
-                dc - 1,
-                dc - x,
-                dc - 3 + 2 * x,
-                dc - 2 + 2 * x,
-                dc - 1 + 2 * x,
-                dc + x,
-            ],
+            [dc - 3, dc - 2, dc - 1, dc - x, dc - 3 + 2 * x, dc - 2 + 2 * x, dc - 1 + 2 * x, dc + x],
             [p - 1, p - 2 * x, p - 1 + 2 * x, p],
         );
 
@@ -327,16 +318,7 @@ fn even(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
         p += 2;
         c.output4pix(
             dc,
-            [
-                dc - 3,
-                dc - 2,
-                dc - 1 - x,
-                dc - x,
-                dc - 3 + 2 * x,
-                dc - 2 + 2 * x,
-                dc - 1 + x,
-                dc + x,
-            ],
+            [dc - 3, dc - 2, dc - 1 - x, dc - x, dc - 3 + 2 * x, dc - 2 + 2 * x, dc - 1 + x, dc + x],
             [p - 1 - 2 * x, p - 2 * x, p - 1, p],
         );
 
@@ -344,16 +326,7 @@ fn even(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
         p += 2;
         c.output4pix(
             dc,
-            [
-                dc - 3,
-                dc - 2 - x,
-                dc - 1 - x,
-                dc - x,
-                dc - 3 + 2 * x,
-                dc - 2 + x,
-                dc - 1 + x,
-                dc + x,
-            ],
+            [dc - 3, dc - 2 - x, dc - 1 - x, dc - x, dc - 3 + 2 * x, dc - 2 + x, dc - 1 + x, dc + x],
             [p - 1 - 2 * x, p - 2 * x, p - 1, p],
         );
 
@@ -362,16 +335,7 @@ fn even(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
             p += 2;
             c.output4pix(
                 dc,
-                [
-                    dc - 3 - x,
-                    dc - 2 - x,
-                    dc - 1 - x,
-                    dc - x,
-                    dc - 3 + x,
-                    dc - 2 + x,
-                    dc - 1 + x,
-                    dc + x,
-                ],
+                [dc - 3 - x, dc - 2 - x, dc - 1 - x, dc - x, dc - 3 + x, dc - 2 + x, dc - 1 + x, dc + x],
                 [p - 1 - 2 * x, p - 2 * x, p - 1, p],
             );
         }
@@ -460,16 +424,7 @@ fn odd(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
 
         c.output4pix(
             dc,
-            [
-                dc - 2,
-                dc - 1,
-                dc - x,
-                dc + 1 - x,
-                dc - 2 + 2 * x,
-                dc - 1 + 2 * x,
-                dc + x,
-                dc + 1 + x,
-            ],
+            [dc - 2, dc - 1, dc - x, dc + 1 - x, dc - 2 + 2 * x, dc - 1 + 2 * x, dc + x, dc + 1 + x],
             [p - 1 - 2 * x, p - 2 * x, p - 1, p],
         );
 
@@ -477,16 +432,7 @@ fn odd(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
         p += 2;
         c.output4pix(
             dc,
-            [
-                dc - 2,
-                dc - 1 - x,
-                dc - x,
-                dc + 1 - x,
-                dc - 2 + 2 * x,
-                dc - 1 + x,
-                dc + x,
-                dc + 1 + x,
-            ],
+            [dc - 2, dc - 1 - x, dc - x, dc + 1 - x, dc - 2 + 2 * x, dc - 1 + x, dc + x, dc + 1 + x],
             [p - 1 - 2 * x, p - 2 * x, p - 1, p],
         );
 
@@ -495,16 +441,7 @@ fn odd(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
             p += 2;
             c.output4pix(
                 dc,
-                [
-                    dc - 2 - x,
-                    dc - 1 - x,
-                    dc - x,
-                    dc + 1 - x,
-                    dc - 2 + x,
-                    dc - 1 + x,
-                    dc + x,
-                    dc + 1 + x,
-                ],
+                [dc - 2 - x, dc - 1 - x, dc - x, dc + 1 - x, dc - 2 + x, dc - 1 + x, dc + x, dc + 1 + x],
                 [p - 1 - 2 * x, p - 2 * x, p - 1, p],
             );
         }
@@ -514,16 +451,7 @@ fn odd(c: &mut WaterCells<'_>, x: i64, yd: i64, t: i64) {
         p += 2;
         c.output4pix(
             dc,
-            [
-                dc - 2 - x,
-                dc - 1 - x,
-                dc - x,
-                dc + 1 - 2 * x,
-                dc - 2 + x,
-                dc - 1 + x,
-                dc + x,
-                dc + 1,
-            ],
+            [dc - 2 - x, dc - 1 - x, dc - x, dc + 1 - 2 * x, dc - 2 + x, dc - 1 + x, dc + x, dc + 1],
             [p - 1 - 2 * x, p - 2 * x, p - 1, p],
         );
     }
@@ -544,12 +472,7 @@ pub fn calculate_water(
     st.wave_parity = st.wave_parity.wrapping_add(1); // odd/even counter (BYTE)
     let t = 2 * x * yd; // TotalSize
 
-    let mut cells = WaterCells {
-        water,
-        bitmap,
-        render,
-        wave,
-    };
+    let mut cells = WaterCells { water, bitmap, render, wave };
     if st.wave_parity & 1 == 0 {
         even(&mut cells, x, yd, t);
     } else {
@@ -614,8 +537,7 @@ fn whirl_step(
     d.set_byte_a((phase16 & 0xFF) as u8);
     d.set_byte_b(((phase16 >> 8) & 0xFF) as u8);
     let add_x = m.u2 & (xnow + (i32::from(g.phase(usize::from(d.byte_b()))) >> shift));
-    let add_y = (m.v2
-        & (ynow + (i32::from(g.phase(usize::from(d.byte_b().wrapping_add(64)))) >> shift)))
+    let add_y = (m.v2 & (ynow + (i32::from(g.phase(usize::from(d.byte_b().wrapping_add(64)))) >> shift)))
         .wrapping_shl(m.ubits);
     put_same(water, m, (add_x + add_y) as usize, d.depth());
 }
@@ -646,10 +568,7 @@ pub unsafe fn water_redraw_drops(
 
         let mut s: i32 = 0;
         while s < (*st).num_drops {
-            let d = DropCursor {
-                arena: drops,
-                index: s as usize,
-            };
+            let d = DropCursor { arena: drops, index: s as usize };
             // C takes Xnow/Ynow before the switch; retain those locals on reentry.
             let xnow = i32::from(d.x());
             let ynow = i32::from(d.y());
@@ -812,9 +731,7 @@ fn add_whirl(d: DropCursor, gp: i32, fx_freq: u8, fx_phase: u8, fx_depth: u8, ba
     d.set_byte_c((time_delta & 0x00FF) as u8);
     d.set_byte_d(((time_delta & 0xFF00) >> 8) as u8);
     // GlobalPhase * TimeDelta is DWORD multiplication; (INT) GlobalPhase converts to DWORD.
-    let v = (gp as u32)
-        .wrapping_mul(time_delta)
-        .wrapping_add(u32::from(fx_phase) << 8);
+    let v = (gp as u32).wrapping_mul(time_delta).wrapping_add(u32::from(fx_phase) << 8);
     d.set_byte_b(((v >> 8) & 255) as u8);
 }
 
@@ -849,10 +766,7 @@ pub unsafe fn add_drop(
         let fx_size = (*st).fx_size;
         let fx_depth = (*st).fx_depth;
         let drop_type = (*st).drop_type;
-        let d = DropCursor {
-            arena: drops,
-            index: s,
-        };
+        let d = DropCursor { arena: drops, index: s };
         d.set_x((drop_x >> 1) as u8);
         d.set_y((drop_y >> 1) as u8);
         d.set_ty(drop_type);
@@ -861,9 +775,7 @@ pub unsafe fn add_drop(
         match drop_type {
             DROP_PHASE_SPOT | DROP_HALF_AMPL => {
                 d.set_depth(
-                    (gp.wrapping_mul(i32::from(fx_freq))
-                        .wrapping_add(i32::from(fx_phase))
-                        & 255) as u8,
+                    (gp.wrapping_mul(i32::from(fx_freq)).wrapping_add(i32::from(fx_phase)) & 255) as u8,
                 );
                 d.set_byte_d(fx_freq);
                 d.set_byte_a(0);
@@ -872,23 +784,19 @@ pub unsafe fn add_drop(
             }
             DROP_SHALLOW_SPOT => {
                 d.set_depth(
-                    (gp.wrapping_mul(i32::from(fx_freq))
-                        .wrapping_add(i32::from(fx_phase))
-                        & 255) as u8,
+                    (gp.wrapping_mul(i32::from(fx_freq)).wrapping_add(i32::from(fx_phase)) & 255) as u8,
                 );
                 d.set_byte_d(fx_freq);
             }
             DROP_FIXED_RANDOM_SPOT => {}
-            DROP_HORIZONTAL_LINE | DROP_VERTICAL_LINE | DROP_DIAGONAL_LINE1
-            | DROP_DIAGONAL_LINE2 | DROP_RAIN_DROPS => {
+            DROP_HORIZONTAL_LINE | DROP_VERTICAL_LINE | DROP_DIAGONAL_LINE1 | DROP_DIAGONAL_LINE2
+            | DROP_RAIN_DROPS => {
                 d.set_depth(fx_depth);
                 d.set_byte_d(fx_size);
             }
             DROP_HORIZONTAL_OSC | DROP_VERTICAL_OSC | DROP_DIAGONAL_OSC1 | DROP_DIAGONAL_OSC2 => {
                 d.set_depth(
-                    (gp.wrapping_mul(i32::from(fx_freq))
-                        .wrapping_add(i32::from(fx_phase))
-                        & 255) as u8,
+                    (gp.wrapping_mul(i32::from(fx_freq)).wrapping_add(i32::from(fx_phase)) & 255) as u8,
                 );
                 d.set_byte_c(fx_freq);
                 d.set_byte_d(fx_size);
@@ -906,9 +814,7 @@ pub unsafe fn add_drop(
             DROP_LEAKY_TAP => {
                 d.set_depth(fx_depth);
                 d.set_byte_a(
-                    (gp.wrapping_mul(i32::from(fx_freq))
-                        .wrapping_add(i32::from(fx_phase))
-                        & 255) as u8,
+                    (gp.wrapping_mul(i32::from(fx_freq)).wrapping_add(i32::from(fx_phase)) & 255) as u8,
                 );
                 d.set_byte_d(fx_freq >> 2);
             }
@@ -969,10 +875,8 @@ pub unsafe fn water_paint(
     let pos_changed = x != 0 || y != 0;
     let left_changed = left_button;
     unsafe {
-        let continuous = !matches!(
-            (*st).drop_type,
-            DROP_HORIZONTAL_LINE..=DROP_DIAGONAL_OSC2 | DROP_AREA_CLAMP
-        );
+        let continuous =
+            !matches!((*st).drop_type, DROP_HORIZONTAL_LINE..=DROP_DIAGONAL_OSC2 | DROP_AREA_CLAMP);
         if left_button && continuous && (pos_changed || left_changed) {
             add_drop(trace, st, drops, x, y)?;
         }
@@ -1027,8 +931,7 @@ pub fn temp_draw_spark(
     pos_y: i32,
     intensity: i32,
 ) {
-    let spark_dest = ((u_mask & pos_x)
-        .wrapping_add((v_mask & pos_y).wrapping_shl(u32::from(u_bits)))) as u32
-        as usize;
+    let spark_dest =
+        ((u_mask & pos_x).wrapping_add((v_mask & pos_y).wrapping_shl(u32::from(u_bits)))) as u32 as usize;
     bitmap[spark_dest] = intensity as u8;
 }

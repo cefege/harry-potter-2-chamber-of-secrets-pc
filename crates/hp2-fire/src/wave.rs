@@ -57,10 +57,7 @@ fn fake_atan(x: f32) -> f32 {
 #[allow(clippy::needless_range_loop)] // index loop mirrors the C `for (I...)`
 pub fn set_wave_light(trace: FireTraceHooks, p: &FireWaveLight, render_table: &mut [u8]) {
     let _ = trace;
-    assert!(
-        render_table.len() >= 1024,
-        "set_wave_light: need 1024 entries"
-    );
+    assert!(render_table.len() >= 1024, "set_wave_light: need 1024 entries");
 
     // Compute shades for surface normals.
     let lamp: f32 = PI * (p.bump_map_light as f32) / 255.0f32;
@@ -74,8 +71,7 @@ pub fn set_wave_light(trace: FireTraceHooks, p: &FireWaveLight, render_table: &m
 
         // Max in this palette is 255, diffuse light reaches to 256-(PhongRange/2).
         // C: appCos is DOUBLE cos(DOUBLE), so the product is formed in double.
-        let mut temp_light: i32 =
-            ((256 - (phong_range / 2)) as f64 * ((normal - lamp) as f64).cos()) as i32;
+        let mut temp_light: i32 = ((256 - (phong_range / 2)) as f64 * ((normal - lamp) as f64).cos()) as i32;
 
         // Create a phong-ish highlight. Based on angle between viewer direction
         // and reflected light: reflected light angle = Normal*2 - Lamp.
@@ -84,8 +80,7 @@ pub fn set_wave_light(trace: FireTraceHooks, p: &FireWaveLight, render_table: &m
         let delta: f32 = reflected - viewer;
         if delta * delta < phong_radius * phong_radius {
             // C: (PhongRange * 2) is int, promoted to FLOAT before the multiply.
-            temp_light += (((phong_range * 2) as f32)
-                * (phong_radius - abs_f32(reflected - viewer))
+            temp_light += (((phong_range * 2) as f32) * (phong_radius - abs_f32(reflected - viewer))
                 / phong_radius) as i32;
         }
 

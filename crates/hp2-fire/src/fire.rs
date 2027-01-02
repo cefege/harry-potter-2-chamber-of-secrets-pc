@@ -37,17 +37,11 @@ static INITIALIZED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 /// the native entry. The lock protects only the flag, never a native leaf.
 pub fn initialize(services: crate::abi::FireInitServices) -> Result<(), FireCallbackError> {
     let mut before = 0;
-    crate::abi::checked(services.ordinal.ok_or(FireCallbackError)?(
-        services.context,
-        &mut before,
-    ))?;
+    crate::abi::checked(services.ordinal.ok_or(FireCallbackError)?(services.context, &mut before))?;
     if *INITIALIZED.lock().unwrap_or_else(|e| e.into_inner()) {
         return Ok(());
     }
-    crate::abi::checked(services.scoped.ok_or(FireCallbackError)?(
-        services.context,
-        before,
-    ))?;
+    crate::abi::checked(services.scoped.ok_or(FireCallbackError)?(services.context, before))?;
     *INITIALIZED.lock().unwrap_or_else(|e| e.into_inner()) = true;
     Ok(())
 }
@@ -62,26 +56,16 @@ pub fn initialize_scoped(
     for (index, value) in sine.iter_mut().enumerate() {
         // TAU has the same f32 bits as the original 6.2831853f literal.
         let angle = (index as f32 / 256.0) * std::f32::consts::TAU;
-        crate::abi::checked(services.sine.ok_or(FireCallbackError)?(
-            services.context,
-            angle,
-            value,
-        ))?;
+        crate::abi::checked(services.sine.ok_or(FireCallbackError)?(services.context, angle, value))?;
     }
     let mut seed = [0; 512];
     for byte in &mut seed {
         let mut value = 0;
-        crate::abi::checked(services.random.ok_or(FireCallbackError)?(
-            services.context,
-            &mut value,
-        ))?;
+        crate::abi::checked(services.random.ok_or(FireCallbackError)?(services.context, &mut value))?;
         *byte = (value & 255) as u8;
     }
     let mut after = 0;
-    crate::abi::checked(services.ordinal.ok_or(FireCallbackError)?(
-        services.context,
-        &mut after,
-    ))?;
+    crate::abi::checked(services.ordinal.ok_or(FireCallbackError)?(services.context, &mut after))?;
     init_tables(services.trace, &sine, &seed, before, after)?;
     if let Some(publish) = services.publish {
         crate::abi::checked(publish(services.context))?;
@@ -141,19 +125,10 @@ pub fn calculate_fire(bitmap: &mut [u8], render_table: &[u8], xdim: u32, ydim: u
 /// `lower` rows, with horizontal neighbours wrapping at the frame edges.
 /// `below` and `lower` are row start offsets. `lower` equals `this` only when
 /// `ydim` is 2; that column is read before it is written, as in C.
-fn wrap_row(
-    bitmap: &mut [u8],
-    render_table: &[u8],
-    this: usize,
-    below: usize,
-    lower: usize,
-    xd: usize,
-) {
+fn wrap_row(bitmap: &mut [u8], render_table: &[u8], this: usize, below: usize, lower: usize, xd: usize) {
     // X=0: left neighbour wraps to BelowLine[xd-1].
-    bitmap[this] = render_table[px(bitmap, below)
-        + px(bitmap, below + xd - 1)
-        + px(bitmap, below + 1)
-        + px(bitmap, lower)];
+    bitmap[this] = render_table
+        [px(bitmap, below) + px(bitmap, below + xd - 1) + px(bitmap, below + 1) + px(bitmap, lower)];
 
     for x in 1..xd - 1 {
         bitmap[this + x] = render_table[px(bitmap, below + x)
@@ -164,10 +139,8 @@ fn wrap_row(
 
     // X=xd-1: right neighbour wraps to BelowLine[0].
     let r = xd - 1;
-    bitmap[this + r] = render_table[px(bitmap, below + r)
-        + px(bitmap, below + r - 1)
-        + px(bitmap, below)
-        + px(bitmap, lower + r)];
+    bitmap[this + r] = render_table
+        [px(bitmap, below + r) + px(bitmap, below + r - 1) + px(bitmap, below) + px(bitmap, lower + r)];
 }
 
 /// `CalcWrapFire`. The last two rows wrap vertically, reading row 0 and row 1
@@ -196,10 +169,7 @@ pub fn calc_slow_fire(bitmap: &mut [u8], render_table: &[u8], xdim: u32, ydim: u
     assert!(xd >= 2, "calc_slow_fire: xdim < 2");
     assert!(yd >= 2, "calc_slow_fire: ydim < 2");
     // C `Line0Storage[256]`: a row wider than 256 overflows the stack buffer.
-    assert!(
-        xd <= 256,
-        "calc_slow_fire: xdim > 256 overflows Line0Storage"
-    );
+    assert!(xd <= 256, "calc_slow_fire: xdim > 256 overflows Line0Storage");
 
     // C copies (xdim>>2) DWORDs, so only a multiple-of-4 width copies whole
     // bytes. Any tail bytes are left zero here, where C reads uninitialized stack.
@@ -212,10 +182,8 @@ pub fn calc_slow_fire(bitmap: &mut [u8], render_table: &[u8], xdim: u32, ydim: u
         let lower = this + xd;
 
         // Below == This: reads see this row's earlier updates, as in C.
-        bitmap[this] = render_table[px(bitmap, this)
-            + px(bitmap, this + xd - 1)
-            + px(bitmap, this + 1)
-            + px(bitmap, lower)];
+        bitmap[this] = render_table
+            [px(bitmap, this) + px(bitmap, this + xd - 1) + px(bitmap, this + 1) + px(bitmap, lower)];
 
         for x in 1..xd - 1 {
             bitmap[this + x] = render_table[px(bitmap, this + x)
@@ -226,27 +194,23 @@ pub fn calc_slow_fire(bitmap: &mut [u8], render_table: &[u8], xdim: u32, ydim: u
 
         // Right neighbour wraps to Below[0], which is already updated.
         let r = xd - 1;
-        bitmap[this + r] = render_table[px(bitmap, this + r)
-            + px(bitmap, this + r - 1)
-            + px(bitmap, this)
-            + px(bitmap, lower + r)];
+        bitmap[this + r] = render_table
+            [px(bitmap, this + r) + px(bitmap, this + r - 1) + px(bitmap, this) + px(bitmap, lower + r)];
     }
 
     // Last line: lower line is the saved original row 0.
     let this = (yd - 1) * xd;
-    bitmap[this] = render_table
-        [px(bitmap, this) + px(bitmap, this + xd - 1) + px(bitmap, this + 1) + px(&line0, 0)];
+    bitmap[this] =
+        render_table[px(bitmap, this) + px(bitmap, this + xd - 1) + px(bitmap, this + 1) + px(&line0, 0)];
 
     for x in 1..xd - 1 {
-        bitmap[this + x] = render_table[px(bitmap, this + x)
-            + px(bitmap, this + x - 1)
-            + px(bitmap, this + x + 1)
-            + px(&line0, x)];
+        bitmap[this + x] = render_table
+            [px(bitmap, this + x) + px(bitmap, this + x - 1) + px(bitmap, this + x + 1) + px(&line0, x)];
     }
 
     let r = xd - 1;
-    bitmap[this + r] = render_table
-        [px(bitmap, this + r) + px(bitmap, this + r - 1) + px(bitmap, this) + px(&line0, r)];
+    bitmap[this + r] =
+        render_table[px(bitmap, this + r) + px(bitmap, this + r - 1) + px(bitmap, this) + px(&line0, r)];
 }
 
 #[cfg(test)]

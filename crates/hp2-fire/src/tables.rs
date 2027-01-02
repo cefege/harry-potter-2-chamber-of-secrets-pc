@@ -37,12 +37,7 @@ pub fn init_tables(g: &mut FireGlobals, sine: &[f64; 256], rng_seed: &[u8; 512])
 /// in that order, matching the C++ `InitTables` fingerprint.
 fn fingerprint(g: &FireGlobals) -> u64 {
     let mut hash: u64 = 1469598103934665603;
-    let tables: [&[u8]; 4] = [
-        &g.speed_rand_arr,
-        &g.phase_table,
-        &g.signed_phase_table,
-        &g.light_phase_table,
-    ];
+    let tables: [&[u8]; 4] = [&g.speed_rand_arr, &g.phase_table, &g.signed_phase_table, &g.light_phase_table];
     for table in tables {
         for &byte in table {
             hash ^= byte as u64;

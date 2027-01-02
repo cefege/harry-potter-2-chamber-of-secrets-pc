@@ -265,19 +265,11 @@ fn blit_ice_tex_body(st: &FireIceState, dst: &mut [u8], tex: IceRead<'_>, glass:
             let u2 = u + 1;
 
             let g = read(glass, dst, glass_start + u as usize);
-            let t = read(
-                tex,
-                dst,
-                tex_start + ((u + u_disp + g as i32) & u_mask) as usize,
-            );
+            let t = read(tex, dst, tex_start + ((u + u_disp + g as i32) & u_mask) as usize);
             dst[line + u as usize] = t;
 
             let g2 = read(glass, dst, glass_start + u2 as usize);
-            let t2 = read(
-                tex,
-                dst,
-                tex_start + ((u2 + u_disp + g2 as i32) & u_mask) as usize,
-            );
+            let t2 = read(tex, dst, tex_start + ((u2 + u_disp + g2 as i32) & u_mask) as usize);
             dst[line + u2 as usize] = t2;
         }
     }
@@ -290,8 +282,8 @@ fn resample_source_body(p: &FireIceResample, dst: &mut [u8], src: IceRead<'_>) {
     for v in 0..p.v_size {
         for u in 0..p.u_size {
             let src_index = (u.wrapping_shr(p.u_scaler as u32)
-                + v.wrapping_shr(p.v_scaler as u32)
-                    .wrapping_shl(p.src_u_bits as u32)) as usize;
+                + v.wrapping_shr(p.v_scaler as u32).wrapping_shl(p.src_u_bits as u32))
+                as usize;
             let value = read(src, dst, src_index);
             dst[(u + v * p.u_size) as usize] = value;
         }
@@ -332,12 +324,7 @@ pub fn blit_ice_tex(
 }
 
 /// Replaces the `PostLoad` resample loop that fills `LocalSourceBitmap`.
-pub fn resample_source(
-    trace: FireTraceHooks,
-    p: &FireIceResample,
-    dst: &mut [u8],
-    src: IceRead<'_>,
-) {
+pub fn resample_source(trace: FireTraceHooks, p: &FireIceResample, dst: &mut [u8], src: IceRead<'_>) {
     let _ = trace;
     resample_source_body(p, dst, src);
 }
