@@ -87,9 +87,7 @@ pub fn member_path(name: &str) -> Result<String, String> {
             return Err(fail(format!("unsafe archive member path: '{name}'")));
         }
         if first && part.contains(':') {
-            return Err(fail(format!(
-                "drive-qualified archive member path: '{name}'"
-            )));
+            return Err(fail(format!("drive-qualified archive member path: '{name}'")));
         }
         if part.contains('\0') {
             return Err(fail(format!("unsafe path component: '{part}'")));
@@ -206,16 +204,8 @@ mod extract {
     fn entry_name(entry: *mut ArchiveEntry) -> String {
         unsafe {
             let utf8_ptr = archive_entry_pathname_utf8(entry);
-            let ptr = if !utf8_ptr.is_null() {
-                utf8_ptr
-            } else {
-                archive_entry_pathname(entry)
-            };
-            if ptr.is_null() {
-                String::new()
-            } else {
-                CStr::from_ptr(ptr).to_string_lossy().into_owned()
-            }
+            let ptr = if !utf8_ptr.is_null() { utf8_ptr } else { archive_entry_pathname(entry) };
+            if ptr.is_null() { String::new() } else { CStr::from_ptr(ptr).to_string_lossy().into_owned() }
         }
     }
 
@@ -227,20 +217,14 @@ mod extract {
     pub fn extract(file: &Path, destination: &Path) -> Result<PathBuf, String> {
         let filename_str = utf8(file)?;
         let extension = lower(&filename_str);
-        let supported = [
-            ".7z", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz",
-        ];
+        let supported = [".7z", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz"];
         if !supported.iter().any(|ext| extension.ends_with(ext)) {
-            return Err(fail(format!(
-                "unsupported archive format (use ZIP, TAR, or 7z): {filename_str}"
-            )));
+            return Err(fail(format!("unsupported archive format (use ZIP, TAR, or 7z): {filename_str}")));
         }
 
         let raw = unsafe { archive_read_new() };
         if raw.is_null() {
-            return Err(fail(format!(
-                "cannot read archive {filename_str}: cannot allocate archive reader"
-            )));
+            return Err(fail(format!("cannot read archive {filename_str}: cannot allocate archive reader")));
         }
         let reader = Reader(raw);
         unsafe {
@@ -254,13 +238,10 @@ mod extract {
         }
         let c_filename = CString::new(filename_str.clone())
             .map_err(|_| fail(format!("cannot read archive {filename_str}: embedded NUL")))?;
-        let open_result =
-            unsafe { archive_read_open_filename(raw, c_filename.as_ptr(), CHUNK_SIZE) };
+        let open_result = unsafe { archive_read_open_filename(raw, c_filename.as_ptr(), CHUNK_SIZE) };
         if open_result != ARCHIVE_OK {
             let reason = archive_error(raw);
-            return Err(fail(format!(
-                "cannot read archive {filename_str}: {reason}"
-            )));
+            return Err(fail(format!("cannot read archive {filename_str}: {reason}")));
         }
 
         let mut seen: BTreeSet<String> = BTreeSet::new();
@@ -273,9 +254,7 @@ mod extract {
             }
             if result != ARCHIVE_OK {
                 let reason = archive_error(raw);
-                return Err(fail(format!(
-                    "cannot read archive {filename_str}: {reason}"
-                )));
+                return Err(fail(format!("cannot read archive {filename_str}: {reason}")));
             }
             let mut raw_name = entry_name(entry);
             let directory = unsafe { archive_entry_filetype(entry) } == AE_IFDIR;
@@ -287,25 +266,18 @@ mod extract {
             let relative = member_path(&raw_name)?;
             let key = lower(&relative);
             if !seen.insert(key) {
-                return Err(fail(format!(
-                    "case-insensitive duplicate archive member: {raw_name}"
-                )));
+                return Err(fail(format!("case-insensitive duplicate archive member: {raw_name}")));
             }
             let filetype = unsafe { archive_entry_filetype(entry) };
             let has_hardlink = unsafe { c_str_present(archive_entry_hardlink(entry)) };
             let has_symlink = unsafe { c_str_present(archive_entry_symlink(entry)) };
             if has_hardlink || has_symlink || (filetype != AE_IFDIR && filetype != AE_IFREG) {
-                return Err(fail(format!(
-                    "archive link/device entry is forbidden: {raw_name}"
-                )));
+                return Err(fail(format!("archive link/device entry is forbidden: {raw_name}")));
             }
             let target = destination.join(&relative);
             if directory {
                 fs::create_dir_all(&target).map_err(|e| {
-                    fail(format!(
-                        "cannot extract archive member {raw_name}: {}",
-                        strerror_of(&e)
-                    ))
+                    fail(format!("cannot extract archive member {raw_name}: {}", strerror_of(&e)))
                 })?;
                 unsafe {
                     archive_read_data_skip(raw);
@@ -314,10 +286,7 @@ mod extract {
             }
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| {
-                    fail(format!(
-                        "cannot extract archive member {raw_name}: {}",
-                        strerror_of(&e)
-                    ))
+                    fail(format!("cannot extract archive member {raw_name}: {}", strerror_of(&e)))
                 })?;
             }
             if target.exists() {
@@ -325,18 +294,12 @@ mod extract {
                     "cannot extract archive member {raw_name}: exclusive create failed"
                 )));
             }
-            let mut output = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&target)
-                .map_err(|_| {
-                    fail(format!(
-                        "cannot extract archive member {raw_name}: exclusive create failed"
-                    ))
+            let mut output =
+                fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(|_| {
+                    fail(format!("cannot extract archive member {raw_name}: exclusive create failed"))
                 })?;
             loop {
-                let amount =
-                    unsafe { archive_read_data(raw, buffer.as_mut_ptr().cast(), buffer.len()) };
+                let amount = unsafe { archive_read_data(raw, buffer.as_mut_ptr().cast(), buffer.len()) };
                 if amount == 0 {
                     break;
                 }
@@ -344,17 +307,13 @@ mod extract {
                     let reason = archive_error(raw);
                     return Err(fail(format!("cannot read archive member: {reason}")));
                 }
-                output.write_all(&buffer[..amount as usize]).map_err(|_| {
-                    fail(format!(
-                        "cannot extract archive member {raw_name}: write failed"
-                    ))
-                })?;
+                output
+                    .write_all(&buffer[..amount as usize])
+                    .map_err(|_| fail(format!("cannot extract archive member {raw_name}: write failed")))?;
             }
-            output.flush().map_err(|_| {
-                fail(format!(
-                    "cannot extract archive member {raw_name}: write failed"
-                ))
-            })?;
+            output
+                .flush()
+                .map_err(|_| fail(format!("cannot extract archive member {raw_name}: write failed")))?;
         }
         drop(reader);
 
@@ -394,8 +353,7 @@ mod extract {
                 }
                 if meta.is_dir() {
                     let name = lower(
-                        &utf8(&path.file_name().map(PathBuf::from).unwrap_or_default())
-                            .unwrap_or_default(),
+                        &utf8(&path.file_name().map(PathBuf::from).unwrap_or_default()).unwrap_or_default(),
                     );
                     if !children.insert(name) {
                         return Err(fail(format!(
@@ -412,10 +370,7 @@ mod extract {
             }
         }
         if candidates.len() != 1 {
-            return Err(fail(format!(
-                "expected one retail tree in archive, found {}",
-                candidates.len()
-            )));
+            return Err(fail(format!("expected one retail tree in archive, found {}", candidates.len())));
         }
         Ok(candidates.into_iter().next().expect("len checked above"))
     }
@@ -478,10 +433,7 @@ mod tests {
     #[test]
     fn member_path_rejects_a_drive_qualified_first_component() {
         let err = member_path("C:/Windows/System32").unwrap_err();
-        assert!(
-            err.starts_with("drive-qualified archive member path:"),
-            "{err}"
-        );
+        assert!(err.starts_with("drive-qualified archive member path:"), "{err}");
     }
 
     #[test]

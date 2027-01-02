@@ -77,27 +77,17 @@ impl Default for Asset {
 /// valid one: identical "input asset escapes ... root: ..." text and
 /// identical success `sourcePath` on the matching inputs.
 pub fn make_asset(source: &str, root: &Path, file: &Path, dest: String) -> Result<Asset, String> {
-    let is_symlink = fs::symlink_metadata(file)
-        .map(|m| m.file_type().is_symlink())
-        .unwrap_or(false);
+    let is_symlink = fs::symlink_metadata(file).map(|m| m.file_type().is_symlink()).unwrap_or(false);
     let is_regular = fs::metadata(file).map(|m| m.is_file()).unwrap_or(false);
     if is_symlink || !is_regular {
-        return Err(fail(format!(
-            "input asset is not a real regular file: {}",
-            utf8(file)?
-        )));
+        return Err(fail(format!("input asset is not a real regular file: {}", utf8(file)?)));
     }
     let rel = lexically_relative(root, file).unwrap_or_default();
     if rel.as_os_str().is_empty() || rel.starts_with("..") {
-        return Err(fail(format!(
-            "input asset escapes {source} root: {}",
-            utf8(file)?
-        )));
+        return Err(fail(format!("input asset escapes {source} root: {}", utf8(file)?)));
     }
     if is_prohibited(&dest) {
-        return Err(fail(format!(
-            "prohibited asset selected for overlay: {dest}"
-        )));
+        return Err(fail(format!("prohibited asset selected for overlay: {dest}")));
     }
     if !valid_destination(&dest) {
         return Err(fail(format!("invalid planned output path: {dest}")));
@@ -115,12 +105,7 @@ pub fn make_asset(source: &str, root: &Path, file: &Path, dest: String) -> Resul
 }
 
 /// Replaces `SourceAsset`.
-fn source_asset(
-    source: &str,
-    root: &Path,
-    file: &Path,
-    destination: String,
-) -> Result<Asset, String> {
+fn source_asset(source: &str, root: &Path, file: &Path, destination: String) -> Result<Asset, String> {
     let mut asset = make_asset(source, root, file, destination)?;
     asset.source_path = posix(&asset.source_path);
     Ok(asset)
@@ -193,29 +178,13 @@ pub fn collect_side(root: &Path, source: &str) -> Result<BTreeMap<String, Asset>
         let ext = lower_extension(p);
         ext == ".u" || ext == ".int" || ext == ".usa"
     })?;
-    collect_to(&mut assets, root, source, &maps, "Maps", true, |p| {
-        lower_extension(p) == ".unr"
-    })?;
-    collect_to(
-        &mut assets,
-        root,
-        source,
-        &textures,
-        "Textures",
-        false,
-        |p| lower_extension(p) == ".utx",
-    )?;
+    collect_to(&mut assets, root, source, &maps, "Maps", true, |p| lower_extension(p) == ".unr")?;
+    collect_to(&mut assets, root, source, &textures, "Textures", false, |p| lower_extension(p) == ".utx")?;
     collect_to(&mut assets, root, source, &sounds, "Sounds", true, |p| {
-        let name = p
-            .file_name()
-            .and_then(|n| n.to_str())
-            .map(lower)
-            .unwrap_or_default();
+        let name = p.file_name().and_then(|n| n.to_str()).map(lower).unwrap_or_default();
         name.ends_with(".uax") || name.ends_with("_uax")
     })?;
-    collect_to(&mut assets, root, source, &music, "Music", true, |p| {
-        lower_extension(p) == ".ogg"
-    })?;
+    collect_to(&mut assets, root, source, &music, "Music", true, |p| lower_extension(p) == ".ogg")?;
     if let Some(help) = help {
         collect_to(&mut assets, root, source, &help, "Help", false, |p| {
             !is_debris(p) && {
@@ -236,20 +205,13 @@ pub fn collect_side(root: &Path, source: &str) -> Result<BTreeMap<String, Asset>
 
 /// Replaces `CollectRetailCutscenes`. Inserts into `assets` in place
 /// (matching the C++ `&` out-parameter), source `"retail"`.
-pub fn collect_retail_cutscenes(
-    root: &Path,
-    assets: &mut BTreeMap<String, Asset>,
-) -> Result<(), String> {
+pub fn collect_retail_cutscenes(root: &Path, assets: &mut BTreeMap<String, Asset>) -> Result<(), String> {
     let system = child(root, "System", true)?.expect("required=true never returns Ok(None)");
-    let cutscenes =
-        child(&system, "cutscenes", true)?.expect("required=true never returns Ok(None)");
+    let cutscenes = child(&system, "cutscenes", true)?.expect("required=true never returns Ok(None)");
     for file in walk(&cutscenes, true)? {
         if lower_extension(&file) != ".int" {
             if !is_debris(&file) {
-                return Err(fail(format!(
-                    "unexpected retail cutscene payload: {}",
-                    utf8(&file)?
-                )));
+                return Err(fail(format!("unexpected retail cutscene payload: {}", utf8(&file)?)));
             }
             continue;
         }
@@ -268,8 +230,7 @@ pub fn collect_retail_required_nested_textures(
     assets: &mut BTreeMap<String, Asset>,
 ) -> Result<(), String> {
     let textures = child(root, "Textures", true)?.expect("required=true never returns Ok(None)");
-    let old_textures =
-        child(&textures, "Old textures", true)?.expect("required=true never returns Ok(None)");
+    let old_textures = child(&textures, "Old textures", true)?.expect("required=true never returns Ok(None)");
     let menu = child_file(&old_textures, "HP_Menu.utx")?;
     let asset = source_asset("retail", root, &menu, "Textures/HP_Menu.utx".to_string())?;
     insert(assets, asset)
@@ -281,15 +242,11 @@ pub fn collect_retail_required_nested_textures(
 pub fn collect_prototype_runtime_cutscenes(root: &Path) -> Result<BTreeMap<String, Asset>, String> {
     let mut assets: BTreeMap<String, Asset> = BTreeMap::new();
     let system = child(root, "System", true)?.expect("required=true never returns Ok(None)");
-    let cutscenes =
-        child(&system, "cutscenes", true)?.expect("required=true never returns Ok(None)");
+    let cutscenes = child(&system, "cutscenes", true)?.expect("required=true never returns Ok(None)");
     for file in walk(&cutscenes, true)? {
         if lower_extension(&file) != ".int" {
             if !is_debris(&file) {
-                return Err(fail(format!(
-                    "unexpected prototype runtime cutscene payload: {}",
-                    utf8(&file)?
-                )));
+                return Err(fail(format!("unexpected prototype runtime cutscene payload: {}", utf8(&file)?)));
             }
             continue;
         }
@@ -307,9 +264,7 @@ pub fn collect_prototype_runtime_cutscenes(root: &Path) -> Result<BTreeMap<Strin
 /// destination -- `.int` replacing the source file's own extension, not
 /// appended. Non-`.txt` files are silently skipped (no [`is_debris`]
 /// check here, matching the C++ source exactly).
-pub fn collect_prototype_cutscene_references(
-    root: &Path,
-) -> Result<BTreeMap<String, Asset>, String> {
+pub fn collect_prototype_cutscene_references(root: &Path) -> Result<BTreeMap<String, Asset>, String> {
     let mut assets: BTreeMap<String, Asset> = BTreeMap::new();
     let Some(cutscenes) = child(root, "CutScenes", false)? else {
         return Ok(assets);
@@ -355,10 +310,7 @@ mod tests {
         assert_eq!(asset.path, "System/Game.u");
         assert_eq!(asset.size, 5);
         // SHA-256("hello"), verified against Python hashlib.
-        assert_eq!(
-            asset.hash,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
-        );
+        assert_eq!(asset.hash, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
         assert_eq!(asset.classification, "");
         assert!(!asset.generated);
         assert!(asset.sources.is_empty());
@@ -374,10 +326,7 @@ mod tests {
             lexically_relative(Path::new("/a/b/c"), Path::new("/a/x/y")).unwrap(),
             Path::new("../../x/y")
         );
-        assert_eq!(
-            lexically_relative(Path::new("/a/b"), Path::new("/a/b")).unwrap(),
-            Path::new("")
-        );
+        assert_eq!(lexically_relative(Path::new("/a/b"), Path::new("/a/b")).unwrap(), Path::new(""));
         assert_eq!(lexically_relative(Path::new("/a/b"), Path::new("relative/path")), None);
         #[cfg(windows)]
         assert_eq!(lexically_relative(Path::new("C:/a/b"), Path::new("D:/a/b")), None);
@@ -401,10 +350,7 @@ mod tests {
             "System/secret.txt".to_string(),
         )
         .unwrap_err();
-        assert!(
-            err.starts_with("input asset escapes prototype root: "),
-            "{err}"
-        );
+        assert!(err.starts_with("input asset escapes prototype root: "), "{err}");
     }
 
     #[test]
@@ -429,10 +375,7 @@ mod tests {
         let link = dir.path().join("link.txt");
         std::os::unix::fs::symlink(dir.path().join("real.txt"), &link).unwrap();
         let err = make_asset("prototype", dir.path(), &link, "link.txt".to_string()).unwrap_err();
-        assert!(
-            err.starts_with("input asset is not a real regular file: "),
-            "{err}"
-        );
+        assert!(err.starts_with("input asset is not a real regular file: "), "{err}");
     }
 
     #[test]
@@ -441,26 +384,15 @@ mod tests {
         let dir = tempdir();
         write(dir.path(), "a.txt", b"1");
         write(dir.path(), "b.txt", b"2");
-        let first = make_asset(
-            "prototype",
-            dir.path(),
-            &dir.path().join("a.txt"),
-            "System/Thing.ini".to_string(),
-        )
-        .unwrap();
-        let second = make_asset(
-            "prototype",
-            dir.path(),
-            &dir.path().join("b.txt"),
-            "SYSTEM/THING.INI".to_string(),
-        )
-        .unwrap();
+        let first =
+            make_asset("prototype", dir.path(), &dir.path().join("a.txt"), "System/Thing.ini".to_string())
+                .unwrap();
+        let second =
+            make_asset("prototype", dir.path(), &dir.path().join("b.txt"), "SYSTEM/THING.INI".to_string())
+                .unwrap();
         insert(&mut assets, first).unwrap();
         let err = insert(&mut assets, second).unwrap_err();
-        assert_eq!(
-            err,
-            "case-insensitive output collision for SYSTEM/THING.INI: a.txt and b.txt"
-        );
+        assert_eq!(err, "case-insensitive output collision for SYSTEM/THING.INI: a.txt and b.txt");
     }
 
     #[test]
@@ -525,15 +457,7 @@ mod tests {
         let assets = collect_side(dir.path(), "prototype").unwrap();
         let mut paths: Vec<&str> = assets.values().map(|a| a.path.as_str()).collect();
         paths.sort();
-        assert_eq!(
-            paths,
-            vec![
-                "Music/theme.ogg",
-                "Sounds/foo.UAX",
-                "System/Game.u",
-                "Textures/Wall.utx",
-            ]
-        );
+        assert_eq!(paths, vec!["Music/theme.ogg", "Sounds/foo.UAX", "System/Game.u", "Textures/Wall.utx",]);
     }
 
     #[test]
@@ -542,10 +466,7 @@ mod tests {
         standard_tree(dir.path());
         write(dir.path(), "System/payload.exe", b"x");
         let err = collect_side(dir.path(), "prototype").unwrap_err();
-        assert_eq!(
-            err,
-            "prohibited asset selected for overlay: System/payload.exe"
-        );
+        assert_eq!(err, "prohibited asset selected for overlay: System/payload.exe");
     }
 
     #[test]
@@ -583,13 +504,7 @@ mod tests {
         collect_retail_cutscenes(dir.path(), &mut assets).unwrap();
         let mut paths: Vec<&str> = assets.values().map(|a| a.path.as_str()).collect();
         paths.sort();
-        assert_eq!(
-            paths,
-            vec![
-                "System/Cutscenes/intro.int",
-                "System/Cutscenes/sub/chapter2.int"
-            ]
-        );
+        assert_eq!(paths, vec!["System/Cutscenes/intro.int", "System/Cutscenes/sub/chapter2.int"]);
         assert_eq!(assets.values().next().unwrap().source, "retail");
     }
 
@@ -600,10 +515,7 @@ mod tests {
         write(dir.path(), "System/cutscenes/stray.dat", b"x");
         let mut assets = BTreeMap::new();
         let err = collect_retail_cutscenes(dir.path(), &mut assets).unwrap_err();
-        assert!(
-            err.starts_with("unexpected retail cutscene payload: "),
-            "{err}"
-        );
+        assert!(err.starts_with("unexpected retail cutscene payload: "), "{err}");
     }
 
     #[test]
@@ -630,21 +542,14 @@ mod tests {
 
         write(dir.path(), "System/cutscenes/stray.dat", b"x");
         let err = collect_prototype_runtime_cutscenes(dir.path()).unwrap_err();
-        assert!(
-            err.starts_with("unexpected prototype runtime cutscene payload: "),
-            "{err}"
-        );
+        assert!(err.starts_with("unexpected prototype runtime cutscene payload: "), "{err}");
     }
 
     #[test]
     fn collect_prototype_cutscene_references_is_optional_and_replaces_extension() {
         let dir = tempdir();
         // No CutScenes/ directory at all: empty result, not an error.
-        assert!(
-            collect_prototype_cutscene_references(dir.path())
-                .unwrap()
-                .is_empty()
-        );
+        assert!(collect_prototype_cutscene_references(dir.path()).unwrap().is_empty());
 
         stdfs::create_dir_all(dir.path().join("CutScenes/sub")).unwrap();
         write(dir.path(), "CutScenes/intro.txt", b"reference");
@@ -655,13 +560,7 @@ mod tests {
         let assets = collect_prototype_cutscene_references(dir.path()).unwrap();
         let mut paths: Vec<&str> = assets.values().map(|a| a.path.as_str()).collect();
         paths.sort();
-        assert_eq!(
-            paths,
-            vec![
-                "System/Cutscenes/intro.int",
-                "System/Cutscenes/sub/chapter2.int"
-            ]
-        );
+        assert_eq!(paths, vec!["System/Cutscenes/intro.int", "System/Cutscenes/sub/chapter2.int"]);
         assert!(assets.values().all(|a| a.source == "prototype"));
     }
 
@@ -713,13 +612,7 @@ mod tests {
 
         let runtime = collect_prototype_runtime_cutscenes(dir.path()).unwrap();
         let refs = collect_prototype_cutscene_references(dir.path()).unwrap();
-        assert_eq!(
-            runtime.values().next().unwrap().path,
-            "System/Cutscenes/intro.int"
-        );
-        assert_eq!(
-            refs.values().next().unwrap().path,
-            "System/Cutscenes/intro.int"
-        );
+        assert_eq!(runtime.values().next().unwrap().path, "System/Cutscenes/intro.int");
+        assert_eq!(refs.values().next().unwrap().path, "System/Cutscenes/intro.int");
     }
 }

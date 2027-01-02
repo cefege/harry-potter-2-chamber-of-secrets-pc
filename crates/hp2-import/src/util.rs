@@ -16,27 +16,20 @@ pub(crate) fn fail(message: impl Into<String>) -> String {
 
 /// Checks the slash-separated destination before it is joined to a stage.
 pub(crate) fn valid_destination(path: &str) -> bool {
-    path.split('/')
-        .all(|component| !component.is_empty() && component != "." && component != "..")
+    path.split('/').all(|component| !component.is_empty() && component != "." && component != "..")
 }
 
 /// Matches `Utf8(path)`. `None` (mapped to an `Err` by the caller) stands
 /// in for the C++ side's implementation-defined handling of a native path
 /// that is not valid UTF-8 -- see `crate::files`'s module doc.
 pub(crate) fn utf8(p: &Path) -> Result<String, String> {
-    p.to_str()
-        .map(str::to_string)
-        .ok_or_else(|| fail(format!("non-UTF-8 path: {}", p.to_string_lossy())))
+    p.to_str().map(str::to_string).ok_or_else(|| fail(format!("non-UTF-8 path: {}", p.to_string_lossy())))
 }
 
 /// Encodes a native path for the overlay's slash-separated paths and index.
 pub(crate) fn overlay_path(path: &Path) -> Result<String, String> {
     let text = utf8(path)?;
-    if cfg!(windows) {
-        Ok(text.replace('\\', "/"))
-    } else {
-        Ok(text)
-    }
+    if cfg!(windows) { Ok(text.replace('\\', "/")) } else { Ok(text) }
 }
 
 /// `std::error_code::message()`/`ec.message()` equivalent for a Rust
@@ -116,11 +109,7 @@ pub(crate) fn lexically_relative(base: &Path, path: &Path) -> Option<PathBuf> {
     }
     let base_components: Vec<_> = base.components().collect();
     let path_components: Vec<_> = path.components().collect();
-    let common = base_components
-        .iter()
-        .zip(path_components.iter())
-        .take_while(|(a, b)| a == b)
-        .count();
+    let common = base_components.iter().zip(path_components.iter()).take_while(|(a, b)| a == b).count();
     let mut result = PathBuf::new();
     for _ in 0..(base_components.len() - common) {
         result.push("..");
@@ -149,12 +138,7 @@ mod destination_tests {
         ] {
             assert!(!valid_destination(path), "accepted {path:?}");
         }
-        for path in [
-            "System/Core.u",
-            "System/Cutscenes/intro.int",
-            "Music/a..b.ogg",
-            ".hidden/file",
-        ] {
+        for path in ["System/Core.u", "System/Cutscenes/intro.int", "Music/a..b.ogg", ".hidden/file"] {
             assert!(valid_destination(path), "rejected {path:?}");
         }
     }

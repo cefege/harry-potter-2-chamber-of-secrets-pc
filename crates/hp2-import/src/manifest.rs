@@ -163,12 +163,7 @@ fn counts(assets: &[Asset], field: impl Fn(&Asset) -> &str) -> Json {
     for asset in assets {
         *counts.entry(field(asset).to_string()).or_insert(0) += 1;
     }
-    Json::Object(
-        counts
-            .into_iter()
-            .map(|(k, v)| (k, Json::from(v)))
-            .collect(),
-    )
+    Json::Object(counts.into_iter().map(|(k, v)| (k, Json::from(v))).collect())
 }
 
 fn strings(values: &[&str]) -> Vec<String> {
@@ -247,10 +242,7 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
     let mut roots: BTreeMap<String, i64> = BTreeMap::new();
     for asset in assets {
         let mut entry: BTreeMap<String, Json> = BTreeMap::new();
-        entry.insert(
-            "classification".to_string(),
-            asset.classification.clone().into(),
-        );
+        entry.insert("classification".to_string(), asset.classification.clone().into());
         entry.insert("link_mode".to_string(), asset.link.clone().into());
         entry.insert("path".to_string(), asset.path.clone().into());
         entry.insert("sha256".to_string(), asset.hash.clone().into());
@@ -266,14 +258,10 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
         let root = asset.path.split('/').next().unwrap_or("").to_string();
         *roots.entry(root).or_insert(0) += 1;
     }
-    let root_counts: BTreeMap<String, Json> =
-        roots.into_iter().map(|(k, v)| (k, Json::from(v))).collect();
+    let root_counts: BTreeMap<String, Json> = roots.into_iter().map(|(k, v)| (k, Json::from(v))).collect();
 
     let mut summary: BTreeMap<String, Json> = BTreeMap::new();
-    summary.insert(
-        "classification".to_string(),
-        counts(assets, |a| &a.classification),
-    );
+    summary.insert("classification".to_string(), counts(assets, |a| &a.classification));
     summary.insert("entry_count".to_string(), (assets.len() as i64).into());
     summary.insert("link_mode".to_string(), counts(assets, |a| &a.link));
     summary.insert("root".to_string(), Json::Object(root_counts));
@@ -289,32 +277,23 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
             "cutscenes".to_string(),
             "complete retail System/Cutscenes bundle; no prototype raw TXT mixing".into(),
         );
-        policy.insert(
-            "help".to_string(),
-            "canonical outer Help only; nested help/help excluded".into(),
-        );
+        policy.insert("help".to_string(), "canonical outer Help only; nested help/help excluded".into());
         policy.insert(
             "localization".to_string(),
             "retail coherent USA bundle with prototype-only INT fallback".into(),
         );
         policy.insert(
             "precedence".to_string(),
-            "retail changed/identical/retail-only runtime data, then prototype-only fallback"
-                .into(),
+            "retail changed/identical/retail-only runtime data, then prototype-only fallback".into(),
         );
     } else if retail_only {
         policy.insert(
             "compatibility".to_string(),
             "final retail package/map surface with no prototype fallback".into(),
         );
-        policy.insert(
-            "cutscenes".to_string(),
-            "complete retail System/Cutscenes bundle".into(),
-        );
-        policy.insert(
-            "help".to_string(),
-            "canonical outer retail Help only; nested help/help excluded".into(),
-        );
+        policy.insert("cutscenes".to_string(), "complete retail System/Cutscenes bundle".into());
+        policy
+            .insert("help".to_string(), "canonical outer retail Help only; nested help/help excluded".into());
         policy.insert(
             "localization".to_string(),
             "coherent retail Language=usa and AllDialog.USA_uax bundle".into(),
@@ -324,18 +303,11 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
             "retail files only; portable configs are generated from retail templates".into(),
         );
     } else {
-        policy.insert(
-            "compatibility".to_string(),
-            "native-smokeable prototype class/package baseline".into(),
-        );
-        policy.insert(
-            "cutscenes".to_string(),
-            "compiled prototype System/Cutscenes INT runtime bundle".into(),
-        );
-        policy.insert(
-            "help".to_string(),
-            "prototype canonical outer Help only".into(),
-        );
+        policy
+            .insert("compatibility".to_string(), "native-smokeable prototype class/package baseline".into());
+        policy
+            .insert("cutscenes".to_string(), "compiled prototype System/Cutscenes INT runtime bundle".into());
+        policy.insert("help".to_string(), "prototype canonical outer Help only".into());
         policy.insert(
             "localization".to_string(),
             "coherent prototype Language=int and AllDialog.uax bundle".into(),
@@ -360,10 +332,7 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
     top.insert("format".to_string(), "hp2-retail-data-overlay".into());
     top.insert("policy".to_string(), Json::Object(policy));
     top.insert("profile".to_string(), profile.into());
-    top.insert(
-        "schema_version".to_string(),
-        (if retail_only { 3i64 } else { 2i64 }).into(),
-    );
+    top.insert("schema_version".to_string(), (if retail_only { 3i64 } else { 2i64 }).into());
     top.insert("summary".to_string(), Json::Object(summary));
 
     if retail_only {
@@ -382,23 +351,14 @@ pub fn manifest(assets: &[Asset], profile: &str) -> String {
             }
         }
         let mut provenance: BTreeMap<String, Json> = BTreeMap::new();
-        provenance.insert(
-            "asset_byte_sources".to_string(),
-            string_array(&strings(&["retail"])),
-        );
+        provenance.insert("asset_byte_sources".to_string(), string_array(&strings(&["retail"])));
         provenance.insert("generated_entries".to_string(), string_array(&generated));
         provenance.insert(
             "manifest".to_string(),
             "generated deterministically from the validated retail-only plan".into(),
         );
-        provenance.insert(
-            "prototype_asset_entry_count".to_string(),
-            prototype_asset_count.into(),
-        );
-        provenance.insert(
-            "prototype_template_input_count".to_string(),
-            prototype_template_count.into(),
-        );
+        provenance.insert("prototype_asset_entry_count".to_string(), prototype_asset_count.into());
+        provenance.insert("prototype_template_input_count".to_string(), prototype_template_count.into());
         top.insert("provenance".to_string(), Json::Object(provenance));
     }
 
@@ -468,18 +428,12 @@ mod tests {
     fn quote_passes_non_ascii_utf8_through_unescaped_not_reencoded() {
         let assets = vec![minimal_asset("Help/Straße.txt", "h")];
         let output = manifest(&assets, "safe");
-        assert!(
-            output.contains("\"path\": \"Help/Straße.txt\","),
-            "{output}"
-        );
+        assert!(output.contains("\"path\": \"Help/Straße.txt\","), "{output}");
         // Explicit byte-level check, not just a &str `contains` (which
         // already does a correct byte-level match, but spelling this
         // out makes the specific c3-9f-not-c3-83-c2-9f claim visible
         // directly in the assertion, not just in the comment above).
-        let path_line = output
-            .lines()
-            .find(|l| l.contains("\"path\""))
-            .expect("path line present");
+        let path_line = output.lines().find(|l| l.contains("\"path\"")).expect("path line present");
         assert!(
             path_line.as_bytes().windows(2).any(|w| w == [0xc3, 0x9f]),
             "expected the 2-byte UTF-8 ß (c3 9f) in: {path_line:?}"
@@ -499,15 +453,10 @@ mod tests {
     /// before writing this assertion.
     #[test]
     fn quote_matches_cpp_escaping_for_every_named_and_control_byte_case() {
-        let assets = vec![minimal_asset(
-            "Quote\"Back\\Tab\tNL\nCR\rBS\u{8}FF\u{c}Ctl\u{1}.txt",
-            "h",
-        )];
+        let assets = vec![minimal_asset("Quote\"Back\\Tab\tNL\nCR\rBS\u{8}FF\u{c}Ctl\u{1}.txt", "h")];
         let output = manifest(&assets, "safe");
         assert!(
-            output.contains(
-                "\"path\": \"Quote\\\"Back\\\\Tab\\tNL\\nCR\\rBS\\bFF\\fCtl\\u0001.txt\","
-            ),
+            output.contains("\"path\": \"Quote\\\"Back\\\\Tab\\tNL\\nCR\\rBS\\bFF\\fCtl\\u0001.txt\","),
             "{output}"
         );
     }
@@ -581,18 +530,12 @@ mod tests {
     /// from this port.
     #[test]
     fn manifest_matches_cpp_byte_for_byte_for_safe_profile() {
-        assert_eq!(
-            manifest(&full_fixture(), "safe"),
-            include_str!("../testdata/manifest_safe.json")
-        );
+        assert_eq!(manifest(&full_fixture(), "safe"), include_str!("../testdata/manifest_safe.json"));
     }
 
     #[test]
     fn manifest_matches_cpp_byte_for_byte_for_full_profile() {
-        assert_eq!(
-            manifest(&full_fixture(), "full"),
-            include_str!("../testdata/manifest_full.json")
-        );
+        assert_eq!(manifest(&full_fixture(), "full"), include_str!("../testdata/manifest_full.json"));
     }
 
     #[test]
@@ -610,10 +553,7 @@ mod tests {
     /// "System/a.int") and the plain `path\tsize\thash\n` row format.
     #[test]
     fn checksums_matches_cpp_byte_for_byte() {
-        assert_eq!(
-            checksums(&full_fixture()),
-            include_str!("../testdata/checksums.txt")
-        );
+        assert_eq!(checksums(&full_fixture()), include_str!("../testdata/checksums.txt"));
     }
 
     #[test]
@@ -627,21 +567,11 @@ mod tests {
         // structural property across profiles.
         let assets = vec![minimal_asset("System/a.u", "h")];
         let output = manifest(&assets, "safe");
-        let keys = [
-            "config_merges",
-            "entries",
-            "format",
-            "policy",
-            "profile",
-            "schema_version",
-            "summary",
-        ];
+        let keys = ["config_merges", "entries", "format", "policy", "profile", "schema_version", "summary"];
         let mut last_pos = 0;
         for key in keys {
             let marker = format!("\"{key}\": ");
-            let pos = output
-                .find(&marker)
-                .unwrap_or_else(|| panic!("missing key {key}"));
+            let pos = output.find(&marker).unwrap_or_else(|| panic!("missing key {key}"));
             assert!(pos > last_pos, "key {key} out of sorted order: {output}");
             last_pos = pos;
         }

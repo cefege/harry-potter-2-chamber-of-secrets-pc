@@ -22,18 +22,11 @@ use std::path::Path;
 use crate::lower::lower;
 use crate::util::lower_extension;
 
-const DEBRIS_NAMES: [&str; 6] = [
-    ".ds_store",
-    "desktop.ini",
-    "mssccprj.scc",
-    "thumbs.db",
-    "vssver.scc",
-    "ws_ftp.log",
-];
+const DEBRIS_NAMES: [&str; 6] =
+    [".ds_store", "desktop.ini", "mssccprj.scc", "thumbs.db", "vssver.scc", "ws_ftp.log"];
 
-const PROHIBITED_EXTENSIONS: [&str; 9] = [
-    ".bat", ".cmd", ".com", ".dll", ".drv", ".exe", ".lib", ".ocx", ".sys",
-];
+const PROHIBITED_EXTENSIONS: [&str; 9] =
+    [".bat", ".cmd", ".com", ".dll", ".drv", ".exe", ".lib", ".ocx", ".sys"];
 
 /// Precondition every caller in this crate already satisfies: `path`'s
 /// filename came from a `walk`/`deterministic_files` result (or an
@@ -50,10 +43,7 @@ fn lower_file_name(path: &Path) -> String {
         "lower_file_name's non-UTF-8 fallback is being hit: {}",
         path.display()
     );
-    path.file_name()
-        .and_then(|n| n.to_str())
-        .map(lower)
-        .unwrap_or_default()
+    path.file_name().and_then(|n| n.to_str()).map(lower).unwrap_or_default()
 }
 
 /// Replaces `Debris(const fs::path&)`.
@@ -81,9 +71,7 @@ pub fn is_prohibited(path: &str) -> bool {
     if PROHIBITED_EXTENSIONS.contains(&ext.as_str()) || is_debris(as_path) {
         return true;
     }
-    lowered
-        .split('/')
-        .any(|part| matches!(part, ".git" | ".svn" | "cvs" | "__pycache__"))
+    lowered.split('/').any(|part| matches!(part, ".git" | ".svn" | "cvs" | "__pycache__"))
 }
 
 #[cfg(test)]
@@ -121,14 +109,9 @@ mod tests {
 
     #[test]
     fn prohibited_matches_dangerous_extensions() {
-        for ext in [
-            "bat", "cmd", "com", "dll", "drv", "exe", "lib", "ocx", "sys",
-        ] {
+        for ext in ["bat", "cmd", "com", "dll", "drv", "exe", "lib", "ocx", "sys"] {
             assert!(is_prohibited(&format!("System/payload.{ext}")));
-            assert!(is_prohibited(&format!(
-                "System/PAYLOAD.{}",
-                ext.to_uppercase()
-            )));
+            assert!(is_prohibited(&format!("System/PAYLOAD.{}", ext.to_uppercase())));
         }
         assert!(!is_prohibited("System/Default.ini"));
     }

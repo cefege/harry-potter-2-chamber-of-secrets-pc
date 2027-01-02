@@ -104,23 +104,12 @@ pub fn safe_directory(path: &Path, label: &str) -> Result<PathBuf, String> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && meta.file_type().is_symlink()
     {
-        return Err(fail(format!(
-            "{label} must not be a symbolic link: {}",
-            display(path)
-        )));
+        return Err(fail(format!("{label} must not be a symbolic link: {}", display(path))));
     }
-    let resolved = fs::canonicalize(path).map_err(|e| {
-        fail(format!(
-            "cannot resolve {label} {}: {}",
-            display(path),
-            strerror_of(&e)
-        ))
-    })?;
+    let resolved = fs::canonicalize(path)
+        .map_err(|e| fail(format!("cannot resolve {label} {}: {}", display(path), strerror_of(&e))))?;
     if !resolved.is_dir() {
-        return Err(fail(format!(
-            "{label} is not a directory: {}",
-            display(&resolved)
-        )));
+        return Err(fail(format!("{label} is not a directory: {}", display(&resolved))));
     }
     Ok(resolved)
 }
@@ -159,12 +148,7 @@ pub fn overlap(a: &Path, b: &Path) -> bool {
 /// as order-stable (or not) as the C++ it replaces for that reason, not
 /// less faithful than a sorted alternative would be.
 fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
-    let bad_output = || {
-        fail(format!(
-            "output is not a real directory: {}",
-            display(output)
-        ))
-    };
+    let bad_output = || fail(format!("output is not a real directory: {}", display(output)));
     let meta = fs::symlink_metadata(output).map_err(|_| bad_output())?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
         return Err(bad_output());
@@ -172,32 +156,18 @@ fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
     let mut pending = vec![output.to_path_buf()];
     while let Some(dir) = pending.pop() {
-        let entries = fs::read_dir(&dir).map_err(|e| {
-            fail(format!(
-                "cannot inspect output {}: {}",
-                display(&dir),
-                strerror_of(&e)
-            ))
-        })?;
+        let entries = fs::read_dir(&dir)
+            .map_err(|e| fail(format!("cannot inspect output {}: {}", display(&dir), strerror_of(&e))))?;
         for entry in entries {
-            let entry = entry.map_err(|e| {
-                fail(format!(
-                    "cannot inspect output {}: {}",
-                    display(&dir),
-                    strerror_of(&e)
-                ))
-            })?;
+            let entry = entry
+                .map_err(|e| fail(format!("cannot inspect output {}: {}", display(&dir), strerror_of(&e))))?;
             let path = entry.path();
             let relative = lexically_relative(output, &path)
                 .ok_or_else(|| fail(format!("cannot inspect output {}", display(&path))))?;
             let relative_str = crate::util::overlay_path(&relative)?;
-            let entry_meta = entry.metadata().map_err(|e| {
-                fail(format!(
-                    "cannot stat output {}: {}",
-                    display(&path),
-                    strerror_of(&e)
-                ))
-            })?;
+            let entry_meta = entry
+                .metadata()
+                .map_err(|e| fail(format!("cannot stat output {}: {}", display(&path), strerror_of(&e))))?;
             if entry_meta.file_type().is_symlink() {
                 return Err(fail(format!(
                     "symbolic link in output (dangling links are forbidden): {}",
@@ -209,10 +179,7 @@ fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
                 continue;
             }
             if !entry_meta.is_file() {
-                return Err(fail(format!(
-                    "non-regular output entry: {}",
-                    display(&path)
-                )));
+                return Err(fail(format!("non-regular output entry: {}", display(&path))));
             }
             let key = lower(&relative_str);
             if let Some(prior) = found.get(&key) {
@@ -226,12 +193,8 @@ fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
             if is_prohibited(&relative_str) {
                 return Err(fail(format!("prohibited output payload: {relative_str}")));
             }
-            let mut file = fs::File::open(&path).map_err(|_| {
-                fail(format!(
-                    "cannot inspect output {}: cannot open file",
-                    display(&path)
-                ))
-            })?;
+            let mut file = fs::File::open(&path)
+                .map_err(|_| fail(format!("cannot inspect output {}: cannot open file", display(&path))))?;
             let mut signature = [0u8; 2];
             let mut filled = 0usize;
             loop {
@@ -253,9 +216,7 @@ fn walk_output(output: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
                 }
             }
             if filled == 2 && signature == *b"MZ" {
-                return Err(fail(format!(
-                    "Windows PE payload disguised in output: {relative_str}"
-                )));
+                return Err(fail(format!("Windows PE payload disguised in output: {relative_str}")));
             }
         }
     }
@@ -275,14 +236,8 @@ pub fn validate_output(output: &Path, assets: &[Asset], manifest: &str) -> Resul
     }
     expected.insert("overlay-manifest.json".to_string(), None);
     expected.insert("overlay-checksums.txt".to_string(), None);
-    let missing: Vec<&String> = expected
-        .keys()
-        .filter(|k| !found.contains_key(*k))
-        .collect();
-    let extra: Vec<&String> = found
-        .keys()
-        .filter(|k| !expected.contains_key(*k))
-        .collect();
+    let missing: Vec<&String> = expected.keys().filter(|k| !found.contains_key(*k)).collect();
+    let extra: Vec<&String> = found.keys().filter(|k| !expected.contains_key(*k)).collect();
     if !missing.is_empty() || !extra.is_empty() {
         let list = |values: &[&String]| {
             let items: Vec<String> = values.iter().map(|v| format!("'{v}'")).collect();
@@ -294,13 +249,8 @@ pub fn validate_output(output: &Path, assets: &[Asset], manifest: &str) -> Resul
             list(&extra)
         )));
     }
-    let canonical_name = |key: &str,
-                          expected_rel: &str,
-                          description: &str|
-     -> Result<PathBuf, String> {
-        let path = found
-            .get(key)
-            .expect("key presence already checked by the missing/extra pass above");
+    let canonical_name = |key: &str, expected_rel: &str, description: &str| -> Result<PathBuf, String> {
+        let path = found.get(key).expect("key presence already checked by the missing/extra pass above");
         let relative = lexically_relative(output, path)
             .ok_or_else(|| fail(format!("cannot inspect output {}", display(path))))?;
         let relative_str = crate::util::overlay_path(&relative)?;
@@ -311,23 +261,14 @@ pub fn validate_output(output: &Path, assets: &[Asset], manifest: &str) -> Resul
         }
         Ok(path.clone())
     };
-    let manifest_path =
-        canonical_name("overlay-manifest.json", "overlay-manifest.json", "manifest")?;
-    let checksums_path = canonical_name(
-        "overlay-checksums.txt",
-        "overlay-checksums.txt",
-        "checksums index",
-    )?;
+    let manifest_path = canonical_name("overlay-manifest.json", "overlay-manifest.json", "manifest")?;
+    let checksums_path = canonical_name("overlay-checksums.txt", "overlay-checksums.txt", "checksums index")?;
     for asset in assets {
         canonical_name(&lower(&asset.path), &asset.path, "output")?;
     }
     let read_file = |path: &Path, label: &str| -> Result<Vec<u8>, String> {
-        let mut file = fs::File::open(path).map_err(|_| {
-            fail(format!(
-                "cannot read {label} {}: cannot open file",
-                display(path)
-            ))
-        })?;
+        let mut file = fs::File::open(path)
+            .map_err(|_| fail(format!("cannot read {label} {}: cannot open file", display(path))))?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)
             .map_err(|_| fail(format!("cannot read {label} {}: read error", display(path))))?;
@@ -405,10 +346,7 @@ pub struct Progress {
 /// against.
 fn copy_file_no_overwrite(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut source = fs::File::open(from)?;
-    let mut dest = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(to)?;
+    let mut dest = fs::OpenOptions::new().write(true).create_new(true).open(to)?;
     std::io::copy(&mut source, &mut dest)?;
     Ok(())
 }
@@ -463,11 +401,7 @@ fn materialize_typed(
     for root in ["System", "Maps", "Textures", "Sounds", "Music", "Help"] {
         let dir = stage.join(root);
         create_directory_idempotent(&dir).map_err(|e| {
-            fail(format!(
-                "cannot create staging directory {}: {}",
-                display(&dir),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot create staging directory {}: {}", display(&dir), strerror_of(&e)))
         })?;
     }
     for asset in assets {
@@ -481,13 +415,8 @@ fn materialize_typed(
         }
         let destination = stage.join(&asset.path);
         if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
-                fail(format!(
-                    "cannot materialize {}: {}",
-                    asset.path,
-                    strerror_of(&e)
-                ))
-            })?;
+            fs::create_dir_all(parent)
+                .map_err(|e| fail(format!("cannot materialize {}: {}", asset.path, strerror_of(&e))))?;
         }
         if asset.generated {
             fs::write(&destination, asset.content.as_bytes())
@@ -496,31 +425,19 @@ fn materialize_typed(
             match fs::hard_link(&asset.disk, &destination) {
                 Ok(()) => {}
                 Err(e) if link_mode == LinkMode::Hardlink => {
-                    return Err(fail(format!(
-                        "cannot materialize {}: {}",
-                        asset.path,
-                        strerror_of(&e)
-                    ))
-                    .into());
+                    return Err(
+                        fail(format!("cannot materialize {}: {}", asset.path, strerror_of(&e))).into()
+                    );
                 }
                 Err(_) => {
                     copy_file_no_overwrite(&asset.disk, &destination).map_err(|e| {
-                        fail(format!(
-                            "cannot materialize {}: {}",
-                            asset.path,
-                            strerror_of(&e)
-                        ))
+                        fail(format!("cannot materialize {}: {}", asset.path, strerror_of(&e)))
                     })?;
                 }
             }
         } else {
-            copy_file_no_overwrite(&asset.disk, &destination).map_err(|e| {
-                fail(format!(
-                    "cannot materialize {}: {}",
-                    asset.path,
-                    strerror_of(&e)
-                ))
-            })?;
+            copy_file_no_overwrite(&asset.disk, &destination)
+                .map_err(|e| fail(format!("cannot materialize {}: {}", asset.path, strerror_of(&e))))?;
         }
         if let Some(p) = progress {
             p.files_done.fetch_add(1, Ordering::Relaxed);
@@ -528,11 +445,8 @@ fn materialize_typed(
     }
     fs::write(stage.join("overlay-manifest.json"), manifest.as_bytes())
         .map_err(|_| fail("cannot write overlay identity files"))?;
-    fs::write(
-        stage.join("overlay-checksums.txt"),
-        checksums(assets).as_bytes(),
-    )
-    .map_err(|_| fail("cannot write overlay identity files"))?;
+    fs::write(stage.join("overlay-checksums.txt"), checksums(assets).as_bytes())
+        .map_err(|_| fail("cannot write overlay identity files"))?;
     Ok(())
 }
 
@@ -544,46 +458,25 @@ pub fn commit_stage(stage: &Path, output: &Path) -> Result<(), String> {
     if exists {
         let meta = status.expect("checked by `exists` above");
         if meta.file_type().is_symlink() || !meta.is_dir() {
-            return Err(fail(format!(
-                "refusing to replace non-directory output: {}",
-                display(output)
-            )));
+            return Err(fail(format!("refusing to replace non-directory output: {}", display(output))));
         }
         let parent = output.parent().unwrap_or_else(|| Path::new(""));
-        let name = output
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = output.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let backup = parent.join(format!(".{name}.old-{}", random_hex()));
         fs::rename(output, &backup).map_err(|e| {
-            fail(format!(
-                "cannot atomically replace {}: {}",
-                display(output),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot atomically replace {}: {}", display(output), strerror_of(&e)))
         })?;
         if let Err(e) = fs::rename(stage, output) {
             let reason = strerror_of(&e);
             let _ = fs::rename(&backup, output);
-            return Err(fail(format!(
-                "cannot atomically replace {}: {reason}",
-                display(output)
-            )));
+            return Err(fail(format!("cannot atomically replace {}: {reason}", display(output))));
         }
         fs::remove_dir_all(&backup).map_err(|e| {
-            fail(format!(
-                "cannot remove replaced output backup {}: {}",
-                display(&backup),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot remove replaced output backup {}: {}", display(&backup), strerror_of(&e)))
         })?;
     } else {
         fs::rename(stage, output).map_err(|e| {
-            fail(format!(
-                "cannot atomically install {}: {}",
-                display(output),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot atomically install {}: {}", display(output), strerror_of(&e)))
         })?;
     }
     Ok(())
@@ -716,45 +609,27 @@ fn run_import_inner(
 
     let mut output = PathBuf::from(&options.output);
     if !output.is_absolute() {
-        let cwd = std::env::current_dir().map_err(|e| {
-            fail(format!(
-                "cannot resolve current directory: {}",
-                strerror_of(&e)
-            ))
-        })?;
+        let cwd = std::env::current_dir()
+            .map_err(|e| fail(format!("cannot resolve current directory: {}", strerror_of(&e))))?;
         output = cwd.join(output);
     }
     let output = lexically_normal(&output);
-    let parent = output
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from(""));
+    let parent = output.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(""));
     if options.check_only {
-        let ok = fs::symlink_metadata(&parent)
-            .map(|m| !m.file_type().is_symlink() && m.is_dir())
-            .unwrap_or(false);
+        let ok =
+            fs::symlink_metadata(&parent).map(|m| !m.file_type().is_symlink() && m.is_dir()).unwrap_or(false);
         if !ok {
-            return Err(fail(format!(
-                "output parent does not exist for --check: {}",
-                display(&parent)
-            ))
-            .into());
+            return Err(
+                fail(format!("output parent does not exist for --check: {}", display(&parent))).into()
+            );
         }
     } else {
         fs::create_dir_all(&parent).map_err(|e| {
-            fail(format!(
-                "cannot prepare output parent {}: {}",
-                display(&parent),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot prepare output parent {}: {}", display(&parent), strerror_of(&e)))
         })?;
     }
     let resolved_parent = fs::canonicalize(&parent).map_err(|e| {
-        fail(format!(
-            "cannot prepare output parent {}: {}",
-            display(&parent),
-            strerror_of(&e)
-        ))
+        fail(format!("cannot prepare output parent {}: {}", display(&parent), strerror_of(&e)))
     })?;
     let output = resolved_parent.join(output.file_name().unwrap_or_default());
 
@@ -765,19 +640,13 @@ fn run_import_inner(
             .map(|m| !m.file_type().is_symlink() && m.is_file())
             .unwrap_or(false);
         if !is_regular_file {
-            return Err(fail(format!(
-                "retail archive is not a regular file: {}",
-                display(&archive_path)
-            ))
-            .into());
+            return Err(
+                fail(format!("retail archive is not a regular file: {}", display(&archive_path))).into()
+            );
         }
         let temp = resolved_parent.join(format!(".hp2-import-archive-{}", random_hex()));
         fs::create_dir(&temp).map_err(|e| {
-            fail(format!(
-                "cannot create archive staging directory {}: {}",
-                display(&temp),
-                strerror_of(&e)
-            ))
+            fail(format!("cannot create archive staging directory {}: {}", display(&temp), strerror_of(&e)))
         })?;
         *archive_temporary = Some(temp.clone());
         retail = Some(extract_archive(&archive_path, &temp)?);
@@ -788,10 +657,7 @@ fn run_import_inner(
     };
     let mut prototype: Option<PathBuf> = None;
     if !options.prototype_root.is_empty() {
-        prototype = Some(safe_directory(
-            Path::new(&options.prototype_root),
-            "prototype root",
-        )?);
+        prototype = Some(safe_directory(Path::new(&options.prototype_root), "prototype root")?);
     }
     if prototype.as_deref().is_some_and(|p| overlap(&output, p)) || overlap(&output, &retail) {
         return Err(fail("output and source trees must not overlap").into());
@@ -814,24 +680,15 @@ fn run_import_inner(
         validate_output(&output, &assets, &manifest)?;
         return Ok("Import completed successfully.\n".to_string());
     }
-    if (output.exists() || output.is_symlink())
-        && validate_output(&output, &assets, &manifest).is_ok()
-    {
+    if (output.exists() || output.is_symlink()) && validate_output(&output, &assets, &manifest).is_ok() {
         return Ok("Import completed successfully.\n".to_string());
     }
 
-    let stage_name = format!(
-        ".{}.tmp-{}",
-        display(Path::new(output.file_name().unwrap_or_default())),
-        random_hex()
-    );
+    let stage_name =
+        format!(".{}.tmp-{}", display(Path::new(output.file_name().unwrap_or_default())), random_hex());
     let stage = resolved_parent.join(stage_name);
     fs::create_dir(&stage).map_err(|e| {
-        fail(format!(
-            "cannot create staging directory {}: {}",
-            display(&stage),
-            strerror_of(&e)
-        ))
+        fail(format!("cannot create staging directory {}: {}", display(&stage), strerror_of(&e)))
     })?;
     let commit_result: Result<(), ImportError> = (|| {
         materialize_typed(&stage, &assets, &manifest, options.link_mode, progress)?;
@@ -857,11 +714,7 @@ pub(crate) mod tests {
     use hp2_file_hash::hash_bytes;
 
     fn minimal_asset(path: &str, disk: &Path) -> Asset {
-        Asset {
-            path: path.to_string(),
-            disk: disk.to_path_buf(),
-            ..Asset::default()
-        }
+        Asset { path: path.to_string(), disk: disk.to_path_buf(), ..Asset::default() }
     }
 
     // -- overlap -----------------------------------------------------
@@ -871,26 +724,11 @@ pub(crate) mod tests {
     /// internal linkage in the real C++ -- no header declares it).
     #[test]
     fn overlap_cases_match_cpp() {
-        assert!(
-            overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a")),
-            "identical paths"
-        );
-        assert!(
-            overlap(Path::new("/tmp/x/a/b"), Path::new("/tmp/x/a")),
-            "nested"
-        );
-        assert!(
-            overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a/b")),
-            "reverse nested"
-        );
-        assert!(
-            !overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a2")),
-            "siblings"
-        );
-        assert!(
-            !overlap(Path::new("/tmp/x/a"), Path::new("/tmp/y/a")),
-            "unrelated roots"
-        );
+        assert!(overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a")), "identical paths");
+        assert!(overlap(Path::new("/tmp/x/a/b"), Path::new("/tmp/x/a")), "nested");
+        assert!(overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a/b")), "reverse nested");
+        assert!(!overlap(Path::new("/tmp/x/a"), Path::new("/tmp/x/a2")), "siblings");
+        assert!(!overlap(Path::new("/tmp/x/a"), Path::new("/tmp/y/a")), "unrelated roots");
     }
 
     // -- safe_directory ------------------------------------------------
@@ -911,10 +749,7 @@ pub(crate) mod tests {
         let link = dir.path().join("symlinked");
         std::os::unix::fs::symlink(&real, &link).unwrap();
         let err = safe_directory(&link, "test root").unwrap_err();
-        assert!(
-            err.starts_with("test root must not be a symbolic link: "),
-            "{err}"
-        );
+        assert!(err.starts_with("test root must not be a symbolic link: "), "{err}");
     }
 
     #[test]
@@ -950,18 +785,9 @@ pub(crate) mod tests {
             },
         ];
         materialize(stage.path(), &assets, "MANIFEST\n", LinkMode::Copy, None).unwrap();
-        assert_eq!(
-            fs::read(stage.path().join("System/Core.u")).unwrap(),
-            b"hello world"
-        );
-        assert_eq!(
-            fs::read_to_string(stage.path().join("System/Default.ini")).unwrap(),
-            "generated text"
-        );
-        assert_eq!(
-            fs::read_to_string(stage.path().join("overlay-manifest.json")).unwrap(),
-            "MANIFEST\n"
-        );
+        assert_eq!(fs::read(stage.path().join("System/Core.u")).unwrap(), b"hello world");
+        assert_eq!(fs::read_to_string(stage.path().join("System/Default.ini")).unwrap(), "generated text");
+        assert_eq!(fs::read_to_string(stage.path().join("overlay-manifest.json")).unwrap(), "MANIFEST\n");
         assert_eq!(
             fs::read_to_string(stage.path().join("overlay-checksums.txt")).unwrap(),
             checksums(&assets)
@@ -978,18 +804,9 @@ pub(crate) mod tests {
         write(src.path(), "core.u", b"hello world");
         let stage = tempdir();
         let assets = vec![minimal_asset("System/Core.u", &src.path().join("core.u"))];
-        materialize(
-            stage.path(),
-            &assets,
-            "MANIFEST\n",
-            LinkMode::Hardlink,
-            None,
-        )
-        .unwrap();
+        materialize(stage.path(), &assets, "MANIFEST\n", LinkMode::Hardlink, None).unwrap();
         let src_ino = fs::metadata(src.path().join("core.u")).unwrap().ino();
-        let dst_ino = fs::metadata(stage.path().join("System/Core.u"))
-            .unwrap()
-            .ino();
+        let dst_ino = fs::metadata(stage.path().join("System/Core.u")).unwrap().ino();
         assert_eq!(src_ino, dst_ino);
     }
 
@@ -1015,17 +832,8 @@ pub(crate) mod tests {
         let stage = tempdir();
         let assets = vec![minimal_asset("System/Core.u", &src.path().join("core.u"))];
         let progress = Progress::default();
-        progress
-            .cancel_requested
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-        let err = materialize(
-            stage.path(),
-            &assets,
-            "M\n",
-            LinkMode::Auto,
-            Some(&progress),
-        )
-        .unwrap_err();
+        progress.cancel_requested.store(true, std::sync::atomic::Ordering::Relaxed);
+        let err = materialize(stage.path(), &assets, "M\n", LinkMode::Auto, Some(&progress)).unwrap_err();
         assert_eq!(err, "Import cancelled.");
         assert!(!stage.path().join("System/Core.u").exists());
     }
@@ -1053,10 +861,7 @@ pub(crate) mod tests {
         let assets = vec![minimal_asset("System/Core.u", &src.path().join("core.u"))];
         let err = materialize(stage.path(), &assets, "M\n", LinkMode::Copy, None).unwrap_err();
         assert_eq!(err, format!("cannot materialize System/Core.u: {}", strerror_of(&already_exists)));
-        assert_eq!(
-            fs::read(stage.path().join("System/Core.u")).unwrap(),
-            b"PRE-EXISTING"
-        );
+        assert_eq!(fs::read(stage.path().join("System/Core.u")).unwrap(), b"PRE-EXISTING");
     }
 
     /// Real, confirmed divergence caught and fixed during this port:
@@ -1096,14 +901,10 @@ pub(crate) mod tests {
         let stage = fixture.join("stage");
         fs::create_dir(&stage).unwrap();
         let escaped = fixture.join("escaped.u");
-        assert!(
-            !escaped.exists(),
-            "fixture target already exists: {}",
-            escaped.display()
-        );
+        assert!(!escaped.exists(), "fixture target already exists: {}", escaped.display());
 
-        let error = crate::collect::collect_side(&retail, "retail")
-            .expect_err("collection must reject traversal");
+        let error =
+            crate::collect::collect_side(&retail, "retail").expect_err("collection must reject traversal");
         assert_eq!(
             error,
             "invalid planned output path: System/../../escaped.u",
@@ -1155,16 +956,14 @@ pub(crate) mod tests {
         }];
         let progress = Progress::default();
         progress.files_done.store(7, Ordering::Relaxed);
-        let error =
-            materialize(&stage, &assets, "manifest", LinkMode::Copy, Some(&progress)).unwrap_err();
+        let error = materialize(&stage, &assets, "manifest", LinkMode::Copy, Some(&progress)).unwrap_err();
         assert_eq!(error, "invalid planned output path: System/../../escaped.u");
         assert!(!escaped.exists(), "escaped file at {}", escaped.display());
         assert!(!stage.join("overlay-manifest.json").exists());
         assert_eq!(progress.files_done.load(Ordering::Relaxed), 7);
 
         progress.cancel_requested.store(true, Ordering::Relaxed);
-        let error =
-            materialize(&stage, &assets, "manifest", LinkMode::Copy, Some(&progress)).unwrap_err();
+        let error = materialize(&stage, &assets, "manifest", LinkMode::Copy, Some(&progress)).unwrap_err();
         assert_eq!(error, "Import cancelled.");
         assert_eq!(progress.files_done.load(Ordering::Relaxed), 7);
         assert!(!escaped.exists(), "escaped file at {}", escaped.display());
@@ -1210,10 +1009,7 @@ pub(crate) mod tests {
         let (stage, mut assets) = materialized_fixture();
         assets.push(minimal_asset("System/Extra.ini", Path::new("/nonexistent")));
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert_eq!(
-            err,
-            "output path set mismatch: missing=['system/extra.ini'], extra=[]"
-        );
+        assert_eq!(err, "output path set mismatch: missing=['system/extra.ini'], extra=[]");
     }
 
     #[test]
@@ -1221,10 +1017,7 @@ pub(crate) mod tests {
         let (stage, mut assets) = materialized_fixture();
         assets.remove(1); // Default.ini stays on disk but drops out of the expected set.
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert_eq!(
-            err,
-            "output path set mismatch: missing=[], extra=['system/default.ini']"
-        );
+        assert_eq!(err, "output path set mismatch: missing=[], extra=['system/default.ini']");
     }
 
     /// The specific branch flagged as unexercised during review: a
@@ -1239,11 +1032,7 @@ pub(crate) mod tests {
         let (stage, mut assets) = materialized_fixture();
         assets[0].hash = "deadbeef".repeat(8);
         assets[0].size = 999;
-        fs::write(
-            stage.path().join("overlay-checksums.txt"),
-            checksums(&assets),
-        )
-        .unwrap();
+        fs::write(stage.path().join("overlay-checksums.txt"), checksums(&assets)).unwrap();
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
         let (real_size, real_hash) = hash(&stage.path().join("System/Core.u")).unwrap();
         assert_eq!(
@@ -1261,10 +1050,7 @@ pub(crate) mod tests {
     fn validate_output_reports_an_out_of_date_manifest() {
         let (stage, assets) = materialized_fixture();
         let err = validate_output(stage.path(), &assets, "DIFFERENT\n").unwrap_err();
-        assert!(
-            err.starts_with("manifest is out of date or non-deterministic: "),
-            "{err}"
-        );
+        assert!(err.starts_with("manifest is out of date or non-deterministic: "), "{err}");
     }
 
     #[test]
@@ -1272,10 +1058,7 @@ pub(crate) mod tests {
         let (stage, assets) = materialized_fixture();
         fs::write(stage.path().join("overlay-checksums.txt"), "stale\n").unwrap();
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert!(
-            err.starts_with("checksums index is out of date or non-deterministic: "),
-            "{err}"
-        );
+        assert!(err.starts_with("checksums index is out of date or non-deterministic: "), "{err}");
     }
 
     /// Confirmed against the real compiled `ValidateOutput`: a
@@ -1291,16 +1074,9 @@ pub(crate) mod tests {
         fs::rename(&tmp, stage.path().join("System/core.u")).unwrap();
         let mut checksums_assets = assets.clone();
         checksums_assets[0].path = "System/core.u".to_string();
-        fs::write(
-            stage.path().join("overlay-checksums.txt"),
-            checksums(&checksums_assets),
-        )
-        .unwrap();
+        fs::write(stage.path().join("overlay-checksums.txt"), checksums(&checksums_assets)).unwrap();
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert_eq!(
-            err,
-            "output has incorrect canonical case: System/core.u, expected System/Core.u"
-        );
+        assert_eq!(err, "output has incorrect canonical case: System/core.u, expected System/Core.u");
     }
 
     #[test]
@@ -1309,10 +1085,7 @@ pub(crate) mod tests {
         let (stage, assets) = materialized_fixture();
         std::os::unix::fs::symlink("/etc/hosts", stage.path().join("System/evil_link")).unwrap();
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert!(
-            err.starts_with("symbolic link in output (dangling links are forbidden): "),
-            "{err}"
-        );
+        assert!(err.starts_with("symbolic link in output (dangling links are forbidden): "), "{err}");
     }
 
     #[test]
@@ -1328,10 +1101,7 @@ pub(crate) mod tests {
         let (stage, assets) = materialized_fixture();
         write(stage.path(), "System/disguised.bin", b"MZ\x90\x00");
         let err = validate_output(stage.path(), &assets, "MANIFEST\n").unwrap_err();
-        assert_eq!(
-            err,
-            "Windows PE payload disguised in output: System/disguised.bin"
-        );
+        assert_eq!(err, "Windows PE payload disguised in output: System/disguised.bin");
     }
 
     // -- commit_stage -----------------------------------------------------
@@ -1375,10 +1145,7 @@ pub(crate) mod tests {
         let output = parent.path().join("out");
         write(parent.path(), "out", b"a file, not a directory");
         let err = commit_stage(&stage, &output).unwrap_err();
-        assert!(
-            err.starts_with("refusing to replace non-directory output: "),
-            "{err}"
-        );
+        assert!(err.starts_with("refusing to replace non-directory output: "), "{err}");
     }
 
     /// Confirmed against the real compiled `CommitStage`: when the
@@ -1397,10 +1164,7 @@ pub(crate) mod tests {
         write(&output, "file.txt", b"original content");
         let err = commit_stage(&missing_stage, &output).unwrap_err();
         assert!(err.starts_with("cannot atomically replace "), "{err}");
-        assert_eq!(
-            fs::read(output.join("file.txt")).unwrap(),
-            b"original content"
-        );
+        assert_eq!(fs::read(output.join("file.txt")).unwrap(), b"original content");
         let leftovers: Vec<_> = fs::read_dir(parent.path())
             .unwrap()
             .filter_map(|e| e.ok())
@@ -1427,17 +1191,11 @@ pub(crate) mod tests {
         options.output = "/tmp/wherever".to_string();
         options.prototype_root = "/tmp/wherever".to_string();
         let err = run_import(&options, None).unwrap_err();
-        assert_eq!(
-            err,
-            "exactly one of --retail-root and --archive is required"
-        );
+        assert_eq!(err, "exactly one of --retail-root and --archive is required");
         options.retail_root = "/a".to_string();
         options.archive = "/b".to_string();
         let err = run_import(&options, None).unwrap_err();
-        assert_eq!(
-            err,
-            "exactly one of --retail-root and --archive is required"
-        );
+        assert_eq!(err, "exactly one of --retail-root and --archive is required");
     }
 
     #[test]
@@ -1456,10 +1214,7 @@ pub(crate) mod tests {
         options.retail_root = dir.path().display().to_string();
         options.output = dir.path().join("out").display().to_string();
         let err = run_import(&options, None).unwrap_err();
-        assert_eq!(
-            err,
-            "--prototype-root is required for safe and full profiles"
-        );
+        assert_eq!(err, "--prototype-root is required for safe and full profiles");
     }
 
     #[test]
@@ -1470,10 +1225,7 @@ pub(crate) mod tests {
         options.prototype_root = dir.path().display().to_string();
         options.output = dir.path().join("out").display().to_string();
         let err = run_import(&options, None).unwrap_err();
-        assert!(
-            err.starts_with("retail archive is not a regular file: "),
-            "{err}"
-        );
+        assert!(err.starts_with("retail archive is not a regular file: "), "{err}");
     }
 
     #[test]
@@ -1507,14 +1259,7 @@ pub(crate) mod tests {
         let retail = scratch.path().join("retail");
         let prototype = scratch.path().join("prototype");
         for root in [&retail, &prototype] {
-            for sub in [
-                "System",
-                "Maps",
-                "Textures",
-                "Sounds",
-                "Music",
-                "System/Cutscenes",
-            ] {
+            for sub in ["System", "Maps", "Textures", "Sounds", "Music", "System/Cutscenes"] {
                 fs::create_dir_all(root.join(sub)).unwrap();
             }
             write(root, "System/Default.ini", b"[Core.System]\n");

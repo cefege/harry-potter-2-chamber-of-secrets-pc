@@ -64,12 +64,7 @@ use hp2_file_hash::hash_bytes;
 /// generated text, not a file on disk) -- `source`/`generated`/`link`
 /// are fixed by construction, matching the C++ function always setting
 /// them the same way.
-pub fn generated(
-    path: String,
-    content: String,
-    sources: Vec<String>,
-    classification: String,
-) -> Asset {
+pub fn generated(path: String, content: String, sources: Vec<String>, classification: String) -> Asset {
     let hash = hash_bytes(content.as_bytes());
     let size = content.len() as u64;
     Asset {
@@ -90,11 +85,7 @@ pub fn generated(
 /// (not casefolded) output path -- a different map shape than
 /// [`crate::collect::collect_side`]'s casefold-keyed one, matching
 /// `ValidatePlan`'s own local `exact` map in the C++ source.
-pub fn add_required(
-    exact: &BTreeMap<String, Asset>,
-    path: &str,
-    source: &str,
-) -> Result<(), String> {
+pub fn add_required(exact: &BTreeMap<String, Asset>, path: &str, source: &str) -> Result<(), String> {
     match exact.get(path) {
         None => {
             let wanted = lower(path);
@@ -109,10 +100,7 @@ pub fn add_required(
         }
         Some(asset) => {
             if asset.source != source {
-                return Err(fail(format!(
-                    "{path} must be {source}-owned, found {}",
-                    asset.source
-                )));
+                return Err(fail(format!("{path} must be {source}-owned, found {}", asset.source)));
             }
             Ok(())
         }
@@ -165,11 +153,7 @@ fn random_probe_name() -> String {
 /// instead, using a real non-cross-device hard-link failure found on
 /// this machine: `fs::hard_link` on a directory fails with `EPERM`
 /// (`ErrorKind::PermissionDenied`), confirmed via a throwaway probe.
-pub fn resolve_link_mode(
-    asset: &Asset,
-    output_parent: &Path,
-    requested: LinkMode,
-) -> Result<String, String> {
+pub fn resolve_link_mode(asset: &Asset, output_parent: &Path, requested: LinkMode) -> Result<String, String> {
     if asset.generated {
         return Ok("generated".to_string());
     }
@@ -284,10 +268,8 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
         }
         folded.insert(folded_key, asset.clone());
         let root = asset.path.split('/').next().unwrap_or("");
-        if !matches!(
-            root,
-            "System" | "Maps" | "Textures" | "Sounds" | "Music" | "Help"
-        ) || is_prohibited(&asset.path)
+        if !matches!(root, "System" | "Maps" | "Textures" | "Sounds" | "Music" | "Help")
+            || is_prohibited(&asset.path)
             || !valid_destination(&asset.path)
         {
             return Err(fail(format!("invalid planned output path: {}", asset.path)));
@@ -309,9 +291,7 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
     let prototype_maps = count("prototype", "Maps/", ".unr");
     let retail_oggs = count("retail", "Music/", ".ogg");
     if retail_oggs != 141 {
-        return Err(fail(format!(
-            "retail Ogg contract mismatch: expected 141, found {retail_oggs}"
-        )));
+        return Err(fail(format!("retail Ogg contract mismatch: expected 141, found {retail_oggs}")));
     }
     match profile {
         Profile::Full => {
@@ -364,17 +344,11 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
                     )));
                 }
                 if a.source == "retail" && a.classification != "retail_asset" {
-                    return Err(fail(format!(
-                        "retail-only asset has invalid classification: {}",
-                        a.path
-                    )));
+                    return Err(fail(format!("retail-only asset has invalid classification: {}", a.path)));
                 }
                 if a.source == "generated" {
                     if a.path != "System/Default.ini" && a.path != "System/DefUser.ini" {
-                        return Err(fail(format!(
-                            "unexpected generated retail-only payload: {}",
-                            a.path
-                        )));
+                        return Err(fail(format!("unexpected generated retail-only payload: {}", a.path)));
                     }
                     if a.classification != "generated_retail_native" {
                         return Err(fail(format!(
@@ -413,9 +387,8 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
             // (confirmed by reading it directly, not inferred); not a
             // porting bug to fix.
             for root in ["System", "Maps", "Textures", "Sounds", "Music"] {
-                let found = plan
-                    .iter()
-                    .any(|a| a.source == "retail" && a.path.starts_with(&format!("{root}/")));
+                let found =
+                    plan.iter().any(|a| a.source == "retail" && a.path.starts_with(&format!("{root}/")));
                 if !found {
                     return Err(fail(format!(
                         "configured retail-only Paths category has no payload: {root}"
@@ -428,9 +401,7 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
             // profile match), so neither can be 0 by the time this
             // runs. Same inherited C++ dead code as above.
             if retail_maps == 0 || retail_oggs == 0 {
-                return Err(fail(
-                    "retail-only requires at least one map and one music file",
-                ));
+                return Err(fail("retail-only requires at least one map and one music file"));
             }
         }
         Profile::Safe => {
@@ -446,9 +417,7 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
                     && lower(&a.path).ends_with(".unr")
                     && a.classification != "prototype_baseline"
                 {
-                    return Err(fail(
-                        "a safe-profile map is not classified prototype_baseline",
-                    ));
+                    return Err(fail("a safe-profile map is not classified prototype_baseline"));
                 }
             }
             if cutscenes != 185 {
@@ -478,9 +447,7 @@ pub fn validate_plan(plan: &[Asset], profile: Profile) -> Result<(), String> {
                     retail_textures.push(a.path.clone());
                 }
             }
-            if prototype_textures != 52
-                || retail_textures != vec!["Textures/HP2_Menu.utx".to_string()]
-            {
+            if prototype_textures != 52 || retail_textures != vec!["Textures/HP2_Menu.utx".to_string()] {
                 return Err(fail(format!(
                     "safe texture contract mismatch: prototype={prototype_textures}, retail=[{}]",
                     retail_textures.first().map(String::as_str).unwrap_or("")
@@ -554,8 +521,8 @@ pub fn plan(
     output_parent: &Path,
 ) -> Result<Vec<Asset>, String> {
     use crate::collect::{
-        collect_prototype_cutscene_references, collect_prototype_runtime_cutscenes,
-        collect_retail_cutscenes, collect_retail_required_nested_textures, collect_side,
+        collect_prototype_cutscene_references, collect_prototype_runtime_cutscenes, collect_retail_cutscenes,
+        collect_retail_required_nested_textures, collect_side,
     };
     use crate::files::{child, child_file};
     use crate::util::lexically_relative;
@@ -585,8 +552,8 @@ pub fn plan(
             assembled.push(asset);
         }
     } else {
-        let proto_root = prototype_root
-            .ok_or_else(|| fail("--prototype-root is required for safe and full profiles"))?;
+        let proto_root =
+            prototype_root.ok_or_else(|| fail("--prototype-root is required for safe and full profiles"))?;
         let prototype = collect_side(proto_root, "prototype")?;
         let refs = collect_prototype_cutscene_references(proto_root)?;
         let runtime = collect_prototype_runtime_cutscenes(proto_root)?;
@@ -654,8 +621,7 @@ pub fn plan(
         }
     }
 
-    let retail_system =
-        child(retail_root, "System", true)?.expect("required=true never returns Ok(None)");
+    let retail_system = child(retail_root, "System", true)?.expect("required=true never returns Ok(None)");
     let retail_default = child_file(&retail_system, "Default.ini")?;
     let retail_defuser = child_file(&retail_system, "DefUser.ini")?;
 
@@ -680,25 +646,16 @@ pub fn plan(
             child(proto_root, "System", true)?.expect("required=true never returns Ok(None)");
         default_template = child_file(&prototype_system, "Default.ini")?;
         defuser_template = child_file(&prototype_system, "DefUser.ini")?;
-        config_class = if profile == Profile::Full {
-            "generated_full_merge"
-        } else {
-            "generated_safe_native"
-        }
-        .to_string();
+        config_class =
+            if profile == Profile::Full { "generated_full_merge" } else { "generated_safe_native" }
+                .to_string();
         default_sources = if profile == Profile::Full {
-            vec![
-                "prototype:System/Default.ini".to_string(),
-                "retail:System/default.ini".to_string(),
-            ]
+            vec!["prototype:System/Default.ini".to_string(), "retail:System/default.ini".to_string()]
         } else {
             vec!["prototype:System/Default.ini".to_string()]
         };
         defuser_sources = if profile == Profile::Full {
-            vec![
-                "prototype:System/DefUser.ini".to_string(),
-                "retail:System/DefUser.ini".to_string(),
-            ]
+            vec!["prototype:System/DefUser.ini".to_string(), "retail:System/DefUser.ini".to_string()]
         } else {
             vec!["prototype:System/DefUser.ini".to_string()]
         };
@@ -737,11 +694,7 @@ pub fn plan(
     assembled.sort_by(|a, b| {
         let x = lower(&a.path);
         let y = lower(&b.path);
-        if x == y {
-            a.path.cmp(&b.path)
-        } else {
-            x.cmp(&y)
-        }
+        if x == y { a.path.cmp(&b.path) } else { x.cmp(&y) }
     });
     validate_plan(&assembled, profile)?;
     Ok(assembled)
@@ -775,11 +728,7 @@ mod tests {
         let mut exact = BTreeMap::new();
         exact.insert(
             "System/Core.u".to_string(),
-            Asset {
-                source: "prototype".to_string(),
-                path: "System/Core.u".to_string(),
-                ..Asset::default()
-            },
+            Asset { source: "prototype".to_string(), path: "System/Core.u".to_string(), ..Asset::default() },
         );
         add_required(&exact, "System/Core.u", "prototype").unwrap();
     }
@@ -789,11 +738,7 @@ mod tests {
         let mut exact = BTreeMap::new();
         exact.insert(
             "System/Core.u".to_string(),
-            Asset {
-                source: "retail".to_string(),
-                path: "System/Core.u".to_string(),
-                ..Asset::default()
-            },
+            Asset { source: "retail".to_string(), path: "System/Core.u".to_string(), ..Asset::default() },
         );
         let err = add_required(&exact, "System/Core.u", "prototype").unwrap_err();
         assert_eq!(err, "System/Core.u must be prototype-owned, found retail");
@@ -811,27 +756,15 @@ mod tests {
         let mut exact = BTreeMap::new();
         exact.insert(
             "system/core.u".to_string(),
-            Asset {
-                source: "prototype".to_string(),
-                path: "system/core.u".to_string(),
-                ..Asset::default()
-            },
+            Asset { source: "prototype".to_string(), path: "system/core.u".to_string(), ..Asset::default() },
         );
         let err = add_required(&exact, "System/Core.u", "prototype").unwrap_err();
-        assert_eq!(
-            err,
-            "payload has incorrect canonical case: system/core.u, expected System/Core.u"
-        );
+        assert_eq!(err, "payload has incorrect canonical case: system/core.u, expected System/Core.u");
     }
 
     #[test]
     fn resolve_link_mode_returns_generated_for_generated_assets_without_touching_disk() {
-        let asset = generated(
-            "System/Default.ini".to_string(),
-            "x".to_string(),
-            vec![],
-            "c".to_string(),
-        );
+        let asset = generated("System/Default.ini".to_string(), "x".to_string(), vec![], "c".to_string());
         // output_parent doesn't need to exist: generated assets never
         // reach the filesystem probe.
         let mode = resolve_link_mode(&asset, Path::new("/nonexistent"), LinkMode::Auto).unwrap();
@@ -842,10 +775,7 @@ mod tests {
     fn resolve_link_mode_returns_copy_when_explicitly_requested() {
         let dir = tempdir();
         write(dir.path(), "src.txt", b"x");
-        let asset = Asset {
-            disk: dir.path().join("src.txt"),
-            ..Asset::default()
-        };
+        let asset = Asset { disk: dir.path().join("src.txt"), ..Asset::default() };
         let mode = resolve_link_mode(&asset, dir.path(), LinkMode::Copy).unwrap();
         assert_eq!(mode, "copy");
     }
@@ -854,10 +784,7 @@ mod tests {
     fn resolve_link_mode_hardlinks_on_the_same_filesystem() {
         let dir = tempdir();
         write(dir.path(), "src.txt", b"x");
-        let asset = Asset {
-            disk: dir.path().join("src.txt"),
-            ..Asset::default()
-        };
+        let asset = Asset { disk: dir.path().join("src.txt"), ..Asset::default() };
         let mode = resolve_link_mode(&asset, dir.path(), LinkMode::Auto).unwrap();
         assert_eq!(mode, "hardlink");
         let mode = resolve_link_mode(&asset, dir.path(), LinkMode::Hardlink).unwrap();
@@ -877,10 +804,7 @@ mod tests {
         // same way the cross-device case already did.
         let dir = tempdir();
         std::fs::create_dir(dir.path().join("a_directory")).unwrap();
-        let asset = Asset {
-            disk: dir.path().join("a_directory"),
-            ..Asset::default()
-        };
+        let asset = Asset { disk: dir.path().join("a_directory"), ..Asset::default() };
         let mode = resolve_link_mode(&asset, dir.path(), LinkMode::Auto).unwrap();
         assert_eq!(mode, "copy");
     }
@@ -890,10 +814,7 @@ mod tests {
     fn resolve_link_mode_fails_outright_on_a_non_cross_device_failure_when_hardlink_is_required() {
         let dir = tempdir();
         std::fs::create_dir(dir.path().join("a_directory")).unwrap();
-        let asset = Asset {
-            disk: dir.path().join("a_directory"),
-            ..Asset::default()
-        };
+        let asset = Asset { disk: dir.path().join("a_directory"), ..Asset::default() };
         let err = resolve_link_mode(&asset, dir.path(), LinkMode::Hardlink).unwrap_err();
         assert!(err.starts_with("cannot hardlink "), "{err}");
         assert!(!err.contains("os error"), "{err}");
@@ -913,10 +834,7 @@ mod tests {
         // directory-specific quirk, giving the hardening real coverage
         // on CI platforms the two Unix-only tests above don't reach.
         let dir = tempdir();
-        let asset = Asset {
-            disk: dir.path().join("does-not-exist.txt"),
-            ..Asset::default()
-        };
+        let asset = Asset { disk: dir.path().join("does-not-exist.txt"), ..Asset::default() };
         let mode = resolve_link_mode(&asset, dir.path(), LinkMode::Auto).unwrap();
         assert_eq!(mode, "copy");
         let err = resolve_link_mode(&asset, dir.path(), LinkMode::Hardlink).unwrap_err();
@@ -946,27 +864,15 @@ mod tests {
         // same root/ext/index range (e.g. retail and prototype Maps/)
         // never collide at the same path.
         (0..count)
-            .map(|i| {
-                asset(
-                    source,
-                    &format!("{root}/{source}-file{i:04}.{ext}"),
-                    classification,
-                )
-            })
+            .map(|i| asset(source, &format!("{root}/{source}-file{i:04}.{ext}"), classification))
             .collect()
     }
 
     #[test]
     fn validate_plan_fails_on_a_case_insensitive_collision_before_any_count_check() {
-        let plan = vec![
-            asset("prototype", "System/Game.u", ""),
-            asset("prototype", "SYSTEM/GAME.U", ""),
-        ];
+        let plan = vec![asset("prototype", "System/Game.u", ""), asset("prototype", "SYSTEM/GAME.U", "")];
         let err = validate_plan(&plan, Profile::Safe).unwrap_err();
-        assert_eq!(
-            err,
-            "case-insensitive planned output collision: System/Game.u and SYSTEM/GAME.U"
-        );
+        assert_eq!(err, "case-insensitive planned output collision: System/Game.u and SYSTEM/GAME.U");
     }
 
     #[test]
@@ -1050,10 +956,7 @@ mod tests {
         let mut plan = valid_safe_plan();
         plan.push(asset("retail", "System/Extra.u", ""));
         let err = validate_plan(&plan, Profile::Safe).unwrap_err();
-        assert_eq!(
-            err,
-            "safe profile contains retail runtime packages, maps, sounds, localization, or Help"
-        );
+        assert_eq!(err, "safe profile contains retail runtime packages, maps, sounds, localization, or Help");
     }
 
     #[test]
@@ -1064,10 +967,7 @@ mod tests {
         // still pass before reaching the USA scan.
         plan.push(asset("prototype", "Sounds/Extra.usa", ""));
         let err = validate_plan(&plan, Profile::Safe).unwrap_err();
-        assert_eq!(
-            err,
-            "safe profile must use prototype INT/AllDialog localization, not retail USA"
-        );
+        assert_eq!(err, "safe profile must use prototype INT/AllDialog localization, not retail USA");
     }
 
     #[test]
@@ -1082,10 +982,7 @@ mod tests {
             }
         }
         let err = validate_plan(&plan, Profile::Safe).unwrap_err();
-        assert_eq!(
-            err,
-            "a safe-profile map is not classified prototype_baseline"
-        );
+        assert_eq!(err, "a safe-profile map is not classified prototype_baseline");
     }
 
     #[test]
@@ -1095,10 +992,7 @@ mod tests {
         plan.extend(many(42, "retail", "Maps", "unr", ""));
         plan.extend(many(58, "prototype", "Maps", "unr", "wrong_classification"));
         let err = validate_plan(&plan, Profile::Full).unwrap_err();
-        assert_eq!(
-            err,
-            "a full-profile prototype fallback map is not classified prototype_only"
-        );
+        assert_eq!(err, "a full-profile prototype fallback map is not classified prototype_only");
     }
 
     #[test]
@@ -1106,29 +1000,17 @@ mod tests {
         let mut plan = Vec::new();
         plan.extend(many(141, "retail", "Music", "ogg", "retail_asset"));
         plan.extend(many(42, "retail", "Maps", "unr", "retail_asset"));
-        plan.extend(many(
-            213,
-            "retail",
-            "System/Cutscenes",
-            "int",
-            "retail_asset",
-        ));
+        plan.extend(many(213, "retail", "System/Cutscenes", "int", "retail_asset"));
         plan.push(asset("prototype", "System/Leftover.u", ""));
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "retail-only payload has forbidden source prototype: System/Leftover.u"
-        );
+        assert_eq!(err, "retail-only payload has forbidden source prototype: System/Leftover.u");
     }
 
     #[test]
     fn validate_plan_retail_only_map_count_mismatch_is_reported_with_both_counts() {
         let plan = many(141, "retail", "Music", "ogg", "");
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "retail-only map contract mismatch: retail=0, prototype=0"
-        );
+        assert_eq!(err, "retail-only map contract mismatch: retail=0, prototype=0");
     }
 
     /// A fully valid Full-profile plan: every count contract and every
@@ -1157,10 +1039,7 @@ mod tests {
     fn validate_plan_full_map_contract_mismatch_is_reported_with_both_counts() {
         let plan = many(141, "retail", "Music", "ogg", "");
         let err = validate_plan(&plan, Profile::Full).unwrap_err();
-        assert_eq!(
-            err,
-            "full map contract mismatch: retail=0, prototype-only=0"
-        );
+        assert_eq!(err, "full map contract mismatch: retail=0, prototype-only=0");
     }
 
     #[test]
@@ -1168,10 +1047,7 @@ mod tests {
         let mut plan = valid_full_plan();
         plan.retain(|a| !a.path.starts_with("System/Cutscenes/"));
         let err = validate_plan(&plan, Profile::Full).unwrap_err();
-        assert_eq!(
-            err,
-            "full retail cutscene contract mismatch: expected 214, found 0"
-        );
+        assert_eq!(err, "full retail cutscene contract mismatch: expected 214, found 0");
     }
 
     #[test]
@@ -1199,13 +1075,7 @@ mod tests {
         let mut plan = Vec::new();
         plan.extend(many(141, "retail", "Music", "ogg", "retail_asset"));
         plan.extend(many(41, "retail", "Maps", "unr", "retail_asset"));
-        plan.extend(many(
-            214,
-            "retail",
-            "System/Cutscenes",
-            "int",
-            "retail_asset",
-        ));
+        plan.extend(many(214, "retail", "System/Cutscenes", "int", "retail_asset"));
         for path in CRITICAL_RETAIL_PATHS {
             plan.push(asset("retail", path, "retail_asset"));
         }
@@ -1244,10 +1114,7 @@ mod tests {
         let mut plan = valid_retail_only_plan();
         plan.retain(|a| !a.path.starts_with("System/Cutscenes/"));
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "retail-only cutscene contract mismatch: expected 213 or 214, found 0"
-        );
+        assert_eq!(err, "retail-only cutscene contract mismatch: expected 213 or 214, found 0");
     }
 
     #[test]
@@ -1259,10 +1126,7 @@ mod tests {
             }
         }
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "retail-only asset has invalid classification: System/Core.u"
-        );
+        assert_eq!(err, "retail-only asset has invalid classification: System/Core.u");
     }
 
     #[test]
@@ -1277,10 +1141,7 @@ mod tests {
         extra.classification = "generated_retail_native".to_string();
         plan.push(extra);
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "unexpected generated retail-only payload: System/Extra.ini"
-        );
+        assert_eq!(err, "unexpected generated retail-only payload: System/Extra.ini");
     }
 
     #[test]
@@ -1292,10 +1153,7 @@ mod tests {
             }
         }
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "generated config is not marked retail-native: System/Default.ini"
-        );
+        assert_eq!(err, "generated config is not marked retail-native: System/Default.ini");
     }
 
     #[test]
@@ -1307,10 +1165,7 @@ mod tests {
             }
         }
         let err = validate_plan(&plan, Profile::RetailOnly).unwrap_err();
-        assert_eq!(
-            err,
-            "generated config has a non-retail template: System/Default.ini"
-        );
+        assert_eq!(err, "generated config has a non-retail template: System/Default.ini");
     }
 
     #[test]
@@ -1332,10 +1187,7 @@ mod tests {
         let mut plan = valid_safe_plan();
         plan.retain(|a| !a.path.starts_with("System/Cutscenes/"));
         let err = validate_plan(&plan, Profile::Safe).unwrap_err();
-        assert_eq!(
-            err,
-            "safe prototype cutscene contract mismatch: expected 185, found 0"
-        );
+        assert_eq!(err, "safe prototype cutscene contract mismatch: expected 185, found 0");
     }
 
     #[test]
@@ -1350,10 +1202,7 @@ mod tests {
         // order (a plain `&[Asset]` slice, not a map), so
         // "Textures/HP2_Menu.utx" (pushed before "Textures/Another.utx"
         // in valid_safe_plan) is the first retail texture found.
-        assert_eq!(
-            err,
-            "safe texture contract mismatch: prototype=52, retail=[Textures/HP2_Menu.utx]"
-        );
+        assert_eq!(err, "safe texture contract mismatch: prototype=52, retail=[Textures/HP2_Menu.utx]");
     }
 
     fn minimal_valid_default_ini_template() -> &'static [u8] {
@@ -1369,21 +1218,10 @@ mod tests {
     /// Full profiles).
     fn minimal_side_root() -> crate::util::test_support::TempDir {
         let dir = tempdir();
-        for sub in [
-            "System",
-            "Maps",
-            "Textures",
-            "Sounds",
-            "Music",
-            "System/Cutscenes",
-        ] {
+        for sub in ["System", "Maps", "Textures", "Sounds", "Music", "System/Cutscenes"] {
             std::fs::create_dir(dir.path().join(sub)).unwrap();
         }
-        write(
-            dir.path(),
-            "System/Default.ini",
-            minimal_valid_default_ini_template(),
-        );
+        write(dir.path(), "System/Default.ini", minimal_valid_default_ini_template());
         write(dir.path(), "System/DefUser.ini", b"");
         dir
     }
@@ -1391,30 +1229,10 @@ mod tests {
     #[test]
     fn plan_requires_prototype_root_for_safe_and_full_profiles() {
         let retail = minimal_side_root();
-        let err = plan(
-            Profile::Safe,
-            LinkMode::Auto,
-            None,
-            retail.path(),
-            retail.path(),
-        )
-        .unwrap_err();
-        assert_eq!(
-            err,
-            "--prototype-root is required for safe and full profiles"
-        );
-        let err = plan(
-            Profile::Full,
-            LinkMode::Auto,
-            None,
-            retail.path(),
-            retail.path(),
-        )
-        .unwrap_err();
-        assert_eq!(
-            err,
-            "--prototype-root is required for safe and full profiles"
-        );
+        let err = plan(Profile::Safe, LinkMode::Auto, None, retail.path(), retail.path()).unwrap_err();
+        assert_eq!(err, "--prototype-root is required for safe and full profiles");
+        let err = plan(Profile::Full, LinkMode::Auto, None, retail.path(), retail.path()).unwrap_err();
+        assert_eq!(err, "--prototype-root is required for safe and full profiles");
     }
 
     /// Not a happy-path test: building a fixture satisfying every one of
@@ -1436,14 +1254,8 @@ mod tests {
         let retail = minimal_side_root();
         write(retail.path(), "Textures/HP2_Menu.utx", b"menu");
         let prototype = minimal_side_root();
-        let err = plan(
-            Profile::Safe,
-            LinkMode::Auto,
-            Some(prototype.path()),
-            retail.path(),
-            retail.path(),
-        )
-        .unwrap_err();
+        let err = plan(Profile::Safe, LinkMode::Auto, Some(prototype.path()), retail.path(), retail.path())
+            .unwrap_err();
         assert_eq!(err, "retail Ogg contract mismatch: expected 141, found 0");
     }
 }

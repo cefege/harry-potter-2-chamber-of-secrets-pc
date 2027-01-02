@@ -58,19 +58,11 @@ enum Kind {
 /// `is_regular_file` dispatch: symlinks and anything else (FIFOs, device
 /// files, sockets) are rejected, not silently skipped.
 fn classify(path: &Path) -> Result<Kind, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| {
-        fail(format!(
-            "cannot inspect {}: {}",
-            path.display(),
-            strerror_of(&e)
-        ))
-    })?;
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| fail(format!("cannot inspect {}: {}", path.display(), strerror_of(&e))))?;
     let ty = meta.file_type();
     if ty.is_symlink() {
-        return Err(fail(format!(
-            "symbolic link in input tree: {}",
-            utf8(path)?
-        )));
+        return Err(fail(format!("symbolic link in input tree: {}", utf8(path)?)));
     }
     if ty.is_dir() {
         return Ok(Kind::Dir);
@@ -234,17 +226,11 @@ pub fn child(dir: &Path, want: &str, required: bool) -> Result<Option<PathBuf>, 
         }
     }
     if matches.len() > 1 {
-        return Err(fail(format!(
-            "ambiguous case-insensitive component '{want}' under {}",
-            utf8(dir)?
-        )));
+        return Err(fail(format!("ambiguous case-insensitive component '{want}' under {}", utf8(dir)?)));
     }
     let Some(found) = matches.into_iter().next() else {
         if required {
-            return Err(fail(format!(
-                "missing {want} directory under {}",
-                utf8(dir)?
-            )));
+            return Err(fail(format!("missing {want} directory under {}", utf8(dir)?)));
         }
         return Ok(None);
     };
@@ -253,10 +239,7 @@ pub fn child(dir: &Path, want: &str, required: bool) -> Result<Option<PathBuf>, 
         Err(_) => true,
     };
     if bad {
-        return Err(fail(format!(
-            "expected real directory for {want}: {}",
-            utf8(&found)?
-        )));
+        return Err(fail(format!("expected real directory for {want}: {}", utf8(&found)?)));
     }
     Ok(Some(found))
 }
@@ -322,10 +305,7 @@ pub fn child_file(dir: &Path, want: &str) -> Result<PathBuf, String> {
         Err(_) => true,
     };
     if bad {
-        return Err(fail(format!(
-            "expected real config file: {}",
-            utf8(&found)?
-        )));
+        return Err(fail(format!("expected real config file: {}", utf8(&found)?)));
     }
     Ok(found)
 }
@@ -347,14 +327,7 @@ mod tests {
     #[test]
     fn sorts_by_casefolded_relative_path_then_exact() {
         let dir = tempdir();
-        for rel in [
-            "alpha.TXT",
-            "B/x.txt",
-            "Straße/f.txt",
-            "a/Y.txt",
-            "Zeta.txt",
-            "strasse 2/g.txt",
-        ] {
+        for rel in ["alpha.TXT", "B/x.txt", "Straße/f.txt", "a/Y.txt", "Zeta.txt", "strasse 2/g.txt"] {
             make(dir.path(), rel);
         }
         let files = deterministic_files(dir.path()).unwrap();
@@ -364,14 +337,7 @@ mod tests {
             .collect();
         assert_eq!(
             rels,
-            vec![
-                "a/Y.txt",
-                "alpha.TXT",
-                "B/x.txt",
-                "strasse 2/g.txt",
-                "Straße/f.txt",
-                "Zeta.txt",
-            ]
+            vec!["a/Y.txt", "alpha.TXT", "B/x.txt", "strasse 2/g.txt", "Straße/f.txt", "Zeta.txt",]
         );
     }
 
@@ -383,10 +349,7 @@ mod tests {
         let link = dir.path().join("alink");
         std::os::unix::fs::symlink("/tmp", &link).unwrap();
         let err = deterministic_files(dir.path()).unwrap_err();
-        assert_eq!(
-            err,
-            format!("symbolic link in input tree: {}", link.to_str().unwrap())
-        );
+        assert_eq!(err, format!("symbolic link in input tree: {}", link.to_str().unwrap()));
     }
 
     #[test]
@@ -395,23 +358,15 @@ mod tests {
         make(dir.path(), "top.txt");
         make(dir.path(), "sub/nested.txt");
         let files = walk(dir.path(), false).unwrap();
-        let rels: Vec<String> = files
-            .iter()
-            .map(|f| utf8(f.strip_prefix(dir.path()).unwrap()).unwrap())
-            .collect();
+        let rels: Vec<String> =
+            files.iter().map(|f| utf8(f.strip_prefix(dir.path()).unwrap()).unwrap()).collect();
         assert_eq!(rels, vec!["top.txt"]);
     }
 
     #[test]
     fn walk_recursive_matches_deterministic_files_file_set_and_order() {
         let dir = tempdir();
-        for rel in [
-            "alpha.TXT",
-            "B/x.txt",
-            "Straße/f.txt",
-            "a/Y.txt",
-            "Zeta.txt",
-        ] {
+        for rel in ["alpha.TXT", "B/x.txt", "Straße/f.txt", "a/Y.txt", "Zeta.txt"] {
             make(dir.path(), rel);
         }
         let via_walk = walk(dir.path(), true).unwrap();
@@ -429,10 +384,7 @@ mod tests {
         let link = dir.path().join("alink");
         std::os::unix::fs::symlink("/tmp", &link).unwrap();
         let err = walk(dir.path(), false).unwrap_err();
-        assert_eq!(
-            err,
-            format!("symbolic link in input tree: {}", link.to_str().unwrap())
-        );
+        assert_eq!(err, format!("symbolic link in input tree: {}", link.to_str().unwrap()));
     }
 
     #[test]
@@ -455,19 +407,13 @@ mod tests {
         let walk_err = walk(dir.path(), true).unwrap_err();
         assert_eq!(
             walk_err,
-            format!(
-                "symbolic link in input tree: {}",
-                dir.path().join("B").join("blink").to_str().unwrap()
-            )
+            format!("symbolic link in input tree: {}", dir.path().join("B").join("blink").to_str().unwrap())
         );
 
         let deterministic_err = deterministic_files(dir.path()).unwrap_err();
         assert_eq!(
             deterministic_err,
-            format!(
-                "symbolic link in input tree: {}",
-                dir.path().join("A").join("alink").to_str().unwrap()
-            )
+            format!("symbolic link in input tree: {}", dir.path().join("A").join("alink").to_str().unwrap())
         );
     }
 
@@ -490,19 +436,13 @@ mod tests {
         let deterministic_err = deterministic_files(dir.path()).unwrap_err();
         assert_eq!(
             deterministic_err,
-            format!(
-                "symbolic link in input tree: {}",
-                dir.path().join("z_link").to_str().unwrap()
-            )
+            format!("symbolic link in input tree: {}", dir.path().join("z_link").to_str().unwrap())
         );
 
         let walk_err = walk(dir.path(), true).unwrap_err();
         assert_eq!(
             walk_err,
-            format!(
-                "symbolic link in input tree: {}",
-                dir.path().join("a_link").to_str().unwrap()
-            )
+            format!("symbolic link in input tree: {}", dir.path().join("a_link").to_str().unwrap())
         );
     }
 
@@ -532,10 +472,7 @@ mod tests {
         fs::create_dir(dir.path().join("Sounds")).unwrap();
         fs::create_dir(dir.path().join("SOUNDS")).unwrap();
         let err = child(dir.path(), "sounds", true).unwrap_err();
-        assert!(
-            err.starts_with("ambiguous case-insensitive component 'sounds' under "),
-            "{err}"
-        );
+        assert!(err.starts_with("ambiguous case-insensitive component 'sounds' under "), "{err}");
     }
 
     #[test]
@@ -551,10 +488,7 @@ mod tests {
         let dir = tempdir();
         make(dir.path(), "Music");
         let err = child(dir.path(), "music", true).unwrap_err();
-        assert!(
-            err.starts_with("expected real directory for music: "),
-            "{err}"
-        );
+        assert!(err.starts_with("expected real directory for music: "), "{err}");
     }
 
     #[test]
@@ -563,10 +497,7 @@ mod tests {
         let err = child_file(dir.path(), "HP_Menu.utx").unwrap_err();
         assert_eq!(
             err,
-            format!(
-                "expected exactly one HP_Menu.utx under {}, found 0",
-                dir.path().to_str().unwrap()
-            )
+            format!("expected exactly one HP_Menu.utx under {}, found 0", dir.path().to_str().unwrap())
         );
         make(dir.path(), "hp_menu.UTX");
         let found = child_file(dir.path(), "HP_Menu.utx").unwrap();
@@ -580,20 +511,14 @@ mod tests {
         let err = child_file(dir.path(), "config.ini").unwrap_err();
         assert_eq!(
             err,
-            format!(
-                "expected real config file: {}",
-                dir.path().join("config.ini").to_str().unwrap()
-            )
+            format!("expected real config file: {}", dir.path().join("config.ini").to_str().unwrap())
         );
     }
 
     #[test]
     fn empty_directory_yields_no_files() {
         let dir = tempdir();
-        assert_eq!(
-            deterministic_files(dir.path()).unwrap(),
-            Vec::<PathBuf>::new()
-        );
+        assert_eq!(deterministic_files(dir.path()).unwrap(), Vec::<PathBuf>::new());
     }
 
     #[test]
@@ -602,19 +527,13 @@ mod tests {
         // "File.txt" and "file.TXT" casefold identically; the tiebreak on
         // exact bytes must still give a deterministic order ('F' < 'f').
         assert_eq!(casefold_then_exact("File.txt", "file.TXT"), Ordering::Less);
-        assert_eq!(
-            casefold_then_exact("file.TXT", "File.txt"),
-            Ordering::Greater
-        );
+        assert_eq!(casefold_then_exact("file.TXT", "File.txt"), Ordering::Greater);
         // Different casefold keys order by the fold, not the original
         // bytes: "B" casefolds to "b", "a" stays "a", and "b" > "a".
         assert_eq!(casefold_then_exact("B", "a"), Ordering::Greater);
         // A full-casefold tie (ß -> ss) still breaks on exact bytes, not
         // just an ASCII-range tie.
-        assert_eq!(
-            casefold_then_exact("Straße", "STRASSE"),
-            "Straße".cmp("STRASSE")
-        );
+        assert_eq!(casefold_then_exact("Straße", "STRASSE"), "Straße".cmp("STRASSE"));
         assert_ne!(casefold_then_exact("Straße", "STRASSE"), Ordering::Equal);
         assert_eq!(casefold_then_exact("same", "same"), Ordering::Equal);
     }

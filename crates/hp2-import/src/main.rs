@@ -12,8 +12,7 @@ use std::process::ExitCode;
 use hp2_import::{ImportRequest, ImportSource, LinkMode, Profile, import};
 
 fn value(args: &mut impl Iterator<Item = OsString>, name: &str) -> Result<OsString, Vec<u8>> {
-    args.next()
-        .ok_or_else(|| format!("argument {name}: expected one argument").into_bytes())
+    args.next().ok_or_else(|| format!("argument {name}: expected one argument").into_bytes())
 }
 
 fn path(value: OsString, error: &'static str) -> Result<String, Vec<u8>> {
