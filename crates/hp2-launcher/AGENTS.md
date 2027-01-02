@@ -21,7 +21,11 @@ or deleted overlays.
 - `boot.rs` controls boot order. `crates/hp2-game/src/main.rs` drives its phases;
   `crates/hp2-game/src/boot_services.rs` owns `BootHost`, the Engine owner, and teardown.
 - `main_loop.rs` supplies loop policy. Trace `crates/hp2-game/src/main_loop_services.rs`
-  before changing callback or borrowing behavior.
+  before changing callback or borrowing behavior. The NativeState body is `begin`,
+  `step` until `StepOutcome::Exit`, then `end`; the iOS driver calls them directly
+  (`SteppedLoop`). `boot::run_after_launcher` is likewise `run_before_main_loop`, the
+  `RunMainLoop` leaf, `run_after_main_loop`. Unit tests compare both against the
+  pre-split bodies.
 - The launcher round, profile/migration, save discovery, import session, presentation
   policy and `launcher_ui.rs` host were retired; recover them from git history only
   if a reviewed in-game replacement needs a specific behavior.

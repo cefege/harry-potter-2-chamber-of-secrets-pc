@@ -274,10 +274,71 @@ impl Hp2LauncherMainLoopServices {
 /// Execute the complete native MainLoop, including its actual native state and
 /// unique_ptr lifetime. Browser callers instead keep their session-owned state
 /// and invoke the public phases without constructing a second state.
+///
+/// The NativeState scope body is `begin`, `step` until it returns
+/// [`StepOutcome::Exit`], then `end` (see `run_phase`). Hosts that cannot block
+/// (the iOS `run_app` driver) enter the scope themselves and call those three
+/// functions from their own callbacks.
 /// # Safety
 /// Services satisfy the checked callback and NativeState lexical scope contract.
 pub unsafe fn run_native(services: &Hp2LauncherMainLoopServices) -> Result<(), i32> {
     services.scope(Hp2LauncherMainLoopScope::NativeState)
+}
+
+/// Whether the loop condition still held when [`step`] was called.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepOutcome {
+    /// The condition held and exactly one NativeFrame scope ran.
+    Continue,
+    /// The condition failed: no frame ran and the caller must now call [`end`].
+    Exit,
+}
+
+/// The NativeState body between [`begin`] and [`end`].
+///
+/// Every value the loop reads or writes across iterations lives behind the
+/// services (the host's native state), exactly as in the single blocking body:
+/// this handle holds only the service table, so it owns no resource and its drop
+/// order cannot change any release order. Consuming it in [`end`] prevents a
+/// second End phase.
+pub struct LoopState {
+    services: Hp2LauncherMainLoopServices,
+}
+
+/// First part of the NativeState body: InitializeNativeState, then Begin.
+/// # Safety
+/// As `run_phase(NativeState)`: the host has freshly constructed its native state
+/// and keeps it, and `services.context`, valid until [`end`] returns.
+pub unsafe fn begin(services: &Hp2LauncherMainLoopServices) -> Result<LoopState, i32> {
+    services.call(Hp2LauncherMainLoopLeaf::InitializeNativeState, 0.0)?;
+    unsafe { run_phase(services, Hp2LauncherMainLoopPhase::Begin) }?;
+    Ok(LoopState { services: *services })
+}
+
+/// One evaluation of the loop condition and, when it holds, one NativeFrame
+/// scope. The final call, whose condition fails, runs no frame and returns
+/// [`StepOutcome::Exit`]; the reads it performs are the ones the blocking
+/// `while` performs before leaving the loop.
+/// # Safety
+/// `state` came from [`begin`] with the same live native state.
+pub unsafe fn step(state: &mut LoopState) -> Result<StepOutcome, i32> {
+    use Hp2LauncherMainLoopField as F;
+    let s = &state.services;
+    // `&&` keeps the original short-circuit: IsRequestingExit is read only while running.
+    if s.read(F::IsRunning)? != 0 && s.read(F::IsRequestingExit)? == 0 {
+        s.scope(Hp2LauncherMainLoopScope::NativeFrame)?;
+        Ok(StepOutcome::Continue)
+    } else {
+        Ok(StepOutcome::Exit)
+    }
+}
+
+/// Last part of the NativeState body: the End phase. The host's scope exit
+/// (for the game, `BootHost::end_loop_scope`) follows it, as after `run_phase`.
+/// # Safety
+/// `state` came from [`begin`] with the same live native state.
+pub unsafe fn end(state: LoopState) -> Result<(), i32> {
+    unsafe { run_phase(&state.services, Hp2LauncherMainLoopPhase::End) }
 }
 
 /// Execute one original phase, or the body of a native lexical scope.
@@ -382,13 +443,240 @@ pub unsafe fn run_phase(
             }
         }
         P::NativeState => {
-            s.call(L::InitializeNativeState, 0.0)?;
-            unsafe { run_phase(s, P::Begin) }?;
-            while s.read(F::IsRunning)? != 0 && s.read(F::IsRequestingExit)? == 0 {
-                s.scope(Hp2LauncherMainLoopScope::NativeFrame)?;
-            }
-            unsafe { run_phase(s, P::End) }?;
+            let mut state = unsafe { begin(s) }?;
+            while unsafe { step(&mut state) }? == StepOutcome::Continue {}
+            unsafe { end(state) }?;
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The NativeState body must make the same service calls, in the same order,
+    //! as the single blocking body it replaced. `original_native_state` is that
+    //! body verbatim; a recording host runs both and compares the call logs.
+    use super::*;
+    use std::cell::RefCell;
+
+    use Hp2LauncherMainLoopField as F;
+    use Hp2LauncherMainLoopLeaf as L;
+    use Hp2LauncherMainLoopPhase as P;
+
+    #[derive(Default)]
+    struct Host {
+        log: Vec<String>,
+        running: i32,
+        requesting_exit: i32,
+        test_ticks: i32,
+        remaining: i32,
+        tick_count: i32,
+        pending: i32,
+        /// Frames after which the host requests exit, as a quit or TESTTICKS would.
+        frames_until_exit: i32,
+        /// Fail the NativeFrame scope with this status on the given frame (1-based).
+        fail_frame: Option<(i32, i32)>,
+        frames: i32,
+        /// Use the pre-change body for the NativeState scope.
+        original: bool,
+    }
+
+    thread_local! {
+        static HOST: RefCell<Host> = RefCell::new(Host::default());
+    }
+
+    fn record(entry: String) {
+        HOST.with_borrow_mut(|host| host.log.push(entry));
+    }
+
+    unsafe extern "C" fn call(
+        _: *mut c_void,
+        leaf: L,
+        argument: f32,
+        out: *mut Hp2LauncherMainLoopValue,
+    ) -> i32 {
+        record(format!("call {} {argument}", leaf as u32));
+        let value = HOST.with_borrow_mut(|host| match leaf {
+            L::DecrementRemainingTestTicks => {
+                host.remaining -= 1;
+                Hp2LauncherMainLoopValue { integer: host.remaining }
+            }
+            L::RequestExit => {
+                host.requesting_exit = 1;
+                Hp2LauncherMainLoopValue { integer: 0 }
+            }
+            L::GetMaxTickRate => Hp2LauncherMainLoopValue { scalar: 60.0 },
+            L::TickElapsed => Hp2LauncherMainLoopValue { scalar: 0.02 },
+            L::RateIntervalElapsed => Hp2LauncherMainLoopValue { integer: host.frames % 2 },
+            L::KeyboardFocusAbsent | L::ActorSlotDumpEnabled | L::FidelityEnabled => {
+                Hp2LauncherMainLoopValue { integer: 1 }
+            }
+            L::WriteActorSlotDump => Hp2LauncherMainLoopValue { integer: 1 },
+            _ => Hp2LauncherMainLoopValue { integer: 0 },
+        });
+        unsafe { out.write(value) };
+        0
+    }
+
+    unsafe extern "C" fn read_integer(_: *mut c_void, field: F, out: *mut i32) -> i32 {
+        record(format!("read {}", field as u32));
+        let value = HOST.with_borrow(|host| match field {
+            F::IsRunning => host.running,
+            F::IsRequestingExit => host.requesting_exit,
+            F::ActorSlotDumpPending => host.pending,
+            F::TestTicks => host.test_ticks,
+            F::TickCount => host.tick_count,
+            F::RemainingTestTicks => host.remaining,
+        });
+        unsafe { out.write(value) };
+        0
+    }
+
+    unsafe extern "C" fn write_integer(_: *mut c_void, field: F, value: i32) -> i32 {
+        record(format!("write {} {value}", field as u32));
+        HOST.with_borrow_mut(|host| match field {
+            F::IsRunning => host.running = value,
+            F::IsRequestingExit => host.requesting_exit = value,
+            F::ActorSlotDumpPending => host.pending = value,
+            F::TestTicks => host.test_ticks = value,
+            F::TickCount => host.tick_count = value,
+            F::RemainingTestTicks => host.remaining = value,
+        });
+        0
+    }
+
+    unsafe extern "C" fn reporter(
+        _: *mut c_void,
+        kind: Hp2LauncherMainLoopReporter,
+        operation: Hp2LauncherMainLoopReporterOperation,
+        argument: f32,
+        out: *mut i32,
+    ) -> i32 {
+        record(format!("reporter {} {} {argument}", kind as u32, operation as u32));
+        // Alternate presence so both branches of every optional reporter run.
+        unsafe { out.write(i32::from((kind as u32).is_multiple_of(2))) };
+        0
+    }
+
+    unsafe extern "C" fn scope(context: *mut c_void, which: Hp2LauncherMainLoopScope) -> i32 {
+        record(format!("scope {}", which as u32));
+        let services = services(context);
+        let result = match which {
+            Hp2LauncherMainLoopScope::NativeState => {
+                if HOST.with_borrow(|host| host.original) {
+                    unsafe { original_native_state(&services) }
+                } else {
+                    unsafe { run_phase(&services, P::NativeState) }
+                }
+            }
+            Hp2LauncherMainLoopScope::TickTime => unsafe { run_phase(&services, P::TickTime) },
+            Hp2LauncherMainLoopScope::NativeFrame => {
+                let frame = HOST.with_borrow_mut(|host| {
+                    host.frames += 1;
+                    host.frames
+                });
+                if let Some((failing, status)) = HOST.with_borrow(|host| host.fail_frame)
+                    && failing == frame
+                {
+                    return status;
+                }
+                let result = unsafe { run_phase(&services, P::Tick) }
+                    .and_then(|()| unsafe { run_phase(&services, P::FrameCap) });
+                HOST.with_borrow_mut(|host| {
+                    if host.frames >= host.frames_until_exit {
+                        host.requesting_exit = 1;
+                    }
+                });
+                result
+            }
+        };
+        record("scope end".to_owned());
+        match result {
+            Ok(()) => 0,
+            Err(status) => status,
+        }
+    }
+
+    fn services(context: *mut c_void) -> Hp2LauncherMainLoopServices {
+        Hp2LauncherMainLoopServices { context, call, read_integer, write_integer, reporter, scope }
+    }
+
+    /// The NativeState arm of `run_phase` before the begin/step/end split, verbatim.
+    unsafe fn original_native_state(s: &Hp2LauncherMainLoopServices) -> Result<(), i32> {
+        s.call(L::InitializeNativeState, 0.0)?;
+        unsafe { run_phase(s, P::Begin) }?;
+        while s.read(F::IsRunning)? != 0 && s.read(F::IsRequestingExit)? == 0 {
+            s.scope(Hp2LauncherMainLoopScope::NativeFrame)?;
+        }
+        unsafe { run_phase(s, P::End) }?;
+        Ok(())
+    }
+
+    fn run(original: bool, configure: impl Fn(&mut Host)) -> (Result<(), i32>, Vec<String>) {
+        HOST.with_borrow_mut(|host| {
+            *host = Host { original, ..Host::default() };
+            configure(host);
+        });
+        let result = unsafe { run_native(&services(std::ptr::null_mut())) };
+        (result, HOST.with_borrow_mut(|host| std::mem::take(&mut host.log)))
+    }
+
+    fn assert_same(configure: impl Fn(&mut Host) + Copy) -> (Result<(), i32>, Vec<String>) {
+        let before = run(true, configure);
+        let after = run(false, configure);
+        assert_eq!(before, after);
+        after
+    }
+
+    #[test]
+    fn several_frames_then_exit_request() {
+        let (result, log) = assert_same(|host| {
+            host.frames_until_exit = 3;
+            host.test_ticks = 7;
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(log.iter().filter(|entry| *entry == "scope 2").count(), 3);
+    }
+
+    #[test]
+    fn test_ticks_request_exit_through_the_tick() {
+        let (result, log) = assert_same(|host| {
+            host.frames_until_exit = i32::MAX;
+            host.test_ticks = 2;
+        });
+        assert_eq!(result, Ok(()));
+        assert_eq!(log.iter().filter(|entry| *entry == "scope 2").count(), 2);
+    }
+
+    #[test]
+    fn exit_requested_before_the_first_frame() {
+        let (result, log) = assert_same(|host| host.requesting_exit = 1);
+        assert_eq!(result, Ok(()));
+        assert!(!log.iter().any(|entry| entry == "scope 2"));
+    }
+
+    #[test]
+    fn a_failing_frame_stops_before_end() {
+        let (result, log) = assert_same(|host| {
+            host.frames_until_exit = i32::MAX;
+            host.fail_frame = Some((2, 9));
+        });
+        assert_eq!(result, Err(9));
+        // No End phase: the script-deferral log leaves never ran.
+        assert!(!log.iter().any(|entry| entry == &format!("call {} 0", L::LogScriptDeferred as u32)));
+    }
+
+    #[test]
+    fn step_reads_only_is_running_once_running_stops() {
+        HOST.with_borrow_mut(|host| *host = Host::default());
+        let services = services(std::ptr::null_mut());
+        let mut state = unsafe { begin(&services) }.expect("begin");
+        HOST.with_borrow_mut(|host| {
+            host.running = 0;
+            host.log.clear();
+        });
+        assert_eq!(unsafe { step(&mut state) }, Ok(StepOutcome::Exit));
+        assert_eq!(HOST.with_borrow(|host| host.log.clone()), [format!("read {}", F::IsRunning as u32)]);
+        assert_eq!(unsafe { end(state) }, Ok(()));
+    }
 }

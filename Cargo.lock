@@ -1021,6 +1021,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp2-mobile"
+version = "0.1.0"
+dependencies = [
+ "hp2-game",
+]
+
+[[package]]
 name = "hp2-platform"
 version = "0.1.0"
 dependencies = [

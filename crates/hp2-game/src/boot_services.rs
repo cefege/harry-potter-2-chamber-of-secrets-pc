@@ -223,6 +223,15 @@ impl BootHost {
                 _ => unsafe { (&mut *host).call(leaf, arg, scalar, &mut *out) },
             }
         }));
+        unsafe { Self::leaf_status(host, result) }
+    }
+
+    /// The status `invoke` returns for a leaf's caught result. The iOS driver runs
+    /// the `RunMainLoop` leaf across several callbacks and maps its result here.
+    ///
+    /// # Safety
+    /// `host` is the live boot host that `services` points at.
+    pub(super) unsafe fn leaf_status(host: *mut Self, result: std::thread::Result<RuntimeResult<()>>) -> i32 {
         match result {
             Ok(Ok(())) => hp2_platform::native_window::event_error().unwrap_or(0),
             Ok(Err(error)) => {

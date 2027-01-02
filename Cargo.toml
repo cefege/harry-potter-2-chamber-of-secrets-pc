@@ -21,6 +21,7 @@ default-members = [
     "crates/hp2-import",
     "crates/hp2-ini",
     "crates/hp2-launcher",
+    "crates/hp2-mobile",
     "crates/hp2-platform",
     "crates/hp2-render",
     "crates/hp2-ucc",
@@ -57,6 +58,7 @@ hp2-ffi-support = { path = "crates/hp2-ffi-support" }
 hp2-ini = { path = "crates/hp2-ini" }
 hp2-codecs = { path = "crates/hp2-codecs" }
 hp2-import = { path = "crates/hp2-import" }
+hp2-game = { path = "crates/hp2-game" }
 hp2-launcher = { path = "crates/hp2-launcher" }
 hp2-bootstrap-paths = { path = "crates/hp2-bootstrap-paths" }
 hp2-file-hash = { path = "crates/hp2-file-hash" }

@@ -5,7 +5,6 @@ use std::ffi::{c_void, CString};
 use std::sync::Arc;
 #[cfg(not(target_os = "ios"))]
 use std::time::Duration;
-#[cfg(not(target_os = "ios"))]
 use winit::event::{Event, WindowEvent};
 pub use winit::event::Event as NativeEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
@@ -14,12 +13,27 @@ use winit::monitor::MonitorHandle;
 use winit::platform::pump_events::EventLoopExtPumpEvents;
 use winit::window::{Window, WindowAttributes, WindowId};
 
-// winit has no `pump_events` on iOS; see the module for the stub and what it needs.
+// winit has no `pump_events` on iOS: `run_app` drives the game instead. See the module.
 #[cfg(target_os = "ios")]
 #[path = "mobile/ios_event_loop.rs"]
 mod ios_event_loop;
 #[cfg(target_os = "ios")]
-pub use ios_event_loop::pump_events;
+pub use ios_event_loop::{pump_events, run_app, AppLifecycle, StepOutcome};
+
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
+#[cfg(target_os = "android")]
+thread_local! {
+    /// The activity `android_main` received; the event loop must be built with it.
+    static ANDROID_APP: RefCell<Option<AndroidApp>> = const { RefCell::new(None) };
+}
+
+/// Records the `AndroidApp` passed to `android_main` so `initialize` can build the
+/// event loop for it. Call once on the thread that runs the game, before boot.
+#[cfg(target_os = "android")]
+pub fn set_android_app(app: AndroidApp) {
+    ANDROID_APP.with(|slot| *slot.borrow_mut() = Some(app));
+}
 
 pub type EventCallback = unsafe fn(*mut c_void, &NativeEvent<()>) -> i32;
 struct Entry { window: Arc<Window>, flags: u32, occluded: bool }
@@ -39,11 +53,22 @@ thread_local! {
     static ERROR: RefCell<CString> = RefCell::new(CString::default());
 }
 
+#[cfg(not(target_os = "ios"))]
 pub fn is_initialized() -> bool { LOOP.with(|s| s.borrow().is_some()) || PUMPING.with(Cell::get) }
+#[cfg(target_os = "ios")]
+pub use ios_event_loop::{initialize, is_initialized};
 
+#[cfg(not(target_os = "ios"))]
 pub fn initialize() -> Result<(), String> {
     if is_initialized() { return Ok(()); }
     let mut builder = EventLoop::builder();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let app = ANDROID_APP.with(|slot| slot.borrow().clone())
+            .ok_or_else(|| "Android event loop needs the AndroidApp from android_main".to_owned())?;
+        builder.with_android_app(app);
+    }
     #[cfg(target_os = "macos")]
     if crate::background_mode() {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
@@ -65,20 +90,38 @@ pub fn event_error() -> Option<i32> { EVENT_ERROR.with(Cell::get) }
 /// live across those pumps. `callback` must contain native exceptions and report
 /// failure through its return value rather than unwinding.
 pub unsafe fn with_event_callback<R>(context: *mut c_void, callback: EventCallback, body: impl FnOnce() -> R) -> (R, Option<i32>) {
-    struct Restore(Option<(EventCallback, *mut c_void)>, Option<i32>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            EVENT.with(|slot| slot.set(self.0));
-            EVENT_ERROR.with(|slot| slot.set(self.1));
-        }
-    }
-    let previous = EVENT.with(|slot| slot.replace(Some((callback, context))));
-    let previous_error = EVENT_ERROR.with(|slot| slot.replace(None));
-    let restore = Restore(previous, previous_error);
+    // SAFETY: the caller's contract covers every pump made while the scope is live.
+    let restore = unsafe { EventCallbackScope::enter(context, callback) };
     let result = body();
-    let error = EVENT_ERROR.with(Cell::get);
+    let error = restore.error();
     drop(restore);
     (result, error)
+}
+
+/// `with_event_callback` as a guard, for hosts whose pumps happen in separate
+/// callbacks (the iOS `run_app` driver). Entering installs the bridge and clears the
+/// event error; dropping restores the previous bridge and error. Guards must be
+/// dropped in reverse order of entry, like the nested closures they replace.
+pub struct EventCallbackScope(Option<(EventCallback, *mut c_void)>, Option<i32>);
+
+impl EventCallbackScope {
+    /// # Safety
+    /// As `with_event_callback`, for every pump made until this guard is dropped.
+    pub unsafe fn enter(context: *mut c_void, callback: EventCallback) -> Self {
+        let previous = EVENT.with(|slot| slot.replace(Some((callback, context))));
+        let previous_error = EVENT_ERROR.with(|slot| slot.replace(None));
+        Self(previous, previous_error)
+    }
+
+    /// The first failure a callback reported since this scope was entered.
+    pub fn error(&self) -> Option<i32> { EVENT_ERROR.with(Cell::get) }
+}
+
+impl Drop for EventCallbackScope {
+    fn drop(&mut self) {
+        EVENT.with(|slot| slot.set(self.0));
+        EVENT_ERROR.with(|slot| slot.set(self.1));
+    }
 }
 pub fn set_frame_callback(callback: Option<fn()>) { FRAME.with(|slot| slot.set(callback)); }
 pub fn set_frame_window(handle: *mut c_void) { FRAME_WINDOW.with(|slot| slot.set(handle as usize)); }
@@ -106,44 +149,49 @@ pub fn pump_events() {
     let Some(mut event_loop) = LOOP.with(|slot| slot.borrow_mut().take()) else { return };
     PUMPING.with(|p| p.set(true));
     #[allow(deprecated)]
-    event_loop.pump_events(Some(Duration::ZERO), |event, active| {
-        if matches!(event, Event::NewEvents(_)) {
-            let mut current: Vec<_> = active.available_monitors().collect();
-            if let Some(primary) = active.primary_monitor()
-                && let Some(index) = current.iter().position(|monitor| *monitor == primary) {
-                    current.swap(0, index);
-                }
-            MONITORS.with(|monitors| *monitors.borrow_mut() = current);
-        }
-        ACTIVE.with(|a| a.set(active));
-        if let Event::WindowEvent { window_id, event: WindowEvent::Occluded(occluded) } = &event {
-            let handle = handle_for_id(*window_id);
-            WINDOWS.with(|windows| { if let Some(entry) = windows.borrow_mut().get_mut(&(handle as usize)) { entry.occluded = *occluded; } });
-        }
-        if EVENT_ERROR.with(Cell::get).is_some() { ACTIVE.with(|a| a.set(std::ptr::null())); return; }
-        crate::mouse_state::note_event(&event);
-        if let Some((callback, context)) = EVENT.with(Cell::get) {
-            // SAFETY: with_event_callback keeps the context valid until the pump returns.
-            let status = unsafe { callback(context, &event) };
-            if status != 0 {
-                EVENT_ERROR.with(|slot| slot.set(Some(status)));
-                ACTIVE.with(|a| a.set(std::ptr::null()));
-                return;
-            }
-        }
-        if let Event::WindowEvent { window_id, event: WindowEvent::RedrawRequested } = &event {
-            if let Some(callback) = REDRAW.with(Cell::get) { callback(*window_id); }
-            let handle = handle_for_id(*window_id);
-            if !handle.is_null() && handle as usize == FRAME_WINDOW.with(Cell::get) { frame(); }
-        }
-        if matches!(event, Event::AboutToWait) {
-            let handle = FRAME_WINDOW.with(Cell::get) as *mut c_void;
-            if !is_frame_visible(handle) { frame(); }
-        }
-        ACTIVE.with(|a| a.set(std::ptr::null()));
-    });
+    event_loop.pump_events(Some(Duration::ZERO), deliver);
     PUMPING.with(|p| p.set(false));
     LOOP.with(|slot| *slot.borrow_mut() = Some(event_loop));
+}
+
+/// One native event through the registry, the event bridge and the frame callback.
+/// The desktop pump calls it from winit's callback; the iOS driver calls it while
+/// replaying the events `run_app` queued.
+fn deliver(event: Event<()>, active: &ActiveEventLoop) {
+    if matches!(event, Event::NewEvents(_)) {
+        let mut current: Vec<_> = active.available_monitors().collect();
+        if let Some(primary) = active.primary_monitor()
+            && let Some(index) = current.iter().position(|monitor| *monitor == primary) {
+                current.swap(0, index);
+            }
+        MONITORS.with(|monitors| *monitors.borrow_mut() = current);
+    }
+    ACTIVE.with(|a| a.set(active));
+    if let Event::WindowEvent { window_id, event: WindowEvent::Occluded(occluded) } = &event {
+        let handle = handle_for_id(*window_id);
+        WINDOWS.with(|windows| { if let Some(entry) = windows.borrow_mut().get_mut(&(handle as usize)) { entry.occluded = *occluded; } });
+    }
+    if EVENT_ERROR.with(Cell::get).is_some() { ACTIVE.with(|a| a.set(std::ptr::null())); return; }
+    crate::mouse_state::note_event(&event);
+    if let Some((callback, context)) = EVENT.with(Cell::get) {
+        // SAFETY: with_event_callback keeps the context valid until the pump returns.
+        let status = unsafe { callback(context, &event) };
+        if status != 0 {
+            EVENT_ERROR.with(|slot| slot.set(Some(status)));
+            ACTIVE.with(|a| a.set(std::ptr::null()));
+            return;
+        }
+    }
+    if let Event::WindowEvent { window_id, event: WindowEvent::RedrawRequested } = &event {
+        if let Some(callback) = REDRAW.with(Cell::get) { callback(*window_id); }
+        let handle = handle_for_id(*window_id);
+        if !handle.is_null() && handle as usize == FRAME_WINDOW.with(Cell::get) { frame(); }
+    }
+    if matches!(event, Event::AboutToWait) {
+        let handle = FRAME_WINDOW.with(Cell::get) as *mut c_void;
+        if !is_frame_visible(handle) { frame(); }
+    }
+    ACTIVE.with(|a| a.set(std::ptr::null()));
 }
 
 /// Releases windows; the event loop remains alive because winit permits only one per process.
@@ -164,6 +212,9 @@ pub(crate) fn create(attributes: WindowAttributes, flags: u32) -> Result<*mut c_
     #[cfg(windows)]
     let attributes = with_executable_icon(attributes);
     let active = ACTIVE.with(Cell::get);
+    // iOS has no owned loop to fall back on: use the running `run_app` callback's.
+    #[cfg(target_os = "ios")]
+    let active = if active.is_null() { ios_event_loop::handler_active() } else { active };
     let window = if !active.is_null() {
         // SAFETY: active is installed only for the duration of the winit callback.
         unsafe { (&*active).create_window(attributes) }

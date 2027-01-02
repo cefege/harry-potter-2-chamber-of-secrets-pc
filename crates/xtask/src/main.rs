@@ -21,7 +21,7 @@ usage:
       `lint` for the host, then for aarch64-unknown-linux-gnu,
       x86_64-unknown-linux-gnu and x86_64-pc-windows-msvc, skipping crates
       that need a target sysroot; then, for aarch64-apple-ios,
-      aarch64-apple-ios-sim and aarch64-linux-android, Clippy for hp2-game
+      aarch64-apple-ios-sim and aarch64-linux-android, Clippy for hp2-game, hp2-mobile
       and for hp2-import --lib --no-default-features only.
   cargo xtask check <crate> [--no-ctest] [--list]
       Clippy for the crate, its library unit tests, then the CTests that
@@ -43,7 +43,7 @@ const CROSS_SKIPPED_CONFIGS: [&str; 2] =
 /// there, without `--all-targets` (the same selections as CI's `mobile` job).
 const MOBILE_TARGETS: [&str; 3] = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android"];
 const MOBILE_SELECTIONS: [&[&str]; 2] =
-    [&["-p", "hp2-game"], &["-p", "hp2-import", "--lib", "--no-default-features"]];
+    [&["-p", "hp2-game", "-p", "hp2-mobile"], &["-p", "hp2-import", "--lib", "--no-default-features"]];
 
 /// One external command, printed the way a shell user would type it.
 struct Step {
@@ -317,7 +317,7 @@ fn lint_targets(root: &Path, list_only: bool) -> Result<()> {
         steps.extend(MOBILE_SELECTIONS.iter().map(|selection| mobile_clippy(selection, target)));
     }
     println!(
-        "note: phone targets {} lint only hp2-game and hp2-import --lib --no-default-features, \
+        "note: phone targets {} lint only hp2-game, hp2-mobile and hp2-import --lib --no-default-features, \
          without --all-targets (compile-only; install them with `rustup target add`)",
         MOBILE_TARGETS.join(", ")
     );

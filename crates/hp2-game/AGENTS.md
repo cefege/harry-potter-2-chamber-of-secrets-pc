@@ -17,7 +17,11 @@ the generated `hp2-script-aot` catalog as a comparison backend only
 
 ## Where things are
 
-- `main.rs`: argument filtering (`--rng-seed=`), boot phases, event callback, exit code.
+- `main.rs`: module tree and `main`. `entry.rs`: argument filtering (`--rng-seed=`), boot
+  phases, boot event callback, exit code (`entry::run`, shared with Android).
+- `lib.rs`: the same module tree as a library, on iOS/Android only (empty elsewhere), for
+  `crates/hp2-mobile`. `ios_app.rs`: the iOS `AppLifecycle` (boot in the first `resumed`,
+  `SteppedLoop` steps, teardown) driven by `hp2_platform::native_window::run_app`.
 - `boot_services.rs`: `BootHost`, the engine owner, `--mod=PATH`, script mode, teardown.
 - `main_loop_services.rs`: loop services, frame timing (`HP2_FRAME_TIMING=1`).
 - `first_run.rs`: folder/archive chooser and bundled `hp2_import` run when data is missing;
@@ -27,8 +31,11 @@ the generated `hp2-script-aot` catalog as a comparison backend only
 
 ## Entry points
 
-`main` → `hp2_launcher::boot::run_main` → `run_boot_pre_try` → `run_after_launcher`
-inside `hp2_platform::native_window::with_event_callback` → `BootHost::finish`.
+`main` → `entry::run` → `hp2_launcher::boot::run_main` → `run_boot_pre_try` →
+`run_after_launcher` inside `hp2_platform::native_window::with_event_callback` →
+`BootHost::finish`. iOS runs the same phases split across `run_app` callbacks
+(`ios_app.rs`: `run_before_main_loop`, `SteppedLoop::{begin, step, end}`,
+`run_after_main_loop`); keep both paths in the same order when changing either.
 
 ## Check your change
 

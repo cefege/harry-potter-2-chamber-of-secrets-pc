@@ -345,11 +345,36 @@ pub unsafe fn run_boot_pre_try(services: &Hp2LauncherBootServices) -> Result<(),
 
 /// Replaces `HP2BootAfterLauncher`'s try-guarded body, excluding the
 /// pre-`try` prologue (`run_boot_pre_try` above) and the `FinishProcess`
-/// call (`finish` below).
+/// call (`finish` below). It is `run_before_main_loop`, the `RunMainLoop`
+/// leaf when that returned arguments, then `run_after_main_loop`.
 /// # Safety
 /// `services` satisfies the checked callback contract described on
 /// `Hp2LauncherBootServices`.
 pub unsafe fn run_after_launcher(services: &Hp2LauncherBootServices) -> Result<i32, i32> {
+    if let Some(main_loop) = unsafe { run_before_main_loop(services) }? {
+        services.run_main_loop(main_loop.test_ticks, main_loop.fixed_delta_seconds)?;
+    }
+    unsafe { run_after_main_loop(services) }
+}
+
+/// The `MainLoop` arguments `run_before_main_loop` selected.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MainLoopArguments {
+    /// `Max(0, TestTicks)`.
+    pub test_ticks: i32,
+    pub fixed_delta_seconds: f32,
+}
+
+/// `run_after_launcher` up to its `MainLoop` call. `Ok(None)` means an exit was
+/// already requested and the loop is skipped; either way `run_after_main_loop`
+/// follows unless a call failed. Hosts that cannot block (iOS) run the loop
+/// themselves between the two halves instead of through `RunMainLoop`.
+/// # Safety
+/// `services` satisfies the checked callback contract described on
+/// `Hp2LauncherBootServices`.
+pub unsafe fn run_before_main_loop(
+    services: &Hp2LauncherBootServices,
+) -> Result<Option<MainLoopArguments>, i32> {
     use Hp2LauncherBootLeaf::*;
 
     let fire_texture_active = fire_texture::is_enabled();
@@ -439,8 +464,17 @@ pub unsafe fn run_after_launcher(services: &Hp2LauncherBootServices) -> Result<i
     }
 
     if services.call(IsRequestingExit, 0)? == 0 {
-        services.run_main_loop(test_ticks.max(0), fixed_delta_seconds)?;
+        return Ok(Some(MainLoopArguments { test_ticks: test_ticks.max(0), fixed_delta_seconds }));
     }
+    Ok(None)
+}
+
+/// `run_after_launcher` after its `MainLoop` call; not reached when the loop failed.
+/// # Safety
+/// `services` satisfies the checked callback contract described on
+/// `Hp2LauncherBootServices`.
+pub unsafe fn run_after_main_loop(services: &Hp2LauncherBootServices) -> Result<i32, i32> {
+    use Hp2LauncherBootLeaf::*;
 
     unsafe {
         shadow_admission::reset();
@@ -785,6 +819,29 @@ mod tests {
                 ("CleanUpOnExitLeaf", 0),
             ]
         );
+    }
+
+    #[test]
+    fn split_halves_make_the_same_calls_without_the_main_loop_leaf() {
+        let script = [("CreateEngine", 1), ("ParseTestTicks", -3), ("IsRequestingExit", 0)];
+        let (whole, whole_calls) = run_after_launcher_with_script(&script);
+        let services = Hp2LauncherBootServices { context: std::ptr::null_mut(), call: fake_call };
+        CALLS.with(|c| c.borrow_mut().clear());
+        let before = unsafe { run_before_main_loop(&services) };
+        assert_eq!(before, Ok(Some(MainLoopArguments { test_ticks: 0, fixed_delta_seconds: 0.0 })));
+        let after = unsafe { run_after_main_loop(&services) };
+        assert_eq!(after, whole);
+        let split_calls = CALLS.with(|c| c.borrow().clone());
+        let expected: Vec<_> = whole_calls.into_iter().filter(|(name, _)| *name != "RunMainLoop").collect();
+        assert_eq!(split_calls, expected);
+    }
+
+    #[test]
+    fn requested_exit_skips_the_main_loop_arguments() {
+        let (_, whole_calls) = run_after_launcher_with_script(&[("CreateEngine", 1), ("IsRequestingExit", 1)]);
+        assert!(!whole_calls.iter().any(|(name, _)| *name == "RunMainLoop"));
+        let services = Hp2LauncherBootServices { context: std::ptr::null_mut(), call: fake_call };
+        assert_eq!(unsafe { run_before_main_loop(&services) }, Ok(None));
     }
 
     #[test]

@@ -183,3 +183,7 @@ tests = [
 ]
 unix_tests = ["wgpu_background_capture_contracts"]
 macos_tests = ["texture_p8_upload_round_trip"]
+
+[hp2-mobile]
+# Phone entry points only (compile-only): no tests of its own.
+tests = []

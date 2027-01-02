@@ -5,6 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+# Empty except on iOS/Android (see src/lib.rs): the phone shells in `crates/hp2-mobile`
+# link it. It stays an rlib so Corrosion imports no extra product from this crate.
+[lib]
+name = "hp2_game"
+path = "src/lib.rs"
+
 [[bin]]
 name = "hp2_game_rust"
 path = "src/main.rs"

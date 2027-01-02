@@ -1,0 +1,20 @@
+[package]
+name = "hp2-mobile"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Phone shells: Android loads the cdylib (`android_main`, NativeActivity) and an Xcode
+# project links the staticlib (`hp2_ios_main`). On other targets the library is empty.
+# Cargo cannot scope `crate-type` by target, which is why this is not a target of
+# `hp2-game` itself (Corrosion would then build these products on desktop too).
+[lib]
+name = "hp2_mobile"
+crate-type = ["cdylib", "staticlib"]
+
+[target.'cfg(any(target_os = "ios", target_os = "android"))'.dependencies]
+hp2-game.workspace = true
+
+[lints]
+workspace = true

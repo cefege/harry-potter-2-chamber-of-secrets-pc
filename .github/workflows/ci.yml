@@ -865,19 +865,19 @@ jobs:
       - name: Rust clippy (iOS)
         if: inputs.ctest_regex == ''
         run: |
-          cargo clippy --locked --target aarch64-apple-ios -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-apple-ios -p hp2-game -p hp2-mobile -- -D warnings
           cargo clippy --locked --target aarch64-apple-ios -p hp2-import --lib --no-default-features -- -D warnings
 
       - name: Rust clippy (iOS simulator)
         if: inputs.ctest_regex == ''
         run: |
-          cargo clippy --locked --target aarch64-apple-ios-sim -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-apple-ios-sim -p hp2-game -p hp2-mobile -- -D warnings
           cargo clippy --locked --target aarch64-apple-ios-sim -p hp2-import --lib --no-default-features -- -D warnings
 
       - name: Rust clippy (Android)
         if: inputs.ctest_regex == ''
         run: |
-          cargo clippy --locked --target aarch64-linux-android -p hp2-game -- -D warnings
+          cargo clippy --locked --target aarch64-linux-android -p hp2-game -p hp2-mobile -- -D warnings
           cargo clippy --locked --target aarch64-linux-android -p hp2-import --lib --no-default-features -- -D warnings
 
   cask:

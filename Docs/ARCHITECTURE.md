@@ -10,7 +10,7 @@ This is a map of the current in-place Rust port, not a completion claim. Start w
 - `hp2-ucc` builds the `hp2_ucc_rust` tool executable.
 - `hp2-import` builds the `hp2_import` CLI with its `archive` feature. The CLI is a thin front end over the crate's library (`hp2_import::import(&ImportRequest, ..)` → `Result<(), ImportError>`), which iOS/Android first run calls in-process without `archive` (folder import only).
 
-The 18 workspace packages, under `crates/`, are:
+The 19 workspace packages, under `crates/`, are:
 
 | Package | Start here for |
 | --- | --- |
@@ -27,6 +27,7 @@ The 18 workspace packages, under `crates/`, are:
 | `hp2-import` | Game-data importer |
 | `hp2-ini` | Importer INI generation |
 | `hp2-launcher` | Boot sequence policy, settings store (no launcher UI) |
+| `hp2-mobile` | iOS/Android entry symbols (`hp2_ios_main` staticlib, `android_main` cdylib) over `hp2-game`'s phone-only library; empty elsewhere, compile-only |
 | `hp2-platform` | Window, input and platform services |
 | `hp2-render` | Scene, canvas and text rendering logic |
 | `hp2-ucc` | UCC tool entry point |

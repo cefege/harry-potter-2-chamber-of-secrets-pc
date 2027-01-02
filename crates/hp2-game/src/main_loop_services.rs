@@ -189,8 +189,8 @@ fn speed_summary(clock: &[(f64, f64)]) -> Vec<String> {
     )]
 }
 
-pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> RuntimeResult<()> {
-    let mut context = Context {
+fn new_context(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Context {
+    Context {
         boot,
         state: State::default(),
         old_time: 0,
@@ -204,7 +204,11 @@ pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Run
             .then(FrameTiming::default),
         pacing: (std::env::var_os("HP2_NATIVE_PACING").as_deref() == Some(std::ffi::OsStr::new("1")))
             .then(NativePacing::default),
-    };
+    }
+}
+
+pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> RuntimeResult<()> {
+    let mut context = new_context(boot, test_ticks, fixed_delta);
     let services = services(&mut context);
     // SAFETY: context and the boot owner remain live until the scope returns;
     // native events are dispatched directly, never retained beyond the callback.
@@ -215,6 +219,12 @@ pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Run
             || main_loop::run_native(&services),
         )
     };
+    finish_run(&mut context, result, event_error)
+}
+
+/// `run`'s work after the event bridge is restored: the result, then the buffered
+/// timing and pacing records, in that order.
+fn finish_run(context: &mut Context, result: Result<(), i32>, event_error: Option<i32>) -> RuntimeResult<()> {
     let result = result.and_then(|()| event_error.map_or(Ok(()), Err))
         .map_err(|_| RuntimeError::new("canonical main-loop service failed"));
     if let Some(timing) = context.timing.take() {
@@ -244,6 +254,96 @@ pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Run
     }
     hp2_wgpu::flush_native_pacing_records();
     result
+}
+
+/// `run` for a host that cannot block (the iOS `run_app` driver): the same context,
+/// event bridge, NativeState scope and report, with the loop body split into
+/// `begin`, one `step` per host callback, and `end`. `run` itself is unchanged.
+///
+/// Field order is drop order. `end` releases everything explicitly in `run`'s order
+/// (End phase, scope exit, bridge restore, report, context). If a host callback
+/// unwinds instead, the bridge is restored before the context it points at is
+/// freed, matching `with_event_callback`'s guard inside `run`'s stack frame.
+#[cfg(target_os = "ios")]
+pub(crate) struct SteppedLoop {
+    events: hp2_platform::native_window::EventCallbackScope,
+    /// `None` once the NativeState body has ended, successfully or not.
+    state: Option<main_loop::LoopState>,
+    /// The NativeState scope's status, as `scope` maps it (any failure is 1).
+    result: Result<(), i32>,
+    context: OwnedContext,
+}
+
+/// Heap context with a stable address for the service table and event bridge,
+/// which keep raw pointers to it across host callbacks.
+#[cfg(target_os = "ios")]
+struct OwnedContext(std::ptr::NonNull<Context>);
+
+#[cfg(target_os = "ios")]
+impl Drop for OwnedContext {
+    fn drop(&mut self) {
+        // SAFETY: created by Box::leak in `SteppedLoop::begin` and freed only here.
+        drop(unsafe { Box::from_raw(self.0.as_ptr()) });
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl SteppedLoop {
+    /// `run` up to the loop: context, event bridge, then the NativeState scope's
+    /// InitializeNativeState and Begin. A failure ends the scope here, as `scope`
+    /// does when `run_phase` returns early; `end` still produces the result.
+    pub(crate) fn begin(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Self {
+        let context = OwnedContext(std::ptr::NonNull::from(Box::leak(Box::new(new_context(boot, test_ticks, fixed_delta)))));
+        let raw = context.0.as_ptr();
+        // SAFETY: the context lives until after this guard is dropped (field order
+        // and `end`); events are dispatched directly, never retained.
+        let events = unsafe { hp2_platform::native_window::EventCallbackScope::enter(raw.cast(), dispatch_event) };
+        let services = services(raw);
+        let (state, result) = match unsafe { main_loop::begin(&services) } {
+            Ok(state) => (Some(state), Ok(())),
+            Err(_) => {
+                // Fidelity is a native-state lexical local, including on failure.
+                unsafe { &mut *(*raw).boot }.end_loop_scope();
+                (None, Err(1))
+            }
+        };
+        Self { events, state, result, context }
+    }
+
+    /// One loop condition and frame. `false` means the loop is over: call `end`.
+    pub(crate) fn step(&mut self) -> bool {
+        let Some(state) = self.state.as_mut() else { return false };
+        match unsafe { main_loop::step(state) } {
+            Ok(main_loop::StepOutcome::Continue) => true,
+            Ok(main_loop::StepOutcome::Exit) => false,
+            Err(_) => {
+                self.state = None;
+                unsafe { &mut *(*self.context.0.as_ptr()).boot }.end_loop_scope();
+                self.result = Err(1);
+                false
+            }
+        }
+    }
+
+    /// The End phase (when the loop did not fail), the scope exit, the bridge
+    /// restore and `run`'s report. Returns what `run` returns.
+    pub(crate) fn end(self) -> RuntimeResult<()> {
+        let Self { events, state, result, context } = self;
+        let result = match state {
+            Some(state) => {
+                let ended = unsafe { main_loop::end(state) };
+                unsafe { &mut *(*context.0.as_ptr()).boot }.end_loop_scope();
+                ended.map_err(|_| 1)
+            }
+            None => result,
+        };
+        let event_error = events.error();
+        drop(events);
+        // SAFETY: the bridge that shared the pointer was restored above.
+        let report = finish_run(unsafe { &mut *context.0.as_ptr() }, result, event_error);
+        drop(context);
+        report
+    }
 }
 
 fn now() -> i64 {

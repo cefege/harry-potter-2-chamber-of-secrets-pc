@@ -352,6 +352,15 @@ Run a single test:
 ctest --preset macos-arm64 -R <test_name>
 ```
 
+Cargo-backed tests do not compile inside their own time limit. Each distinct Cargo
+build (packages, features, profile flags, RUSTFLAGS, target selection) is compiled
+by a `cargo_build_*` fixture test (label `cargo-build`, 3600 s timeout) that CTest
+runs before the tests needing it, including in `-R`/`-L` selections. Builds share
+the target directories `Testing/HP2/Cargo/engine` (hp2-engine/hp2-game, the
+generated catalog) and `Testing/HP2/Cargo/crates`; tests that set RUSTFLAGS keep
+their own. `python3 -B Build/ctest_cargo_inventory.py --preset macos-arm64 --groups`
+lists every directory, build and fixture.
+
 For a hosted diagnostic, use the **ci** workflow’s **Run workflow** menu.
 Choose a `platform` and set `ctest_regex` to the failing data-none checks, for
 example `^(core_owner_paths_contracts|native_free_game)$`. This builds the
