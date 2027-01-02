@@ -250,7 +250,7 @@ fn create_archive(temporary_path: &Path) -> RuntimeResult<RuntimeArchive> {
 fn publish(paths: &SavePaths) -> bool {
     // Make the bytes durable before the rename publishes them, so a crash or power
     // loss cannot leave a renamed-but-empty slot file.
-    if let Ok(file) = fs::File::open(&paths.temporary) {
+    if let Ok(file) = open_for_sync(&paths.temporary) {
         let _ = file.sync_all();
     }
     match fs::rename(&paths.temporary, &paths.final_path) {
@@ -259,6 +259,23 @@ fn publish(paths: &SavePaths) -> bool {
             let _ = fs::remove_file(&paths.temporary);
             false
         }
+    }
+}
+
+/// Opens the closed temporary file for [`fs::File::sync_all`].
+///
+/// Unix `fsync` accepts a read-only descriptor, so this stays a plain read-only open
+/// there. On Windows `sync_all` is `FlushFileBuffers`, which requires a handle with
+/// `GENERIC_WRITE` access and fails with `ERROR_ACCESS_DENIED` on the read-only handle
+/// `File::open` returns; open the existing file for writing (no create, no truncate).
+fn open_for_sync(path: &Path) -> std::io::Result<fs::File> {
+    #[cfg(windows)]
+    {
+        fs::OpenOptions::new().write(true).open(path)
+    }
+    #[cfg(not(windows))]
+    {
+        fs::File::open(path)
     }
 }
 
@@ -1311,3 +1328,40 @@ fn object_path_key(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResul
     Ok(full_name)
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `publish` flushes `Save.tmp` through this handle; on Windows a read-only handle
+    /// makes `FlushFileBuffers` fail, so the flush must succeed and leave the bytes intact.
+    #[test]
+    fn temporary_file_sync_handle_flushes_without_changing_bytes() {
+        let dir = std::env::temp_dir().join(format!("hp2-core-save-sync-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create test directory");
+        let temporary = temporary_path_for(&dir.join("Slot.usa"));
+        fs::write(&temporary, b"package bytes").expect("write temporary file");
+
+        let synced = open_for_sync(&temporary).and_then(|file| file.sync_all());
+        let bytes = fs::read(&temporary);
+        let _ = fs::remove_dir_all(&dir);
+
+        synced.expect("flush the temporary file");
+        assert_eq!(bytes.expect("read temporary file"), b"package bytes");
+    }
+
+    /// The sync handle opens an existing file only: it never creates a missing `Save.tmp`.
+    #[test]
+    fn temporary_file_sync_handle_does_not_create_a_missing_file() {
+        let dir = std::env::temp_dir().join(format!("hp2-core-save-missing-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create test directory");
+        let temporary = temporary_path_for(&dir.join("Slot.usa"));
+
+        let opened = open_for_sync(&temporary);
+        let created = temporary.exists();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert!(opened.is_err());
+        assert!(!created);
+    }
+}
