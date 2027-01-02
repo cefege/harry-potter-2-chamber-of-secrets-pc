@@ -180,7 +180,7 @@ set_tests_properties(agent_contracts agent_navigation_contracts PROPERTIES
 hp2_add_behavior_test(file_hash_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "RUSTUP_HOME=${_hp2_native_free_rustup_home}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/file_hash_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-file-hash --lib -- --test-threads=1
@@ -190,7 +190,7 @@ set_tests_properties(file_hash_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(fractal_ice_alias_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "RUSTUP_HOME=${_hp2_native_free_rustup_home}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/fractal_ice_alias_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog --lib fractal_water_owner::ice_resample_tests

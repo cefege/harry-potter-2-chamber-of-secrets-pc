@@ -150,6 +150,18 @@ function(hp2_add_behavior_test test_name target)
 
     hp2_prepare_cargo_test_command(_hp2_test_command "${target}" ${ARGN})
     add_test(NAME "${test_name}" COMMAND ${_hp2_test_command})
+    # The directory the registration chose, before the opt-in shared cache rewrote it.
+    set(_hp2_logical_cargo_dir "")
+    if("${target}" STREQUAL "${CMAKE_COMMAND}")
+        foreach(_hp2_arg IN LISTS ARGN)
+            if(_hp2_arg MATCHES "^CARGO_TARGET_DIR=(.*)$")
+                set(_hp2_logical_cargo_dir "${CMAKE_MATCH_1}")
+            elseif(NOT _hp2_arg MATCHES "^(-E|env)$" AND NOT _hp2_arg MATCHES "^[^=]+=")
+                break()
+            endif()
+        endforeach()
+    endif()
+    hp2_record_cargo_prebuild("${test_name}" "${_hp2_logical_cargo_dir}" ${_hp2_test_command})
     hp2_test_rustup_home(_hp2_test_rustup_home)
     set(_hp2_test_env
         "RUSTUP_HOME=${_hp2_test_rustup_home}"
@@ -226,6 +238,9 @@ function(hp2_add_behavior_test test_name target)
         LABELS "${_hp2_default_labels}"
     )
 endfunction()
+# Compile each distinct Cargo test build once, in a fixture, after every registration
+# (including CMakeLists.txt's) and its properties are known.
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL hp2_add_cargo_prebuild_fixtures)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
     hp2_add_behavior_test(importer_parity "${Python3_EXECUTABLE}"
@@ -268,9 +283,26 @@ add_custom_target(hp2_state
 
 find_program(HP2_CARGO_EXECUTABLE cargo REQUIRED)
 
+# Shared Cargo target directories for the Cargo-backed behavior tests. Cargo keys
+# every artifact on features, profile settings and RUSTFLAGS, so tests whose builds
+# differ only in those can share a directory and reuse each other's dependencies;
+# above all, the generated script catalog (hp2-script-aot*) is compiled once per
+# profile instead of once per test. Each distinct build in a directory is compiled
+# up front by a `cargo_build_*` fixture test (hp2_add_cargo_prebuild_fixtures in
+# HP2CargoTestCache.cmake), so a behavior test's time is its own run time.
+#  - ENGINE: hp2-engine and hp2-game builds (the catalog lives here).
+#  - CRATES: every other crate; no catalog, so these tests never wait for one.
+# Tests that set RUSTFLAGS keep their own directories below; Build/ctest_cargo_inventory.py
+# prints the directory, build configuration and fixture of every Cargo-backed test.
+# HP2_SHARED_TEST_CARGO_CACHE=ON (CI) still folds all of them into one directory.
+set(HP2_ENGINE_TEST_CARGO_DIR "${CMAKE_BINARY_DIR}/Testing/HP2/Cargo/engine")
+set(HP2_CRATES_TEST_CARGO_DIR "${CMAKE_BINARY_DIR}/Testing/HP2/Cargo/crates")
+# The settings/menu tests' historical name for the engine directory.
+set(HP2_STOCK_FPS_TEST_CARGO_DIR "${HP2_ENGINE_TEST_CARGO_DIR}")
+
 hp2_add_behavior_test(import_path_safety_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/import_path_safety_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -284,7 +316,7 @@ hp2_add_behavior_test(import_path_safety_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(import_path_safety_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(import_library_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/import_library_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -298,7 +330,7 @@ set_tests_properties(import_library_contracts PROPERTIES LABELS "fast;data-none"
 
 hp2_add_behavior_test(core_config_safety "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_config_safety/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -311,7 +343,7 @@ hp2_add_behavior_test(core_config_safety "${CMAKE_COMMAND}" -E env
 
 hp2_add_behavior_test(core_owner_paths_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_owner_paths_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -326,7 +358,7 @@ set_tests_properties(core_owner_paths_contracts PROPERTIES LABELS "fast;data-non
 
 hp2_add_behavior_test(engine_settings_launcher_parity "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_settings_launcher_parity/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -339,7 +371,7 @@ hp2_add_behavior_test(engine_settings_launcher_parity "${CMAKE_COMMAND}" -E env
 
 hp2_add_behavior_test(engine_settings_config "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_settings_config/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -350,9 +382,7 @@ hp2_add_behavior_test(engine_settings_config "${CMAKE_COMMAND}" -E env
     --test-threads=1
 )
 
-# These focused tests share the existing settings Cargo cache to avoid another
-# full workspace dependency tree. Cargo serializes concurrent writers itself.
-set(HP2_STOCK_FPS_TEST_CARGO_DIR "${CMAKE_BINARY_DIR}/Testing/HP2/engine_settings_config/Cargo")
+# These focused tests share the engine Cargo directory (HP2_STOCK_FPS_TEST_CARGO_DIR).
 hp2_add_behavior_test(stock_fps_adapter_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
     "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
@@ -372,7 +402,7 @@ hp2_add_behavior_test(stock_graphics_menu_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(stock_graphics_menu_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(ui_toolkit_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-ui -- --test-threads=1
@@ -415,7 +445,7 @@ if(HP2_ENABLE_INTERACTIVE_MENU_TESTS)
 endif()
 hp2_add_behavior_test(wgpu_mipmap_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-wgpu --lib mipmaps:: -- --test-threads=1
@@ -1012,7 +1042,7 @@ foreach(_hp2_snapshot_host_case IN ITEMS
 )
     hp2_add_behavior_test("core_${_hp2_snapshot_host_case}" "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-core --features=script-reference --test=script_post_call_hook
@@ -1025,7 +1055,7 @@ unset(_hp2_snapshot_host_case)
 
 hp2_add_behavior_test(core_script_execution_disabled "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --test=script_execution_disabled -- --test-threads=1
@@ -1039,7 +1069,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/HarryPotter2/Unreal/System/Core.u"
    AND EXISTS "${PROJECT_SOURCE_DIR}/HarryPotter2/Unreal/System/DefUser.ini")
     hp2_add_behavior_test(core_script_post_call_hook "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-core --features=script-reference --test=script_post_call_hook -- --test-threads=1
@@ -1047,7 +1077,7 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/HarryPotter2/Unreal/System/Core.u"
     set_tests_properties(core_script_post_call_hook PROPERTIES LABELS "fast;data-prototype")
     hp2_add_behavior_test(core_script_argument_snapshot_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-core --features=script-reference --test=script_post_call_hook
@@ -1060,7 +1090,7 @@ endif()
 # The assignment witness uses only fixture-owned bytecode in the real Core VM.
 hp2_add_behavior_test(core_script_let_snapshot_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --features=script-reference --test=script_post_call_hook
@@ -1076,7 +1106,7 @@ set_tests_properties(stock_fps_replay_contracts PROPERTIES LABELS "fast;data-non
 
 hp2_add_behavior_test(wgpu_frame_checkpoint_filter "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${HP2_STOCK_FPS_TEST_CARGO_DIR}"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-wgpu --lib checkpoint_filter -- --test-threads=1
@@ -1085,7 +1115,7 @@ set_tests_properties(wgpu_frame_checkpoint_filter PROPERTIES LABELS "fast;data-n
 
 hp2_add_behavior_test(engine_settings_policy "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_settings_policy/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1098,7 +1128,7 @@ hp2_add_behavior_test(engine_settings_policy "${CMAKE_COMMAND}" -E env
 
 hp2_add_behavior_test(input_binding_foundation "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1112,7 +1142,7 @@ set_tests_properties(input_binding_foundation PROPERTIES LABELS "unit;data-none"
 
 hp2_add_behavior_test(display_fullscreen_mouse "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_fullscreen_mouse/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-platform --lib fullscreen_mouse_mapping
@@ -1121,7 +1151,7 @@ set_tests_properties(display_fullscreen_mouse PROPERTIES LABELS "unit;data-none"
 
 hp2_add_behavior_test(input_binding_analysis "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1131,7 +1161,7 @@ set_tests_properties(input_binding_analysis PROPERTIES LABELS "unit;data-none")
 
 hp2_add_behavior_test(input_binding_alias_guard "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1141,7 +1171,7 @@ set_tests_properties(input_binding_alias_guard PROPERTIES LABELS "unit;data-none
 
 hp2_add_behavior_test(input_binding_runtime "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
@@ -1153,7 +1183,7 @@ set_tests_properties(input_binding_runtime PROPERTIES LABELS "integration;data-p
 
 hp2_add_behavior_test(input_binding_rebind "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
@@ -1165,7 +1195,7 @@ set_tests_properties(input_binding_rebind PROPERTIES LABELS "integration;data-pr
 
 hp2_add_behavior_test(input_binding_live_analysis "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked --offline
@@ -1177,7 +1207,7 @@ set_tests_properties(input_binding_live_analysis PROPERTIES LABELS "integration;
 
 hp2_add_behavior_test(input_binding_config "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_binding_foundation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1189,7 +1219,7 @@ set_tests_properties(input_binding_config PROPERTIES LABELS "unit;data-none")
 
 hp2_add_behavior_test(core_parse_integer "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_parse_integer/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1202,7 +1232,7 @@ hp2_add_behavior_test(core_parse_integer "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_parse_scalar "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_parse_scalar/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1215,7 +1245,7 @@ hp2_add_behavior_test(core_parse_scalar "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_parse_guid "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_parse_guid/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1228,7 +1258,7 @@ hp2_add_behavior_test(core_parse_guid "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_guid_generation "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_guid_generation/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1241,7 +1271,7 @@ hp2_add_behavior_test(core_guid_generation "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_native_path "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_native_path/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1263,7 +1293,7 @@ foreach(_hp2_core_windows_paths
     list(GET _hp2_core_windows_paths 1 _hp2_core_windows_filter)
     hp2_add_behavior_test(${_hp2_core_windows_test} "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_native_path/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test
         --locked
         --offline
@@ -1283,7 +1313,7 @@ unset(_hp2_core_windows_test)
 unset(_hp2_core_windows_filter)
 hp2_add_behavior_test(core_parse_object "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_parse_object/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1296,7 +1326,7 @@ hp2_add_behavior_test(core_parse_object "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_pure_ansi "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_pure_ansi/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1309,7 +1339,7 @@ hp2_add_behavior_test(core_pure_ansi "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_trim_spaces "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_trim_spaces/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1322,7 +1352,7 @@ hp2_add_behavior_test(core_trim_spaces "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_memswap "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_memswap/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1335,7 +1365,7 @@ hp2_add_behavior_test(core_memswap "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_crc "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_crc/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1348,7 +1378,7 @@ hp2_add_behavior_test(core_crc "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_spc "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_spc/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1361,7 +1391,7 @@ hp2_add_behavior_test(core_spc "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_md5 "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_md5/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1374,7 +1404,7 @@ hp2_add_behavior_test(core_md5 "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_ceil_log_two "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_ceil_log_two/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1387,7 +1417,7 @@ hp2_add_behavior_test(core_ceil_log_two "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_app_fext "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_app_fext/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1400,7 +1430,7 @@ hp2_add_behavior_test(core_app_fext "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(core_app_path_leaf "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_app_path_leaf/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1413,7 +1443,7 @@ hp2_add_behavior_test(core_app_path_leaf "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(command_line_load "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/command_line_load/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1426,7 +1456,7 @@ hp2_add_behavior_test(command_line_load "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(compact_index "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/compact_index/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1439,7 +1469,7 @@ hp2_add_behavior_test(compact_index "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(fstring_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/fstring_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1452,7 +1482,7 @@ hp2_add_behavior_test(fstring_archive "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(ftime_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/ftime_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1465,7 +1495,7 @@ hp2_add_behavior_test(ftime_archive "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(rng_seed_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rng_seed_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1479,7 +1509,7 @@ hp2_add_behavior_test(rng_seed_contracts "${CMAKE_COMMAND}" -E env
 
 hp2_add_behavior_test(engine_actor_anim "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_actor_anim/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1490,7 +1520,7 @@ hp2_add_behavior_test(engine_actor_anim "${CMAKE_COMMAND}" -E env
 set_tests_properties(engine_actor_anim PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_inline_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_inline_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1556,7 +1586,7 @@ foreach(_test IN LISTS _hp2_engine_data_backed_unit_tests)
 endforeach()
 hp2_add_behavior_test(engine_data_none_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_data_none_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog --lib --features=renderer-wgpu
@@ -1566,7 +1596,7 @@ hp2_add_behavior_test(engine_data_none_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(engine_data_none_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(engine_world_collision_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_world_collision_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     --config=profile.test.opt-level=1
@@ -1587,7 +1617,7 @@ hp2_add_behavior_test(engine_world_collision_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(engine_world_collision_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(engine_skeletal_math_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_skeletal_math_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1597,7 +1627,7 @@ hp2_add_behavior_test(engine_skeletal_math_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(engine_skeletal_math_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(audio_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/audio_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1608,7 +1638,7 @@ hp2_add_behavior_test(audio_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(audio_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_audio_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_audio_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1618,7 +1648,7 @@ hp2_add_behavior_test(actor_audio_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_audio_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_spawn_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_spawn_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1628,7 +1658,7 @@ hp2_add_behavior_test(actor_spawn_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_spawn_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_save_game_exists "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_save_game_exists/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1639,7 +1669,7 @@ hp2_add_behavior_test(actor_save_game_exists "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_save_game_exists PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(save_slot_recovery_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/save_slot_recovery_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1651,7 +1681,7 @@ hp2_add_behavior_test(save_slot_recovery_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(save_slot_recovery_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(retail_frontend_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/retail_frontend_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -1664,7 +1694,7 @@ hp2_add_behavior_test(retail_frontend_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(retail_frontend_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(save_completion_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/retail_frontend_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog --lib game_save_owner:: -- --test-threads=1
@@ -1700,7 +1730,7 @@ hp2_add_behavior_test(load_game_options_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(load_game_options_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(save_notification_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/retail_frontend_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog --lib save_notification:: -- --test-threads=1
@@ -1708,7 +1738,7 @@ hp2_add_behavior_test(save_notification_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(save_notification_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(crash_log_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/crash_log_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1720,7 +1750,7 @@ hp2_add_behavior_test(crash_log_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(crash_log_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_iterator_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_iterator_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1730,7 +1760,7 @@ hp2_add_behavior_test(actor_iterator_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_iterator_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_iterator_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_iterator_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1740,7 +1770,7 @@ hp2_add_behavior_test(actor_iterator_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_iterator_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(pawn_native_ai_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/pawn_native_ai_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1750,7 +1780,7 @@ hp2_add_behavior_test(pawn_native_ai_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(pawn_native_ai_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(pawn_reach_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/pawn_reach_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1760,7 +1790,7 @@ hp2_add_behavior_test(pawn_reach_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(pawn_reach_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_audio_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_audio_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1772,7 +1802,7 @@ hp2_add_behavior_test(actor_audio_vm_native_owner_contracts "${CMAKE_COMMAND}" -
 set_tests_properties(actor_audio_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(pawn_path_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/pawn_path_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1784,7 +1814,7 @@ hp2_add_behavior_test(pawn_path_vm_native_owner_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(pawn_path_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(pawn_native_move_fixtures "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/pawn_native_move_fixtures/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1796,7 +1826,7 @@ hp2_add_behavior_test(pawn_native_move_fixtures "${CMAKE_COMMAND}" -E env
 set_tests_properties(pawn_native_move_fixtures PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(pawn_move_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/pawn_move_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1808,7 +1838,7 @@ hp2_add_behavior_test(pawn_move_vm_native_owner_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(pawn_move_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_script_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_script_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1820,7 +1850,7 @@ hp2_add_behavior_test(actor_script_vm_native_owner_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(actor_script_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(console_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/console_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1832,7 +1862,7 @@ hp2_add_behavior_test(console_vm_native_owner_contracts "${CMAKE_COMMAND}" -E en
 set_tests_properties(console_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(scripted_texture_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/scripted_texture_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1844,7 +1874,7 @@ hp2_add_behavior_test(scripted_texture_vm_native_owner_contracts "${CMAKE_COMMAN
 set_tests_properties(scripted_texture_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_file_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_file_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1856,7 +1886,7 @@ hp2_add_behavior_test(actor_file_vm_native_owner_contracts "${CMAKE_COMMAND}" -E
 set_tests_properties(actor_file_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(actor_file_transfer_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_file_transfer_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1868,7 +1898,7 @@ hp2_add_behavior_test(actor_file_transfer_owner_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(actor_file_transfer_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(decal_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/decal_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1880,7 +1910,7 @@ hp2_add_behavior_test(decal_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(decal_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(stat_log_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/stat_log_vm_native_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1892,7 +1922,7 @@ hp2_add_behavior_test(stat_log_vm_native_owner_contracts "${CMAKE_COMMAND}" -E e
 set_tests_properties(stat_log_vm_native_owner_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(editor_transaction_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/editor_transaction_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -1914,9 +1944,11 @@ if(APPLE)
         string(APPEND HP2_RUNTIME_TEST_RUSTFLAGS "${HP2_RUNTIME_RUSTFLAG_SEPARATOR}")
     endif()
     string(APPEND HP2_RUNTIME_TEST_RUSTFLAGS "-Clink-arg=-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    # Tests that set RUSTFLAGS keep their own target directories. This one shares
+    # display_command_routing's: same RUSTFLAGS, same catalog build.
     hp2_add_behavior_test(actor_screenshot_vm_native_owner_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_screenshot_vm_native_owner_contracts/Cargo"
+        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_command_routing/Cargo"
         "CARGO_ENCODED_RUSTFLAGS=${HP2_RUNTIME_TEST_RUSTFLAGS}"
         "${HP2_CARGO_EXECUTABLE}" test
         --offline
@@ -1928,7 +1960,7 @@ if(APPLE)
     set_tests_properties(actor_screenshot_vm_native_owner_contracts PROPERTIES LABELS "runtime;data-none")
     hp2_add_behavior_test(display_fullscreen_gpu "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/display_fullscreen_gpu/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-wgpu --lib fullscreen_ -- --ignored --test-threads=1
@@ -1982,7 +2014,7 @@ endif()
 if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     hp2_add_behavior_test(wgpu_background_capture_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/wgpu_background_capture_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-wgpu --lib
@@ -2079,7 +2111,7 @@ endif()
 if(APPLE)
     hp2_add_behavior_test(render_lifecycle_failure_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/render_lifecycle_failure_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-render --lib
@@ -2089,7 +2121,7 @@ if(APPLE)
     set_tests_properties(render_lifecycle_failure_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(render_pre_render_failure_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/render_pre_render_failure_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-render --lib
@@ -2099,7 +2131,7 @@ if(APPLE)
     set_tests_properties(render_pre_render_failure_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(render_precache_failure_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/render_precache_failure_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-render --lib
@@ -2109,7 +2141,7 @@ if(APPLE)
     set_tests_properties(render_precache_failure_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(platform_client_post_edit_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/platform_client_post_edit_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-platform --lib client_policy::client_post_edit_contracts::
@@ -2118,7 +2150,7 @@ if(APPLE)
     set_tests_properties(platform_client_post_edit_contracts PROPERTIES LABELS "fast;data-none")
     hp2_add_behavior_test(platform_viewport_capture_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/platform_viewport_capture_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
         --package=hp2-platform --lib viewport_policy::viewport_capture_contracts::
@@ -2128,7 +2160,7 @@ if(APPLE)
 endif()
 hp2_add_behavior_test(core_unix_file_manager "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_unix_file_manager/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2141,7 +2173,7 @@ hp2_add_behavior_test(core_unix_file_manager "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_unix_file_manager PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(core_runtime_paths_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_runtime_paths_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2154,7 +2186,7 @@ hp2_add_behavior_test(core_runtime_paths_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_runtime_paths_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(core_package_file_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_package_file_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2167,7 +2199,7 @@ hp2_add_behavior_test(core_package_file_owner_contracts "${CMAKE_COMMAND}" -E en
 set_tests_properties(core_package_file_owner_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_color_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_color_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2177,7 +2209,7 @@ hp2_add_behavior_test(actor_color_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_color_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_file_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_file_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2187,7 +2219,7 @@ hp2_add_behavior_test(actor_file_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_file_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(package_map_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/package_map_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2197,7 +2229,7 @@ hp2_add_behavior_test(package_map_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(package_map_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(path_scout_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/path_scout_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2207,7 +2239,7 @@ hp2_add_behavior_test(path_scout_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(path_scout_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(path_creation_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/path_creation_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2217,7 +2249,7 @@ hp2_add_behavior_test(path_creation_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(path_creation_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(path_maintenance_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/path_maintenance_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2227,7 +2259,7 @@ hp2_add_behavior_test(path_maintenance_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(path_maintenance_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(path_build_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/path_build_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2237,7 +2269,7 @@ hp2_add_behavior_test(path_build_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(path_build_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_lifecycle_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_lifecycle_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2247,7 +2279,7 @@ hp2_add_behavior_test(object_lifecycle_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_lifecycle_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_gc_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_gc_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2257,7 +2289,7 @@ hp2_add_behavior_test(object_gc_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_gc_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_storage_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_storage_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2267,7 +2299,7 @@ hp2_add_behavior_test(object_storage_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_storage_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(bit_archive_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/bit_archive_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2277,7 +2309,7 @@ hp2_add_behavior_test(bit_archive_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(bit_archive_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(level_summary_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/level_summary_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2291,7 +2323,7 @@ hp2_add_behavior_test(level_summary_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(level_summary_owner PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(model_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/model_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2305,7 +2337,7 @@ hp2_add_behavior_test(model_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(model_owner PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(animation_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/animation_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     --config=profile.test.opt-level=1
@@ -2318,7 +2350,7 @@ hp2_add_behavior_test(animation_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(animation_owner PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(spawn_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/spawn_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     --config=profile.test.opt-level=1
@@ -2331,7 +2363,7 @@ hp2_add_behavior_test(spawn_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(spawn_owner PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(mesh_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/mesh_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2345,7 +2377,7 @@ hp2_add_behavior_test(mesh_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(mesh_owner PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(skeletal_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/skeletal_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     --config=profile.test.opt-level=1
@@ -2358,7 +2390,7 @@ hp2_add_behavior_test(skeletal_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(skeletal_owner PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(palette_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/palette_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     --config=profile.test.opt-level=1
@@ -2371,7 +2403,7 @@ hp2_add_behavior_test(palette_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(palette_owner PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(texture_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/texture_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2385,7 +2417,7 @@ hp2_add_behavior_test(texture_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(texture_owner PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(engine_bitmap_usize_metadata_contract "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_bitmap_usize_metadata_contract/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -2403,7 +2435,7 @@ hp2_add_behavior_test(engine_bitmap_usize_metadata_contract "${CMAKE_COMMAND}" -
 set_tests_properties(engine_bitmap_usize_metadata_contract PROPERTIES LABELS "integration;data-prototype" RUN_SERIAL TRUE)
 hp2_add_behavior_test(font_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/font_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2413,7 +2445,7 @@ hp2_add_behavior_test(font_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(font_owner_contracts PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(sound_owner "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/sound_owner/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2427,7 +2459,7 @@ hp2_add_behavior_test(sound_owner "${CMAKE_COMMAND}" -E env
 set_tests_properties(sound_owner PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(sound_stream_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/sound_stream_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2442,7 +2474,7 @@ hp2_add_behavior_test(sound_stream_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(sound_stream_owner_contracts PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(rust_core_runtime "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
@@ -2457,7 +2489,7 @@ hp2_add_behavior_test(rust_core_runtime "${CMAKE_COMMAND}" -E env
 set_tests_properties(rust_core_runtime PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(core_gc_script_metadata_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     # Retain the optimized metadata traversal profile; only the input changes.
@@ -2469,7 +2501,7 @@ hp2_add_behavior_test(core_gc_script_metadata_contracts "${CMAKE_COMMAND}" -E en
 set_tests_properties(core_gc_script_metadata_contracts PROPERTIES LABELS "integration;data-retail")
 hp2_add_behavior_test(core_script_package_identity "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2479,7 +2511,7 @@ hp2_add_behavior_test(core_script_package_identity "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_script_package_identity PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_vec_bridge "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2489,7 +2521,7 @@ hp2_add_behavior_test(native_script_vec_bridge "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_vec_bridge PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_stale_binding_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2500,7 +2532,7 @@ hp2_add_behavior_test(native_script_stale_binding_contracts "${CMAKE_COMMAND}" -
 set_tests_properties(native_script_stale_binding_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_binding_lifetime_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2512,7 +2544,7 @@ set_tests_properties(native_script_binding_lifetime_contracts PROPERTIES LABELS 
 # G8 S1: frame-free native ABI, precedence, bridge/compiled parity, retail Core GetEnum.
 hp2_add_behavior_test(native_script_frame_free_native_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2523,7 +2555,7 @@ hp2_add_behavior_test(native_script_frame_free_native_contracts "${CMAKE_COMMAND
 set_tests_properties(native_script_frame_free_native_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(retail_script_no_vm "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2576,7 +2608,7 @@ set_tests_properties(native_script_frame_free_pawn_animation_native_contracts PR
 # half (production EngineOwner, all 11 packages, compiled-caller probe); --no-fail-fast runs both.
 hp2_add_behavior_test(native_frame_free_registry_reconciliation "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "HP2_TEST_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
@@ -2589,7 +2621,7 @@ hp2_add_behavior_test(native_frame_free_registry_reconciliation "${CMAKE_COMMAND
 set_tests_properties(native_frame_free_registry_reconciliation PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_state_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2600,7 +2632,7 @@ hp2_add_behavior_test(native_script_state_source_contracts "${CMAKE_COMMAND}" -E
 set_tests_properties(native_script_state_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_replication_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2611,7 +2643,7 @@ hp2_add_behavior_test(native_script_replication_source_contracts "${CMAKE_COMMAN
 set_tests_properties(native_script_replication_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_replication_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2622,7 +2654,7 @@ hp2_add_behavior_test(native_script_replication_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(native_script_replication_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_frozen_lifetime_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2633,7 +2665,7 @@ hp2_add_behavior_test(native_script_frozen_lifetime_contracts "${CMAKE_COMMAND}"
 set_tests_properties(native_script_frozen_lifetime_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_actor_event_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2644,7 +2676,7 @@ hp2_add_behavior_test(native_script_actor_event_source_contracts "${CMAKE_COMMAN
 set_tests_properties(native_script_actor_event_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_actor_construction_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2655,7 +2687,7 @@ hp2_add_behavior_test(native_script_actor_construction_source_contracts "${CMAKE
 set_tests_properties(native_script_actor_construction_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_rpc_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2666,7 +2698,7 @@ hp2_add_behavior_test(native_script_rpc_source_contracts "${CMAKE_COMMAND}" -E e
 set_tests_properties(native_script_rpc_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_channel_source_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2677,7 +2709,7 @@ hp2_add_behavior_test(native_script_channel_source_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(native_script_channel_source_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_core_object_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2688,7 +2720,7 @@ hp2_add_behavior_test(native_script_core_object_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(native_script_core_object_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_core_commandlet_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2699,7 +2731,7 @@ hp2_add_behavior_test(native_script_core_commandlet_contracts "${CMAKE_COMMAND}"
 set_tests_properties(native_script_core_commandlet_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_authored_empty_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2710,7 +2742,7 @@ hp2_add_behavior_test(native_script_authored_empty_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(native_script_authored_empty_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_local_message_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2726,7 +2758,7 @@ foreach(_hp2_cfg_unit IN ITEMS console harry_cast quidditch)
     set(_hp2_cfg_target "native_script_original_${_hp2_cfg_unit}_cfg_contracts")
     hp2_add_behavior_test(${_hp2_cfg_target} "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+        "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test --locked --offline
         --config=profile.test.opt-level=1
@@ -2739,7 +2771,7 @@ foreach(_hp2_cfg_unit IN ITEMS console harry_cast quidditch)
 endforeach()
 hp2_add_behavior_test(native_script_state_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
@@ -2749,7 +2781,7 @@ hp2_add_behavior_test(native_script_state_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_state_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_state_ownership_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-core --lib
     script_state -- --test-threads=1
@@ -2757,7 +2789,7 @@ hp2_add_behavior_test(native_script_state_ownership_contracts "${CMAKE_COMMAND}"
 set_tests_properties(native_script_state_ownership_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_state_latent_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
     latent_poll::tests:: -- --test-threads=1
@@ -2765,7 +2797,7 @@ hp2_add_behavior_test(native_script_state_latent_contracts "${CMAKE_COMMAND}" -E
 set_tests_properties(native_script_state_latent_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_legacy_save_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
@@ -2775,7 +2807,7 @@ hp2_add_behavior_test(native_script_legacy_save_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(native_script_legacy_save_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE TIMEOUT 600)
 hp2_add_behavior_test(native_script_state_receiver_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml" --package=hp2-engine --features=compiled-script-catalog --lib
@@ -2826,7 +2858,7 @@ if(NOT EXISTS "${HP2_SCRIPT_BASELINE_BIN}")
 endif()
 hp2_add_behavior_test(native_script_call_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2836,7 +2868,7 @@ hp2_add_behavior_test(native_script_call_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_call_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_output_only_return_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2848,7 +2880,7 @@ hp2_add_behavior_test(native_script_output_only_return_contracts "${CMAKE_COMMAN
 set_tests_properties(native_script_output_only_return_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_diagnostic_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2857,7 +2889,7 @@ hp2_add_behavior_test(native_script_diagnostic_contracts "${CMAKE_COMMAND}" -E e
 set_tests_properties(native_script_diagnostic_contracts PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(native_script_gc_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2867,7 +2899,7 @@ hp2_add_behavior_test(native_script_gc_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_gc_contracts PROPERTIES LABELS "integration;data-retail")
 hp2_add_behavior_test(native_script_string_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2878,7 +2910,7 @@ hp2_add_behavior_test(native_script_string_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_string_contracts PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(core_foreach_context_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2889,7 +2921,7 @@ hp2_add_behavior_test(core_foreach_context_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_foreach_context_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(core_extended_rng_trace_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2898,7 +2930,7 @@ hp2_add_behavior_test(core_extended_rng_trace_contracts "${CMAKE_COMMAND}" -E en
 set_tests_properties(core_extended_rng_trace_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(core_ansi_trace_process_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2931,7 +2963,7 @@ hp2_add_behavior_test(game_script_interpreter_mode_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(game_script_interpreter_mode_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(native_script_gameplay_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2955,7 +2987,7 @@ hp2_add_behavior_test(script_gameplay_ownership_contracts "${Python3_EXECUTABLE}
 set_tests_properties(script_gameplay_ownership_contracts PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(native_script_flipendo_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -2965,7 +2997,7 @@ hp2_add_behavior_test(native_script_flipendo_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(native_script_flipendo_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_mod_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -2984,7 +3016,7 @@ hp2_add_behavior_test(content_mod_argument_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(content_mod_argument_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_mod_ini_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-ini --lib launcher::tests::strict_ -- --test-threads=1
@@ -2992,7 +3024,7 @@ hp2_add_behavior_test(content_mod_ini_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(content_mod_ini_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(content_package_override_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3001,7 +3033,7 @@ hp2_add_behavior_test(content_package_override_contracts "${CMAKE_COMMAND}" -E e
 set_tests_properties(content_package_override_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_save_profile_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3010,7 +3042,7 @@ hp2_add_behavior_test(content_save_profile_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(content_save_profile_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_saved_package_admission_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3019,7 +3051,7 @@ hp2_add_behavior_test(content_saved_package_admission_contracts "${CMAKE_COMMAND
 set_tests_properties(content_saved_package_admission_contracts PROPERTIES LABELS "integration;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_texture_admission_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -3030,7 +3062,7 @@ hp2_add_behavior_test(content_texture_admission_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(content_texture_admission_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(content_texture_gpu_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -3043,7 +3075,7 @@ set_tests_properties(content_texture_gpu_contracts PROPERTIES
 # Heap allocations made by one compiled retail event (HGame.DestroyTrigger.Trigger) versus the reference VM.
 hp2_add_behavior_test(script_aot_allocation_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -3066,7 +3098,7 @@ foreach(_hp2_diff_shard RANGE 0 ${_hp2_diff_last})
     endif()
     hp2_add_behavior_test(native_script_binding_differential_shard${_hp2_diff_shard} "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+        "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "HP2_COVERAGE_MAP=${HP2_SCRIPT_COVERAGE_MAP}"
         "HP2_COVERAGE_SEEDS=${PROJECT_SOURCE_DIR}/Tests/ScriptBindingCoverageSeeds.tsv"
@@ -3081,7 +3113,7 @@ foreach(_hp2_diff_shard RANGE 0 ${_hp2_diff_last})
 endforeach()
 hp2_add_behavior_test(actor_iterator_unaligned_out_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_iterator_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3091,7 +3123,7 @@ hp2_add_behavior_test(actor_iterator_unaligned_out_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(actor_iterator_unaligned_out_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(retail_console_ini_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/rust_core_runtime/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     --config=profile.test.opt-level=1
@@ -3107,7 +3139,7 @@ hp2_add_behavior_test(retail_console_ini_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(retail_console_ini_contracts PROPERTIES LABELS "integration;data-retail" RUN_SERIAL TRUE)
 hp2_add_behavior_test(canonical_engine_package_load "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/canonical_engine_package_load/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -3122,7 +3154,7 @@ hp2_add_behavior_test(canonical_engine_package_load "${CMAKE_COMMAND}" -E env
 set_tests_properties(canonical_engine_package_load PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(actor_physics_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_physics_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -3138,7 +3170,7 @@ hp2_add_behavior_test(actor_physics_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_physics_owner_contracts PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(canvas_native_text_scalar_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/canvas_native_text_scalar_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -3166,7 +3198,7 @@ endif()
 list(LENGTH _hp2_performance_cache_filters _hp2_performance_cache_count)
 hp2_add_behavior_test(runtime_performance_cache_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/runtime_performance_cache_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline --config=profile.test.opt-level=1
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog "--features=${_hp2_performance_cache_features}" --lib
@@ -3182,7 +3214,7 @@ unset(_hp2_performance_cache_count)
 
 hp2_add_behavior_test(renderer_light_manager_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/renderer_light_manager_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -3197,7 +3229,7 @@ hp2_add_behavior_test(renderer_light_manager_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(renderer_light_manager_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(renderer_host_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/renderer_host_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -3214,7 +3246,7 @@ hp2_add_behavior_test(renderer_host_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(renderer_host_contracts PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(actor_sprite_hit_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_sprite_hit_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -3231,7 +3263,7 @@ hp2_add_behavior_test(actor_sprite_hit_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_sprite_hit_owner_contracts PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(fractal_owner_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/fractal_owner_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "HP2_CORE_DATA_ROOT=${HP2_UNREAL_ROOT}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
@@ -3247,7 +3279,7 @@ hp2_add_behavior_test(fractal_owner_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(fractal_owner_contracts PROPERTIES LABELS "integration;data-prototype")
 hp2_add_behavior_test(property_link_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_link_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3257,7 +3289,7 @@ hp2_add_behavior_test(property_link_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_link_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(unix_signal_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/unix_signal_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3267,7 +3299,7 @@ hp2_add_behavior_test(unix_signal_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(unix_signal_contracts PROPERTIES LABELS "integration;data-none")
 hp2_add_behavior_test(vm_dispatch_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_dispatch_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3277,7 +3309,7 @@ hp2_add_behavior_test(vm_dispatch_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_dispatch_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_state_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_state_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3287,7 +3319,7 @@ hp2_add_behavior_test(vm_state_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_state_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(class_metadata_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/class_metadata_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3297,7 +3329,7 @@ hp2_add_behavior_test(class_metadata_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(class_metadata_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(class_lifecycle_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/class_lifecycle_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3307,7 +3339,7 @@ hp2_add_behavior_test(class_lifecycle_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(class_lifecycle_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(class_storage_kernel_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/class_storage_kernel_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3317,7 +3349,7 @@ hp2_add_behavior_test(class_storage_kernel_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(class_storage_kernel_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(class_registration_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/class_registration_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3327,7 +3359,7 @@ hp2_add_behavior_test(class_registration_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(class_registration_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_serialization_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_serialization_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3337,7 +3369,7 @@ hp2_add_behavior_test(object_serialization_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_serialization_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(property_construction_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_construction_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3347,7 +3379,7 @@ hp2_add_behavior_test(property_construction_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_construction_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(property_layout_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_layout_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3357,7 +3389,7 @@ hp2_add_behavior_test(property_layout_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_layout_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(expression_archive_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/expression_archive_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3367,7 +3399,7 @@ hp2_add_behavior_test(expression_archive_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(expression_archive_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(metadata_script_tail_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/metadata_script_tail_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3377,7 +3409,7 @@ hp2_add_behavior_test(metadata_script_tail_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(metadata_script_tail_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(metadata_reference_writeback_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/CargoCache"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --lib core_metadata::reference_tests:: -- --test-threads=1
@@ -3385,7 +3417,7 @@ hp2_add_behavior_test(metadata_reference_writeback_contracts "${CMAKE_COMMAND}" 
 set_tests_properties(metadata_reference_writeback_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(canonical_property_export_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/canonical_property_export_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3395,7 +3427,7 @@ hp2_add_behavior_test(canonical_property_export_contracts "${CMAKE_COMMAND}" -E 
 set_tests_properties(canonical_property_export_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_config_reset_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/CargoCache"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --lib object_config::tests:: -- --test-threads=1
@@ -3403,7 +3435,7 @@ hp2_add_behavior_test(object_config_reset_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_config_reset_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(output_device_file_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/CargoCache"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --lib output_device_file::tests:: -- --test-threads=1
@@ -3411,7 +3443,7 @@ hp2_add_behavior_test(output_device_file_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(output_device_file_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(ucc_registry_tuple_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/CargoCache"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-core --lib core_ucc::tests::registry_tuple_delimiters_are_not_part_of_class_identity
@@ -3420,7 +3452,7 @@ hp2_add_behavior_test(ucc_registry_tuple_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(ucc_registry_tuple_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(platform_speech_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/platform_speech_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3430,7 +3462,7 @@ hp2_add_behavior_test(platform_speech_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(platform_speech_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(verification_input_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/verification_input_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3440,7 +3472,7 @@ hp2_add_behavior_test(verification_input_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(verification_input_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(modern_camera_visual_options_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/modern_camera_visual_options_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "CARGO_PROFILE_TEST_OPT_LEVEL=1"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib --
@@ -3452,14 +3484,14 @@ set_tests_properties(modern_camera_visual_options_contracts PROPERTIES
     LABELS "integration;data-none;renderer;wgpu" RUN_SERIAL TRUE RESOURCE_LOCK hp2_gpu TIMEOUT 600)
 hp2_add_behavior_test(game_controller_options_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/game_controller_options_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-platform --lib -- game_controller::tests input_options::tests
     input_pump::tests::controller_invert_y_affects_only_processed_right_y --test-threads=1)
 set_tests_properties(game_controller_options_contracts PROPERTIES LABELS "fast;data-none" RUN_SERIAL TRUE)
 hp2_add_behavior_test(property_archive_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_archive_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3469,7 +3501,7 @@ hp2_add_behavior_test(property_archive_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_archive_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_scalar_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_scalar_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3479,7 +3511,7 @@ hp2_add_behavior_test(vm_scalar_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_scalar_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(property_tag_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_tag_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3489,7 +3521,7 @@ hp2_add_behavior_test(property_tag_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_tag_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(property_value_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_value_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3499,7 +3531,7 @@ hp2_add_behavior_test(property_value_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_value_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(network_archive_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/network_archive_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3509,7 +3541,7 @@ hp2_add_behavior_test(network_archive_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(network_archive_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(startup_defaults_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/startup_defaults_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3519,7 +3551,7 @@ hp2_add_behavior_test(startup_defaults_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(startup_defaults_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(cpp_property_layout_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/cpp_property_layout_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3529,7 +3561,7 @@ hp2_add_behavior_test(cpp_property_layout_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(cpp_property_layout_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(transaction_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/transaction_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3539,7 +3571,7 @@ hp2_add_behavior_test(transaction_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(transaction_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_vector_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_vector_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3549,7 +3581,7 @@ hp2_add_behavior_test(vm_vector_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_vector_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(property_text_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/property_text_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3559,7 +3591,7 @@ hp2_add_behavior_test(property_text_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(property_text_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_convert_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_convert_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3569,7 +3601,7 @@ hp2_add_behavior_test(vm_convert_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_convert_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_string_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_string_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3579,7 +3611,7 @@ hp2_add_behavior_test(vm_string_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_string_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_variable_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_variable_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3589,7 +3621,7 @@ hp2_add_behavior_test(vm_variable_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_variable_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_flow_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_flow_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3599,7 +3631,7 @@ hp2_add_behavior_test(vm_flow_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_flow_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_call_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_call_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3609,7 +3641,7 @@ hp2_add_behavior_test(vm_call_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_call_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_object_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_object_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3619,7 +3651,7 @@ hp2_add_behavior_test(vm_object_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_object_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_registry_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_registry_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3629,7 +3661,7 @@ hp2_add_behavior_test(vm_registry_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_registry_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_frame_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_frame_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3639,7 +3671,7 @@ hp2_add_behavior_test(vm_frame_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_frame_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(vm_locals_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/vm_locals_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3649,7 +3681,7 @@ hp2_add_behavior_test(vm_locals_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(vm_locals_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(array_storage_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/array_storage_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3659,7 +3691,7 @@ hp2_add_behavior_test(array_storage_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(array_storage_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_collections_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_collections_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3669,7 +3701,7 @@ hp2_add_behavior_test(object_collections_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_collections_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(string_storage_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/string_storage_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3679,7 +3711,7 @@ hp2_add_behavior_test(string_storage_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(string_storage_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(map_storage_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/map_storage_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3689,7 +3721,7 @@ hp2_add_behavior_test(map_storage_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(map_storage_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_properties_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_properties_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3699,7 +3731,7 @@ hp2_add_behavior_test(object_properties_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_properties_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(object_construction_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_construction_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3709,7 +3741,7 @@ hp2_add_behavior_test(object_construction_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(object_construction_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(package_file_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/package_file_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3719,7 +3751,7 @@ hp2_add_behavior_test(package_file_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(package_file_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(file_persistence_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/file_persistence_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3729,7 +3761,7 @@ hp2_add_behavior_test(file_persistence_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(file_persistence_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(file_stream_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/file_stream_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3742,7 +3774,7 @@ hp2_add_behavior_test(file_stream_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(file_stream_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(mem_stack_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/mem_stack_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3753,7 +3785,7 @@ hp2_add_behavior_test(mem_stack_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(mem_stack_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(scene_lighting_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/scene_lighting_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3763,7 +3795,7 @@ hp2_add_behavior_test(scene_lighting_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(scene_lighting_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(linker_runtime_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/linker_runtime_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3774,7 +3806,7 @@ hp2_add_behavior_test(linker_runtime_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(linker_runtime_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(math_inline_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/math_inline_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3785,7 +3817,7 @@ hp2_add_behavior_test(math_inline_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(math_inline_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(array_archive_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/array_archive_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3796,7 +3828,7 @@ hp2_add_behavior_test(array_archive_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(array_archive_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(package_flow_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/package_flow_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3807,7 +3839,7 @@ hp2_add_behavior_test(package_flow_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(package_flow_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(paths_bootstrap_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/paths_bootstrap_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3817,7 +3849,7 @@ hp2_add_behavior_test(paths_bootstrap_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(paths_bootstrap_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(runtime_init_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/runtime_init_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3827,7 +3859,7 @@ hp2_add_behavior_test(runtime_init_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(runtime_init_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(core_name_replay "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_name_replay/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3837,7 +3869,7 @@ hp2_add_behavior_test(core_name_replay "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_name_replay PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(decal_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/decal_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3847,7 +3879,7 @@ hp2_add_behavior_test(decal_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(decal_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_process_state_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_process_state_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3857,7 +3889,7 @@ hp2_add_behavior_test(actor_process_state_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_process_state_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_remote_function_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_remote_function_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3867,7 +3899,7 @@ hp2_add_behavior_test(actor_remote_function_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_remote_function_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_unactor_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_unactor_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3877,7 +3909,7 @@ hp2_add_behavior_test(actor_unactor_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_unactor_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(actor_is_animating "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/actor_is_animating/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3888,18 +3920,19 @@ hp2_add_behavior_test(actor_is_animating "${CMAKE_COMMAND}" -E env
 set_tests_properties(actor_is_animating PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(engine_path_define_paths "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_path_define_paths/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
-    --package=hp2-engine --features=compiled-script-catalog
+    # A library unit test present in the default (interpreter) build: no catalog.
+    --package=hp2-engine --lib
     path::tests::active_define_paths_connects_same_class_nodes_and_excludes_player_starts
     -- --exact
 )
 set_tests_properties(engine_path_define_paths PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(package_summary_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/package_summary_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3909,7 +3942,7 @@ hp2_add_behavior_test(package_summary_archive "${CMAKE_COMMAND}" -E env
 set_tests_properties(package_summary_archive PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(class_dependency_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/class_dependency_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3919,7 +3952,7 @@ hp2_add_behavior_test(class_dependency_archive "${CMAKE_COMMAND}" -E env
 set_tests_properties(class_dependency_archive PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(core_net_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/core_net_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3929,7 +3962,7 @@ hp2_add_behavior_test(core_net_archive "${CMAKE_COMMAND}" -E env
 set_tests_properties(core_net_archive PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(linker_name_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/linker_name_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3939,7 +3972,7 @@ hp2_add_behavior_test(linker_name_archive "${CMAKE_COMMAND}" -E env
 set_tests_properties(linker_name_archive PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(linker_record_archive "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/linker_record_archive/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -3993,7 +4026,7 @@ endif()
 if(HP2_TEST_DATA_PRESENT)
     hp2_add_behavior_test(spell_runtime_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/spell_runtime_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test
         --locked
@@ -4009,7 +4042,7 @@ if(HP2_TEST_DATA_PRESENT)
 endif()
 hp2_add_behavior_test(dxt1_codec "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/dxt1_codec/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4021,7 +4054,7 @@ hp2_add_behavior_test(dxt1_codec "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(eaxa_decoder "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/eaxa_decoder/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4033,7 +4066,7 @@ hp2_add_behavior_test(eaxa_decoder "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(replay_roundtrip "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/replay_roundtrip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4046,7 +4079,7 @@ hp2_add_behavior_test(replay_roundtrip "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_parse_semantics "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_parse_semantics/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4059,7 +4092,7 @@ hp2_add_behavior_test(config_ini_parse_semantics "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_typed_getters "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_typed_getters/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4072,7 +4105,7 @@ hp2_add_behavior_test(config_ini_typed_getters "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_set_and_write "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_set_and_write/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4085,7 +4118,7 @@ hp2_add_behavior_test(config_ini_set_and_write "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_rewrite_normalization "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_rewrite_normalization/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4098,7 +4131,7 @@ hp2_add_behavior_test(config_ini_rewrite_normalization "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_cache_filenames "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_cache_filenames/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4111,7 +4144,7 @@ hp2_add_behavior_test(config_ini_cache_filenames "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(config_ini_unicode_roundtrip "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/config_ini_unicode_roundtrip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4124,7 +4157,7 @@ hp2_add_behavior_test(config_ini_unicode_roundtrip "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(audio_lifecycle "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/audio_lifecycle/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4136,7 +4169,7 @@ hp2_add_behavior_test(audio_lifecycle "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(input_edge_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_edge_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4149,7 +4182,7 @@ hp2_add_behavior_test(input_edge_contracts "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(input_axis_order "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_axis_order/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4162,7 +4195,7 @@ hp2_add_behavior_test(input_axis_order "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(input_release_all "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/input_release_all/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4175,7 +4208,7 @@ hp2_add_behavior_test(input_release_all "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(render_lumos_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/render_lumos_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4189,7 +4222,7 @@ hp2_add_behavior_test(render_lumos_contracts "${CMAKE_COMMAND}" -E env
 set_tests_properties(render_lumos_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(render_console_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/render_console_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4202,7 +4235,7 @@ hp2_add_behavior_test(render_console_contracts "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(paused_mouse_history_contract "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/paused_mouse_history_contract/Cargo"
+    "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4216,7 +4249,7 @@ hp2_add_behavior_test(paused_mouse_history_contract "${CMAKE_COMMAND}" -E env
 set_tests_properties(paused_mouse_history_contract PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(mouse_state_round_trip "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/mouse_state_round_trip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4229,7 +4262,7 @@ hp2_add_behavior_test(mouse_state_round_trip "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(window_chrome_round_trip "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/window_chrome_round_trip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4242,7 +4275,7 @@ hp2_add_behavior_test(window_chrome_round_trip "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(joystick_round_trip "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/joystick_round_trip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4255,7 +4288,7 @@ hp2_add_behavior_test(joystick_round_trip "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(data_identity_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/data_identity_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4401,7 +4434,7 @@ endif()
 
 hp2_add_behavior_test(native_typography_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/native_typography_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4414,7 +4447,7 @@ hp2_add_behavior_test(native_typography_contracts "${CMAKE_COMMAND}" -E env
 )
 hp2_add_behavior_test(object_registry_contracts "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/object_registry_contracts/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test
     --locked
     --offline
@@ -4431,7 +4464,7 @@ if(EXISTS "${HP2_UNREAL_ROOT}/System/Engine.u"
         AND EXISTS "${HP2_UNREAL_ROOT}/System/UWindow.u")
     hp2_add_behavior_test(canvas_compatibility_contracts "${CMAKE_COMMAND}" -E env
         "CARGO_HOME=${HP2_CARGO_HOME}"
-        "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/canvas_compatibility_contracts/Cargo"
+        "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
         "HP2_CORE_DATA_ROOT=${HP2_TEST_DATA_ROOT}"
         "${HP2_CARGO_EXECUTABLE}" test
         --locked
@@ -4550,7 +4583,7 @@ if(HP2_TEST_DATA_PRESENT)
 endif()
 hp2_add_behavior_test(wgpu_world_scale_gpu "${CMAKE_COMMAND}" -E env
     "CARGO_HOME=${HP2_CARGO_HOME}"
-    "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/wgpu_surface_round_trip/Cargo"
+    "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
     "${HP2_CARGO_EXECUTABLE}" test --locked --offline
     "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
     --package=hp2-wgpu --lib world_scale
@@ -4564,7 +4597,7 @@ set_tests_properties(wgpu_world_scale_gpu PROPERTIES
 if(APPLE)
         hp2_add_behavior_test(wgpu_draw_arena_gpu "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/wgpu_surface_round_trip/Cargo"
+            "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test
             --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -4578,7 +4611,7 @@ if(APPLE)
         )
         hp2_add_behavior_test(wgpu_lumos_readback "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/wgpu_surface_round_trip/Cargo"
+            "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test
             --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
@@ -4595,7 +4628,7 @@ if(APPLE)
         # tests cover the capture/texture/parse contracts.
         hp2_add_behavior_test(wgpu_surface_round_trip "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/wgpu_surface_round_trip/Cargo"
+            "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test
             --locked
             --offline
@@ -4607,7 +4640,7 @@ if(APPLE)
         )
         hp2_add_behavior_test(texture_p8_bytes_contracts "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/texture_p8_bytes_contracts/Cargo"
+            "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
             --package=hp2-wgpu --lib
@@ -4619,7 +4652,7 @@ if(APPLE)
         # failure, not a skip. This is readback, not real surface presentation.
         hp2_add_behavior_test(texture_p8_upload_round_trip "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/texture_p8_upload_round_trip/Cargo"
+            "CARGO_TARGET_DIR=${HP2_CRATES_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
             --package=hp2-wgpu --lib
@@ -4633,7 +4666,7 @@ if(APPLE)
         )
         hp2_add_behavior_test(engine_p8_upload_contracts "${CMAKE_COMMAND}" -E env
             "CARGO_HOME=${HP2_CARGO_HOME}"
-            "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/Testing/HP2/engine_p8_upload_contracts/Cargo"
+            "CARGO_TARGET_DIR=${HP2_ENGINE_TEST_CARGO_DIR}"
             "${HP2_CARGO_EXECUTABLE}" test --locked --offline
             "--manifest-path=${PROJECT_SOURCE_DIR}/Cargo.toml"
             --package=hp2-engine --features=compiled-script-catalog --features=renderer-wgpu --lib

@@ -98,6 +98,92 @@ class CargoCachePolicyTests(unittest.TestCase):
         (work / "cmake.log").write_text(result.stdout + result.stderr, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def plan(self, commands, logical="/logical dir"):
+        """Run hp2_plan_cargo_prebuild on each command; return (key, command, targets, physical)."""
+        work = ARTIFACTS / self.id().split(".")[-1]
+        work.mkdir(parents=True, exist_ok=True)
+        output = work / "plans.txt"
+        lines = [
+            "cmake_minimum_required(VERSION 3.20)",
+            f"include({quote(str(HELPER))})",
+            'set(HP2_CARGO_EXECUTABLE "/cargo path/cargo")',
+            f"file(WRITE {quote(output.as_posix())} \"\")",
+        ]
+        for command in commands:
+            args = " ".join('"${CMAKE_COMMAND}"' if a == "@CMAKE@" else quote(a) for a in command)
+            lines += [
+                f"hp2_plan_cargo_prebuild(p {quote(logical)} {args})",
+                'list(JOIN p_COMMAND "|" p_COMMAND)',
+                'list(JOIN p_TARGETS "|" p_TARGETS)',
+                f'file(APPEND {quote(output.as_posix())} '
+                '"${p_KEY}\\t${p_COMMAND}\\t${p_TARGETS}\\t${p_PHYSICAL}\\n")',
+            ]
+        fixture = work / "plan.cmake"
+        fixture.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        result = subprocess.run(["cmake", "-P", str(fixture)], cwd=work,
+                                text=True, capture_output=True, check=False)
+        (work / "cmake.log").write_text(result.stdout + result.stderr, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        plans = []
+        for line in output.read_text(encoding="utf-8").splitlines():
+            key, command, targets, physical = line.split("\t")
+            plans.append((key, [a for a in command.split("|") if a],
+                          [a for a in targets.split("|") if a], physical))
+        self.assertEqual(len(plans), len(commands))
+        return plans
+
+    def test_prebuild_drops_filters_and_keeps_build_flags(self):
+        env = ["@CMAKE@", "-E", "env", "CARGO_HOME=/home", "CARGO_TARGET_DIR=/shared cache",
+               "HP2_CORE_DATA_ROOT=/data"]
+        first = env + ["/cargo path/cargo", "test", "--locked", "--offline",
+                       "--manifest-path=/src/Cargo.toml", "--package=hp2-engine",
+                       "--features=b,a", "--config=profile.test.opt-level=1", "--lib",
+                       "some::filter", "--", "--exact", "--ignored"]
+        # Same build: other filter and harness flags, reordered features, split values.
+        second = env[:-1] + ["/cargo path/cargo", "test", "--offline", "-p", "hp2-engine",
+                             "--manifest-path=/src/Cargo.toml", "--features", "a",
+                             "--features=b", "--config", "profile.test.opt-level=1",
+                             "--lib", "other::filter", "--", "--test-threads=1"]
+        (key1, command, targets, physical), (key2, _, _, _) = self.plan([first, second])
+        self.assertTrue(key1.startswith("logical_dir_hp2_engine_"), key1)
+        self.assertEqual(key1, key2)
+        self.assertEqual(targets, ["--lib"])
+        self.assertEqual(physical, "/shared cache")
+        self.assertEqual(Path(command[0]).stem, "cmake")
+        self.assertEqual(command[1:], ["-E", "env",
+                                   "CARGO_HOME=/home", "CARGO_TARGET_DIR=/logical dir",
+                                   "/cargo path/cargo", "test", "--no-run", "--locked", "--offline",
+                                   "--manifest-path=/src/Cargo.toml", "--package=hp2-engine",
+                                   "--features=b,a", "--config=profile.test.opt-level=1"])
+
+    def test_prebuild_keys_separate_different_builds(self):
+        base = ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/d", "/cargo path/cargo", "test",
+                "--package=hp2-core", "--lib", "filter"]
+        variants = [
+            base,
+            base[:6] + ["--features=x"] + base[6:],
+            base[:6] + ["--config=profile.test.opt-level=1"] + base[6:],
+            base[:4] + ["CARGO_ENCODED_RUSTFLAGS=-Cfoo"] + base[4:],
+            base[:7] + ["--test=other"],
+            base[:7],  # no target selection: every default target
+        ]
+        plans = self.plan(variants)
+        keys = [p[0] for p in plans]
+        self.assertTrue(all(keys), keys)
+        self.assertEqual(len(set(keys)), len(keys), keys)
+        self.assertEqual(plans[-1][2], ["<default>"])
+
+    def test_prebuild_skips_unplannable_commands(self):
+        plans = self.plan([
+            ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/d", "python", "script.py"],
+            ["@CMAKE@", "-E", "env", "HOME=/h", "/cargo path/cargo", "test", "--package=a"],
+            ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/d", "/cargo path/cargo", "build", "--package=a"],
+            ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/d", "/cargo path/cargo", "test",
+             "--package=a", "--target-dir=/elsewhere"],
+            ["@CMAKE@", "-E", "env", "CARGO_TARGET_DIR=/d", "/cargo path/cargo", "test", "--workspace"],
+        ])
+        self.assertEqual([p[0] for p in plans], [""] * 5)
+
     def test_workflows_seed_file_api_before_first_configure(self):
         cases = [
             ("ci.yml", {"macos-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64"}),
