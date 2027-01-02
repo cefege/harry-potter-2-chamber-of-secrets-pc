@@ -147,11 +147,7 @@ mod tests {
             let mut calls = Vec::new();
             let error = initialize(|leaf| {
                 calls.push(leaf);
-                if leaf == failure {
-                    Err(fail_at)
-                } else {
-                    Ok(())
-                }
+                if leaf == failure { Err(fail_at) } else { Ok(()) }
             });
             assert_eq!(error, Err(fail_at), "init error at {failure:?}");
             assert_eq!(calls, init[..=fail_at], "init prefix at {failure:?}");
@@ -170,11 +166,7 @@ mod tests {
             let mut calls = Vec::new();
             let error = destroy(|leaf| {
                 calls.push(leaf);
-                if leaf == failure {
-                    Err(fail_at)
-                } else {
-                    Ok(())
-                }
+                if leaf == failure { Err(fail_at) } else { Ok(()) }
             });
             assert_eq!(error, Err(fail_at), "destroy error at {failure:?}");
             assert_eq!(calls, teardown[..=fail_at], "destroy prefix at {failure:?}");
@@ -187,11 +179,7 @@ mod tests {
         assert!(
             initialize(|leaf| {
                 calls.push(leaf);
-                if leaf == InitLeaf::Cache {
-                    Err(())
-                } else {
-                    Ok(())
-                }
+                if leaf == InitLeaf::Cache { Err(()) } else { Ok(()) }
             })
             .is_err()
         );
@@ -210,11 +198,7 @@ mod tests {
         let mut destroyed = Vec::new();
         destroy(|leaf| {
             destroyed.push(leaf);
-            if leaf == DestroyLeaf::LightManager {
-                Err(())
-            } else {
-                Ok(())
-            }
+            if leaf == DestroyLeaf::LightManager { Err(()) } else { Ok(()) }
         })
         .unwrap_err();
         assert_eq!(

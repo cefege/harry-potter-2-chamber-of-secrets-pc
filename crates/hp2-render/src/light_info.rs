@@ -240,13 +240,18 @@ pub fn global_with_ops<O: ComputeOps>(
             }
             LT_BLINK => {
                 let t = ops.owner_time_seconds(p.owner)?;
-                let t = (t * 35.0 * 65536.0) / ((p.light_period + 1) as f32)
-                    + ((p.light_phase << 8) as f32);
-                if app_round(t) & 1 != 0 { p.brightness = 0.0; }
+                let t = (t * 35.0 * 65536.0) / ((p.light_period + 1) as f32) + ((p.light_phase << 8) as f32);
+                if app_round(t) & 1 != 0 {
+                    p.brightness = 0.0;
+                }
             }
             LT_FLICKER => {
                 let random = random_base[(p.owner as usize) & RAND_MASK];
-                if random < 0.5 { p.brightness = 0.0; } else { p.brightness *= random; }
+                if random < 0.5 {
+                    p.brightness = 0.0;
+                } else {
+                    p.brightness *= random;
+                }
             }
             LT_STROBE => {
                 let t = ops.owner_time_seconds(p.owner)?;
@@ -254,7 +259,9 @@ pub fn global_with_ops<O: ComputeOps>(
                     p.strobe_last = t;
                     p.strobe_toggle ^= 1;
                 }
-                if p.strobe_toggle != 0 { p.brightness = 0.0; }
+                if p.strobe_toggle != 0 {
+                    p.brightness = 0.0;
+                }
             }
             LT_SUBTLE_PULSE => {
                 let t = ops.owner_time_seconds(p.owner)?;
@@ -479,11 +486,7 @@ unsafe fn fill_palette(p: &PaletteParams, dst: *mut u8) {
         let b = min_i(fix[0] >> 16, 127) as u8;
         let g = min_i(fix[1] >> 16, 127) as u8;
         let r = min_i(fix[2] >> 16, 127) as u8;
-        let a = if p.volumetric != 0 {
-            min_i(fix[3] >> 16, 127) as u8
-        } else {
-            255
-        };
+        let a = if p.volumetric != 0 { min_i(fix[3] >> 16, 127) as u8 } else { 255 };
         unsafe {
             *entry.add(p.offsets[0] as usize) = b;
             *entry.add(p.offsets[1] as usize) = g;
@@ -510,7 +513,11 @@ fn general<O: ComputeOps>(
     p.rradius = 1.0 / max_f(1.0, p.radius);
     p.rradius_mult = 1.0 / max_f(1.0, p.radius - p.radius_inner);
     let temp = sub(p.actor_location, p.frame_coords.origin);
-    p.location = [dot(temp, p.frame_coords.x_axis), dot(temp, p.frame_coords.y_axis), dot(temp, p.frame_coords.z_axis)];
+    p.location = [
+        dot(temp, p.frame_coords.x_axis),
+        dot(temp, p.frame_coords.y_axis),
+        dot(temp, p.frame_coords.z_axis),
+    ];
     p.brightness = p.light_brightness / 255.0;
     p.max_spec_dir = [0.0; 3];
     ops.copy_effect(if p.light_effect < LE_MAX { p.light_effect } else { 0 }, p.effect_out)?;
@@ -533,7 +540,9 @@ fn general<O: ComputeOps>(
     p.strobe_last = global.strobe_last;
     p.strobe_toggle = global.strobe_toggle;
     let scale = p.brightness * p.level_brightness;
-    for c in &mut p.float_color { *c *= scale; }
+    for c in &mut p.float_color {
+        *c *= scale;
+    }
     p.light_dir = if p.light_source == LD_PLANE { ops.view_vector(p.actor)? } else { [0.0; 3] };
     Ok(())
 }
@@ -636,7 +645,9 @@ pub fn compute_from_actor_with_ops<O: ComputeOps>(
     p: &mut ComputeParams,
 ) -> Result<(), O::Error> {
     general(gm, ops, random_base, p)?;
-    if p.has_map != 0 { surface(ops, p)?; }
+    if p.has_map != 0 {
+        surface(ops, p)?;
+    }
     if p.is_volumetric != 0 {
         let mut vc = p.float_color;
         vc[3] = p.volume_fog * (1.0 / 255.0);
@@ -660,7 +671,11 @@ struct NativeComputeOps<'a> {
 impl ComputeOps for NativeComputeOps<'_> {
     type Error = std::convert::Infallible;
     fn global_hsv(&mut self, hue: u8, saturation: u8, out: &mut [f32; 4]) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.light.global_hsv)(hue, saturation, out.as_mut_ptr().cast())) };
+        unsafe {
+            crate::light_manager::callback(|| {
+                (self.light.global_hsv)(hue, saturation, out.as_mut_ptr().cast())
+            })
+        };
         Ok(())
     }
     fn owner_time_seconds(&mut self, owner: *mut c_void) -> Result<f32, Self::Error> {
@@ -689,30 +704,41 @@ impl ComputeOps for NativeComputeOps<'_> {
         Ok(unsafe { crate::light_manager::callback(|| (self.light.world_light_radius)(actor)) })
     }
     fn copy_effect(&mut self, effect: u32, out: *mut c_void) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::copy_effect(effect, out); }
+        unsafe {
+            crate::light_manager::copy_effect(effect, out);
+        }
         Ok(())
     }
     fn view_vector(&mut self, actor: *mut c_void) -> Result<[f32; 3], Self::Error> {
         let mut out = [0.0; 3];
-        unsafe { crate::light_manager::callback(|| (self.light.view_vector)(actor, out.as_mut_ptr().cast())) };
+        unsafe {
+            crate::light_manager::callback(|| (self.light.view_vector)(actor, out.as_mut_ptr().cast()))
+        };
         Ok(out)
     }
     fn stat_clock(&mut self) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.light.stat_clock)()); }
+        unsafe {
+            crate::light_manager::callback(|| (self.light.stat_clock)());
+        }
         Ok(())
     }
     fn stat_unclock(&mut self) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.light.stat_unclock)()); }
+        unsafe {
+            crate::light_manager::callback(|| (self.light.stat_unclock)());
+        }
         Ok(())
     }
     fn cache_get(&mut self, id: u32, actor: *mut c_void) -> Result<Option<*mut c_void>, Self::Error> {
         let mut color = null_mut();
-        let found = unsafe { crate::light_manager::callback(|| (self.light.cache_get)(id, actor, &mut color)) };
+        let found =
+            unsafe { crate::light_manager::callback(|| (self.light.cache_get)(id, actor, &mut color)) };
         Ok((found != 0).then_some(color))
     }
     fn cache_create(&mut self, id: u32, actor: *mut c_void, size: u32) -> Result<*mut c_void, Self::Error> {
         let mut color = null_mut();
-        unsafe { crate::light_manager::callback(|| (self.light.cache_create)(id, actor, size, &mut color)); }
+        unsafe {
+            crate::light_manager::callback(|| (self.light.cache_create)(id, actor, size, &mut color));
+        }
         Ok(color)
     }
     fn map_uncoords(&mut self, coords: &LightCoords) -> Result<LightCoords, Self::Error> {
@@ -745,7 +771,6 @@ pub fn compute_from_actor(
         Err(never) => match never {},
     }
 }
-
 
 /// `LightInfoDistCompare`: `2*(A->Location.Z < B->Location.Z) - 1`.
 pub fn dist_compare(a: [f32; 3], b: [f32; 3]) -> i32 {

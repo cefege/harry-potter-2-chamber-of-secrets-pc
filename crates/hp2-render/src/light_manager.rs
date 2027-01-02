@@ -167,9 +167,7 @@ unsafe fn initialize_tables(
 ) {
     unsafe {
         if initialize_static_fields {
-            (*state).FinalLight = ptr::addr_of_mut!((*state).FirstLight)
-                .cast::<LightInfo>()
-                .add(256);
+            (*state).FinalLight = ptr::addr_of_mut!((*state).FirstLight).cast::<LightInfo>().add(256);
             let kinds = [0, 0, 0, 0, 1, 3, 4, 0, 8, 5, 6, 0, 8, 10, 11, 0, 7, 9, 2, 0];
             for (index, kind) in kinds.into_iter().enumerate() {
                 (*state).Effects[index] = Effect {
@@ -322,7 +320,12 @@ unsafe fn spatial_marshal(
         let dest_len = (uclamp * vclamp).max(0) as usize;
         let mut view = FVector { x: 0.0, y: 0.0, z: 0.0 };
         if kind == light::Spatial::Spotlight {
-            callback(|| (light_services.view_vector)((*info.cast::<LightInfo>()).Actor, (&mut view as *mut FVector).cast()));
+            callback(|| {
+                (light_services.view_vector)(
+                    (*info.cast::<LightInfo>()).Actor,
+                    (&mut view as *mut FVector).cast(),
+                )
+            });
         }
         spatial_apply_with_gmath(
             &light::GMath::new(&render),
@@ -633,25 +636,37 @@ pub unsafe fn setup_actor_with_ops<O: ActorSetupOps>(
         (*state).SpecMinCos = (*input).begin.spec_min_cos;
         (*state).AmbientVector = (*input).begin.ambient;
         ops.read_gate(input, 0)?;
-        if (*input).unlit != 0 { return Ok(0); }
+        if (*input).unlit != 0 {
+            return Ok(0);
+        }
         ops.read_gate(input, 1)?;
-        if (*input).leaf == -1 { return Ok(0); }
+        if (*input).leaf == -1 {
+            return Ok(0);
+        }
         ops.read_gate(input, 2)?;
-        if (*input).leaves == 0 { return Ok(0); }
+        if (*input).leaves == 0 {
+            return Ok(0);
+        }
         ops.read_gate(input, 3)?;
-        if (*input).rend_map != 5 { return Ok(0); }
+        if (*input).rend_map != 5 {
+            return Ok(0);
+        }
         ops.read_gate(input, 4)?;
-        if (*input).no_lighting != 0 { return Ok(0); }
+        if (*input).no_lighting != 0 {
+            return Ok(0);
+        }
         ops.read_cache(input)?;
         (*input).candidates.delta = (((*input).delta_time * 768.0) as i32).clamp(0, 255);
         let mut block = ops.cache_get((*input).cache_id)?;
         let first = block.is_null();
         if first {
-            block = ops.cache_create(
-                (*input).cache_id,
-                ((light_actor::MAX_ACTOR_LIGHTS + 1)
-                    * std::mem::size_of::<light_actor::SenderEntry>()) as u64,
-            )?.as_ptr();
+            block = ops
+                .cache_create(
+                    (*input).cache_id,
+                    ((light_actor::MAX_ACTOR_LIGHTS + 1) * std::mem::size_of::<light_actor::SenderEntry>())
+                        as u64,
+                )?
+                .as_ptr();
             block.cast::<i32>().write(0);
         }
         ops.read_candidates(input)?;
@@ -660,10 +675,7 @@ pub unsafe fn setup_actor_with_ops<O: ActorSetupOps>(
             ops.candidate_ops(),
             &mut (*state).Consider,
             &(*input).candidates,
-            std::slice::from_raw_parts_mut(
-                block.cast::<u8>().add(16).cast(),
-                light_actor::MAX_ACTOR_LIGHTS,
-            ),
+            std::slice::from_raw_parts_mut(block.cast::<u8>().add(16).cast(), light_actor::MAX_ACTOR_LIGHTS),
             &mut *block.cast::<i32>(),
         )?;
         let mut tail = light_actor::SetupTailIo {
@@ -700,7 +712,9 @@ impl light_actor::CandidateOps for NativeActorSetupOps<'_> {
         Ok(unsafe { callback(|| (self.svc.line_check)(actor, light)) != 0 })
     }
     fn add_light(&mut self, actor: *mut c_void, light: *mut c_void) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.svc.add_light)(actor, light)); }
+        unsafe {
+            callback(|| (self.svc.add_light)(actor, light));
+        }
         Ok(())
     }
 }
@@ -708,15 +722,21 @@ impl light_actor::CandidateOps for NativeActorSetupOps<'_> {
 impl light_actor::SetupTailOps for NativeActorSetupOps<'_> {
     type Error = std::convert::Infallible;
     fn compute_light(&mut self, index: u32, frame: *mut c_void) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.svc.light_compute)(index, frame)); }
+        unsafe {
+            callback(|| (self.svc.light_compute)(index, frame));
+        }
         Ok(())
     }
     fn stat_vtric_inc(&mut self) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.svc.stat_vtric_inc)()); }
+        unsafe {
+            callback(|| (self.svc.stat_vtric_inc)());
+        }
         Ok(())
     }
     fn stat_mesh_light_add(&mut self, count: u32) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.svc.stat_mesh_light_add)(count)); }
+        unsafe {
+            callback(|| (self.svc.stat_mesh_light_add)(count));
+        }
         Ok(())
     }
 }
@@ -726,27 +746,39 @@ impl ActorSetupOps for NativeActorSetupOps<'_> {
     type Candidate = Self;
     type Tail = Self;
     fn mark_begin(&mut self) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.svc.surf_gmem_mark)(0, 0)); }
+        unsafe {
+            callback(|| (self.svc.surf_gmem_mark)(0, 0));
+        }
         Ok(())
     }
     fn read_context(&mut self, input: *mut ActorInput, field: u32) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.read_context)(input, field)); }
+        unsafe {
+            callback(|| (self.leaves.read_context)(input, field));
+        }
         Ok(())
     }
     fn set_zone(&mut self) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.set_zone)()); }
+        unsafe {
+            callback(|| (self.leaves.set_zone)());
+        }
         Ok(())
     }
     fn read_begin(&mut self, input: *mut ActorInput) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.read_begin)(input)); }
+        unsafe {
+            callback(|| (self.leaves.read_begin)(input));
+        }
         Ok(())
     }
     fn read_gate(&mut self, input: *mut ActorInput, field: u32) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.read_gate)(input, field)); }
+        unsafe {
+            callback(|| (self.leaves.read_gate)(input, field));
+        }
         Ok(())
     }
     fn read_cache(&mut self, input: *mut ActorInput) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.read_cache)(input)); }
+        unsafe {
+            callback(|| (self.leaves.read_cache)(input));
+        }
         Ok(())
     }
     fn cache_get(&mut self, id: u64) -> Result<*mut c_void, Self::Error> {
@@ -757,11 +789,17 @@ impl ActorSetupOps for NativeActorSetupOps<'_> {
         Ok(std::ptr::NonNull::new(data).expect("GCache.Create returned null"))
     }
     fn read_candidates(&mut self, input: *mut ActorInput) -> Result<(), Self::Error> {
-        unsafe { callback(|| (self.leaves.read_candidates)(input)); }
+        unsafe {
+            callback(|| (self.leaves.read_candidates)(input));
+        }
         Ok(())
     }
-    fn candidate_ops(&mut self) -> &mut Self::Candidate { self }
-    fn tail_ops(&mut self) -> &mut Self::Tail { self }
+    fn candidate_ops(&mut self) -> &mut Self::Candidate {
+        self
+    }
+    fn tail_ops(&mut self) -> &mut Self::Tail {
+        self
+    }
 }
 
 /// Runs actor light setup through the native light services and leaves.
@@ -769,11 +807,7 @@ impl ActorSetupOps for NativeActorSetupOps<'_> {
 /// # Safety
 /// Same as `setup_actor_with_ops`; in addition every callback in `svc` and `leaves` must be
 /// callable for the duration of the call.
-pub unsafe fn setup_actor(
-    svc: &Hp2LightServices,
-    leaves: &ActorLeaves,
-    input: *mut ActorInput,
-) -> u32 {
+pub unsafe fn setup_actor(svc: &Hp2LightServices, leaves: &ActorLeaves, input: *mut ActorInput) -> u32 {
     let mut ops = NativeActorSetupOps::new(svc, leaves);
     match unsafe { setup_actor_with_ops(&mut ops, input) } {
         Ok(result) => result,
@@ -817,11 +851,7 @@ pub unsafe fn pop_unlock() -> *mut c_void {
 /// # Safety
 /// The single renderer thread must have completed actor or surface setup.
 pub unsafe fn light_count() -> usize {
-    unsafe {
-        (*state())
-            .LastLight
-            .offset_from(ptr::addr_of!((*state()).FirstLight).cast()) as usize
-    }
+    unsafe { (*state()).LastLight.offset_from(ptr::addr_of!((*state()).FirstLight).cast()) as usize }
 }
 
 /// `LightSvcHasRoom()`: `LastLight < FinalLight`.
@@ -903,11 +933,7 @@ pub unsafe fn vtric_push(i: u32) {
 /// # Safety
 /// The manager must be initialized.
 pub unsafe fn vtric_count() -> u32 {
-    unsafe {
-        (*state())
-            .LastVtric
-            .offset_from(ptr::addr_of!((*state()).FirstVtric).cast()) as u32
-    }
+    unsafe { (*state()).LastVtric.offset_from(ptr::addr_of!((*state()).FirstVtric).cast()) as u32 }
 }
 
 unsafe extern "C" fn vtric_compare(a: *const c_void, b: *const c_void) -> std::os::raw::c_int {
@@ -1093,16 +1119,8 @@ pub unsafe fn fog_light_at(info: *const LightInfo) -> light::FogLight {
             (0, 0)
         };
         light::FogLight {
-            location: FVector {
-                x: info.Location[0],
-                y: info.Location[1],
-                z: info.Location[2],
-            },
-            light_dir: FVector {
-                x: info.LightDir[0],
-                y: info.LightDir[1],
-                z: info.LightDir[2],
-            },
+            location: FVector { x: info.Location[0], y: info.Location[1], z: info.Location[2] },
+            light_dir: FVector { x: info.LightDir[0], y: info.LightDir[1], z: info.LightDir[2] },
             float_color: info.FloatColor,
             radius: info.Radius,
             rradius_mult: info.RRadiusMult,
@@ -1126,11 +1144,7 @@ pub unsafe fn fog_vtric_at(info: *const LightInfo) -> light::FogVtric {
         let info = &*info;
         let a = &*(info.Actor as *const AActor);
         light::FogVtric {
-            location: FVector {
-                x: info.Location[0],
-                y: info.Location[1],
-                z: info.Location[2],
-            },
+            location: FVector { x: info.Location[0], y: info.Location[1], z: info.Location[2] },
             vol_radius_squared: info.VolRadiusSquared,
             rvol_radius: info.RVolRadius,
             rvol_radius_squared: info.RVolRadiusSquared,
@@ -1146,11 +1160,7 @@ pub unsafe fn fog_vtric_at(info: *const LightInfo) -> light::FogVtric {
 /// # Safety
 /// The concrete manager must be initialized, its current setup must remain
 /// live, and calls must obey the SDK renderer's single-threaded lifetime.
-pub unsafe fn light_and_fog(
-    services: &Hp2RenderServices,
-    vertex: &mut light::FogVertex,
-    flags: u32,
-) -> bool {
+pub unsafe fn light_and_fog(services: &Hp2RenderServices, vertex: &mut light::FogVertex, flags: u32) -> bool {
     unsafe { light_and_fog_with_gmath(&light::GMath::new(services), vertex, flags) }
 }
 
@@ -1171,14 +1181,9 @@ pub unsafe fn light_and_fog_with_gmath(
             specular: (*s).Specular,
             spec_min_cos: (*s).SpecMinCos,
         };
-        let n = if flags & light::PF_UNLIT == 0 {
-            light_count()
-        } else {
-            0
-        };
+        let n = if flags & light::PF_UNLIT == 0 { light_count() } else { 0 };
         let nv = if flags & (light::PF_UNLIT | light::PF_RENDER_FOG) == light::PF_RENDER_FOG {
-            (*s).LastVtric
-                .offset_from(ptr::addr_of!((*s).FirstVtric).cast()) as usize
+            (*s).LastVtric.offset_from(ptr::addr_of!((*s).FirstVtric).cast()) as usize
         } else {
             0
         };
@@ -1186,15 +1191,7 @@ pub unsafe fn light_and_fog_with_gmath(
         let first_vtric: *const *mut LightInfo = ptr::addr_of!((*s).FirstVtric).cast();
         let lights = (0..n).map(|i| fog_light_at(first_light.add(i)));
         let volumes = (0..nv).map(|i| fog_vtric_at(*first_vtric.add(i)));
-        light::light_and_fog(
-            gmath,
-            &params,
-            vertex,
-            flags,
-            lights,
-            volumes,
-            &mut (*s).FogRejectionMethod,
-        )
+        light::light_and_fog(gmath, &params, vertex, flags, lights, volumes, &mut (*s).FogRejectionMethod)
     }
 }
 

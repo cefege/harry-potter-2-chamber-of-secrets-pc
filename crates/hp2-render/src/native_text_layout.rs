@@ -21,9 +21,7 @@ pub struct Prepared {
 /// # Safety
 /// `text` addresses `length` readable units of the indicated width.
 pub unsafe fn units(text: *const c_void, length: usize, unit_bytes: u32) -> Vec<u32> {
-    (0..length)
-        .map(|i| unsafe { unit(text, i, unit_bytes) })
-        .collect()
+    (0..length).map(|i| unsafe { unit(text, i, unit_bytes) }).collect()
 }
 
 unsafe fn unit(text: *const c_void, index: usize, width: u32) -> u32 {
@@ -39,12 +37,7 @@ unsafe fn unit(text: *const c_void, index: usize, width: u32) -> u32 {
 
 /// # Safety
 /// A non-null `text` addresses `length` readable native units.
-pub unsafe fn preprocess(
-    text: *const c_void,
-    length: i32,
-    unit_bytes: u32,
-    amp: bool,
-) -> Option<Prepared> {
+pub unsafe fn preprocess(text: *const c_void, length: i32, unit_bytes: u32, amp: bool) -> Option<Prepared> {
     if text.is_null() || length < 0 || !matches!(unit_bytes, 1 | 2 | 4) {
         return None;
     }
@@ -78,13 +71,9 @@ pub unsafe fn preprocess(
         let mut encoded = [0u16; 2];
         let encoded = ch.encode_utf16(&mut encoded);
         out.text.extend_from_slice(encoded);
-        out.source_ends
-            .extend(core::iter::repeat_n(index as i32 + 1, encoded.len()));
+        out.source_ends.extend(core::iter::repeat_n(index as i32 + 1, encoded.len()));
         if escaped && scalar != b'&' as u32 {
-            out.underlines.push(Range {
-                location: start as isize,
-                length: encoded.len() as isize,
-            });
+            out.underlines.push(Range { location: start as isize, length: encoded.len() as isize });
         }
         index += 1;
     }
@@ -160,14 +149,9 @@ pub fn valid_point_size(v: f64) -> bool {
 }
 pub fn point_size64(v: f64) -> Option<u32> {
     let scaled = v * 64.0;
-    (scaled.is_finite() && scaled > 0.0 && scaled <= u32::MAX as f64 - 0.5)
-        .then(|| scaled.round() as u32)
+    (scaled.is_finite() && scaled > 0.0 && scaled <= u32::MAX as f64 - 0.5).then(|| scaled.round() as u32)
 }
-pub fn visible_end(
-    clusters: impl Iterator<Item = (Range, i32)>,
-    visible: i32,
-    full: usize,
-) -> usize {
+pub fn visible_end(clusters: impl Iterator<Item = (Range, i32)>, visible: i32, full: usize) -> usize {
     if visible <= 0 {
         return full;
     }
@@ -202,10 +186,7 @@ pub fn raster_rectangle(bounds: [f64; 4], drawable: bool, page: i32) -> Option<[
     Some([min_x, min_y, width, height])
 }
 pub fn draw_offset(position: [f64; 2], bounds: [f64; 4]) -> [f64; 2] {
-    [
-        position[0] + bounds[0].floor(),
-        position[1] - bounds[3].ceil(),
-    ]
+    [position[0] + bounds[0].floor(), position[1] - bounds[3].ceil()]
 }
 
 #[cfg(test)]
@@ -214,24 +195,11 @@ mod tests {
 
     #[test]
     fn escaped_supplementary_scalar_keeps_original_source_end() {
-        let source = [
-            b'&' as u32,
-            0x1f9d9,
-            b'&' as u32,
-            b'&' as u32,
-            b'&' as u32,
-            0,
-        ];
+        let source = [b'&' as u32, 0x1f9d9, b'&' as u32, b'&' as u32, b'&' as u32, 0];
         let p = unsafe { preprocess(source.as_ptr().cast(), 6, 4, true) }.unwrap();
         assert_eq!(p.text, [0xd83e, 0xddd9, b'&' as u16]);
         assert_eq!(p.source_ends, [2, 2, 4]);
-        assert_eq!(
-            p.underlines,
-            [Range {
-                location: 0,
-                length: 2
-            }]
-        );
+        assert_eq!(p.underlines, [Range { location: 0, length: 2 }]);
     }
 
     #[test]
@@ -244,22 +212,7 @@ mod tests {
 
     #[test]
     fn visible_source_never_splits_a_ligature_or_surrogate_cluster() {
-        let clusters = [
-            (
-                Range {
-                    location: 0,
-                    length: 2,
-                },
-                2,
-            ),
-            (
-                Range {
-                    location: 2,
-                    length: 3,
-                },
-                5,
-            ),
-        ];
+        let clusters = [(Range { location: 0, length: 2 }, 2), (Range { location: 2, length: 3 }, 5)];
         assert_eq!(visible_end(clusters.into_iter(), 1, 5), 0);
         assert_eq!(visible_end(clusters.into_iter(), 4, 5), 2);
         assert_eq!(visible_end(clusters.into_iter(), 0, 5), 5);
@@ -268,16 +221,10 @@ mod tests {
     #[test]
     fn raster_rounding_preserves_negative_bearings_and_padding_limit() {
         let bounds = [-0.2, -3.1, 4.2, 8.1];
-        assert_eq!(
-            raster_rectangle(bounds, true, 15),
-            Some([-1.0, -4.0, 6.0, 13.0])
-        );
+        assert_eq!(raster_rectangle(bounds, true, 15), Some([-1.0, -4.0, 6.0, 13.0]));
         assert_eq!(raster_rectangle(bounds, true, 14), None);
         assert_eq!(draw_offset([7.5, 12.0], bounds), [6.5, 3.0]);
-        assert_eq!(
-            raster_rectangle([0.0, 0.0, f64::INFINITY, 1.0], true, 1024),
-            None
-        );
+        assert_eq!(raster_rectangle([0.0, 0.0, f64::INFINITY, 1.0], true, 1024), None);
     }
 
     #[test]

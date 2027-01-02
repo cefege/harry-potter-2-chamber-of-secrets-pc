@@ -147,9 +147,7 @@ pub fn actor_begin(io: &mut ActorBeginIo) {
     let c = if io.ambient_glow != 255 {
         io.ambient_glow as f32 / 255.0
     } else {
-        f64::from(io.time * 8.0)
-            .sin()
-            .mul_add(f64::from(0.2f32), 0.25) as f32
+        f64::from(io.time * 8.0).sin().mul_add(f64::from(0.2f32), 0.25) as f32
     };
     io.diffuse = diffuse;
     io.specular = specular;
@@ -233,8 +231,7 @@ pub fn consider_add(set: &mut LightConsiderSet, rec: &mut LightRec, factor: u8) 
     let dist_sq = dx * dx + dy * dy + dz * dz;
     let radius = rec.radius;
     if rec.special_lit == set.actor_special_lit && dist_sq < radius * radius {
-        rec.lighting_tag =
-            app_round((1.0 - sqrt_plain(dist_sq) / radius) * rec.brightness as f32 * 1024.0);
+        rec.lighting_tag = app_round((1.0 - sqrt_plain(dist_sq) / radius) * rec.brightness as f32 * 1024.0);
         rec.extra_tag = set.tag;
         rec.special_tag = factor as i32;
         set.recs[set.num as usize] = *rec;
@@ -283,17 +280,13 @@ pub fn consider_sort(recs: &mut [LightRec]) {
             loop {
                 loop {
                     inner.0 += 1;
-                    if !(inner.0 <= cur.1
-                        && compare(&recs[inner.0 as usize], &recs[cur.0 as usize]) <= 0)
-                    {
+                    if !(inner.0 <= cur.1 && compare(&recs[inner.0 as usize], &recs[cur.0 as usize]) <= 0) {
                         break;
                     }
                 }
                 loop {
                     inner.1 -= 1;
-                    if !(inner.1 > cur.0
-                        && compare(&recs[inner.1 as usize], &recs[cur.0 as usize]) >= 0)
-                    {
+                    if !(inner.1 > cur.0 && compare(&recs[inner.1 as usize], &recs[cur.0 as usize]) >= 0) {
                         break;
                     }
                 }
@@ -399,11 +392,7 @@ pub trait CandidateOps {
     }
 }
 
-unsafe fn fill_rec<O: CandidateOps>(
-    ops: &mut O,
-    light: *mut c_void,
-    rec: &mut LightRec,
-) {
+unsafe fn fill_rec<O: CandidateOps>(ops: &mut O, light: *mut c_void, rec: &mut LightRec) {
     unsafe {
         let l = &*(light as *const AActor);
         rec.actor = light;
@@ -445,12 +434,7 @@ unsafe fn model_light(index: i32) -> *mut c_void {
     }
 }
 
-fn add_candidate<O: CandidateOps>(
-    ops: &mut O,
-    set: &mut LightConsiderSet,
-    light: *mut c_void,
-    factor: u8,
-) {
+fn add_candidate<O: CandidateOps>(ops: &mut O, set: &mut LightConsiderSet, light: *mut c_void, factor: u8) {
     let mut rec: LightRec = unsafe { std::mem::zeroed() };
     unsafe { fill_rec(ops, light, &mut rec) };
     if consider_add(set, &mut rec, factor) {
@@ -493,11 +477,7 @@ pub fn collect_candidates_with<O: CandidateOps>(
         link = next;
     }
     consider_sort(&mut set.recs[..set.num as usize]);
-    let input = LightVisIn {
-        delta: io.delta,
-        frame_count: io.frame_count,
-        first_see: io.first_see,
-    };
+    let input = LightVisIn { delta: io.delta, frame_count: io.frame_count, first_see: io.first_see };
     consider_visibility(ops, set, &input, io.actor)?;
     for rec in &set.recs[..set.num as usize] {
         unsafe { write_back(rec.actor, rec) };
@@ -520,7 +500,9 @@ impl CandidateOps for NativeCandidateOps<'_> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.line_check)(actor, light)) != 0 })
     }
     fn add_light(&mut self, actor: *mut c_void, light: *mut c_void) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.add_light)(actor, light)); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.add_light)(actor, light));
+        }
         Ok(())
     }
 }
@@ -555,14 +537,10 @@ pub struct CandidateIo {
 
 const _: () = assert!(std::mem::size_of::<CandidateIo>() == 48);
 
-
 /// Sender cache compaction (found path): drops entries whose actor is no
 /// longer live. `alive` is the shell's `GetIndexedObject`/`bDeleteMe` test.
 /// Returns the new count.
-pub fn senders_compact(
-    entries: &mut [SenderEntry],
-    mut alive: impl FnMut(&SenderEntry) -> bool,
-) -> i32 {
+pub fn senders_compact(entries: &mut [SenderEntry], mut alive: impl FnMut(&SenderEntry) -> bool) -> i32 {
     let mut new_num = 0usize;
     for i in 0..entries.len() {
         if new_num != i {
@@ -584,11 +562,7 @@ pub fn senders_recache(set: &LightConsiderSet, entries: &mut [SenderEntry]) -> i
             break;
         }
         if rec.special_tag > 1 {
-            entries[num] = SenderEntry {
-                actor: rec.actor,
-                factor: rec.special_tag as u8,
-                index: rec.index,
-            };
+            entries[num] = SenderEntry { actor: rec.actor, factor: rec.special_tag as u8, index: rec.index };
             num += 1;
         }
     }
@@ -613,12 +587,7 @@ pub fn color_scale(color: &mut [f32; 4], special_tag: i32, dark: bool) {
 /// One light's contribution to `LightParticleSystem`:
 /// `LightColor += ScaledColor * Intensity * Intensity`,
 /// `Intensity = MaxSpecDir | LightDir`.
-pub fn particle_accumulate(
-    acc: &mut [f32; 4],
-    scaled: &[f32; 4],
-    max_spec: [f32; 3],
-    light_dir: [f32; 3],
-) {
+pub fn particle_accumulate(acc: &mut [f32; 4], scaled: &[f32; 4], max_spec: [f32; 3], light_dir: [f32; 3]) {
     let intensity = dot(max_spec, light_dir);
     for k in 0..4 {
         acc[k] += scaled[k] * intensity * intensity;
@@ -650,10 +619,7 @@ pub trait SetupTailOps {
     fn stat_mesh_light_add(&mut self, count: u32) -> Result<(), Self::Error>;
 }
 
-pub fn setup_tail_with_ops<O: SetupTailOps>(
-    ops: &mut O,
-    io: &mut SetupTailIo,
-) -> Result<(), O::Error> {
+pub fn setup_tail_with_ops<O: SetupTailOps>(ops: &mut O, io: &mut SetupTailIo) -> Result<(), O::Error> {
     let mut link = io.volumetrics;
     while !link.is_null() && unsafe { crate::light_manager::light_has_room() } {
         io.result |= crate::light::PF_RENDER_FOG;
@@ -687,7 +653,9 @@ pub fn setup_tail_with_ops<O: SetupTailOps>(
         }
     }
     let vtrics = unsafe { crate::light_manager::vtric_count() };
-    if vtrics != 0 { unsafe { crate::light_manager::vtric_sort(vtrics) }; }
+    if vtrics != 0 {
+        unsafe { crate::light_manager::vtric_sort(vtrics) };
+    }
     ops.stat_mesh_light_add(count)?;
     Ok(())
 }
@@ -697,15 +665,21 @@ struct NativeSetupTailOps<'a>(&'a Hp2LightServices);
 impl SetupTailOps for NativeSetupTailOps<'_> {
     type Error = std::convert::Infallible;
     fn compute_light(&mut self, index: u32, frame: *mut c_void) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.light_compute)(index, frame)); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.light_compute)(index, frame));
+        }
         Ok(())
     }
     fn stat_vtric_inc(&mut self) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.stat_vtric_inc)()); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.stat_vtric_inc)());
+        }
         Ok(())
     }
     fn stat_mesh_light_add(&mut self, count: u32) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.stat_mesh_light_add)(count)); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.stat_mesh_light_add)(count));
+        }
         Ok(())
     }
 }
@@ -737,11 +711,15 @@ struct NativeFinishActorOps<'a>(&'a Hp2LightServices);
 impl FinishActorOps for NativeFinishActorOps<'_> {
     type Error = std::convert::Infallible;
     fn mark_pop(&mut self) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.mark_pop)()); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.mark_pop)());
+        }
         Ok(())
     }
     fn unlock_one(&mut self) -> Result<(), Self::Error> {
-        unsafe { crate::light_manager::callback(|| (self.0.unlock_one)()); }
+        unsafe {
+            crate::light_manager::callback(|| (self.0.unlock_one)());
+        }
         Ok(())
     }
 }

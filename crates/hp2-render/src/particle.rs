@@ -17,8 +17,7 @@ pub const FVF_OUT_YMIN: u8 = 0x10;
 pub const FVF_OUT_YMAX: u8 = 0x20;
 pub const FVF_OUT_NEAR: u8 = 0x40;
 /// `FVF_OutAll` from `UnParticleRn.cpp:40`.
-pub const FVF_OUT_ALL: u8 =
-    FVF_OUT_NEAR | FVF_OUT_XMIN | FVF_OUT_YMIN | FVF_OUT_XMAX | FVF_OUT_YMAX;
+pub const FVF_OUT_ALL: u8 = FVF_OUT_NEAR | FVF_OUT_XMIN | FVF_OUT_YMIN | FVF_OUT_XMAX | FVF_OUT_YMAX;
 
 /// The `FSceneNode` fields `UnParticleRn.cpp` reads, in the order the
 /// C++ forwarder packs them. `#[repr(C)]` so C++ can build it by value.
@@ -139,23 +138,10 @@ pub fn compute_clip_codes_2d(frame: &ParticleFrame, c: &FVector, dx: f32, dy: f3
     clip_xp -= 2.0 * dx;
     clip_ym -= 2.0 * dy;
     clip_yp -= 2.0 * dy;
-    (if is_negative_float(clip_xm) {
-        FVF_OUT_XMIN
-    } else {
-        0
-    }) | (if is_negative_float(clip_xp) {
-        FVF_OUT_XMAX
-    } else {
-        0
-    }) | (if is_negative_float(clip_ym) {
-        FVF_OUT_YMIN
-    } else {
-        0
-    }) | (if is_negative_float(clip_yp) {
-        FVF_OUT_YMAX
-    } else {
-        0
-    })
+    (if is_negative_float(clip_xm) { FVF_OUT_XMIN } else { 0 })
+        | (if is_negative_float(clip_xp) { FVF_OUT_XMAX } else { 0 })
+        | (if is_negative_float(clip_ym) { FVF_OUT_YMIN } else { 0 })
+        | (if is_negative_float(clip_yp) { FVF_OUT_YMAX } else { 0 })
 }
 
 /// `CombineClipCodes`: OR of the outcodes, or `FVF_OUT_ALL` if all share a
@@ -177,11 +163,7 @@ pub fn combine_clip_codes(verts: &[FTransTexture]) -> u8 {
 /// `lerp(FLOAT, const FVector&, const FVector&, FVector&)`:
 /// `a + f*(b-a)` fused as `fma(f, b-a, a)`.
 pub fn lerp_vector(f: f32, a: &FVector, b: &FVector) -> FVector {
-    FVector {
-        x: madd(f, b.x - a.x, a.x),
-        y: madd(f, b.y - a.y, a.y),
-        z: madd(f, b.z - a.z, a.z),
-    }
+    FVector { x: madd(f, b.x - a.x, a.x), y: madd(f, b.y - a.y, a.y), z: madd(f, b.z - a.z, a.z) }
 }
 
 /// `lerp(FLOAT, const FPlane&, const FPlane&, FPlane&)`, same fusion.

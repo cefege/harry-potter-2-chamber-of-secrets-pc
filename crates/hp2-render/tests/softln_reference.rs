@@ -17,11 +17,7 @@ fn hex_f32(word: &str) -> f32 {
 }
 
 fn vec3(words: &[&str]) -> FVector {
-    FVector {
-        x: hex_f32(words[0]),
-        y: hex_f32(words[1]),
-        z: hex_f32(words[2]),
-    }
+    FVector { x: hex_f32(words[0]), y: hex_f32(words[1]), z: hex_f32(words[2]) }
 }
 
 fn assert_vec_bits(got: FVector, want: FVector, ctx: &str) {
@@ -64,12 +60,8 @@ fn project_matches_original_cpp_capture_bit_for_bit() {
         let rend_map: i32 = t[0].parse().expect("map");
         let v = vec3(&t[1..4]);
         let origin = vec3(&t[4..7]);
-        let coords = FCoords {
-            origin,
-            x_axis: vec3(&t[7..10]),
-            y_axis: vec3(&t[10..13]),
-            z_axis: vec3(&t[13..16]),
-        };
+        let coords =
+            FCoords { origin, x_axis: vec3(&t[7..10]), y_axis: vec3(&t[10..13]), z_axis: vec3(&t[13..16]) };
         let frame = ScreenFrame {
             rend_map,
             coords,
@@ -105,21 +97,9 @@ fn deproject_matches_original_cpp_capture_bit_for_bit() {
             rend_map,
             coords: FCoords {
                 origin,
-                x_axis: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                y_axis: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                z_axis: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
+                x_axis: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                y_axis: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                z_axis: FVector { x: 0.0, y: 0.0, z: 0.0 },
             },
             zoom: hex_f32(t[3]),
             fx2: hex_f32(t[4]),

@@ -63,12 +63,10 @@ pub struct Hp2LightServices {
     pub global_hsv: unsafe extern "C" fn(hue: u8, sat: u8, out: *mut c_void),
     /// SDK cache lookup with a slot reserved by `light_manager::reserve_slot`.
     /// Stores the data pointer in `out`. Returns 1 when found.
-    pub cache_get:
-        unsafe extern "C" fn(kind: u32, actor: *mut c_void, out: *mut *mut c_void) -> u32,
+    pub cache_get: unsafe extern "C" fn(kind: u32, actor: *mut c_void, out: *mut *mut c_void) -> u32,
     /// SDK cache creation using `light_manager::previous_slot`, retaining the
     /// preceding miss's reserved slot. Stores the data pointer in `out`.
-    pub cache_create:
-        unsafe extern "C" fn(kind: u32, actor: *mut c_void, size: u32, out: *mut *mut c_void),
+    pub cache_create: unsafe extern "C" fn(kind: u32, actor: *mut c_void, size: u32, out: *mut *mut c_void),
     /// `STAT(clock(GStat.ExtraTime))`.
     pub stat_clock: unsafe extern "C" fn(),
     /// `STAT(unclock(GStat.ExtraTime))`.
@@ -80,8 +78,7 @@ pub struct Hp2LightServices {
     /// C++ `LightSurfCacheGet(id)`.
     pub surf_cache_get: unsafe extern "C" fn(id: u64) -> *mut c_void,
     /// C++ `LightSurfCacheCreate(id, size, pad, check)`.
-    pub surf_cache_create:
-        unsafe extern "C" fn(id: u64, size: u64, pad: u64, check: u32) -> *mut c_void,
+    pub surf_cache_create: unsafe extern "C" fn(id: u64, size: u64, pad: u64, check: u32) -> *mut c_void,
     /// C++ `LightSurfGmem(bytes)`: `New<BYTE>(GMem, appCheckedIntSize(bytes))`.
     pub surf_gmem: unsafe extern "C" fn(bytes: u64) -> *mut c_void,
     /// C++ `LightSurfGmemMark(slot, pop)`.

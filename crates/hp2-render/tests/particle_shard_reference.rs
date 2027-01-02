@@ -40,17 +40,11 @@ struct FixtureMath {
 
 impl RenderMath for FixtureMath {
     fn sin_tab(&self, angle: i32) -> f32 {
-        self.trig
-            .get(&angle)
-            .unwrap_or_else(|| panic!("unrecorded SinTab({angle})"))
-            .0
+        self.trig.get(&angle).unwrap_or_else(|| panic!("unrecorded SinTab({angle})")).0
     }
 
     fn cos_tab(&self, angle: i32) -> f32 {
-        self.trig
-            .get(&angle)
-            .unwrap_or_else(|| panic!("unrecorded CosTab({angle})"))
-            .1
+        self.trig.get(&angle).unwrap_or_else(|| panic!("unrecorded CosTab({angle})")).1
     }
 
     fn gmath_div_sqrt_approx(&self, f: f32) -> f32 {
@@ -87,10 +81,7 @@ struct Cursor<'a> {
 
 impl<'a> Cursor<'a> {
     fn new(line: &'a str) -> Self {
-        Self {
-            words: line.split_whitespace().filter(|w| *w != "|").collect(),
-            at: 0,
-        }
+        Self { words: line.split_whitespace().filter(|w| *w != "|").collect(), at: 0 }
     }
 
     fn next(&mut self) -> &'a str {
@@ -108,11 +99,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn vec(&mut self) -> FVector {
-        FVector {
-            x: self.f(),
-            y: self.f(),
-            z: self.f(),
-        }
+        FVector { x: self.f(), y: self.f(), z: self.f() }
     }
 
     fn frame(&mut self) -> ParticleFrame {
@@ -129,12 +116,7 @@ impl<'a> Cursor<'a> {
     }
 
     fn coords(&mut self) -> FCoords {
-        FCoords {
-            origin: self.vec(),
-            x_axis: self.vec(),
-            y_axis: self.vec(),
-            z_axis: self.vec(),
-        }
+        FCoords { origin: self.vec(), x_axis: self.vec(), y_axis: self.vec(), z_axis: self.vec() }
     }
 
     fn transform(&mut self) -> FTransform {
@@ -151,24 +133,9 @@ impl<'a> Cursor<'a> {
     fn tex(&mut self) -> FTransTexture {
         FTransTexture {
             transform: self.transform(),
-            normal: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
-            light: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
-            fog: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
+            normal: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+            light: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+            fog: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
             u: self.f(),
             v: self.f(),
         }
@@ -178,35 +145,16 @@ impl<'a> Cursor<'a> {
 fn zero_tex() -> FTransTexture {
     FTransTexture {
         transform: FTransform {
-            point: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            point: FVector { x: 0.0, y: 0.0, z: 0.0 },
             flags: 0,
             screen_x: 0.0,
             screen_y: 0.0,
             int_y: 0,
             rz: 0.0,
         },
-        normal: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        light: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        fog: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
+        normal: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        light: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        fog: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
         u: 0.0,
         v: 0.0,
     }
@@ -219,28 +167,12 @@ fn assert_vec_bits(got: FVector, want: FVector, ctx: &str) {
 }
 
 fn assert_tex_bits(got: &FTransTexture, want: &FTransTexture, ctx: &str) {
-    assert_vec_bits(
-        got.transform.point,
-        want.transform.point,
-        &format!("{ctx} point"),
-    );
+    assert_vec_bits(got.transform.point, want.transform.point, &format!("{ctx} point"));
     assert_eq!(got.transform.flags, want.transform.flags, "{ctx} flags");
-    assert_eq!(
-        got.transform.screen_x.to_bits(),
-        want.transform.screen_x.to_bits(),
-        "{ctx} screen_x"
-    );
-    assert_eq!(
-        got.transform.screen_y.to_bits(),
-        want.transform.screen_y.to_bits(),
-        "{ctx} screen_y"
-    );
+    assert_eq!(got.transform.screen_x.to_bits(), want.transform.screen_x.to_bits(), "{ctx} screen_x");
+    assert_eq!(got.transform.screen_y.to_bits(), want.transform.screen_y.to_bits(), "{ctx} screen_y");
     assert_eq!(got.transform.int_y, want.transform.int_y, "{ctx} int_y");
-    assert_eq!(
-        got.transform.rz.to_bits(),
-        want.transform.rz.to_bits(),
-        "{ctx} rz"
-    );
+    assert_eq!(got.transform.rz.to_bits(), want.transform.rz.to_bits(), "{ctx} rz");
     assert_eq!(got.u.to_bits(), want.u.to_bits(), "{ctx} u");
     assert_eq!(got.v.to_bits(), want.v.to_bits(), "{ctx} v");
 }
@@ -248,16 +180,8 @@ fn assert_tex_bits(got: &FTransTexture, want: &FTransTexture, ctx: &str) {
 fn assert_transform_bits(got: &FTransform, want: &FTransform, ctx: &str) {
     assert_vec_bits(got.point, want.point, &format!("{ctx} point"));
     assert_eq!(got.flags, want.flags, "{ctx} flags");
-    assert_eq!(
-        got.screen_x.to_bits(),
-        want.screen_x.to_bits(),
-        "{ctx} screen_x"
-    );
-    assert_eq!(
-        got.screen_y.to_bits(),
-        want.screen_y.to_bits(),
-        "{ctx} screen_y"
-    );
+    assert_eq!(got.screen_x.to_bits(), want.screen_x.to_bits(), "{ctx} screen_x");
+    assert_eq!(got.screen_y.to_bits(), want.screen_y.to_bits(), "{ctx} screen_y");
     assert_eq!(got.int_y, want.int_y, "{ctx} int_y");
     assert_eq!(got.rz.to_bits(), want.rz.to_bits(), "{ctx} rz");
 }
@@ -313,27 +237,13 @@ fn liquid_setup_verts_matches_original_cpp_capture_bit_for_bit() {
         let mut center = c.transform();
         let position = c.vec();
         let velocity = c.vec();
-        let state = ParticleState {
-            position,
-            velocity,
-            length: c.f(),
-            width: c.f(),
-            drip_timer: c.f(),
-        };
+        let state = ParticleState { position, velocity, length: c.f(), width: c.f(), drip_timer: c.f() };
         if state.drip_timer > 0.0 {
             drip_checked += 1;
         }
         let mut verts = [zero_tex(), zero_tex(), zero_tex(), zero_tex()];
-        let code = liquid_setup_verts(
-            &math,
-            &frame,
-            &coords,
-            tex_usize,
-            tex_vsize,
-            &mut center,
-            &state,
-            &mut verts,
-        );
+        let code =
+            liquid_setup_verts(&math, &frame, &coords, tex_usize, tex_vsize, &mut center, &state, &mut verts);
         let want_center = c.transform();
         let want: Vec<FTransTexture> = (0..4).map(|_| c.tex()).collect();
         let want_code = hex_bits(c.next()) as u8;
@@ -345,10 +255,7 @@ fn liquid_setup_verts_matches_original_cpp_capture_bit_for_bit() {
         checked += 1;
     }
     assert_eq!(checked, 600);
-    assert!(
-        drip_checked > 0 && drip_checked < checked,
-        "both drip and streak branches covered"
-    );
+    assert!(drip_checked > 0 && drip_checked < checked, "both drip and streak branches covered");
 }
 
 #[test]
@@ -373,9 +280,7 @@ fn screen_vector_matches_original_cpp_capture_bit_for_bit() {
             drip_timer: c.f(),
         };
         let mut pts = [zero_tex(), zero_tex(), zero_tex(), zero_tex()];
-        screen_vector(
-            &math, &coords, &frame, tex_usize, tex_vsize, &state, &mut pts,
-        );
+        screen_vector(&math, &coords, &frame, tex_usize, tex_vsize, &state, &mut pts);
         let want: Vec<FTransTexture> = (0..4).map(|_| c.tex()).collect();
         for k in 0..4 {
             assert_tex_bits(&pts[k], &want[k], &format!("line {n} pt {k}"));

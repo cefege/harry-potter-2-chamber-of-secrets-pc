@@ -189,13 +189,7 @@ pub unsafe fn clip_polygon_checked<E>(
     let mut passes = [ClipPlane::Near; 5];
     let mut npass = 0usize;
     if code & FVF_OUT_NEAR != 0 {
-        passes = [
-            ClipPlane::Near,
-            ClipPlane::Left,
-            ClipPlane::Top,
-            ClipPlane::Right,
-            ClipPlane::Bottom,
-        ];
+        passes = [ClipPlane::Near, ClipPlane::Left, ClipPlane::Top, ClipPlane::Right, ClipPlane::Bottom];
         npass = 5;
     } else {
         for (bit, plane) in [
@@ -215,11 +209,7 @@ pub unsafe fn clip_polygon_checked<E>(
     let mut count = n;
     for plane in &passes[..npass] {
         let (lo, hi) = bufs.split_at_mut(1);
-        let (input, output) = if cur == 0 {
-            (&lo[0], &mut hi[0])
-        } else {
-            (&hi[0], &mut lo[0])
-        };
+        let (input, output) = if cur == 0 { (&lo[0], &mut hi[0]) } else { (&hi[0], &mut lo[0]) };
         // SAFETY: entries in `input[..count]` were set from `pts` or by `clip`.
         count = unsafe { clip(*plane, frame, &input[..count], output, alloc)? };
         cur ^= 1;
@@ -251,24 +241,9 @@ mod tests {
                 int_y: 0,
                 rz: 0.0,
             },
-            normal: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
-            light: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
-            fog: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
+            normal: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+            light: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+            fog: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
             u: 0.0,
             v: 0.0,
         }
@@ -327,12 +302,7 @@ mod tests {
         let mut a = vert(0.0, 0.0, 1.0);
         let mut b = vert(1.0, 0.0, 1.0);
         let mut c = vert(0.0, 1.0, 1.0);
-        let mut pts = [
-            &mut a as *mut _,
-            &mut b as *mut _,
-            &mut c as *mut _,
-            std::ptr::null_mut(),
-        ];
+        let mut pts = [&mut a as *mut _, &mut b as *mut _, &mut c as *mut _, std::ptr::null_mut()];
         let mut allocs = 0;
         let mut alloc = || -> *mut FTransTexture {
             allocs += 1;

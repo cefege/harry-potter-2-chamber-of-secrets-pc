@@ -92,17 +92,14 @@ pub fn lod_subset(i: &LodInputs) -> LodSubset {
     if do_lod {
         let bias = i.lod_bias / (i.lod_strength * i.global_shape_lod * i.global_shape_lod_adjust);
         let pix_i =
-            i.y2.wrapping_add(1)
-                .wrapping_sub(i.y1)
-                .wrapping_mul(i.x2.wrapping_add(1).wrapping_sub(i.x1));
+            i.y2.wrapping_add(1).wrapping_sub(i.y1).wrapping_mul(i.x2.wrapping_add(1).wrapping_sub(i.x1));
         let pix = pix_i as f32;
         let lod_pix = pix * VERTS_PER_PIX2 / (model_verts as f32);
         // appSqrt(DOUBLE) is sqrt() in double; the quotient is stored to FLOAT.
         let lod_frac = ((pix as f64).sqrt() / (i.fx as f64) * (LOD_PER_FRAC as f64)) as f32;
         let lod = bias * max_f(lod_pix, lod_frac);
         // contract: LODMinVerts + (ModelVerts - LODMinVerts) * LOD
-        target =
-            (model_verts.wrapping_sub(i.lod_min_verts) as f32).mul_add(lod, i.lod_min_verts as f32);
+        target = (model_verts.wrapping_sub(i.lod_min_verts) as f32).mul_add(lod, i.lod_min_verts as f32);
         if i.shape_lod_mode == 0 {
             target = if i.shape_lod_fix != 0.0 {
                 i.shape_lod_fix * (model_verts as f32)
@@ -115,11 +112,7 @@ pub fn lod_subset(i: &LodInputs) -> LodSubset {
             do_lod = false;
         }
     }
-    LodSubset {
-        do_lod,
-        target_subset: target,
-        vertex_subset: vertex,
-    }
+    LodSubset { do_lod, target_subset: target, vertex_subset: vertex }
 }
 
 /// `Min(A,B)` for `INT`.
@@ -147,32 +140,16 @@ pub fn morph_alpha(i: i32, non_morph: i32, inv: f32) -> f32 {
 /// (`UnMeshRnLOD.h` line 146). The subtraction and the scale are operator
 /// calls and `operator+=` is a separate function, so there is no contraction.
 pub fn morph_point(p: FVector, target: FVector, alpha: f32) -> FVector {
-    let d = FVector {
-        x: target.x - p.x,
-        y: target.y - p.y,
-        z: target.z - p.z,
-    };
-    let s = FVector {
-        x: d.x * alpha,
-        y: d.y * alpha,
-        z: d.z * alpha,
-    };
-    FVector {
-        x: p.x + s.x,
-        y: p.y + s.y,
-        z: p.z + s.z,
-    }
+    let d = FVector { x: target.x - p.x, y: target.y - p.y, z: target.z - p.z };
+    let s = FVector { x: d.x * alpha, y: d.y * alpha, z: d.z * alpha };
+    FVector { x: p.x + s.x, y: p.y + s.y, z: p.z + s.z }
 }
 
 /// `Unlit = Clamp(ScaleGlow*0.5f + AmbientGlow/256.f, 0.f, 1.f)`
 /// (`UnMeshRnLOD.h` line 366, `UnMeshRn.cpp` line 556).
 pub fn unlit(scale_glow: f32, ambient_glow: u8) -> f32 {
     // contract: ScaleGlow*0.5f + AmbientGlow/256.f
-    clamp_f(
-        scale_glow.mul_add(0.5, ambient_glow as f32 / 256.0),
-        0.0,
-        1.0,
-    )
+    clamp_f(scale_glow.mul_add(0.5, ambient_glow as f32 / 256.0), 0.0, 1.0)
 }
 
 /// `Fatness = (Owner->Fatness/16.0f)-8.0f` (`UnMeshRnLOD.h` line 538).
@@ -227,23 +204,11 @@ pub fn cross(a: FVector, b: FVector) -> FVector {
 /// `TriNormals[i] = (V1-V2) ^ (V3-V1)`, then
 /// `*= DivSqrtApprox(SizeSquared()+0.001f)`.
 pub fn tri_normal(v1: FVector, v2: FVector, v3: FVector) -> FVector {
-    let a = FVector {
-        x: v1.x - v2.x,
-        y: v1.y - v2.y,
-        z: v1.z - v2.z,
-    };
-    let b = FVector {
-        x: v3.x - v1.x,
-        y: v3.y - v1.y,
-        z: v3.z - v1.z,
-    };
+    let a = FVector { x: v1.x - v2.x, y: v1.y - v2.y, z: v1.z - v2.z };
+    let b = FVector { x: v3.x - v1.x, y: v3.y - v1.y, z: v3.z - v1.z };
     let n = cross(a, b);
     let s = div_sqrt_approx(size_squared(n) + 0.001);
-    FVector {
-        x: n.x * s,
-        y: n.y * s,
-        z: n.z * s,
-    }
+    FVector { x: n.x * s, y: n.y * s, z: n.z * s }
 }
 
 /// The bare `DivSqrtApprox` that `UnMeshRn.cpp` and `UnMeshRnLOD.h` call.

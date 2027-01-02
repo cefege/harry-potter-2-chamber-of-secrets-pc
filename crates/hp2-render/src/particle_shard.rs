@@ -9,8 +9,8 @@
 use hp2_abi::FCoords;
 
 use crate::particle::{
-    FTransTexture, FTransform, FVector, ParticleFrame, combine_clip_codes, compute_outcode, madd,
-    set_trans, set_uv,
+    FTransTexture, FTransform, FVector, ParticleFrame, combine_clip_codes, compute_outcode, madd, set_trans,
+    set_uv,
 };
 use crate::services::Hp2RenderServices;
 
@@ -52,11 +52,7 @@ pub struct ParticleState {
     pub drip_timer: f32,
 }
 
-const ZERO: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 
 /// `a - b*c` as the reference build compiles it: one `fmsub`/`fnmsub`.
 #[inline]
@@ -73,20 +69,12 @@ fn msub(a: f32, b: f32, c: f32) -> f32 {
 
 #[inline]
 fn sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 #[inline]
 fn scale(a: FVector, s: f32) -> FVector {
-    FVector {
-        x: a.x * s,
-        y: a.y * s,
-        z: a.z * s,
-    }
+    FVector { x: a.x * s, y: a.y * s, z: a.z * s }
 }
 
 /// `FVector::operator|`: `X*V.X + Y*V.Y + Z*V.Z`, fused as
@@ -131,21 +119,13 @@ fn safe_normal(a: FVector) -> FVector {
 #[inline]
 fn transform_point_by(p: FVector, c: &FCoords) -> FVector {
     let t = sub(p, c.origin);
-    FVector {
-        x: dot(t, c.x_axis),
-        y: dot(t, c.y_axis),
-        z: dot(t, c.z_axis),
-    }
+    FVector { x: dot(t, c.x_axis), y: dot(t, c.y_axis), z: dot(t, c.z_axis) }
 }
 
 /// `FVector::TransformVectorBy(FCoords)`: `v` dotted with each axis.
 #[inline]
 fn transform_vector_by(v: FVector, c: &FCoords) -> FVector {
-    FVector {
-        x: dot(v, c.x_axis),
-        y: dot(v, c.y_axis),
-        z: dot(v, c.z_axis),
-    }
+    FVector { x: dot(v, c.x_axis), y: dot(v, c.y_axis), z: dot(v, c.z_axis) }
 }
 
 /// `FCoords::operator*=(FCoords)`: origin as a point, axes as vectors, all
@@ -162,81 +142,36 @@ fn coords_mul_coords(c: &FCoords, t: &FCoords) -> FCoords {
 /// `FCoords::operator*=(FVector)`: `Origin -= Point`.
 #[inline]
 fn coords_mul_point(c: &FCoords, p: FVector) -> FCoords {
-    FCoords {
-        origin: sub(c.origin, p),
-        ..*c
-    }
+    FCoords { origin: sub(c.origin, p), ..*c }
 }
 
 /// `FCoords::operator*=(FRotator)`: yaw, then pitch, then roll, each applied
 /// as `*= FCoords(origin 0, axes...)`.
-fn coords_mul_rotator<M: RenderMath>(
-    m: &M,
-    c: &FCoords,
-    pitch: i32,
-    yaw: i32,
-    roll: i32,
-) -> FCoords {
+fn coords_mul_rotator<M: RenderMath>(m: &M, c: &FCoords, pitch: i32, yaw: i32, roll: i32) -> FCoords {
     let (sin_yaw, cos_yaw) = (m.sin_tab(yaw), m.cos_tab(yaw));
     let yaw_coords = FCoords {
         origin: ZERO,
-        x_axis: FVector {
-            x: cos_yaw,
-            y: sin_yaw,
-            z: 0.0,
-        },
-        y_axis: FVector {
-            x: -sin_yaw,
-            y: cos_yaw,
-            z: 0.0,
-        },
-        z_axis: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
+        x_axis: FVector { x: cos_yaw, y: sin_yaw, z: 0.0 },
+        y_axis: FVector { x: -sin_yaw, y: cos_yaw, z: 0.0 },
+        z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
     };
     let c = coords_mul_coords(c, &yaw_coords);
 
     let (sin_pitch, cos_pitch) = (m.sin_tab(pitch), m.cos_tab(pitch));
     let pitch_coords = FCoords {
         origin: ZERO,
-        x_axis: FVector {
-            x: cos_pitch,
-            y: 0.0,
-            z: sin_pitch,
-        },
-        y_axis: FVector {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-        z_axis: FVector {
-            x: -sin_pitch,
-            y: 0.0,
-            z: cos_pitch,
-        },
+        x_axis: FVector { x: cos_pitch, y: 0.0, z: sin_pitch },
+        y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+        z_axis: FVector { x: -sin_pitch, y: 0.0, z: cos_pitch },
     };
     let c = coords_mul_coords(&c, &pitch_coords);
 
     let (sin_roll, cos_roll) = (m.sin_tab(roll), m.cos_tab(roll));
     let roll_coords = FCoords {
         origin: ZERO,
-        x_axis: FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        y_axis: FVector {
-            x: 0.0,
-            y: cos_roll,
-            z: -sin_roll,
-        },
-        z_axis: FVector {
-            x: 0.0,
-            y: sin_roll,
-            z: cos_roll,
-        },
+        x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+        y_axis: FVector { x: 0.0, y: cos_roll, z: -sin_roll },
+        z_axis: FVector { x: 0.0, y: sin_roll, z: cos_roll },
     };
     coords_mul_coords(&c, &roll_coords)
 }
@@ -268,19 +203,29 @@ pub fn project(t: &mut FTransform, frame: &ParticleFrame) {
 ///
 /// # Safety
 /// `output` is writable FTransform storage; `frame` is a live canonical frame.
-pub unsafe fn pipe_raw(output: *mut FTransform, frame: &hp2_abi::render_scene::FSceneNode, input: hp2_abi::FVector) {
+pub unsafe fn pipe_raw(
+    output: *mut FTransform,
+    frame: &hp2_abi::render_scene::FSceneNode,
+    input: hp2_abi::FVector,
+) {
     unsafe {
         let point = hp2_core::math::vector_transform_point(input, frame.coords);
         std::ptr::addr_of_mut!((*output).point).write(point);
         let particle_frame = ParticleFrame {
-            proj_z: frame.proj.z, rproj_z: frame.r_proj.z,
-            fx15: frame.fx15, fy15: frame.fy15,
-            prjxm: frame.prj_xm, prjxp: frame.prj_xp,
-            prjym: frame.prj_ym, prjyp: frame.prj_yp,
+            proj_z: frame.proj.z,
+            rproj_z: frame.r_proj.z,
+            fx15: frame.fx15,
+            fy15: frame.fy15,
+            prjxm: frame.prj_xm,
+            prjxp: frame.prj_xp,
+            prjym: frame.prj_ym,
+            prjyp: frame.prj_yp,
         };
         let flags = compute_outcode(&particle_frame, &point);
         std::ptr::addr_of_mut!((*output).flags).write(flags);
-        if flags == 0 { project_raw(output, point, &particle_frame); }
+        if flags == 0 {
+            project_raw(output, point, &particle_frame);
+        }
     }
 }
 
@@ -288,14 +233,7 @@ pub unsafe fn pipe_raw(output: *mut FTransform, frame: &hp2_abi::render_scene::F
 /// `Project`, which writes every field that is read.
 #[inline]
 fn zero_transform() -> FTransform {
-    FTransform {
-        point: ZERO,
-        flags: 0,
-        screen_x: 0.0,
-        screen_y: 0.0,
-        int_y: 0,
-        rz: 0.0,
-    }
+    FTransform { point: ZERO, flags: 0, screen_x: 0.0, screen_y: 0.0, int_y: 0, rz: 0.0 }
 }
 
 /// `ShardParticles::SetupVerts`. Fills the three triangle vertices and
@@ -317,39 +255,15 @@ pub fn shard_setup_verts<M: RenderMath>(
     let angle = (spin * 65535.0) as i32;
     let unit = FCoords {
         origin: ZERO,
-        x_axis: FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        y_axis: FVector {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-        z_axis: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
+        x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+        y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+        z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
     };
     let to_world = coords_mul_rotator(m, &coords_mul_point(&unit, position), angle, angle, 0);
 
-    let v1_local = FVector {
-        x: length * 0.5,
-        y: width * 0.5,
-        z: 0.0,
-    };
-    let v0_local = FVector {
-        x: -length * 0.5,
-        y: -width * 0.5,
-        z: 0.0,
-    };
-    let v2_local = FVector {
-        x: -length * 0.5,
-        y: width * 0.5,
-        z: 0.0,
-    };
+    let v1_local = FVector { x: length * 0.5, y: width * 0.5, z: 0.0 };
+    let v0_local = FVector { x: -length * 0.5, y: -width * 0.5, z: 0.0 };
+    let v2_local = FVector { x: -length * 0.5, y: width * 0.5, z: 0.0 };
 
     let v0_world = transform_point_by(v0_local, &to_world);
     let v1_world = transform_point_by(v1_local, &to_world);
@@ -398,17 +312,7 @@ pub fn liquid_setup_verts<M: RenderMath>(
         let sx = center.screen_x;
         let sy = center.screen_y;
 
-        set_trans(
-            &mut verts[0],
-            frame,
-            tex_usize,
-            tex_vsize,
-            sx,
-            sy,
-            rz,
-            0.0,
-            1.0,
-        );
+        set_trans(&mut verts[0], frame, tex_usize, tex_vsize, sx, sy, rz, 0.0, 1.0);
         set_trans(
             &mut verts[2],
             frame,
@@ -473,10 +377,7 @@ pub fn screen_vector<M: RenderMath>(
         let volume = 3.14159f32 / 3.0f32 * p.width * p.width * p.width;
 
         // Streak is the excess that is greater than the radius of the sphere due to streaking.
-        streak = scale(
-            scale(safe_normal(p.velocity), size(p.velocity).sqrt()),
-            p.length,
-        );
+        streak = scale(scale(safe_normal(p.velocity), size(p.velocity).sqrt()), p.length);
 
         tail_length = p.width + size(streak);
 
@@ -522,31 +423,11 @@ pub fn screen_vector<M: RenderMath>(
 
     let x = msub(tip.screen_x, dx, new_radius);
     let y = msub(tip.screen_y, dy, new_radius);
-    set_trans(
-        &mut pts[1],
-        frame,
-        tex_usize,
-        tex_vsize,
-        x,
-        y,
-        tip.rz,
-        0.0,
-        1.0,
-    );
+    set_trans(&mut pts[1], frame, tex_usize, tex_vsize, x, y, tip.rz, 0.0, 1.0);
 
     let x = madd(dx, tail_length, tip.screen_x);
     let y = madd(dy, tail_length, tip.screen_y);
-    set_trans(
-        &mut pts[3],
-        frame,
-        tex_usize,
-        tex_vsize,
-        x,
-        y,
-        tip.rz,
-        1.0,
-        0.0,
-    );
+    set_trans(&mut pts[3], frame, tex_usize, tex_vsize, x, y, tip.rz, 1.0, 0.0);
 
     // Swap(dx, dy); dy *= -1. clang folds the -1 into the fused op for y:
     // SY - (-dx)*NR == SY + dx*NR.
@@ -554,30 +435,10 @@ pub fn screen_vector<M: RenderMath>(
 
     let x = msub(tip.screen_x, dx, new_radius);
     let y = madd(dy, new_radius, tip.screen_y);
-    set_trans(
-        &mut pts[0],
-        frame,
-        tex_usize,
-        tex_vsize,
-        x,
-        y,
-        tip.rz,
-        0.0,
-        0.0,
-    );
+    set_trans(&mut pts[0], frame, tex_usize, tex_vsize, x, y, tip.rz, 0.0, 0.0);
 
     // clang folds the `dy *= -1` into the fused op: SY + (-dx)*NR == SY - dx*NR.
     let x = madd(dx, new_radius, tip.screen_x);
     let y = msub(tip.screen_y, dy, new_radius);
-    set_trans(
-        &mut pts[2],
-        frame,
-        tex_usize,
-        tex_vsize,
-        x,
-        y,
-        tip.rz,
-        1.0,
-        1.0,
-    );
+    set_trans(&mut pts[2], frame, tex_usize, tex_vsize, x, y, tip.rz, 1.0, 1.0);
 }

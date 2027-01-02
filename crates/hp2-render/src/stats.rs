@@ -192,7 +192,10 @@ pub fn fps_line(frame_cycles: i32, render_cycles: i32, seconds_per_cycle: f32) -
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "one parameter per native mesh STAT counter, in stat-line order")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one parameter per native mesh STAT counter, in stat-line order"
+)]
 pub fn mesh_numbers(
     seconds_per_cycle: f32,
     total_cycles: i32,
@@ -220,7 +223,10 @@ pub fn mesh_numbers(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "one parameter per native particle STAT counter, in stat-line order")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one parameter per native particle STAT counter, in stat-line order"
+)]
 pub fn particle_numbers(
     seconds_per_cycle: f32,
     total_cycles: i32,
@@ -259,16 +265,8 @@ pub fn eari_numbers(
     draw_available: bool,
 ) -> EariStatsNumbers {
     let milliseconds = |cycles| seconds_per_cycle * 1000.0 * cycles as f32;
-    let total_milliseconds = if total_available {
-        milliseconds(total_cycles)
-    } else {
-        99.99
-    };
-    let draw_milliseconds = if draw_available {
-        milliseconds(draw_cycles)
-    } else {
-        99.99
-    };
+    let total_milliseconds = if total_available { milliseconds(total_cycles) } else { 99.99 };
+    let draw_milliseconds = if draw_available { milliseconds(draw_cycles) } else { 99.99 };
     EariStatsNumbers {
         total_milliseconds,
         draw_milliseconds,
@@ -305,10 +303,7 @@ pub fn global_numbers(seconds_per_cycle: f32, input: &GlobalStatsInput) -> Globa
     }
 }
 
-pub fn network_numbers(
-    channels: &[*const c_void],
-    input: &NetworkStatsInput,
-) -> NetworkStatsNumbers {
+pub fn network_numbers(channels: &[*const c_void], input: &NetworkStatsInput) -> NetworkStatsNumbers {
     let round = |value: f32| value as i32;
     NetworkStatsNumbers {
         ping_milliseconds: round(1000.0 * input.best_lag),
@@ -329,10 +324,7 @@ pub fn network_numbers(
     }
 }
 
-pub fn occlusion_numbers(
-    seconds_per_cycle: f32,
-    input: &OcclusionStatsInput,
-) -> OcclusionStatsNumbers {
+pub fn occlusion_numbers(seconds_per_cycle: f32, input: &OcclusionStatsInput) -> OcclusionStatsNumbers {
     let milliseconds = |cycles: i32| seconds_per_cycle * 1000.0 * cycles as f32;
     OcclusionStatsNumbers {
         occlusion_milliseconds: milliseconds(input.occlusion_cycles),
@@ -355,14 +347,12 @@ pub fn update<E>(
         stats[state.particle_render_index] -= stats[state.particle_raster_index];
     }
     if state.average_time != 0.0 && state.level_time_seconds > 0.2 {
-        let process_time =
-            (state.frame_time - state.external_time) as f32 * state.seconds_per_cycle;
+        let process_time = (state.frame_time - state.external_time) as f32 * state.seconds_per_cycle;
         let exponent = -process_time / state.average_time.abs();
         state.total_time = (state.total_time as f64 * exp(exponent as f64)?) as f32;
         let previous_weight = (state.total_time / (state.total_time + 1.0)) as f64;
         for (current, old) in stats.iter_mut().zip(previous.iter_mut()) {
-            let mut average =
-                *old as f64 * previous_weight + *current as f64 * (1.0 - previous_weight);
+            let mut average = *old as f64 * previous_weight + *current as f64 * (1.0 - previous_weight);
             if state.average_time < 0.0 {
                 average = ((*old as f64).powi(2) * previous_weight
                     + (*current as f64).powi(2) * (1.0 - previous_weight))
@@ -399,14 +389,7 @@ mod tests {
         let mut state = state();
         let mut stats = [10, 3, 8];
         let mut previous = [2, 3, 4];
-        update(
-            &mut state,
-            &mut stats,
-            &mut previous,
-            |x| Ok::<_, ()>(x.exp()),
-            || Ok(0.0),
-        )
-        .unwrap();
+        update(&mut state, &mut stats, &mut previous, |x| Ok::<_, ()>(x.exp()), || Ok(0.0)).unwrap();
         assert_eq!(stats[0], 7);
         assert_eq!(previous[0], 7);
         assert_eq!(state.total_time, 1.0);
@@ -437,14 +420,7 @@ mod tests {
         state.total_time = 2.0;
         let mut stats = [10, 3];
         let mut previous = [4, 3];
-        update(
-            &mut state,
-            &mut stats,
-            &mut previous,
-            |_| Ok::<_, ()>(0.9_f64),
-            || Ok(0.0),
-        )
-        .unwrap();
+        update(&mut state, &mut stats, &mut previous, |_| Ok::<_, ()>(0.9_f64), || Ok(0.0)).unwrap();
         assert_eq!(state.total_time, 2.8);
         assert_eq!(stats[0], 5);
     }
@@ -456,14 +432,7 @@ mod tests {
         state.total_time = 3.0;
         let mut stats = [12, 3];
         let mut previous = [4, 3];
-        update(
-            &mut state,
-            &mut stats,
-            &mut previous,
-            |_| Ok::<_, ()>(1.0_f64),
-            || Ok(0.0),
-        )
-        .unwrap();
+        update(&mut state, &mut stats, &mut previous, |_| Ok::<_, ()>(1.0_f64), || Ok(0.0)).unwrap();
         assert_eq!(stats[0], 6);
         assert_eq!(previous[0], 6);
     }
@@ -472,10 +441,7 @@ mod tests {
     fn fps_line_preserves_single_precision_cycle_conversion() {
         assert_eq!(
             fps_line(17, -3, 0.25),
-            FpsStatsLine {
-                frame_milliseconds: 4250.0,
-                render_milliseconds: -750.0,
-            }
+            FpsStatsLine { frame_milliseconds: 4250.0, render_milliseconds: -750.0 }
         );
     }
 
@@ -566,12 +532,8 @@ mod tests {
 
     #[test]
     fn network_numbers_count_channels_truncate_and_mark_saturation() {
-        let channels = [
-            std::ptr::null(),
-            std::ptr::dangling::<c_void>(),
-            std::ptr::null(),
-            2usize as *const c_void,
-        ];
+        let channels =
+            [std::ptr::null(), std::ptr::dangling::<c_void>(), std::ptr::null(), 2usize as *const c_void];
         let input = NetworkStatsInput {
             best_lag: 1.25,
             in_order: -3.9,

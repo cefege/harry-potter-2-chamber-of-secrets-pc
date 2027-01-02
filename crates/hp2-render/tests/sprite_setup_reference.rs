@@ -7,9 +7,7 @@
 //! file is aarch64-only.
 #![cfg(target_arch = "aarch64")]
 
-use hp2_render::sprite::{
-    FVector, SetupPath, box_axis_is_empty, box_extent, projection_plane, setup_path,
-};
+use hp2_render::sprite::{FVector, SetupPath, box_axis_is_empty, box_extent, projection_plane, setup_path};
 
 const FIXTURE: &str = include_str!("fixtures/sprite_setup_reference.txt");
 
@@ -22,11 +20,7 @@ fn flt(s: &str) -> f32 {
 }
 
 fn vec3(t: &[&str]) -> FVector {
-    FVector {
-        x: flt(t[0]),
-        y: flt(t[1]),
-        z: flt(t[2]),
-    }
+    FVector { x: flt(t[0]), y: flt(t[1]), z: flt(t[2]) }
 }
 
 #[test]
@@ -52,10 +46,7 @@ fn projection_plane_matches_capture() {
         n += 1;
     }
     assert_eq!(n, 3000);
-    assert!(
-        accepted > 0 && rejected > 0,
-        "both branches must be exercised"
-    );
+    assert!(accepted > 0 && rejected > 0, "both branches must be exercised");
 }
 
 #[test]
@@ -64,14 +55,7 @@ fn box_extent_matches_capture() {
     for line in FIXTURE.lines().filter(|l| l.starts_with("BX ")) {
         let t: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(t.len(), 14, "{line}");
-        let b = box_extent(
-            flt(t[1]),
-            flt(t[2]),
-            flt(t[3]),
-            flt(t[4]),
-            flt(t[5]),
-            flt(t[6]),
-        );
+        let b = box_extent(flt(t[1]), flt(t[2]), flt(t[3]), flt(t[4]), flt(t[5]), flt(t[6]));
         assert_eq!(b.x1, bits(t[7]) as i32, "X1: {line}");
         assert_eq!(b.x2, bits(t[8]) as i32, "X2: {line}");
         assert_eq!(b.y1, bits(t[9]) as i32, "Y1: {line}");
@@ -85,10 +69,7 @@ fn box_extent_matches_capture() {
         n += 1;
     }
     assert_eq!(n, 3000);
-    assert!(
-        rejected > 0 && rejected < n,
-        "both branches must be exercised"
-    );
+    assert!(rejected > 0 && rejected < n, "both branches must be exercised");
 }
 
 #[test]
@@ -111,14 +92,7 @@ fn setup_path_matches_capture() {
         let t: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(t.len(), 3, "{line}");
         let k = bits(t[1]);
-        let got = setup_path(
-            k & 1 != 0,
-            k & 2 != 0,
-            k & 4 != 0,
-            k & 8 != 0,
-            k & 16 != 0,
-            k & 32 != 0,
-        );
+        let got = setup_path(k & 1 != 0, k & 2 != 0, k & 4 != 0, k & 8 != 0, k & 16 != 0, k & 32 != 0);
         let want = match bits(t[2]) {
             0 => SetupPath::Reject,
             1 => SetupPath::Sprite,

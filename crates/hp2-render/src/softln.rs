@@ -91,12 +91,7 @@ impl FrameAccess for ScreenFrame {
 /// Projects copied values without any native services or live aliases.
 pub fn project(frame: &ScreenFrame, v: FVector) -> Projection {
     let v = [v.x, v.y, v.z];
-    let mut output = Projection {
-        visible: false,
-        screen_x: 0.0,
-        screen_y: 0.0,
-        scale: 0.0,
-    };
+    let mut output = Projection { visible: false, screen_x: 0.0, screen_y: 0.0, scale: 0.0 };
     let visible = unsafe {
         project_ordered(
             frame,
@@ -116,14 +111,7 @@ pub fn deproject(frame: &ScreenFrame, screen_x: i32, screen_y: i32) -> (bool, FV
     let mut v = [0.0; 3];
     let result = unsafe { deproject_ordered(frame, screen_x, screen_y, v.as_mut_ptr()) }
         .unwrap_or_else(|never| match never {});
-    (
-        result != 0,
-        FVector {
-            x: v[0],
-            y: v[1],
-            z: v[2],
-        },
-    )
+    (result != 0, FVector { x: v[0], y: v[1], z: v[2] })
 }
 
 /// `URender::Project(Frame, V, ScreenX, ScreenY, Scale)`.
@@ -150,13 +138,7 @@ unsafe fn project_ordered<F: FrameAccess>(
     scale: *mut f32,
 ) -> Result<i32, F::Error> {
     let origin = native.coords()?.origin;
-    let v = unsafe {
-        FVector {
-            x: v.read(),
-            y: v.add(1).read(),
-            z: v.add(2).read(),
-        }
-    };
+    let v = unsafe { FVector { x: v.read(), y: v.add(1).read(), z: v.add(2).read() } };
     let temp = vector_sub(v, origin);
 
     // The source tests RendMap separately in each arm, rather than switching

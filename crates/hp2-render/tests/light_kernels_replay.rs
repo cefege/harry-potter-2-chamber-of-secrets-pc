@@ -20,8 +20,8 @@ use std::sync::LazyLock;
 
 use hp2_abi::FVector;
 use hp2_render::light::{
-    GMath, LIGHT_DIST_LEN, MergeParams, PI, Spatial, SpatialParams, VolumetricParams, merge,
-    spatial, volumetric,
+    GMath, LIGHT_DIST_LEN, MergeParams, PI, Spatial, SpatialParams, VolumetricParams, merge, spatial,
+    volumetric,
 };
 use hp2_render::services::Hp2RenderServices;
 
@@ -33,15 +33,11 @@ const FIXTURE: &str = include_str!("fixtures/light_kernels.txt");
 
 /// Every fixture line whose first token is `tag`.
 fn records(tag: &'static str) -> impl Iterator<Item = &'static str> {
-    FIXTURE
-        .lines()
-        .filter(move |l| l.split_whitespace().next() == Some(tag))
+    FIXTURE.lines().filter(move |l| l.split_whitespace().next() == Some(tag))
 }
 
 fn record(tag: &'static str) -> &'static str {
-    records(tag)
-        .next()
-        .unwrap_or_else(|| panic!("fixture has no {tag} line"))
+    records(tag).next().unwrap_or_else(|| panic!("fixture has no {tag} line"))
 }
 
 fn hex_u32(word: &str) -> u32 {
@@ -55,36 +51,23 @@ fn hex_f32(word: &str) -> f32 {
 /// A run of `%02x` bytes with no separators.
 fn hex_bytes(s: &str) -> Vec<u8> {
     assert!(s.len().is_multiple_of(2), "odd hex byte run");
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex byte"))
-        .collect()
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex byte")).collect()
 }
 
 /// A run of `%08x` words with no separators.
 fn hex_words_packed(s: &str) -> Vec<u32> {
     assert!(s.len().is_multiple_of(8), "packed word run");
-    (0..s.len())
-        .step_by(8)
-        .map(|i| hex_u32(&s[i..i + 8]))
-        .collect()
+    (0..s.len()).step_by(8).map(|i| hex_u32(&s[i..i + 8])).collect()
 }
 
 /// The second token of a single-value record (`TAG <hex>`).
 fn payload(tag: &'static str) -> &'static str {
-    record(tag)
-        .split_whitespace()
-        .nth(1)
-        .expect("payload token")
+    record(tag).split_whitespace().nth(1).expect("payload token")
 }
 
 /// The `%08x` words that follow the tag on its record.
 fn tagged_words(tag: &'static str) -> Vec<u32> {
-    record(tag)
-        .split_whitespace()
-        .skip(1)
-        .map(hex_u32)
-        .collect()
+    record(tag).split_whitespace().skip(1).map(hex_u32).collect()
 }
 
 fn tagged_floats(tag: &'static str) -> Vec<f32> {
@@ -245,21 +228,15 @@ fn lcg(state: &mut u32) -> u32 {
 }
 
 fn random_bases() -> [f32; 256] {
-    tagged_floats("RANDOMBASES")
-        .try_into()
-        .expect("RANDOMBASES holds 256 values")
+    tagged_floats("RANDOMBASES").try_into().expect("RANDOMBASES holds 256 values")
 }
 
 fn randoms() -> [f32; 256] {
-    tagged_floats("RANDOMS")
-        .try_into()
-        .expect("RANDOMS holds 256 values")
+    tagged_floats("RANDOMS").try_into().expect("RANDOMS holds 256 values")
 }
 
 fn light_dist_table(tag: &'static str) -> [f32; LIGHT_DIST_LEN] {
-    tagged_floats(tag)
-        .try_into()
-        .unwrap_or_else(|v: Vec<f32>| panic!("{tag} holds {} values", v.len()))
+    tagged_floats(tag).try_into().unwrap_or_else(|v: Vec<f32>| panic!("{tag} holds {} values", v.len()))
 }
 
 /// The harness `FFI` kind numbering (`sec_kernels.inc`, `Kinds[]`).
@@ -288,11 +265,7 @@ fn spatial_kind(kind: u32) -> Spatial {
 #[test]
 fn gmath_trig_table_matches_engine_fnv() {
     let trig = &tables().trig;
-    assert_eq!(
-        fnv_words(trig.iter().map(|v| v.to_bits())),
-        fixture_u64("GMATH_TRIG_FNV"),
-        "TrigFLOAT"
-    );
+    assert_eq!(fnv_words(trig.iter().map(|v| v.to_bits())), fixture_u64("GMATH_TRIG_FNV"), "TrigFLOAT");
 }
 
 // ---------------------------------------------------------------------------
@@ -337,32 +310,15 @@ fn merge_matches_oracle() {
             *s = lcg(&mut gs);
         }
 
-        let p = MergeParams {
-            effect,
-            key,
-            uclamp: 16,
-            usize_: 20,
-            min_u,
-            max_u,
-            min_v,
-            max_v,
-        };
+        let p = MergeParams { effect, key, uclamp: 16, usize_: 20, min_u, max_u, min_v, max_v };
         // Out-of-place: `Merge(Tex, eff, key, Info, Stream, Dest)`, Dest seeded 0xA5A5A5A5.
         let mut dest = [0xA5A5_A5A5u32; 20 * 8];
         merge(&p, &src, &pal, Some(&stream[..]), &mut dest, &rb, &r);
-        assert_eq!(
-            dest.as_slice(),
-            want.as_slice(),
-            "MERGE effect {effect} seed {seed}"
-        );
+        assert_eq!(dest.as_slice(), want.as_slice(), "MERGE effect {effect} seed {seed}");
         // In-place: `Merge(Tex, eff, key, Info, Stream, Stream)`; the stream is `dest`.
         let mut inplace = stream;
         merge(&p, &src, &pal, None, &mut inplace, &rb, &r);
-        assert_eq!(
-            inplace.as_slice(),
-            want_inplace.as_slice(),
-            "MERGE in-place effect {effect} seed {seed}"
-        );
+        assert_eq!(inplace.as_slice(), want_inplace.as_slice(), "MERGE in-place effect {effect} seed {seed}");
         n += 1;
     }
     assert_eq!(n, 81);
@@ -465,11 +421,7 @@ fn spatial_kernels_match_oracle() {
         let mut src = [0u8; 512];
         for s in src.iter_mut() {
             let r = lcg(&mut gs);
-            *s = if (r >> 16) & 7 != 0 {
-                (r >> 24) as u8
-            } else {
-                0
-            };
+            *s = if (r >> 16) & 7 != 0 { (r >> 24) as u8 } else { 0 };
         }
 
         let p = SpatialParams {
@@ -497,20 +449,8 @@ fn spatial_kernels_match_oracle() {
         // `Info->LightDistTab = sel ? LightDistInc : LightDist`; `LightDist` is always the global.
         let light_dist_tab = if sel == 1 { &inc } else { &dist };
         let mut dest = [0xA5u8; 128];
-        spatial(
-            &g,
-            spatial_kind(kind),
-            &p,
-            light_dist_tab,
-            &dist,
-            &src,
-            &mut dest,
-        );
-        assert_eq!(
-            dest.as_slice(),
-            want.as_slice(),
-            "SPATIAL kind {kind} seed {seed}"
-        );
+        spatial(&g, spatial_kind(kind), &p, light_dist_tab, &dist, &src, &mut dest);
+        assert_eq!(dest.as_slice(), want.as_slice(), "SPATIAL kind {kind} seed {seed}");
         n += 1;
     }
     assert_eq!(n, 39);

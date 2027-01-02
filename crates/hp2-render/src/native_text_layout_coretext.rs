@@ -120,8 +120,7 @@ pub struct Hp2TextLayoutCoreTextServices {
     pub retain: unsafe extern "C" fn(*const c_void),
     pub named_font: unsafe extern "C" fn(*mut c_void, *const u16, usize, f64) -> *const c_void,
     pub system_font: unsafe extern "C" fn(*mut c_void, u8, f64) -> *const c_void,
-    pub font_info:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *mut Hp2TextLayoutCoreTextFontInfo) -> u8,
+    pub font_info: unsafe extern "C" fn(*mut c_void, *const c_void, *mut Hp2TextLayoutCoreTextFontInfo) -> u8,
     pub source: unsafe extern "C" fn(*mut c_void, *const u16, usize) -> *const c_void,
     pub attributes: unsafe extern "C" fn(*mut c_void, *const c_void) -> *const c_void,
     pub number: unsafe extern "C" fn(*mut c_void, f64) -> *const c_void,
@@ -130,21 +129,11 @@ pub struct Hp2TextLayoutCoreTextServices {
     pub typesetter: unsafe extern "C" fn(*mut c_void, *const c_void) -> *const c_void,
     pub suggest: unsafe extern "C" fn(*mut c_void, *const c_void, isize, f64, u8) -> isize,
     pub line: unsafe extern "C" fn(*mut c_void, *const c_void, Hp2TextLayoutRange) -> *const c_void,
-    pub metrics: unsafe extern "C" fn(
-        *mut c_void,
-        *const c_void,
-        u8,
-        *mut Hp2TextLayoutCoreTextMetrics,
-    ) -> u8,
+    pub metrics:
+        unsafe extern "C" fn(*mut c_void, *const c_void, u8, *mut Hp2TextLayoutCoreTextMetrics) -> u8,
     pub component: unsafe extern "C" fn(*mut c_void, *const c_void, isize) -> Hp2TextLayoutRange,
     pub run_count: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize,
-    pub run: unsafe extern "C" fn(
-        *mut c_void,
-        *const c_void,
-        usize,
-        u8,
-        *mut Hp2TextLayoutCoreTextRun,
-    ) -> u8,
+    pub run: unsafe extern "C" fn(*mut c_void, *const c_void, usize, u8, *mut Hp2TextLayoutCoreTextRun) -> u8,
     pub offset: unsafe extern "C" fn(*mut c_void, *const c_void, isize) -> f64,
     pub raster: unsafe extern "C" fn(
         *mut c_void,
@@ -167,52 +156,34 @@ struct Host<'a> {
 }
 impl Host<'_> {
     fn owned(&self, raw: Handle) -> Option<Owned> {
-        if raw.is_null() {
-            None
-        } else {
-            Some(Owned {
-                raw,
-                release: self.api.release,
-            })
-        }
+        if raw.is_null() { None } else { Some(Owned { raw, release: self.api.release }) }
     }
     fn info(&self, font: Handle) -> Option<Hp2TextLayoutCoreTextFontInfo> {
         let mut info = core::mem::MaybeUninit::uninit();
         let ok = unsafe { (self.api.font_info)(self.ctx, font, info.as_mut_ptr()) };
-        if ok == 0 {
-            None
-        } else {
-            Some(unsafe { info.assume_init() })
-        }
+        if ok == 0 { None } else { Some(unsafe { info.assume_init() }) }
     }
     fn named(&self, name: &[u16], size: f64) -> Option<Owned> {
         if name.is_empty() || !common::valid_point_size(size) {
             return None;
         }
-        let font = self
-            .owned(unsafe { (self.api.named_font)(self.ctx, name.as_ptr(), name.len(), size) })?;
+        let font = self.owned(unsafe { (self.api.named_font)(self.ctx, name.as_ptr(), name.len(), size) })?;
         let info = self.info(font.raw)?;
         let name = if info.postscript_len == 0 {
             &[][..]
         } else {
             unsafe { core::slice::from_raw_parts(info.postscript, info.postscript_len) }
         };
-        if name == b".LastResort" {
-            None
-        } else {
-            Some(font)
-        }
+        if name == b".LastResort" { None } else { Some(font) }
     }
     fn role_font(&self, role: u32, size: f64) -> Option<Owned> {
         if !common::valid_point_size(size) {
             return None;
         }
         let bold = common::bold(role);
-        for name in if bold {
-            ["Times New Roman Bold", "Times-Bold"]
-        } else {
-            ["Times New Roman", "Times-Roman"]
-        } {
+        for name in
+            if bold { ["Times New Roman Bold", "Times-Bold"] } else { ["Times New Roman", "Times-Roman"] }
+        {
             let name: Vec<u16> = name.encode_utf16().collect();
             if let Some(font) = self.named(&name, size) {
                 return Some(font);
@@ -327,11 +298,7 @@ fn end(range: Range) -> isize {
 }
 fn identity(info: &Hp2TextLayoutCoreTextFontInfo) -> String {
     let bytes = |ptr, len| {
-        if len == 0 {
-            &[][..]
-        } else {
-            unsafe { core::slice::from_raw_parts(ptr, len) }
-        }
+        if len == 0 { &[][..] } else { unsafe { core::slice::from_raw_parts(ptr, len) } }
     };
     format!(
         "{}|{}|{:.6}|{:.6},{:.6},{:.6},{:.6},{:.6},{:.6}",
@@ -378,16 +345,9 @@ fn line(
     let metrics = host.metrics(line.as_ref().map_or(base, |l| l.raw), line.is_none())?;
     let height = metrics.ascent + metrics.descent + metrics.leading + request.space_y as f64;
     let next = *top + height.max(0.0);
-    if ![
-        metrics.advance,
-        metrics.ascent,
-        metrics.descent,
-        metrics.leading,
-        height,
-        next,
-    ]
-    .iter()
-    .all(|x| x.is_finite())
+    if ![metrics.advance, metrics.ascent, metrics.descent, metrics.leading, height, next]
+        .iter()
+        .all(|x| x.is_finite())
         || metrics.advance > i32::MAX as f64
         || next > i32::MAX as f64
     {
@@ -413,9 +373,7 @@ fn line(
         let mut runs = Vec::with_capacity(count);
         for index in 0..count {
             let mut raw = core::mem::MaybeUninit::uninit();
-            let ok = unsafe {
-                (host.api.run)(host.ctx, line.raw, index, capture as u8, raw.as_mut_ptr())
-            };
+            let ok = unsafe { (host.api.run)(host.ctx, line.raw, index, capture as u8, raw.as_mut_ptr()) };
             if ok == 0 {
                 return None;
             }
@@ -425,10 +383,7 @@ fn line(
             } else {
                 unsafe { core::slice::from_raw_parts(run.glyphs, run.count) }
             };
-            if run.range.length > 0
-                && run.range.location >= range.location
-                && end(run.range) <= end(range)
-            {
+            if run.range.length > 0 && run.range.location >= range.location && end(run.range) <= end(range) {
                 let mut indices = Vec::with_capacity(glyphs.len() + 2);
                 indices.push(run.range.location);
                 indices.extend(glyphs.iter().map(|g| g.source));
@@ -444,10 +399,7 @@ fn line(
                     let first = host.component(source, start)?;
                     let last = host.component(source, stop - 1)?;
                     if first.location >= range.location && end(last) <= end(range) {
-                        ranges.push(Range {
-                            location: first.location,
-                            length: end(last) - first.location,
-                        });
+                        ranges.push(Range { location: first.location, length: end(last) - first.location });
                     }
                 }
             }
@@ -459,17 +411,14 @@ fn line(
         let mut merged: Vec<Range> = Vec::with_capacity(ranges.len());
         for range in ranges {
             if let Some(previous) = merged.last_mut()
-                && range.location < end(*previous) {
-                    previous.length = end(*previous).max(end(range)) - previous.location;
-                    continue;
-                }
+                && range.location < end(*previous)
+            {
+                previous.length = end(*previous).max(end(range)) - previous.location;
+                continue;
+            }
             merged.push(range);
         }
-        let origin = if request.center != 0 {
-            -metrics.advance * 0.5
-        } else {
-            0.0
-        };
+        let origin = if request.center != 0 { -metrics.advance * 0.5 } else { 0.0 };
         let baseline = *top + metrics.ascent;
         if capture {
             for (font, glyphs) in runs {
@@ -478,31 +427,22 @@ fn line(
                 }
                 let mut font_key: Option<(std::rc::Rc<String>, u32)> = None;
                 for glyph in glyphs {
-                    let cluster = *merged
-                        .iter()
-                        .find(|c| glyph.source >= c.location && glyph.source < end(**c))?;
+                    let cluster =
+                        *merged.iter().find(|c| glyph.source >= c.location && glyph.source < end(**c))?;
                     let position = [origin + glyph.position[0], baseline + glyph.position[1]];
                     let finite_bounds = glyph.null_bounds != 0
                         || (glyph.bounds.iter().all(|v| v.is_finite())
                             && glyph.bounds[2] >= 0.0
                             && glyph.bounds[3] >= 0.0);
-                    if !position
-                        .iter()
-                        .chain(glyph.advance.iter())
-                        .all(|v| v.is_finite())
-                        || !finite_bounds
-                    {
+                    if !position.iter().chain(glyph.advance.iter()).all(|v| v.is_finite()) || !finite_bounds {
                         return None;
                     }
-                    let drawable =
-                        glyph.null_bounds == 0 && glyph.bounds[2] > 0.0 && glyph.bounds[3] > 0.0;
+                    let drawable = glyph.null_bounds == 0 && glyph.bounds[2] > 0.0 && glyph.bounds[3] > 0.0;
                     let (key, point_size64) = if drawable {
                         if font_key.is_none() {
                             let info = host.info(font)?;
-                            font_key = Some((
-                                std::rc::Rc::new(identity(&info)),
-                                common::point_size64(info.size)?,
-                            ));
+                            font_key =
+                                Some((std::rc::Rc::new(identity(&info)), common::point_size64(info.size)?));
                         }
                         let (key, size) = font_key.as_ref()?;
                         (Some(key.clone()), *size)
@@ -511,10 +451,7 @@ fn line(
                     };
                     unsafe { (host.api.retain)(font) };
                     layout.glyphs.push(Glyph {
-                        font: Owned {
-                            raw: font,
-                            release: host.api.release,
-                        },
+                        font: Owned { raw: font, release: host.api.release },
                         id: glyph.glyph,
                         position,
                         advance: glyph.advance,
@@ -551,11 +488,8 @@ fn line(
         for range in merged {
             add_cluster(layout, range, prepared)?;
         }
-        layout.width = layout.width.max(if metrics.advance > 0.0 {
-            metrics.advance.ceil() as i32
-        } else {
-            0
-        });
+        layout.width =
+            layout.width.max(if metrics.advance > 0.0 { metrics.advance.ceil() as i32 } else { 0 });
     }
     layout.ascent = layout.ascent.max(metrics.ascent);
     layout.descent = layout.descent.max(metrics.descent);
@@ -573,9 +507,8 @@ fn build(
     if prepared.text.is_empty() {
         return Some(layout);
     }
-    let source = host.owned(unsafe {
-        (host.api.source)(host.ctx, prepared.text.as_ptr(), prepared.text.len())
-    })?;
+    let source =
+        host.owned(unsafe { (host.api.source)(host.ctx, prepared.text.as_ptr(), prepared.text.len()) })?;
     let attributes = host.owned(unsafe { (host.api.attributes)(host.ctx, source.raw) })?;
     let ok = unsafe { (host.api.set_font)(host.ctx, attributes.raw, base, prepared.text.len()) };
     if ok == 0 {
@@ -584,21 +517,15 @@ fn build(
     if request.space_x != 0.0 {
         let number = host.owned(unsafe { (host.api.number)(host.ctx, request.space_x as f64) });
         if let Some(number) = number {
-            let ok = unsafe {
-                (host.api.set_kern)(host.ctx, attributes.raw, number.raw, prepared.text.len())
-            };
+            let ok =
+                unsafe { (host.api.set_kern)(host.ctx, attributes.raw, number.raw, prepared.text.len()) };
             if ok == 0 {
                 return None;
             }
         }
     }
     let typesetter = host.owned(unsafe { (host.api.typesetter)(host.ctx, attributes.raw) })?;
-    let width = request.clip_x as f64
-        - if request.center != 0 {
-            0.0
-        } else {
-            request.start_x as f64
-        };
+    let width = request.clip_x as f64 - if request.center != 0 { 0.0 } else { request.start_x as f64 };
     let mut top = 0.0;
     let mut start = 0usize;
     let len = prepared.text.len();
@@ -615,10 +542,7 @@ fn build(
                 typesetter.raw,
                 source.raw,
                 base,
-                Range {
-                    location: cursor as isize,
-                    length: 0,
-                },
+                Range { location: cursor as isize, length: 0 },
                 prepared,
                 request,
                 &mut top,
@@ -631,13 +555,11 @@ fn build(
                 if width <= 0.0 {
                     return None;
                 }
-                let mut suggested = unsafe {
-                    (host.api.suggest)(host.ctx, typesetter.raw, cursor as isize, width, 0)
-                };
+                let mut suggested =
+                    unsafe { (host.api.suggest)(host.ctx, typesetter.raw, cursor as isize, width, 0) };
                 if suggested <= 0 {
-                    suggested = unsafe {
-                        (host.api.suggest)(host.ctx, typesetter.raw, cursor as isize, width, 1)
-                    };
+                    suggested =
+                        unsafe { (host.api.suggest)(host.ctx, typesetter.raw, cursor as isize, width, 1) };
                 }
                 if suggested <= 0 {
                     return None;
@@ -650,10 +572,7 @@ fn build(
                 typesetter.raw,
                 source.raw,
                 base,
-                Range {
-                    location: cursor as isize,
-                    length: length as isize,
-                },
+                Range { location: cursor as isize, length: length as isize },
                 prepared,
                 request,
                 &mut top,
@@ -669,10 +588,7 @@ fn build(
             }
             add_cluster(
                 &mut layout,
-                Range {
-                    location: paragraph as isize,
-                    length: (start - paragraph) as isize,
-                },
+                Range { location: paragraph as isize, length: (start - paragraph) as isize },
                 prepared,
             )?;
             if start == len {
@@ -682,10 +598,7 @@ fn build(
                     typesetter.raw,
                     source.raw,
                     base,
-                    Range {
-                        location: start as isize,
-                        length: 0,
-                    },
+                    Range { location: start as isize, length: 0 },
                     prepared,
                     request,
                     &mut top,
@@ -711,34 +624,19 @@ pub unsafe fn create(
 ) -> Option<Layout> {
     let host = Host { api, ctx };
     if request.font.is_null()
-        || ![
-            request.scale,
-            request.space_x,
-            request.space_y,
-            request.clip_x,
-            request.clip_y,
-        ]
-        .iter()
-        .chain(request.color.iter())
-        .all(|v| common::safe_float(*v))
+        || ![request.scale, request.space_x, request.space_y, request.clip_x, request.clip_y]
+            .iter()
+            .chain(request.color.iter())
+            .all(|v| common::safe_float(*v))
     {
         return None;
     }
     let mut prepared = unsafe {
-        common::preprocess(
-            request.text,
-            request.length,
-            request.unit_bytes,
-            request.ampersand != 0,
-        )
+        common::preprocess(request.text, request.length, request.unit_bytes, request.ampersand != 0)
     }?;
     let name = unsafe { common::units(request.name, request.name_length, request.unit_bytes) };
     let role = common::role(&name, request.family_length != 0);
-    let scale = if request.scale > 0.0 {
-        request.scale as f64
-    } else {
-        1.0
-    };
+    let scale = if request.scale > 0.0 { request.scale as f64 } else { 1.0 };
     let mut base = None;
     if request.family_length != 0 {
         let family = unsafe {
@@ -749,11 +647,7 @@ pub unsafe fn create(
                 false,
             )
         }?;
-        let size = if request.font_height > 0 {
-            request.font_height
-        } else {
-            common::role_size(8)
-        };
+        let size = if request.font_height > 0 { request.font_height } else { common::role_size(8) };
         base = host.named(&family.text, size as f64 * scale);
     }
     if base.is_none() {
@@ -766,10 +660,7 @@ pub unsafe fn create(
     let base = base?;
     if !prepared.text.is_empty()
         && request.visible > 0
-        && prepared
-            .source_ends
-            .last()
-            .is_some_and(|last| request.visible < *last)
+        && prepared.source_ends.last().is_some_and(|last| request.visible < *last)
     {
         let probe = build(&host, request, &prepared, base.raw, false)?;
         let visible = common::visible_end(
@@ -842,12 +733,7 @@ pub fn rectangle(bounds: [f64; 4], drawable: bool, page: i32) -> Option<[f64; 4]
         return None;
     }
     common::raster_rectangle(
-        [
-            bounds[0],
-            bounds[1],
-            bounds[0] + bounds[2],
-            bounds[1] + bounds[3],
-        ],
+        [bounds[0], bounds[1], bounds[0] + bounds[2], bounds[1] + bounds[3]],
         drawable,
         page,
     )
@@ -856,12 +742,7 @@ pub fn offset(position: [f64; 2], bounds: [f64; 4]) -> [f64; 2] {
     let other = [bounds[0] + bounds[2], bounds[1] + bounds[3]];
     common::draw_offset(
         position,
-        [
-            bounds[0].min(other[0]),
-            bounds[1].min(other[1]),
-            bounds[0].max(other[0]),
-            bounds[1].max(other[1]),
-        ],
+        [bounds[0].min(other[0]), bounds[1].min(other[1]), bounds[0].max(other[0]), bounds[1].max(other[1])],
     )
 }
 /// Rasterizes one glyph into an 8-bit coverage bitmap.
@@ -883,20 +764,7 @@ pub unsafe fn raster(
     let bytes = len.checked_mul(4)?;
     let mut rgba = vec![0u8; bytes];
     let ok = unsafe {
-        (api.raster)(
-            ctx,
-            font,
-            glyph,
-            width,
-            height,
-            rect[0],
-            rect[1],
-            1,
-            1,
-            1,
-            0,
-            rgba.as_mut_ptr(),
-        )
+        (api.raster)(ctx, font, glyph, width, height, rect[0], rect[1], 1, 1, 1, 0, rgba.as_mut_ptr())
     };
     if ok == 0 {
         return None;
@@ -919,10 +787,7 @@ mod tests {
         assert!(rectangle([0.2, 0.2, -0.1, 1.0], true, 1024).is_none());
         assert!(rectangle([0.2, 0.2, 1.0, -0.1], true, 1024).is_none());
         assert!(rectangle([0.0, 0.0, 1023.0, 1.0], true, 1024).is_none());
-        assert_eq!(
-            rectangle([-0.25, -1.5, 2.5, 3.0], true, 1024),
-            Some([-1.0, -2.0, 4.0, 4.0])
-        );
+        assert_eq!(rectangle([-0.25, -1.5, 2.5, 3.0], true, 1024), Some([-1.0, -2.0, 4.0, 4.0]));
     }
 
     #[test]
@@ -943,27 +808,14 @@ mod tests {
 
     #[test]
     fn cluster_source_end_preserves_supplementary_scalar_mapping() {
-        let prepared = Prepared {
-            text: vec![0xd83d, 0xde00],
-            source_ends: vec![2, 2],
-            underlines: Vec::new(),
-        };
-        let range = Range {
-            location: 0,
-            length: 2,
-        };
+        let prepared =
+            Prepared { text: vec![0xd83d, 0xde00], source_ends: vec![2, 2], underlines: Vec::new() };
+        let range = Range { location: 0, length: 2 };
         let mut layout = Layout::default();
         assert_eq!(add_cluster(&mut layout, range, &prepared), Some(()));
         assert_eq!(add_cluster(&mut layout, range, &prepared), Some(()));
         assert_eq!(layout.clusters.len(), 1);
         assert_eq!(layout.clusters[0].source_end, 2);
-        assert_eq!(
-            common::visible_end(
-                layout.clusters.iter().map(|c| (c.range, c.source_end)),
-                1,
-                2
-            ),
-            0
-        );
+        assert_eq!(common::visible_end(layout.clusters.iter().map(|c| (c.range, c.source_end)), 1, 2), 0);
     }
 }

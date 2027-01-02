@@ -143,9 +143,7 @@ mod tests {
         assert_eq!(
             present(&state(), |leaf| {
                 leaves.push(leaf);
-                (leaf != RenderStatsPresentationLeaf::Mesh)
-                    .then_some(())
-                    .ok_or(())
+                (leaf != RenderStatsPresentationLeaf::Mesh).then_some(()).ok_or(())
             }),
             Err(())
         );

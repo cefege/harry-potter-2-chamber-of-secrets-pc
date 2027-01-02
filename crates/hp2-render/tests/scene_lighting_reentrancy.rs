@@ -60,11 +60,7 @@ unsafe extern "C" fn actor(
 ) -> i32 {
     // SAFETY: actor points to a live Light whose tag outlives this traversal.
     unsafe {
-        (*out).location = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        (*out).location = FVector { x: 0.0, y: 0.0, z: 0.0 };
         (*out).volume_radius = 0;
         (*out).tag = ptr::addr_of_mut!((*actor.cast::<Light>()).tag);
     }
@@ -80,11 +76,7 @@ unsafe extern "C" fn construct_static(
     // SAFETY: the core stack allocated suitably aligned, disjoint link storage.
     unsafe {
         storage.write(FVolActorLink {
-            location: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            location: FVector { x: 0.0, y: 0.0, z: 0.0 },
             actor,
             next,
             volumetric: 1,
@@ -103,32 +95,18 @@ unsafe extern "C" fn construct_dynamic(
 
 #[test]
 fn volumetric_lighting_reloads_the_light_array_after_stack_allocation() {
-    let mut light_actors = [
-        Light { id: 1, tag: 0 },
-        Light { id: 2, tag: 0 },
-        Light { id: 3, tag: 0 },
-    ];
-    let [first_light, old_light, new_light] = light_actors
-        .each_mut()
-        .map(|light| ptr::from_mut(light).cast::<c_void>());
+    let mut light_actors = [Light { id: 1, tag: 0 }, Light { id: 2, tag: 0 }, Light { id: 3, tag: 0 }];
+    let [first_light, old_light, new_light] =
+        light_actors.each_mut().map(|light| ptr::from_mut(light).cast::<c_void>());
     let mut original = [first_light, old_light, ptr::null_mut()];
     let mut replacement = [first_light, new_light, ptr::null_mut()];
     let mut probe = Box::new(Probe {
         tag: [0; 8],
-        lights: TArrayRaw {
-            data: original.as_mut_ptr().cast(),
-            array_num: 3,
-            array_max: 3,
-        },
+        lights: TArrayRaw { data: original.as_mut_ptr().cast(), array_num: 3, array_max: 3 },
         replacement: replacement.as_mut_ptr().cast(),
         allocations: Vec::new(),
     });
-    let services = Hp2MemServices {
-        malloc: allocate,
-        free: release,
-        errorf: error,
-        fail_assert: assertion,
-    };
+    let services = Hp2MemServices { malloc: allocate, free: release, errorf: error, fail_assert: assertion };
     // SAFETY: these pinned ABI views contain only numeric values and raw pointers.
     let mut stack: FMemStack = unsafe { std::mem::zeroed() };
     let mut frame: FSceneNode = unsafe { std::mem::zeroed() };
@@ -137,11 +115,7 @@ fn volumetric_lighting_reloads_the_light_array_after_stack_allocation() {
     let mut first = ptr::null_mut();
     let arguments = Hp2ScenePipelineHelperLighting {
         context,
-        memory: Hp2SceneStackServices {
-            memory: &services,
-            slow_checks: 1,
-            allocation_failure,
-        },
+        memory: Hp2SceneStackServices { memory: &services, slow_checks: 1, allocation_failure },
         stack: ptr::from_mut(&mut stack).cast(),
         frame: &mut frame,
         lights: ptr::addr_of!(probe.lights).cast(),
@@ -173,9 +147,5 @@ fn volumetric_lighting_reloads_the_light_array_after_stack_allocation() {
         }
     }
     assert_eq!(result, 1);
-    assert_eq!(
-        actors,
-        [3, 1],
-        "the relocated array must replace old light 2 with light 3"
-    );
+    assert_eq!(actors, [3, 1], "the relocated array must replace old light 2 with light 3");
 }

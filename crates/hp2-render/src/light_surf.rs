@@ -63,7 +63,13 @@ pub trait SurfSetupOps {
     /// # Safety
     /// Renderer thread only. The returned item is valid until the light manager
     /// unlocks it at the end of the frame; creation may evict unlocked items.
-    unsafe fn surf_cache_create(&self, id: u64, size: u64, pad: u64, check: u32) -> Result<*mut c_void, Self::Error>;
+    unsafe fn surf_cache_create(
+        &self,
+        id: u64,
+        size: u64,
+        pad: u64,
+        check: u32,
+    ) -> Result<*mut c_void, Self::Error>;
     /// Reads the zone ambient color.
     ///
     /// # Safety
@@ -102,7 +108,8 @@ impl SurfSetupOps for NativeSurfSetupOps<'_> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.add_light)(mover, actor)) })
     }
     unsafe fn surf_map_setup(&self, params: *mut SurfSetupParams, which: u32) -> Result<(), Self::Error> {
-        let _: () = unsafe { crate::light_manager::callback(|| (self.0.surf_map_setup)(params.cast(), which)) };
+        let _: () =
+            unsafe { crate::light_manager::callback(|| (self.0.surf_map_setup)(params.cast(), which)) };
         Ok(())
     }
     unsafe fn surf_gmem_mark(&self, slot: u32, pop: u32) -> Result<(), Self::Error> {
@@ -119,7 +126,13 @@ impl SurfSetupOps for NativeSurfSetupOps<'_> {
     unsafe fn surf_cache_get(&self, id: u64) -> Result<*mut c_void, Self::Error> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_cache_get)(id)) })
     }
-    unsafe fn surf_cache_create(&self, id: u64, size: u64, pad: u64, check: u32) -> Result<*mut c_void, Self::Error> {
+    unsafe fn surf_cache_create(
+        &self,
+        id: u64,
+        size: u64,
+        pad: u64,
+        check: u32,
+    ) -> Result<*mut c_void, Self::Error> {
         Ok(unsafe { crate::light_manager::callback(|| (self.0.surf_cache_create)(id, size, pad, check)) })
     }
     unsafe fn surf_zone_ambient(&self, out: *mut c_void) -> Result<(), Self::Error> {
@@ -228,11 +241,8 @@ pub fn dims(uclamp: i32, vclamp: i32, stamp_bytes: u64) -> SurfDims {
     let shadow_mask_u = uclamp.wrapping_add(7) >> 3;
     let shadow_mask_space = shadow_mask_u.wrapping_mul(vclamp);
     let shadow_skip = shadow_mask_u.wrapping_mul(8).wrapping_sub(uclamp);
-    let shadow_alloc = if vclamp == 1 {
-        shadow_mask_u.wrapping_mul(16)
-    } else {
-        shadow_mask_space.wrapping_mul(8)
-    };
+    let shadow_alloc =
+        if vclamp == 1 { shadow_mask_u.wrapping_mul(16) } else { shadow_mask_space.wrapping_mul(8) };
     let illum_alloc = uclamp.wrapping_mul(vclamp);
     let merged_words = u_size.wrapping_mul(v_size).wrapping_add(1);
 
@@ -282,13 +292,7 @@ pub fn ambient_word(ambient: [f32; 3]) -> u32 {
 ///
 /// # Safety
 /// `dest` must address `u_size * (vclamp - 1) + uclamp` writable DWORDs.
-pub unsafe fn fill_ambient(
-    ambient: [f32; 3],
-    uclamp: i32,
-    vclamp: i32,
-    u_size: i32,
-    dest: *mut u32,
-) {
+pub unsafe fn fill_ambient(ambient: [f32; 3], uclamp: i32, vclamp: i32, u_size: i32, dest: *mut u32) {
     let word = ambient_word(ambient);
     let stride = u_size as usize;
     let uc = uclamp.max(0) as usize;
@@ -306,13 +310,7 @@ pub unsafe fn fill_ambient(
 /// # Safety
 /// Both `src` and `dst` must address `u_size * (vclamp - 1) + uclamp` DWORDs,
 /// and the two regions must not overlap.
-pub unsafe fn copy_static_rows(
-    src: *const u32,
-    dst: *mut u32,
-    uclamp: i32,
-    vclamp: i32,
-    u_size: i32,
-) {
+pub unsafe fn copy_static_rows(src: *const u32, dst: *mut u32, uclamp: i32, vclamp: i32, u_size: i32) {
     let stride = u_size as usize;
     let uc = uclamp.max(0) as usize;
     for i in 0..vclamp.max(0) as usize {
@@ -354,11 +352,7 @@ pub unsafe fn surf_model_light(model: *mut c_void, index: i32) -> Option<SurfAct
         let lights = std::ptr::addr_of!((*(model as *const UModel)).lights);
         let data = std::ptr::addr_of!((*lights).data).read_unaligned();
         let actor = *(data as *const *mut c_void).add(index as usize);
-        if actor.is_null() {
-            None
-        } else {
-            Some(surf_actor_geom(actor))
-        }
+        if actor.is_null() { None } else { Some(surf_actor_geom(actor)) }
     }
 }
 
@@ -371,11 +365,7 @@ pub unsafe fn surf_model_light(model: *mut c_void, index: i32) -> Option<SurfAct
 pub unsafe fn surf_actor_geom(actor: *mut c_void) -> SurfActorGeom {
     unsafe {
         let a = &*(actor as *const AActor);
-        SurfActorGeom {
-            actor,
-            location: a.location,
-            special_lit: a.b_special_lit() as u32,
-        }
+        SurfActorGeom { actor, location: a.location, special_lit: a.b_special_lit() as u32 }
     }
 }
 
@@ -551,21 +541,13 @@ pub struct FogLightInputs {
 /// `FVector - FVector`.
 #[inline]
 fn v_sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 /// `FVector + FVector`.
 #[inline]
 fn v_add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 /// `FVector::operator|` (dot product): `X*V.X + Y*V.Y + Z*V.Z`. The oracle fuses the `Z` and
@@ -580,21 +562,13 @@ fn dot(a: FVector, b: FVector) -> f32 {
 #[inline]
 fn transform_point(v: FVector, c: &Coords) -> FVector {
     let t = v_sub(v, c.origin);
-    FVector {
-        x: dot(t, c.x_axis),
-        y: dot(t, c.y_axis),
-        z: dot(t, c.z_axis),
-    }
+    FVector { x: dot(t, c.x_axis), y: dot(t, c.y_axis), z: dot(t, c.z_axis) }
 }
 
 /// `FVector::TransformVectorBy` (portable branch): the dot with each axis.
 #[inline]
 fn transform_vector(v: FVector, c: &Coords) -> FVector {
-    FVector {
-        x: dot(v, c.x_axis),
-        y: dot(v, c.y_axis),
-        z: dot(v, c.z_axis),
-    }
+    FVector { x: dot(v, c.x_axis), y: dot(v, c.y_axis), z: dot(v, c.z_axis) }
 }
 
 /// Palette index `appRound(fog * 255.0f)`. `Volumetric` already returns a value
@@ -650,12 +624,9 @@ pub unsafe fn fog_light(
                     let pal = *palette.add(light);
                     let table = byte_fog.add(128 * pal[3] as usize);
                     let texel = &mut *row.add(j);
-                    texel[0] =
-                        (table.add(texel[0] as usize).read() as i32 + pal[0] as i32).min(127) as u8;
-                    texel[1] =
-                        (table.add(texel[1] as usize).read() as i32 + pal[1] as i32).min(127) as u8;
-                    texel[2] =
-                        (table.add(texel[2] as usize).read() as i32 + pal[2] as i32).min(127) as u8;
+                    texel[0] = (table.add(texel[0] as usize).read() as i32 + pal[0] as i32).min(127) as u8;
+                    texel[1] = (table.add(texel[1] as usize).read() as i32 + pal[1] as i32).min(127) as u8;
+                    texel[2] = (table.add(texel[2] as usize).read() as i32 + pal[2] as i32).min(127) as u8;
                     texel[3] = (texel[3] as i32 + pal[3] as i32).min(127) as u8;
                 }
             }
@@ -694,11 +665,7 @@ pub unsafe fn surf_light_info(index: u32) -> SurfLightInfo {
             light_effect: a.light_effect,
             _pad: [0; 3],
             vol_palette: info.VolPalette.cast(),
-            vol_location: FVector {
-                x: info.Location[0],
-                y: info.Location[1],
-                z: info.Location[2],
-            },
+            vol_location: FVector { x: info.Location[0], y: info.Location[1], z: info.Location[2] },
             vol_radius_squared: info.VolRadiusSquared,
             rvol_radius: info.RVolRadius,
             rvol_radius_squared: info.RVolRadiusSquared,
@@ -726,12 +693,7 @@ pub unsafe fn surf_light_info(index: u32) -> SurfLightInfo {
 /// All engine-state pointers and the buffers implied by the source dimensions
 /// must be live and writable for this merge.
 #[inline]
-pub unsafe fn surf_merge(
-    services: &Hp2LightServices,
-    index: u32,
-    stream: *mut c_void,
-    dest: *mut c_void,
-) {
+pub unsafe fn surf_merge(services: &Hp2LightServices, index: u32, stream: *mut c_void, dest: *mut c_void) {
     match unsafe { surf_merge_with(&NativeSurfSetupOps(services), index, stream, dest) } {
         Ok(()) => {}
         Err(never) => match never {},
@@ -854,18 +816,10 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
     params.fog_data = std::ptr::null_mut();
     params.light_realtime_changed = 0;
     params.fog_realtime_changed = 0;
-    let dims = dims(
-        params.uclamp,
-        params.vclamp,
-        std::mem::size_of::<MoverStamp>() as u64,
-    );
+    let dims = dims(params.uclamp, params.vclamp, std::mem::size_of::<MoverStamp>() as u64);
     params.dims = dims;
-    unsafe {
-        ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)?
-    };
-    unsafe {
-        ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 1)?
-    };
+    unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)? };
+    unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 1)? };
     unsafe { ops.surf_gmem_mark(0, 0)? };
     unsafe { crate::light_manager::counter_set(COUNTER_DYNAMIC_LIGHTS, 0) };
     unsafe { crate::light_manager::counter_set(COUNTER_MOVING_LIGHTS, 0) };
@@ -877,10 +831,7 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         if params.static_light_index != -1 {
             let mut i = params.static_light_index;
             while let Some(geom) = unsafe { surf_model_light(params.active_model, i) } {
-                if unsafe {
-                    ops.add_light(std::ptr::null_mut(), geom.actor)?
-                } != 0
-                {
+                if unsafe { ops.add_light(std::ptr::null_mut(), geom.actor)? } != 0 {
                     unsafe {
                         let count = crate::light_manager::light_count() as u32;
                         crate::light_manager::set_shadow_bits(count - 1, shadow.cast())
@@ -895,22 +846,15 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         if params.leaf_permeating != -1 {
             let mut i = params.leaf_permeating;
             while let Some(geom) = unsafe { surf_model_light(params.level_model, i) } {
-                if dot_positive(
-                    geom.location,
-                    params.frame_coords[0],
-                    params.frame_coords[3],
-                ) && geom.special_lit == params.mover_special_lit
+                if dot_positive(geom.location, params.frame_coords[0], params.frame_coords[3])
+                    && geom.special_lit == params.mover_special_lit
                 {
-                    unsafe {
-                        ops.add_light(std::ptr::null_mut(), geom.actor)?
-                    };
+                    unsafe { ops.add_light(std::ptr::null_mut(), geom.actor)? };
                 }
                 i = i.wrapping_add(1);
             }
         }
-        unsafe {
-            add_link_lights(ops, params.mover, params.surf_lights, Some(params.mover_special_lit))?
-        };
+        unsafe { add_link_lights(ops, params.mover, params.surf_lights, Some(params.mover_special_lit))? };
         unsafe { mark_volumetrics(params.volumetrics, params.light_capacity) };
     }
 
@@ -920,26 +864,16 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         && (params.poly_flags & PF_TRANSLUCENT) == 0
     {
         unsafe { mark_volumetrics(params.volumetrics, params.light_capacity) };
-        params.fog_cache_id = cache_id(
-            CID_RENDER_FOG_MAP,
-            params.i_light_map,
-            params.zone_id,
-            params.model_cache_index,
-        );
+        params.fog_cache_id =
+            cache_id(CID_RENDER_FOG_MAP, params.i_light_map, params.zone_id, params.model_cache_index);
         params.fog_realtime_changed = 1;
-        let fog_base = unsafe {
-            ops.surf_gmem(dims.fog_alloc)? as *mut u32
-        };
+        let fog_base = unsafe { ops.surf_gmem(dims.fog_alloc)? as *mut u32 };
         unsafe { *fog_base = u32::MAX };
         params.fog_data = unsafe { fog_base.add(1).cast() };
-        unsafe {
-            ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 1)?
-        };
+        unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 1)? };
 
         let total = unsafe { crate::light_manager::light_count() } as u32;
-        let indices = unsafe {
-            ops.surf_gmem((total as u64) * 4)? as *mut u32
-        };
+        let indices = unsafe { ops.surf_gmem((total as u64) * 4)? as *mut u32 };
         let mut count = 0usize;
         for i in 0..total {
             if unsafe { surf_light_info(i) }.volumetric != 0 {
@@ -948,9 +882,7 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
                 let mut insert = count;
                 while insert != 0 {
                     let previous = unsafe { *indices.add(insert - 1) };
-                    if info
-                        .location_z
-                        .partial_cmp(&unsafe { surf_light_info(previous) }.location_z)
+                    if info.location_z.partial_cmp(&unsafe { surf_light_info(previous) }.location_z)
                         != Some(std::cmp::Ordering::Less)
                     {
                         break;
@@ -995,32 +927,19 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         }
     }
 
-    params.light_cache_id = cache_id(
-        CID_STATIC_MAP,
-        params.i_light_map,
-        params.zone_id,
-        params.model_cache_index,
-    );
-    let mut stream = unsafe {
-        ops.surf_cache_get(params.light_cache_id)?
-            as *mut u32
-    };
-    let static_changed =
-        unsafe { crate::light_manager::counter_get(COUNTER_STATIC_LIGHTING_CHANGED) } != 0
-            || (dynamic_mover
-                && !stream.is_null()
-                && mover_stamp_changed(
-                    unsafe { &*(stream as *const MoverStamp) },
-                    &params.mover_stamp,
-                ));
+    params.light_cache_id =
+        cache_id(CID_STATIC_MAP, params.i_light_map, params.zone_id, params.model_cache_index);
+    let mut stream = unsafe { ops.surf_cache_get(params.light_cache_id)? as *mut u32 };
+    let static_changed = unsafe { crate::light_manager::counter_get(COUNTER_STATIC_LIGHTING_CHANGED) } != 0
+        || (dynamic_mover
+            && !stream.is_null()
+            && mover_stamp_changed(unsafe { &*(stream as *const MoverStamp) }, &params.mover_stamp));
     if stream.is_null() || static_changed {
         unsafe { crate::light_manager::counter_set(COUNTER_STATIC_LIGHTING_CHANGED, 1) };
         if stream.is_null() {
             stream = unsafe {
-                ops.surf_cache_create(params.light_cache_id,
-                dims.static_alloc,
-                dims.tail_skip,
-                1,)? as *mut u32
+                ops.surf_cache_create(params.light_cache_id, dims.static_alloc, dims.tail_skip, 1)?
+                    as *mut u32
             };
         }
         if dynamic_mover {
@@ -1030,32 +949,20 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         unsafe { *stream = u32::MAX };
         stream = unsafe { stream.add(1) };
         params.light_data = stream.cast();
-        unsafe {
-            ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)?
-        };
+        unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)? };
         let mut ambient = [0.0; 3];
-        unsafe {
-            ops.surf_zone_ambient(ambient.as_mut_ptr().cast())?
-        };
+        unsafe { ops.surf_zone_ambient(ambient.as_mut_ptr().cast())? };
         unsafe { fill_ambient(ambient, params.uclamp, params.vclamp, dims.u_size, stream) };
         for i in 0..unsafe { crate::light_manager::light_count() } as u32 {
             let info = unsafe { surf_light_info(i) };
             if light_kind(info.opt, info.spatial_dynamic != 0) == KIND_STATIC {
                 unsafe { ops.surf_gmem_mark(1, 0)? };
                 unsafe { ops.surf_light_compute(i, 0)? };
-                let shadow = unsafe {
-                    ops.surf_gmem(dims.shadow_alloc as u64)?
-                };
-                unsafe {
-                    ops.surf_shadow_gen(i, 1, shadow)?
-                };
-                let illum = unsafe {
-                    ops.surf_gmem(dims.illum_alloc as u64)?
-                };
+                let shadow = unsafe { ops.surf_gmem(dims.shadow_alloc as u64)? };
+                unsafe { ops.surf_shadow_gen(i, 1, shadow)? };
+                let illum = unsafe { ops.surf_gmem(dims.illum_alloc as u64)? };
                 unsafe { crate::light_manager::set_illum(i, illum) };
-                unsafe {
-                    ops.surf_light_spatial_fx(i, shadow)?
-                };
+                unsafe { ops.surf_light_spatial_fx(i, shadow)? };
                 unsafe { surf_merge_with(ops, i, stream.cast(), stream.cast())? };
                 unsafe { ops.surf_gmem_mark(1, 1)? };
             }
@@ -1063,52 +970,33 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
     } else {
         stream = unsafe { stream.add(dims.stamp_words as usize + 1) };
         params.light_data = stream.cast();
-        unsafe {
-            ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)?
-        };
+        unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 0)? };
     }
 
     if unsafe { crate::light_manager::counter_get(COUNTER_DYNAMIC_LIGHTS) } != 0
         || unsafe { crate::light_manager::counter_get(COUNTER_MOVING_LIGHTS) } != 0
     {
         let static_stream = stream;
-        params.light_cache_id = cache_id(
-            CID_DYNAMIC_MAP,
-            params.i_light_map,
-            params.zone_id,
-            params.model_cache_index,
-        );
+        params.light_cache_id =
+            cache_id(CID_DYNAMIC_MAP, params.i_light_map, params.zone_id, params.model_cache_index);
         let skip_dynamic;
         if params.merged != 0 {
-            stream = unsafe {
-                ops.surf_gmem((dims.merged_words as u64) * 4)? as *mut u32
-            };
+            stream = unsafe { ops.surf_gmem((dims.merged_words as u64) * 4)? as *mut u32 };
             unsafe { *stream = u32::MAX };
             stream = unsafe { stream.add(1) };
             skip_dynamic = false;
         } else {
-            stream = unsafe {
-                ops.surf_cache_get(params.light_cache_id)?
-                    as *mut u32
-            };
-            unsafe {
-                ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 3)?
-            };
+            stream = unsafe { ops.surf_cache_get(params.light_cache_id)? as *mut u32 };
+            unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 3)? };
             let outcome = if stream.is_null() {
                 CACHE_CREATE
             } else {
-                dyn_cache_outcome(
-                    true,
-                    unsafe { *(stream as *const i64) },
-                    params.current_time,
-                )
+                dyn_cache_outcome(true, unsafe { *(stream as *const i64) }, params.current_time)
             };
             if outcome == CACHE_CREATE {
                 stream = unsafe {
-                    ops.surf_cache_create(params.light_cache_id,
-                    dims.dyn_alloc,
-                    dims.tail_skip,
-                    1,)? as *mut u32
+                    ops.surf_cache_create(params.light_cache_id, dims.dyn_alloc, dims.tail_skip, 1)?
+                        as *mut u32
                 };
             }
             unsafe { *(stream as *mut i64) = params.current_time };
@@ -1122,89 +1010,43 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         }
         params.light_data = stream.cast();
         params.light_realtime_changed = u32::from(!skip_dynamic);
-        unsafe {
-            ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 2)?
-        };
+        unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 2)? };
         if !skip_dynamic {
-            unsafe {
-                copy_static_rows(
-                    static_stream,
-                    stream,
-                    params.uclamp,
-                    params.vclamp,
-                    dims.u_size,
-                )
-            };
+            unsafe { copy_static_rows(static_stream, stream, params.uclamp, params.vclamp, dims.u_size) };
             for i in 0..unsafe { crate::light_manager::light_count() } as u32 {
                 let info = unsafe { surf_light_info(i) };
                 let kind = light_kind(info.opt, info.spatial_dynamic != 0);
-                if kind == KIND_MOVING
-                    || kind == KIND_SPATIAL_DYNAMIC
-                    || kind == KIND_CACHED_DYNAMIC
-                {
+                if kind == KIND_MOVING || kind == KIND_SPATIAL_DYNAMIC || kind == KIND_CACHED_DYNAMIC {
                     unsafe { ops.surf_gmem_mark(1, 0)? };
-                    unsafe {
-                        ops.surf_light_compute(i, 0)?
-                    };
+                    unsafe { ops.surf_light_compute(i, 0)? };
                     if kind == KIND_MOVING {
-                        let shadow = unsafe {
-                            ops.surf_gmem(dims.shadow_alloc as u64)?
-                        };
-                        unsafe {
-                            ops.surf_shadow_gen(i, 0, shadow)?
-                        };
-                        let illum = unsafe {
-                            ops.surf_gmem(dims.illum_alloc as u64)?
-                        };
+                        let shadow = unsafe { ops.surf_gmem(dims.shadow_alloc as u64)? };
+                        unsafe { ops.surf_shadow_gen(i, 0, shadow)? };
+                        let illum = unsafe { ops.surf_gmem(dims.illum_alloc as u64)? };
                         unsafe { crate::light_manager::set_illum(i, illum) };
-                        unsafe {
-                            ops.surf_light_spatial_fx(i, shadow)?
-                        };
+                        unsafe { ops.surf_light_spatial_fx(i, shadow)? };
                     } else if kind == KIND_SPATIAL_DYNAMIC {
                         let id = cache_id(CID_SHADOW_MAP, params.i_surf, 0, info.actor_index);
-                        let mut shadow = unsafe {
-                            ops.surf_cache_get(id)?
-                        };
+                        let mut shadow = unsafe { ops.surf_cache_get(id)? };
                         if shadow.is_null() {
-                            shadow = unsafe {
-                                ops.surf_cache_create(id, dims.shadow_alloc as u64, 0, 0)?
-                            };
-                            unsafe {
-                                ops.surf_shadow_gen(i, 1, shadow)?
-                            };
+                            shadow = unsafe { ops.surf_cache_create(id, dims.shadow_alloc as u64, 0, 0)? };
+                            unsafe { ops.surf_shadow_gen(i, 1, shadow)? };
                         }
-                        let illum = unsafe {
-                            ops.surf_gmem(dims.illum_alloc as u64)?
-                        };
+                        let illum = unsafe { ops.surf_gmem(dims.illum_alloc as u64)? };
                         unsafe { crate::light_manager::set_illum(i, illum) };
-                        unsafe {
-                            ops.surf_light_spatial_fx(i, shadow)?
-                        };
+                        unsafe { ops.surf_light_spatial_fx(i, shadow)? };
                     } else {
                         let id = cache_id(CID_ILLUMINATION_MAP, params.i_surf, 0, info.actor_index);
-                        let mut illum = unsafe {
-                            ops.surf_cache_get(id)?
-                        };
+                        let mut illum = unsafe { ops.surf_cache_get(id)? };
                         unsafe { crate::light_manager::set_illum(i, illum) };
                         if illum.is_null() || info.light_changed != 0 {
-                            let shadow = unsafe {
-                                ops.surf_gmem(dims.shadow_alloc as u64)?
-                            };
-                            unsafe {
-                                ops.surf_shadow_gen(i, 1, shadow)?
-                            };
+                            let shadow = unsafe { ops.surf_gmem(dims.shadow_alloc as u64)? };
+                            unsafe { ops.surf_shadow_gen(i, 1, shadow)? };
                             if illum.is_null() {
-                                illum = unsafe {
-                                    ops.surf_cache_create(id,
-                                    dims.illum_cache_alloc,
-                                    0,
-                                    1,)?
-                                };
+                                illum = unsafe { ops.surf_cache_create(id, dims.illum_cache_alloc, 0, 1)? };
                                 unsafe { crate::light_manager::set_illum(i, illum) };
                             }
-                            unsafe {
-                                ops.surf_light_spatial_fx(i, shadow)?
-                            };
+                            unsafe { ops.surf_light_spatial_fx(i, shadow)? };
                         }
                     }
                     unsafe { surf_merge_with(ops, i, stream.cast(), stream.cast())? };
@@ -1214,8 +1056,6 @@ pub unsafe fn setup_for_surf_with<O: SurfSetupOps + ?Sized>(
         }
     }
     params.light_data = stream.cast();
-    unsafe {
-        ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 2)?
-    };
+    unsafe { ops.surf_map_setup((params as *mut SurfSetupParams).cast(), 2)? };
     Ok(())
 }

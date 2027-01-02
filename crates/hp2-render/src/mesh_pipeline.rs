@@ -135,11 +135,7 @@ pub trait MeshDrawOps: shared::MeshSharedOps {
     fn environment_flags(&mut self, flags: &mut u32) -> Result<(), Self::Error>;
     fn environment_maps(&mut self, owner: *const AActor) -> Result<MeshEnvironmentMaps, Self::Error>;
     fn light_vertex(&mut self, vertex: &mut LodLightVertex) -> Result<(), Self::Error>;
-    fn light_and_fog(
-        &mut self,
-        vertex: &mut crate::light::FogVertex,
-        flags: u32,
-    ) -> bool;
+    fn light_and_fog(&mut self, vertex: &mut crate::light::FogVertex, flags: u32) -> bool;
     fn begin_polygons(&mut self, visible: i32) -> Result<(), Self::Error>;
     fn finish_polygons(&mut self) -> Result<(), Self::Error>;
     fn unlock_texture(&mut self, index: i32) -> Result<(), Self::Error>;
@@ -148,11 +144,7 @@ pub trait MeshDrawOps: shared::MeshSharedOps {
     fn unbind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), Self::Error>;
 }
 unsafe fn call<T>(i: &MeshDrawInput, op: u32, n: i32, p: *mut T) -> Result<(), RenderError> {
-    if unsafe { (i.service)(i.context, op, n, p.cast()) } != 0 {
-        Ok(())
-    } else {
-        Err(RenderError)
-    }
+    if unsafe { (i.service)(i.context, op, n, p.cast()) } != 0 { Ok(()) } else { Err(RenderError) }
 }
 unsafe fn event(i: &MeshDrawInput, op: u32, n: i32) -> Result<(), RenderError> {
     unsafe { call(i, op, n, null_mut::<u8>()) }
@@ -173,12 +165,7 @@ fn xyz(a: FPlane) -> FVector {
     v(a.x, a.y, a.z)
 }
 fn plane(a: FVector, w: f32) -> FPlane {
-    FPlane {
-        x: a.x,
-        y: a.y,
-        z: a.z,
-        w,
-    }
+    FPlane { x: a.x, y: a.y, z: a.z, w }
 }
 unsafe fn allocate<O: MeshDrawOps, T>(
     state: &MeshDrawState,
@@ -203,10 +190,7 @@ unsafe fn allocate<O: MeshDrawOps, T>(
 /// `editor`, `scale_glow`, `ambient_glow`, `fatness`, `mirror`, `light_count_stat`, `owner` and
 /// the shared geometry. Call on the rendering (engine) thread; it uses the unsynchronized
 /// shared mesh batch and texture storage.
-pub unsafe fn draw_with_ops<O: MeshDrawOps>(
-    i: &MeshDrawState,
-    ops: &mut O,
-) -> Result<(), O::Error> {
+pub unsafe fn draw_with_ops<O: MeshDrawOps>(i: &MeshDrawState, ops: &mut O) -> Result<(), O::Error> {
     unsafe {
         let shared_state = shared::MeshSharedState {
             geometry: i.shared,
@@ -222,11 +206,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
         ops.begin_mesh()?;
         let samples = allocate::<O, FTransTexture>(i, ops, *i.frame_verts as usize)?;
         let wire = (*i.live).wire != 0;
-        ops.transform_samples(
-            wire,
-            samples,
-            *i.frame_verts,
-        )?;
+        ops.transform_samples(wire, samples, *i.frame_verts)?;
         *i.error_stage = 2;
         let mut out = 0x3cu8;
         let mut n = 0;
@@ -241,19 +221,9 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
         if wire {
             *i.error_stage = 3;
             let color = if (*i.live).selected != 0 {
-                FPlane {
-                    x: 0.2,
-                    y: 0.8,
-                    z: 0.1,
-                    w: 0.,
-                }
+                FPlane { x: 0.2, y: 0.8, z: 0.1, w: 0. }
             } else {
-                FPlane {
-                    x: 0.6,
-                    y: 0.4,
-                    z: 0.1,
-                    w: 0.,
-                }
+                FPlane { x: 0.6, y: 0.4, z: 0.1, w: 0. }
             };
             let mut n = 0;
             while n < i.triangles.len() {
@@ -261,8 +231,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                 let mut p = samples.add((*tri).vertices[2] as usize);
                 for j in 0..3 {
                     let q = samples.add((*tri).vertices[j] as usize);
-                    if (*tri).flags & 0x100 != 0 || (*p).transform.point.x >= (*q).transform.point.x
-                    {
+                    if (*tri).flags & 0x100 != 0 || (*p).transform.point.x >= (*q).transform.point.x {
                         let mut line = MeshWireDraw {
                             color,
                             flags: 2,
@@ -300,11 +269,8 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                 let b = samples.add((*tri).vertices[1] as usize);
                 let c = samples.add((*tri).vertices[2] as usize);
                 let poly = flags | (*tri).flags;
-                let normal = mesh::tri_normal(
-                    (*a).transform.point,
-                    (*b).transform.point,
-                    (*c).transform.point,
-                );
+                let normal =
+                    mesh::tri_normal((*a).transform.point, (*b).transform.point, (*c).transform.point);
                 *normals.add(n) = normal;
                 if (*a).transform.flags & (*b).transform.flags & (*c).transform.flags == 0
                     && (poly & (0x100 | 0x4000 | 1) != 0x4000
@@ -312,8 +278,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                 {
                     let key = if i.not_weapon != 0 {
                         mesh::app_round(
-                            ((*a).transform.point.z + (*b).transform.point.z)
-                                + (*c).transform.point.z,
+                            ((*a).transform.point.z + (*b).transform.point.z) + (*c).transform.point.z,
                         )
                     } else {
                         mesh::depth_key_distance(
@@ -335,9 +300,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
             let fatten = *i.fatness != 128;
             let fat = mesh::fatness_offset(*i.fatness);
             if (*i.live).span_based != 0 {
-                crate::mesh_lod_pipeline::sort_faces(core::slice::from_raw_parts_mut(
-                    tris, visible,
-                ));
+                crate::mesh_lod_pipeline::sort_faces(core::slice::from_raw_parts_mut(tris, visible));
             }
             *i.error_stage = 6;
             ops.begin_textures()?;
@@ -394,9 +357,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                         while k < (*connect).count {
                             normal = add(
                                 normal,
-                                *normals
-                                    .add(*i.links.at::<i32>(((*connect).offset + k) as usize)
-                                        as usize),
+                                *normals.add(*i.links.at::<i32>(((*connect).offset + k) as usize) as usize),
                             );
                             k += 1;
                         }
@@ -404,8 +365,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                         (*p).normal = plane(normal, math::vector_dot((*p).transform.point, normal));
                         if fatten {
                             (*p).transform.point = add((*p).transform.point, scale(normal, fat));
-                            (*p).transform.flags =
-                                shared::outcode_geometry((*p).transform.point, &i.shared);
+                            (*p).transform.flags = shared::outcode_geometry((*p).transform.point, &i.shared);
                         }
                         // Identity is live: a foreign callback can replace GLightManager.
                         if (*i.live).rust_light_manager != 0 {
@@ -415,9 +375,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                                 light: [0.; 4],
                                 fog: [0.; 4],
                             };
-                            if ops.light_and_fog(&mut vertex, flags)
-                                && !i.light_count_stat.is_null()
-                            {
+                            if ops.light_and_fog(&mut vertex, flags) && !i.light_count_stat.is_null() {
                                 *i.light_count_stat = (*i.light_count_stat)
                                     .wrapping_add(crate::light_manager::light_count() as i32);
                             }
@@ -452,9 +410,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                     let poly = (*tri).flags | flags;
                     let index = (*tri).texture as usize;
                     let info = if !(*s).textures[index].is_null() && poly & 0x10 == 0 {
-                        addr_of_mut!((*s).texture_info)
-                            .cast::<shared::MeshTextureInfo>()
-                            .add(index)
+                        addr_of_mut!((*s).texture_info).cast::<shared::MeshTextureInfo>().add(index)
                     } else {
                         addr_of_mut!((*s).environment_info)
                     };
@@ -480,12 +436,7 @@ pub unsafe fn draw_with_ops<O: MeshDrawOps>(
                     let x = math::vector_safe_normal(sub(b, a));
                     let y = math::vector_safe_normal(mesh::cross(x, sub(a, c)));
                     let z = mesh::cross(y, x);
-                    let coords = FCoords {
-                        origin: v(0., 0., 0.),
-                        x_axis: x,
-                        y_axis: y,
-                        z_axis: z,
-                    };
+                    let coords = FCoords { origin: v(0., 0., 0.), x_axis: x, y_axis: y, z_axis: z };
                     shared::SPECIAL_COORDS = math::coords_mul(
                         math::coords_mul_point(math::unit_coords(), scale(add(a, c), 0.5)),
                         coords,
@@ -555,17 +506,24 @@ impl shared::MeshSharedOps for LegacyMeshDrawOps<'_> {
         unsafe { call(self.0, 1, 0, batch) }
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 2, 0) } }
-    fn surface_ready(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 4, 0) } }
-    fn surface_timer_begin(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 3, 0) } }
-    fn surface_timer_end(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 5, 0) } }
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 2, 0) }
+    }
+    fn surface_ready(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 4, 0) }
+    }
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 3, 0) }
+    }
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 5, 0) }
+    }
     fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         unsafe { call(self.0, 6, 0, bytes) }
     }
 }
 
 impl MeshDrawOps for LegacyMeshDrawOps<'_> {
-
     unsafe fn memory_mark(&mut self, memory: *mut c_void) -> Result<FMemMark, RenderError> {
         let mut mark = core::mem::MaybeUninit::<FMemMark>::uninit();
         unsafe {
@@ -578,21 +536,42 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
         unsafe { mem::mark_pop(mark) }
     }
 
-    fn begin_mesh(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 1, 0) } }
-    fn transform_samples(&mut self, wire: bool, samples: *mut FTransTexture, count: i32) -> Result<(), RenderError> {
+    fn begin_mesh(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 1, 0) }
+    }
+    fn transform_samples(
+        &mut self,
+        wire: bool,
+        samples: *mut FTransTexture,
+        count: i32,
+    ) -> Result<(), RenderError> {
         let mut allocation = LodAllocation { count, data: samples };
         unsafe { call(self.0, 2, i32::from(wire), &mut allocation) }
     }
-    fn samples_ready(&mut self, count: i32) -> Result<(), RenderError> { unsafe { event(self.0, 3, count) } }
-    fn draw_wire(&mut self, line: &mut MeshWireDraw) -> Result<(), RenderError> { unsafe { call(self.0, 4, 0, line) } }
-    fn finish_wire(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 5, 0) } }
-    fn initialize_lighting(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 6, 0) } }
-    fn visibility_ready(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 7, 0) } }
-    fn begin_textures(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 8, 0) } }
+    fn samples_ready(&mut self, count: i32) -> Result<(), RenderError> {
+        unsafe { event(self.0, 3, count) }
+    }
+    fn draw_wire(&mut self, line: &mut MeshWireDraw) -> Result<(), RenderError> {
+        unsafe { call(self.0, 4, 0, line) }
+    }
+    fn finish_wire(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 5, 0) }
+    }
+    fn initialize_lighting(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 6, 0) }
+    }
+    fn visibility_ready(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 7, 0) }
+    }
+    fn begin_textures(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 8, 0) }
+    }
     fn texture_info(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 9, index, texture) }
     }
-    fn lock_texture(&mut self, index: i32) -> Result<(), RenderError> { unsafe { event(self.0, 10, index) } }
+    fn lock_texture(&mut self, index: i32) -> Result<(), RenderError> {
+        unsafe { event(self.0, 10, index) }
+    }
     fn texture_lod(&mut self, index: i32, texture: &mut LodTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 11, index, texture) }
     }
@@ -602,7 +581,9 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
     fn bind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 14, 0, environment) }
     }
-    fn environment_flags(&mut self, flags: &mut u32) -> Result<(), RenderError> { unsafe { call(self.0, 15, 0, flags) } }
+    fn environment_flags(&mut self, flags: &mut u32) -> Result<(), RenderError> {
+        unsafe { call(self.0, 15, 0, flags) }
+    }
     fn environment_maps(&mut self, owner: *const AActor) -> Result<MeshEnvironmentMaps, RenderError> {
         unsafe {
             let zone = (*owner).region.zone.cast::<AZoneInfo>();
@@ -618,48 +599,58 @@ impl MeshDrawOps for LegacyMeshDrawOps<'_> {
         unsafe { call(self.0, 17, 0, vertex) }
     }
     fn light_and_fog(&mut self, vertex: &mut crate::light::FogVertex, flags: u32) -> bool {
-        unsafe {
-            crate::light_manager::light_and_fog(&*self.0.render_services, vertex, flags)
-        }
+        unsafe { crate::light_manager::light_and_fog(&*self.0.render_services, vertex, flags) }
     }
-    fn begin_polygons(&mut self, visible: i32) -> Result<(), RenderError> { unsafe { event(self.0, 18, visible) } }
-    fn finish_polygons(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 19, 0) } }
-    fn unlock_texture(&mut self, index: i32) -> Result<(), RenderError> { unsafe { event(self.0, 20, index) } }
+    fn begin_polygons(&mut self, visible: i32) -> Result<(), RenderError> {
+        unsafe { event(self.0, 18, visible) }
+    }
+    fn finish_polygons(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 19, 0) }
+    }
+    fn unlock_texture(&mut self, index: i32) -> Result<(), RenderError> {
+        unsafe { event(self.0, 20, index) }
+    }
     fn unbind_environment(&mut self, environment: &mut *mut UTexture) -> Result<(), RenderError> {
         unsafe { call(self.0, 21, 0, environment) }
     }
-    fn end_mesh(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 22, 0) } }
-    fn texture_transition_complete(&mut self) -> Result<(), RenderError> { unsafe { event(self.0, 23, 0) } }
+    fn end_mesh(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 22, 0) }
+    }
+    fn texture_transition_complete(&mut self) -> Result<(), RenderError> {
+        unsafe { event(self.0, 23, 0) }
+    }
 }
 
 /// Runs mesh drawing through the existing Native ABI adapter.
 ///
 /// # Safety
 /// Input pointers and callback behavior must satisfy the Native mesh draw contract.
-pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), RenderError> { unsafe {
-    let mut shared = input.shared.geometry();
-    shared.span = *input.span;
-    let state = MeshDrawState {
-        shared,
-        memory: input.shared.memory,
-        memory_error: input.shared.memory_error,
-        alignment: input.shared.alignment,
-        slow_checks: input.shared.slow_checks != 0,
-        live: input.live,
-        error_stage: input.error_stage,
-        frame_verts: input.frame_verts,
-        triangles: input.triangles,
-        connects: input.connects,
-        links: input.links,
-        not_weapon: input.not_weapon,
-        editor: input.editor,
-        scale_glow: input.scale_glow,
-        ambient_glow: input.ambient_glow,
-        fatness: input.fatness,
-        mirror: input.mirror,
-        flags: input.flags,
-        light_count_stat: input.light_count_stat,
-        owner: input.owner.cast(),
-    };
-    draw_with_ops(&state, &mut LegacyMeshDrawOps(input))
-}}
+pub unsafe fn draw(input: &MeshDrawInput) -> Result<(), RenderError> {
+    unsafe {
+        let mut shared = input.shared.geometry();
+        shared.span = *input.span;
+        let state = MeshDrawState {
+            shared,
+            memory: input.shared.memory,
+            memory_error: input.shared.memory_error,
+            alignment: input.shared.alignment,
+            slow_checks: input.shared.slow_checks != 0,
+            live: input.live,
+            error_stage: input.error_stage,
+            frame_verts: input.frame_verts,
+            triangles: input.triangles,
+            connects: input.connects,
+            links: input.links,
+            not_weapon: input.not_weapon,
+            editor: input.editor,
+            scale_glow: input.scale_glow,
+            ambient_glow: input.ambient_glow,
+            fatness: input.fatness,
+            mirror: input.mirror,
+            flags: input.flags,
+            light_count_stat: input.light_count_stat,
+            owner: input.owner.cast(),
+        };
+        draw_with_ops(&state, &mut LegacyMeshDrawOps(input))
+    }
+}

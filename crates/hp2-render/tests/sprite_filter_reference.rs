@@ -5,19 +5,16 @@
 //! arm64, deterministic inputs, raster buffers pre-filled with 0xEE).
 
 use hp2_render::sprite_filter::{
-    Action, Buf, FPlane, FRasterPolyHeader, FRasterSpan, FTransform, FVector, INDEX_NONE,
-    LIGHT_BACK_ENTER, LIGHT_BACK_VOLUMETRIC, LIGHT_FRONT_ENTER, LIGHT_FRONT_VOLUMETRIC, Raster,
-    Source, app_floor, app_round, crossings, filter_chunk, light_flags, plane_dot,
-    raster_alloc_bytes, split_allocates,
+    Action, Buf, FPlane, FRasterPolyHeader, FRasterSpan, FTransform, FVector, INDEX_NONE, LIGHT_BACK_ENTER,
+    LIGHT_BACK_VOLUMETRIC, LIGHT_FRONT_ENTER, LIGHT_FRONT_VOLUMETRIC, Raster, Source, app_floor, app_round,
+    crossings, filter_chunk, light_flags, plane_dot, raster_alloc_bytes, split_allocates,
 };
 
 const FIXTURE: &str = include_str!("fixtures/sprite_filter_reference.txt");
 
 /// Fill word the C harness writes into every raster buffer before the call.
 const FILL: u32 = 0xEEEE_EEEE;
-const FILL_SPAN: FRasterSpan = FRasterSpan {
-    x: [FILL as i32; 2],
-};
+const FILL_SPAN: FRasterSpan = FRasterSpan { x: [FILL as i32; 2] };
 
 fn w(s: &str) -> u32 {
     u32::from_str_radix(s, 16).unwrap()
@@ -49,31 +46,15 @@ fn records(tag: &str) -> Vec<(Vec<&'static str>, Vec<&'static str>)> {
 }
 
 fn plane_at(p: &[&str]) -> FPlane {
-    FPlane {
-        x: f(p[0]),
-        y: f(p[1]),
-        z: f(p[2]),
-        w: f(p[3]),
-    }
+    FPlane { x: f(p[0]), y: f(p[1]), z: f(p[2]), w: f(p[3]) }
 }
 
 fn vec_at(p: &[&str]) -> FVector {
-    FVector {
-        x: f(p[0]),
-        y: f(p[1]),
-        z: f(p[2]),
-    }
+    FVector { x: f(p[0]), y: f(p[1]), z: f(p[2]) }
 }
 
 fn vert(x: f32, y: f32, z: f32) -> FTransform {
-    FTransform {
-        point: FVector { x, y, z },
-        flags: 0,
-        screen_x: 0.0,
-        screen_y: 0.0,
-        int_y: 0,
-        rz: 0.0,
-    }
+    FTransform { point: FVector { x, y, z }, flags: 0, screen_x: 0.0, screen_y: 0.0, int_y: 0, rz: 0.0 }
 }
 
 fn pick(r: Raster) -> u32 {
@@ -136,12 +117,7 @@ fn chunk_case(inp: &[&str]) -> ChunkCase {
             rz: 0.0,
         };
     }
-    let spans = inp[26..26 + 2 * n]
-        .chunks(2)
-        .map(|p| FRasterSpan {
-            x: [i(p[0]), i(p[1])],
-        })
-        .collect();
+    let spans = inp[26..26 + 2 * n].chunks(2).map(|p| FRasterSpan { x: [i(p[0]), i(p[1])] }).collect();
     let t = 26 + 2 * n;
     ChunkCase {
         verts,
@@ -187,61 +163,31 @@ fn plane_dot_and_light_flags_match_original() {
         let loc = vec_at(&inp[4..7]);
         let (radius, vol_radius, is_vol) = (f(inp[7]), f(inp[8]), w(inp[9]) != 0);
         assert_eq!(plane_dot(&plane, &loc).to_bits(), w(out[0]), "dist {inp:?}");
-        assert_eq!(
-            light_flags(&plane, &loc, radius, vol_radius, is_vol) as u32,
-            w(out[1]),
-            "flags {inp:?}"
-        );
+        assert_eq!(light_flags(&plane, &loc, radius, vol_radius, is_vol) as u32, w(out[1]), "flags {inp:?}");
     }
 }
 
 #[test]
 fn light_flags_thresholds_are_strict() {
-    let plane = FPlane {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-        w: 0.0,
-    };
+    let plane = FPlane { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
     // dist == 0 sits exactly on both -radius and +radius: neither side enters.
-    let origin = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let origin = FVector { x: 0.0, y: 0.0, z: 0.0 };
     assert_eq!(light_flags(&plane, &origin, 0.0, 0.0, true), 0);
 
-    let above = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.5,
-    };
+    let above = FVector { x: 0.0, y: 0.0, z: 0.5 };
     assert_eq!(
         light_flags(&plane, &above, 1.0, 2.0, true),
         LIGHT_FRONT_ENTER | LIGHT_FRONT_VOLUMETRIC | LIGHT_BACK_ENTER | LIGHT_BACK_VOLUMETRIC
     );
     // Non-volumetric lights never set the volumetric bits.
-    assert_eq!(
-        light_flags(&plane, &above, 1.0, 2.0, false),
-        LIGHT_FRONT_ENTER | LIGHT_BACK_ENTER
-    );
+    assert_eq!(light_flags(&plane, &above, 1.0, 2.0, false), LIGHT_FRONT_ENTER | LIGHT_BACK_ENTER);
 }
 
 #[test]
 fn crossings_classify_and_split_criterion() {
-    let plane = FPlane {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-        w: 0.0,
-    };
+    let plane = FPlane { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
     // Two sign changes (edges 0→1 and 1→2): front 3, back 1, split allowed.
-    let verts = [
-        vert(0.0, 0.0, 1.0),
-        vert(0.0, 0.0, -1.0),
-        vert(0.0, 0.0, 1.0),
-        vert(0.0, 0.0, 1.0),
-    ];
+    let verts = [vert(0.0, 0.0, 1.0), vert(0.0, 0.0, -1.0), vert(0.0, 0.0, 1.0), vert(0.0, 0.0, 1.0)];
     let c = crossings(&verts, &plane);
     assert_eq!(c.dist, [1.0, -1.0, 1.0, 1.0]);
     assert_eq!((c.front, c.back, c.num), (3, 1, 2));
@@ -273,32 +219,13 @@ fn filter_chunk_matches_original_for_all_fixture_cases() {
         let split = split_allocates(&crossings(&case.verts, &case.plane));
         assert_eq!(split, alloc, "split_allocates {inp:?}");
 
-        let src = Source {
-            start_y: case.start,
-            end_y: case.end,
-            lines: &case.spans,
-        };
-        let mut h0 = FRasterPolyHeader {
-            start_y: FILL as i32,
-            end_y: FILL as i32,
-        };
-        let mut h1 = FRasterPolyHeader {
-            start_y: FILL as i32,
-            end_y: FILL as i32,
-        };
+        let src = Source { start_y: case.start, end_y: case.end, lines: &case.spans };
+        let mut h0 = FRasterPolyHeader { start_y: FILL as i32, end_y: FILL as i32 };
+        let mut h1 = FRasterPolyHeader { start_y: FILL as i32, end_y: FILL as i32 };
         let mut l0 = vec![FILL_SPAN; n];
         let mut l1 = vec![FILL_SPAN; n];
         let bufs = if alloc {
-            Some([
-                Buf {
-                    header: &mut h0,
-                    lines: &mut l0[..],
-                },
-                Buf {
-                    header: &mut h1,
-                    lines: &mut l1[..],
-                },
-            ])
+            Some([Buf { header: &mut h0, lines: &mut l0[..] }, Buf { header: &mut h1, lines: &mut l1[..] }])
         } else {
             None
         };
@@ -349,19 +276,10 @@ fn filter_chunk_matches_original_for_all_fixture_cases() {
 
 #[test]
 fn filter_chunk_without_split_keeps_source_and_picks_actions() {
-    let plane = FPlane {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-        w: 0.0,
-    };
+    let plane = FPlane { x: 0.0, y: 0.0, z: 1.0, w: 0.0 };
     // All verts in front, so the back side is empty and no buffers are used.
     let verts = [vert(0.0, 0.0, 1.0); 4];
-    let src = Source {
-        start_y: 0,
-        end_y: 0,
-        lines: &[],
-    };
+    let src = Source { start_y: 0, end_y: 0, lines: &[] };
 
     let r = filter_chunk(&verts, &plane, &src, None, 0, INDEX_NONE, false, false);
     assert_eq!(r.front, Raster::Source);
@@ -369,14 +287,10 @@ fn filter_chunk_without_split_keeps_source_and_picks_actions() {
     assert_eq!(r.front_action, Action::Chunk);
     assert_eq!(r.back_action, Action::None);
 
-    let r = filter_chunk(
-        &verts, &plane, &src, None, INDEX_NONE, INDEX_NONE, true, false,
-    );
+    let r = filter_chunk(&verts, &plane, &src, None, INDEX_NONE, INDEX_NONE, true, false);
     assert_eq!(r.front_action, Action::Final);
     assert_eq!(r.back_action, Action::None);
 
-    let r = filter_chunk(
-        &verts, &plane, &src, None, INDEX_NONE, INDEX_NONE, false, false,
-    );
+    let r = filter_chunk(&verts, &plane, &src, None, INDEX_NONE, INDEX_NONE, false, false);
     assert_eq!(r.front_action, Action::None);
 }

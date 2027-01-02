@@ -104,15 +104,8 @@ unsafe extern "C" {
     pub fn CFArrayGetCount(the_array: *const c_void) -> CFIndex;
     pub fn CFArrayGetValueAtIndex(the_array: *const c_void, idx: CFIndex) -> *const c_void;
     pub fn CFDictionaryGetValue(the_dict: *const c_void, key: *const c_void) -> *const c_void;
-    pub fn CFAttributedStringCreateMutable(
-        alloc: *const c_void,
-        max_length: CFIndex,
-    ) -> *const c_void;
-    pub fn CFAttributedStringReplaceString(
-        a_str: *const c_void,
-        range: CFRange,
-        replacement: *const c_void,
-    );
+    pub fn CFAttributedStringCreateMutable(alloc: *const c_void, max_length: CFIndex) -> *const c_void;
+    pub fn CFAttributedStringReplaceString(a_str: *const c_void, range: CFRange, replacement: *const c_void);
     pub fn CFAttributedStringSetAttribute(
         a_str: *const c_void,
         range: CFRange,
@@ -181,10 +174,7 @@ unsafe extern "C" {
         start_index: CFIndex,
         width: f64,
     ) -> CFIndex;
-    pub fn CTTypesetterCreateLine(
-        typesetter: *const c_void,
-        string_range: CFRange,
-    ) -> *const c_void;
+    pub fn CTTypesetterCreateLine(typesetter: *const c_void, string_range: CFRange) -> *const c_void;
     pub fn CTLineGetTypographicBounds(
         line: *const c_void,
         ascent: *mut CGFloat,

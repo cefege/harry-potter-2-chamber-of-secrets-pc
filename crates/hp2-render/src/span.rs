@@ -26,8 +26,7 @@ pub struct Hp2SpanServices {
 }
 
 /// Formatting/error-device leaf. Zero means the error device returned normally.
-pub type Hp2SpanDiagnostic =
-    unsafe extern "C" fn(*const c_void, u32, i32, i32, i32, i32, i32) -> i32;
+pub type Hp2SpanDiagnostic = unsafe extern "C" fn(*const c_void, u32, i32, i32, i32, i32, i32) -> i32;
 
 unsafe fn clone_allocate(
     services: &Hp2SpanServices,
@@ -76,8 +75,7 @@ pub unsafe fn clone_buffer(
         let mut previous = (*this).index.offset(i as isize);
         let mut other = *(*source).index.offset(i as isize);
         while !other.is_null() {
-            let node =
-                clone_allocate(services, (*this).mem, size_of::<FSpan>(), 4)?.cast::<FSpan>();
+            let node = clone_allocate(services, (*this).mem, size_of::<FSpan>(), 4)?.cast::<FSpan>();
             ptr::addr_of_mut!((*node).start).write((*other).start);
             ptr::addr_of_mut!((*node).end).write((*other).end);
             // Native node allocations request alignment 4, including fresh chunks.
@@ -112,22 +110,13 @@ pub unsafe fn diagnose(
         index = index.add(1);
         while !node.is_null() {
             if mode == 0 {
-                let status = report(
-                    name,
-                    0,
-                    (*this).start_y,
-                    i,
-                    (*this).end_y,
-                    (*node).start,
-                    (*node).end,
-                );
+                let status = report(name, 0, (*this).start_y, i, (*this).end_y, (*node).start, (*node).end);
                 if status != 0 {
                     return Err(status);
                 }
             } else if mode == 1 {
                 if (*node).start >= (*node).end {
-                    let status =
-                        report(name, 1, (*node).end.wrapping_sub((*node).start), 0, 0, 0, 0);
+                    let status = report(name, 1, (*node).end.wrapping_sub((*node).start), 0, 0, 0, 0);
                     if status != 0 {
                         return Err(status);
                     }
@@ -264,12 +253,7 @@ pub unsafe fn alloc_index<A: SpanAlloc>(
     b.end_y = alloc_end_y;
     b.valid_lines = 0;
     b.index = if alloc_start_y <= alloc_end_y {
-        new_array::<A, *mut FSpan>(
-            a,
-            mem,
-            count_of(alloc_end_y - alloc_start_y),
-            DEFAULT_ALIGNMENT,
-        )?
+        new_array::<A, *mut FSpan>(a, mem, count_of(alloc_end_y - alloc_start_y), DEFAULT_ALIGNMENT)?
     } else {
         ptr::null_mut()
     };
@@ -378,11 +362,7 @@ pub unsafe fn box_is_visible(b: &FSpanBuffer, x1: i32, y1: i32, x2: i32, y2: i32
     let count = count as usize;
 
     for k in 0..count {
-        let mut span = if k == 0 {
-            *b.index.add(first + count - 1)
-        } else {
-            *b.index.add(first + k - 1)
-        };
+        let mut span = if k == 0 { *b.index.add(first + count - 1) } else { *b.index.add(first + k - 1) };
         while !span.is_null() && x2 > (*span).start {
             if x1 < (*span).end {
                 return 1;
@@ -494,13 +474,7 @@ pub unsafe fn copy_from_raster_update<A: SpanAlloc>(
             // Spans entirely within the raster.
             while (*screen_span).end <= x1 {
                 accept = 1;
-                link_alloc(
-                    a,
-                    this,
-                    &mut prev_link,
-                    (*screen_span).start,
-                    (*screen_span).end,
-                )?;
+                link_alloc(a, this, &mut prev_link, (*screen_span).start, (*screen_span).end)?;
 
                 *prev_screen_link = (*screen_span).next;
                 screen_span = (*screen_span).next;
@@ -595,13 +569,7 @@ pub unsafe fn copy_from_raster<A: SpanAlloc>(
 
             while (*screen_span).end <= x1 {
                 accept = 1;
-                link_alloc(
-                    a,
-                    this,
-                    &mut prev_link,
-                    (*screen_span).start,
-                    (*screen_span).end,
-                )?;
+                link_alloc(a, this, &mut prev_link, (*screen_span).start, (*screen_span).end)?;
                 screen_span = (*screen_span).next;
                 if screen_span.is_null() {
                     break 'next_line;

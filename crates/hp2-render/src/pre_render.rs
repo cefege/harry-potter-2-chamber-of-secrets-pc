@@ -64,11 +64,7 @@ mod tests {
             let mut calls = Vec::new();
             let error = run(|leaf| {
                 calls.push(leaf);
-                if leaf == failure {
-                    Err(fail_at)
-                } else {
-                    Ok(())
-                }
+                if leaf == failure { Err(fail_at) } else { Ok(()) }
             });
             assert_eq!(error, Err(fail_at), "pre-render error at {failure:?}");
             assert_eq!(calls, order[..=fail_at], "pre-render prefix at {failure:?}");
@@ -81,11 +77,7 @@ mod tests {
         assert!(
             run(|leaf| {
                 calls.push(leaf);
-                if leaf == PreRenderLeaf::MarkMemory {
-                    Err(())
-                } else {
-                    Ok(())
-                }
+                if leaf == PreRenderLeaf::MarkMemory { Err(()) } else { Ok(()) }
             })
             .is_err()
         );

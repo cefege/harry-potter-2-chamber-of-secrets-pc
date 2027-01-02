@@ -200,11 +200,7 @@ static mut BATCH: Batch = Batch {
     flags: 0,
 };
 unsafe fn service<T>(i: &MeshSharedInput, op: u32, value: *mut T) -> Result<(), RenderError> {
-    if unsafe { (i.service)(i.context, op, value.cast()) } != 0 {
-        Ok(())
-    } else {
-        Err(RenderError)
-    }
+    if unsafe { (i.service)(i.context, op, value.cast()) } != 0 { Ok(()) } else { Err(RenderError) }
 }
 struct LegacyMeshSharedOps<'a>(&'a MeshSharedInput);
 
@@ -247,10 +243,18 @@ impl MeshSharedOps for LegacyMeshSharedOps<'_> {
         unsafe { service(self.0, 1, draw) }
     }
 
-    fn subsurface_begin(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 2, null_mut::<u8>()) } }
-    fn surface_ready(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 4, null_mut::<u8>()) } }
-    fn surface_timer_begin(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 3, null_mut::<u8>()) } }
-    fn surface_timer_end(&mut self) -> Result<(), RenderError> { unsafe { service(self.0, 5, null_mut::<u8>()) } }
+    fn subsurface_begin(&mut self) -> Result<(), RenderError> {
+        unsafe { service(self.0, 2, null_mut::<u8>()) }
+    }
+    fn surface_ready(&mut self) -> Result<(), RenderError> {
+        unsafe { service(self.0, 4, null_mut::<u8>()) }
+    }
+    fn surface_timer_begin(&mut self) -> Result<(), RenderError> {
+        unsafe { service(self.0, 3, null_mut::<u8>()) }
+    }
+    fn surface_timer_end(&mut self) -> Result<(), RenderError> {
+        unsafe { service(self.0, 5, null_mut::<u8>()) }
+    }
     fn check_allocation_size(&mut self, bytes: &mut usize) -> Result<(), RenderError> {
         unsafe { service(self.0, 6, bytes) }
     }
@@ -292,14 +296,8 @@ pub unsafe fn allocate_with_ops<T, O: MeshSharedOps>(
             ops.check_allocation_size(&mut bytes)?;
             *state.memory_error = 0;
         }
-        ops.allocate_bytes(
-            state.memory,
-            bytes,
-            state.alignment,
-            state.slow_checks,
-            state.memory_error,
-        )
-        .map(|ptr| ptr.cast())
+        ops.allocate_bytes(state.memory, bytes, state.alignment, state.slow_checks, state.memory_error)
+            .map(|ptr| ptr.cast())
     }
 }
 /// Starts a new mesh batch over a vertex pool of `count` entries at `base`.
@@ -366,11 +364,7 @@ unsafe fn process_vertex(p: *mut FTransTexture) -> u16 {
                     let slot = (*b).remap.as_mut_ptr().add(id);
                     if *slot == u16::MAX {
                         *slot = (*b).count as u16;
-                        *(*b)
-                            .vertices
-                            .as_mut_ptr()
-                            .cast::<*mut FTransTexture>()
-                            .add((*b).count) = p;
+                        *(*b).vertices.as_mut_ptr().cast::<*mut FTransTexture>().add((*b).count) = p;
                         (*b).count += 1;
                     }
                     return *slot;
@@ -378,11 +372,7 @@ unsafe fn process_vertex(p: *mut FTransTexture) -> u16 {
             }
         }
         let id = (*b).count;
-        *(*b)
-            .vertices
-            .as_mut_ptr()
-            .cast::<*mut FTransTexture>()
-            .add(id) = p;
+        *(*b).vertices.as_mut_ptr().cast::<*mut FTransTexture>().add(id) = p;
         (*b).count += 1;
         id as u16
     }
@@ -430,11 +420,7 @@ pub unsafe fn polygon_with_ops<O: MeshSharedOps>(
         }
         for n in 0..3 {
             let id = process_vertex(*points.add(n));
-            *(*batch)
-                .indices
-                .as_mut_ptr()
-                .cast::<u16>()
-                .add((*batch).index_count) = id;
+            *(*batch).indices.as_mut_ptr().cast::<u16>().add((*batch).index_count) = id;
             (*batch).index_count += 1;
         }
         for n in 3..count {
@@ -465,9 +451,7 @@ pub unsafe fn polygon(
     points: *const *mut FTransTexture,
     count: usize,
 ) -> Result<(), RenderError> {
-    unsafe {
-        polygon_with_ops(&i.geometry(), &mut LegacyMeshSharedOps(i), texture, flags, points, count)
-    }
+    unsafe { polygon_with_ops(&i.geometry(), &mut LegacyMeshSharedOps(i), texture, flags, points, count) }
 }
 /// Projects `p` to screen space.
 ///
@@ -477,16 +461,8 @@ pub unsafe fn polygon(
 pub unsafe fn project_geometry(p: *mut FTransTexture, geometry: &MeshSharedGeometry) {
     unsafe {
         (*p).transform.rz = *geometry.projection / (*p).transform.point.z;
-        (*p).transform.screen_x = (*p)
-            .transform
-            .point
-            .x
-            .mul_add((*p).transform.rz, *geometry.screen[0]);
-        (*p).transform.screen_y = (*p)
-            .transform
-            .point
-            .y
-            .mul_add((*p).transform.rz, *geometry.screen[1]);
+        (*p).transform.screen_x = (*p).transform.point.x.mul_add((*p).transform.rz, *geometry.screen[0]);
+        (*p).transform.screen_y = (*p).transform.point.y.mul_add((*p).transform.rz, *geometry.screen[1]);
         (*p).transform.int_y = (*p).transform.screen_y.floor() as i32;
     }
 }
@@ -594,16 +570,9 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
         if flags & 0x10 != 0 {
             for n in 0..3 {
                 let p = *points.add(n);
-                let normal = FVector {
-                    x: (*p).normal.x,
-                    y: (*p).normal.y,
-                    z: (*p).normal.z,
-                };
+                let normal = FVector { x: (*p).normal.x, y: (*p).normal.y, z: (*p).normal.z };
                 let t = math::vector_transform(
-                    math::vector_mirror_by_vector(
-                        math::vector_unsafe_normal((*p).transform.point),
-                        normal,
-                    ),
+                    math::vector_mirror_by_vector(math::vector_unsafe_normal((*p).transform.point), normal),
                     *state.geometry.uncoords,
                 );
                 let z = if t.z >= 0. { t.z } else { 0. };
@@ -621,9 +590,7 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
             }
         }
         ops.subsurface_begin()?;
-        if (**points).transform.flags
-            & (**points.add(1)).transform.flags
-            & (**points.add(2)).transform.flags
+        if (**points).transform.flags & (**points.add(1)).transform.flags & (**points.add(2)).transform.flags
             != 0
         {
             ops.surface_ready()?;
@@ -682,10 +649,8 @@ pub unsafe fn subsurface_with_ops<O: MeshSharedOps>(
         }
         for n in 0..count {
             let p = *src.add(n);
-            (*p).transform.screen_x =
-                clip_zero((*p).transform.screen_x, *state.geometry.screen[2]);
-            (*p).transform.screen_y =
-                clip_zero((*p).transform.screen_y, *state.geometry.screen[3]);
+            (*p).transform.screen_x = clip_zero((*p).transform.screen_x, *state.geometry.screen[2]);
+            (*p).transform.screen_y = clip_zero((*p).transform.screen_y, *state.geometry.screen[3]);
         }
         ops.surface_ready()?;
         ops.surface_timer_begin()?;
@@ -740,9 +705,7 @@ pub unsafe fn timed_init_with_ops<O: MeshSharedOps>(
 /// # Safety
 /// Every vertex pointer queued since the last flush must still be live. Call only on the rendering
 /// (engine) thread: the shared batch and texture storage are unsynchronized statics.
-pub unsafe fn timed_flush_with_ops<O: MeshSharedOps>(
-    ops: &mut O,
-) -> Result<(), O::Error> {
+pub unsafe fn timed_flush_with_ops<O: MeshSharedOps>(ops: &mut O) -> Result<(), O::Error> {
     ops.surface_timer_begin()?;
     unsafe { flush_with_ops(ops)? };
     ops.surface_timer_end()

@@ -10,8 +10,8 @@ use std::mem::offset_of;
 use hp2_abi::render_particle::FTransform;
 use hp2_abi::{FPlane, FVector};
 use hp2_render::particle::{
-    FTransTexture, ParticleFrame, combine_clip_codes, compute_clip_codes_2d, lerp_plane,
-    lerp_trans, lerp_vector, set_trans, set_trans_2d, set_uv,
+    FTransTexture, ParticleFrame, combine_clip_codes, compute_clip_codes_2d, lerp_plane, lerp_trans,
+    lerp_vector, set_trans, set_trans_2d, set_uv,
 };
 
 const FIXTURE: &str = include_str!("fixtures/particle_reference.txt");
@@ -71,54 +71,26 @@ fn frame(s: &[String]) -> ParticleFrame {
 }
 
 fn vec3(s: &[String]) -> FVector {
-    FVector {
-        x: f(&s[0]),
-        y: f(&s[1]),
-        z: f(&s[2]),
-    }
+    FVector { x: f(&s[0]), y: f(&s[1]), z: f(&s[2]) }
 }
 
 fn plane(s: &[String]) -> FPlane {
-    FPlane {
-        x: f(&s[0]),
-        y: f(&s[1]),
-        z: f(&s[2]),
-        w: f(&s[3]),
-    }
+    FPlane { x: f(&s[0]), y: f(&s[1]), z: f(&s[2]), w: f(&s[3]) }
 }
 
 fn zero_tt() -> FTransTexture {
     FTransTexture {
         transform: FTransform {
-            point: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            point: FVector { x: 0.0, y: 0.0, z: 0.0 },
             flags: 0,
             screen_x: 0.0,
             screen_y: 0.0,
             int_y: 0,
             rz: 0.0,
         },
-        normal: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        light: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        fog: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
+        normal: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        light: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        fog: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
         u: 0.0,
         v: 0.0,
     }
@@ -162,30 +134,12 @@ fn layout_matches_captured_c_layout() {
         toks[p + 1].parse().unwrap()
     };
     assert_eq!(std::mem::size_of::<T>(), num("size"));
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, point),
-        num("point")
-    );
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, flags),
-        num("flags")
-    );
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, screen_x),
-        num("screenx")
-    );
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, screen_y),
-        num("screeny")
-    );
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, int_y),
-        num("inty")
-    );
-    assert_eq!(
-        offset_of!(T, transform) + offset_of!(FTransform, rz),
-        num("rz")
-    );
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, point), num("point"));
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, flags), num("flags"));
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, screen_x), num("screenx"));
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, screen_y), num("screeny"));
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, int_y), num("inty"));
+    assert_eq!(offset_of!(T, transform) + offset_of!(FTransform, rz), num("rz"));
     assert_eq!(offset_of!(T, normal), num("normal"));
     assert_eq!(offset_of!(T, light), num("light"));
     assert_eq!(offset_of!(T, fog), num("fog"));
@@ -199,13 +153,7 @@ fn set_uv_matches_capture() {
     assert_eq!(recs.len(), 1500);
     for r in &recs {
         let mut tt = zero_tt();
-        set_uv(
-            &mut tt,
-            i(&r.inp[0]),
-            i(&r.inp[1]),
-            f(&r.inp[2]),
-            f(&r.inp[3]),
-        );
+        set_uv(&mut tt, i(&r.inp[0]), i(&r.inp[1]), f(&r.inp[2]), f(&r.inp[3]));
         assert_eq!(tt.u.to_bits(), f(&r.out[0]).to_bits(), "{:?}", r.inp);
         assert_eq!(tt.v.to_bits(), f(&r.out[1]).to_bits(), "{:?}", r.inp);
     }
@@ -240,14 +188,7 @@ fn set_trans_2d_matches_capture() {
     for r in &recs {
         let p3 = tt_from_dump(&r.inp[0..8]);
         let mut tt = zero_tt();
-        set_trans_2d(
-            &mut tt,
-            &p3,
-            f(&r.inp[8]),
-            f(&r.inp[9]),
-            f(&r.inp[10]),
-            f(&r.inp[11]),
-        );
+        set_trans_2d(&mut tt, &p3, f(&r.inp[8]), f(&r.inp[9]), f(&r.inp[10]), f(&r.inp[11]));
         check_tt(&tt, &r.out, &format!("SETTRANS2D {:?}", r.inp));
     }
 }
@@ -341,24 +282,9 @@ fn lerp_trans_matches_capture() {
         lerp_trans(f(&r.inp[0]), &a, &b, &mut out);
         assert_eq!(out.u.to_bits(), f(&r.out[0]).to_bits(), "{:?}", r.inp);
         assert_eq!(out.v.to_bits(), f(&r.out[1]).to_bits(), "{:?}", r.inp);
-        assert_eq!(
-            out.transform.point.x.to_bits(),
-            f(&r.out[2]).to_bits(),
-            "{:?}",
-            r.inp
-        );
-        assert_eq!(
-            out.transform.point.y.to_bits(),
-            f(&r.out[3]).to_bits(),
-            "{:?}",
-            r.inp
-        );
-        assert_eq!(
-            out.transform.point.z.to_bits(),
-            f(&r.out[4]).to_bits(),
-            "{:?}",
-            r.inp
-        );
+        assert_eq!(out.transform.point.x.to_bits(), f(&r.out[2]).to_bits(), "{:?}", r.inp);
+        assert_eq!(out.transform.point.y.to_bits(), f(&r.out[3]).to_bits(), "{:?}", r.inp);
+        assert_eq!(out.transform.point.z.to_bits(), f(&r.out[4]).to_bits(), "{:?}", r.inp);
         assert_eq!(out.light.x.to_bits(), f(&r.out[5]).to_bits(), "{:?}", r.inp);
         assert_eq!(out.light.y.to_bits(), f(&r.out[6]).to_bits(), "{:?}", r.inp);
         assert_eq!(out.light.z.to_bits(), f(&r.out[7]).to_bits(), "{:?}", r.inp);

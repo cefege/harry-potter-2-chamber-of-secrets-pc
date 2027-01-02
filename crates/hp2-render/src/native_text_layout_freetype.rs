@@ -39,15 +39,7 @@ pub struct Hp2TextLayoutFreeTypeBitmap {
 }
 impl Default for Hp2TextLayoutFreeTypeBitmap {
     fn default() -> Self {
-        Self {
-            left: 0,
-            top: 0,
-            width: 0,
-            rows: 0,
-            pitch: 0,
-            gray: 0,
-            data: core::ptr::null(),
-        }
+        Self { left: 0, top: 0, width: 0, rows: 0, pitch: 0, gray: 0, data: core::ptr::null() }
     }
 }
 #[repr(C)]
@@ -87,21 +79,10 @@ pub struct Hp2TextLayoutFreeTypeServices {
         *mut *const Hp2TextLayoutFreeTypeGlyph,
         *mut usize,
     ) -> i32,
-    pub render: unsafe extern "C" fn(
-        *mut c_void,
-        usize,
-        *const u32,
-        usize,
-        *mut Hp2TextLayoutFreeTypeBitmap,
-    ) -> i32,
-    pub page: unsafe extern "C" fn(
-        *mut c_void,
-        usize,
-        *mut *const u8,
-        *mut usize,
-        *mut usize,
-        *mut usize,
-    ) -> i32,
+    pub render:
+        unsafe extern "C" fn(*mut c_void, usize, *const u32, usize, *mut Hp2TextLayoutFreeTypeBitmap) -> i32,
+    pub page:
+        unsafe extern "C" fn(*mut c_void, usize, *mut *const u8, *mut usize, *mut usize, *mut usize) -> i32,
     pub alpha_buffer: unsafe extern "C" fn(*mut c_void, i32, i32, usize, *mut *mut u8) -> i32,
 }
 #[repr(C)]
@@ -325,11 +306,7 @@ impl Engine {
             return Ok(None);
         }
         let file = unsafe { std::slice::from_raw_parts(path, length) };
-        if let Some(&id) = self
-            .cache
-            .get(file)
-            .and_then(|sizes| sizes.get(&(index, size64)))
-        {
+        if let Some(&id) = self.cache.get(file).and_then(|sizes| sizes.get(&(index, size64))) {
             return Ok(Some(id));
         }
         // Prepare all Rust allocations before opening the SDK-owned resource.
@@ -343,15 +320,7 @@ impl Engine {
         let mut handle = 0;
         let mut metrics = Hp2TextLayoutFreeTypeMetrics::default();
         let opened = status(unsafe {
-            (s.open)(
-                s.context,
-                file.as_ptr(),
-                file.len(),
-                index,
-                size64,
-                &mut handle,
-                &mut metrics,
-            )
+            (s.open)(s.context, file.as_ptr(), file.len(), index, size64, &mut handle, &mut metrics)
         })?;
         if !opened || handle == 0 {
             return Ok(None);
@@ -370,13 +339,7 @@ impl Engine {
             return Ok(None);
         }
         let id = self.faces.len();
-        self.faces.push(Face {
-            handle,
-            identity,
-            point,
-            size64,
-            metrics,
-        });
+        self.faces.push(Face { handle, identity, point, size64, metrics });
         sizes.insert((index, size64), id);
         Ok(Some(id))
     }
@@ -407,11 +370,7 @@ impl Engine {
                 .take_while(|&c| c != 0)
                 .map(|c| char::from_u32(c).unwrap_or('\u{fffd}'))
                 .collect();
-            let height = if r.font_height > 0 {
-                r.font_height
-            } else {
-                common::role_size(8)
-            };
+            let height = if r.font_height > 0 { r.font_height } else { common::role_size(8) };
             if let Some(face) = self.acquire(s, &family, false, height as f64 * scale, None)? {
                 return Ok(face);
             }
@@ -425,14 +384,7 @@ impl Engine {
                 let mut stride = 0;
                 let mut offset = 0;
                 required(unsafe {
-                    (s.page)(
-                        s.context,
-                        page,
-                        &mut data,
-                        &mut count,
-                        &mut stride,
-                        &mut offset,
-                    )
+                    (s.page)(s.context, page, &mut data, &mut count, &mut stride, &mut offset)
                 })?;
                 if count > 0 && (data.is_null() || stride < offset + 4) {
                     return Err(TextLayoutError);
@@ -531,20 +483,11 @@ impl Engine {
         })?;
         let mut runs: Vec<Run> = Vec::new();
         for ((start, end, cp), covered) in groups.into_iter().zip(coverage) {
-            let face = if covered != 0 {
-                base
-            } else {
-                self.fallback(s, cp, bold, base, cache)?
-            };
+            let face = if covered != 0 { base } else { self.fallback(s, cp, bold, base, cache)? };
             if let Some(run) = runs.last_mut().filter(|run| run.face == face) {
                 run.end = end;
             } else {
-                runs.push(Run {
-                    start,
-                    end,
-                    face,
-                    glyphs: Vec::new(),
-                });
+                runs.push(Run { start, end, face, glyphs: Vec::new() });
             }
         }
         for run in &mut runs {
@@ -578,7 +521,10 @@ impl Engine {
         }
         Ok(runs)
     }
-    #[expect(clippy::too_many_arguments, reason = "per-line shaping state of the layout loop (line range, style, capture flag, glyph cache, pen and output) is threaded explicitly to keep borrows disjoint")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "per-line shaping state of the layout loop (line range, style, capture flag, glyph cache, pen and output) is threaded explicitly to keep borrows disjoint"
+    )]
     fn append_line(
         &mut self,
         s: &Hp2TextLayoutFreeTypeServices,
@@ -599,11 +545,7 @@ impl Engine {
         let mut ascent: f64 = 0.0;
         let mut descent: f64 = 0.0;
         let mut leading: f64 = 0.0;
-        for face in runs
-            .iter()
-            .map(|run| run.face)
-            .chain(runs.is_empty().then_some(base))
-        {
+        for face in runs.iter().map(|run| run.face).chain(runs.is_empty().then_some(base)) {
             let m = self.faces[face].metrics;
             ascent = ascent.max(m.ascent);
             descent = descent.max(m.descent);
@@ -616,10 +558,7 @@ impl Engine {
             for (i, &start) in starts.iter().enumerate() {
                 let end = starts.get(i + 1).copied().unwrap_or(run.end);
                 if end > start {
-                    ranges.push(Range {
-                        location: start as isize,
-                        length: (end - start) as isize,
-                    });
+                    ranges.push(Range { location: start as isize, length: (end - start) as isize });
                 }
             }
             for g in &run.glyphs {
@@ -628,11 +567,7 @@ impl Engine {
         }
         ranges.sort_unstable_by_key(|v| (v.location, v.length));
         let next = *top + (ascent + descent + leading + r.space_y as f64).max(0.0);
-        if !advance.is_finite()
-            || advance > i32::MAX as f64
-            || !next.is_finite()
-            || next > i32::MAX as f64
-        {
+        if !advance.is_finite() || advance > i32::MAX as f64 || !next.is_finite() || next > i32::MAX as f64 {
             return Err(TextLayoutError);
         }
         let origin = if r.center != 0 { -advance * 0.5 } else { 0.0 };
@@ -645,13 +580,7 @@ impl Engine {
                 let ids: Vec<u32> = run.glyphs.iter().map(|g| g.glyph).collect();
                 let mut bitmaps = vec![Hp2TextLayoutFreeTypeBitmap::default(); ids.len()];
                 required(unsafe {
-                    (s.render)(
-                        s.context,
-                        face.handle,
-                        ids.as_ptr(),
-                        ids.len(),
-                        bitmaps.as_mut_ptr(),
-                    )
+                    (s.render)(s.context, face.handle, ids.as_ptr(), ids.len(), bitmaps.as_mut_ptr())
                 })?;
                 for (glyph, bitmap) in run.glyphs.iter().zip(bitmaps) {
                     let source = *ranges
@@ -691,8 +620,7 @@ impl Engine {
                         source,
                         drawable: drawable as u32,
                     });
-                    out.identities
-                        .push(if drawable { run.face } else { usize::MAX });
+                    out.identities.push(if drawable { run.face } else { usize::MAX });
                     pen += x_advance;
                 }
             }
@@ -703,28 +631,26 @@ impl Engine {
                 if a >= b {
                     continue;
                 }
-                if let (Some((_, &a)), Some((_, &b))) =
-                    (pens.range(a..).next(), pens.range(b..).next())
-                    && a.is_finite() && b.is_finite() && a != b {
-                        let m = self.faces[base].metrics;
-                        out.underlines.push(Hp2TextLayoutFreeTypeUnderline {
-                            start: a.min(b),
-                            end: a.max(b),
-                            baseline,
-                            position: m.underline_position,
-                            thickness: m.underline_thickness.max(1.0),
-                        });
-                    }
+                if let (Some((_, &a)), Some((_, &b))) = (pens.range(a..).next(), pens.range(b..).next())
+                    && a.is_finite()
+                    && b.is_finite()
+                    && a != b
+                {
+                    let m = self.faces[base].metrics;
+                    out.underlines.push(Hp2TextLayoutFreeTypeUnderline {
+                        start: a.min(b),
+                        end: a.max(b),
+                        baseline,
+                        position: m.underline_position,
+                        thickness: m.underline_thickness.max(1.0),
+                    });
+                }
             }
         }
         for source in ranges {
             append_cluster(out, p, source)?;
         }
-        out.width = out.width.max(if advance > 0.0 {
-            advance.ceil() as i32
-        } else {
-            0
-        });
+        out.width = out.width.max(if advance > 0.0 { advance.ceil() as i32 } else { 0 });
         out.ascent = out.ascent.max(ascent);
         out.descent = out.descent.max(descent);
         *top = next;
@@ -796,9 +722,7 @@ impl Engine {
             }
             let mut cursor = start;
             if cursor == end {
-                self.append_line(
-                    s, p, r, cursor, end, base, bold, capture, &mut cache, &mut top, &mut out,
-                )?;
+                self.append_line(s, p, r, cursor, end, base, bold, capture, &mut cache, &mut top, &mut out)?;
             }
             while cursor < end {
                 let line_end = if r.wrapped != 0 {
@@ -826,10 +750,7 @@ impl Engine {
                 append_cluster(
                     &mut out,
                     p,
-                    Range {
-                        location: end as isize,
-                        length: (start - end) as isize,
-                    },
+                    Range { location: end as isize, length: (start - end) as isize },
                 )?;
                 if start == p.text.len() {
                     self.append_line(
@@ -860,10 +781,7 @@ fn append_cluster(out: &mut Layout, p: &Prepared, source: Range) -> Result<(), T
     if out.clusters.last().is_some_and(|v| v.source == source) {
         return Ok(());
     }
-    out.clusters.push(Hp2TextLayoutFreeTypeCluster {
-        source,
-        source_end: p.source_ends[end - 1],
-    });
+    out.clusters.push(Hp2TextLayoutFreeTypeCluster { source, source_end: p.source_ends[end - 1] });
     Ok(())
 }
 /// Lays out one Canvas text request with FreeType faces; `None` on invalid input or failure.
@@ -873,14 +791,10 @@ fn append_cluster(out: &mut Layout, p: &Prepared, source: Range) -> Result<(), T
 /// `r.name` / `r.family` readable for `r.name_length` / `r.family_length` units of
 /// the same width (they may be dangling only when their length is zero). `s` must
 /// hold valid FreeType service callbacks with a live `context`.
-pub unsafe fn create(
-    s: &Hp2TextLayoutFreeTypeServices,
-    r: &Hp2TextLayoutFreeTypeRequest,
-) -> Option<Layout> {
+pub unsafe fn create(s: &Hp2TextLayoutFreeTypeServices, r: &Hp2TextLayoutFreeTypeRequest) -> Option<Layout> {
     if r.has_font == 0
         || ![
-            r.scale, r.space_x, r.space_y, r.clip_x, r.clip_y, r.color[0], r.color[1], r.color[2],
-            r.color[3],
+            r.scale, r.space_x, r.space_y, r.clip_x, r.clip_y, r.color[0], r.color[1], r.color[2], r.color[3],
         ]
         .into_iter()
         .all(common::safe_float)
@@ -901,8 +815,7 @@ pub unsafe fn create(
         );
         p.text.truncate(end);
         p.source_ends.truncate(end);
-        p.underlines
-            .retain(|v| v.location + v.length <= end as isize);
+        p.underlines.retain(|v| v.location + v.length <= end as isize);
     }
     e.build(s, &p, r, base, common::bold(role), true).ok()
 }
@@ -915,9 +828,7 @@ pub fn probe(s: &Hp2TextLayoutFreeTypeServices) -> Result<u32, TextLayoutError> 
         required(unsafe { (s.coverage)(s.context, e.faces[id].handle, &65, 1, &mut glyph) })?;
         let mut bitmap = Hp2TextLayoutFreeTypeBitmap::default();
         if glyph == 0
-            || !status(unsafe {
-                (s.render)(s.context, e.faces[id].handle, &glyph, 1, &mut bitmap)
-            })?
+            || !status(unsafe { (s.render)(s.context, e.faces[id].handle, &glyph, 1, &mut bitmap) })?
         {
             2
         } else {
@@ -955,32 +866,16 @@ pub fn raster(
     }
     let length = width.checked_mul(height)?;
     let mut destination = core::ptr::null_mut();
-    required(unsafe {
-        (s.alpha_buffer)(
-            s.context,
-            width as i32,
-            height as i32,
-            length,
-            &mut destination,
-        )
-    })
-    .ok()?;
+    required(unsafe { (s.alpha_buffer)(s.context, width as i32, height as i32, length, &mut destination) })
+        .ok()?;
     if destination.is_null() {
         return None;
     }
     for row in 0..height {
-        let source = if bitmap.pitch >= 0 {
-            row
-        } else {
-            height - 1 - row
-        };
+        let source = if bitmap.pitch >= 0 { row } else { height - 1 - row };
         let offset = source.checked_mul(pitch)?;
         unsafe {
-            core::ptr::copy_nonoverlapping(
-                bitmap.data.add(offset),
-                destination.add(row * width),
-                width,
-            )
+            core::ptr::copy_nonoverlapping(bitmap.data.add(offset), destination.add(row * width), width)
         };
     }
     Some(())
@@ -995,9 +890,7 @@ mod tests {
         let text = [0xd83d, 0xde42, 0x0301, 0x200d, b'A' as u16];
         assert_eq!(decode(&text, 0), (0x1f642, 2));
         assert_eq!(decode(&text, 4), (b'A' as u32, 1));
-        for scalar in [
-            0x0301, 0x1ab0, 0x1dc0, 0x20d0, 0xfe0f, 0xfe20, 0x200d, 0xe0100,
-        ] {
+        for scalar in [0x0301, 0x1ab0, 0x1dc0, 0x20d0, 0xfe0f, 0xfe20, 0x200d, 0xe0100] {
             assert!(attachment(scalar));
         }
         assert!(!attachment(b'A' as u32));
@@ -1012,43 +905,15 @@ mod tests {
             underlines: Vec::new(),
         };
         let mut layout = Layout::default();
-        let scalar = Range {
-            location: 0,
-            length: 2,
-        };
+        let scalar = Range { location: 0, length: 2 };
         append_cluster(&mut layout, &prepared, scalar).unwrap();
         append_cluster(&mut layout, &prepared, scalar).unwrap();
-        append_cluster(
-            &mut layout,
-            &prepared,
-            Range {
-                location: 2,
-                length: 2,
-            },
-        )
-        .unwrap();
+        append_cluster(&mut layout, &prepared, Range { location: 2, length: 2 }).unwrap();
         assert_eq!(layout.clusters.len(), 2);
         assert_eq!(layout.clusters[0].source_end, 1);
         assert_eq!(layout.clusters[1].source_end, 3);
-        assert_eq!(
-            common::visible_end(
-                layout.clusters.iter().map(|c| (c.source, c.source_end)),
-                2,
-                4
-            ),
-            2
-        );
-        assert!(
-            append_cluster(
-                &mut layout,
-                &prepared,
-                Range {
-                    location: 4,
-                    length: 1
-                }
-            )
-            .is_err()
-        );
+        assert_eq!(common::visible_end(layout.clusters.iter().map(|c| (c.source, c.source_end)), 2, 4), 2);
+        assert!(append_cluster(&mut layout, &prepared, Range { location: 4, length: 1 }).is_err());
     }
 
     #[test]

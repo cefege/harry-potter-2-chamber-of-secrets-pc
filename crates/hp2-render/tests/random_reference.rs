@@ -19,10 +19,7 @@ impl Lcg {
 }
 
 fn parse_bits(words: &str) -> Vec<u32> {
-    words
-        .split_whitespace()
-        .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
-        .collect()
+    words.split_whitespace().map(|w| u32::from_str_radix(w, 16).expect("hex word")).collect()
 }
 
 #[test]
@@ -51,22 +48,11 @@ fn tick_matches_original_cpp_capture_bit_for_bit() {
         assert_eq!(b_bits.len(), N_RANDS);
         assert_eq!(r_bits.len(), N_RANDS);
 
-        tick(
-            &mut || lcg.next(),
-            time,
-            &mut bases,
-            &mut randoms,
-            &mut deltas,
-            &mut last_ticks,
-        );
+        tick(&mut || lcg.next(), time, &mut bases, &mut randoms, &mut deltas, &mut last_ticks);
 
         for i in 0..N_RANDS {
             assert_eq!(bases[i].to_bits(), b_bits[i], "tick {tick_index} base[{i}]");
-            assert_eq!(
-                randoms[i].to_bits(),
-                r_bits[i],
-                "tick {tick_index} random[{i}]"
-            );
+            assert_eq!(randoms[i].to_bits(), r_bits[i], "tick {tick_index} random[{i}]");
         }
     }
 }
@@ -91,14 +77,7 @@ fn clamp_bounds_are_inclusive_and_nan_goes_to_one() {
             _ => 0.5,
         }
     };
-    tick(
-        &mut frand,
-        0.0,
-        &mut bases,
-        &mut randoms,
-        &mut deltas,
-        &mut last,
-    );
+    tick(&mut frand, 0.0, &mut bases, &mut randoms, &mut deltas, &mut last);
     assert_eq!(randoms[0], 0.0);
     assert_eq!(randoms[1], 1.0);
     assert_eq!(randoms[2], 1.0);

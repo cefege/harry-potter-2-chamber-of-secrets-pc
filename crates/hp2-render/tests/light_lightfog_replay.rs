@@ -14,9 +14,7 @@ const FIXTURE: &str = include_str!("fixtures/light_lightfog.txt");
 const TABLES_FIXTURE: &str = include_str!("fixtures/light_kernels.txt");
 
 fn records() -> impl Iterator<Item = &'static str> {
-    FIXTURE
-        .lines()
-        .filter(|line| line.split_whitespace().next() == Some("lightfog"))
+    FIXTURE.lines().filter(|line| line.split_whitespace().next() == Some("lightfog"))
 }
 
 fn hex_u32(word: &str) -> u32 {
@@ -51,18 +49,13 @@ impl Tokens {
         T::Err: Debug,
     {
         let word = self.word();
-        word.parse()
-            .unwrap_or_else(|e| panic!("decimal {word:?}: {e:?}"))
+        word.parse().unwrap_or_else(|e| panic!("decimal {word:?}: {e:?}"))
     }
     fn float(&mut self) -> f32 {
         hex_f32(self.word())
     }
     fn vec3(&mut self) -> FVector {
-        FVector {
-            x: self.float(),
-            y: self.float(),
-            z: self.float(),
-        }
+        FVector { x: self.float(), y: self.float(), z: self.float() }
     }
     fn vec4(&mut self) -> [f32; 4] {
         [self.float(), self.float(), self.float(), self.float()]
@@ -102,11 +95,7 @@ unsafe extern "C" fn cos_tab(_angle: i32) -> f32 {
 unsafe extern "C" fn gmath_sqrt_approx(f: f32) -> f32 {
     let bits = f.to_bits();
     let index = ((bits >> 13) & 2047) as usize;
-    f32::from_bits(
-        TABLES.sqrt_man[index]
-            .to_bits()
-            .wrapping_add((bits & 0x7f00_0000) >> 1),
-    )
+    f32::from_bits(TABLES.sqrt_man[index].to_bits().wrapping_add((bits & 0x7f00_0000) >> 1))
 }
 unsafe extern "C" fn gmath_div_sqrt_approx(f: f32) -> f32 {
     let bits = f.to_bits();
@@ -143,12 +132,7 @@ fn light_and_fog_matches_oracle_fixture() {
         let normal = t.vec3();
         let _normal_w = t.float();
         let ambient = t.vec4();
-        let params = FogParams {
-            ambient,
-            diffuse: t.float(),
-            specular: t.float(),
-            spec_min_cos: t.float(),
-        };
+        let params = FogParams { ambient, diffuse: t.float(), specular: t.float(), spec_min_cos: t.float() };
         let lights: Vec<FogLight> = (0..nl)
             .map(|_| FogLight {
                 location: t.vec3(),
@@ -177,12 +161,7 @@ fn light_and_fog_matches_oracle_fixture() {
         let expected_light = t.vec4();
         let expected_fog = t.vec4();
         assert!(t.0.next().is_none(), "case {case}: trailing fixture tokens");
-        let mut vertex = FogVertex {
-            point,
-            normal,
-            light: [0.0; 4],
-            fog: [0.0; 4],
-        };
+        let mut vertex = FogVertex { point, normal, light: [0.0; 4], fog: [0.0; 4] };
         let mut fog_rejection = 0;
         light_and_fog(
             &g,
@@ -194,16 +173,8 @@ fn light_and_fog_matches_oracle_fixture() {
             &mut fog_rejection,
         );
         for i in 0..4 {
-            assert_eq!(
-                vertex.light[i].to_bits(),
-                expected_light[i].to_bits(),
-                "case {case} light[{i}]"
-            );
-            assert_eq!(
-                vertex.fog[i].to_bits(),
-                expected_fog[i].to_bits(),
-                "case {case} fog[{i}]"
-            );
+            assert_eq!(vertex.light[i].to_bits(), expected_light[i].to_bits(), "case {case} light[{i}]");
+            assert_eq!(vertex.fog[i].to_bits(), expected_fog[i].to_bits(), "case {case} fog[{i}]");
         }
         count += 1;
     }
@@ -214,32 +185,18 @@ fn light_and_fog_matches_oracle_fixture() {
 fn unused_light_ranges_are_not_read() {
     let services = services();
     let g = GMath::new(&services);
-    let params = FogParams {
-        ambient: [0.2, 1.2, 0.4, 0.8],
-        diffuse: 1.0,
-        specular: 0.0,
-        spec_min_cos: 0.0,
-    };
+    let params = FogParams { ambient: [0.2, 1.2, 0.4, 0.8], diffuse: 1.0, specular: 0.0, spec_min_cos: 0.0 };
     let mut vertex = FogVertex {
-        point: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        normal: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
+        point: FVector { x: 0.0, y: 0.0, z: 0.0 },
+        normal: FVector { x: 0.0, y: 0.0, z: 1.0 },
         light: [9.0; 4],
         fog: [9.0; 4],
     };
     let mut rejection = 0;
     let unread_lights =
         std::iter::from_fn(|| -> Option<FogLight> { panic!("unlit polygon read its light range") });
-    let unread_volumes = std::iter::from_fn(|| -> Option<FogVtric> {
-        panic!("unlit polygon read its volumetric range")
-    });
+    let unread_volumes =
+        std::iter::from_fn(|| -> Option<FogVtric> { panic!("unlit polygon read its volumetric range") });
     assert!(!light_and_fog(
         &g,
         &params,
@@ -252,18 +209,9 @@ fn unused_light_ranges_are_not_read() {
     assert_eq!(vertex.light, params.ambient);
     assert_eq!(vertex.fog, [0.0; 4]);
 
-    let unread_volumes = std::iter::from_fn(|| -> Option<FogVtric> {
-        panic!("non-fog polygon read its volumetric range")
-    });
-    assert!(light_and_fog(
-        &g,
-        &params,
-        &mut vertex,
-        0,
-        std::iter::empty(),
-        unread_volumes,
-        &mut rejection,
-    ));
+    let unread_volumes =
+        std::iter::from_fn(|| -> Option<FogVtric> { panic!("non-fog polygon read its volumetric range") });
+    assert!(light_and_fog(&g, &params, &mut vertex, 0, std::iter::empty(), unread_volumes, &mut rejection,));
     assert_eq!(vertex.light, [0.2, 1.0, 0.4, 0.8]);
     assert_eq!(vertex.fog, [0.0; 4]);
 }

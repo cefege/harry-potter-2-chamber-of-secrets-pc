@@ -144,10 +144,7 @@ const STAT_TOGGLES: [(&[TChar], Hp2RenderConsoleLeaf); 22] = [
 ///
 /// # Safety
 /// The command buffer remains live and NUL-terminated throughout the synchronous dispatch.
-pub unsafe fn exec(
-    services: &Hp2RenderConsoleServices,
-    command: *const TChar,
-) -> Result<bool, i32> {
+pub unsafe fn exec(services: &Hp2RenderConsoleServices, command: *const TChar) -> Result<bool, i32> {
     unsafe { exec_with(command, |leaf, text| services.call(leaf, text)) }
 }
 
@@ -245,10 +242,7 @@ mod tests {
         let mut command: Vec<TChar> = command.bytes().map(TChar::from).collect();
         command.push(0);
         let mut recording = Recording::default();
-        let services = Hp2RenderConsoleServices {
-            opaque: (&mut recording as *mut Recording).cast(),
-            invoke,
-        };
+        let services = Hp2RenderConsoleServices { opaque: (&mut recording as *mut Recording).cast(), invoke };
         let handled = unsafe { exec(&services, command.as_ptr()) }.unwrap();
         (handled, recording)
     }
@@ -274,10 +268,7 @@ mod tests {
     fn rend_unknown_logs_but_is_unhandled() {
         let (handled, recording) = run("REND unknown");
         assert!(!handled);
-        assert_eq!(
-            recording.calls,
-            vec![(Hp2RenderConsoleLeaf::RendRecognized, None)]
-        );
+        assert_eq!(recording.calls, vec![(Hp2RenderConsoleLeaf::RendRecognized, None)]);
     }
 
     #[test]
@@ -286,10 +277,7 @@ mod tests {
         assert!(handled);
         assert_eq!(
             recording.calls,
-            vec![(
-                Hp2RenderConsoleLeaf::Mlfix,
-                Some("0.75 extra".bytes().map(TChar::from).collect()),
-            )]
+            vec![(Hp2RenderConsoleLeaf::Mlfix, Some("0.75 extra".bytes().map(TChar::from).collect()),)]
         );
     }
 }

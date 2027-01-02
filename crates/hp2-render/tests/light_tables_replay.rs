@@ -71,9 +71,7 @@ fn check_f32_table(kind: &str, table: &[f32]) {
 
 /// Source bits for one shadow case. Integer-derived, matching `LightTablesShadowCase`.
 fn shadow_src(count: usize) -> Vec<u8> {
-    (0..count)
-        .map(|k| ((k * 37 + (k >> 3) * 91 + 19) & 0xff) as u8)
-        .collect()
+    (0..count).map(|k| ((k * 37 + (k >> 3) * 91 + 19) & 0xff) as u8).collect()
 }
 
 #[test]
@@ -82,18 +80,11 @@ fn tables_replay_matches_oracle() {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for line in FIXTURE.lines() {
         let kind = line.split_whitespace().next().unwrap_or("");
-        assert!(
-            EXPECTED.iter().any(|(k, _)| *k == kind),
-            "unexpected record kind {kind:?}"
-        );
+        assert!(EXPECTED.iter().any(|(k, _)| *k == kind), "unexpected record kind {kind:?}");
         *counts.entry(kind).or_default() += 1;
     }
     for (kind, n) in EXPECTED {
-        assert_eq!(
-            counts.get(kind).copied().unwrap_or(0),
-            *n,
-            "record count for {kind}"
-        );
+        assert_eq!(counts.get(kind).copied().unwrap_or(0), *n, "record count for {kind}");
     }
 
     // FLightManager::Init: light distance tables.
@@ -132,22 +123,14 @@ fn tables_replay_matches_oracle() {
             .filter(|r| r[1].parse::<u32>().expect("case") == case)
             .enumerate()
             .map(|(pos, r)| {
-                assert_eq!(
-                    r[2].parse::<usize>().expect("idx"),
-                    pos,
-                    "{kind} case {case} idx"
-                );
+                assert_eq!(r[2].parse::<usize>().expect("idx"), pos, "{kind} case {case} idx");
                 hex_u32(r[3])
             })
             .collect();
         assert_eq!(expected.len(), words, "{kind} case {case} word count");
 
         let src = shadow_src(u * v);
-        let src_opt = if kind == "shadow" {
-            Some(&src[..])
-        } else {
-            None
-        };
+        let src_opt = if kind == "shadow" { Some(&src[..]) } else { None };
         let mut dest = vec![0u32; words];
         shadow_map_gen(&filter, u, v, src_opt, &mut dest);
         assert_eq!(dest, expected, "{kind} case {case} words");
@@ -157,11 +140,9 @@ fn tables_replay_matches_oracle() {
 #[test]
 fn single_row_shadow_matches_full_original_write_extent() {
     let filter = init_filter_tab(check_must_not_fire);
-    for (kind, case, u, has_src) in [
-        ("shadow_single", 7, 1, true),
-        ("shadow_single", 8, 3, true),
-        ("shadow_single_null", 9, 3, false),
-    ] {
+    for (kind, case, u, has_src) in
+        [("shadow_single", 7, 1, true), ("shadow_single", 8, 3, true), ("shadow_single_null", 9, 3, false)]
+    {
         let expected: Vec<u32> = rows(kind)
             .iter()
             .filter(|row| row[1].parse::<u32>().expect("case") == case)
@@ -171,9 +152,6 @@ fn single_row_shadow_matches_full_original_write_extent() {
         let src = shadow_src(u);
         let mut dest = vec![0x5a5a_5a5a; expected.len()];
         shadow_map_gen(&filter, u, 1, has_src.then_some(src.as_slice()), &mut dest);
-        assert_eq!(
-            dest, expected,
-            "{kind} case {case} including boundary sentinel"
-        );
+        assert_eq!(dest, expected, "{kind} case {case} including boundary sentinel");
     }
 }

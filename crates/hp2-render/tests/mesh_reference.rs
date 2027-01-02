@@ -24,11 +24,7 @@ fn hex_i32(word: &str) -> i32 {
 }
 
 fn vec3(words: &[&str]) -> FVector {
-    FVector {
-        x: hex_f32(words[0]),
-        y: hex_f32(words[1]),
-        z: hex_f32(words[2]),
-    }
+    FVector { x: hex_f32(words[0]), y: hex_f32(words[1]), z: hex_f32(words[2]) }
 }
 
 fn assert_vec_bits(got: FVector, want: FVector, ctx: &str) {
@@ -72,11 +68,7 @@ fn lod_subset_matches_original_cpp_capture_bit_for_bit() {
         let got = lod_subset(&inputs);
         let ctx = format!("L line {n}");
         assert_eq!(got.do_lod, w[14] == "1", "{ctx} DoLOD");
-        assert_eq!(
-            got.target_subset.to_bits(),
-            hex_bits(w[15]),
-            "{ctx} TargetSubset"
-        );
+        assert_eq!(got.target_subset.to_bits(), hex_bits(w[15]), "{ctx} TargetSubset");
         assert_eq!(got.vertex_subset, hex_i32(w[16]), "{ctx} VertexSubset");
         checked += 1;
     }
@@ -95,16 +87,8 @@ fn morph_setup_matches_original_cpp_capture_bit_for_bit() {
         let target = hex_f32(w[0]);
         let lod_morph = hex_f32(w[1]);
         let ctx = format!("N line {n}");
-        assert_eq!(
-            non_morph_subset(target, lod_morph),
-            hex_i32(w[2]),
-            "{ctx} NonMorph"
-        );
-        assert_eq!(
-            morph_inv(lod_morph, target).to_bits(),
-            hex_bits(w[3]),
-            "{ctx} InvLODMorph"
-        );
+        assert_eq!(non_morph_subset(target, lod_morph), hex_i32(w[2]), "{ctx} NonMorph");
+        assert_eq!(morph_inv(lod_morph, target).to_bits(), hex_bits(w[3]), "{ctx} InvLODMorph");
         checked += 1;
     }
     assert!(checked >= 1000, "fixture has {checked} N cases");
@@ -169,11 +153,7 @@ fn fatness_offset_matches_original_cpp_capture_bit_for_bit() {
         let (_, w) = fields(line);
         assert_eq!(w.len(), 2, "line {n}");
         let fatness = u8::from_str_radix(w[0], 16).expect("byte");
-        assert_eq!(
-            fatness_offset(fatness).to_bits(),
-            hex_bits(w[1]),
-            "F line {n}"
-        );
+        assert_eq!(fatness_offset(fatness).to_bits(), hex_bits(w[1]), "F line {n}");
         checked += 1;
     }
     assert_eq!(checked, 256, "fixture has {checked} F cases");
@@ -204,12 +184,7 @@ fn depth_key_distance_matches_original_cpp_capture() {
         }
         let (_, w) = fields(line);
         assert_eq!(w.len(), 13, "line {n}");
-        let got = depth_key_distance(
-            vec3(&w[0..3]),
-            vec3(&w[3..6]),
-            vec3(&w[6..9]),
-            vec3(&w[9..12]),
-        );
+        let got = depth_key_distance(vec3(&w[0..3]), vec3(&w[3..6]), vec3(&w[6..9]), vec3(&w[9..12]));
         assert_eq!(got, hex_i32(w[12]), "D line {n}");
         checked += 1;
     }
@@ -242,11 +217,7 @@ fn div_sqrt_approx_matches_original_cpp_capture_bit_for_bit() {
         let (_, w) = fields(line);
         let sq_want = hex_f32(w[9]);
         let s_want = hex_f32(w[10]);
-        assert_eq!(
-            div_sqrt_approx(sq_want).to_bits(),
-            s_want.to_bits(),
-            "T line {n} DivSqrtApprox"
-        );
+        assert_eq!(div_sqrt_approx(sq_want).to_bits(), s_want.to_bits(), "T line {n} DivSqrtApprox");
         checked += 1;
     }
     assert!(checked >= 3000, "fixture has {checked} T cases");

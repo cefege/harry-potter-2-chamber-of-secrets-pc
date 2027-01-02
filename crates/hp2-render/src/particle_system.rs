@@ -104,10 +104,7 @@ pub enum ParticleStatistic {
 pub trait ParticleRenderOps: particle_shard::RenderMath {
     type Error;
 
-    fn particle_primitive(
-        &mut self,
-        sprite: *mut FDynamicSprite,
-    ) -> Result<ParticlePrimitive, Self::Error>;
+    fn particle_primitive(&mut self, sprite: *mut FDynamicSprite) -> Result<ParticlePrimitive, Self::Error>;
     fn shell_only(&mut self, sprite: *mut FDynamicSprite) -> Result<bool, Self::Error>;
     fn invalid_particle_primitive(&mut self) -> Result<(), Self::Error>;
     fn render_dimensions(
@@ -117,8 +114,7 @@ pub trait ParticleRenderOps: particle_shard::RenderMath {
         kind: ParticleDrawKind,
     ) -> Result<[f32; 3], Self::Error>;
     fn texture_available(&mut self, sprite: *mut FDynamicSprite) -> Result<bool, Self::Error>;
-    fn particle_list_nonempty(&mut self, sprite: *mut FDynamicSprite)
-    -> Result<bool, Self::Error>;
+    fn particle_list_nonempty(&mut self, sprite: *mut FDynamicSprite) -> Result<bool, Self::Error>;
     fn resolve_texture(
         &mut self,
         frame: *mut FSceneNode,
@@ -128,10 +124,7 @@ pub trait ParticleRenderOps: particle_shard::RenderMath {
     fn texture_flags(&mut self) -> Result<[u32; 2], Self::Error>;
     fn max_vertices(&mut self, frame: *mut FSceneNode) -> Result<i32, Self::Error>;
     fn mark_memory(&mut self) -> Result<(), Self::Error>;
-    fn allocate_vertices(
-        &mut self,
-        count: usize,
-    ) -> Result<std::ptr::NonNull<FTransTexture>, Self::Error>;
+    fn allocate_vertices(&mut self, count: usize) -> Result<std::ptr::NonNull<FTransTexture>, Self::Error>;
     fn allocate_vertex_pointers(
         &mut self,
         count: usize,
@@ -139,10 +132,16 @@ pub trait ParticleRenderOps: particle_shard::RenderMath {
     fn allocate_indices(&mut self, count: usize) -> Result<std::ptr::NonNull<u16>, Self::Error>;
     fn is_unlit(&mut self) -> Result<bool, Self::Error>;
     fn set_white_light(&mut self) -> Result<(), Self::Error>;
-    fn setup_lighting(&mut self, frame: *mut FSceneNode, sprite: *mut FDynamicSprite)
-    -> Result<(), Self::Error>;
-    fn light_particles(&mut self, frame: *mut FSceneNode, sprite: *mut FDynamicSprite)
-    -> Result<(), Self::Error>;
+    fn setup_lighting(
+        &mut self,
+        frame: *mut FSceneNode,
+        sprite: *mut FDynamicSprite,
+    ) -> Result<(), Self::Error>;
+    fn light_particles(
+        &mut self,
+        frame: *mut FSceneNode,
+        sprite: *mut FDynamicSprite,
+    ) -> Result<(), Self::Error>;
     fn finish_lighting(&mut self) -> Result<(), Self::Error>;
     fn first_particle(&mut self, sprite: *mut FDynamicSprite) -> Result<*mut Particle, Self::Error>;
     fn next_particle(
@@ -156,16 +155,11 @@ pub trait ParticleRenderOps: particle_shard::RenderMath {
         sprite: *mut FDynamicSprite,
     ) -> Result<ParticleRenderView, Self::Error>;
     fn particle_data(&mut self, particle: *mut Particle) -> Result<ParticleRenderData, Self::Error>;
-    fn set_particle_alpha(
-        &mut self,
-        particle: *mut Particle,
-        alpha: f32,
-    ) -> Result<(), Self::Error>;
+    fn set_particle_alpha(&mut self, particle: *mut Particle, alpha: f32) -> Result<(), Self::Error>;
     fn color_state(&mut self) -> Result<ColorState, Self::Error>;
     fn draw_triangles(&mut self, draw: &Draw, final_draw: bool) -> Result<(), Self::Error>;
     fn allocate_clip_vertex(&mut self) -> Result<std::ptr::NonNull<FTransTexture>, Self::Error>;
-    fn particle_stat(&mut self, statistic: ParticleStatistic, value: f32)
-    -> Result<(), Self::Error>;
+    fn particle_stat(&mut self, statistic: ParticleStatistic, value: f32) -> Result<(), Self::Error>;
     fn pop_memory_mark(&mut self) -> Result<(), Self::Error>;
     fn unlock_texture(&mut self) -> Result<(), Self::Error>;
 }
@@ -259,11 +253,7 @@ fn setup_vertices_with_ops<O: ParticleRenderOps>(
             unsafe { &mut *vertices.cast::<[FTransTexture; 4]>() },
         )),
         ParticleDrawKind::PolyStrip | ParticleDrawKind::Tube => {
-            let next = if next.is_null() {
-                None
-            } else {
-                Some(ops.particle_data(next)?)
-            };
+            let next = if next.is_null() { None } else { Some(ops.particle_data(next)?) };
             let current_tube = tube_particle(current);
             let next_tube = next.map(tube_particle);
             let clip = if state.kind == ParticleDrawKind::Tube {
@@ -322,9 +312,7 @@ fn setup_vertices_with_ops<O: ParticleRenderOps>(
                     );
                 }
             }
-            Ok(particle::combine_clip_codes(unsafe {
-                std::slice::from_raw_parts(vertices, 4)
-            }))
+            Ok(particle::combine_clip_codes(unsafe { std::slice::from_raw_parts(vertices, 4) }))
         }
         ParticleDrawKind::Standard => setup_quad_with_ops(ops, state, view, current, vertices, particle),
     }
@@ -344,11 +332,8 @@ fn setup_quad_with_ops<O: ParticleRenderOps>(
         z: current.position.z - view.coords.origin.z,
     };
     let dot = |axis: FVector| madd(t.z, axis.z, madd(t.x, axis.x, t.y * axis.y));
-    state.center.point = FVector {
-        x: dot(view.coords.x_axis),
-        y: dot(view.coords.y_axis),
-        z: dot(view.coords.z_axis),
-    };
+    state.center.point =
+        FVector { x: dot(view.coords.x_axis), y: dot(view.coords.y_axis), z: dot(view.coords.z_axis) };
     if state.center.point.z < 1.0 {
         return Ok(FVF_OUT_ALL);
     }
@@ -380,14 +365,10 @@ fn setup_quad_with_ops<O: ParticleRenderOps>(
             madd(cos.abs(), dy, sin.abs() * dx),
         )
     } else {
-        for (index, (x, y, u, v)) in [
-            (-dx, -dy, 0.0, ty),
-            (dx, -dy, tx, ty),
-            (dx, dy, tx, 0.0),
-            (-dx, dy, 0.0, 0.0),
-        ]
-        .into_iter()
-        .enumerate()
+        for (index, (x, y, u, v)) in
+            [(-dx, -dy, 0.0, ty), (dx, -dy, tx, ty), (dx, dy, tx, 0.0), (-dx, dy, 0.0, 0.0)]
+                .into_iter()
+                .enumerate()
         {
             unsafe { particle::set_trans_2d(&mut *vertices.add(index), &center, x, y, u, v) };
         }
@@ -396,8 +377,7 @@ fn setup_quad_with_ops<O: ParticleRenderOps>(
     if clip != FVF_OUT_ALL {
         let size = current.width * current.length * (center.rz * center.rz);
         state.area += size;
-        let test =
-            ((size * current.priority_tag.wrapping_add(1) as f32) as f64 * 0.25) as f32;
+        let test = ((size * current.priority_tag.wrapping_add(1) as f32) as f64 * 0.25) as f32;
         if test > state.max_size {
             let new = (2.0 * state.max_size - test) / state.max_size;
             let alpha = if current.alpha < new { current.alpha } else { new };
@@ -412,10 +392,7 @@ fn setup_quad_with_ops<O: ParticleRenderOps>(
     Ok(clip)
 }
 
-fn color_with_ops<O: ParticleRenderOps>(
-    ops: &mut O,
-    particle: *mut Particle,
-) -> Result<FPlane, O::Error> {
+fn color_with_ops<O: ParticleRenderOps>(ops: &mut O, particle: *mut Particle) -> Result<FPlane, O::Error> {
     let state = ops.color_state()?;
     Ok(particle_color(ops.particle_data(particle)?, &state))
 }
@@ -491,9 +468,7 @@ fn render_marked_with_ops<O: ParticleRenderOps>(
     let num_polys = if state.kind == ParticleDrawKind::Tube { 3 } else { 1 };
     let num_verts = if state.kind == ParticleDrawKind::Shard { 3 } else { 4 };
     let all = ops.allocate_vertices(state.max_vertices as usize)?.as_ptr();
-    let pointers = ops
-        .allocate_vertex_pointers(state.max_vertices as usize)?
-        .as_ptr();
+    let pointers = ops.allocate_vertex_pointers(state.max_vertices as usize)?.as_ptr();
     let indices = ops.allocate_indices(state.max_indices as usize)?.as_ptr();
     if ops.is_unlit()? {
         ops.set_white_light()?;
@@ -509,15 +484,7 @@ fn render_marked_with_ops<O: ParticleRenderOps>(
         ops.particle_stat(ParticleStatistic::Updated, 0.0)?;
         let next = ops.next_particle(sprite, particle)?;
         if vertex_count >= state.max_vertices - num_polys * num_verts * 3 {
-            draw_batch_with_ops(
-                ops,
-                state,
-                pointers,
-                indices,
-                vertex_count,
-                index_count,
-                false,
-            )?;
+            draw_batch_with_ops(ops, state, pointers, indices, vertex_count, index_count, false)?;
             vertex_count = 0;
             index_count = 0;
         }
@@ -531,9 +498,7 @@ fn render_marked_with_ops<O: ParticleRenderOps>(
             for _ in 0..num_polys {
                 let count = if clip != 0 {
                     let view = ops.render_view(frame, sprite)?;
-                    let mut allocate = || {
-                        ops.allocate_clip_vertex().map(std::ptr::NonNull::as_ptr)
-                    };
+                    let mut allocate = || ops.allocate_clip_vertex().map(std::ptr::NonNull::as_ptr);
                     // SAFETY: pointers refers to initialized vertex pointers, while the
                     // allocator returns writable storage with the required lifetime.
                     unsafe {
@@ -552,11 +517,9 @@ fn render_marked_with_ops<O: ParticleRenderOps>(
                     unsafe {
                         *indices.offset(index_count as isize) = vertex_count as u16;
                         index_count += 1;
-                        *indices.offset(index_count as isize) =
-                            (vertex_count + triangle + 1) as u16;
+                        *indices.offset(index_count as isize) = (vertex_count + triangle + 1) as u16;
                         index_count += 1;
-                        *indices.offset(index_count as isize) =
-                            (vertex_count + triangle + 2) as u16;
+                        *indices.offset(index_count as isize) = (vertex_count + triangle + 2) as u16;
                         index_count += 1;
                     }
                 }
@@ -568,15 +531,7 @@ fn render_marked_with_ops<O: ParticleRenderOps>(
         particle = next;
     }
     if index_count > 0 {
-        draw_batch_with_ops(
-            ops,
-            state,
-            pointers,
-            indices,
-            vertex_count,
-            index_count,
-            true,
-        )?;
+        draw_batch_with_ops(ops, state, pointers, indices, vertex_count, index_count, true)?;
     }
     ops.particle_stat(ParticleStatistic::Area, state.area)?;
     ops.particle_stat(ParticleStatistic::AreaRendered, state.rendered)?;
@@ -604,14 +559,7 @@ pub fn render_particle_pass_with_ops<O: ParticleRenderOps>(
             max_size,
             area: 0.0,
             rendered: 0.0,
-            center: FTransform {
-                point: ZERO,
-                flags: 0,
-                screen_x: 0.0,
-                screen_y: 0.0,
-                int_y: 0,
-                rz: 0.0,
-            },
+            center: FTransform { point: ZERO, flags: 0, screen_x: 0.0, screen_y: 0.0, int_y: 0, rz: 0.0 },
             previous: None,
             strip: ZERO,
             edge: ZERO,
@@ -652,7 +600,6 @@ pub trait ParticleSystemOps {
 
     /// Finishes render-time accounting after all selected passes.
     fn finish_particle_render_timing(&mut self) -> Result<(), Self::Error>;
-
 }
 trait LegacyParticlePassOps {
     type Error;
@@ -697,47 +644,29 @@ where
     }
 }
 
-fn run_particle_passes_with_executor<E: ParticlePassExecutor>(
-    ops: &mut E,
-) -> Result<(), E::Error> {
+fn run_particle_passes_with_executor<E: ParticlePassExecutor>(ops: &mut E) -> Result<(), E::Error> {
     let primitive = ops.primitive()?;
     match primitive {
         ParticlePrimitive::Standard => {
             ops.draw(ParticleDrawKind::PolyStrip)?;
             ops.draw(ParticleDrawKind::Shard)?;
             ops.draw(ParticleDrawKind::Liquid)?;
-            let kind = if ops.shell_only()? {
-                ParticleDrawKind::Shell
-            } else {
-                ParticleDrawKind::Standard
-            };
+            let kind = if ops.shell_only()? { ParticleDrawKind::Shell } else { ParticleDrawKind::Standard };
             ops.draw(kind)?;
         }
         ParticlePrimitive::Shard => {
             ops.draw(ParticleDrawKind::Shard)?;
             ops.draw(ParticleDrawKind::Liquid)?;
-            let kind = if ops.shell_only()? {
-                ParticleDrawKind::Shell
-            } else {
-                ParticleDrawKind::Standard
-            };
+            let kind = if ops.shell_only()? { ParticleDrawKind::Shell } else { ParticleDrawKind::Standard };
             ops.draw(kind)?;
         }
         ParticlePrimitive::Liquid => {
             ops.draw(ParticleDrawKind::Liquid)?;
-            let kind = if ops.shell_only()? {
-                ParticleDrawKind::Shell
-            } else {
-                ParticleDrawKind::Standard
-            };
+            let kind = if ops.shell_only()? { ParticleDrawKind::Shell } else { ParticleDrawKind::Standard };
             ops.draw(kind)?;
         }
         ParticlePrimitive::Spark => {
-            let kind = if ops.shell_only()? {
-                ParticleDrawKind::Shell
-            } else {
-                ParticleDrawKind::Standard
-            };
+            let kind = if ops.shell_only()? { ParticleDrawKind::Shell } else { ParticleDrawKind::Standard };
             ops.draw(kind)?;
         }
         ParticlePrimitive::Tube => {
@@ -756,8 +685,7 @@ fn run_particle_passes<O>(
     _sprite: *mut FDynamicSprite,
 ) -> Result<(), <O as LegacyParticlePassOps>::Error>
 where
-    O: LegacyParticlePassOps
-        + ParticleSystemOps<Error = <O as LegacyParticlePassOps>::Error>,
+    O: LegacyParticlePassOps + ParticleSystemOps<Error = <O as LegacyParticlePassOps>::Error>,
 {
     let mut executor = LegacyPassExecutor { ops };
     run_particle_passes_with_executor(&mut executor)
@@ -814,7 +742,6 @@ where
     let mut executor = CorePassExecutor { ops, frame, sprite };
     run_particle_passes_with_executor(&mut executor)
 }
-
 
 #[repr(C)]
 pub struct Hp2ParticleSystemServices {
@@ -936,11 +863,7 @@ impl Call {
         let pointer = unsafe { self.leaf(op, count, 0)? } as *mut T;
         // A misbehaving native error sink must not turn a failed allocation
         // into a null dereference or an assertion panic in the clip kernel.
-        if pointer.is_null() {
-            Err(1)
-        } else {
-            Ok(pointer)
-        }
+        if pointer.is_null() { Err(1) } else { Ok(pointer) }
     }
 }
 
@@ -970,7 +893,6 @@ impl ParticleSystemOps for AbiParticleSystemOps {
     fn finish_particle_render_timing(&mut self) -> Result<(), Self::Error> {
         unsafe { self.call.leaf(CLOCK, 3, 0).map(|_| ()) }
     }
-
 }
 
 impl LegacyParticlePassOps for AbiParticleSystemOps {
@@ -1003,11 +925,7 @@ struct System {
     max_indices: i32,
     flags: u32,
 }
-const ZERO: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 pub fn poly_flags(style: u32) -> u32 {
     0x00400000
         | match style {
@@ -1032,12 +950,8 @@ unsafe fn color(call: Call, p: usize) -> Result<FPlane, i32> {
     let state: ColorState = unsafe { call.read(COLOR, 0)? };
     let p = p as *const Particle;
     let color = unsafe { (*p).color };
-    let mut result = FPlane {
-        x: state.light.x * color.x,
-        y: state.light.y * color.y,
-        z: state.light.z * color.z,
-        w: 1.0,
-    };
+    let mut result =
+        FPlane { x: state.light.x * color.x, y: state.light.y * color.y, z: state.light.z * color.z, w: 1.0 };
     let alpha = unsafe { (*p).alpha } * state.opacity;
     if alpha < 1.0 {
         result.x *= alpha;
@@ -1100,12 +1014,7 @@ unsafe fn colors(s: *mut System, v: *mut FTransTexture, p: usize, next: usize) -
     }
     Ok(())
 }
-unsafe fn setup(
-    s: *mut System,
-    vertices: *mut FTransTexture,
-    p: usize,
-    next: usize,
-) -> Result<u8, i32> {
+unsafe fn setup(s: *mut System, vertices: *mut FTransTexture, p: usize, next: usize) -> Result<u8, i32> {
     let call = unsafe { (*s).call };
     let tex: TexSize = unsafe { call.read(VIEW, 0)? };
     let view = View {
@@ -1155,16 +1064,8 @@ unsafe fn setup(
     }
     if kind == 0 || kind == 4 {
         let previous = unsafe { (*s).previous };
-        let prev = if previous != 0 {
-            Some(unsafe { tube(previous as *const Particle) })
-        } else {
-            None
-        };
-        let next = if next != 0 {
-            Some(unsafe { tube(next as *const Particle) })
-        } else {
-            None
-        };
+        let prev = if previous != 0 { Some(unsafe { tube(previous as *const Particle) }) } else { None };
+        let next = if next != 0 { Some(unsafe { tube(next as *const Particle) }) } else { None };
         let curr = unsafe { tube(q) };
         let clip = unsafe {
             if kind == 4 {
@@ -1213,22 +1114,10 @@ unsafe fn setup(
             (3, position.x + dx, position.y + dy, 1.0, 1.0),
         ] {
             unsafe {
-                particle::set_trans(
-                    &mut *vertices.add(i),
-                    &view.frame,
-                    view.u,
-                    view.v,
-                    x,
-                    y,
-                    rz,
-                    u,
-                    v,
-                );
+                particle::set_trans(&mut *vertices.add(i), &view.frame, view.u, view.v, x, y, rz, u, v);
             }
         }
-        return Ok(particle::combine_clip_codes(unsafe {
-            std::slice::from_raw_parts(vertices, 4)
-        }));
+        return Ok(particle::combine_clip_codes(unsafe { std::slice::from_raw_parts(vertices, 4) }));
     }
     let position = unsafe { (*q).position };
     let t = FVector {
@@ -1238,11 +1127,8 @@ unsafe fn setup(
     };
     let dot = |axis: FVector| madd(t.z, axis.z, madd(t.x, axis.x, t.y * axis.y));
     unsafe {
-        (*s).center.point = FVector {
-            x: dot(view.coords.x_axis),
-            y: dot(view.coords.y_axis),
-            z: dot(view.coords.z_axis),
-        };
+        (*s).center.point =
+            FVector { x: dot(view.coords.x_axis), y: dot(view.coords.y_axis), z: dot(view.coords.z_axis) };
     }
     if unsafe { (*s).center.point.z } < 1.0 {
         return Ok(FVF_OUT_ALL);
@@ -1255,7 +1141,7 @@ unsafe fn setup(
     let dy = unsafe { (*q).length } * 0.5;
     let tx = view.u.wrapping_sub(1) as f32;
     let ty = view.v.wrapping_sub(1) as f32;
-    
+
     let clip = if unsafe { (*q).spin_rate } != 0.0 {
         let trig_table = hp2_core::math::trig_table();
         let spin = unsafe { (*q).spin };
@@ -1264,20 +1150,10 @@ unsafe fn setup(
             hp2_core::math::sin_float_inline(spin, trig_table),
         );
         let offsets = [
-            (
-                madd(-dx, cos, dy * sin),
-                madd(-dx, sin, -(dy * cos)),
-                0.0,
-                ty,
-            ),
+            (madd(-dx, cos, dy * sin), madd(-dx, sin, -(dy * cos)), 0.0, ty),
             (madd(dx, cos, dy * sin), madd(dx, sin, -(dy * cos)), tx, ty),
             (madd(dx, cos, -(dy * sin)), madd(dx, sin, dy * cos), tx, 0.0),
-            (
-                madd(-dx, cos, -(dy * sin)),
-                madd(-dx, sin, dy * cos),
-                0.0,
-                0.0,
-            ),
+            (madd(-dx, cos, -(dy * sin)), madd(-dx, sin, dy * cos), 0.0, 0.0),
         ];
         for (i, (x, y, u, v)) in offsets.into_iter().enumerate() {
             unsafe {
@@ -1291,14 +1167,10 @@ unsafe fn setup(
             madd(cos.abs(), dy, sin.abs() * dx),
         )
     } else {
-        for (i, (x, y, u, v)) in [
-            (-dx, -dy, 0.0, ty),
-            (dx, -dy, tx, ty),
-            (dx, dy, tx, 0.0),
-            (-dx, dy, 0.0, 0.0),
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, (x, y, u, v)) in
+            [(-dx, -dy, 0.0, ty), (dx, -dy, tx, ty), (dx, dy, tx, 0.0), (-dx, dy, 0.0, 0.0)]
+                .into_iter()
+                .enumerate()
         {
             unsafe {
                 particle::set_trans_2d(&mut *vertices.add(i), &center, x, y, u, v);
@@ -1312,17 +1184,12 @@ unsafe fn setup(
             (*s).area += size;
         }
         // 0.25 is a DOUBLE literal in the original expression.
-        let test =
-            ((size * unsafe { (*q).priority_tag }.wrapping_add(1) as f32) as f64 * 0.25) as f32;
+        let test = ((size * unsafe { (*q).priority_tag }.wrapping_add(1) as f32) as f64 * 0.25) as f32;
         let max = unsafe { (*s).max_size };
         if test > max {
             let new = (2.0 * max - test) / max;
             let current_alpha = unsafe { (*q).alpha };
-            let alpha = if current_alpha < new {
-                current_alpha
-            } else {
-                new
-            };
+            let alpha = if current_alpha < new { current_alpha } else { new };
             unsafe {
                 (*(p as *mut Particle)).alpha = alpha;
             }
@@ -1348,14 +1215,7 @@ unsafe fn render(call: Call, kind: u32) -> Result<(), i32> {
         max_size: max,
         area: 0.0,
         rendered: 0.0,
-        center: FTransform {
-            point: ZERO,
-            flags: 0,
-            screen_x: 0.0,
-            screen_y: 0.0,
-            int_y: 0,
-            rz: 0.0,
-        },
+        center: FTransform { point: ZERO, flags: 0, screen_x: 0.0, screen_y: 0.0, int_y: 0, rz: 0.0 },
         previous: 0,
         strip: ZERO,
         edge: ZERO,
@@ -1474,13 +1334,7 @@ unsafe fn marked_scope(s: *mut System) -> Result<(), i32> {
         }
         p = next;
     }
-    let mut finish = Finish {
-        system: s,
-        pointers,
-        indices,
-        vc,
-        ic,
-    };
+    let mut finish = Finish { system: s, pointers, indices, vc, ic };
     unsafe {
         call.leaf(FINISH_SCOPE, &mut finish as *mut Finish as usize, 0)?;
     }

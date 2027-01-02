@@ -99,21 +99,14 @@ pub fn crossings(verts: &[FTransform; 4], plane: &FPlane) -> Crossings {
         }
     }
 
-    Crossings {
-        dist,
-        front,
-        back,
-        num,
-        points,
-    }
+    Crossings { dist, front, back, num, points }
 }
 
 /// Byte size `FDynamicChunk::Filter` requests for one raster:
 /// `sizeof(FRasterPoly) + (EndY - StartY) * sizeof(FRasterSpan)`.
 #[inline]
 pub fn raster_alloc_bytes(src_start_y: i32, src_end_y: i32) -> usize {
-    size_of::<FRasterPolyHeader>()
-        + (src_end_y.wrapping_sub(src_start_y) as usize) * size_of::<FRasterSpan>()
+    size_of::<FRasterPolyHeader>() + (src_end_y.wrapping_sub(src_start_y) as usize) * size_of::<FRasterSpan>()
 }
 
 /// Whether the split path is entered, which is where the C++ allocates its two
@@ -184,8 +177,7 @@ pub fn filter_chunk(
     let c = crossings(verts, plane);
 
     let (front, back) = if split_allocates(&c) {
-        let mut bufs =
-            bufs.expect("front/back rasters are allocated whenever the split path is entered");
+        let mut bufs = bufs.expect("front/back rasters are allocated whenever the split path is entered");
         split_into(&c, src, &mut bufs).unwrap_or((Raster::Source, Raster::Source))
     } else {
         (Raster::Source, Raster::Source)
@@ -215,12 +207,7 @@ pub fn filter_chunk(
         Action::None
     };
 
-    ChunkFilter {
-        front,
-        back,
-        front_action,
-        back_action,
-    }
+    ChunkFilter { front, back, front_action, back_action }
 }
 
 /// The split body of `FDynamicChunk::Filter`. Index 0 of `bufs` is the front raster,
@@ -242,23 +229,11 @@ fn split_into(c: &Crossings, src: &Source, bufs: &mut [Buf; 2]) -> Option<(Raste
         return None;
     }
 
-    let top = if y0 > src.start_y {
-        Some(if c.dist[0] >= 0.0 { FRONT } else { BACK })
-    } else {
-        None
-    };
-    let bottom = if y1 < src.end_y {
-        Some(if c.dist[2] >= 0.0 { FRONT } else { BACK })
-    } else {
-        None
-    };
+    let top = if y0 > src.start_y { Some(if c.dist[0] >= 0.0 { FRONT } else { BACK }) } else { None };
+    let bottom = if y1 < src.end_y { Some(if c.dist[2] >= 0.0 { FRONT } else { BACK }) } else { None };
 
     let (left, right) = if pts[1].0 >= pts[0].0 {
-        if c.dist[1] >= 0.0 {
-            (BACK, FRONT)
-        } else {
-            (FRONT, BACK)
-        }
+        if c.dist[1] >= 0.0 { (BACK, FRONT) } else { (FRONT, BACK) }
     } else if c.dist[0] >= 0.0 {
         (FRONT, BACK)
     } else {
@@ -320,16 +295,10 @@ fn split_into(c: &Crossings, src: &Source, bufs: &mut [Buf; 2]) -> Option<(Raste
         }
     }
 
-    let front_pick = if bufs[FRONT].header.end_y <= bufs[FRONT].header.start_y {
-        Raster::Null
-    } else {
-        Raster::Front
-    };
-    let back_pick = if bufs[BACK].header.end_y <= bufs[BACK].header.start_y {
-        Raster::Null
-    } else {
-        Raster::Back
-    };
+    let front_pick =
+        if bufs[FRONT].header.end_y <= bufs[FRONT].header.start_y { Raster::Null } else { Raster::Front };
+    let back_pick =
+        if bufs[BACK].header.end_y <= bufs[BACK].header.start_y { Raster::Null } else { Raster::Back };
     Some((front_pick, back_pick))
 }
 
@@ -345,13 +314,7 @@ pub const LIGHT_BACK_VOLUMETRIC: u8 = 1 << 3;
 /// Decision arithmetic of `FDynamicLight::Filter`: the distance of the actor's
 /// location from the node plane compared against the light radii.
 #[inline]
-pub fn light_flags(
-    plane: &FPlane,
-    location: &FVector,
-    radius: f32,
-    vol_radius: f32,
-    is_vol: bool,
-) -> u8 {
+pub fn light_flags(plane: &FPlane, location: &FVector, radius: f32, vol_radius: f32, is_vol: bool) -> u8 {
     let dist = plane_dot(plane, location);
     let mut flags = 0u8;
     if dist > -radius {

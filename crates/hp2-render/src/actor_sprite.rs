@@ -119,7 +119,12 @@ pub trait ActorSpriteOps: Sized {
     /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. `value`
     /// must be null or a live object of the field's class. Call only on the render thread while the
     /// frame, viewport and sprite this implementation was built for are live.
-    unsafe fn write_object(&self, object: Object, field: ActorObjectField, value: Object) -> Result<(), Self::Error>;
+    unsafe fn write_object(
+        &self,
+        object: Object,
+        field: ActorObjectField,
+        value: Object,
+    ) -> Result<(), Self::Error>;
     /// Reads a coordinate-system field.
     ///
     /// # Safety
@@ -146,7 +151,12 @@ pub trait ActorSpriteOps: Sized {
     /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
     /// reference to that field may be active. Call only on the render thread while the frame,
     /// viewport and sprite this implementation was built for are live.
-    unsafe fn write_rotator(&self, object: Object, field: ActorRotatorField, value: FRotator) -> Result<(), Self::Error>;
+    unsafe fn write_rotator(
+        &self,
+        object: Object,
+        field: ActorRotatorField,
+        value: FRotator,
+    ) -> Result<(), Self::Error>;
     /// Reads a vector field.
     ///
     /// # Safety
@@ -164,7 +174,12 @@ pub trait ActorSpriteOps: Sized {
     /// `UBitmap`/`UTexture` for `Texture*`/`Anim*`); frame and viewport fields ignore it. No other
     /// reference to that field may be active. Call only on the render thread while the frame,
     /// viewport and sprite this implementation was built for are live.
-    unsafe fn write_vector(&self, object: Object, field: ActorVectorField, value: FVector) -> Result<(), Self::Error>;
+    unsafe fn write_vector(
+        &self,
+        object: Object,
+        field: ActorVectorField,
+        value: FVector,
+    ) -> Result<(), Self::Error>;
     /// Reads an unsigned texture field.
     ///
     /// # Safety
@@ -343,21 +358,13 @@ impl_actor_field_access!(FRotator, ActorRotatorField, read_rotator, write_rotato
 impl_actor_field_access!(FVector, ActorVectorField, read_vector, write_vector);
 
 impl ActorSpriteFieldAccess for FCoords {
-    unsafe fn read_from<O: ActorSpriteOps>(
-        ops: &O,
-        object: Object,
-        id: u32,
-    ) -> Result<Self, O::Error> {
+    unsafe fn read_from<O: ActorSpriteOps>(ops: &O, object: Object, id: u32) -> Result<Self, O::Error> {
         unsafe { ops.read_coords(object, ActorCoordsField::from_id(id)) }
     }
 }
 
 impl ActorSpriteFieldAccess for u32 {
-    unsafe fn read_from<O: ActorSpriteOps>(
-        ops: &O,
-        object: Object,
-        id: u32,
-    ) -> Result<Self, O::Error> {
+    unsafe fn read_from<O: ActorSpriteOps>(ops: &O, object: Object, id: u32) -> Result<Self, O::Error> {
         unsafe { ops.read_u32(object, ActorU32Field::from_id(id)) }
     }
 }
@@ -446,27 +453,47 @@ trait ActorSpriteLeafAccess {
 }
 
 impl ActorSpriteLeafAccess for Icon {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(
+        ops: &impl ActorSpriteOps<Error = RenderError>,
+        _object: Object,
+        value: &mut Self,
+    ) -> Result<()> {
         unsafe { ops.draw_icon(value) }
     }
 }
 impl ActorSpriteLeafAccess for Lighting {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(
+        ops: &impl ActorSpriteOps<Error = RenderError>,
+        object: Object,
+        value: &mut Self,
+    ) -> Result<()> {
         unsafe { ops.render_light(object, value) }
     }
 }
 impl ActorSpriteLeafAccess for Circle {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(
+        ops: &impl ActorSpriteOps<Error = RenderError>,
+        _object: Object,
+        value: &mut Self,
+    ) -> Result<()> {
         unsafe { ops.draw_circle(value) }
     }
 }
 impl ActorSpriteLeafAccess for Line {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(
+        ops: &impl ActorSpriteOps<Error = RenderError>,
+        _object: Object,
+        value: &mut Self,
+    ) -> Result<()> {
         unsafe { ops.draw_line(value) }
     }
 }
 impl ActorSpriteLeafAccess for BoxDraw {
-    unsafe fn invoke(ops: &impl ActorSpriteOps<Error = RenderError>, _object: Object, value: &mut Self) -> Result<()> {
+    unsafe fn invoke(
+        ops: &impl ActorSpriteOps<Error = RenderError>,
+        _object: Object,
+        value: &mut Self,
+    ) -> Result<()> {
         unsafe { ops.draw_selection_box(value) }
     }
 }
@@ -480,15 +507,7 @@ impl ActorSpriteServices {
         Ok(unsafe { value.assume_init() })
     }
     unsafe fn put<T>(&self, op: u32, object: Object, mut value: T) -> Result<()> {
-        if unsafe {
-            (self.call)(
-                self.context,
-                op | SET,
-                object,
-                (&mut value as *mut T).cast(),
-            )
-        } == 0
-        {
+        if unsafe { (self.call)(self.context, op | SET, object, (&mut value as *mut T).cast()) } == 0 {
             Err(RenderError)
         } else {
             Ok(())
@@ -596,12 +615,11 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
     unsafe fn sprite(&self, owner: Object, flags: u32) -> Result<()> {
         unsafe {
             self.put(130, NIL, 1i32)?;
-            let mut color =
-                if self.int(90, NIL)? != 0 && self.int(2, self.ptr(102, self.actor()?)?)? != 0 {
-                    plane(0.5, 0.9, 0.5, 0.0)
-                } else {
-                    plane(1.0, 1.0, 1.0, 0.0)
-                };
+            let mut color = if self.int(90, NIL)? != 0 && self.int(2, self.ptr(102, self.actor()?)?)? != 0 {
+                plane(0.5, 0.9, 0.5, 0.0)
+            } else {
+                plane(1.0, 1.0, 1.0, 0.0)
+            };
             let mut texture = self.ptr(8, self.actor()?)?;
             let mut scale = self.float(9, self.actor()?)?;
             let mut saved_next = NIL;
@@ -691,21 +709,10 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
                 self.put(81, pawn, math::coords_ortho_rotation(&ug, &*trig))?;
                 self.put(82, pawn, ug.origin)?;
                 let weapon = self.ptr(80, pawn)?;
-                if !weapon.is_null()
-                    && !self.ptr(30, weapon)?.is_null()
-                    && self.int(11, weapon)? == 0
-                {
+                if !weapon.is_null() && !self.ptr(30, weapon)?.is_null() && self.int(11, weapon)? == 0 {
                     self.exchange::<Object>(30, 24, weapon)?;
                     self.exchange::<f32>(31, 9, weapon)?;
-                    self.put(
-                        13,
-                        weapon,
-                        FRotator {
-                            pitch: 0,
-                            yaw: 0,
-                            roll: 0,
-                        },
-                    )?;
+                    self.put(13, weapon, FRotator { pitch: 0, yaw: 0, roll: 0 })?;
                     let mirror = self.float(63, NIL)?;
                     self.put(63, NIL, 1.0f32)?;
                     let mut coords = self.weapon_coords(weapon)?;
@@ -718,31 +725,31 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
                     }
                     if ((self.int(32, weapon)? != 0
                         && (self.int(34, weapon)? == 0 || self.int(33, weapon)? != 0))
-                        || (self.int(35, weapon)? == 0
-                            && self.int(36, weapon)? != self.int(37, weapon)?))
-                        && !self.ptr(38, weapon)?.is_null() {
-                            self.exchange::<Object>(38, 24, weapon)?;
-                            self.exchange::<f32>(39, 9, weapon)?;
-                            self.exchange::<i32>(0, 40, weapon)?;
-                            self.exchange::<Object>(8, 41, weapon)?;
-                            let anim = self.int(14, weapon)?;
-                            self.run(122, weapon)?; // typed FName(NAME_All) construction
-                            let unlit = self.int(5, weapon)?;
-                            let frame = self.float(15, weapon)?;
-                            let random = self.float(119, NIL)?;
-                            self.put(15, weapon, random)?;
-                            self.put(5, weapon, 1i32)?;
-                            let mut coords = self.weapon_coords(weapon)?;
-                            let flags = self.flags(weapon)?;
-                            self.mesh_leaf(weapon, core::ptr::addr_of_mut!(coords), flags)?;
-                            self.put(14, weapon, anim)?;
-                            self.put(5, weapon, unlit)?;
-                            self.put(15, weapon, frame)?;
-                            self.exchange::<Object>(8, 41, weapon)?;
-                            self.exchange::<Object>(38, 24, weapon)?;
-                            self.exchange::<f32>(39, 9, weapon)?;
-                            self.exchange::<i32>(0, 40, weapon)?;
-                        }
+                        || (self.int(35, weapon)? == 0 && self.int(36, weapon)? != self.int(37, weapon)?))
+                        && !self.ptr(38, weapon)?.is_null()
+                    {
+                        self.exchange::<Object>(38, 24, weapon)?;
+                        self.exchange::<f32>(39, 9, weapon)?;
+                        self.exchange::<i32>(0, 40, weapon)?;
+                        self.exchange::<Object>(8, 41, weapon)?;
+                        let anim = self.int(14, weapon)?;
+                        self.run(122, weapon)?; // typed FName(NAME_All) construction
+                        let unlit = self.int(5, weapon)?;
+                        let frame = self.float(15, weapon)?;
+                        let random = self.float(119, NIL)?;
+                        self.put(15, weapon, random)?;
+                        self.put(5, weapon, 1i32)?;
+                        let mut coords = self.weapon_coords(weapon)?;
+                        let flags = self.flags(weapon)?;
+                        self.mesh_leaf(weapon, core::ptr::addr_of_mut!(coords), flags)?;
+                        self.put(14, weapon, anim)?;
+                        self.put(5, weapon, unlit)?;
+                        self.put(15, weapon, frame)?;
+                        self.exchange::<Object>(8, 41, weapon)?;
+                        self.exchange::<Object>(38, 24, weapon)?;
+                        self.exchange::<f32>(39, 9, weapon)?;
+                        self.exchange::<i32>(0, 40, weapon)?;
+                    }
                     self.put(37, weapon, self.int(36, weapon)?)?;
                     self.put(35, weapon, 0i32)?;
                     self.put(63, NIL, mirror)?;
@@ -767,11 +774,7 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
                         let height = 0.7 * self.float(84, pawn)?;
                         let position = math::vector_add(
                             math::vector_sub(loc, math::vector_scale(direction, distance * radius)),
-                            FVector {
-                                x: 0.0,
-                                y: 0.0,
-                                z: height,
-                            },
+                            FVector { x: 0.0, y: 0.0, z: height },
                         );
                         self.put(12, flag, position)?;
                         let mirror = self.float(63, NIL)?;
@@ -797,20 +800,13 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
                     let radius = self.float(111, owner)?;
                     let inner = radius * self.int(21, owner)?.max(4) as f32 / 256.0;
                     let brightness = self.int(20, owner)? as f32 / 255.0;
-                    let mut light = Lighting {
-                        brightness,
-                        color: plane(0.0, 0.0, 0.0, 0.0),
-                    };
+                    let mut light = Lighting { brightness, color: plane(0.0, 0.0, 0.0, 0.0) };
                     self.leaf(112, owner, &mut light)?;
                     let color = scale_color(light.color, light.brightness * self.float(22, owner)?);
                     self.leaf(
                         116,
                         NIL,
-                        &mut Circle {
-                            color,
-                            center: self.ptr(27, owner)?.cast(),
-                            radius: inner,
-                        },
+                        &mut Circle { color, center: self.ptr(27, owner)?.cast(), radius: inner },
                     )?;
                     self.leaf(
                         116,
@@ -827,30 +823,9 @@ trait ActorSpritePolicyOps: ActorSpriteOps<Error = RenderError> {
                 let mut coords: FCoords = self.get(114, owner)?;
                 for index in 0..3 {
                     let (color, axis) = match index {
-                        0 => (
-                            FVector {
-                                x: 1.0,
-                                y: 0.0,
-                                z: 0.0,
-                            },
-                            coords.x_axis,
-                        ),
-                        1 => (
-                            FVector {
-                                x: 0.0,
-                                y: 1.0,
-                                z: 0.0,
-                            },
-                            coords.y_axis,
-                        ),
-                        _ => (
-                            FVector {
-                                x: 0.0,
-                                y: 0.0,
-                                z: 1.0,
-                            },
-                            coords.z_axis,
-                        ),
+                        0 => (FVector { x: 1.0, y: 0.0, z: 0.0 }, coords.x_axis),
+                        1 => (FVector { x: 0.0, y: 1.0, z: 0.0 }, coords.y_axis),
+                        _ => (FVector { x: 0.0, y: 0.0, z: 1.0 }, coords.z_axis),
                     };
                     let mut end = math::vector_add(
                         coords.origin,
@@ -937,4 +912,3 @@ pub unsafe fn draw_with_ops<S: ActorSpriteOps<Error = RenderError>>(ops: &S) -> 
 pub unsafe fn draw(services: &ActorSpriteServices) -> bool {
     unsafe { draw_with_ops(services).is_ok() }
 }
-

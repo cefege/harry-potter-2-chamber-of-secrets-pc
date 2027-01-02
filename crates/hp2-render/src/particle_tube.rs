@@ -14,9 +14,7 @@
 use hp2_abi::render_particle::{FTransTexture, FTransform};
 use hp2_abi::{FCoords, FVector};
 
-use crate::particle::{
-    FVF_OUT_ALL, ParticleFrame, combine_clip_codes, compute_outcode, madd, set_uv,
-};
+use crate::particle::{FVF_OUT_ALL, ParticleFrame, combine_clip_codes, compute_outcode, madd, set_uv};
 use crate::particle_shard::RenderMath;
 use crate::sprite::size_squared;
 
@@ -38,39 +36,23 @@ pub struct TubeParticle {
 
 impl TubeParticle {
     fn pos(&self) -> FVector {
-        FVector {
-            x: self.x,
-            y: self.y,
-            z: self.z,
-        }
+        FVector { x: self.x, y: self.y, z: self.z }
     }
 }
 
 #[inline]
 fn add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 #[inline]
 fn sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 #[inline]
 fn scale(a: FVector, s: f32) -> FVector {
-    FVector {
-        x: a.x * s,
-        y: a.y * s,
-        z: a.z * s,
-    }
+    FVector { x: a.x * s, y: a.y * s, z: a.z * s }
 }
 
 /// `FVector::operator|`: `X*V.X + Y*V.Y + Z*V.Z`, contracted as in `sprite.rs`.
@@ -119,21 +101,13 @@ pub fn rotation(v: FVector) -> (i32, i32, i32) {
 #[inline]
 fn transform_point_by(p: FVector, c: &FCoords) -> FVector {
     let temp = sub(p, c.origin);
-    FVector {
-        x: dot(temp, c.x_axis),
-        y: dot(temp, c.y_axis),
-        z: dot(temp, c.z_axis),
-    }
+    FVector { x: dot(temp, c.x_axis), y: dot(temp, c.y_axis), z: dot(temp, c.z_axis) }
 }
 
 /// `FVector::TransformVectorBy(FCoords)`: the dots without the origin shift.
 #[inline]
 fn transform_vector_by(v: FVector, c: &FCoords) -> FVector {
-    FVector {
-        x: dot(v, c.x_axis),
-        y: dot(v, c.y_axis),
-        z: dot(v, c.z_axis),
-    }
+    FVector { x: dot(v, c.x_axis), y: dot(v, c.y_axis), z: dot(v, c.z_axis) }
 }
 
 /// `FCoords::operator*=(FCoords)`: the origin and each axis are transformed
@@ -150,48 +124,21 @@ fn coords_mul_coords(c: &FCoords, t: &FCoords) -> FCoords {
 /// `FCoords::operator*=(FVector)`: `Origin -= Point`, so the origin is `0.0 - p`
 /// when the coords start at `UnitCoords`.
 fn coords_mul_point(c: &FCoords, p: FVector) -> FCoords {
-    FCoords {
-        origin: sub(c.origin, p),
-        x_axis: c.x_axis,
-        y_axis: c.y_axis,
-        z_axis: c.z_axis,
-    }
+    FCoords { origin: sub(c.origin, p), x_axis: c.x_axis, y_axis: c.y_axis, z_axis: c.z_axis }
 }
 
 /// `FCoords::operator*=(FRotator)`: yaw, then pitch, then roll. Each step is
 /// `*this *= FCoords(0, X, Y, Z)` with the `GMath` trig values, as in `UnMath.h`.
-fn coords_mul_rotator(
-    svc: &impl RenderMath,
-    c: &FCoords,
-    yaw: i32,
-    pitch: i32,
-    roll: i32,
-) -> FCoords {
-    let origin = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+fn coords_mul_rotator(svc: &impl RenderMath, c: &FCoords, yaw: i32, pitch: i32, roll: i32) -> FCoords {
+    let origin = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let (sy, cy) = (svc.sin_tab(yaw), svc.cos_tab(yaw));
     let c = coords_mul_coords(
         c,
         &FCoords {
             origin,
-            x_axis: FVector {
-                x: cy,
-                y: sy,
-                z: 0.0,
-            },
-            y_axis: FVector {
-                x: -sy,
-                y: cy,
-                z: 0.0,
-            },
-            z_axis: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-            },
+            x_axis: FVector { x: cy, y: sy, z: 0.0 },
+            y_axis: FVector { x: -sy, y: cy, z: 0.0 },
+            z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
         },
     );
 
@@ -200,21 +147,9 @@ fn coords_mul_rotator(
         &c,
         &FCoords {
             origin,
-            x_axis: FVector {
-                x: cp,
-                y: 0.0,
-                z: sp,
-            },
-            y_axis: FVector {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
-            z_axis: FVector {
-                x: -sp,
-                y: 0.0,
-                z: cp,
-            },
+            x_axis: FVector { x: cp, y: 0.0, z: sp },
+            y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+            z_axis: FVector { x: -sp, y: 0.0, z: cp },
         },
     );
 
@@ -223,21 +158,9 @@ fn coords_mul_rotator(
         &c,
         &FCoords {
             origin,
-            x_axis: FVector {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            y_axis: FVector {
-                x: 0.0,
-                y: cr,
-                z: -sr,
-            },
-            z_axis: FVector {
-                x: 0.0,
-                y: sr,
-                z: cr,
-            },
+            x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+            y_axis: FVector { x: 0.0, y: cr, z: -sr },
+            z_axis: FVector { x: 0.0, y: sr, z: cr },
         },
     )
 }
@@ -245,26 +168,10 @@ fn coords_mul_rotator(
 /// `GMath.UnitCoords`: origin 0, identity axes.
 fn unit_coords() -> FCoords {
     FCoords {
-        origin: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        x_axis: FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        y_axis: FVector {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-        z_axis: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
+        origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+        x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+        y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+        z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
     }
 }
 
@@ -321,31 +228,13 @@ pub fn tritube_setup_verts(
 
     // to_world = UnitCoords * prev.Position * PrevStripVect.Rotation()
     let (yaw, pitch, roll) = rotation(*prev_strip_vect);
-    let to_world = coords_mul_rotator(
-        svc,
-        &coords_mul_point(&unit_coords(), prev.pos()),
-        yaw,
-        pitch,
-        roll,
-    );
+    let to_world = coords_mul_rotator(svc, &coords_mul_point(&unit_coords(), prev.pos()), yaw, pitch, roll);
 
     let pw = prev.width;
     let pl = prev.length;
-    let v0_local = FVector {
-        x: 0.0,
-        y: -pw * 0.5,
-        z: -pl * 0.5,
-    };
-    let v3_local = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: pl * 0.5,
-    };
-    let v7_local = FVector {
-        x: 0.0,
-        y: pw * 0.5,
-        z: -pl * 0.5,
-    };
+    let v0_local = FVector { x: 0.0, y: -pw * 0.5, z: -pl * 0.5 };
+    let v3_local = FVector { x: 0.0, y: 0.0, z: pl * 0.5 };
+    let v7_local = FVector { x: 0.0, y: pw * 0.5, z: -pl * 0.5 };
     let v0_world = transform_point_by(v0_local, &to_world);
     let v3_world = transform_point_by(v3_local, &to_world);
     let v7_world = transform_point_by(v7_local, &to_world);
@@ -363,31 +252,13 @@ pub fn tritube_setup_verts(
 
     // to_world = UnitCoords * curr.Position * StripVect.Rotation()
     let (yaw, pitch, roll) = rotation(strip_vect);
-    let to_world = coords_mul_rotator(
-        svc,
-        &coords_mul_point(&unit_coords(), curr.pos()),
-        yaw,
-        pitch,
-        roll,
-    );
+    let to_world = coords_mul_rotator(svc, &coords_mul_point(&unit_coords(), curr.pos()), yaw, pitch, roll);
 
     let cw = curr.width;
     let cl = curr.length;
-    let v1_local = FVector {
-        x: 0.0,
-        y: -cw * 0.5,
-        z: -cl * 0.5,
-    };
-    let v2_local = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: cl * 0.5,
-    };
-    let v6_local = FVector {
-        x: 0.0,
-        y: cw * 0.5,
-        z: -cl * 0.5,
-    };
+    let v1_local = FVector { x: 0.0, y: -cw * 0.5, z: -cl * 0.5 };
+    let v2_local = FVector { x: 0.0, y: 0.0, z: cl * 0.5 };
+    let v6_local = FVector { x: 0.0, y: cw * 0.5, z: -cl * 0.5 };
     let v1_world = transform_point_by(v1_local, &to_world);
     let v2_world = transform_point_by(v2_local, &to_world);
     let v6_world = transform_point_by(v6_local, &to_world);
@@ -477,11 +348,7 @@ pub fn poly_strip_setup_verts(
     let edge_prev = scale(*prev_edge_vect, prev.width);
     let mut strip_vect = *prev_strip_vect;
 
-    let mut edges = [FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }; 4];
+    let mut edges = [FVector { x: 0.0, y: 0.0, z: 0.0 }; 4];
     edges[0] = sub(prev.pos(), edge_prev);
     edges[3] = add(prev.pos(), edge_prev);
 

@@ -42,12 +42,8 @@ const CID_VOLUMETRIC: u32 = 2;
 const DIST_NEAR: usize = 0x1000;
 const DIST_FAR: usize = 0x2000;
 
-const ZERO_COORDS: LightCoords = LightCoords {
-    origin: [0.0; 3],
-    x_axis: [0.0; 3],
-    y_axis: [0.0; 3],
-    z_axis: [0.0; 3],
-};
+const ZERO_COORDS: LightCoords =
+    LightCoords { origin: [0.0; 3], x_axis: [0.0; 3], y_axis: [0.0; 3], z_axis: [0.0; 3] };
 
 /// Owner and frame values reported by the callbacks for the current record.
 #[derive(Clone, Copy)]
@@ -175,12 +171,7 @@ fn palette_packed(i: i32) -> u32 {
 /// mirror holds, for building the fixture's real backing memory.
 fn palette_color_at(i: i32) -> FColor {
     let packed = palette_packed(i);
-    FColor {
-        r: packed as u8,
-        g: (packed >> 8) as u8,
-        b: (packed >> 16) as u8,
-        a: (packed >> 24) as u8,
-    }
+    FColor { r: packed as u8, g: (packed >> 8) as u8, b: (packed >> 16) as u8, a: (packed >> 24) as u8 }
 }
 
 unsafe extern "C" fn owner_life_fraction(_owner: *mut c_void) -> f32 {
@@ -221,10 +212,7 @@ unsafe extern "C" fn map_uncoords(_map_coords: *const c_void, out: *mut c_void) 
 
 unsafe extern "C" fn cache_get(kind: u32, actor: *mut c_void, out: *mut *mut c_void) -> u32 {
     COUNTS.with_borrow_mut(|c| c.cache_get += 1);
-    let hit = CACHE.with_borrow(|m| {
-        m.get(&(kind, actor as usize))
-            .map(|b| b.as_ptr() as *mut c_void)
-    });
+    let hit = CACHE.with_borrow(|m| m.get(&(kind, actor as usize)).map(|b| b.as_ptr() as *mut c_void));
     match hit {
         Some(ptr) => {
             unsafe { *out = ptr };
@@ -236,10 +224,7 @@ unsafe extern "C" fn cache_get(kind: u32, actor: *mut c_void, out: *mut *mut c_v
 
 unsafe extern "C" fn cache_create(kind: u32, actor: *mut c_void, size: u32, out: *mut *mut c_void) {
     COUNTS.with_borrow_mut(|c| c.cache_create += 1);
-    assert!(
-        size as usize <= 4096,
-        "cache block {size} exceeds the stand-in"
-    );
+    assert!(size as usize <= 4096, "cache block {size} exceeds the stand-in");
     let mut block = Box::new([0u32; 1024]);
     let ptr = &mut *block as *mut [u32; 1024] as *mut c_void;
     let prev = CACHE.with_borrow_mut(|m| m.insert((kind, actor as usize), block));
@@ -319,8 +304,7 @@ fn dec<T: FromStr>(word: &str) -> T
 where
     T::Err: std::fmt::Debug,
 {
-    word.parse()
-        .unwrap_or_else(|e| panic!("decimal word {word:?}: {e:?}"))
+    word.parse().unwrap_or_else(|e| panic!("decimal word {word:?}: {e:?}"))
 }
 
 /// Keyword and separator tokens: `|` and all-uppercase words (`LOC`, `OUT`, `VOLPAL`, ...).
@@ -386,12 +370,7 @@ impl<'a> Cur<'a> {
             *axis = self.v3();
             assert_eq!(self.bits(), 0, "line {}: FCoords W must be zero", self.line);
         }
-        LightCoords {
-            origin: axes[0],
-            x_axis: axes[1],
-            y_axis: axes[2],
-            z_axis: axes[3],
-        }
+        LightCoords { origin: axes[0], x_axis: axes[1], y_axis: axes[2], z_axis: axes[3] }
     }
 
     fn palette(&mut self) -> [u32; 256] {
@@ -405,10 +384,7 @@ impl<'a> Cur<'a> {
 
 fn same_words(line: usize, name: &str, got: &[u32; 256], want: &[u32; 256]) {
     if let Some(i) = (0..256).find(|&i| got[i] != want[i]) {
-        panic!(
-            "line {line}: {name}[{i}] got {:08x} want {:08x}",
-            got[i], want[i]
-        );
+        panic!("line {line}: {name}[{i}] got {:08x} want {:08x}", got[i], want[i]);
     }
 }
 
@@ -477,11 +453,7 @@ impl OwnerFixture {
         for i in 0..256i32 {
             fx.colors[i as usize] = palette_color_at(i);
         }
-        fx.palette.colors = TArrayRaw {
-            data: (&raw mut fx.colors).cast(),
-            num: 256,
-            max: 256,
-        };
+        fx.palette.colors = TArrayRaw { data: (&raw mut fx.colors).cast(), num: 256, max: 256 };
         fx.texture.base.palette = (&raw mut fx.palette).cast();
         fx.actor.level = (&raw mut fx.level).cast();
         fx.actor.skin = (&raw mut fx.texture).cast();
@@ -495,11 +467,7 @@ impl OwnerFixture {
     fn update(&mut self, time: f32, has_palette: bool) {
         self.level.time_seconds = time;
         self.actor.level = (&raw mut self.level).cast();
-        self.actor.skin = if has_palette {
-            (&raw mut self.texture).cast()
-        } else {
-            std::ptr::null_mut()
-        };
+        self.actor.skin = if has_palette { (&raw mut self.texture).cast() } else { std::ptr::null_mut() };
     }
 
     fn ptr(&self) -> *mut c_void {
@@ -542,16 +510,8 @@ fn light_info_compute_replay() {
     for (index, line) in FIXTURE.lines().enumerate() {
         let line_no = index + 1;
         let words: Vec<&str> = line.split_whitespace().filter(|w| !is_keyword(w)).collect();
-        let mut cur = Cur {
-            words,
-            at: 0,
-            line: line_no,
-        };
-        assert_eq!(
-            cur.word(),
-            "compute",
-            "line {line_no}: not a compute record"
-        );
+        let mut cur = Cur { words, at: 0, line: line_no };
+        assert_eq!(cur.word(), "compute", "line {line_no}: not a compute record");
         let case = cur.int();
         let call = cur.int();
         let seen = calls_seen.entry(case).or_insert(0);
@@ -605,12 +565,7 @@ fn light_info_compute_replay() {
         }
         assert_eq!(ttb_rec, i64::from(ttb), "line {line_no}: TTB before call");
 
-        REC.set(Rec {
-            world_radius,
-            world_vol_radius,
-            life,
-            map_uncoords: map_uncoords_in,
-        });
+        REC.set(Rec { world_radius, world_vol_radius, life, map_uncoords: map_uncoords_in });
 
         let mut effect: light_manager::Effect = unsafe { std::mem::zeroed() };
         let mut p: ComputeParams = unsafe { std::mem::zeroed() };
@@ -673,11 +628,8 @@ fn light_info_compute_replay() {
         light_info::compute_from_actor(&render, &light, &random_base, &mut p);
 
         // `Effect = Effects[(LightEffect<LE_MAX) ? LightEffect : 0]`, copied by `copy_effect`.
-        let expect_effect_index = if light_effect < i64::from(light_info::LE_MAX) {
-            light_effect as u32
-        } else {
-            0
-        };
+        let expect_effect_index =
+            if light_effect < i64::from(light_info::LE_MAX) { light_effect as u32 } else { 0 };
         let want_effect = effect_sentinel(expect_effect_index);
         let got_effect = effect;
         assert_eq!(
@@ -732,11 +684,7 @@ fn light_info_compute_replay() {
         same_v3(line_no, "MaxSpecDir", p.max_spec_dir, cur.v3());
         same_v3(line_no, "LightDir", p.light_dir, cur.v3());
         same_f(line_no, "Diffuse", p.diffuse, cur.f());
-        assert_eq!(
-            dist_code(p.light_dist_tab),
-            cur.int(),
-            "line {line_no}: LightDistTab"
-        );
+        assert_eq!(dist_code(p.light_dist_tab), cur.int(), "line {line_no}: LightDistTab");
         assert_eq!(i64::from(p.min_u), cur.int(), "line {line_no}: MinU");
         assert_eq!(i64::from(p.max_u), cur.int(), "line {line_no}: MaxU");
         assert_eq!(i64::from(p.min_v), cur.int(), "line {line_no}: MinV");
@@ -759,25 +707,12 @@ fn light_info_compute_replay() {
         same_f(line_no, "VolRadiusSquared", p.vol_radius_squared, cur.f());
         same_f(line_no, "RVolRadius", p.rvol_radius, cur.f());
         same_f(line_no, "RVolRadiusSquared", p.rvol_radius_squared, cur.f());
-        same_f(
-            line_no,
-            "LocationSizeSquared",
-            p.location_size_squared,
-            cur.f(),
-        );
+        same_f(line_no, "LocationSizeSquared", p.location_size_squared, cur.f());
         same_f(line_no, "VolBrightness", p.vol_brightness, cur.f());
-        assert_eq!(
-            i64::from(p.vol_inside),
-            cur.int(),
-            "line {line_no}: VolInside"
-        );
+        assert_eq!(i64::from(p.vol_inside), cur.int(), "line {line_no}: VolInside");
 
         // TTBA, MapUncoords, VB.
-        assert_eq!(
-            i64::from(p.temporary_tables_built),
-            cur.int(),
-            "line {line_no}: TTBA"
-        );
+        assert_eq!(i64::from(p.temporary_tables_built), cur.int(), "line {line_no}: TTBA");
         ttb = p.temporary_tables_built;
         same_coords(line_no, "MapUncoords", p.map_uncoords, cur.coords());
         carry_map = p.map_uncoords;
@@ -811,27 +746,15 @@ fn light_info_compute_replay() {
     }
 
     let counts = COUNTS.with_borrow(|c| *c);
-    assert_eq!(
-        counts.world_light_radius, records,
-        "world_light_radius calls"
-    );
+    assert_eq!(counts.world_light_radius, records, "world_light_radius calls");
     assert_eq!(counts.global_hsv, records, "global_hsv calls");
-    assert_eq!(
-        counts.world_volumetric_radius, vol_records,
-        "world_volumetric_radius calls"
-    );
+    assert_eq!(counts.world_volumetric_radius, vol_records, "world_volumetric_radius calls");
     assert_eq!(counts.view_vector, plane_records, "view_vector calls");
     // One surface build per HasMap case, on its first call.
-    assert_eq!(
-        counts.map_uncoords, expect_map_uncoords,
-        "map_uncoords calls"
-    );
+    assert_eq!(counts.map_uncoords, expect_map_uncoords, "map_uncoords calls");
     assert_eq!(counts.cache_get, expect_cache_get, "cache_get calls");
     // Misses: lighting at C == 0 per HasMap case, volumetric at C == 0 per IsVol case.
-    assert_eq!(
-        counts.cache_create, expect_cache_create,
-        "cache_create calls"
-    );
+    assert_eq!(counts.cache_create, expect_cache_create, "cache_create calls");
     assert_eq!(counts.stat_clock, expect_cache_get, "stat_clock calls");
     assert_eq!(counts.stat_unclock, expect_cache_get, "stat_unclock calls");
 }

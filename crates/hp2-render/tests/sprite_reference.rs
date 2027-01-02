@@ -34,19 +34,12 @@ fn extent_x_matches_capture() {
     let mut visible = 0;
     for (inp, out) in &recs {
         let e = extent_x(f(&inp[0]), f(&inp[1]), f(&inp[2]), i(&inp[3]), i(&inp[4]));
-        assert_eq!(
-            e.visible as u8,
-            u8::from_str_radix(&out[0], 16).unwrap(),
-            "{inp:?}"
-        );
+        assert_eq!(e.visible as u8, u8::from_str_radix(&out[0], 16).unwrap(), "{inp:?}");
         assert_eq!(e.lo, i(&out[1]), "{inp:?}");
         assert_eq!(e.hi, i(&out[2]), "{inp:?}");
         visible += e.visible as u32;
     }
-    assert!(
-        visible > 0 && visible < recs.len() as u32,
-        "fixture must cover accept and reject"
-    );
+    assert!(visible > 0 && visible < recs.len() as u32, "fixture must cover accept and reject");
 }
 
 #[test]
@@ -56,17 +49,10 @@ fn extent_y_matches_capture() {
     let mut visible = 0;
     for (inp, out) in &recs {
         let e = extent_y(f(&inp[0]), f(&inp[1]), f(&inp[2]), i(&inp[3]), i(&inp[4]));
-        assert_eq!(
-            e.visible as u8,
-            u8::from_str_radix(&out[0], 16).unwrap(),
-            "{inp:?}"
-        );
+        assert_eq!(e.visible as u8, u8::from_str_radix(&out[0], 16).unwrap(), "{inp:?}");
         assert_eq!(e.lo, i(&out[1]), "{inp:?}");
         assert_eq!(e.hi, i(&out[2]), "{inp:?}");
         visible += e.visible as u32;
     }
-    assert!(
-        visible > 0 && visible < recs.len() as u32,
-        "fixture must cover accept and reject"
-    );
+    assert!(visible > 0 && visible < recs.len() as u32, "fixture must cover accept and reject");
 }

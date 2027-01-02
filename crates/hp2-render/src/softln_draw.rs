@@ -6,9 +6,9 @@ use hp2_abi::{FCoords, FVector};
 use hp2_core::{
     ansi_math,
     math::{
-        FBox, FRotator, coords_mul, coords_mul_rotator, vector_add, vector_cross, vector_div,
-        vector_dot, vector_safe_normal, vector_scale, vector_shift, vector_size_sq_2d, vector_sub,
-        vector_transform, vector_transform_point,
+        FBox, FRotator, coords_mul, coords_mul_rotator, vector_add, vector_cross, vector_div, vector_dot,
+        vector_safe_normal, vector_scale, vector_shift, vector_size_sq_2d, vector_sub, vector_transform,
+        vector_transform_point,
     },
 };
 /// Typed leaves for the shared source software-geometry algorithms.
@@ -25,32 +25,40 @@ pub trait SoftlnDrawOps {
     fn ortho_zoom(&mut self) -> Result<f32, Self::Error>;
     fn unit_coords(&mut self) -> Result<FCoords, Self::Error>;
     fn trig_table(&mut self) -> Result<&'static [f32; hp2_core::math::NUM_ANGLES], Self::Error>;
-    fn render_line(
-        &mut self,
-        start: FVector,
-        end: FVector,
-        flags: u32,
-    ) -> Result<(), Self::Error>;
-    fn device_line(
-        &mut self,
-        start: FVector,
-        end: FVector,
-        flags: u32,
-    ) -> Result<(), Self::Error>;
+    fn render_line(&mut self, start: FVector, end: FVector, flags: u32) -> Result<(), Self::Error>;
+    fn device_line(&mut self, start: FVector, end: FVector, flags: u32) -> Result<(), Self::Error>;
 }
 
 impl SoftlnDrawOps for Native {
     type Error = RenderError;
 
-    fn rend_map(&mut self) -> Result<i32, Self::Error> { Native::rend_map(self) }
-    fn zoom(&mut self) -> Result<f32, Self::Error> { Native::zoom(self) }
-    fn fx2(&mut self) -> Result<f32, Self::Error> { Native::fx2(self) }
-    fn fy2(&mut self) -> Result<f32, Self::Error> { Native::fy2(self) }
-    fn proj_z(&mut self) -> Result<f32, Self::Error> { Native::proj_z(self) }
-    fn coords(&mut self) -> Result<FCoords, Self::Error> { Native::coords(self) }
-    fn is_ortho(&mut self) -> Result<bool, Self::Error> { Native::is_ortho(self) }
-    fn ortho_zoom(&mut self) -> Result<f32, Self::Error> { Native::ortho_zoom(self) }
-    fn unit_coords(&mut self) -> Result<FCoords, Self::Error> { Native::unit_coords(self) }
+    fn rend_map(&mut self) -> Result<i32, Self::Error> {
+        Native::rend_map(self)
+    }
+    fn zoom(&mut self) -> Result<f32, Self::Error> {
+        Native::zoom(self)
+    }
+    fn fx2(&mut self) -> Result<f32, Self::Error> {
+        Native::fx2(self)
+    }
+    fn fy2(&mut self) -> Result<f32, Self::Error> {
+        Native::fy2(self)
+    }
+    fn proj_z(&mut self) -> Result<f32, Self::Error> {
+        Native::proj_z(self)
+    }
+    fn coords(&mut self) -> Result<FCoords, Self::Error> {
+        Native::coords(self)
+    }
+    fn is_ortho(&mut self) -> Result<bool, Self::Error> {
+        Native::is_ortho(self)
+    }
+    fn ortho_zoom(&mut self) -> Result<f32, Self::Error> {
+        Native::ortho_zoom(self)
+    }
+    fn unit_coords(&mut self) -> Result<FCoords, Self::Error> {
+        Native::unit_coords(self)
+    }
     fn trig_table(&mut self) -> Result<&'static [f32; hp2_core::math::NUM_ANGLES], Self::Error> {
         Native::trig_table(self)
     }
@@ -78,15 +86,7 @@ fn segments(pixels: f32) -> i32 {
 
 fn rotate<O: SoftlnDrawOps>(native: &mut O, coords: FCoords, yaw: i32) -> Result<FCoords, O::Error> {
     let trig = native.trig_table()?;
-    Ok(coords_mul_rotator(
-        coords,
-        FRotator {
-            pitch: 0,
-            yaw,
-            roll: 0,
-        },
-        trig,
-    ))
+    Ok(coords_mul_rotator(coords, FRotator { pitch: 0, yaw, roll: 0 }, trig))
 }
 
 pub fn draw_cylinder<O: SoftlnDrawOps>(
@@ -97,7 +97,6 @@ pub fn draw_cylinder<O: SoftlnDrawOps>(
     mut width: f32,
     mut flags: u32,
 ) -> Result<(), O::Error> {
-
     let oval = width >= 0.0;
     let mut swapped = false;
     let mut frame_coords = place;
@@ -106,53 +105,29 @@ pub fn draw_cylinder<O: SoftlnDrawOps>(
         flags |= LINE_PRE_TRANSFORMED;
     }
 
-    let point0 = vector_sub(
-        frame_coords.origin,
-        vector_scale(frame_coords.z_axis, height),
-    );
-    let point1 = vector_add(
-        frame_coords.origin,
-        vector_scale(frame_coords.z_axis, height),
-    );
+    let point0 = vector_sub(frame_coords.origin, vector_scale(frame_coords.z_axis, height));
+    let point1 = vector_add(frame_coords.origin, vector_scale(frame_coords.z_axis, height));
     if native.is_ortho()? {
         if vector_size_sq_2d(frame_coords.z_axis) > 0.0 {
-            let mut offset =
-                vector_safe_normal(vector_cross(vector(0.0, 0.0, 1.0), frame_coords.z_axis));
+            let mut offset = vector_safe_normal(vector_cross(vector(0.0, 0.0, 1.0), frame_coords.z_axis));
             if oval {
                 let radial_x = vector_dot(offset, frame_coords.x_axis);
                 let radial_x2 = radial_x * radial_x;
                 // The unsuffixed source thresholds and reciprocal are DOUBLE.
                 let oval_radius = if (width as f64) < 0.001 {
-                    if (radial_x2 as f64) < 0.0001 {
-                        0.0
-                    } else {
-                        radius
-                    }
+                    if (radial_x2 as f64) < 0.0001 { 0.0 } else { radius }
                 } else if (radius as f64) < 0.001 {
-                    if ((1.0 - radial_x2) as f64) < 0.0001 {
-                        0.0
-                    } else {
-                        width
-                    }
+                    if ((1.0 - radial_x2) as f64) < 0.0001 { 0.0 } else { width }
                 } else {
-                    let inverse_square =
-                        radial_x2 / (width * width) + (1.0 - radial_x2) / (radius * radius);
+                    let inverse_square = radial_x2 / (width * width) + (1.0 - radial_x2) / (radius * radius);
                     (1.0 / ansi_math::sqrt(inverse_square as f64)) as f32
                 };
                 offset = vector_scale(offset, oval_radius);
             } else {
                 offset = vector_scale(offset, radius);
             }
-            native.render_line(
-                vector_add(point0, offset),
-                vector_add(point1, offset),
-                flags,
-            )?;
-            native.render_line(
-                vector_sub(point0, offset),
-                vector_sub(point1, offset),
-                flags,
-            )?;
+            native.render_line(vector_add(point0, offset), vector_add(point1, offset), flags)?;
+            native.render_line(vector_sub(point0, offset), vector_sub(point1, offset), flags)?;
         }
     } else {
         let mut x_axis = frame_coords.x_axis;
@@ -203,11 +178,7 @@ pub fn draw_cylinder<O: SoftlnDrawOps>(
                         vector_scale(x_axis, c1[i]),
                         vector_scale(y_axis, xyc.mul_add(c1[i], ryc)),
                     );
-                    native.render_line(
-                        vector_add(point0, vec0),
-                        vector_add(point1, vec1),
-                        flags,
-                    )?;
+                    native.render_line(vector_add(point0, vec0), vector_add(point1, vec1), flags)?;
                 }
             }
         } else {
@@ -262,10 +233,7 @@ pub fn draw_cylinder<O: SoftlnDrawOps>(
         (z_offset.z > 0.0, z_offset.z < 0.0)
     } else {
         pixels *= native.proj_z()? / frame_coords.origin.z;
-        (
-            -vector_dot(p1, z_offset) <= 0.0,
-            vector_dot(vector_add(p1, z_offset), z_offset) <= 0.0,
-        )
+        (-vector_dot(p1, z_offset) <= 0.0, vector_dot(vector_add(p1, z_offset), z_offset) <= 0.0)
     };
     let count = segments(pixels * 0.5);
     // The original includes count, drawing an extra segment past the closure.
@@ -279,30 +247,16 @@ pub fn draw_cylinder<O: SoftlnDrawOps>(
             vector_transform_point(p2, coords_mul(native.unit_coords()?, frame_coords))
         } else {
             let unit = native.unit_coords()?;
-            vector_transform_point(
-                origin,
-                rotate(native, coords_mul(unit, frame_coords), yaw)?,
-            )
+            vector_transform_point(origin, rotate(native, coords_mul(unit, frame_coords), yaw)?)
         };
-        let normal = vector_sub(
-            vector_scale(vector_add(vector_add(p1, p2), z_offset), 0.5),
-            frame_coords.origin,
-        );
-        if bottom_visible
-            || (if native.is_ortho()? {
-                normal.z
-            } else {
-                vector_dot(normal, p1)
-            }) < 0.0
-        {
+        let normal =
+            vector_sub(vector_scale(vector_add(vector_add(p1, p2), z_offset), 0.5), frame_coords.origin);
+        if bottom_visible || (if native.is_ortho()? { normal.z } else { vector_dot(normal, p1) }) < 0.0 {
             native.render_line(p1, p2, flags)?;
         }
         if top_visible
-            || (if native.is_ortho()? {
-                normal.z
-            } else {
-                vector_dot(normal, vector_add(p1, z_offset))
-            }) < 0.0
+            || (if native.is_ortho()? { normal.z } else { vector_dot(normal, vector_add(p1, z_offset)) })
+                < 0.0
         {
             native.render_line(vector_add(p1, z_offset), vector_add(p2, z_offset), flags)?;
         }
@@ -318,7 +272,6 @@ pub fn draw_circle<O: SoftlnDrawOps>(
     flags: u32,
     scale: bool,
 ) -> Result<(), O::Error> {
-
     let a = native.coords()?.x_axis;
     let b = native.coords()?.y_axis;
     let mut pixels = radius;
@@ -332,11 +285,7 @@ pub fn draw_circle<O: SoftlnDrawOps>(
     let count = segments(pixels);
     let mut angle = 0.0_f32;
     let angle_delta = (2.0_f32 * core::f32::consts::PI) / count as f32;
-    let scaled = if scale {
-        radius * (native.ortho_zoom()? / 10000.0)
-    } else {
-        radius
-    };
+    let scaled = if scale { radius * (native.ortho_zoom()? / 10000.0) } else { radius };
     // Max is (A >= B) ? A : B, including equal values and unordered NaNs.
     let scaled = if scaled >= radius { scaled } else { radius };
     let radial = |angle: f32| {
@@ -358,24 +307,19 @@ pub fn draw_circle<O: SoftlnDrawOps>(
     Ok(())
 }
 
-pub fn draw_box<O: SoftlnDrawOps>(native: &mut O, min: FVector, max: FVector, flags: u32) -> Result<(), O::Error> {
-
+pub fn draw_box<O: SoftlnDrawOps>(
+    native: &mut O,
+    min: FVector,
+    max: FVector,
+    flags: u32,
+) -> Result<(), O::Error> {
     let location = vector_add(min, max);
     let (a, b) = if native.rend_map()? == REN_ORTH_XY {
-        (
-            vector(max.x - min.x, 0.0, 0.0),
-            vector(0.0, max.y - min.y, 0.0),
-        )
+        (vector(max.x - min.x, 0.0, 0.0), vector(0.0, max.y - min.y, 0.0))
     } else if native.rend_map()? == REN_ORTH_XZ {
-        (
-            vector(max.x - min.x, 0.0, 0.0),
-            vector(0.0, 0.0, max.z - min.z),
-        )
+        (vector(max.x - min.x, 0.0, 0.0), vector(0.0, 0.0, max.z - min.z))
     } else {
-        (
-            vector(0.0, max.y - min.y, 0.0),
-            vector(0.0, 0.0, max.z - min.z),
-        )
+        (vector(0.0, max.y - min.y, 0.0), vector(0.0, 0.0, max.z - min.z))
     };
     native.device_line(
         vector_div(vector_add(vector_add(location, a), b), 2.0),

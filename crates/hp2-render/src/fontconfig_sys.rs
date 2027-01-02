@@ -51,29 +51,13 @@ unsafe extern "C" {
     pub fn FcCharSetDestroy(fcs: *mut FcCharSet);
     pub fn FcCharSetAddChar(fcs: *mut FcCharSet, ucs4: FcChar32) -> FcBool;
     pub fn FcCharSetHasChar(fcs: *const FcCharSet, ucs4: FcChar32) -> FcBool;
-    pub fn FcPatternAddCharSet(
-        p: *mut FcPattern,
-        object: *const c_char,
-        c: *const FcCharSet,
-    ) -> FcBool;
-    pub fn FcPatternAddString(
-        p: *mut FcPattern,
-        object: *const c_char,
-        s: *const FcChar8,
-    ) -> FcBool;
+    pub fn FcPatternAddCharSet(p: *mut FcPattern, object: *const c_char, c: *const FcCharSet) -> FcBool;
+    pub fn FcPatternAddString(p: *mut FcPattern, object: *const c_char, s: *const FcChar8) -> FcBool;
     pub fn FcPatternAddInteger(p: *mut FcPattern, object: *const c_char, i: c_int) -> FcBool;
     pub fn FcPatternAddDouble(p: *mut FcPattern, object: *const c_char, d: c_double) -> FcBool;
-    pub fn FcConfigSubstitute(
-        config: *mut FcConfig,
-        p: *mut FcPattern,
-        kind: FcMatchKind,
-    ) -> FcBool;
+    pub fn FcConfigSubstitute(config: *mut FcConfig, p: *mut FcPattern, kind: FcMatchKind) -> FcBool;
     pub fn FcDefaultSubstitute(p: *mut FcPattern);
-    pub fn FcFontMatch(
-        config: *mut FcConfig,
-        p: *mut FcPattern,
-        result: *mut FcResult,
-    ) -> *mut FcPattern;
+    pub fn FcFontMatch(config: *mut FcConfig, p: *mut FcPattern, result: *mut FcResult) -> *mut FcPattern;
     pub fn FcPatternGetCharSet(
         p: *const FcPattern,
         object: *const c_char,

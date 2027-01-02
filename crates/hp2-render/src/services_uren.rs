@@ -130,11 +130,9 @@ pub struct Hp2UrenServices {
     /// `base` is `ECacheIDBase`. `frame` is `const UObject*`.
     pub cache_id_frame: unsafe extern "C" fn(base: u32, frame: *const c_void) -> u64,
     /// Forwards to `MakeCacheID(Base, Obj, Frame)` (`Core/Inc/UnCId.h:56`).
-    pub cache_id_obj:
-        unsafe extern "C" fn(base: u32, obj: *const c_void, frame: *const c_void) -> u64,
+    pub cache_id_obj: unsafe extern "C" fn(base: u32, obj: *const c_void, frame: *const c_void) -> u64,
     /// Forwards to `MakeCacheID(Base, Word, Byte, Frame)` (`Core/Inc/UnCId.h:61`).
-    pub cache_id_word:
-        unsafe extern "C" fn(base: u32, word: u32, byte: u32, frame: *const c_void) -> u64,
+    pub cache_id_word: unsafe extern "C" fn(base: u32, word: u32, byte: u32, frame: *const c_void) -> u64,
 
     /// Enters Rust tagged-node filter dispatch through its native leaf context.
     /// `item` borrows Rust frame-scope storage, never a polymorphic C++ object.

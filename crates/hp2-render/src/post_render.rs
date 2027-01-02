@@ -35,14 +35,12 @@ pub fn adjust_detail(settings: &mut RenderDetailSettings) {
     let min_frame_rate = clamp_native(settings.min_desired_frame_rate, 10.0, 120.0);
     let adjust = min_frame_rate * settings.frame_time;
     if adjust > 1.0 {
-        settings.global_shape_lod_adjust =
-            clamp_native(settings.global_shape_lod_adjust + 0.1, 1.0, adjust);
+        settings.global_shape_lod_adjust = clamp_native(settings.global_shape_lod_adjust + 0.1, 1.0, adjust);
     } else {
         settings.global_shape_lod_adjust = max_native(settings.global_shape_lod_adjust - 0.1, 1.0);
     }
 
-    let particle_time =
-        settings.particle_raster_time as f32 * settings.seconds_per_cycle * min_frame_rate;
+    let particle_time = settings.particle_raster_time as f32 * settings.seconds_per_cycle * min_frame_rate;
     if particle_time > settings.max_particle_render_time {
         if settings.particle_area_rendered >= settings.particle_area {
             settings.max_particle_size *= 0.5;

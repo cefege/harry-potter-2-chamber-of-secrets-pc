@@ -36,8 +36,7 @@ pub struct Hp2SoftlnLine {
 #[derive(Clone, Copy)]
 pub struct Hp2SoftlnServices {
     pub context: *mut c_void,
-    pub invoke:
-        Option<unsafe extern "C" fn(*mut c_void, Hp2SoftlnLeaf, *const c_void, *mut c_void) -> i32>,
+    pub invoke: Option<unsafe extern "C" fn(*mut c_void, Hp2SoftlnLeaf, *const c_void, *mut c_void) -> i32>,
 }
 
 /// Copied service identity and borrowed frame; never a borrow of a live
@@ -63,10 +62,7 @@ impl Native {
         if services.invoke.is_none() {
             return Err(RenderError);
         }
-        Ok(Self {
-            services,
-            frame: frame.cast(),
-        })
+        Ok(Self { services, frame: frame.cast() })
     }
 
     /// `Frame->Viewport->Actor`, or `None` if either pointer is null.
@@ -121,17 +117,8 @@ impl Native {
         Ok(hp2_core::math::trig_table())
     }
 
-    fn line(
-        &self,
-        leaf: Hp2SoftlnLeaf,
-        start: FVector,
-        end: FVector,
-        flags: u32,
-    ) -> Result<(), RenderError> {
-        let line = Hp2SoftlnLine {
-            points: [start.x, start.y, start.z, end.x, end.y, end.z],
-            flags,
-        };
+    fn line(&self, leaf: Hp2SoftlnLeaf, start: FVector, end: FVector, flags: u32) -> Result<(), RenderError> {
+        let line = Hp2SoftlnLine { points: [start.x, start.y, start.z, end.x, end.y, end.z], flags };
         let status = unsafe {
             (self.services.invoke.unwrap())(
                 self.services.context,

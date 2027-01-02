@@ -25,7 +25,9 @@ pub const fn dynamics_outer_admitted(
 
 /// Evaluates remaining `SetupDynamics` admission leaves in native
 /// short-circuit order. A failed C++ leaf terminates evaluation.
-pub fn dynamics_inner_admitted(mut query: impl FnMut(u32) -> Result<bool, RenderError>) -> Result<bool, RenderError> {
+pub fn dynamics_inner_admitted(
+    mut query: impl FnMut(u32) -> Result<bool, RenderError>,
+) -> Result<bool, RenderError> {
     if query(0)? || query(1)? || !query(2)? || !query(3)? || !query(4)? {
         return Ok(false);
     }
@@ -40,7 +42,9 @@ pub fn dynamics_inner_admitted(mut query: impl FnMut(u32) -> Result<bool, Render
 
 /// Runs the native render-iterator cursor protocol. The iterator and draw
 /// actions remain checked C++ leaves; this owns only their traversal order.
-pub fn dynamics_iterate(mut query: impl FnMut(u32, &mut bool) -> Result<(), RenderError>) -> Result<(), RenderError> {
+pub fn dynamics_iterate(
+    mut query: impl FnMut(u32, &mut bool) -> Result<(), RenderError>,
+) -> Result<(), RenderError> {
     let mut done = false;
     query(0, &mut done)?;
     loop {
@@ -151,30 +155,14 @@ pub fn dynamics_shadow_projection(
         y: location.y - collision_radius,
         z: location.z - SHADOW_HEIGHT,
     };
-    let max = FVector {
-        x: location.x + collision_radius,
-        y: location.y + collision_radius,
-        z: location.z,
-    };
-    let center = FVector {
-        x: (min.x + max.x) * 0.5,
-        y: (min.y + max.y) * 0.5,
-        z: (min.z + max.z) * 0.5,
-    };
-    let size = FVector {
-        x: (max.x - min.x) * 0.5,
-        y: (max.y - min.y) * 0.5,
-        z: (max.z - min.z) * 0.5,
-    };
+    let max = FVector { x: location.x + collision_radius, y: location.y + collision_radius, z: location.z };
+    let center = FVector { x: (min.x + max.x) * 0.5, y: (min.y + max.y) * 0.5, z: (min.z + max.z) * 0.5 };
+    let size = FVector { x: (max.x - min.x) * 0.5, y: (max.y - min.y) * 0.5, z: (max.z - min.z) * 0.5 };
     let extent = (z_axis.x * size.x).abs() + (z_axis.y * size.y).abs() + (z_axis.z * size.z).abs();
     let z = (center.x - origin.x) * z_axis.x
         + (center.y - origin.y) * z_axis.y
         + (center.z - origin.z) * z_axis.z;
-    DynamicShadowProjection {
-        min,
-        max,
-        behind_projection: (z < -extent) as i32,
-    }
+    DynamicShadowProjection { min, max, behind_projection: (z < -extent) as i32 }
 }
 
 /// Chooses whether an admitted actor follows ordinary sprite processing or
@@ -188,11 +176,7 @@ pub enum DynamicSpriteRoute {
 }
 
 pub const fn dynamics_sprite_route(is_moving_brush: bool) -> DynamicSpriteRoute {
-    if is_moving_brush {
-        DynamicSpriteRoute::MovingBrush
-    } else {
-        DynamicSpriteRoute::Ordinary
-    }
+    if is_moving_brush { DynamicSpriteRoute::MovingBrush } else { DynamicSpriteRoute::Ordinary }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,9 +229,8 @@ pub const fn dynamics_iterator_lifecycle(
 #[cfg(test)]
 mod dynamics_tests {
     use super::{
-        RenderError,
-        DynamicIteratorLifecycle, DynamicShadowAdmission, DynamicSpriteDrawRoute,
-        DynamicSpriteRoute, FVector, dynamics_enabled, dynamics_inner_admitted, dynamics_iterate,
+        DynamicIteratorLifecycle, DynamicShadowAdmission, DynamicSpriteDrawRoute, DynamicSpriteRoute,
+        FVector, RenderError, dynamics_enabled, dynamics_inner_admitted, dynamics_iterate,
         dynamics_iterator_lifecycle, dynamics_light_admitted, dynamics_outer_admitted,
         dynamics_shadow_admission, dynamics_shadow_dispatch, dynamics_shadow_projection,
         dynamics_sprite_draw_route, dynamics_sprite_route,
@@ -261,9 +244,7 @@ mod dynamics_tests {
 
     #[test]
     fn dynamics_outer_filter_preserves_high_detail_and_view_target_rules() {
-        assert!(!dynamics_outer_admitted(
-            false, false, true, 0, false, false
-        ));
+        assert!(!dynamics_outer_admitted(false, false, true, 0, false, false));
         assert!(!dynamics_outer_admitted(true, true, false, 0, false, false));
         assert!(!dynamics_outer_admitted(true, false, true, 0, false, true));
         assert!(dynamics_outer_admitted(true, false, true, 1, false, true));
@@ -403,58 +384,20 @@ mod dynamics_tests {
     #[test]
     fn dynamics_shadow_projection_preserves_box_and_camera_rejection_math() {
         let projection = dynamics_shadow_projection(
-            FVector {
-                x: 100.0,
-                y: -20.0,
-                z: 9000.0,
-            },
+            FVector { x: 100.0, y: -20.0, z: 9000.0 },
             50.0,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
+            FVector { x: 0.0, y: 0.0, z: 1.0 },
         );
-        assert_eq!(
-            projection.min,
-            FVector {
-                x: 50.0,
-                y: -70.0,
-                z: 808.0
-            }
-        );
-        assert_eq!(
-            projection.max,
-            FVector {
-                x: 150.0,
-                y: 30.0,
-                z: 9000.0
-            }
-        );
+        assert_eq!(projection.min, FVector { x: 50.0, y: -70.0, z: 808.0 });
+        assert_eq!(projection.max, FVector { x: 150.0, y: 30.0, z: 9000.0 });
         assert_eq!(projection.behind_projection, 0);
 
         let behind = dynamics_shadow_projection(
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: -9000.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: -9000.0 },
             10.0,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
+            FVector { x: 0.0, y: 0.0, z: 1.0 },
         );
         assert_eq!(behind.behind_projection, 1);
     }
@@ -467,42 +410,18 @@ mod dynamics_tests {
 
     #[test]
     fn dynamics_sprite_draw_route_preserves_default_iterator_and_volume_split() {
-        assert_eq!(
-            dynamics_sprite_draw_route(false, true),
-            DynamicSpriteDrawRoute::Ordinary
-        );
-        assert_eq!(
-            dynamics_sprite_draw_route(true, false),
-            DynamicSpriteDrawRoute::Iterator
-        );
-        assert_eq!(
-            dynamics_sprite_draw_route(true, true),
-            DynamicSpriteDrawRoute::FilteredIterator
-        );
+        assert_eq!(dynamics_sprite_draw_route(false, true), DynamicSpriteDrawRoute::Ordinary);
+        assert_eq!(dynamics_sprite_draw_route(true, false), DynamicSpriteDrawRoute::Iterator);
+        assert_eq!(dynamics_sprite_draw_route(true, true), DynamicSpriteDrawRoute::FilteredIterator);
     }
 
     #[test]
     fn dynamics_iterator_lifecycle_preserves_construct_destroy_and_retain_cases() {
-        assert_eq!(
-            dynamics_iterator_lifecycle(true, false, false),
-            DynamicIteratorLifecycle::Construct
-        );
-        assert_eq!(
-            dynamics_iterator_lifecycle(true, true, false),
-            DynamicIteratorLifecycle::Construct
-        );
-        assert_eq!(
-            dynamics_iterator_lifecycle(false, true, true),
-            DynamicIteratorLifecycle::Destroy
-        );
-        assert_eq!(
-            dynamics_iterator_lifecycle(true, true, true),
-            DynamicIteratorLifecycle::Retain
-        );
-        assert_eq!(
-            dynamics_iterator_lifecycle(false, false, false),
-            DynamicIteratorLifecycle::Retain
-        );
+        assert_eq!(dynamics_iterator_lifecycle(true, false, false), DynamicIteratorLifecycle::Construct);
+        assert_eq!(dynamics_iterator_lifecycle(true, true, false), DynamicIteratorLifecycle::Construct);
+        assert_eq!(dynamics_iterator_lifecycle(false, true, true), DynamicIteratorLifecycle::Destroy);
+        assert_eq!(dynamics_iterator_lifecycle(true, true, true), DynamicIteratorLifecycle::Retain);
+        assert_eq!(dynamics_iterator_lifecycle(false, false, false), DynamicIteratorLifecycle::Retain);
     }
 }
 // SDK gathering, Project and BoundVisible are native leaves; `dynamic_items`
@@ -532,13 +451,7 @@ fn round_ceil(v: f32) -> i32 {
 
 /// X extent. `size` is `Persp * DrawScale * Texture->USize`, computed here in
 /// the same order. There is no multiply-add here, so no fma.
-pub fn extent_x(
-    screen_x: f32,
-    persp: f32,
-    draw_scale: f32,
-    tex_usize: i32,
-    frame_x: i32,
-) -> SpriteExtent {
+pub fn extent_x(screen_x: f32, persp: f32, draw_scale: f32, tex_usize: i32, frame_x: i32) -> SpriteExtent {
     let x_size = persp * draw_scale * (tex_usize as f32);
     let mut x1 = round_ceil(screen_x - x_size / 2.0);
     let mut x2 = round_ceil(screen_x + x_size / 2.0);
@@ -558,21 +471,11 @@ pub fn extent_x(
         }
     }
     let visible = !(x2 <= 0 || x1 >= frame_x - 1);
-    SpriteExtent {
-        lo: x1,
-        hi: x2,
-        visible,
-    }
+    SpriteExtent { lo: x1, hi: x2, visible }
 }
 
 /// Y extent, same as [`extent_x`] with the vertical rejection test.
-pub fn extent_y(
-    screen_y: f32,
-    persp: f32,
-    draw_scale: f32,
-    tex_vsize: i32,
-    frame_y: i32,
-) -> SpriteExtent {
+pub fn extent_y(screen_y: f32, persp: f32, draw_scale: f32, tex_vsize: i32, frame_y: i32) -> SpriteExtent {
     let y_size = persp * draw_scale * (tex_vsize as f32);
     let mut y1 = round_ceil(screen_y - y_size / 2.0);
     let mut y2 = round_ceil(screen_y + y_size / 2.0);
@@ -592,11 +495,7 @@ pub fn extent_y(
         }
     }
     let visible = !(y2 <= 0 || y1 >= frame_y || y1 >= y2);
-    SpriteExtent {
-        lo: y1,
-        hi: y2,
-        visible,
-    }
+    SpriteExtent { lo: y1, hi: y2, visible }
 }
 
 /// `a*b + c`, fused with `f32::mul_add` on aarch64 (the reference build uses
@@ -676,11 +575,7 @@ pub fn projection_plane(
     proj_forward: f32,
     ortho: bool,
 ) -> ProjectionPlane {
-    let d = FVector {
-        x: location.x - origin.x,
-        y: location.y - origin.y,
-        z: location.z - origin.z,
-    };
+    let d = FVector { x: location.x - origin.x, y: location.y - origin.y, z: location.z - origin.z };
     let min_z = dot(d, z_axis) - proj_forward;
     let reject = min_z < -2.0 * proj_forward && !ortho;
     ProjectionPlane { min_z, reject }
@@ -702,27 +597,12 @@ pub struct BoxExtent {
 
 /// Port of the screen-bounds block of the box branch. `appRound` is
 /// `static_cast<INT>` (truncation), per UnGnuG.h.
-pub fn box_extent(
-    min_x: f32,
-    max_x: f32,
-    min_y: f32,
-    max_y: f32,
-    min_z: f32,
-    max_z: f32,
-) -> BoxExtent {
+pub fn box_extent(min_x: f32, max_x: f32, min_y: f32, max_y: f32, min_z: f32, max_z: f32) -> BoxExtent {
     let x1 = min_x as i32;
     let x2 = max_x as i32;
     let y1 = min_y as i32;
     let y2 = max_y as i32;
-    BoxExtent {
-        x1,
-        x2,
-        y1,
-        y2,
-        min_z,
-        max_z,
-        reject: y1 >= y2,
-    }
+    BoxExtent { x1, x2, y1, y2, min_z, max_z, reject: y1 >= y2 }
 }
 
 /// `BoxCoords.XAxis.SizeSquared() == 0.f`: the box branch rejects.

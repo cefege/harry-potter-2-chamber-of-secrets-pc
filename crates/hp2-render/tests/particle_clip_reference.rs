@@ -44,35 +44,16 @@ fn frame(t: &[&str]) -> ParticleFrame {
 fn blank() -> FTransTexture {
     FTransTexture {
         transform: FTransform {
-            point: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            point: FVector { x: 0.0, y: 0.0, z: 0.0 },
             flags: 0,
             screen_x: 0.0,
             screen_y: 0.0,
             int_y: 0,
             rz: 0.0,
         },
-        normal: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        light: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
-        fog: FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        },
+        normal: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        light: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+        fog: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
         u: 0.0,
         v: 0.0,
     }
@@ -81,19 +62,10 @@ fn blank() -> FTransTexture {
 /// Input vertex from the 9-float record layout: point xyz, u v, light xyzw.
 fn vert9(s: &[&str]) -> FTransTexture {
     let mut v = blank();
-    v.transform.point = FVector {
-        x: fbits(s[0]),
-        y: fbits(s[1]),
-        z: fbits(s[2]),
-    };
+    v.transform.point = FVector { x: fbits(s[0]), y: fbits(s[1]), z: fbits(s[2]) };
     v.u = fbits(s[3]);
     v.v = fbits(s[4]);
-    v.light = FPlane {
-        x: fbits(s[5]),
-        y: fbits(s[6]),
-        z: fbits(s[7]),
-        w: fbits(s[8]),
-    };
+    v.light = FPlane { x: fbits(s[5]), y: fbits(s[6]), z: fbits(s[7]), w: fbits(s[8]) };
     v
 }
 
@@ -102,11 +74,7 @@ fn clip_polygon_matches_original_cpp() {
     let mut records = 0;
     let mut nonzero = 0;
     let mut with_allocs = 0;
-    for (line_no, line) in FIXTURE
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| l.starts_with("CLIP "))
-    {
+    for (line_no, line) in FIXTURE.lines().enumerate().filter(|(_, l)| l.starts_with("CLIP ")) {
         records += 1;
         let (lhs, rhs) = line.split_once(" |").expect("record separator");
         let t: Vec<&str> = lhs.split_whitespace().collect();
@@ -115,9 +83,7 @@ fn clip_polygon_matches_original_cpp() {
         let code = u8::from_str_radix(t[9], 16).unwrap();
         let n = ubits(t[10]) as usize;
 
-        let mut inputs: Vec<FTransTexture> = (0..n)
-            .map(|k| vert9(&t[11 + 9 * k..11 + 9 * k + 9]))
-            .collect();
+        let mut inputs: Vec<FTransTexture> = (0..n).map(|k| vert9(&t[11 + 9 * k..11 + 9 * k + 9])).collect();
         let in_ptrs: Vec<*mut FTransTexture> = inputs.iter_mut().map(|v| v as *mut _).collect();
         let mut pts = [std::ptr::null_mut::<FTransTexture>(); 64];
         pts[..n].copy_from_slice(&in_ptrs);
@@ -137,11 +103,7 @@ fn clip_polygon_matches_original_cpp() {
             unsafe { base.add(k) }
         };
         let count = unsafe { clip_polygon(&fr, pts.as_mut_ptr(), n as i32, code, &mut alloc) };
-        assert_eq!(
-            next.get(),
-            want_allocs,
-            "record {line_no}: GMem allocation count"
-        );
+        assert_eq!(next.get(), want_allocs, "record {line_no}: GMem allocation count");
         assert_eq!(count, want_count, "record {line_no}: count");
         if want_allocs > 0 {
             with_allocs += 1;
@@ -158,10 +120,7 @@ fn clip_polygon_matches_original_cpp() {
             cursor += 1;
             if let Some(k) = tok.strip_prefix("in") {
                 let k: usize = k.parse().unwrap();
-                assert_eq!(
-                    pts[p], in_ptrs[k],
-                    "record {line_no}: out[{p}] should be input {k}"
-                );
+                assert_eq!(pts[p], in_ptrs[k], "record {line_no}: out[{p}] should be input {k}");
                 continue;
             }
             let k: usize = tok
@@ -170,11 +129,7 @@ fn clip_polygon_matches_original_cpp() {
                 .parse()
                 .unwrap();
             assert!(k < want_allocs, "record {line_no}: out[{p}] allocation {k}");
-            assert_eq!(
-                pts[p],
-                unsafe { base.add(k) },
-                "record {line_no}: out[{p}] should be allocation {k}"
-            );
+            assert_eq!(pts[p], unsafe { base.add(k) }, "record {line_no}: out[{p}] should be allocation {k}");
             let v = unsafe { &*pts[p] };
             let want: Vec<&str> = out_toks[cursor..cursor + 14].to_vec();
             cursor += 14;
@@ -202,10 +157,7 @@ fn clip_polygon_matches_original_cpp() {
     }
     assert_eq!(records, 800);
     assert!(nonzero >= 600, "only {nonzero} non-empty clip records");
-    assert!(
-        with_allocs >= 500,
-        "only {with_allocs} records allocated crossings"
-    );
+    assert!(with_allocs >= 500, "only {with_allocs} records allocated crossings");
 }
 
 #[test]
@@ -227,9 +179,6 @@ fn compute_clip_codes_matches_original_cpp() {
     assert_eq!(records, 600);
     // Coverage: the empty code and each single-plane code (FVF_OUT_XMIN/XMAX/YMIN/YMAX).
     for flag in [0x00u8, 0x04, 0x08, 0x10, 0x20] {
-        assert!(
-            seen[flag as usize],
-            "no CODES record with flags {flag:#04x}"
-        );
+        assert!(seen[flag as usize], "no CODES record with flags {flag:#04x}");
     }
 }

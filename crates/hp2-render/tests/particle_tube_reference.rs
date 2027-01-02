@@ -21,9 +21,7 @@ use std::sync::LazyLock;
 use hp2_abi::render_particle::FTransTexture;
 use hp2_abi::{FCoords, FVector};
 use hp2_render::particle::ParticleFrame;
-use hp2_render::particle_tube::{
-    TubeParticle, poly_strip_setup_verts, rotation, tritube_setup_verts,
-};
+use hp2_render::particle_tube::{TubeParticle, poly_strip_setup_verts, rotation, tritube_setup_verts};
 use hp2_render::services::Hp2RenderServices;
 
 const FIXTURE: &str = include_str!("fixtures/particle_tube_reference.txt");
@@ -184,12 +182,7 @@ impl<'a> Record<'a> {
         let x_axis = self.vec();
         let y_axis = self.vec();
         let z_axis = self.vec();
-        FCoords {
-            origin,
-            x_axis,
-            y_axis,
-            z_axis,
-        }
+        FCoords { origin, x_axis, y_axis, z_axis }
     }
 
     fn frame(&mut self) -> ParticleFrame {
@@ -201,16 +194,7 @@ impl<'a> Record<'a> {
         let prjxp = self.f32();
         let prjym = self.f32();
         let prjyp = self.f32();
-        ParticleFrame {
-            proj_z,
-            rproj_z,
-            fx15,
-            fy15,
-            prjxm,
-            prjxp,
-            prjym,
-            prjyp,
-        }
+        ParticleFrame { proj_z, rproj_z, fx15, fy15, prjxm, prjxp, prjym, prjyp }
     }
 
     fn particle(&mut self) -> TubeParticle {
@@ -219,22 +203,12 @@ impl<'a> Record<'a> {
         let z = self.f32();
         let width = self.f32();
         let length = self.f32();
-        TubeParticle {
-            x,
-            y,
-            z,
-            width,
-            length,
-        }
+        TubeParticle { x, y, z, width, length }
     }
 }
 
 fn assert_bits(ctx: &str, what: &str, got: f32, want: f32) {
-    assert_eq!(
-        got.to_bits(),
-        want.to_bits(),
-        "{ctx} {what}: got {got:?} want {want:?}"
-    );
+    assert_eq!(got.to_bits(), want.to_bits(), "{ctx} {what}: got {got:?} want {want:?}");
 }
 
 fn assert_vec_bits(ctx: &str, what: &str, got: FVector, want: FVector) {
@@ -288,18 +262,10 @@ fn replay_tables_match_recorded_engine_values() {
         let mut r = Record::new(line, "DS");
         let x = r.f32();
         let want = r.f32();
-        assert_bits(
-            &format!("line {ln} DS"),
-            "div_sqrt_approx",
-            unsafe { replay_div_sqrt_approx(x) },
-            want,
-        );
+        assert_bits(&format!("line {ln} DS"), "div_sqrt_approx", unsafe { replay_div_sqrt_approx(x) }, want);
         ds += 1;
     }
-    assert!(
-        sc > 0 && ds > 0,
-        "fixture has SC ({sc}) and DS ({ds}) records"
-    );
+    assert!(sc > 0 && ds > 0, "fixture has SC ({sc}) and DS ({ds}) records");
 }
 
 #[test]

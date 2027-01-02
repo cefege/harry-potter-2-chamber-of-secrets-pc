@@ -78,12 +78,7 @@ fn utf8(string: *const c_void) -> Vec<u8> {
     }
     let mut bytes = vec![0u8; capacity as usize];
     let ok = unsafe {
-        ct::CFStringGetCString(
-            string,
-            bytes.as_mut_ptr().cast(),
-            capacity,
-            ct::K_CF_STRING_ENCODING_UTF8,
-        )
+        ct::CFStringGetCString(string, bytes.as_mut_ptr().cast(), capacity, ct::K_CF_STRING_ENCODING_UTF8)
     };
     if ok == 0 {
         return Vec::new();
@@ -105,8 +100,7 @@ unsafe extern "C" fn named_font_leaf(
     length: usize,
     size: f64,
 ) -> *const c_void {
-    let string =
-        unsafe { ct::CFStringCreateWithCharacters(ct::kCFAllocatorDefault, name, length as isize) };
+    let string = unsafe { ct::CFStringCreateWithCharacters(ct::kCFAllocatorDefault, name, length as isize) };
     if string.is_null() {
         return core::ptr::null();
     }
@@ -115,11 +109,8 @@ unsafe extern "C" fn named_font_leaf(
     font
 }
 unsafe extern "C" fn system_font_leaf(_ctx: *mut c_void, bold: u8, size: f64) -> *const c_void {
-    let ui_type = if bold != 0 {
-        ct::K_CT_FONT_UI_FONT_EMPHASIZED_SYSTEM
-    } else {
-        ct::K_CT_FONT_UI_FONT_SYSTEM
-    };
+    let ui_type =
+        if bold != 0 { ct::K_CT_FONT_UI_FONT_EMPHASIZED_SYSTEM } else { ct::K_CT_FONT_UI_FONT_SYSTEM };
     unsafe { ct::CTFontCreateUIFontForLanguage(ui_type, size, core::ptr::null()) }
 }
 unsafe extern "C" fn font_info_leaf(
@@ -136,13 +127,12 @@ unsafe extern "C" fn font_info_leaf(
     };
     let postscript = unsafe { ct::CTFontCopyPostScriptName(handle) };
     scratch.postscript = utf8(postscript);
-    scratch.descriptor = if !name.is_null()
-        && unsafe { ct::CFGetTypeID(name) } == unsafe { ct::CFStringGetTypeID() }
-    {
-        utf8(name)
-    } else {
-        Vec::new()
-    };
+    scratch.descriptor =
+        if !name.is_null() && unsafe { ct::CFGetTypeID(name) } == unsafe { ct::CFStringGetTypeID() } {
+            utf8(name)
+        } else {
+            Vec::new()
+        };
     let matrix = unsafe { ct::CTFontGetMatrix(handle) };
     let size = unsafe { ct::CTFontGetSize(handle) };
     if !descriptor.is_null() {
@@ -166,11 +156,7 @@ unsafe extern "C" fn font_info_leaf(
     }
     1
 }
-unsafe extern "C" fn source_leaf(
-    _ctx: *mut c_void,
-    text: *const u16,
-    length: usize,
-) -> *const c_void {
+unsafe extern "C" fn source_leaf(_ctx: *mut c_void, text: *const u16, length: usize) -> *const c_void {
     unsafe { ct::CFStringCreateWithCharacters(ct::kCFAllocatorDefault, text, length as isize) }
 }
 unsafe extern "C" fn attributes_leaf(_ctx: *mut c_void, source: *const c_void) -> *const c_void {
@@ -178,26 +164,13 @@ unsafe extern "C" fn attributes_leaf(_ctx: *mut c_void, source: *const c_void) -
     if owner.is_null() {
         return core::ptr::null();
     }
-    unsafe {
-        ct::CFAttributedStringReplaceString(
-            owner,
-            ct::CFRange {
-                location: 0,
-                length: 0,
-            },
-            source,
-        )
-    };
+    unsafe { ct::CFAttributedStringReplaceString(owner, ct::CFRange { location: 0, length: 0 }, source) };
     owner
 }
 unsafe extern "C" fn number_leaf(_ctx: *mut c_void, value: f64) -> *const c_void {
     let value: ct::CGFloat = value;
     unsafe {
-        ct::CFNumberCreate(
-            ct::kCFAllocatorDefault,
-            ct::K_CF_NUMBER_CG_FLOAT_TYPE,
-            (&raw const value).cast(),
-        )
+        ct::CFNumberCreate(ct::kCFAllocatorDefault, ct::K_CF_NUMBER_CG_FLOAT_TYPE, (&raw const value).cast())
     }
 }
 unsafe extern "C" fn set_font_leaf(
@@ -209,10 +182,7 @@ unsafe extern "C" fn set_font_leaf(
     unsafe {
         ct::CFAttributedStringSetAttribute(
             attributes,
-            ct::CFRange {
-                location: 0,
-                length: length as isize,
-            },
+            ct::CFRange { location: 0, length: length as isize },
             ct::kCTFontAttributeName,
             font,
         )
@@ -228,20 +198,14 @@ unsafe extern "C" fn set_kern_leaf(
     unsafe {
         ct::CFAttributedStringSetAttribute(
             attributes,
-            ct::CFRange {
-                location: 0,
-                length: length as isize,
-            },
+            ct::CFRange { location: 0, length: length as isize },
             ct::kCTKernAttributeName,
             number,
         )
     };
     1
 }
-unsafe extern "C" fn typesetter_leaf(
-    _ctx: *mut c_void,
-    attributes: *const c_void,
-) -> *const c_void {
+unsafe extern "C" fn typesetter_leaf(_ctx: *mut c_void, attributes: *const c_void) -> *const c_void {
     unsafe { ct::CTTypesetterCreateWithAttributedString(attributes) }
 }
 unsafe extern "C" fn suggest_leaf(
@@ -263,13 +227,7 @@ unsafe extern "C" fn line_leaf(
     range: Hp2TextLayoutRange,
 ) -> *const c_void {
     unsafe {
-        ct::CTTypesetterCreateLine(
-            typesetter,
-            ct::CFRange {
-                location: range.location,
-                length: range.length,
-            },
-        )
+        ct::CTTypesetterCreateLine(typesetter, ct::CFRange { location: range.location, length: range.length })
     }
 }
 unsafe extern "C" fn metrics_leaf(
@@ -287,12 +245,7 @@ unsafe extern "C" fn metrics_leaf(
         value.thickness = unsafe { ct::CTFontGetUnderlineThickness(handle) };
     } else {
         value.advance = unsafe {
-            ct::CTLineGetTypographicBounds(
-                handle,
-                &mut value.ascent,
-                &mut value.descent,
-                &mut value.leading,
-            )
+            ct::CTLineGetTypographicBounds(handle, &mut value.ascent, &mut value.descent, &mut value.leading)
         };
     }
     unsafe { *out = value };
@@ -304,18 +257,11 @@ unsafe extern "C" fn component_leaf(
     index: isize,
 ) -> Hp2TextLayoutRange {
     let range = unsafe { ct::CFStringGetRangeOfComposedCharactersAtIndex(source, index) };
-    Hp2TextLayoutRange {
-        location: range.location,
-        length: range.length,
-    }
+    Hp2TextLayoutRange { location: range.location, length: range.length }
 }
 unsafe extern "C" fn run_count_leaf(_ctx: *mut c_void, line: *const c_void) -> usize {
     let runs = unsafe { ct::CTLineGetGlyphRuns(line) };
-    if runs.is_null() {
-        0
-    } else {
-        unsafe { ct::CFArrayGetCount(runs) as usize }
-    }
+    if runs.is_null() { 0 } else { unsafe { ct::CFArrayGetCount(runs) as usize } }
 }
 unsafe extern "C" fn run_leaf(
     ctx: *mut c_void,
@@ -346,34 +292,20 @@ unsafe extern "C" fn run_leaf(
             null_bounds: 0,
         },
     );
-    let whole = ct::CFRange {
-        location: 0,
-        length: 0,
-    };
+    let whole = ct::CFRange { location: 0, length: 0 };
     if count != 0 {
         unsafe { ct::CTRunGetStringIndices(run, whole, scratch.indices.as_mut_ptr()) };
     }
     let capture = capture != 0;
     if capture && count != 0 {
         scratch.glyphs.resize(count, 0);
-        scratch
-            .positions
-            .resize(count, ct::CGPoint { x: 0.0, y: 0.0 });
-        scratch.advances.resize(
-            count,
-            ct::CGSize {
-                width: 0.0,
-                height: 0.0,
-            },
-        );
+        scratch.positions.resize(count, ct::CGPoint { x: 0.0, y: 0.0 });
+        scratch.advances.resize(count, ct::CGSize { width: 0.0, height: 0.0 });
         scratch.bounds.resize(
             count,
             ct::CGRect {
                 origin: ct::CGPoint { x: 0.0, y: 0.0 },
-                size: ct::CGSize {
-                    width: 0.0,
-                    height: 0.0,
-                },
+                size: ct::CGSize { width: 0.0, height: 0.0 },
             },
         );
         unsafe { ct::CTRunGetGlyphs(run, whole, scratch.glyphs.as_mut_ptr()) };
@@ -412,10 +344,7 @@ unsafe extern "C" fn run_leaf(
     }
     unsafe {
         *out = Hp2TextLayoutCoreTextRun {
-            range: Hp2TextLayoutRange {
-                location: range.location,
-                length: range.length,
-            },
+            range: Hp2TextLayoutRange { location: range.location, length: range.length },
             font,
             glyphs: scratch.run.as_ptr(),
             count,
@@ -616,23 +545,11 @@ mod coretext_oracle_tests {
         }
         .expect("real CoreText system fonts must be present on this host");
         let output = layout.view();
-        assert!(
-            output.height > 0,
-            "non-empty text must occupy at least one line"
-        );
-        assert!(
-            output.ascent > 0.0 && output.descent > 0.0,
-            "real font metrics must be positive"
-        );
-        assert_eq!(
-            output.glyph_count, 2,
-            "\"Hi\" must shape to exactly two glyphs"
-        );
+        assert!(output.height > 0, "non-empty text must occupy at least one line");
+        assert!(output.ascent > 0.0 && output.descent > 0.0, "real font metrics must be positive");
+        assert_eq!(output.glyph_count, 2, "\"Hi\" must shape to exactly two glyphs");
         let glyphs = unsafe { core::slice::from_raw_parts(output.glyphs, output.glyph_count) };
-        assert!(
-            glyphs[0].advance[0] > 0.0,
-            "a visible glyph must have a positive horizontal advance"
-        );
+        assert!(glyphs[0].advance[0] > 0.0, "a visible glyph must have a positive horizontal advance");
         assert!(
             glyphs.iter().all(|g| g.identity_len > 0),
             "every drawable glyph must carry a non-empty font identity key"
@@ -641,10 +558,8 @@ mod coretext_oracle_tests {
             glyphs[1].position[0] > glyphs[0].position[0],
             "second glyph must advance to the right of the first"
         );
-        let drawable = glyphs
-            .iter()
-            .find(|g| g.drawable != 0)
-            .expect("at least one glyph in \"Hi\" must be drawable");
+        let drawable =
+            glyphs.iter().find(|g| g.drawable != 0).expect("at least one glyph in \"Hi\" must be drawable");
         let (width, height, alpha) = unsafe {
             super::super::native_text_layout_coretext::raster(
                 &SERVICES_FOR_TEST,

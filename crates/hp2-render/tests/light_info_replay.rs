@@ -124,12 +124,7 @@ fn palette_packed(i: i32) -> u32 {
 /// `palette_packed(i)` decoded into the `FColor` the real `UPalette.Colors` mirror holds.
 fn palette_color_at(i: i32) -> FColor {
     let packed = palette_packed(i);
-    FColor {
-        r: packed as u8,
-        g: (packed >> 8) as u8,
-        b: (packed >> 16) as u8,
-        a: (packed >> 24) as u8,
-    }
+    FColor { r: packed as u8, g: (packed >> 8) as u8, b: (packed >> 16) as u8, a: (packed >> 24) as u8 }
 }
 
 unsafe extern "C" fn owner_life_fraction(_owner: *mut c_void) -> f32 {
@@ -193,8 +188,7 @@ fn dec<T: FromStr>(word: &str) -> T
 where
     T::Err: std::fmt::Debug,
 {
-    word.parse()
-        .unwrap_or_else(|e| panic!("decimal word {word:?}: {e:?}"))
+    word.parse().unwrap_or_else(|e| panic!("decimal word {word:?}: {e:?}"))
 }
 
 #[test]
@@ -213,11 +207,7 @@ fn light_info_replay() {
     // fixture's closed form (`palette_packed`), identical for every record.
     let colors: [FColor; 256] = std::array::from_fn(|i| palette_color_at(i as i32));
     let mut palette: UPalette = unsafe { std::mem::zeroed() };
-    palette.colors = TArrayRaw {
-        data: colors.as_ptr() as *mut c_void,
-        num: 256,
-        max: 256,
-    };
+    palette.colors = TArrayRaw { data: colors.as_ptr() as *mut c_void, num: 256, max: 256 };
     let mut texture: UTexture = unsafe { std::mem::zeroed() };
     texture.base.palette = (&raw mut palette).cast();
     let mut level: ALevelInfo = unsafe { std::mem::zeroed() };
@@ -237,9 +227,7 @@ fn light_info_replay() {
                 random_base = Some(table);
             }
             Some("global") => {
-                let table = random_base
-                    .as_ref()
-                    .expect("randombase precedes global records");
+                let table = random_base.as_ref().expect("randombase precedes global records");
                 assert_eq!(f.len(), 22, "global field count: {line:?}");
                 // Record: TYPE REALTIME HUE SAT PERIOD PHASE PAL OFF TIME LIFESPAN LIFE BRIGHT_IN
                 //         HSV(4) BRIGHT_OUT COLOR(4).
@@ -255,17 +243,8 @@ fn light_info_replay() {
                 level.time_seconds = hex_f32(f[9]);
                 actor.level = (&raw mut level).cast();
                 LIFE.set(hex_f32(f[11]));
-                actor.skin = if dec::<u32>(f[7]) != 0 {
-                    (&raw mut texture).cast()
-                } else {
-                    null_mut()
-                };
-                HSV.set([
-                    hex_f32(f[13]),
-                    hex_f32(f[14]),
-                    hex_f32(f[15]),
-                    hex_f32(f[16]),
-                ]);
+                actor.skin = if dec::<u32>(f[7]) != 0 { (&raw mut texture).cast() } else { null_mut() };
+                HSV.set([hex_f32(f[13]), hex_f32(f[14]), hex_f32(f[15]), hex_f32(f[16])]);
                 let owner = if light_type == light_info::LT_FLICKER {
                     off as *mut c_void
                 } else {
@@ -289,17 +268,9 @@ fn light_info_replay() {
                 strobe_last = p.strobe_last;
                 strobe_toggle = p.strobe_toggle;
 
-                assert_eq!(
-                    p.brightness.to_bits(),
-                    hex_u32(f[17]),
-                    "brightness: {line:?}"
-                );
+                assert_eq!(p.brightness.to_bits(), hex_u32(f[17]), "brightness: {line:?}");
                 for k in 0..4 {
-                    assert_eq!(
-                        p.color[k].to_bits(),
-                        hex_u32(f[18 + k]),
-                        "color[{k}]: {line:?}"
-                    );
+                    assert_eq!(p.color[k].to_bits(), hex_u32(f[18 + k]), "color[{k}]: {line:?}");
                 }
                 globals += 1;
             }

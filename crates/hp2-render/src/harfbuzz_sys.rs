@@ -67,20 +67,9 @@ unsafe extern "C" {
         item_length: c_int,
     );
     pub fn hb_buffer_guess_segment_properties(buffer: *mut HbBuffer);
-    pub fn hb_shape(
-        font: *mut HbFont,
-        buffer: *mut HbBuffer,
-        features: *const c_void,
-        num_features: c_uint,
-    );
-    pub fn hb_buffer_get_glyph_infos(
-        buffer: *mut HbBuffer,
-        length: *mut c_uint,
-    ) -> *mut HbGlyphInfo;
-    pub fn hb_buffer_get_glyph_positions(
-        buffer: *mut HbBuffer,
-        length: *mut c_uint,
-    ) -> *mut HbGlyphPosition;
+    pub fn hb_shape(font: *mut HbFont, buffer: *mut HbBuffer, features: *const c_void, num_features: c_uint);
+    pub fn hb_buffer_get_glyph_infos(buffer: *mut HbBuffer, length: *mut c_uint) -> *mut HbGlyphInfo;
+    pub fn hb_buffer_get_glyph_positions(buffer: *mut HbBuffer, length: *mut c_uint) -> *mut HbGlyphPosition;
     // Test-oracle only: production `hb_font_t` creation stays in the C++
     // leaf's `Open()`, which owns `FNativeTextFace`'s FreeType+HarfBuzz pair
     // together for the lifetime of one loaded face.

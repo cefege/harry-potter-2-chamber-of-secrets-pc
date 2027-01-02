@@ -23,9 +23,9 @@ use hp2_render::light::{
 };
 use hp2_render::light_manager;
 use hp2_render::light_surf::{
-    Coords, FogLightInputs, MoverStamp, SurfSetupParams, ambient_word, ceil_log_two,
-    copy_static_rows, dims, dot_positive, dyn_cache_outcome, fill_ambient, fog_light, light_kind,
-    mover_stamp_changed, setup_for_surf,
+    Coords, FogLightInputs, MoverStamp, SurfSetupParams, ambient_word, ceil_log_two, copy_static_rows, dims,
+    dot_positive, dyn_cache_outcome, fill_ambient, fog_light, light_kind, mover_stamp_changed,
+    setup_for_surf,
 };
 use hp2_render::services::Hp2RenderServices;
 use hp2_render::services_light::Hp2LightServices;
@@ -59,16 +59,11 @@ fn int(word: &str) -> i64 {
 }
 
 fn uint(word: &str) -> u64 {
-    word.parse()
-        .unwrap_or_else(|e| panic!("uint {word:?}: {e}"))
+    word.parse().unwrap_or_else(|e| panic!("uint {word:?}: {e}"))
 }
 
 fn vec3(r: &[&str], at: usize) -> FVector {
-    FVector {
-        x: float(r[at]),
-        y: float(r[at + 1]),
-        z: float(r[at + 2]),
-    }
+    FVector { x: float(r[at]), y: float(r[at + 1]), z: float(r[at + 2]) }
 }
 
 // ---------------------------------------------------------------------------
@@ -205,13 +200,7 @@ fn dims_replay() {
             };
             assert_eq!(*got as i64, expected, "dims {uc}x{vc} int field {k}");
         }
-        let bytes = [
-            d.fog_alloc,
-            d.static_alloc,
-            d.dyn_alloc,
-            d.illum_cache_alloc,
-            d.tail_skip,
-        ];
+        let bytes = [d.fog_alloc, d.static_alloc, d.dyn_alloc, d.illum_cache_alloc, d.tail_skip];
         for (k, got) in bytes.iter().enumerate() {
             assert_eq!(*got, uint(r[15 + k]), "dims {uc}x{vc} u64 field {k}");
         }
@@ -225,13 +214,7 @@ fn single_row_surface_allocation_covers_shadow_spill() {
 
     let filter: FilterTab = [[1; 4]; 128];
     let mut shadow = vec![0u32; d.shadow_alloc as usize / size_of::<u32>()];
-    shadow_map_gen(
-        &filter,
-        d.shadow_mask_u as usize,
-        1,
-        Some(&[0]),
-        &mut shadow,
-    );
+    shadow_map_gen(&filter, d.shadow_mask_u as usize, 1, Some(&[0]), &mut shadow);
 
     // The original third convolution channel lands in the following row.
     assert_eq!(&shadow[2..], &[1, 1]);
@@ -242,11 +225,7 @@ fn kind_replay() {
     for r in records("kind") {
         let opt = uint(r[1]) as u32;
         let spatial = int(r[2]) != 0;
-        assert_eq!(
-            light_kind(opt, spatial),
-            int(r[3]) as u32,
-            "kind opt {opt} spatial {spatial}"
-        );
+        assert_eq!(light_kind(opt, spatial), int(r[3]) as u32, "kind opt {opt} spatial {spatial}");
     }
 }
 
@@ -268,11 +247,7 @@ fn stamp_at(r: &[&str], at: usize) -> MoverStamp {
     MoverStamp {
         i_leaf: int(r[at]) as i32,
         location: [float(r[at + 1]), float(r[at + 2]), float(r[at + 3])],
-        rotation: [
-            int(r[at + 4]) as i32,
-            int(r[at + 5]) as i32,
-            int(r[at + 6]) as i32,
-        ],
+        rotation: [int(r[at + 4]) as i32, int(r[at + 5]) as i32, int(r[at + 6]) as i32],
     }
 }
 
@@ -299,11 +274,7 @@ fn dot_replay() {
         let loc = vec3(&r, 1);
         let origin = vec3(&r, 4);
         let z_axis = vec3(&r, 7);
-        assert_eq!(
-            dot_positive(loc, origin, z_axis),
-            int(r[10]) != 0,
-            "dot {loc:?} {origin:?} {z_axis:?}"
-        );
+        assert_eq!(dot_positive(loc, origin, z_axis), int(r[10]) != 0, "dot {loc:?} {origin:?} {z_axis:?}");
     }
 }
 
@@ -350,11 +321,7 @@ fn copy_replay() {
 }
 
 fn fog_fv(v: &[f32], at: usize) -> FVector {
-    FVector {
-        x: v[at],
-        y: v[at + 1],
-        z: v[at + 2],
-    }
+    FVector { x: v[at], y: v[at + 1], z: v[at + 2] }
 }
 
 #[test]
@@ -387,10 +354,7 @@ fn fog_replay() {
         let inside = int(r[7]) != 0;
         let v: Vec<f32> = r[8..32].iter().map(|w| float(w)).collect();
         let s: Vec<f32> = r[32..37].iter().map(|w| float(w)).collect();
-        let want: Vec<u8> = r[38..]
-            .iter()
-            .map(|w| u8::from_str_radix(w, 16).expect("texel byte"))
-            .collect();
+        let want: Vec<u8> = r[38..].iter().map(|w| u8::from_str_radix(w, 16).expect("texel byte")).collect();
         let texels = (us * vc) as usize;
         assert_eq!(want.len(), texels * 4, "fog texel byte count");
 
@@ -472,9 +436,7 @@ fn clog_replay() {
 }
 /// FNV-1a over the light-map bytes, matching `surf_fnv1a` in `sec_surf_driver.inc`.
 fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(1469598103934665603u64, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(1099511628211)
-    })
+    bytes.iter().fold(1469598103934665603u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(1099511628211))
 }
 
 const DRIVER_FIXTURE: &str = include_str!("fixtures/light_surf_driver.txt");
@@ -551,9 +513,8 @@ unsafe fn reset_light_manager(capacity: u32) {
     unsafe {
         let s = light_manager::state();
         (*s).LastLight = std::ptr::addr_of_mut!((*s).FirstLight).cast();
-        (*s).FinalLight = std::ptr::addr_of_mut!((*s).FirstLight)
-            .cast::<light_manager::LightInfo>()
-            .add(capacity as usize);
+        (*s).FinalLight =
+            std::ptr::addr_of_mut!((*s).FirstLight).cast::<light_manager::LightInfo>().add(capacity as usize);
     }
 }
 
@@ -595,20 +556,11 @@ fn surf_driver_services() -> Hp2LightServices {
 #[test]
 fn full_driver_static_cache_miss_and_hit_replay() {
     let _lock = SURF_DRIVER_TEST_LOCK.lock().unwrap();
-    let records: Vec<Vec<&str>> = DRIVER_FIXTURE
-        .lines()
-        .map(|line| line.split_whitespace().collect())
-        .collect();
+    let records: Vec<Vec<&str>> =
+        DRIVER_FIXTURE.lines().map(|line| line.split_whitespace().collect()).collect();
     assert_eq!(records.len(), 2);
-    let ambient = [
-        float(records[0][10]),
-        float(records[0][11]),
-        float(records[0][12]),
-    ];
-    *SURF_DRIVER_STATE.lock().unwrap() = SurfDriverState {
-        ambient,
-        ..SurfDriverState::default()
-    };
+    let ambient = [float(records[0][10]), float(records[0][11]), float(records[0][12])];
+    *SURF_DRIVER_STATE.lock().unwrap() = SurfDriverState { ambient, ..SurfDriverState::default() };
 
     let mut params: SurfSetupParams = unsafe { std::mem::zeroed() };
     let (mut light_map, mut fog_map, mut light_mip, mut fog_mip) = (0u32, 0u32, 0u32, 0u32);
@@ -632,14 +584,7 @@ fn full_driver_static_cache_miss_and_hit_replay() {
     unsafe { reset_light_manager(params.light_capacity) };
     for (index, record) in records.iter().take(2).enumerate() {
         assert_eq!(record.len(), 13);
-        assert_eq!(
-            record[0],
-            if index == 0 {
-                "driver_static"
-            } else {
-                "driver_static_hit"
-            }
-        );
+        assert_eq!(record[0], if index == 0 { "driver_static" } else { "driver_static_hit" });
         unsafe { setup_for_surf(&mut params, &light_services, &render_services) };
         assert_eq!(params.dims.u_size, int(record[1]) as i32);
         assert_eq!(params.dims.v_size, int(record[2]) as i32);
@@ -648,11 +593,7 @@ fn full_driver_static_cache_miss_and_hit_replay() {
         assert_eq!(out_light_map, params.light_map);
         assert!(out_fog_map.is_null());
         let actual = unsafe { *(params.light_data.cast::<u32>()) };
-        assert_eq!(
-            u64::from(actual),
-            uint(record[8]),
-            "static texel, case {index}"
-        );
+        assert_eq!(u64::from(actual), uint(record[8]), "static texel, case {index}");
         let len = (params.dims.u_size * params.dims.v_size * 4) as usize;
         let bytes = unsafe { std::slice::from_raw_parts(params.light_data.cast::<u8>(), len) };
         let hash = u64::from_str_radix(record[9], 16).unwrap();
@@ -666,22 +607,15 @@ fn surface_actor_lists_use_f_actor_link_reader() {
     *SURF_DRIVER_STATE.lock().unwrap() = SurfDriverState::default();
     SURF_LINK_ADDED.lock().unwrap().clear();
 
-    let mut actor_storage: [Box<AActor>; 2] = [unsafe { Box::new(std::mem::zeroed()) }, unsafe {
-        Box::new(std::mem::zeroed())
-    }];
+    let mut actor_storage: [Box<AActor>; 2] =
+        [unsafe { Box::new(std::mem::zeroed()) }, unsafe { Box::new(std::mem::zeroed()) }];
     let actors = [
         (&mut *actor_storage[0] as *mut AActor).cast::<c_void>(),
         (&mut *actor_storage[1] as *mut AActor).cast::<c_void>(),
     ];
     let links = [
-        FActorLink {
-            actor: actors[0],
-            next: std::ptr::null_mut(),
-        },
-        FActorLink {
-            actor: actors[1],
-            next: std::ptr::null_mut(),
-        },
+        FActorLink { actor: actors[0], next: std::ptr::null_mut() },
+        FActorLink { actor: actors[1], next: std::ptr::null_mut() },
     ];
     let mut links = links;
     links[0].next = std::ptr::addr_of_mut!(links[1]);
@@ -716,11 +650,7 @@ fn surface_actor_lists_use_f_actor_link_reader() {
     // `mark_volumetric` now writes `FirstLight` directly: confirm both `volumetrics` actors were
     // appended and flagged, in list order, in place of the old mock's call tracking.
     let marked_count = unsafe { light_manager::light_count() };
-    assert_eq!(
-        marked_count,
-        expected_actors.len(),
-        "FirstLight count after mark_volumetrics"
-    );
+    assert_eq!(marked_count, expected_actors.len(), "FirstLight count after mark_volumetrics");
     let marked: Vec<usize> = (0..marked_count)
         .map(|i| unsafe {
             let info = &(*light_manager::state()).FirstLight[i];

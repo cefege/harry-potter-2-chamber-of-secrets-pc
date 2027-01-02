@@ -24,11 +24,7 @@ pub struct DynamicPacket {
 }
 impl Default for DynamicPacket {
     fn default() -> Self {
-        Self {
-            p: [ptr::null_mut(); 8],
-            n: [0; 16],
-            f: [0.0; 16],
-        }
+        Self { p: [ptr::null_mut(); 8], n: [0; 16], f: [0.0; 16] }
     }
 }
 #[repr(C)]
@@ -211,11 +207,7 @@ unsafe fn call(
     frame: *mut FSceneNode,
     q: &mut DynamicPacket,
 ) -> Result<(), RenderError> {
-    if unsafe { (s.call)(s.context, op, frame, q) } != 0 {
-        Ok(())
-    } else {
-        Err(RenderError)
-    }
+    if unsafe { (s.call)(s.context, op, frame, q) } != 0 { Ok(()) } else { Err(RenderError) }
 }
 impl DynamicOps for DynamicServicesAdapter<'_> {
     unsafe fn operation(
@@ -247,11 +239,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                     draw_scale: packet.f[4],
                 };
             }
-            DynamicOperation::ProjectSprite {
-                actor,
-                visible,
-                projection,
-            } => {
+            DynamicOperation::ProjectSprite { actor, visible, projection } => {
                 packet.p[0] = actor;
                 unsafe { call(service, 1, frame, &mut packet)? };
                 *visible = packet.n[0] != 0;
@@ -284,11 +272,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                 unsafe { call(service, 3, frame, &mut packet)? };
                 *slot = packet.p[0].cast();
             }
-            DynamicOperation::AllocateRaster {
-                start_y,
-                end_y,
-                raster,
-            } => {
+            DynamicOperation::AllocateRaster { start_y, end_y, raster } => {
                 packet.n[0] = start_y;
                 packet.n[1] = end_y;
                 unsafe { call(service, 4, frame, &mut packet)? };
@@ -304,12 +288,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                     csg: packet.n[3] != 0,
                 };
             }
-            DynamicOperation::InitializeSpan {
-                source_span,
-                raster,
-                destination,
-                span,
-            } => {
+            DynamicOperation::InitializeSpan { source_span, raster, destination, span } => {
                 packet.p[1] = source_span.cast();
                 packet.p[2] = raster.cast();
                 if let Some(destination) = destination {
@@ -319,22 +298,14 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                 unsafe { call(service, op, frame, &mut packet)? };
                 *span = packet.p[0].cast();
             }
-            DynamicOperation::InsertActorLink {
-                actor,
-                head,
-                dynamic,
-            } => {
+            DynamicOperation::InsertActorLink { actor, head, dynamic } => {
                 packet.p[0] = actor;
                 packet.p[1] = unsafe { *head }.cast();
                 packet.n[0] = dynamic as i32;
                 unsafe { call(service, 8, frame, &mut packet)? };
                 unsafe { *head = packet.p[0].cast() };
             }
-            DynamicOperation::LightBsp {
-                index,
-                actor,
-                result,
-            } => {
+            DynamicOperation::LightBsp { index, actor, result } => {
                 packet.n[0] = index;
                 packet.p[0] = actor;
                 unsafe { call(service, 9, frame, &mut packet)? };
@@ -350,25 +321,14 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                     volumetric_radius: packet.f[4],
                 };
             }
-            DynamicOperation::LeafLightStorage {
-                leaf,
-                slot,
-                indices,
-                count,
-            } => {
+            DynamicOperation::LeafLightStorage { leaf, slot, indices, count } => {
                 packet.n[0] = leaf;
                 unsafe { call(service, 10, frame, &mut packet)? };
                 *slot = packet.p[0].cast();
                 *indices = packet.p[1].cast();
                 *count = packet.p[2].cast();
             }
-            DynamicOperation::SurfaceLightStorage {
-                index,
-                result,
-                slot,
-                indices,
-                count,
-            } => {
+            DynamicOperation::SurfaceLightStorage { index, result, slot, indices, count } => {
                 packet.n[0] = index;
                 unsafe { call(service, 11, frame, &mut packet)? };
                 *result = DynamicSurfaceInfo {
@@ -382,11 +342,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                 *indices = packet.p[1].cast();
                 *count = packet.p[2].cast();
             }
-            DynamicOperation::InsertVolumetricLink {
-                actor,
-                head,
-                volumetric,
-            } => {
+            DynamicOperation::InsertVolumetricLink { actor, head, volumetric } => {
                 packet.p[0] = actor;
                 packet.p[1] = unsafe { *head }.cast();
                 packet.n[0] = volumetric as i32;
@@ -398,12 +354,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                 packet.n[1] = value;
                 unsafe { call(service, 13, frame, &mut packet)? };
             }
-            DynamicOperation::CopyFromRaster {
-                destination,
-                source,
-                raster,
-                drawn,
-            } => {
+            DynamicOperation::CopyFromRaster { destination, source, raster, drawn } => {
                 packet.p[0] = destination.cast();
                 packet.p[1] = source.cast();
                 packet.p[2] = raster.cast();
@@ -414,10 +365,7 @@ impl DynamicOps for DynamicServicesAdapter<'_> {
                 packet.p[0] = span.cast();
                 unsafe { call(service, 15, frame, &mut packet)? };
             }
-            DynamicOperation::MergeSpan {
-                destination,
-                source,
-            } => {
+            DynamicOperation::MergeSpan { destination, source } => {
                 packet.p[0] = source.cast();
                 packet.p[3] = destination.cast();
                 unsafe { call(service, 16, frame, &mut packet)? };
@@ -434,10 +382,7 @@ struct Node {
 }
 impl Default for Node {
     fn default() -> Self {
-        Self {
-            view: unsafe { std::mem::zeroed() },
-            children: Vec::new(),
-        }
+        Self { view: unsafe { std::mem::zeroed() }, children: Vec::new() }
     }
 }
 #[repr(C)]
@@ -470,22 +415,14 @@ struct Storage<T> {
 }
 impl<T> Default for Storage<T> {
     fn default() -> Self {
-        Self {
-            slabs: Vec::new(),
-            cursor: 0,
-        }
+        Self { slabs: Vec::new(), cursor: 0 }
     }
 }
 impl<T: Default> Storage<T> {
     fn allocate(&mut self) -> *mut T {
         let i = self.cursor;
         if i / SLAB == self.slabs.len() {
-            self.slabs.push(
-                (0..SLAB)
-                    .map(|_| T::default())
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice(),
-            );
+            self.slabs.push((0..SLAB).map(|_| T::default()).collect::<Vec<_>>().into_boxed_slice());
         }
         self.cursor += 1;
         &mut self.slabs[i / SLAB][i % SLAB]
@@ -556,14 +493,7 @@ unsafe fn slot<O: DynamicOps + ?Sized>(
 ) -> Result<*mut *mut FDynamicItem, RenderError> {
     let mut result = ptr::null_mut();
     unsafe {
-        ops.operation(
-            frame,
-            DynamicOperation::DynamicSlot {
-                index,
-                back,
-                slot: &mut result,
-            },
-        )?;
+        ops.operation(frame, DynamicOperation::DynamicSlot { index, back, slot: &mut result })?;
     }
     Ok(result)
 }
@@ -578,9 +508,7 @@ unsafe fn publish<O: DynamicOps + ?Sized>(
     let mut link = unsafe { slot(ops, frame, index, back)? };
     if sorted {
         unsafe {
-            while !(*link).is_null()
-                && (**link).min_z + (**link).max_z < (*item).min_z + (*item).max_z
-            {
+            while !(*link).is_null() && (**link).min_z + (**link).max_z < (*item).min_z + (*item).max_z {
                 link = &mut (**link).filter_next;
             }
         }
@@ -601,21 +529,13 @@ unsafe fn raster<O: DynamicOps + ?Sized>(
     unsafe {
         ops.operation(
             frame,
-            DynamicOperation::AllocateRaster {
-                start_y: start,
-                end_y: end,
-                raster: &mut result,
-            },
+            DynamicOperation::AllocateRaster { start_y: start, end_y: end, raster: &mut result },
         )?;
     }
     Ok(result)
 }
 fn vector(f: &[f32]) -> FVector {
-    FVector {
-        x: f[0],
-        y: f[1],
-        z: f[2],
-    }
+    FVector { x: f[0], y: f[1], z: f[2] }
 }
 unsafe fn setup<O: DynamicOps + ?Sized>(
     ops: &mut O,
@@ -642,13 +562,7 @@ unsafe fn setup<O: DynamicOps + ?Sized>(
         draw_scale: 0.0,
     };
     unsafe {
-        ops.operation(
-            frame,
-            DynamicOperation::Setup {
-                actor: v.actor,
-                result: &mut facts,
-            },
-        )?;
+        ops.operation(frame, DynamicOperation::Setup { actor: v.actor, result: &mut facts })?;
     }
     let path = sprite::setup_path(
         facts.sprite,
@@ -677,11 +591,7 @@ unsafe fn setup<O: DynamicOps + ?Sized>(
                 return Ok(false);
             }
             let mut visible = false;
-            let mut projection = DynamicProjection {
-                screen_x: 0.0,
-                screen_y: 0.0,
-                perspective: 0.0,
-            };
+            let mut projection = DynamicProjection { screen_x: 0.0, screen_y: 0.0, perspective: 0.0 };
             unsafe {
                 ops.operation(
                     frame,
@@ -698,25 +608,13 @@ unsafe fn setup<O: DynamicOps + ?Sized>(
             if !visible {
                 return Ok(false);
             }
-            let x = sprite::extent_x(
-                v.screen_x,
-                v.persp,
-                facts.draw_scale,
-                facts.texture_width,
-                fr.x,
-            );
+            let x = sprite::extent_x(v.screen_x, v.persp, facts.draw_scale, facts.texture_width, fr.x);
             v.x1 = x.lo;
             v.x2 = x.hi;
             if !x.visible {
                 return Ok(false);
             }
-            let y = sprite::extent_y(
-                v.screen_y,
-                v.persp,
-                facts.draw_scale,
-                facts.texture_height,
-                fr.y,
-            );
+            let y = sprite::extent_y(v.screen_y, v.persp, facts.draw_scale, facts.texture_height, fr.y);
             v.y1 = y.lo;
             v.y2 = y.hi;
             if !y.visible {
@@ -745,33 +643,18 @@ unsafe fn setup<O: DynamicOps + ?Sized>(
             }
             let mut axes = FVector { x: 0.0, y: 0.0, z: 0.0 };
             unsafe {
-                ops.operation(
-                    frame,
-                    DynamicOperation::BoxAxes {
-                        actor: v.actor,
-                        axes: &mut axes,
-                    },
-                )?;
+                ops.operation(frame, DynamicOperation::BoxAxes { actor: v.actor, axes: &mut axes })?;
             }
             if sprite::box_axis_is_empty(axes) {
                 return Ok(false);
             }
             let mut visible = false;
-            let mut bounds = DynamicBounds {
-                min_x: 0.0,
-                max_x: 0.0,
-                min_y: 0.0,
-                max_y: 0.0,
-                min_z: 0.0,
-                max_z: 0.0,
-            };
+            let mut bounds =
+                DynamicBounds { min_x: 0.0, max_x: 0.0, min_y: 0.0, max_y: 0.0, min_z: 0.0, max_z: 0.0 };
             unsafe {
                 ops.operation(
                     frame,
-                    DynamicOperation::ProjectBox {
-                        visible: &mut visible,
-                        bounds: &mut bounds,
-                    },
+                    DynamicOperation::ProjectBox { visible: &mut visible, bounds: &mut bounds },
                 )?;
             }
             if !visible {
@@ -811,11 +694,7 @@ unsafe fn chunk<O: DynamicOps + ?Sized>(
 ) -> Result<*mut Chunk, RenderError> {
     let node = POOL.with(|p| {
         let mut p = p.borrow_mut();
-        if p.marks.is_empty() {
-            Err(RenderError)
-        } else {
-            Ok(p.chunks.allocate())
-        }
+        if p.marks.is_empty() { Err(RenderError) } else { Ok(p.chunks.allocate()) }
     })?;
     unsafe {
         *node = Chunk::default();
@@ -826,14 +705,7 @@ unsafe fn chunk<O: DynamicOps + ?Sized>(
             (*node).base.min_z = (*sprite).base.min_z;
             (*node).base.max_z = (*sprite).base.max_z;
         }
-        publish(
-            ops,
-            frame,
-            index,
-            back.unwrap_or(0),
-            node.cast(),
-            back.is_some(),
-        )?;
+        publish(ops, frame, index, back.unwrap_or(0), node.cast(), back.is_some())?;
         stat(ops, frame, if back.is_some() { 2 } else { 1 }, 1)?;
     }
     Ok(node)
@@ -868,16 +740,9 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
         let fr = unsafe { &*frame };
         let z = v.base.min_z;
         let zr = z * fr.r_proj.z;
-        for (i, (x, y)) in [(v.x1, v.y1), (v.x2, v.y1), (v.x2, v.y2), (v.x1, v.y2)]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, (x, y)) in [(v.x1, v.y1), (v.x2, v.y1), (v.x2, v.y2), (v.x1, v.y2)].into_iter().enumerate() {
             v.proxy_verts[i].point = hp2_core::math::vector_transform_point(
-                FVector {
-                    x: zr * (x as f32 - fr.fx2),
-                    y: zr * (y as f32 - fr.fy2),
-                    z,
-                },
+                FVector { x: zr * (x as f32 - fr.fx2), y: zr * (y as f32 - fr.fy2), z },
                 fr.uncoords,
             );
             v.proxy_verts[i].screen_x = x as f32;
@@ -893,10 +758,9 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
             unsafe {
                 (*r).start_y = v.y1;
                 (*r).end_y = v.y2;
-                for line in std::slice::from_raw_parts_mut(
-                    r.add(1).cast::<FRasterSpan>(),
-                    (v.y2 - v.y1) as usize,
-                ) {
+                for line in
+                    std::slice::from_raw_parts_mut(r.add(1).cast::<FRasterSpan>(), (v.y2 - v.y1) as usize)
+                {
                     line.x = [v.x1, v.x2];
                 }
                 chunk(ops, frame, index, &mut (*node).view, r, None)?;
@@ -916,11 +780,7 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
             (*p).view.child_count = (*p).children.len() as i32;
         }
     }
-    if kind == STANDALONE && !visible {
-        Ok(ptr::null_mut())
-    } else {
-        Ok(node.cast())
-    }
+    if kind == STANDALONE && !visible { Ok(ptr::null_mut()) } else { Ok(node.cast()) }
 }
 /// Runs dynamic sprite construction using typed source operations.
 ///
@@ -955,11 +815,7 @@ pub unsafe fn light_with_ops<O: DynamicOps + ?Sized>(
 ) -> Result<(), RenderError> {
     let node = POOL.with(|p| {
         let mut p = p.borrow_mut();
-        if p.marks.is_empty() {
-            Err(RenderError)
-        } else {
-            Ok(p.lights.allocate())
-        }
+        if p.marks.is_empty() { Err(RenderError) } else { Ok(p.lights.allocate()) }
     })?;
     unsafe {
         *node = Light::default();
@@ -994,20 +850,9 @@ unsafe fn filter_chunk<O: DynamicOps + ?Sized>(
     outside: i32,
     node: *mut Chunk,
 ) -> Result<(), RenderError> {
-    let mut split = DynamicBspSplit {
-        plane: unsafe { std::mem::zeroed() },
-        front: 0,
-        back: 0,
-        csg: false,
-    };
+    let mut split = DynamicBspSplit { plane: unsafe { std::mem::zeroed() }, front: 0, back: 0, csg: false };
     unsafe {
-        ops.operation(
-            frame,
-            DynamicOperation::BspSplit {
-                index,
-                split: &mut split,
-            },
-        )?;
+        ops.operation(frame, DynamicOperation::BspSplit { index, split: &mut split })?;
     }
     let plane = split.plane;
     let v = unsafe { &(*(*node).sprite).proxy_verts };
@@ -1040,16 +885,8 @@ unsafe fn filter_chunk<O: DynamicOps + ?Sized>(
     } else {
         None
     };
-    let result = filter::filter_chunk(
-        v,
-        &plane,
-        &source,
-        bufs,
-        split.front,
-        split.back,
-        outside != 0,
-        split.csg,
-    );
+    let result =
+        filter::filter_chunk(v, &plane, &source, bufs, split.front, split.back, outside != 0, split.csg);
     for (action, which, child, side) in [
         (result.front_action, result.front, split.front, 0),
         (result.back_action, result.back, split.back, 1),
@@ -1116,11 +953,7 @@ unsafe fn light_side<O: DynamicOps + ?Sized>(
             }
             ops.operation(
                 frame,
-                DynamicOperation::InsertVolumetricLink {
-                    actor: (*node).actor,
-                    head: slot,
-                    volumetric: vol,
-                },
+                DynamicOperation::InsertVolumetricLink { actor: (*node).actor, head: slot, volumetric: vol },
             )?;
         }
         hit = true;
@@ -1150,32 +983,15 @@ unsafe fn filter_light<O: DynamicOps + ?Sized>(
         volumetric_radius: 0.0,
     };
     unsafe {
-        ops.operation(
-            frame,
-            DynamicOperation::LightBsp {
-                index,
-                actor: (*node).actor,
-                result: &mut info,
-            },
-        )?;
+        ops.operation(frame, DynamicOperation::LightBsp { index, actor: (*node).actor, result: &mut info })?;
     }
-    let flags = filter::light_flags(
-        &info.plane,
-        &info.location,
-        info.light_radius,
-        info.volumetric_radius,
-        unsafe { (*node).is_vol },
-    );
+    let flags =
+        filter::light_flags(&info.plane, &info.location, info.light_radius, info.volumetric_radius, unsafe {
+            (*node).is_vol
+        });
     if flags & 1 != 0 {
         unsafe {
-            light_side(
-                ops,
-                frame,
-                node,
-                info.front_leaf,
-                info.front,
-                flags & 2 != 0,
-            )?;
+            light_side(ops, frame, node, info.front_leaf, info.front, flags & 2 != 0)?;
         }
         if flags & 4 != 0 {
             let mut surface = index;
@@ -1228,14 +1044,7 @@ unsafe fn filter_light<O: DynamicOps + ?Sized>(
     }
     if flags & 4 != 0 {
         unsafe {
-            light_side(
-                ops,
-                frame,
-                node,
-                info.back_leaf,
-                info.back,
-                flags & 8 != 0,
-            )?;
+            light_side(ops, frame, node, info.back_leaf, info.back, flags & 8 != 0)?;
         }
     }
     Ok(())
@@ -1302,11 +1111,8 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
     let mut allocated_span = ptr::null_mut();
     let mut drawn = false;
     let prepare = (|| {
-        let destination_field = if first {
-            Some(unsafe { &mut (*sprite).span_buffer as *mut *mut FSpanBuffer })
-        } else {
-            None
-        };
+        let destination_field =
+            if first { Some(unsafe { &mut (*sprite).span_buffer as *mut *mut FSpanBuffer }) } else { None };
         unsafe {
             ops.operation(
                 frame,
@@ -1331,12 +1137,7 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
         }
         if first && !drawn {
             unsafe {
-                ops.operation(
-                    frame,
-                    DynamicOperation::ReleaseSpan {
-                        span: allocated_span,
-                    },
-                )?;
+                ops.operation(frame, DynamicOperation::ReleaseSpan { span: allocated_span })?;
                 (*sprite).span_buffer = ptr::null_mut();
             }
         } else if !first && drawn {
@@ -1372,8 +1173,7 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
         let mut link = unsafe { &mut (*frame).sprite as *mut *mut FDynamicSprite };
         unsafe {
             while !(*link).is_null()
-                && (**link).base.min_z + (**link).base.max_z
-                    > (*sprite).base.min_z + (*sprite).base.max_z
+                && (**link).base.min_z + (**link).base.max_z > (*sprite).base.min_z + (*sprite).base.max_z
             {
                 link = &mut (**link).render_next;
             }
@@ -1517,10 +1317,7 @@ mod tests {
     fn final_depth_order_is_strict_and_inserts_equal_or_nan_before_existing() {
         let _scope = FrameScope::new();
         let mut head: *mut FDynamicItem = ptr::null_mut();
-        let services = DynamicServices {
-            context: (&mut head as *mut *mut FDynamicItem).cast(),
-            call: links,
-        };
+        let services = DynamicServices { context: (&mut head as *mut *mut FDynamicItem).cast(), call: links };
         let mut ops = DynamicServicesAdapter(&services);
         let mut made = Vec::new();
         for z in [2.0, 1.0, 3.0, 1.0] {
@@ -1529,15 +1326,7 @@ mod tests {
                 (*sprite).view.base.min_z = z;
                 (*sprite).view.base.max_z = z;
                 made.push(
-                    chunk(
-                        &mut ops,
-                        ptr::null_mut(),
-                        0,
-                        sprite.cast(),
-                        ptr::null_mut(),
-                        Some(0),
-                    )
-                    .unwrap(),
+                    chunk(&mut ops, ptr::null_mut(), 0, sprite.cast(), ptr::null_mut(), Some(0)).unwrap(),
                 );
             }
         }
@@ -1550,15 +1339,8 @@ mod tests {
         let sprite = allocate(SPRITE, ptr::null_mut()).unwrap();
         unsafe {
             (*sprite).view.base.min_z = f32::NAN;
-            let newest = chunk(
-                &mut ops,
-                ptr::null_mut(),
-                0,
-                sprite.cast(),
-                ptr::null_mut(),
-                Some(0),
-            )
-            .unwrap();
+            let newest =
+                chunk(&mut ops, ptr::null_mut(), 0, sprite.cast(), ptr::null_mut(), Some(0)).unwrap();
             assert_eq!(head, newest.cast());
             assert_eq!((*head).filter_next, made[3].cast());
         }

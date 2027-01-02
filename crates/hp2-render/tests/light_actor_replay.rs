@@ -11,9 +11,9 @@ use hp2_abi::engine::generated::{AActor, TArrayRaw, ULevel, UModel};
 use hp2_abi::render_scene::{FActorLink, FVolActorLink};
 use hp2_render::light::PF_RENDER_FOG;
 use hp2_render::light_actor::{
-    ActorBeginIo, CONSIDER_CAP, CandidateIo, LightAddIo, LightConsiderSet, LightRec,
-    MAX_ACTOR_LIGHTS, SenderEntry, SetupTailIo, actor_begin, add_light_decide, collect_candidates,
-    color_scale, finish_actor, particle_accumulate, setup_tail,
+    ActorBeginIo, CONSIDER_CAP, CandidateIo, LightAddIo, LightConsiderSet, LightRec, MAX_ACTOR_LIGHTS,
+    SenderEntry, SetupTailIo, actor_begin, add_light_decide, collect_candidates, color_scale, finish_actor,
+    particle_accumulate, setup_tail,
 };
 use hp2_render::light_manager;
 use hp2_render::services_light::Hp2LightServices;
@@ -25,10 +25,7 @@ const FIXTURE: &str = include_str!("fixtures/light_actor.txt");
 const ACTOR: usize = 0x10;
 
 fn records(tag: &str) -> Vec<&'static str> {
-    FIXTURE
-        .lines()
-        .filter(|l| l.split_whitespace().next() == Some(tag))
-        .collect()
+    FIXTURE.lines().filter(|l| l.split_whitespace().next() == Some(tag)).collect()
 }
 
 struct Cur<'a>(std::str::SplitWhitespace<'a>);
@@ -125,10 +122,7 @@ fn light_pos(ptr: *mut c_void) -> usize {
         let base = l.borrow().as_ptr() as usize;
         let stride = std::mem::size_of::<AActor>();
         let a = ptr as usize;
-        assert!(
-            a >= base && (a - base).is_multiple_of(stride),
-            "not a light pointer: {a:#x}"
-        );
+        assert!(a >= base && (a - base).is_multiple_of(stride), "not a light pointer: {a:#x}");
         (a - base) / stride
     })
 }
@@ -141,11 +135,8 @@ fn seed_lights(lights: &[LightState]) {
         let mut backing = l.borrow_mut();
         for (p, state) in lights.iter().enumerate() {
             let a = &mut backing[p];
-            a.location = hp2_abi::FVector {
-                x: state.location[0],
-                y: state.location[1],
-                z: state.location[2],
-            };
+            a.location =
+                hp2_abi::FVector { x: state.location[0], y: state.location[1], z: state.location[2] };
             a.extra_tag = state.extra;
             a.lighting_tag = state.lighting;
             a.special_tag = state.special;
@@ -230,10 +221,7 @@ unsafe extern "C" fn svc_mark_pop() {
 // mirrors the real leaf (`hp2_rs_light_manager_pop_unlock`), popping the same stack so the
 // `finish_actor` loop below still terminates.
 unsafe extern "C" fn svc_unlock_one() {
-    assert!(
-        unsafe { light_manager::unlock_pending() },
-        "unlock_one called with nothing pending"
-    );
+    assert!(unsafe { light_manager::unlock_pending() }, "unlock_one called with nothing pending");
     unsafe { light_manager::pop_unlock() };
     with(|r| r.calls.push(Call::Unlock));
 }
@@ -370,15 +358,7 @@ fn addlight_matches_oracle() {
         let light_ptr = &mut light_actor as *mut AActor as *mut c_void;
 
         let mut io = LightAddIo {
-            actor: if has {
-                if same {
-                    light_ptr
-                } else {
-                    ACTOR as *mut c_void
-                }
-            } else {
-                null_mut()
-            },
+            actor: if has { if same { light_ptr } else { ACTOR as *mut c_void } } else { null_mut() },
             light: light_ptr,
             accept: 0,
             opt: 0,
@@ -515,23 +495,14 @@ fn cand_matches_oracle() {
             want_send.push((pos, factor));
         }
         c.expect("F");
-        let want_f: Vec<(i32, i32, i32)> = (0..nl)
-            .map(|_| (c.i() as i32, c.i() as i32, c.i() as i32))
-            .collect();
+        let want_f: Vec<(i32, i32, i32)> =
+            (0..nl).map(|_| (c.i() as i32, c.i() as i32, c.i() as i32)).collect();
 
         // Sender block: a cache miss (FirstSeeActor) starts with no senders.
-        let mut entries = [SenderEntry {
-            actor: null_mut(),
-            factor: 0,
-            index: 0,
-        }; MAX_ACTOR_LIGHTS];
+        let mut entries = [SenderEntry { actor: null_mut(), factor: 0, index: 0 }; MAX_ACTOR_LIGHTS];
         for (slot, &(pos, index, factor)) in entries.iter_mut().zip(&senders) {
             *slot = SenderEntry {
-                actor: if pos >= 0 {
-                    light_ptr(pos as usize)
-                } else {
-                    null_mut()
-                },
+                actor: if pos >= 0 { light_ptr(pos as usize) } else { null_mut() },
                 factor,
                 index,
             };
@@ -545,11 +516,7 @@ fn cand_matches_oracle() {
         let mut link_nodes: Vec<FVolActorLink> = links
             .iter()
             .map(|&p| FVolActorLink {
-                location: hp2_abi::FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
+                location: hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 },
                 actor: light_ptr(p),
                 next: null_mut(),
                 volumetric: 0,
@@ -557,11 +524,7 @@ fn cand_matches_oracle() {
             .collect();
         let link_base = link_nodes.as_mut_ptr();
         for i in 0..link_nodes.len() {
-            let next = if i + 1 < link_nodes.len() {
-                unsafe { link_base.add(i + 1) }
-            } else {
-                null_mut()
-            };
+            let next = if i + 1 < link_nodes.len() { unsafe { link_base.add(i + 1) } } else { null_mut() };
             unsafe { (*link_base.add(i)).next = next };
         }
 
@@ -595,36 +558,21 @@ fn cand_matches_oracle() {
         let mut model_ptrs: Vec<*mut c_void> = model.iter().map(|&p| light_ptr(p)).collect();
         model_ptrs.resize(nm + 8, null_mut());
         let mut model_obj: UModel = unsafe { std::mem::zeroed() };
-        model_obj.lights = TArrayRaw {
-            data: model_ptrs.as_mut_ptr().cast(),
-            num: nm as i32,
-            max: nm as i32,
-        };
+        model_obj.lights = TArrayRaw { data: model_ptrs.as_mut_ptr().cast(), num: nm as i32, max: nm as i32 };
         let mut level_obj: ULevel = unsafe { std::mem::zeroed() };
         level_obj.model = (&raw mut model_obj).cast();
         unsafe { (*light_manager::state()).Level = (&raw mut level_obj).cast() };
-        with(|r| {
-            *r = Replay {
-                lights,
-
-                events: Vec::new(),
-                ..Default::default()
-            }
-        });
+        with(|r| *r = Replay { lights, events: Vec::new(), ..Default::default() });
 
         collect_candidates(&svc, &mut set, &io, &mut entries, &mut num);
 
         let got_events = with(|r| std::mem::take(&mut r.events));
         assert_eq!(got_events, want_events, "events: {line}");
-        let got_cons: Vec<usize> = set.recs[..set.num as usize]
-            .iter()
-            .map(|rec| light_pos(rec.actor))
-            .collect();
+        let got_cons: Vec<usize> =
+            set.recs[..set.num as usize].iter().map(|rec| light_pos(rec.actor)).collect();
         assert_eq!(got_cons, want_cons, "considered: {line}");
-        let got_send: Vec<(usize, u8)> = entries[..num as usize]
-            .iter()
-            .map(|e| (light_pos(e.actor), e.factor))
-            .collect();
+        let got_send: Vec<(usize, u8)> =
+            entries[..num as usize].iter().map(|e| (light_pos(e.actor), e.factor)).collect();
         assert_eq!(got_send, want_send, "senders: {line}");
         // `write_back` now writes `extra_tag`/`lighting_tag`/`special_tag` straight
         // into the `AActor` mirror, not into `Replay.lights` (which stays the
@@ -649,9 +597,8 @@ static LIGHT_MANAGER_STATE_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::n
 unsafe fn seed_unlock_pending(count: u32) {
     unsafe {
         let s = light_manager::state();
-        (*s).TopItemToUnlock = std::ptr::addr_of_mut!((*s).ItemsToUnlock)
-            .cast::<*mut c_void>()
-            .add(count as usize);
+        (*s).TopItemToUnlock =
+            std::ptr::addr_of_mut!((*s).ItemsToUnlock).cast::<*mut c_void>().add(count as usize);
     }
 }
 
@@ -668,10 +615,7 @@ fn finish_releases_then_unlocks_every_pending_item() {
         let mut want = vec![Call::MarkPop];
         want.extend((0..locked).map(|_| Call::Unlock));
         assert_eq!(calls, want, "locked={locked}");
-        assert!(
-            !unsafe { light_manager::unlock_pending() },
-            "locked={locked}"
-        );
+        assert!(!unsafe { light_manager::unlock_pending() }, "locked={locked}");
     }
 }
 const TAIL_FRAME: usize = 0x30_0000;
@@ -707,20 +651,11 @@ fn with_tail<R>(f: impl FnOnce(&mut TailReplay) -> R) -> R {
 /// Builds a real `FActorLink` chain (`read_actor_link`'s target), one node per actor, in test
 /// memory instead of the opaque-index scheme the removed `actor_link_read` service used to decode.
 fn build_actor_link_chain(actors: &[usize]) -> Vec<FActorLink> {
-    let mut nodes: Vec<FActorLink> = actors
-        .iter()
-        .map(|&a| FActorLink {
-            actor: a as *mut c_void,
-            next: null_mut(),
-        })
-        .collect();
+    let mut nodes: Vec<FActorLink> =
+        actors.iter().map(|&a| FActorLink { actor: a as *mut c_void, next: null_mut() }).collect();
     let base = nodes.as_mut_ptr();
     for i in 0..nodes.len() {
-        let next = if i + 1 < nodes.len() {
-            unsafe { base.add(i + 1) }
-        } else {
-            null_mut()
-        };
+        let next = if i + 1 < nodes.len() { unsafe { base.add(i + 1) } } else { null_mut() };
         unsafe { (*base.add(i)).next = next };
     }
     nodes
@@ -753,12 +688,10 @@ unsafe fn seed_tail_light_manager(existing: &[(usize, [f32; 4])], capacity: usiz
             // comparator's logic rather than by an unspecified qsort tie-break.
             slot.Location = [0.0, 0.0, (existing.len() - i) as f32];
         }
-        (*s).LastLight = std::ptr::addr_of_mut!((*s).FirstLight)
-            .cast::<light_manager::LightInfo>()
-            .add(existing.len());
-        (*s).FinalLight = std::ptr::addr_of_mut!((*s).FirstLight)
-            .cast::<light_manager::LightInfo>()
-            .add(capacity);
+        (*s).LastLight =
+            std::ptr::addr_of_mut!((*s).FirstLight).cast::<light_manager::LightInfo>().add(existing.len());
+        (*s).FinalLight =
+            std::ptr::addr_of_mut!((*s).FirstLight).cast::<light_manager::LightInfo>().add(capacity);
     }
 }
 
@@ -808,10 +741,7 @@ fn setup_tail_replays_volumetric_append_and_room_limit() {
     with_tail(|r| *r = TailReplay::default());
     unsafe {
         seed_tail_light_manager(
-            &[
-                (existing_a, [1.0, 2.0, -3.0, 4.0]),
-                (existing_b, [-1.0, 0.5, 2.0, -4.0]),
-            ],
+            &[(existing_a, [1.0, 2.0, -3.0, 4.0]), (existing_b, [-1.0, 0.5, 2.0, -4.0])],
             3,
         );
     }
@@ -830,9 +760,7 @@ fn setup_tail_replays_volumetric_append_and_room_limit() {
         let s = light_manager::state();
         let n = light_manager::light_count();
         let actors: Vec<usize> = (0..n).map(|i| (*s).FirstLight[i].Actor as usize).collect();
-        let volumetric: Vec<bool> = (0..n)
-            .map(|i| (*s).FirstLight[i].IsVolumetric != 0)
-            .collect();
+        let volumetric: Vec<bool> = (0..n).map(|i| (*s).FirstLight[i].IsVolumetric != 0).collect();
         let opts: Vec<i32> = (0..n).map(|i| (*s).FirstLight[i].Opt).collect();
         let colors: Vec<[f32; 4]> = (0..n).map(|i| (*s).FirstLight[i].FloatColor).collect();
         (actors, volumetric, opts, colors)
@@ -853,12 +781,7 @@ fn setup_tail_replays_volumetric_append_and_room_limit() {
     let vtrics: Vec<u32> = (0..vtric_n).map(|i| unsafe { vtric_index_at(i) }).collect();
     assert_eq!(vtrics, [1, 2]);
 
-    let (events, stats) = with_tail(|r| {
-        (
-            std::mem::take(&mut r.events),
-            (r.stat_vtric, r.stat_mesh_light),
-        )
-    });
+    let (events, stats) = with_tail(|r| (std::mem::take(&mut r.events), (r.stat_vtric, r.stat_mesh_light)));
     assert_eq!(stats, (1, 3));
     assert_eq!(
         events,
@@ -891,8 +814,5 @@ fn setup_tail_preserves_result_when_full_and_skips_empty_vtric_sort() {
     assert_eq!(unsafe { light_manager::vtric_count() }, 0);
     assert_eq!(with_tail(|r| r.stat_vtric), 0);
     assert_eq!(with_tail(|r| r.stat_mesh_light), 1);
-    assert_eq!(
-        with_tail(|r| std::mem::take(&mut r.events)),
-        [TailEvent::Compute(0, TAIL_FRAME)]
-    );
+    assert_eq!(with_tail(|r| std::mem::take(&mut r.events)), [TailEvent::Compute(0, TAIL_FRAME)]);
 }

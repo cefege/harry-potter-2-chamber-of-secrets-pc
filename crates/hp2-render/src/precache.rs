@@ -118,21 +118,13 @@ mod tests {
             let result = precache(|op, index| {
                 let position = calls.len();
                 calls.push((op, index));
-                let &(expected_op, expected_index, value) = script
-                    .get(position)
-                    .expect("precache made an unexpected later callback");
+                let &(expected_op, expected_index, value) =
+                    script.get(position).expect("precache made an unexpected later callback");
                 assert_eq!((op, index), (expected_op, expected_index));
-                if position == fail_at {
-                    Err(RenderError)
-                } else {
-                    Ok(value)
-                }
+                if position == fail_at { Err(RenderError) } else { Ok(value) }
             });
             assert_eq!(result, Err(RenderError), "query {fail_at} must fail");
-            let expected: Vec<_> = script[..=fail_at]
-                .iter()
-                .map(|&(op, index, _)| (op, index))
-                .collect();
+            let expected: Vec<_> = script[..=fail_at].iter().map(|&(op, index, _)| (op, index)).collect();
             assert_eq!(calls, expected, "callback prefix at query {fail_at}");
         }
     }
@@ -169,20 +161,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             calls,
-            [
-                (0, 0),
-                (1, 0),
-                (2, 0),
-                (2, 1),
-                (3, 1),
-                (5, 1),
-                (7, 0),
-                (0, 0),
-                (8, 0),
-                (9, 0),
-                (11, 0),
-                (8, 0)
-            ]
+            [(0, 0), (1, 0), (2, 0), (2, 1), (3, 1), (5, 1), (7, 0), (0, 0), (8, 0), (9, 0), (11, 0), (8, 0)]
         );
     }
 }

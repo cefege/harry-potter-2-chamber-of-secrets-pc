@@ -176,11 +176,7 @@ unsafe extern "C" {
         vert_resolution: c_uint,
     ) -> c_int;
     pub fn FT_Get_Char_Index(face: *mut FtFaceRecPrefix, charcode: c_ulong) -> c_uint;
-    pub fn FT_Load_Glyph(
-        face: *mut FtFaceRecPrefix,
-        glyph_index: c_uint,
-        load_flags: c_int,
-    ) -> c_int;
+    pub fn FT_Load_Glyph(face: *mut FtFaceRecPrefix, glyph_index: c_uint, load_flags: c_int) -> c_int;
     pub fn FT_MulFix(a: FtFixed, b: FtFixed) -> FtFixed;
 }
 
@@ -194,14 +190,8 @@ mod tests {
     // constants against the real headers at C++ compile time.
     #[test]
     fn face_rec_prefix_matches_pinned_freetype() {
-        assert_eq!(
-            core::mem::offset_of!(FtFaceRecPrefix, underline_position),
-            148
-        );
-        assert_eq!(
-            core::mem::offset_of!(FtFaceRecPrefix, underline_thickness),
-            150
-        );
+        assert_eq!(core::mem::offset_of!(FtFaceRecPrefix, underline_position), 148);
+        assert_eq!(core::mem::offset_of!(FtFaceRecPrefix, underline_thickness), 150);
         assert_eq!(core::mem::offset_of!(FtFaceRecPrefix, glyph), 152);
         assert_eq!(core::mem::offset_of!(FtFaceRecPrefix, size), 160);
         assert_eq!(core::mem::size_of::<FtFaceRecPrefix>(), 168);
@@ -222,10 +212,7 @@ mod tests {
     #[test]
     fn glyph_slot_rec_prefix_matches_pinned_freetype() {
         assert_eq!(core::mem::offset_of!(FtGlyphSlotRecPrefix, bitmap), 152);
-        assert_eq!(
-            core::mem::offset_of!(FtGlyphSlotRecPrefix, bitmap_left),
-            192
-        );
+        assert_eq!(core::mem::offset_of!(FtGlyphSlotRecPrefix, bitmap_left), 192);
         assert_eq!(core::mem::offset_of!(FtGlyphSlotRecPrefix, bitmap_top), 196);
         assert_eq!(core::mem::size_of::<FtGlyphSlotRecPrefix>(), 200);
     }

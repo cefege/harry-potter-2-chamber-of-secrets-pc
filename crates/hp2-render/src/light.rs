@@ -94,29 +94,17 @@ fn size_squared(v: FVector) -> f32 {
 
 #[inline]
 fn v_add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 #[inline]
 fn v_sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 #[inline]
 fn v_scale(a: FVector, s: f32) -> FVector {
-    FVector {
-        x: a.x * s,
-        y: a.y * s,
-        z: a.z * s,
-    }
+    FVector { x: a.x * s, y: a.y * s, z: a.z * s }
 }
 
 /// Unqualified `SqrtApprox(F)` in UnLight.cpp: `(FLOAT)appSqrt(F)`, where
@@ -204,10 +192,7 @@ impl<'a> GMath<'a> {
 // ---------------------------------------------------------------------------
 
 /// `LightDist[i]` / `LightDistInc[i]` for `i < 4096`.
-pub fn init_light_dist(
-    light_dist: &mut [f32; LIGHT_DIST_LEN],
-    light_dist_inc: &mut [f32; LIGHT_DIST_LEN],
-) {
+pub fn init_light_dist(light_dist: &mut [f32; LIGHT_DIST_LEN], light_dist_inc: &mut [f32; LIGHT_DIST_LEN]) {
     for i in 0..LIGHT_DIST_LEN {
         // S = appSqrt((FLOAT)(i+1) * (1.0f/4096)), double sqrt then FLOAT.
         let x = (i as i32 + 1) as f32 * (1.0f32 / 4096.0);
@@ -230,9 +215,7 @@ pub fn init_byte_fog(byte_fog: &mut [u8; BYTE_FOG_LEN]) {
 
 /// `FilterTab[i][j]` for `i < 128`, `j < 4`.
 #[allow(clippy::needless_range_loop)] // index loops mirror the C `for (bit...)`
-pub fn init_filter_tab(
-    check_failed: unsafe extern "C" fn(expr: *const c_char, line: i32),
-) -> FilterTab {
+pub fn init_filter_tab(check_failed: unsafe extern "C" fn(expr: *const c_char, line: i32)) -> FilterTab {
     const FILTER_WEIGHT: [[i32; 8]; 8] = [
         [0, 24, 40, 24, 0, 0, 0, 0],
         [0, 40, 64, 40, 0, 0, 0, 0],
@@ -288,15 +271,8 @@ pub fn shadow_map_gen(
     dest: &mut [u32],
 ) {
     let logical_words = shadow_mask_u * v_clamp * 2;
-    let write_words = if v_clamp == 1 {
-        shadow_mask_u * 4
-    } else {
-        logical_words
-    };
-    assert!(
-        dest.len() >= write_words,
-        "shadow destination lacks original write extent"
-    );
+    let write_words = if v_clamp == 1 { shadow_mask_u * 4 } else { logical_words };
+    assert!(dest.len() >= write_words, "shadow destination lacks original write extent");
 
     let Some(src) = src else {
         dest[..logical_words].fill(0x7F7F_7F7F);
@@ -469,17 +445,9 @@ pub struct VolumetricParams {
 
 /// Volumetric fog contribution at `vertex`. `fog_rejection` is the single shared
 /// fog-rejection state (`LightFogRejectionMethod` in UnLight.cpp), carried by the caller.
-pub fn volumetric(
-    g: &GMath<'_>,
-    info: &VolumetricParams,
-    vertex: FVector,
-    fog_rejection: &mut i32,
-) -> f32 {
+pub fn volumetric(g: &GMath<'_>, info: &VolumetricParams, vertex: FVector, fog_rejection: &mut i32) -> f32 {
     if info.ambient {
-        return min_positive(
-            g.size_approx(vertex) * info.rvol_radius * info.vol_brightness,
-            1.0,
-        );
+        return min_positive(g.size_approx(vertex) * info.rvol_radius * info.vol_brightness, 1.0);
     }
 
     let s = dot(info.location, vertex);
@@ -618,15 +586,7 @@ pub fn spatial(
     match kind {
         Spatial::None => {
             let simple = p.radius_inner == 0.0;
-            spatial_radial(
-                Spatial::None,
-                simple,
-                p,
-                light_dist_tab,
-                light_dist,
-                src,
-                dest,
-            );
+            spatial_radial(Spatial::None, simple, p, light_dist_tab, light_dist, src, dest);
         }
         other => spatial_general(g, other, p, light_dist_tab, light_dist, src, dest),
     }
@@ -661,11 +621,7 @@ impl<'a> Effect<'a> {
         light_dist_tab: &'a [f32; LIGHT_DIST_LEN],
         light_dist: &'a [f32; LIGHT_DIST_LEN],
     ) -> Self {
-        let zero = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
         let mut e = Self {
             kind,
             simple,
@@ -770,11 +726,7 @@ impl<'a> Effect<'a> {
             }
             _ => {
                 let raw = self.diffuse * self.light_dist_tab[dist_sq];
-                if self.simple {
-                    raw
-                } else {
-                    min_positive(raw, 1.0)
-                }
+                if self.simple { raw } else { min_positive(raw, 1.0) }
             }
         }
     }
@@ -791,8 +743,7 @@ impl<'a> Effect<'a> {
                 scale
             }
             Spatial::Rotor => {
-                let angle =
-                    6.0f64.mul_add((v.x as f64).atan2(v.y as f64), self.cycle_angle as f64) as f32;
+                let angle = 6.0f64.mul_add((v.x as f64).atan2(v.y as f64), self.cycle_angle as f64) as f32;
                 let mut scale = 0.5f32.mul_add(g.cos_float(angle), 0.5);
                 let d = 0.0001f32 * (sq(v.x) + sq(v.y));
                 if d < 1.0 {
@@ -810,14 +761,9 @@ impl<'a> Effect<'a> {
             }
             Spatial::Shock => {
                 let dist = (8.0f32 * g.size_approx(v)) as i32;
-                let mut b = 0.1f32.mul_add(
-                    g.sin_tab(dist.wrapping_shl(5).wrapping_sub(self.cycle_ang_tab)),
-                    0.9,
-                );
-                b *= 0.1f32.mul_add(
-                    g.cos_tab(dist.wrapping_shl(4).wrapping_add(self.cycle_ang_tab)),
-                    0.9,
-                );
+                let mut b =
+                    0.1f32.mul_add(g.sin_tab(dist.wrapping_shl(5).wrapping_sub(self.cycle_ang_tab)), 0.9);
+                b *= 0.1f32.mul_add(g.cos_tab(dist.wrapping_shl(4).wrapping_add(self.cycle_ang_tab)), 0.9);
                 b *= 0.1f32.mul_add(g.sin_tab((dist >> 3).wrapping_sub(self.cycle_ang_tab)), 0.9);
                 b
             }
@@ -838,8 +784,7 @@ impl<'a> Effect<'a> {
                 0.5f32.mul_add(g.cos_float(p + self.cycle_angle), 0.5)
             }
             Spatial::Spotlight => {
-                let t = (self.vdot_v * self.rsine)
-                    .mul_add(g.div_sqrt_approx(self.size_sq), -self.sine_rsine);
+                let t = (self.vdot_v * self.rsine).mul_add(g.div_sqrt_approx(self.size_sq), -self.sine_rsine);
                 sq(t)
             }
             Spatial::None | Spatial::Cylinder | Spatial::NonIncidence | Spatial::Shell => 1.0,
@@ -919,10 +864,7 @@ fn spatial_radial(
 
     // Vertex = VertexBase - Location + VertexDU*MinU + VertexDV*MinV.
     let vertex = v_add(
-        v_add(
-            v_sub(p.vertex_base, p.actor_location),
-            v_scale(p.vertex_du, p.min_u as f32),
-        ),
+        v_add(v_sub(p.vertex_base, p.actor_location), v_scale(p.vertex_du, p.min_u as f32)),
         v_scale(p.vertex_dv, p.min_v as f32),
     );
     let rr = p.rradius * 4095.0;
@@ -1115,10 +1057,7 @@ pub fn light_and_fog(
         // Specular lighting.
         if p.specular > 0.0 {
             // MirrorByVector(N) = *this - N * (2.f * (*this | N)).
-            let mirror = v_sub(
-                light_vector,
-                v_scale(vert.normal, 2.0 * dot(light_vector, vert.normal)),
-            );
+            let mirror = v_sub(light_vector, v_scale(vert.normal, 2.0 * dot(light_vector, vert.normal)));
             let mut s = dot(mirror, vert.point);
             if s > 0.0 {
                 s *= s / (light_squared * point_squared);
@@ -1171,10 +1110,8 @@ pub fn light_and_fog(
                 let a = min_positive(vt.color[3] * volume_value, 1.0);
                 for c in 0..3 {
                     // VC.c * VolumeValue + Fog.c * (1-A), fused (FMA table, 0x1b2c/0x1b3c-0x1b40).
-                    vert.fog[c] = min_positive(
-                        vt.color[c].mul_add(volume_value, vert.fog[c] * (1.0 - a)),
-                        1.0,
-                    );
+                    vert.fog[c] =
+                        min_positive(vt.color[c].mul_add(volume_value, vert.fog[c] * (1.0 - a)), 1.0);
                 }
                 vert.fog[3] = min_positive(a + vert.fog[3], 1.0);
             }

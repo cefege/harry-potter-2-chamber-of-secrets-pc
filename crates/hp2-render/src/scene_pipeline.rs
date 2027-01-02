@@ -70,11 +70,7 @@ pub struct Hp2ScenePipelineArgs {
 }
 impl Default for Hp2ScenePipelineArgs {
     fn default() -> Self {
-        Self {
-            integers: [0; 8],
-            values: [0.0; 8],
-            pointers: [null_mut(); 8],
-        }
+        Self { integers: [0; 8], values: [0.0; 8], pointers: [null_mut(); 8] }
     }
 }
 #[repr(C)]
@@ -250,11 +246,7 @@ impl OcclusionOps for NativeOcclusionOps {
         packet: &mut Hp2ScenePipelineArgs,
     ) -> Result<(), RenderError> {
         let state = &*self.state;
-        if (state.invoke)(state.context, operation as u32, packet) == 0 {
-            Err(RenderError)
-        } else {
-            Ok(())
-        }
+        if (state.invoke)(state.context, operation as u32, packet) == 0 { Err(RenderError) } else { Ok(()) }
     }
 
     unsafe fn push(
@@ -265,8 +257,7 @@ impl OcclusionOps for NativeOcclusionOps {
         kind: u32,
     ) -> Result<*mut u8, RenderError> {
         let state = &*self.state;
-        allocate_stack(&state.memory, state.context, stack, bytes, alignment, kind)
-            .map_err(|_| RenderError)
+        allocate_stack(&state.memory, state.context, stack, bytes, alignment, kind).map_err(|_| RenderError)
     }
 
     unsafe fn checked_size(&self, bytes: usize, kind: u32) -> Result<usize, RenderError> {
@@ -301,14 +292,7 @@ unsafe fn surf(s: *mut OcclusionContext<'_>, i: i32) -> *mut FBspSurf {
     array::<FBspSurf>((*(*s).data).surfs).add(i as usize)
 }
 fn dot(p: FPlane, v: FVector) -> f32 {
-    hp2_core::math::vector_dot(
-        FVector {
-            x: p.x,
-            y: p.y,
-            z: p.z,
-        },
-        v,
-    )
+    hp2_core::math::vector_dot(FVector { x: p.x, y: p.y, z: p.z }, v)
 }
 fn plane_dot(p: FPlane, v: FVector) -> f32 {
     hp2_core::math::plane_dot(p, v)
@@ -321,11 +305,7 @@ fn cross(a: FVector, b: FVector) -> FVector {
 }
 fn outside(n: FBspNode, side: usize, was: i32) -> i32 {
     let csg = n.num_vertices > 0 && n.node_flags & 0x21 == 0;
-    if side != 0 {
-        (was != 0 || csg) as i32
-    } else {
-        (was != 0 && !csg) as i32
-    }
+    if side != 0 { (was != 0 || csg) as i32 } else { (was != 0 && !csg) as i32 }
 }
 fn child(n: FBspNode, side: usize) -> i32 {
     if side == 0 { n.i_back } else { n.i_front }
@@ -349,17 +329,15 @@ unsafe fn alloc_draw(
     s: *mut OcclusionContext<'_>,
     temporary: bool,
 ) -> Result<*mut FBspDrawList, RenderError> {
-    let p = (*s).ops.push(
-        if temporary {
-            (*(*s).data).mem_stack
-        } else {
-            (*(*s).data).dyn_mem_stack
-        },
-        size_of::<FBspDrawList>(),
-        crate::span::DEFAULT_ALIGNMENT as i32,
-        if temporary { 2 } else { 1 },
-    )?
-    .cast::<FBspDrawList>();
+    let p = (*s)
+        .ops
+        .push(
+            if temporary { (*(*s).data).mem_stack } else { (*(*s).data).dyn_mem_stack },
+            size_of::<FBspDrawList>(),
+            crate::span::DEFAULT_ALIGNMENT as i32,
+            if temporary { 2 } else { 1 },
+        )?
+        .cast::<FBspDrawList>();
     if temporary {
         let mut a = Hp2ScenePipelineArgs::default();
         a.pointers[0] = p.cast();
@@ -432,13 +410,10 @@ struct NodeStack {
     next: *mut NodeStack,
 }
 unsafe fn stack(s: *mut OcclusionContext<'_>, next: *mut NodeStack) -> Result<*mut NodeStack, RenderError> {
-    let p = (*s).ops.push(
-        (*(*s).data).mem_stack,
-        size_of::<NodeStack>(),
-        crate::span::DEFAULT_ALIGNMENT as i32,
-        1,
-    )?
-    .cast::<NodeStack>();
+    let p = (*s)
+        .ops
+        .push((*(*s).data).mem_stack, size_of::<NodeStack>(), crate::span::DEFAULT_ALIGNMENT as i32, 1)?
+        .cast::<NodeStack>();
     (*p).next = next;
     Ok(p)
 }
@@ -459,11 +434,7 @@ unsafe fn add_child(
     a.integers[3] = front as i32;
     a.pointers[0] = span.cast();
     a.pointers[1] = object;
-    a.pointers[2] = if (*(*s).data).toggle != 0 {
-        null_mut()
-    } else {
-        bounds as *mut _ as *mut c_void
-    };
+    a.pointers[2] = if (*(*s).data).toggle != 0 { null_mut() } else { bounds as *mut _ as *mut c_void };
     a.values[0] = if front != 0 { -1.0 } else { 1.0 };
     call(s, OcclusionOperation::CreateChild, &mut a)
 }
@@ -491,13 +462,10 @@ unsafe fn link_volume(
     let mut a = Hp2ScenePipelineArgs::default();
     a.pointers[0] = actor;
     a.pointers[1] = (*draw).volumetrics.cast();
-    a.pointers[2] = (*s).ops.push(
-        (*(*s).data).dyn_mem_stack,
-        size_of::<FActorLink>(),
-        crate::span::DEFAULT_ALIGNMENT as i32,
-        2,
-    )?
-    .cast();
+    a.pointers[2] = (*s)
+        .ops
+        .push((*(*s).data).dyn_mem_stack, size_of::<FActorLink>(), crate::span::DEFAULT_ALIGNMENT as i32, 2)?
+        .cast();
     call(s, OcclusionOperation::Link, &mut a)?;
     (*draw).volumetrics = a.pointers[0].cast();
     Ok(())
@@ -510,25 +478,18 @@ unsafe fn save_poly(
     num: i32,
     next: *mut FSavedPoly,
 ) -> Result<(), RenderError> {
-    let bytes = size_of::<FSavedPoly>()
-        .wrapping_add((num as usize).wrapping_mul(size_of::<*mut FTransform>()));
+    let bytes =
+        size_of::<FSavedPoly>().wrapping_add((num as usize).wrapping_mul(size_of::<*mut FTransform>()));
     // The outer checked-size expression precedes New<BYTE>'s own guard.
     let bytes = (*s).ops.checked_size(bytes, 0)?;
-    let saved = (*s).ops.push(
-        (*(*s).data).dyn_mem_stack,
-        bytes,
-        crate::span::DEFAULT_ALIGNMENT as i32,
-        1,
-    )?
-    .cast::<FSavedPoly>();
+    let saved = (*s)
+        .ops
+        .push((*(*s).data).dyn_mem_stack, bytes, crate::span::DEFAULT_ALIGNMENT as i32, 1)?
+        .cast::<FSavedPoly>();
     (*saved).next = next;
     (*saved).i_node = index;
     (*saved).num_pts = num;
-    ptr::copy_nonoverlapping(
-        pts,
-        ptr::addr_of_mut!((*saved).pts).cast::<*mut FTransform>(),
-        num as usize,
-    );
+    ptr::copy_nonoverlapping(pts, ptr::addr_of_mut!((*saved).pts).cast::<*mut FTransform>(), num as usize);
     (*draw).polys = saved;
     Ok(())
 }
@@ -576,13 +537,15 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
     let frame = (*(*s).data).frame.cast::<FSceneNode>();
     let mut temporary = alloc_draw(s, true)?;
     let list_count = count((*(*s).data).surfs);
-    let all = (*s).ops.push(
-        (*(*s).data).mem_stack,
-        (list_count as usize).wrapping_mul(size_of::<*mut FBspDrawList>()),
-        crate::span::DEFAULT_ALIGNMENT as i32,
-        3,
-    )?
-    .cast::<*mut FBspDrawList>();
+    let all = (*s)
+        .ops
+        .push(
+            (*(*s).data).mem_stack,
+            (list_count as usize).wrapping_mul(size_of::<*mut FBspDrawList>()),
+            crate::span::DEFAULT_ALIGNMENT as i32,
+            3,
+        )?
+        .cast::<*mut FBspDrawList>();
     ptr::write_bytes(
         all.cast::<u8>(),
         0,
@@ -601,13 +564,9 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
     active[0] = view_zone as u8;
     let mut active_count = 1usize;
     let mut active_mask = 1u64 << (view_zone as u32);
-    let volumetric = (*(*s).data).capabilities & (VOLUMETRIC | FOG_MAPS | FOG_ZONE)
-        == (VOLUMETRIC | FOG_MAPS | FOG_ZONE);
-    let poly_mask = if (*(*s).data).capabilities & PLAYER_CTRL != 0 {
-        !0
-    } else {
-        !INV
-    };
+    let volumetric =
+        (*(*s).data).capabilities & (VOLUMETRIC | FOG_MAPS | FOG_ZONE) == (VOLUMETRIC | FOG_MAPS | FOG_ZONE);
+    let poly_mask = if (*(*s).data).capabilities & PLAYER_CTRL != 0 { !0 } else { !INV };
     *(*(*s).data).first_volumetric.cast::<*mut FVolActorLink>() = null_mut();
     call(s, OcclusionOperation::Initialize, &mut a)?;
     (*((*(*s).data).zones.cast::<FZoneProperties>().add(view_zone as usize))).last_render_time =
@@ -673,11 +632,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                     (*node(s, index)).node_flags &= !0x10;
                     let mut bounds = FScreenBounds::default();
                     a.integers[0] = n.i_render_bound;
-                    a.pointers[0] = if view_zone != 0 {
-                        null_mut()
-                    } else {
-                        zones.as_mut_ptr().cast()
-                    };
+                    a.pointers[0] = if view_zone != 0 { null_mut() } else { zones.as_mut_ptr().cast() };
                     a.pointers[1] = &mut bounds as *mut _ as *mut c_void;
                     call(s, OcclusionOperation::BoundVisible, &mut a)?;
                     if a.integers[0] == 0 {
@@ -748,11 +703,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                 leaf_dynamics(s, index, front, was, zones.as_mut_ptr(), mask, volumetric)?;
                 let sign = if front != 0 { 1.0 } else { -1.0 };
                 let plane = (*node(s, index)).plane;
-                if (*frame)
-                    .view_sides
-                    .iter()
-                    .all(|v| sign * dot(plane, *v) > 0.0)
-                {
+                if (*frame).view_sides.iter().all(|v| sign * dot(plane, *v) > 0.0) {
                     pop = true;
                 }
                 if !pop {
@@ -792,19 +743,14 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                             if num == 0 {
                                 break 'polygon;
                             }
-                            if (front == 0 && flags & (TWO_SIDED | PORTAL) != 0)
-                                ^ ((*frame).mirror == -1.0)
-                            {
+                            if (front == 0 && flags & (TWO_SIDED | PORTAL) != 0) ^ ((*frame).mirror == -1.0) {
                                 for i in 0..num / 2 {
                                     ptr::swap(pts.add(i as usize), pts.add((num - i - 1) as usize));
                                 }
                             }
                             a.pointers[0] = pts.cast();
-                            a.pointers[1] = if (*node(s, index)).node_flags & 8 != 0 {
-                                span.cast()
-                            } else {
-                                null_mut()
-                            };
+                            a.pointers[1] =
+                                if (*node(s, index)).node_flags & 8 != 0 { span.cast() } else { null_mut() };
                             a.integers[0] = num;
                             call(s, OcclusionOperation::Raster, &mut a)?;
                             if a.integers[0] == 0 {
@@ -846,8 +792,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                             a.pointers[1] = span.cast();
                             a.integers[0] = (occlusion_flags & NO_OCCLUDE == 0
                                 || flags & (PORTAL | INV) == PORTAL | INV
-                                || flags & MIRROR != 0)
-                                as i32;
+                                || flags & MIRROR != 0) as i32;
                             call(s, OcclusionOperation::CopySpan, &mut a)?;
                             if a.integers[0] == 0 {
                                 (*node(s, index)).node_flags |= 8;
@@ -872,16 +817,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                 && (*frame).recursion < 3
                                 && (*(*s).data).capabilities & PLAYER_CTRL != 0
                             {
-                                add_child(
-                                    s,
-                                    1,
-                                    temp_span,
-                                    sky,
-                                    index,
-                                    zone as i32,
-                                    front,
-                                    &mut bounds,
-                                )?;
+                                add_child(s, 1, temp_span, sky, index, zone as i32, front, &mut bounds)?;
                             } else if flags & MIRROR != 0
                                 && (*frame).recursion < 3
                                 && (*(*s).data).capabilities & PLAYER_CTRL != 0
@@ -917,16 +853,15 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                 let render = flags & INV == 0;
                                 let opposite = (*node(s, index)).i_zone[1 - front] & mask;
                                 if opposite != 0 && flags & NO_OCCLUDE != 0 {
-                                    a.pointers[0] = (*(*(*s).data).zones
+                                    a.pointers[0] = (*(*(*s).data)
+                                        .zones
                                         .cast::<FZoneProperties>()
                                         .add(opposite as usize))
                                     .zone_actor;
                                     call(s, OcclusionOperation::WarpInfo, &mut a)?;
                                     let warp = a.pointers[0];
                                     let mut normal = a.integers[0] == 0 || (*frame).recursion >= 3;
-                                    if !normal
-                                        && (a.pointers[1].is_null() || a.pointers[2].is_null())
-                                    {
+                                    if !normal && (a.pointers[1].is_null() || a.pointers[2].is_null()) {
                                         a.pointers[0] = warp;
                                         call(s, OcclusionOperation::Generate, &mut a)?;
                                         a.pointers[0] = warp;
@@ -940,13 +875,9 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                             active[active_count] = opposite;
                                             active_count += 1;
                                         }
-                                        merge_span(
-                                            s,
-                                            &mut zones[opposite as usize],
-                                            temp_span,
-                                            render,
-                                        )?;
-                                        (*(*(*s).data).zones
+                                        merge_span(s, &mut zones[opposite as usize], temp_span, render)?;
+                                        (*(*(*s).data)
+                                            .zones
                                             .cast::<FZoneProperties>()
                                             .add(opposite as usize))
                                         .last_render_time = (*(*s).data).time_seconds;
@@ -977,27 +908,15 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                 draw = true;
                             }
                             if draw {
-                                let mut edges = [FVector {
-                                    x: 0.0,
-                                    y: 0.0,
-                                    z: 0.0,
-                                }; 32];
+                                let mut edges = [FVector { x: 0.0, y: 0.0, z: 0.0 }; 32];
                                 let mut edge_count = 0;
-                                if !(*(*(*s).data).first_volumetric.cast::<*mut FVolActorLink>()).is_null()
-                                {
+                                if !(*(*(*s).data).first_volumetric.cast::<*mut FVolActorLink>()).is_null() {
                                     for i in 0..num {
-                                        let previous = *pts.add(if i == 0 {
-                                            num as usize - 1
-                                        } else {
-                                            i as usize - 1
-                                        });
+                                        let previous =
+                                            *pts.add(if i == 0 { num as usize - 1 } else { i as usize - 1 });
                                         if (*previous).int_y != -1 {
-                                            let v = cross(
-                                                (**pts.add(i as usize)).point,
-                                                (*previous).point,
-                                            );
-                                            edges[edge_count] =
-                                                hp2_core::math::vector_unsafe_normal(v);
+                                            let v = cross((**pts.add(i as usize)).point, (*previous).point);
+                                            edges[edge_count] = hp2_core::math::vector_unsafe_normal(v);
                                             edge_count += 1;
                                         }
                                     }
@@ -1031,14 +950,12 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                     if !texture.is_null() {
                                         a.pointers[0] = texture;
                                         call(s, OcclusionOperation::TextureInfo, &mut a)?;
-                                        (*temporary).key =
-                                            (*temporary).key.wrapping_add(a.integers[1]);
+                                        (*temporary).key = (*temporary).key.wrapping_add(a.integers[1]);
                                         if !a.pointers[1].is_null() {
                                             a.pointers[0] = a.pointers[1];
                                             call(s, OcclusionOperation::ObjectIndex, &mut a)?;
-                                            (*temporary).key = (*temporary)
-                                                .key
-                                                .wrapping_add(a.integers[0].wrapping_shl(12));
+                                            (*temporary).key =
+                                                (*temporary).key.wrapping_add(a.integers[0].wrapping_shl(12));
                                         }
                                     }
                                     (*frame).draw[bin] = temporary;
@@ -1048,12 +965,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                     if (*(*s).data).capabilities & SPAN == 0 {
                                         save_poly(s, merge, index, pts, num, (*merge).polys)?;
                                     } else {
-                                        merge_span(
-                                            s,
-                                            ptr::addr_of_mut!((*merge).span),
-                                            temp_span,
-                                            false,
-                                        )?;
+                                        merge_span(s, ptr::addr_of_mut!((*merge).span), temp_span, false)?;
                                     }
                                     release(s, temp_span)?;
                                     let mut link =
@@ -1063,9 +975,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                                         while !other.is_null() && (*other).actor != (*link).actor {
                                             other = (*other).next;
                                         }
-                                        if other.is_null()
-                                            && volume_visible(s, link, &edges[..edge_count])?
-                                        {
+                                        if other.is_null() && volume_visible(s, link, &edges[..edge_count])? {
                                             link_volume(s, merge, (*link).actor)?;
                                         }
                                         link = (*link).next;
@@ -1097,15 +1007,7 @@ unsafe fn occlude_bsp_inner(s: *mut OcclusionContext<'_>) -> Result<(), RenderEr
                     index = original;
                     n = *node(s, index);
                     let front = (plane_dot(n.plane, origin) > 0.0) as usize;
-                    leaf_dynamics(
-                        s,
-                        index,
-                        1 - front,
-                        was,
-                        zones.as_mut_ptr(),
-                        mask,
-                        volumetric,
-                    )?;
+                    leaf_dynamics(s, index, 1 - front, was, zones.as_mut_ptr(), mask, volumetric)?;
                     if (*top).far != -1 {
                         index = (*top).far;
                         was = (*top).far_outside;
@@ -1232,16 +1134,14 @@ unsafe fn occlude_frame_inner(s: *mut OcclusionContext<'_>) -> Result<(), Render
 }
 
 pub mod helpers_core {
-    use crate::RenderError;
     use super::{Hp2SceneStackServices, allocate_stack};
+    use crate::RenderError;
     use crate::particle::{
-        FVF_OUT_XMAX, FVF_OUT_XMIN, FVF_OUT_YMAX, FVF_OUT_YMIN, ParticleFrame, compute_outcode,
-        lerp_vector, madd,
+        FVF_OUT_XMAX, FVF_OUT_XMIN, FVF_OUT_YMAX, FVF_OUT_YMIN, ParticleFrame, compute_outcode, lerp_vector,
+        madd,
     };
     use hp2_abi::render_particle::{FTransTexture, FTransform};
-    use hp2_abi::render_scene::{
-        FDynamicsCache, FSceneNode, FStampedPoint, FVert, FVolActorLink, TArrayRaw,
-    };
+    use hp2_abi::render_scene::{FDynamicsCache, FSceneNode, FStampedPoint, FVert, FVolActorLink, TArrayRaw};
     use hp2_abi::render_span::{FRasterSpan, FSpanBuffer};
     use hp2_abi::{FCoords, FVector};
     use hp2_core::math::vector_dot as dot;
@@ -1260,11 +1160,7 @@ pub mod helpers_core {
         pool: usize,
         texture: i32,
     ) -> Result<*mut FTransform, i32> {
-        let bytes = if texture == 0 {
-            size_of::<FTransform>()
-        } else {
-            size_of::<FTransTexture>()
-        };
+        let bytes = if texture == 0 { size_of::<FTransform>() } else { size_of::<FTransTexture>() };
         unsafe {
             let p = allocate_stack(
                 &s.memory,
@@ -1442,14 +1338,8 @@ pub mod helpers_core {
                         2 => madd(f.prj_ym, p.z, p.y),
                         3 => madd(f.prj_yp, p.z, -p.y),
                         _ => {
-                            dot(
-                                p,
-                                FVector {
-                                    x: f.near_clip.x,
-                                    y: f.near_clip.y,
-                                    z: f.near_clip.z,
-                                },
-                            ) - f.near_clip.w
+                            dot(p, FVector { x: f.near_clip.x, y: f.near_clip.y, z: f.near_clip.z })
+                                - f.near_clip.w
                         }
                     };
                     negative |= *d < 0.0;
@@ -1548,8 +1438,7 @@ pub mod helpers_core {
                 let index = usize::from((*p1).int_y > (*p0).int_y);
                 let (top, bot) = if index == 1 { (p0, p1) } else { (p1, p0) };
                 let adj = (*top).int_y as f32 - (*top).screen_y;
-                let fdx = 65536.0 * ((*bot).screen_x - (*top).screen_x)
-                    / ((*bot).screen_y - (*top).screen_y);
+                let fdx = 65536.0 * ((*bot).screen_x - (*top).screen_x) / ((*bot).screen_y - (*top).screen_y);
                 let mut x = madd(65536.0, (*top).screen_x, adj * fdx) as i32 as u32;
                 let dx = fdx as i32 as u32;
                 for y in (*top).int_y..(*bot).int_y {
@@ -1570,8 +1459,7 @@ pub mod helpers_core {
         pub dynamics_capacity: i32,
         pub stamp: u32,
         pub resize_points: unsafe extern "C" fn(*mut c_void, i32, *mut *mut FStampedPoint) -> i32,
-        pub resize_dynamics:
-            unsafe extern "C" fn(*mut c_void, i32, *mut *mut FDynamicsCache) -> i32,
+        pub resize_dynamics: unsafe extern "C" fn(*mut c_void, i32, *mut *mut FDynamicsCache) -> i32,
     }
     /// Grows the stamped-point and dynamics caches to the model's point and node counts.
     ///
@@ -1619,11 +1507,8 @@ pub mod helpers_core {
         pub dynamic: *mut FVolActorLink,
         pub first: *mut *mut FVolActorLink,
         pub stamp: u32,
-        pub actor: unsafe extern "C" fn(
-            *mut c_void,
-            *mut c_void,
-            *mut Hp2ScenePipelineHelperLightingActor,
-        ) -> i32,
+        pub actor:
+            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Hp2ScenePipelineHelperLightingActor) -> i32,
         /// Native placement construction only; storage is allocated by the core owner.
         pub construct_static: unsafe extern "C" fn(
             *mut c_void,
@@ -1717,7 +1602,9 @@ pub mod helpers_core {
                         *info.tag = stamp as i32;
                         let radius = 25.0 * ((info.volume_radius as i32 + 1) as f32);
                         let mut visible = true;
-                        if hp2_core::math::vector_distance_sq((*frame).coords.origin, info.location) > radius * radius {
+                        if hp2_core::math::vector_distance_sq((*frame).coords.origin, info.location)
+                            > radius * radius
+                        {
                             for plane in (*frame).view_planes {
                                 if hp2_core::math::plane_dot(plane, info.location) < -radius {
                                     visible = false;
@@ -1781,7 +1668,8 @@ pub mod helpers_core {
                     crate::span::DEFAULT_ALIGNMENT as i32,
                     2,
                 )
-            }.map_err(|_| RenderError)?;
+            }
+            .map_err(|_| RenderError)?;
             Ok(storage.cast())
         }
         unsafe fn construct_static(
@@ -1791,7 +1679,11 @@ pub mod helpers_core {
             next: *mut FVolActorLink,
             storage: *mut FVolActorLink,
         ) -> Result<(), Self::Error> {
-            if unsafe { (self.0.construct_static)(self.0.context, frame, actor, next, storage) } != 0 { Ok(()) } else { Err(RenderError) }
+            if unsafe { (self.0.construct_static)(self.0.context, frame, actor, next, storage) } != 0 {
+                Ok(())
+            } else {
+                Err(RenderError)
+            }
         }
         unsafe fn construct_dynamic(
             &mut self,
@@ -1799,7 +1691,11 @@ pub mod helpers_core {
             next: *mut FVolActorLink,
             storage: *mut FVolActorLink,
         ) -> Result<(), Self::Error> {
-            if unsafe { (self.0.construct_dynamic)(self.0.context, link, next, storage) } != 0 { Ok(()) } else { Err(RenderError) }
+            if unsafe { (self.0.construct_dynamic)(self.0.context, link, next, storage) } != 0 {
+                Ok(())
+            } else {
+                Err(RenderError)
+            }
         }
     }
 
@@ -1812,15 +1708,7 @@ pub mod helpers_core {
     pub unsafe fn leaf_lighting(a: &Hp2ScenePipelineHelperLighting) -> i32 {
         let mut ops = NativeLightingOps(a);
         match unsafe {
-            leaf_lighting_with_ops(
-                &mut ops,
-                a.frame,
-                a.lights,
-                a.first_static,
-                a.dynamic,
-                a.first,
-                a.stamp,
-            )
+            leaf_lighting_with_ops(&mut ops, a.frame, a.lights, a.first_static, a.dynamic, a.first, a.stamp)
         } {
             Ok(()) => 1,
             Err(RenderError) => 0,
@@ -1842,9 +1730,7 @@ pub mod helpers_core {
         ops: &O,
         _frame: *const FSceneNode,
     ) -> Result<*mut FTransform, RenderError> {
-        unsafe {
-            Ok(ops.push(size_of::<FTransform>(), crate::span::DEFAULT_ALIGNMENT as i32, 2)?.cast())
-        }
+        unsafe { Ok(ops.push(size_of::<FTransform>(), crate::span::DEFAULT_ALIGNMENT as i32, 2)?.cast()) }
     }
 
     unsafe fn core_project(output: *mut FTransform, frame: *const FSceneNode, point: FVector) {
@@ -1855,7 +1741,9 @@ pub mod helpers_core {
     }
 
     unsafe fn core_pipe(output: *mut FTransform, frame: *const FSceneNode, input: FVector) {
-        unsafe { crate::particle_shard::pipe_raw(output, &*frame, input); }
+        unsafe {
+            crate::particle_shard::pipe_raw(output, &*frame, input);
+        }
     }
 
     unsafe fn core_clip<O: CoreClipBspOps>(
@@ -1873,7 +1761,9 @@ pub mod helpers_core {
             let a = unsafe { *dots.add(j) };
             let b = unsafe { *dots.add(i) };
             if a >= 0.0 {
-                unsafe { *dst.add(n) = *src.add(j); }
+                unsafe {
+                    *dst.add(n) = *src.add(j);
+                }
                 n += 1;
             }
             if (a >= 0.0) != (b >= 0.0) {
@@ -1888,7 +1778,9 @@ pub mod helpers_core {
                 n += 1;
             }
         }
-        unsafe { *out_count = n as i32; }
+        unsafe {
+            *out_count = n as i32;
+        }
         Ok(())
     }
 
@@ -1929,9 +1821,19 @@ pub mod helpers_core {
             let mut src = input.scratch;
             let mut dots = [0.0f32; 24];
             for plane in 0..5usize {
-                let bit = match plane { 0 => FVF_OUT_XMIN, 1 => FVF_OUT_XMAX, 2 => FVF_OUT_YMIN, 3 => FVF_OUT_YMAX, _ => 0 };
-                if plane < 4 && all & bit == 0 { continue; }
-                if plane == 4 && (*input.frame).near_clip.w == 0.0 { continue; }
+                let bit = match plane {
+                    0 => FVF_OUT_XMIN,
+                    1 => FVF_OUT_XMAX,
+                    2 => FVF_OUT_YMIN,
+                    3 => FVF_OUT_YMAX,
+                    _ => 0,
+                };
+                if plane < 4 && all & bit == 0 {
+                    continue;
+                }
+                if plane == 4 && (*input.frame).near_clip.w == 0.0 {
+                    continue;
+                }
                 let mut negative = false;
                 for (i, d) in dots.iter_mut().enumerate().take(n as usize) {
                     let point = (*(*src.add(i))).point;
@@ -1941,11 +1843,16 @@ pub mod helpers_core {
                         1 => madd(f.prj_xp, point.z, -point.x),
                         2 => madd(f.prj_ym, point.z, point.y),
                         3 => madd(f.prj_yp, point.z, -point.y),
-                        _ => dot(point, FVector { x: f.near_clip.x, y: f.near_clip.y, z: f.near_clip.z }) - f.near_clip.w,
+                        _ => {
+                            dot(point, FVector { x: f.near_clip.x, y: f.near_clip.y, z: f.near_clip.z })
+                                - f.near_clip.w
+                        }
                     };
                     negative |= *d < 0.0;
                 }
-                if plane == 4 && !negative { continue; }
+                if plane == 4 && !negative {
+                    continue;
+                }
                 let dest = input.scratch.add((plane + 1) * input.capacity as usize);
                 core_clip(ops, input.frame, dest, src, n, dots.as_ptr(), &mut n)?;
                 if n == 0 {
@@ -1994,11 +1901,8 @@ pub mod hp2_scene_pipeline_helper_geometry {
     #[derive(Clone, Copy)]
     pub struct Hp2ScenePipelineHelperDecalLeaves {
         pub context: *mut c_void,
-        pub material: unsafe extern "C" fn(
-            *mut c_void,
-            *mut c_void,
-            *mut Hp2ScenePipelineHelperDecalMaterial,
-        ) -> i32,
+        pub material:
+            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Hp2ScenePipelineHelperDecalMaterial) -> i32,
         pub check_capacity: unsafe extern "C" fn(*mut c_void, i32) -> i32,
     }
     /// Typed decal leaves required by clipping; Core adapters retain their `CoreAccess` here.
@@ -2008,11 +1912,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
         /// # Safety
         /// `decal` must be a live decal actor and `out` must point to a writable
         /// `Hp2ScenePipelineHelperDecalMaterial`.
-        unsafe fn material(
-            &self,
-            decal: *mut c_void,
-            out: *mut Hp2ScenePipelineHelperDecalMaterial,
-        ) -> i32;
+        unsafe fn material(&self, decal: *mut c_void, out: *mut Hp2ScenePipelineHelperDecalMaterial) -> i32;
         /// Applies the source final-vertex capacity check.
         ///
         /// # Safety
@@ -2024,11 +1924,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
     struct NativeDecalClipOps(*const Hp2ScenePipelineHelperDecalLeaves);
 
     impl DecalClipOps for NativeDecalClipOps {
-        unsafe fn material(
-            &self,
-            decal: *mut c_void,
-            out: *mut Hp2ScenePipelineHelperDecalMaterial,
-        ) -> i32 {
+        unsafe fn material(&self, decal: *mut c_void, out: *mut Hp2ScenePipelineHelperDecalMaterial) -> i32 {
             let leaves = unsafe { *self.0 };
             unsafe { (leaves.material)(leaves.context, decal, out) }
         }
@@ -2147,11 +2043,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
             let xs = [x0, math::vector_add(x0, coords.x_axis)];
             let ys = [y0, math::vector_add(y0, coords.y_axis)];
             let zs = [z0, z1];
-            let zero = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            };
+            let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
             let mut points = [zero; 8];
             let mut min_z = 0.0;
             let mut max_z = 0.0;
@@ -2220,9 +2112,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
                 min_z: if min_z >= 0.0 { min_z } else { 0.0 },
                 max_z,
             };
-            if span.is_null()
-                || crate::span::box_is_visible(&*span, min_x, min_y, max_x, max_y) != 0
-            {
+            if span.is_null() || crate::span::box_is_visible(&*span, min_x, min_y, max_x, max_y) != 0 {
                 1
             } else {
                 (*stats).occluded = 1;
@@ -2237,7 +2127,10 @@ pub mod hp2_scene_pipeline_helper_geometry {
     ///
     /// # Safety
     /// All pointers must satisfy the native helper's live-storage and aliasing requirements.
-    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender ClipDecal helper parameter list")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the native URender ClipDecal helper parameter list"
+    )]
     pub unsafe fn hp2_scene_pipeline_helper_clip_decal_with(
         ops: &impl DecalClipOps,
         frame: *const FSceneNode,
@@ -2256,11 +2149,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
             let base = *surf_base;
             *num_pts = 4;
             let adj = math::vector_normalize_inline(normal).1;
-            let zero = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            };
+            let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
             let mut points = [zero; MAX_DECAL_CLIP_VERTICES];
             let mut poly_points = [zero; MAX_DECAL_CLIP_VERTICES];
             let mut dots = [0.0; MAX_DECAL_CLIP_VERTICES];
@@ -2274,8 +2163,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
             let poly_ptrs =
                 std::ptr::addr_of!((*poly).pts).cast::<*mut hp2_abi::render_particle::FTransform>();
             for (i, poly_point) in poly_points.iter_mut().enumerate().take(poly_count) {
-                *poly_point =
-                    math::vector_transform_point((**poly_ptrs.add(i)).point, (*frame).uncoords);
+                *poly_point = math::vector_transform_point((**poly_ptrs.add(i)).point, (*frame).uncoords);
             }
             let mut count = 4usize;
             let mut prev = poly_count.wrapping_sub(1);
@@ -2310,9 +2198,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
                         count += 1;
                         *num_pts = count as i32;
                         j += 1;
-                        if count >= MAX_FINAL_VERTICES
-                            && { ops.check_capacity(count as i32) } == 0
-                        {
+                        if count >= MAX_FINAL_VERTICES && { ops.check_capacity(count as i32) } == 0 {
                             return -1;
                         }
                     }
@@ -2338,15 +2224,7 @@ pub mod hp2_scene_pipeline_helper_geometry {
             if { ops.material(decal, &mut material) } == 0 {
                 return -1;
             }
-            let unlit = clamp(
-                madd(
-                    material.scale_glow,
-                    0.5,
-                    material.ambient_glow as f32 / 256.0,
-                ),
-                0.0,
-                1.0,
-            );
+            let unlit = clamp(madd(material.scale_glow, 0.5, material.ambient_glow as f32 / 256.0), 0.0, 1.0);
             *decal_points = pointers;
             let projection = particle_frame(&*frame);
             for (i, world_point) in points.iter().enumerate().take(count) {
@@ -2366,22 +2244,12 @@ pub mod hp2_scene_pipeline_helper_geometry {
                 let offset = math::vector_sub(math::vector_sub(*world_point, base), *vertices);
                 let u = math::vector_sub(*vertices.add(1), *vertices);
                 let v = math::vector_sub(*vertices.add(3), *vertices);
-                (*out).u = math::vector_dot(offset, math::vector_div(u, math::vector_size(u)))
-                    / material.draw_scale;
-                (*out).v = math::vector_dot(offset, math::vector_div(v, math::vector_size(v)))
-                    / material.draw_scale;
-                (*out).light = FPlane {
-                    x: unlit,
-                    y: unlit,
-                    z: unlit,
-                    w: 0.0,
-                };
-                (*out).fog = FPlane {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                    w: 0.0,
-                };
+                (*out).u =
+                    math::vector_dot(offset, math::vector_div(u, math::vector_size(u))) / material.draw_scale;
+                (*out).v =
+                    math::vector_dot(offset, math::vector_div(v, math::vector_size(v))) / material.draw_scale;
+                (*out).light = FPlane { x: unlit, y: unlit, z: unlit, w: 0.0 };
+                (*out).fog = FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
                 // Normal and padding deliberately retain the native static contents.
             }
             count as i32
@@ -2391,7 +2259,10 @@ pub mod hp2_scene_pipeline_helper_geometry {
     ///
     /// # Safety
     /// All pointers and callback targets must remain valid for the duration of the call.
-    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender ClipDecal callback-table entrypoint")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the native URender ClipDecal callback-table entrypoint"
+    )]
     pub unsafe fn hp2_scene_pipeline_helper_clip_decal(
         leaves: *const Hp2ScenePipelineHelperDecalLeaves,
         frame: *const FSceneNode,
@@ -2425,8 +2296,8 @@ pub mod hp2_scene_pipeline_helper_geometry {
 }
 
 pub mod helper_frames {
-    use crate::RenderError;
     use super::{Hp2SceneStackServices, allocate_stack};
+    use crate::RenderError;
     use crate::span::{self, SpanAlloc};
     use hp2_abi::render_scene::{FSceneNode, FScreenBounds, TArrayRaw};
     use hp2_abi::render_span::{FMemMark, FSpanBuffer};
@@ -2464,13 +2335,8 @@ pub mod helper_frames {
         pub editor: *const i32,
         pub show_actors: u32,
         pub dyn_light: i32,
-        pub viewport: unsafe extern "C" fn(
-            *mut c_void,
-            *mut c_void,
-            *mut i32,
-            *mut i32,
-            *mut *mut c_void,
-        ) -> i32,
+        pub viewport:
+            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut i32, *mut i32, *mut *mut c_void) -> i32,
         pub location: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut FVector) -> i32,
         pub rotation: unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i32) -> i32,
         pub fog_get: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut i32) -> i32,
@@ -2478,20 +2344,14 @@ pub mod helper_frames {
         /// Native object lifetime only; storage already belongs to hp2-core.
         pub frame_construct: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
         pub span_construct: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
-        pub coords: unsafe extern "C" fn(
-            *mut c_void,
-            *mut FSceneNode,
-            *const FVector,
-            *const c_void,
-        ) -> i32,
+        pub coords: unsafe extern "C" fn(*mut c_void, *mut FSceneNode, *const FVector, *const c_void) -> i32,
         pub size: unsafe extern "C" fn(*mut c_void, *mut FSceneNode) -> i32,
         pub zone: unsafe extern "C" fn(*mut c_void, *mut c_void, *const FVector, *mut i32) -> i32,
         pub occlude_bsp: unsafe extern "C" fn(*mut c_void, *mut FSceneNode) -> i32,
         pub occlude_frame: unsafe extern "C" fn(*mut c_void, *mut FSceneNode) -> i32,
         pub draw_frame: unsafe extern "C" fn(*mut c_void, *mut FSceneNode) -> i32,
         pub add_surface: unsafe extern "C" fn(*mut c_void, *mut TArrayRaw, i32) -> i32,
-        pub actor:
-            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Hp2ScenePipelineHelperActor) -> i32,
+        pub actor: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Hp2ScenePipelineHelperActor) -> i32,
         pub render_mode: unsafe extern "C" fn(*mut c_void, *mut c_void, i32, i32) -> i32,
         pub audio_get: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
         pub audio_render: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut FSceneNode) -> i32,
@@ -2520,10 +2380,8 @@ pub mod helper_frames {
         ///
         /// # Safety
         /// `viewport` must be the live viewport of the frame passed to `world_with`.
-        unsafe fn actor(
-            &mut self,
-            viewport: *mut c_void,
-        ) -> Result<Hp2ScenePipelineHelperActor, Self::Error>;
+        unsafe fn actor(&mut self, viewport: *mut c_void)
+        -> Result<Hp2ScenePipelineHelperActor, Self::Error>;
         /// Forces the viewport's render mode and lighting.
         ///
         /// # Safety
@@ -2580,11 +2438,7 @@ pub mod helper_frames {
         /// # Safety
         /// `actor` must be a live view actor and `canvas` the viewport's live canvas; the call must
         /// sit between `overlays_begin` and `overlays_end`.
-        unsafe fn overlays(
-            &mut self,
-            actor: *mut c_void,
-            canvas: *mut c_void,
-        ) -> Result<(), Self::Error>;
+        unsafe fn overlays(&mut self, actor: *mut c_void, canvas: *mut c_void) -> Result<(), Self::Error>;
         /// Restores the overlay render flag saved by `overlays_begin`.
         ///
         /// # Safety
@@ -2599,17 +2453,11 @@ pub mod helper_frames {
     }
     impl<'a, A: SceneStackOps> WorldMarks<'a, A> {
         unsafe fn save(allocator: &'a A, stacks: [*mut c_void; 4]) -> WorldMarks<'a, A> {
-            let mut guard = WorldMarks {
-                allocator,
-                stacks,
-                marks: [MaybeUninit::uninit(); 4],
-                saved: [false; 4],
-            };
+            let mut guard =
+                WorldMarks { allocator, stacks, marks: [MaybeUninit::uninit(); 4], saved: [false; 4] };
             for index in [2usize, 0, 1, 3] {
                 unsafe {
-                    guard
-                        .allocator
-                        .mark_save(guard.stacks[index], guard.marks[index].as_mut_ptr());
+                    guard.allocator.mark_save(guard.stacks[index], guard.marks[index].as_mut_ptr());
                 }
                 guard.saved[index] = true;
             }
@@ -2726,11 +2574,7 @@ pub mod helper_frames {
         unsafe fn mover_report(&mut self, stamp: i32, rejects: i32) -> Result<(), Self::Error> {
             unsafe { ok((self.0.mover_report)(self.0.context, stamp, rejects)) }
         }
-        unsafe fn overlays(
-            &mut self,
-            actor: *mut c_void,
-            canvas: *mut c_void,
-        ) -> Result<(), Self::Error> {
+        unsafe fn overlays(&mut self, actor: *mut c_void, canvas: *mut c_void) -> Result<(), Self::Error> {
             unsafe { ok((self.0.overlays)(self.0.context, actor, canvas)) }
         }
         unsafe fn overlays_begin(&mut self) -> Result<(), Self::Error> {
@@ -2758,21 +2602,11 @@ pub mod helper_frames {
         pub scene_count: *mut i32,
         pub master_marks: [*mut FMemMark; 3],
         pub stacks: [*mut c_void; 4],
-        pub viewport: unsafe extern "C" fn(
-            *mut c_void,
-            *mut c_void,
-            *mut i32,
-            *mut i32,
-            *mut *mut c_void,
-        ) -> i32,
+        pub viewport:
+            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut i32, *mut i32, *mut *mut c_void) -> i32,
         pub frame_construct: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
         pub span_construct: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
-        pub coords: unsafe extern "C" fn(
-            *mut c_void,
-            *mut FSceneNode,
-            *const FVector,
-            *const c_void,
-        ) -> i32,
+        pub coords: unsafe extern "C" fn(*mut c_void, *mut FSceneNode, *const FVector, *const c_void) -> i32,
         pub zone: unsafe extern "C" fn(*mut c_void, *mut c_void, *const FVector, *mut i32) -> i32,
         pub count_failure: unsafe extern "C" fn(*mut c_void) -> i32,
     }
@@ -2858,9 +2692,7 @@ pub mod helper_frames {
         f: impl FnOnce(&Alloc<'_, A>, &mut FSpanBuffer) -> Result<(), i32>,
     ) -> Result<(), RenderError> {
         let mut local = initial;
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            f(&Alloc { context, allocator }, &mut local)
-        }));
+        let result = catch_unwind(AssertUnwindSafe(|| f(&Alloc { context, allocator }, &mut local)));
         unsafe {
             dst.write(local);
         }
@@ -2876,13 +2708,9 @@ pub mod helper_frames {
         construct: impl FnOnce(*mut c_void) -> Result<(), RenderError>,
     ) -> Result<*mut T, RenderError> {
         unsafe {
-            let p = allocator.push(
-                context,
-                stack,
-                size_of::<T>(),
-                span::DEFAULT_ALIGNMENT as i32,
-                2,
-            ).map_err(|_| RenderError)?;
+            let p = allocator
+                .push(context, stack, size_of::<T>(), span::DEFAULT_ALIGNMENT as i32, 2)
+                .map_err(|_| RenderError)?;
             construct(p.cast())?;
             Ok(p.cast())
         }
@@ -2894,11 +2722,7 @@ pub mod helper_frames {
             valid_lines: 0,
             index: ptr::null_mut(),
             mem: ptr::null_mut(),
-            mark: FMemMark {
-                mem: ptr::null_mut(),
-                top: ptr::null_mut(),
-                saved_chunk: ptr::null_mut(),
-            },
+            mark: FMemMark { mem: ptr::null_mut(), top: ptr::null_mut(), saved_chunk: ptr::null_mut() },
         }
     }
     unsafe fn merge<A: SceneStackOps>(
@@ -3040,10 +2864,7 @@ pub mod helper_frames {
     /// # Safety
     /// Must pair an earlier successful `master_with` using the same `s` and `allocator`;
     /// no frame from that scene may be used afterwards.
-    pub unsafe fn finish_with<A: SceneStackOps>(
-        s: &MasterFrames,
-        allocator: &A,
-    ) -> Result<(), RenderError> {
+    pub unsafe fn finish_with<A: SceneStackOps>(s: &MasterFrames, allocator: &A) -> Result<(), RenderError> {
         unsafe {
             *s.scene_count = (*s.scene_count).wrapping_sub(1);
             if *s.scene_count == 0 {
@@ -3067,26 +2888,10 @@ pub mod helper_frames {
             let xp = (b.max_x - (*frame).fx2) * (*frame).r_proj.z;
             let ym = (b.min_y - (*frame).fy2) * -(*frame).r_proj.z;
             let yp = (b.max_y - (*frame).fy2) * (*frame).r_proj.z;
-            (*frame).prj_xm = if merging {
-                native_max((*frame).prj_xm, xm)
-            } else {
-                xm
-            };
-            (*frame).prj_xp = if merging {
-                native_max((*frame).prj_xp, xp)
-            } else {
-                xp
-            };
-            (*frame).prj_ym = if merging {
-                native_max((*frame).prj_ym, ym)
-            } else {
-                ym
-            };
-            (*frame).prj_yp = if merging {
-                native_max((*frame).prj_yp, yp)
-            } else {
-                yp
-            };
+            (*frame).prj_xm = if merging { native_max((*frame).prj_xm, xm) } else { xm };
+            (*frame).prj_xp = if merging { native_max((*frame).prj_xp, xp) } else { xp };
+            (*frame).prj_ym = if merging { native_max((*frame).prj_ym, ym) } else { ym };
+            (*frame).prj_yp = if merging { native_max((*frame).prj_yp, yp) } else { yp };
         }
     }
     /// Placement lifetimes and scene sizing for the shared child-frame algorithm.
@@ -3127,7 +2932,10 @@ pub mod helper_frames {
     /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
     /// `screen` null or a valid `FScreenBounds`, `out` writable, and `s.stacks[2]` the active
     /// scene stack.
-    #[expect(clippy::too_many_arguments, reason = "mirrors the native URender child-frame (mirror/portal) creation parameter list")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "mirrors the native URender child-frame (mirror/portal) creation parameter list"
+    )]
     pub unsafe fn child(
         s: &Hp2ScenePipelineHelperFrames,
         parent: *mut FSceneNode,
@@ -3143,8 +2951,20 @@ pub mod helper_frames {
     ) -> Result<(), RenderError> {
         unsafe {
             child_with(
-                &NativeStackOps(s), &NativeChildFrameOps(s), s.context, s.stacks[2],
-                parent, spans, level, surf, zone, mirror, near, coords, screen, out,
+                &NativeStackOps(s),
+                &NativeChildFrameOps(s),
+                s.context,
+                s.stacks[2],
+                parent,
+                spans,
+                level,
+                surf,
+                zone,
+                mirror,
+                near,
+                coords,
+                screen,
+                out,
             )
         }
     }
@@ -3154,7 +2974,10 @@ pub mod helper_frames {
     /// `parent` must be a live frame in the current scene, `spans` a live `FSpanBuffer`,
     /// `screen` null or a valid `FScreenBounds`, `out` writable, and `stack` the active scene
     /// stack that `allocator` and `context` serve.
-    #[expect(clippy::too_many_arguments, reason = "native child-frame parameter list plus the typed allocator, frame operations, context and stack")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "native child-frame parameter list plus the typed allocator, frame operations, context and stack"
+    )]
     pub unsafe fn child_with<A: SceneStackOps, O: ChildFrameOps>(
         allocator: &A,
         ops: &O,
@@ -3236,14 +3059,7 @@ pub mod helper_frames {
         surfaces: *mut TArrayRaw,
     ) -> Result<(), RenderError> {
         unsafe {
-            for (pitch, yaw) in [
-                (0x4000, 0),
-                (0xc000, 0),
-                (0, 0),
-                (0, 0x8000),
-                (0, 0xc000),
-                (0, 0x4000),
-            ] {
+            for (pitch, yaw) in [(0x4000, 0), (0xc000, 0), (0, 0), (0, 0x8000), (0, 0xc000), (0, 0x4000)] {
                 let mut vector_mark = MaybeUninit::<FMemMark>::uninit();
                 mem::mark_init(vector_mark.as_mut_ptr(), s.stacks[3].cast());
                 ok((s.rotation)(s.context, viewport, pitch, yaw))?;
@@ -3251,13 +3067,7 @@ pub mod helper_frames {
                 ok((s.location)(s.context, viewport, location.as_mut_ptr()))?;
                 let rotation = [pitch, yaw, 0i32];
                 let mut frame = ptr::null_mut();
-                master(
-                    s,
-                    viewport,
-                    location.assume_init(),
-                    rotation.as_ptr().cast(),
-                    &mut frame,
-                )?;
+                master(s, viewport, location.assume_init(), rotation.as_ptr().cast(), &mut frame)?;
                 let mut fog = 0;
                 ok((s.fog_get)(s.context, viewport, &mut fog))?;
                 ok((s.fog_set)(s.context, viewport, 0))?;
@@ -3291,10 +3101,7 @@ pub mod helper_frames {
     /// # Safety
     /// `frame` must be a live master frame from `master`, and `s.editor`, `s.frame_stamp`,
     /// `s.mover_rejects`, `s.ugly_flags`, `s.stacks` and the `s` callbacks must be live.
-    pub unsafe fn world(
-        s: &Hp2ScenePipelineHelperFrames,
-        frame: *mut FSceneNode,
-    ) -> Result<(), RenderError> {
+    pub unsafe fn world(s: &Hp2ScenePipelineHelperFrames, frame: *mut FSceneNode) -> Result<(), RenderError> {
         let frames = WorldFrames {
             stacks: s.stacks,
             frame_stamp: s.frame_stamp,
@@ -3308,8 +3115,8 @@ pub mod helper_frames {
 }
 
 pub mod draw {
-    use crate::RenderError;
     use super::{Hp2SceneStackServices, push_stack};
+    use crate::RenderError;
     use crate::particle::madd;
     use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use core::{ffi::c_void, ptr};
@@ -3346,12 +3153,8 @@ pub mod draw {
         pub context: *mut c_void,
         pub memory: Hp2SceneStackServices,
         pub stack: *mut c_void,
-        pub call: unsafe extern "C" fn(
-            *mut c_void,
-            u32,
-            *mut FSceneNode,
-            *mut Hp2ScenePipelineDrawPacket,
-        ) -> i32,
+        pub call:
+            unsafe extern "C" fn(*mut c_void, u32, *mut FSceneNode, *mut Hp2ScenePipelineDrawPacket) -> i32,
     }
     /// Typed allocator and leaf host for the shared complete scene draw policy.
     /// Native FFI remains an adapter; canonical Core can implement this without
@@ -3431,13 +3234,7 @@ pub mod draw {
     }
     const _: () = assert!(core::mem::size_of::<Hp2ScenePipelineDrawDecal>() == 72);
     unsafe fn decal_at(surf: *mut FBspSurf, i: usize) -> *mut Hp2ScenePipelineDrawDecal {
-        unsafe {
-            (*surf)
-                .decals
-                .data
-                .cast::<Hp2ScenePipelineDrawDecal>()
-                .add(i)
-        }
+        unsafe { (*surf).decals.data.cast::<Hp2ScenePipelineDrawDecal>().add(i) }
     }
     type Result<T = ()> = core::result::Result<T, RenderError>;
     #[repr(u32)]
@@ -3538,11 +3335,12 @@ pub mod draw {
     // An unactivated appearing surface must not draw. A zero-contribution
     // blend is not guaranteed when its texture contains non-opaque alpha.
     fn pending_lumos_appear(flags: u32) -> bool {
-        flags & super::LUMOS == super::LUMOS
-            && flags & 0x00200000 != 0
-            && flags & super::LUMOS_ON == 0
+        flags & super::LUMOS == super::LUMOS && flags & 0x00200000 != 0 && flags & super::LUMOS_ON == 0
     }
-    unsafe fn lumos_player(s: &dyn DrawOps, frame: *mut FSceneNode) -> Result<Option<Hp2ScenePipelineDrawPacket>> {
+    unsafe fn lumos_player(
+        s: &dyn DrawOps,
+        frame: *mut FSceneNode,
+    ) -> Result<Option<Hp2ScenePipelineDrawPacket>> {
         let player = unsafe { call(s, frame, LUMOS, &[], &[0, 0, 0, 0, 0, 1], &[]) }?;
         if player.n[3] == 0 {
             return Ok(None);
@@ -3551,11 +3349,7 @@ pub mod draw {
         Ok(Some(state))
     }
     fn vec(f: &[f32]) -> FVector {
-        FVector {
-            x: f[0],
-            y: f[1],
-            z: f[2],
-        }
+        FVector { x: f[0], y: f[1], z: f[2] }
     }
     // Match UnTemplate::Sort, including exchanges of equal keys. Rust's sort
     // intentionally has different equal-key ordering and must not replace this.
@@ -3631,11 +3425,7 @@ pub mod draw {
     ) -> Result<Hp2ScenePipelineDrawPacket> {
         unsafe { call(s, f, ACTOR, &[a], &[], &[]) }
     }
-    unsafe fn texture(
-        s: &dyn DrawOps,
-        f: *mut FSceneNode,
-        t: *mut c_void,
-    ) -> Result<*mut c_void> {
+    unsafe fn texture(s: &dyn DrawOps, f: *mut FSceneNode, t: *mut c_void) -> Result<*mut c_void> {
         Ok(unsafe {
             call(
                 s,
@@ -3688,11 +3478,7 @@ pub mod draw {
     static LAST_TIME: AtomicU64 = AtomicU64::new(0);
     unsafe fn coronas(s: &dyn DrawOps, f: *mut FSceneNode) -> Result {
         let info = unsafe { call(s, f, FRAME, &[], &[], &[]) }?;
-        if info.n[4] == -1
-            || info.p[4].is_null()
-            || info.n[5] == 0
-            || unsafe { (*f).recursion } != 0
-        {
+        if info.n[4] == -1 || info.p[4].is_null() || info.n[5] == 0 || unsafe { (*f).recursion } != 0 {
             return Ok(());
         }
         let mut cache = unsafe { call(s, f, CACHE_GET, &[], &[], &[]) }?;
@@ -3704,20 +3490,13 @@ pub mod draw {
         }
         let c = cache.p[0].cast::<Corona>();
         if !TIME_READY.load(Ordering::Relaxed) {
-            LAST_TIME.store(
-                unsafe { call(s, f, NOW, &[], &[], &[]) }?.d[0].to_bits(),
-                Ordering::Relaxed,
-            );
+            LAST_TIME.store(unsafe { call(s, f, NOW, &[], &[], &[]) }?.d[0].to_bits(), Ordering::Relaxed);
             TIME_READY.store(true, Ordering::Relaxed);
         }
         let now = unsafe { call(s, f, NOW, &[], &[], &[]) }?.d[0].to_bits() as i64;
-        let delta = 3.0
-            * (now.wrapping_sub(LAST_TIME.load(Ordering::Relaxed) as i64) as f32
-                / 4294967296.0_f32);
-        LAST_TIME.store(
-            unsafe { call(s, f, NOW, &[], &[], &[]) }?.d[0].to_bits(),
-            Ordering::Relaxed,
-        );
+        let delta =
+            3.0 * (now.wrapping_sub(LAST_TIME.load(Ordering::Relaxed) as i64) as f32 / 4294967296.0_f32);
+        LAST_TIME.store(unsafe { call(s, f, NOW, &[], &[], &[]) }?.d[0].to_bits(), Ordering::Relaxed);
         for i in 0..32 {
             unsafe {
                 if !(*c.add(i)).actor.is_null() {
@@ -3760,8 +3539,7 @@ pub mod draw {
             if entry.index > count {
                 continue;
             }
-            if unsafe { call(s, f, LEVEL_ACTOR, &[], &[entry.index, 1], &[]) }?.p[0] != entry.actor
-            {
+            if unsafe { call(s, f, LEVEL_ACTOR, &[], &[entry.index, 1], &[]) }?.p[0] != entry.actor {
                 continue;
             }
             unsafe { call(s, f, VALID, &[entry.actor], &[], &[]) }?;
@@ -3787,20 +3565,8 @@ pub mod draw {
             // Native FVector operators call the existing Rust ABI separately;
             // preserve those rounded vector operations rather than fusing them.
             let hue = vec(&hue);
-            let color = vector_add(
-                hue,
-                vector_scale(
-                    vector_sub(
-                        FVector {
-                            x: 1.0,
-                            y: 1.0,
-                            z: 1.0,
-                        },
-                        hue,
-                    ),
-                    alpha,
-                ),
-            );
+            let color =
+                vector_add(hue, vector_scale(vector_sub(FVector { x: 1.0, y: 1.0, z: 1.0 }, hue), alpha));
             if legend && light.n[7] != 0 {
                 let mut j = 0;
                 loop {
@@ -3829,29 +3595,15 @@ pub mod draw {
                             ICON,
                             &[q.p[0]],
                             &[],
-                            &[
-                                madd(-0.5, sc, xx),
-                                madd(-0.5, sc, yy),
-                                sc,
-                                tint.x,
-                                tint.y,
-                                tint.z,
-                            ],
+                            &[madd(-0.5, sc, xx), madd(-0.5, sc, yy), sc, tint.x, tint.y, tint.z],
                         )
                     }?;
                     j += 1;
                 }
             }
-            let skin = if legend {
-                unsafe { actor(s, f, entry.actor) }?.p[2]
-            } else {
-                light.p[2]
-            };
-            let brightness = if legend {
-                (unsafe { (*c.add(i)).bright }) * rz
-            } else {
-                unsafe { (*c.add(i)).bright }
-            };
+            let skin = if legend { unsafe { actor(s, f, entry.actor) }?.p[2] } else { light.p[2] };
+            let brightness =
+                if legend { (unsafe { (*c.add(i)).bright }) * rz } else { unsafe { (*c.add(i)).bright } };
             let tint = vector_scale(color, brightness);
             unsafe {
                 call(
@@ -3860,26 +3612,14 @@ pub mod draw {
                     ICON,
                     &[skin],
                     &[],
-                    &[
-                        madd(-0.5, scale, x),
-                        madd(-0.5, scale, y),
-                        scale,
-                        tint.x,
-                        tint.y,
-                        tint.z,
-                    ],
+                    &[madd(-0.5, scale, x), madd(-0.5, scale, y), scale, tint.x, tint.y, tint.z],
                 )
             }?;
         }
         unsafe { call(s, f, CACHE_UNLOCK, &[cache.p[1]], &[], &[]) }?;
         Ok(())
     }
-    unsafe fn surface(
-        s: &dyn DrawOps,
-        f: *mut FSceneNode,
-        draw: *mut FBspDrawList,
-        pass: i32,
-    ) -> Result {
+    unsafe fn surface(s: &dyn DrawOps, f: *mut FSceneNode, draw: *mut FBspDrawList, pass: i32) -> Result {
         let q = unsafe { call(s, f, SURFACE, &[draw.cast()], &[], &[]) }?;
         let surf = q.p[0].cast::<FBspSurf>();
         let si = q.p[1].cast::<FSurfaceInfo>();
@@ -3978,8 +3718,7 @@ pub mod draw {
                         let mut distance = 99999.0;
                         for i in 0..unsafe { (*poly).num_pts } as usize {
                             let point = unsafe { *(*poly).pts.as_ptr().add(i) };
-                            let d =
-                                unsafe { call(s, f, DISTANCE, &[point.cast()], &[], &[]) }?.f[0];
+                            let d = unsafe { call(s, f, DISTANCE, &[point.cast()], &[], &[]) }?.f[0];
                             if d < distance {
                                 distance = d
                             }
@@ -4039,17 +3778,14 @@ pub mod draw {
                         let nodes = unsafe { (*d).nodes };
                         let mut found = nodes.array_num == 0;
                         for j in 0..nodes.array_num as usize {
-                            if unsafe { *nodes.data.cast::<i32>().add(j) }
-                                == unsafe { (*poly).i_node }
-                            {
+                            if unsafe { *nodes.data.cast::<i32>().add(j) } == unsafe { (*poly).i_node } {
                                 found = true;
                                 break;
                             }
                         }
                         if found {
-                            let clipped = unsafe {
-                                call(s, f, CLIP, &[surf.cast(), d.cast(), poly.cast()], &[], &[])
-                            }?;
+                            let clipped =
+                                unsafe { call(s, f, CLIP, &[surf.cast(), d.cast(), poly.cast()], &[], &[]) }?;
                             if clipped.n[0] != 0 {
                                 let a = unsafe { (*decal_at(surf, i)).actor };
                                 let style = unsafe { actor(s, f, a) }?.n[0];
@@ -4125,13 +3861,9 @@ pub mod draw {
                 counts[pass] += 1;
                 d = unsafe { (*d).next }
             }
-            lists[pass] = unsafe {
-                allocate(
-                    s,
-                    (counts[pass] * core::mem::size_of::<*mut FBspDrawList>()) as i32,
-                )
-            }?
-            .cast();
+            lists[pass] =
+                unsafe { allocate(s, (counts[pass] * core::mem::size_of::<*mut FBspDrawList>()) as i32) }?
+                    .cast();
             d = unsafe { (*f).draw[pass] };
             let mut i = 0;
             while !d.is_null() {
@@ -4150,8 +3882,8 @@ pub mod draw {
             n += 1;
             sprite = unsafe { (*sprite).render_next }
         }
-        let sprites = unsafe { allocate(s, (n * core::mem::size_of::<SpriteKey>()) as i32) }?
-            .cast::<SpriteKey>();
+        let sprites =
+            unsafe { allocate(s, (n * core::mem::size_of::<SpriteKey>()) as i32) }?.cast::<SpriteKey>();
         let info = unsafe { call(s, f, FRAME, &[], &[], &[]) }?;
         let span = info.n[0] != 0;
         sprite = unsafe { (*f).sprite };
@@ -4186,9 +3918,7 @@ pub mod draw {
                 let draw = unsafe { *lists[pass].add(index) };
                 if pass == 2 && span {
                     let info = unsafe { call(s, f, FRAME, &[], &[], &[]) }?;
-                    let plane = unsafe {
-                        (*info.p[0].cast::<FBspNode>().add((*draw).i_node as usize)).plane
-                    };
+                    let plane = unsafe { (*info.p[0].cast::<FBspNode>().add((*draw).i_node as usize)).plane };
                     let side = plane_dot(plane, unsafe { (*f).coords.origin });
                     let mut i = 0;
                     while i < n {
@@ -4279,13 +4009,10 @@ pub mod draw {
                 self.lock_count.set(count + 1);
             } else if op == DrawOperation::Unlock {
                 let lock = (packet.p[0], packet.n[0]);
-                if let Some(index) = self.locks[..count]
-                    .iter()
-                    .position(|entry| {
-                        let (texture, slot, _) = entry.get();
-                        (texture, slot) == lock
-                    })
-                {
+                if let Some(index) = self.locks[..count].iter().position(|entry| {
+                    let (texture, slot, _) = entry.get();
+                    (texture, slot) == lock
+                }) {
                     self.lock_count.set(count - 1);
                     self.locks[index].set(self.locks[count - 1].get());
                 }
@@ -4304,10 +4031,7 @@ pub mod draw {
                 packet.n[0] = slot;
                 // SAFETY: every entry was acquired by a successful Lock call during
                 // this synchronous traversal and remains owned by the host context.
-                let _ = unsafe {
-                    self.inner
-                        .call(DrawOperation::Unlock, frame, &mut packet)
-                };
+                let _ = unsafe { self.inner.call(DrawOperation::Unlock, frame, &mut packet) };
             }
         }
     }
@@ -4359,8 +4083,15 @@ pub mod draw {
             complex: RefCell<Vec<(u32, i32)>>,
         }
         impl DrawOps for SurfaceHost {
-            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(RenderError) }
-            unsafe fn call(&self, op: DrawOperation, _: *mut FSceneNode, p: &mut Hp2ScenePipelineDrawPacket) -> Result {
+            unsafe fn push(&self, _: usize) -> Result<*mut u8> {
+                Err(RenderError)
+            }
+            unsafe fn call(
+                &self,
+                op: DrawOperation,
+                _: *mut FSceneNode,
+                p: &mut Hp2ScenePipelineDrawPacket,
+            ) -> Result {
                 match op {
                     DrawOperation::Surface => {
                         p.p[0] = self.surf.cast();
@@ -4368,16 +4099,28 @@ pub mod draw {
                         p.p[2] = self.facet.cast();
                     }
                     DrawOperation::Lumos => match p.n[5] {
-                        0 => { p.n[0] = self.flags as i32; p.n[1] = 1; }
+                        0 => {
+                            p.n[0] = self.flags as i32;
+                            p.n[1] = 1;
+                        }
                         1 => p.n[3] = 1,
-                        2 => { p.n[4] = i32::from(self.lumos_on); p.f[0] = 512.0; }
+                        2 => {
+                            p.n[4] = i32::from(self.lumos_on);
+                            p.f[0] = 512.0;
+                        }
                         _ => panic!("unexpected Lumos query"),
                     },
                     DrawOperation::Distance => p.f[0] = 204.8,
                     DrawOperation::Complex => self.complex.borrow_mut().push((p.n[0] as u32, p.n[1])),
-                    DrawOperation::GetDefaultTexture | DrawOperation::Texture | DrawOperation::Lock
-                    | DrawOperation::Unlock | DrawOperation::Frame | DrawOperation::Transform
-                    | DrawOperation::HitPush | DrawOperation::HitPop | DrawOperation::Debug => {}
+                    DrawOperation::GetDefaultTexture
+                    | DrawOperation::Texture
+                    | DrawOperation::Lock
+                    | DrawOperation::Unlock
+                    | DrawOperation::Frame
+                    | DrawOperation::Transform
+                    | DrawOperation::HitPush
+                    | DrawOperation::HitPop
+                    | DrawOperation::Debug => {}
                     _ => panic!("unexpected surface operation: {op:?}"),
                 }
                 Ok(())
@@ -4387,10 +4130,7 @@ pub mod draw {
         fn submitted_surface(flags: u32, lumos_on: bool) -> Vec<(u32, i32)> {
             // The saved polygon has one live tail pointer, as in the real ABI.
             let mut point: hp2_abi::render_particle::FTransform = unsafe { std::mem::zeroed() };
-            let mut poly = TestPoly {
-                header: unsafe { std::mem::zeroed() },
-                points: [&mut point],
-            };
+            let mut poly = TestPoly { header: unsafe { std::mem::zeroed() }, points: [&mut point] };
             poly.header.num_pts = 1;
             let mut facet: FSurfaceFacet = unsafe { std::mem::zeroed() };
             facet.polys = &mut poly.header;
@@ -4401,8 +4141,12 @@ pub mod draw {
             info.poly_flags = flags;
             let mut draw: FBspDrawList = unsafe { std::mem::zeroed() };
             let host = SurfaceHost {
-                surf: &mut surf, info: &mut info, facet: &mut facet,
-                flags, lumos_on, complex: RefCell::new(Vec::new()),
+                surf: &mut surf,
+                info: &mut info,
+                facet: &mut facet,
+                flags,
+                lumos_on,
+                complex: RefCell::new(Vec::new()),
             };
             unsafe { surface(&host, std::ptr::null_mut(), &mut draw, 2) }.unwrap();
             host.complex.into_inner()
@@ -4416,12 +4160,16 @@ pub mod draw {
             let occlude = 0x80000000;
             for lumos_on in [false, true] {
                 assert!(submitted_surface(marker | appear, lumos_on).is_empty());
-                assert_eq!(submitted_surface(marker | appear | activated | occlude, lumos_on),
-                    vec![(marker | appear | activated, 127)]);
+                assert_eq!(
+                    submitted_surface(marker | appear | activated | occlude, lumos_on),
+                    vec![(marker | appear | activated, 127)]
+                );
                 assert_eq!(submitted_surface(marker, lumos_on), vec![(marker | occlude, 0)]);
                 // The existing f32 distance calculation truncates this value to 127.
-                assert_eq!(submitted_surface(marker | activated | occlude, lumos_on),
-                    vec![(marker | activated, 127)]);
+                assert_eq!(
+                    submitted_surface(marker | activated | occlude, lumos_on),
+                    vec![(marker | activated, 127)]
+                );
             }
         }
 
@@ -4432,34 +4180,69 @@ pub mod draw {
             span_available: Cell<bool>,
         }
         impl crate::scene_pipeline::OcclusionOps for OcclusionHost {
-            unsafe fn push(&self, _: *mut c_void, bytes: usize, _: i32, _: u32) -> std::result::Result<*mut u8, RenderError> {
+            unsafe fn push(
+                &self,
+                _: *mut c_void,
+                bytes: usize,
+                _: i32,
+                _: u32,
+            ) -> std::result::Result<*mut u8, RenderError> {
                 let mut allocation = vec![0u128; bytes.div_ceil(16)].into_boxed_slice();
                 let pointer = allocation.as_mut_ptr().cast();
                 self.allocations.borrow_mut().push(allocation);
                 Ok(pointer)
             }
-            unsafe fn checked_size(&self, bytes: usize, _: u32) -> std::result::Result<usize, RenderError> { Ok(bytes) }
-            unsafe fn call(&self, operation: crate::scene_pipeline::OcclusionOperation, _: *mut crate::scene_pipeline::Hp2ScenePipelineData, p: &mut crate::scene_pipeline::Hp2ScenePipelineArgs) -> std::result::Result<(), RenderError> {
+            unsafe fn checked_size(&self, bytes: usize, _: u32) -> std::result::Result<usize, RenderError> {
+                Ok(bytes)
+            }
+            unsafe fn call(
+                &self,
+                operation: crate::scene_pipeline::OcclusionOperation,
+                _: *mut crate::scene_pipeline::Hp2ScenePipelineData,
+                p: &mut crate::scene_pipeline::Hp2ScenePipelineArgs,
+            ) -> std::result::Result<(), RenderError> {
                 use crate::scene_pipeline::OcclusionOperation as O;
                 match operation {
-                    O::InitializeDrawList => unsafe { p.pointers[0].cast::<FBspDrawList>().write(std::mem::zeroed()) },
-                    O::WarpInfo => { p.integers[0] = 0; p.pointers[1] = std::ptr::null_mut(); p.pointers[2] = std::ptr::null_mut(); }
+                    O::InitializeDrawList => unsafe {
+                        p.pointers[0].cast::<FBspDrawList>().write(std::mem::zeroed())
+                    },
+                    O::WarpInfo => {
+                        p.integers[0] = 0;
+                        p.pointers[1] = std::ptr::null_mut();
+                        p.pointers[2] = std::ptr::null_mut();
+                    }
                     O::SkyInfo => p.pointers[0] = std::ptr::null_mut(),
                     O::ViewZone => p.integers[0] = 0,
                     O::SurfaceVisible => p.integers[0] = 1,
-                    O::Clip => { p.integers[0] = 3; p.pointers[0] = self.points.as_ptr().cast_mut().cast(); }
-                    O::Raster => { p.integers[0] = 1; p.integers[1] = 0; p.integers[2] = 1; p.integers[3] = 0; p.integers[4] = 1; }
+                    O::Clip => {
+                        p.integers[0] = 3;
+                        p.pointers[0] = self.points.as_ptr().cast_mut().cast();
+                    }
+                    O::Raster => {
+                        p.integers[0] = 1;
+                        p.integers[1] = 0;
+                        p.integers[2] = 1;
+                        p.integers[3] = 0;
+                        p.integers[4] = 1;
+                    }
                     O::CopySpan => {
                         let update = p.integers[0];
                         self.updates.borrow_mut().push(update);
                         let visible = self.span_available.get();
-                        if update != 0 && visible { self.span_available.set(false); }
+                        if update != 0 && visible {
+                            self.span_available.set(false);
+                        }
                         p.integers[0] = visible as i32;
                     }
                     O::ZoneActor => p.pointers[0] = std::ptr::null_mut(),
                     O::ObjectIndex => p.integers[0] = 0,
-                    O::Statistics | O::Snapshot | O::AllocateDynamics | O::Initialize | O::InitializeSpan
-                    | O::AllocateSpan | O::ReleaseSpan => {}
+                    O::Statistics
+                    | O::Snapshot
+                    | O::AllocateDynamics
+                    | O::Initialize
+                    | O::InitializeSpan
+                    | O::AllocateSpan
+                    | O::ReleaseSpan => {}
                     _ => panic!("unexpected occlusion operation: {operation:?}"),
                 }
                 Ok(())
@@ -4470,46 +4253,78 @@ pub mod draw {
         fn occluded_surfaces(flags: &[u32], capabilities: u32) -> (Vec<i32>, Vec<(usize, i32, u32)>) {
             use crate::scene_pipeline::{self as scene, Hp2ScenePipelineData};
             let mut point: hp2_abi::render_particle::FTransform = unsafe { std::mem::zeroed() };
-            let host = OcclusionHost { allocations: RefCell::new(Vec::new()), points: [&mut point; 3], updates: RefCell::new(Vec::new()), span_available: Cell::new(true) };
-            let mut node_data: Vec<FBspNode> = (0..flags.len()).map(|i| {
-                let mut node: FBspNode = unsafe { std::mem::zeroed() };
-                node.plane.x = 1.0; node.i_back = -1; node.i_front = -1;
-                node.i_plane = if i + 1 < flags.len() { (i + 1) as i32 } else { -1 };
-                node.i_surf = i as i32; node.i_render_bound = -1; node.i_collision_bound = -1; node.num_vertices = 3;
-                node
-            }).collect();
-            let mut surf_data: Vec<FBspSurf> = flags.iter().map(|&flags| {
-                let mut surf: FBspSurf = unsafe { std::mem::zeroed() };
-                surf.poly_flags = flags;
-                surf
-            }).collect();
+            let host = OcclusionHost {
+                allocations: RefCell::new(Vec::new()),
+                points: [&mut point; 3],
+                updates: RefCell::new(Vec::new()),
+                span_available: Cell::new(true),
+            };
+            let mut node_data: Vec<FBspNode> = (0..flags.len())
+                .map(|i| {
+                    let mut node: FBspNode = unsafe { std::mem::zeroed() };
+                    node.plane.x = 1.0;
+                    node.i_back = -1;
+                    node.i_front = -1;
+                    node.i_plane = if i + 1 < flags.len() { (i + 1) as i32 } else { -1 };
+                    node.i_surf = i as i32;
+                    node.i_render_bound = -1;
+                    node.i_collision_bound = -1;
+                    node.num_vertices = 3;
+                    node
+                })
+                .collect();
+            let mut surf_data: Vec<FBspSurf> = flags
+                .iter()
+                .map(|&flags| {
+                    let mut surf: FBspSurf = unsafe { std::mem::zeroed() };
+                    surf.poly_flags = flags;
+                    surf
+                })
+                .collect();
             let mut nodes: TArrayRaw = unsafe { std::mem::zeroed() };
-            nodes.data = node_data.as_mut_ptr().cast(); nodes.array_num = flags.len() as i32; nodes.array_max = nodes.array_num;
+            nodes.data = node_data.as_mut_ptr().cast();
+            nodes.array_num = flags.len() as i32;
+            nodes.array_max = nodes.array_num;
             let mut surfs: TArrayRaw = unsafe { std::mem::zeroed() };
-            surfs.data = surf_data.as_mut_ptr().cast(); surfs.array_num = flags.len() as i32; surfs.array_max = surfs.array_num;
-            let mut dyn_cache: Vec<FDynamicsCache> = (0..flags.len()).map(|_| unsafe { std::mem::zeroed() }).collect();
+            surfs.data = surf_data.as_mut_ptr().cast();
+            surfs.array_num = flags.len() as i32;
+            surfs.array_max = surfs.array_num;
+            let mut dyn_cache: Vec<FDynamicsCache> =
+                (0..flags.len()).map(|_| unsafe { std::mem::zeroed() }).collect();
             let mut dynamics: TArrayRaw = unsafe { std::mem::zeroed() };
-            dynamics.data = dyn_cache.as_mut_ptr().cast(); dynamics.array_num = flags.len() as i32; dynamics.array_max = dynamics.array_num;
+            dynamics.data = dyn_cache.as_mut_ptr().cast();
+            dynamics.array_num = flags.len() as i32;
+            dynamics.array_max = dynamics.array_num;
             let mut zones: [FZoneProperties; 64] = unsafe { std::mem::zeroed() };
             let mut span: hp2_abi::render_span::FSpanBuffer = unsafe { std::mem::zeroed() };
             span.valid_lines = 1;
             let mut frame: FSceneNode = unsafe { std::mem::zeroed() };
-            frame.coords.origin.x = 2.0; frame.span = &mut span;
+            frame.coords.origin.x = 2.0;
+            frame.span = &mut span;
             let mut volumetric: *mut FVolActorLink = std::ptr::null_mut();
-            let mut stamp = 0u32; let mut nodes_draw = 0u32; let mut polys_draw = 0u32;
+            let mut stamp = 0u32;
+            let mut nodes_draw = 0u32;
+            let mut polys_draw = 0u32;
             let mut data: Hp2ScenePipelineData = unsafe { std::mem::zeroed() };
             data.frame = (&mut frame as *mut FSceneNode).cast();
-            data.nodes = (&mut nodes as *mut TArrayRaw).cast(); data.surfs = (&mut surfs as *mut TArrayRaw).cast();
-            data.dynamics = (&mut dynamics as *mut TArrayRaw).cast(); data.zones = zones.as_mut_ptr().cast();
+            data.nodes = (&mut nodes as *mut TArrayRaw).cast();
+            data.surfs = (&mut surfs as *mut TArrayRaw).cast();
+            data.dynamics = (&mut dynamics as *mut TArrayRaw).cast();
+            data.zones = zones.as_mut_ptr().cast();
             data.first_volumetric = (&mut volumetric as *mut *mut FVolActorLink).cast();
-            data.stamp = &mut stamp; data.nodes_draw = &mut nodes_draw; data.polys_draw = &mut polys_draw;
+            data.stamp = &mut stamp;
+            data.nodes_draw = &mut nodes_draw;
+            data.polys_draw = &mut polys_draw;
             data.capabilities = capabilities;
             unsafe { scene::occlude_bsp_with(&mut data, &host) }.unwrap();
             let mut drawn = Vec::new();
             for bin in 0..3 {
                 let mut entry = frame.draw[bin];
                 while !entry.is_null() {
-                    unsafe { drawn.push((bin, (*entry).i_surf, (*entry).poly_flags)); entry = (*entry).next; }
+                    unsafe {
+                        drawn.push((bin, (*entry).i_surf, (*entry).poly_flags));
+                        entry = (*entry).next;
+                    }
                 }
             }
             (host.updates.into_inner(), drawn)
@@ -4522,7 +4337,7 @@ pub mod draw {
 
         #[test]
         fn texture_or_extra_flags_can_prevent_occlusion_promotion() {
-            use crate::scene_pipeline::{occlusion_surface_flags, LUMOS, LUMOS_ENABLED, LUMOS_ON, PLAYER};
+            use crate::scene_pipeline::{LUMOS, LUMOS_ENABLED, LUMOS_ON, PLAYER, occlusion_surface_flags};
             let caps = PLAYER | LUMOS_ENABLED;
             let marker = LUMOS | 0x8000 | 8;
             for added in [LUMOS_ON, 0x00200000, 1, 2, 4, 0x80, 0x10000000] {
@@ -4558,8 +4373,16 @@ pub mod draw {
             let (updates, draw) = occluded_surface(marker, caps);
             assert_eq!(updates, vec![1]);
             assert_eq!(draw, Some((1, marker)), "draw flags must retain the Lumos marker");
-            for flags in [marker | 0x00200000, marker | LUMOS_ON, marker | 1, marker | 2,
-                          marker | 4, marker | 0x80, marker | 0x10000000, marker & !0x00800000] {
+            for flags in [
+                marker | 0x00200000,
+                marker | LUMOS_ON,
+                marker | 1,
+                marker | 2,
+                marker | 4,
+                marker | 0x80,
+                marker | 0x10000000,
+                marker & !0x00800000,
+            ] {
                 let (updates, draw) = occluded_surface(flags, caps);
                 // Without PLAYER_CTRL the existing poly mask clears INV before
                 // storing draw flags; it must still prevent Lumos promotion.
@@ -4573,16 +4396,29 @@ pub mod draw {
             }
         }
 
-        struct Host { is_player: bool, state_calls: Cell<u32> }
+        struct Host {
+            is_player: bool,
+            state_calls: Cell<u32>,
+        }
         impl DrawOps for Host {
-            unsafe fn push(&self, _: usize) -> Result<*mut u8> { Err(RenderError) }
-            unsafe fn call(&self, op: DrawOperation, _: *mut FSceneNode, p: &mut Hp2ScenePipelineDrawPacket) -> Result {
+            unsafe fn push(&self, _: usize) -> Result<*mut u8> {
+                Err(RenderError)
+            }
+            unsafe fn call(
+                &self,
+                op: DrawOperation,
+                _: *mut FSceneNode,
+                p: &mut Hp2ScenePipelineDrawPacket,
+            ) -> Result {
                 assert!(op == LUMOS);
                 match p.n[5] {
                     1 => p.n[3] = i32::from(self.is_player),
                     2 => {
                         self.state_calls.set(self.state_calls.get() + 1);
-                        if p.n[3] != 0 { p.n[4] = 1; p.f[0] = 512.0; }
+                        if p.n[3] != 0 {
+                            p.n[4] = 1;
+                            p.f[0] = 512.0;
+                        }
                     }
                     _ => panic!("unexpected lumos query"),
                 }
