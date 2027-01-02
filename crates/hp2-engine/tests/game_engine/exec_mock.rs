@@ -107,16 +107,8 @@ pub struct Wiring {
     pub netmode: i32,
 }
 
-pub const BASE: Wiring = Wiring {
-    vp: false,
-    srv: false,
-    cli: true,
-    level_net: 0,
-    pend: 0,
-    lvl: true,
-    game: false,
-    netmode: 0,
-};
+pub const BASE: Wiring =
+    Wiring { vp: false, srv: false, cli: true, level_net: 0, pend: 0, lvl: true, game: false, netmode: 0 };
 
 /// Harness `exec_case` setup (everything before `begin`). Knobs are not reset here.
 pub fn wire(w: Wiring) {
@@ -300,10 +292,7 @@ unsafe extern "C" fn ex_local_svc_level(engine: *mut c_void, result_out: *mut *m
     0
 }
 
-unsafe extern "C" fn ex_local_svc_pending(
-    engine: *mut c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn ex_local_svc_pending(engine: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write({
             check_eng(engine);
@@ -323,10 +312,7 @@ unsafe extern "C" fn ex_local_svc_client(engine: *mut c_void, result_out: *mut *
     0
 }
 
-unsafe extern "C" fn ex_local_svc_client_viewport_count(
-    client: *mut c_void,
-    result_out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn ex_local_svc_client_viewport_count(client: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
         result_out.write({
             assert_eq!(addr(client), CLIENT, "UClient");
@@ -336,10 +322,7 @@ unsafe extern "C" fn ex_local_svc_client_viewport_count(
     0
 }
 
-unsafe extern "C" fn ex_local_svc_client_viewport0(
-    client: *mut c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn ex_local_svc_client_viewport0(client: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write({
             assert_eq!(addr(client), CLIENT, "UClient");
@@ -349,10 +332,7 @@ unsafe extern "C" fn ex_local_svc_client_viewport0(
     0
 }
 
-unsafe extern "C" fn ex_local_svc_level_net_driver(
-    level: *mut c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn ex_local_svc_level_net_driver(level: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write({
             assert_eq!(addr(level), LEVEL, "ULevel");
@@ -362,10 +342,7 @@ unsafe extern "C" fn ex_local_svc_level_net_driver(
     0
 }
 
-unsafe extern "C" fn ex_local_svc_level_info(
-    level: *mut c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn ex_local_svc_level_info(level: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write({
             assert_eq!(addr(level), LEVEL, "ULevel");
@@ -465,12 +442,7 @@ unsafe extern "C" fn ex_engine_set_progress(
     seconds: f32,
 ) -> i32 {
     check_eng(engine);
-    emit(&format!(
-        "set_progress {} {} {}",
-        pfs(&read_tchar(str1)),
-        pfs(&read_tchar(str2)),
-        fbits(seconds)
-    ));
+    emit(&format!("set_progress {} {} {}", pfs(&read_tchar(str1)), pfs(&read_tchar(str2)), fbits(seconds)));
 
     0
 }
@@ -530,10 +502,7 @@ unsafe extern "C" fn ex_browse_error_is_empty(error: *const c_void, result_out: 
     0
 }
 
-unsafe extern "C" fn ex_browse_error_text(
-    error: *const c_void,
-    result_out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn ex_browse_error_text(error: *const c_void, result_out: *mut *const u32) -> i32 {
     unsafe {
         result_out.write({
             // SAFETY: handle came owned by `ex_travel_scope`.
@@ -552,10 +521,7 @@ unsafe extern "C" fn ex_engine_browse(
 ) -> i32 {
     check_eng(engine);
     let r = knob(|k| k.browse_ret);
-    emit(&format!(
-        "browse {} travel={travel} ret={r}",
-        pfs(&read_tchar(url))
-    ));
+    emit(&format!("browse {} travel={travel} ret={r}", pfs(&read_tchar(url))));
     if r == 0
         && let Some(text) = knob(|k| k.browse_err.clone())
     {
@@ -579,11 +545,7 @@ unsafe extern "C" fn ex_engine_browse_last_url(engine: *mut c_void, error: *mut 
 }
 
 unsafe extern "C" fn ex_output_logf_s(_ar: *mut c_void, fmt: *const u32, arg: *const u32) -> i32 {
-    emit(&format!(
-        "logf_str {} {}",
-        pfs(&read_tchar(fmt)),
-        pfs(&read_tchar(arg))
-    ));
+    emit(&format!("logf_str {} {}", pfs(&read_tchar(fmt)), pfs(&read_tchar(arg))));
 
     0
 }
@@ -610,10 +572,7 @@ unsafe extern "C" fn ex_engine_set_client_travel_last_url(
     travel: i32,
 ) -> i32 {
     check_eng(engine);
-    emit(&format!(
-        "set_client_travel_last_url {} travel={travel}",
-        nm(addr(viewport))
-    ));
+    emit(&format!("set_client_travel_last_url {} travel={travel}", nm(addr(viewport))));
 
     0
 }
@@ -628,11 +587,7 @@ unsafe extern "C" fn ex_level_cleanup_destroyed(level: *mut c_void) -> i32 {
 unsafe extern "C" fn ex_level_save_persistent_actors(level: *mut c_void) -> i32 {
     assert_eq!(addr(level), LEVEL, "ULevel");
     let text = knob(|k| k.enter_text.clone());
-    emit(&format!(
-        "save_persistent_actors {} {}",
-        nm(addr(level)),
-        pfs(&text)
-    ));
+    emit(&format!("save_persistent_actors {} {}", nm(addr(level)), pfs(&text)));
     0
 }
 
@@ -653,10 +608,7 @@ unsafe extern "C" fn ex_level_exec(
     0
 }
 
-unsafe extern "C" fn ex_level_info_next_url_nonempty(
-    info: *mut c_void,
-    result_out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn ex_level_info_next_url_nonempty(info: *mut c_void, result_out: *mut i32) -> i32 {
     unsafe {
         result_out.write({
             assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
@@ -680,11 +632,7 @@ unsafe extern "C" fn ex_level_info_game(info: *mut c_void, result_out: *mut *mut
     unsafe {
         result_out.write({
             assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
-            if knob(|k| k.level_game) {
-                ptr(GAME)
-            } else {
-                null_mut()
-            }
+            if knob(|k| k.level_game) { ptr(GAME) } else { null_mut() }
         });
     }
     0
@@ -692,22 +640,14 @@ unsafe extern "C" fn ex_level_info_game(info: *mut c_void, result_out: *mut *mut
 
 unsafe extern "C" fn ex_level_info_server_travel(info: *mut c_void, url: *const u32) -> i32 {
     assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
-    emit(&format!(
-        "server_travel {} {}",
-        nm(addr(info)),
-        pfs(&read_tchar(url))
-    ));
+    emit(&format!("server_travel {} {}", nm(addr(info)), pfs(&read_tchar(url))));
 
     0
 }
 
 unsafe extern "C" fn ex_level_info_broadcast_message(info: *mut c_void, msg: *const u32) -> i32 {
     assert_eq!(addr(info), LEVELINFO, "ALevelInfo");
-    emit(&format!(
-        "broadcast {} {}",
-        nm(addr(info)),
-        pfs(&read_tchar(msg))
-    ));
+    emit(&format!("broadcast {} {}", nm(addr(info)), pfs(&read_tchar(msg))));
 
     0
 }
@@ -721,11 +661,7 @@ unsafe extern "C" fn ex_game_script_console_exec(
     unsafe {
         result_out.write({
             let r = knob(|k| k.script_exec_ret);
-            emit(&format!(
-                "script_console_exec {} {} ret={r}",
-                name_game(addr(game)),
-                pfs(&read_tchar(cmd))
-            ));
+            emit(&format!("script_console_exec {} {} ret={r}", name_game(addr(game)), pfs(&read_tchar(cmd))));
             r
         });
     }
@@ -761,18 +697,11 @@ unsafe extern "C" fn ex_net_driver_server_connection(
     0
 }
 
-unsafe extern "C" fn ex_find_class_any_package(
-    name: *const u32,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn ex_find_class_any_package(name: *const u32, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write({
             let has = knob(|k| k.has_class);
-            emit(&format!(
-                "find_class {} ret={}",
-                pfs(&read_tchar(name)),
-                has as i32
-            ));
+            emit(&format!("find_class {} ret={}", pfs(&read_tchar(name)), has as i32));
             if has { ptr(CLASS) } else { null_mut() }
         });
     }
@@ -803,11 +732,7 @@ unsafe extern "C" fn ex_class_is_child_of_game_info(cls: *mut c_void, result_out
     0
 }
 
-unsafe extern "C" fn ex_parse_command(
-    stream: *mut *const u32,
-    m: *const u32,
-    result_out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn ex_parse_command(stream: *mut *const u32, m: *const u32, result_out: *mut i32) -> i32 {
     unsafe {
         result_out.write(match_command(stream, m));
     }
@@ -846,11 +771,7 @@ unsafe extern "C" fn ex_app_request_exit(force: i32) -> i32 {
 }
 
 unsafe extern "C" fn ex_app_launch_url(url: *const u32, parms: *const u32) -> i32 {
-    emit(&format!(
-        "launch_url {} {}",
-        pfs(&read_tchar(url)),
-        pfs(&read_tchar(parms))
-    ));
+    emit(&format!("launch_url {} {}", pfs(&read_tchar(url)), pfs(&read_tchar(parms))));
 
     0
 }
@@ -868,11 +789,7 @@ unsafe extern "C" fn ex_localize_progress(key: *const c_char, result_out: *mut *
 }
 
 unsafe extern "C" fn ex_make_save_directory(slot: i32) -> i32 {
-    emit(if slot == 0 {
-        "make_directory \"SavePath\""
-    } else {
-        "make_directory \"SaveSlotPath\""
-    });
+    emit(if slot == 0 { "make_directory \"SavePath\"" } else { "make_directory \"SaveSlotPath\"" });
 
     0
 }
@@ -893,11 +810,7 @@ unsafe extern "C" fn ex_debugf_log_i(fmt: *const u32, value: i32) -> i32 {
 }
 
 unsafe extern "C" fn ex_debugf_log_s(fmt: *const u32, value: *const u32) -> i32 {
-    emit(&format!(
-        "debugf_str {} {}",
-        pfs(&read_tchar(fmt)),
-        pfs(&read_tchar(value))
-    ));
+    emit(&format!("debugf_str {} {}", pfs(&read_tchar(fmt)), pfs(&read_tchar(value))));
 
     0
 }
@@ -935,11 +848,7 @@ unsafe extern "C" fn ex_output_log(_ar: *mut c_void, text: *const u32) -> i32 {
 }
 
 unsafe extern "C" fn ex_output_logf_f(_ar: *mut c_void, fmt: *const u32, value: f32) -> i32 {
-    emit(&format!(
-        "logf_float {} {}",
-        pfs(&read_tchar(fmt)),
-        fbits(value)
-    ));
+    emit(&format!("logf_float {} {}", pfs(&read_tchar(fmt)), fbits(value)));
 
     0
 }
@@ -954,14 +863,7 @@ unsafe extern "C" fn ex_travel_scope(
     let mut error = ErrBuf { text: vec![0] };
     knob(|k| k.live_errors += 1);
     let result = unsafe {
-        hp2_engine::game_exec::travel(
-            &services(),
-            engine,
-            ar,
-            text,
-            branch,
-            (&raw mut error).cast(),
-        )
+        hp2_engine::game_exec::travel(&services(), engine, ar, text, branch, (&raw mut error).cast())
     };
     knob(|k| k.live_errors -= 1);
     match result {

@@ -91,16 +91,8 @@ fn fresh() -> World {
         pawn_fov: 90.0,
         maintain: 0,
         eff_fov: 90.0,
-        view_loc: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        view_rot: FRotator {
-            pitch: 0,
-            yaw: 0,
-            roll: 0,
-        },
+        view_loc: FVector { x: 0.0, y: 0.0, z: 0.0 },
+        view_rot: FRotator { pitch: 0, yaw: 0, roll: 0 },
         exec_out: String::new(),
         best: 0,
         best_weight: 0.0,
@@ -184,12 +176,7 @@ unsafe extern "C" fn cache_get_string(context: *mut c_void, result: *mut *const 
         // The fixture context owns a persistent NUL-terminated GUID.
         let key = unsafe { s16(context.cast()) };
         push(format!("cacheget:{key}"));
-        let found = WORLD.with_borrow(|w| {
-            w.ini
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, v)| v.clone())
-        });
+        let found = WORLD.with_borrow(|w| w.ini.iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone()));
         match found {
             Some(value) => keep(&value),
             None => ptr::null(),
@@ -309,13 +296,8 @@ unsafe extern "C" fn server_packages(result: *mut *const u16) -> i32 {
         if !WORLD.with_borrow(|w| w.has_serverpkg) {
             return ptr::null();
         }
-        let text = WORLD.with_borrow(|w| {
-            if w.defaults_num != 0 {
-                Some(w.export_text.clone())
-            } else {
-                None
-            }
-        });
+        let text =
+            WORLD.with_borrow(|w| if w.defaults_num != 0 { Some(w.export_text.clone()) } else { None });
         match text {
             Some(text) => {
                 push("exporttext");
@@ -334,11 +316,7 @@ unsafe extern "C" fn find_files(pattern: *const u16, result: *mut i32) -> i32 {
         let pattern = unsafe { s16(pattern) };
         push(format!("find:{pattern}"));
         let names = WORLD.with_borrow(|w| {
-            w.files
-                .iter()
-                .find(|(p, _)| *p == pattern)
-                .map(|(_, n)| n.clone())
-                .unwrap_or_default()
+            w.files.iter().find(|(p, _)| *p == pattern).map(|(_, n)| n.clone()).unwrap_or_default()
         });
         let count = names.len() as i32;
         WORLD.with_borrow_mut(|w| w.found = names);
@@ -380,10 +358,7 @@ unsafe extern "C" fn find_path_toward_best(
     result: *mut f32,
 ) -> i32 {
     let value = {
-        push(format!(
-            "findpath:clear=1,predict={}",
-            i32::from(predict != 0)
-        ));
+        push(format!("findpath:clear=1,predict={}", i32::from(predict != 0)));
         let (best, best_weight) = WORLD.with_borrow(|w| (w.best, w.best_weight));
         // SAFETY: the Rust helper passes a valid out slot.
         unsafe { *new_path = code_ptr(best) };
@@ -411,11 +386,7 @@ unsafe extern "C" fn keyboard_config_class(_this: *mut c_void, result: *mut *mut
     let value = {
         push("castviewport");
         let (vp, input) = WORLD.with_borrow(|w| (w.has_viewport, w.has_input));
-        if vp && input {
-            code_ptr(1)
-        } else {
-            ptr::null_mut()
-        }
+        if vp && input { code_ptr(1) } else { ptr::null_mut() }
     };
     unsafe { *result = value };
     0
@@ -426,12 +397,7 @@ unsafe extern "C" fn reset_config(_klass: *mut c_void) -> i32 {
     0
 }
 
-
-unsafe extern "C" fn player_exec(
-    _this: *mut c_void,
-    command: *const u16,
-    result: *mut *const u16,
-) -> i32 {
+unsafe extern "C" fn player_exec(_this: *mut c_void, command: *const u16, result: *mut *const u16) -> i32 {
     let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated command.
         let cmd = unsafe { s16(command) };
@@ -443,11 +409,7 @@ unsafe extern "C" fn player_exec(
     0
 }
 
-unsafe extern "C" fn engine_exec(
-    _this: *mut c_void,
-    command: *const u16,
-    result: *mut *const u16,
-) -> i32 {
+unsafe extern "C" fn engine_exec(_this: *mut c_void, command: *const u16, result: *mut *const u16) -> i32 {
     let value = {
         // SAFETY: the Rust helpers pass a NUL-terminated command.
         let cmd = unsafe { s16(command) };
@@ -483,10 +445,7 @@ unsafe extern "C" fn effective_fov(
     result: *mut f32,
 ) -> i32 {
     let value = {
-        push(format!(
-            "eff:auth={},x={size_x},y={size_y},m={maintain}",
-            hf(fov)
-        ));
+        push(format!("eff:auth={},x={size_x},y={size_y},m={maintain}", hf(fov)));
         WORLD.with_borrow(|w| w.eff_fov)
     };
     unsafe { *result = value };
@@ -497,16 +456,8 @@ unsafe extern "C" fn calc_view(_this: *mut c_void, loc: *mut c_void, rot: *mut c
     push("calcview");
     let (view_loc, view_rot) = WORLD.with_borrow(|w| {
         (
-            FVector {
-                x: w.view_loc.x,
-                y: w.view_loc.y,
-                z: w.view_loc.z,
-            },
-            FRotator {
-                pitch: w.view_rot.pitch,
-                yaw: w.view_rot.yaw,
-                roll: w.view_rot.roll,
-            },
+            FVector { x: w.view_loc.x, y: w.view_loc.y, z: w.view_loc.z },
+            FRotator { pitch: w.view_rot.pitch, yaw: w.view_rot.yaw, roll: w.view_rot.roll },
         )
     });
     // SAFETY: the Rust helper passes valid FVector and FRotator slots.
@@ -563,11 +514,7 @@ unsafe extern "C" fn cache_entries(out: *mut i32) -> i32 {
     0
 }
 
-unsafe extern "C" fn cache_entry_at(
-    _i: i32,
-    out_key: *mut *const u16,
-    out_value: *mut *const u16,
-) -> i32 {
+unsafe extern "C" fn cache_entry_at(_i: i32, out_key: *mut *const u16, out_value: *mut *const u16) -> i32 {
     unsafe {
         *out_key = keep("");
         *out_value = keep("");
@@ -664,9 +611,7 @@ fn services() -> Hp2PawnNativeFilesServices {
 type Out = Vec<String>;
 
 fn rec(out: &mut Out, entry: &str, case: &str, body: &str) {
-    let fx = WORLD
-        .with_borrow_mut(|w| std::mem::take(&mut w.fx))
-        .join(";");
+    let fx = WORLD.with_borrow_mut(|w| std::mem::take(&mut w.fx)).join(";");
     out.push(format!("entry={entry} case={case} {body} fx={}", qs(&fx)));
 }
 
@@ -676,17 +621,8 @@ fn next_int(out: &mut Out, case: &str, current: i32) {
     let list = WORLD.with_borrow(|w| w.registry.clone());
     push("registry:class");
     let index = files::registry_index(list.len() as i32, current);
-    let result = if index >= 0 {
-        list[index as usize].0.clone()
-    } else {
-        String::new()
-    };
-    rec(
-        out,
-        "get_next_int",
-        case,
-        &format!("result={}", qs(&result)),
-    );
+    let result = if index >= 0 { list[index as usize].0.clone() } else { String::new() };
+    rec(out, "get_next_int", case, &format!("result={}", qs(&result)));
 }
 
 /// `GetNextIntDesc` shell: same lookup, copies both the object and description.
@@ -695,29 +631,15 @@ fn next_int_desc(out: &mut Out, case: &str, current: i32) {
     let list = WORLD.with_borrow(|w| w.registry.clone());
     push("registry:class");
     let index = files::registry_index(list.len() as i32, current);
-    let (entry, desc) = if index >= 0 {
-        list[index as usize].clone()
-    } else {
-        (String::new(), String::new())
-    };
-    rec(
-        out,
-        "get_next_int_desc",
-        case,
-        &format!("entry={} desc={}", qs(&entry), qs(&desc)),
-    );
+    let (entry, desc) =
+        if index >= 0 { list[index as usize].clone() } else { (String::new(), String::new()) };
+    rec(out, "get_next_int_desc", case, &format!("entry={} desc={}", qs(&entry), qs(&desc)));
 }
 
 /// `GetCacheEntry` shell: iterates the `Cache` section, then `cache_entry_index`.
 fn cache_entry(out: &mut Out, case: &str, num: i32) {
     push("cachesec:Cache");
-    let ini = WORLD.with_borrow(|w| {
-        if w.cache_section {
-            w.ini.clone()
-        } else {
-            Vec::new()
-        }
-    });
+    let ini = WORLD.with_borrow(|w| if w.cache_section { w.ini.clone() } else { Vec::new() });
     let empty: Vec<bool> = ini.iter().map(|(_, v)| v.is_empty()).collect();
     let index = files::cache_entry_index(num, &empty);
     let (result, guid, filename) = if index >= 0 {
@@ -734,12 +656,7 @@ fn cache_entry(out: &mut Out, case: &str, num: i32) {
         out,
         "get_cache_entry",
         case,
-        &format!(
-            "result={result} guid={} filename={} order={}",
-            qs(&guid),
-            qs(&filename),
-            qs(&order)
-        ),
+        &format!("result={result} guid={} filename={} order={}", qs(&guid), qs(&filename), qs(&order)),
     );
 }
 
@@ -748,30 +665,18 @@ fn move_cache(out: &mut Out, case: &str, guid: &str, new_name: &str) {
     // SAFETY: the mock services are valid for the call.
     let context = keep(guid).cast_mut().cast();
     let moved = unsafe {
-        files::move_cache_entry(&svc, context, &wide(guid), &wide(new_name))
-            .expect("native fixture success")
+        files::move_cache_entry(&svc, context, &wide(guid), &wide(new_name)).expect("native fixture success")
     };
-    rec(
-        out,
-        "move_cache_entry",
-        case,
-        &format!("result={}", i32::from(moved)),
-    );
+    rec(out, "move_cache_entry", case, &format!("result={}", i32::from(moved)));
 }
 
 fn check_valid(out: &mut Out, case: &str, pkg: &str, mesh: &str) {
     let svc = services();
     // SAFETY: the mock services are valid for the call.
     let valid = unsafe {
-        files::check_valid_skin_package(&svc, &wide(pkg), &wide(mesh))
-            .expect("native fixture success")
+        files::check_valid_skin_package(&svc, &wide(pkg), &wide(mesh)).expect("native fixture success")
     };
-    rec(
-        out,
-        "check_valid_skin_package",
-        case,
-        &format!("result={}", i32::from(valid)),
-    );
+    rec(out, "check_valid_skin_package", case, &format!("result={}", i32::from(valid)));
 }
 
 fn update_url(out: &mut Out, case: &str, option: &str, value: &str, save: bool) {
@@ -787,14 +692,8 @@ fn update_url(out: &mut Out, case: &str, option: &str, value: &str, save: bool) 
 fn get_default_url(out: &mut Out, case: &str, option: &str) {
     let svc = services();
     // SAFETY: the mock services are valid for the call.
-    let value =
-        unsafe { files::get_default_url(&svc, &wide(option)).expect("native fixture success") };
-    rec(
-        out,
-        "get_default_url",
-        case,
-        &format!("result={}", qs(&String::from_utf16_lossy(&value))),
-    );
+    let value = unsafe { files::get_default_url(&svc, &wide(option)).expect("native fixture success") };
+    rec(out, "get_default_url", case, &format!("result={}", qs(&String::from_utf16_lossy(&value))));
 }
 
 /// `GetNextSkin` shell: `GetRegistryObjects(texture class)` then `next_skin_index`.
@@ -806,12 +705,7 @@ fn next_skin(out: &mut Out, case: &str, prefix: &str, current: &str, dir: i32) {
         Some(index) => skins[index].clone(),
         None => (String::new(), String::new()),
     };
-    rec(
-        out,
-        "get_next_skin",
-        case,
-        &format!("name={} desc={}", qs(&name), qs(&desc)),
-    );
+    rec(out, "get_next_skin", case, &format!("name={} desc={}", qs(&name), qs(&desc)));
 }
 
 fn reset_keyboard(out: &mut Out, case: &str) {
@@ -865,15 +759,9 @@ fn find_best(out: &mut Out, case: &str, weight: f32, predict: bool) {
 fn get_map_name(out: &mut Out, case: &str, prefix: &str, map: &str, dir: i32) {
     let svc = services();
     // SAFETY: the mock services are valid for the call.
-    let result = unsafe {
-        files::get_map_name(&svc, &wide(prefix), &wide(map), dir).expect("native fixture success")
-    };
-    rec(
-        out,
-        "get_map_name",
-        case,
-        &format!("result={}", qs(&String::from_utf16_lossy(&result))),
-    );
+    let result =
+        unsafe { files::get_map_name(&svc, &wide(prefix), &wide(map), dir).expect("native fixture success") };
+    rec(out, "get_map_name", case, &format!("result={}", qs(&String::from_utf16_lossy(&result))));
 }
 
 fn console_command(out: &mut Out, case: &str, command: &str) {
@@ -884,24 +772,14 @@ fn console_command(out: &mut Out, case: &str, command: &str) {
     pawn.player = if has_player { code_ptr(1) } else { ptr::null_mut() };
     let this = (&mut *pawn as *mut APlayerPawn).cast::<c_void>();
     // SAFETY: `this` backs a real, zeroed APlayerPawn; the mock services are valid for the call.
-    let result = unsafe {
-        files::console_command(&svc, this, &wide(command)).expect("native fixture success")
-    };
-    rec(
-        out,
-        "console_command",
-        case,
-        &format!("result={}", qs(&String::from_utf16_lossy(&result))),
-    );
+    let result =
+        unsafe { files::console_command(&svc, this, &wide(command)).expect("native fixture success") };
+    rec(out, "console_command", case, &format!("result={}", qs(&String::from_utf16_lossy(&result))));
 }
 
 fn screen_to_world(out: &mut Out, case: &str, sx: f32, sy: f32, sz: f32) {
     let svc = services();
-    let mut result = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let mut result = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let fov = WORLD.with_borrow(|w| w.pawn_fov);
     // SAFETY: APawn is repr(C) plain data; all-zero is valid.
     let mut pawn: Box<APawn> = Box::new(unsafe { std::mem::zeroed() });
@@ -910,28 +788,14 @@ fn screen_to_world(out: &mut Out, case: &str, sx: f32, sy: f32, sz: f32) {
     // SAFETY: `this` backs a real, zeroed APawn; the mock services are valid for the call;
     // `result` is a valid slot.
     unsafe {
-        files::screen_to_world(
-            &svc,
-            this,
-            FVector {
-                x: sx,
-                y: sy,
-                z: sz,
-            },
-            &mut result,
-        )
-        .expect("native fixture success")
+        files::screen_to_world(&svc, this, FVector { x: sx, y: sy, z: sz }, &mut result)
+            .expect("native fixture success")
     };
     rec(
         out,
         "screen_to_world",
         case,
-        &format!(
-            "result=({},{},{})",
-            hf(result.x),
-            hf(result.y),
-            hf(result.z)
-        ),
+        &format!("result=({},{},{})", hf(result.x), hf(result.y), hf(result.z)),
     );
 }
 
@@ -941,47 +805,28 @@ fn get_url_map(out: &mut Out, case: &str) {
     let value = unsafe { files::url_map(&svc, ptr::null_mut()).expect("native fixture success") };
     // SAFETY: the mock returns a buffer from `keep`, valid until the next call.
     let map = unsafe { files::units(value) };
-    rec(
-        out,
-        "get_url_map",
-        case,
-        &format!("result={}", qs(&String::from_utf16_lossy(&map))),
-    );
+    rec(out, "get_url_map", case, &format!("result={}", qs(&String::from_utf16_lossy(&map))));
 }
 
 fn get_entry_level(out: &mut Out, case: &str) {
     let svc = services();
     // SAFETY: the mock services are valid for the call.
-    let level =
-        unsafe { files::entry_level(&svc, ptr::null_mut()).expect("native fixture success") };
-    let tag = if level == code_ptr(CODE_ENTRY_LEVEL) {
-        "entry"
-    } else {
-        "other"
-    };
+    let level = unsafe { files::entry_level(&svc, ptr::null_mut()).expect("native fixture success") };
+    let tag = if level == code_ptr(CODE_ENTRY_LEVEL) { "entry" } else { "other" };
     rec(out, "get_entry_level", case, &format!("result={tag}"));
 }
 
 // ---------------------------------------------------------------- cases
 
 fn default_ini() -> Vec<(String, String)> {
-    vec![
-        ("g1".into(), "a.unr".into()),
-        ("g2".into(), String::new()),
-        ("g3".into(), "c.unr".into()),
-    ]
+    vec![("g1".into(), "a.unr".into()), ("g2".into(), String::new()), ("g3".into(), "c.unr".into())]
 }
 
 fn map_world(paths: &[&str], files: &[(&str, &[&str])]) -> impl FnOnce(&mut World) {
     let paths: Vec<String> = paths.iter().map(|p| (*p).to_owned()).collect();
     let files: Vec<(String, Vec<String>)> = files
         .iter()
-        .map(|(p, names)| {
-            (
-                (*p).to_owned(),
-                names.iter().map(|n| (*n).to_owned()).collect(),
-            )
-        })
+        .map(|(p, names)| ((*p).to_owned(), names.iter().map(|n| (*n).to_owned()).collect()))
         .collect();
     move |w: &mut World| {
         w.paths = paths;
@@ -1162,33 +1007,18 @@ fn run_all(out: &mut Out) {
     find_best(out, "f_none", 0.0, false);
 
     // get_map_name
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])]));
     get_map_name(out, "g_basic", "", "Alpha.unr", 0);
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])]));
     get_map_name(out, "g_dir_plus", "", "Beta.unr", 1);
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])]));
     get_map_name(out, "g_dir_minus", "", "Alpha.unr", -1);
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\*.unr", &["Maps\\Alpha.unr", "Maps\\Beta.unr"])]));
     get_map_name(out, "g_nomatch", "", "Zeta.unr", 0);
     setup(|w| {
         let base = map_world(
             &["Maps\\*.unr"],
-            &[
-                ("Maps\\*.unr", &["Maps\\Alpha.unr"]),
-                ("C:\\Hp2\\System/Maps\\*.unr", &["Maps\\Gamma.unr"]),
-            ],
+            &[("Maps\\*.unr", &["Maps\\Alpha.unr"]), ("C:\\Hp2\\System/Maps\\*.unr", &["Maps\\Gamma.unr"])],
         );
         base(w);
         w.cd_path = "C:\\Hp2\\".into();
@@ -1201,17 +1031,11 @@ fn run_all(out: &mut Out) {
     get_map_name(out, "g_dedupe", "", "Beta.unr", 0);
     setup(|_| {});
     get_map_name(out, "g_empty", "", "x.unr", 0);
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\Al*.unr", &["Maps\\Alpha.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\Al*.unr", &["Maps\\Alpha.unr"])]));
     get_map_name(out, "g_prefix", "Al", "Alpha.unr", 0);
     setup(map_world(&["Maps\\*.txt"], &[]));
     get_map_name(out, "g_nonunr", "", "Alpha.unr", 0);
-    setup(map_world(
-        &["Maps\\*.unr"],
-        &[("Maps\\*.unr", &["X\\Y\\Alpha.unr"])],
-    ));
+    setup(map_world(&["Maps\\*.unr"], &[("Maps\\*.unr", &["X\\Y\\Alpha.unr"])]));
     get_map_name(out, "g_stripdir", "", "Alpha.unr", 0);
 
     // console_command
@@ -1237,16 +1061,8 @@ fn run_all(out: &mut Out) {
         w.vp = (800, 600);
         w.eff_fov = 60.0;
         w.maintain = 0;
-        w.view_loc = FVector {
-            x: 10.0,
-            y: 20.0,
-            z: 30.0,
-        };
-        w.view_rot = FRotator {
-            pitch: 1000,
-            yaw: 2000,
-            roll: 3000,
-        };
+        w.view_loc = FVector { x: 10.0, y: 20.0, z: 30.0 };
+        w.view_rot = FRotator { pitch: 1000, yaw: 2000, roll: 3000 };
         w.pawn_fov = 60.0;
     });
     screen_to_world(out, "sw2", 0.0, 0.0, 1.0);
@@ -1275,10 +1091,7 @@ fn run_all(out: &mut Out) {
 }
 
 fn entry_of(line: &str) -> &str {
-    line.split_whitespace()
-        .next()
-        .and_then(|field| field.strip_prefix("entry="))
-        .unwrap_or("")
+    line.split_whitespace().next().and_then(|field| field.strip_prefix("entry=")).unwrap_or("")
 }
 
 #[test]

@@ -1,6 +1,8 @@
 use super::*;
 
-fn wide(s: &str) -> Vec<u32> { s.chars().map(u32::from).chain([0]).collect() }
+fn wide(s: &str) -> Vec<u32> {
+    s.chars().map(u32::from).chain([0]).collect()
+}
 
 #[test]
 fn stock_key_commands_edit_live_binding_and_user_cache() {
@@ -17,7 +19,10 @@ fn stock_key_commands_edit_live_binding_and_user_cache() {
     let mut output = Vec::<u32>::new();
     let mut run = |text: &str| {
         output.clear();
-        let mut sink = |units: &[u32]| { output.extend_from_slice(units); Ok(()) };
+        let mut sink = |units: &[u32]| {
+            output.extend_from_slice(units);
+            Ok(())
+        };
         let result = unsafe { exec(access, input, wide(text).as_ptr(), &mut sink) };
         (result, output.iter().copied().map(|u| char::from_u32(u).unwrap()).collect::<String>())
     };
@@ -26,11 +31,20 @@ fn stock_key_commands_edit_live_binding_and_user_cache() {
     {
         let mut sink = |_: &[u32]| Ok(());
         let command = wide("SET Input W MoveForward|button bBroomPitchUp|button bSpellLessonUp");
-        assert!(unsafe { crate::camera_owner::exec(access, &raw mut viewport, command.as_ptr(), &mut sink) }.unwrap());
+        assert!(
+            unsafe { crate::camera_owner::exec(access, &raw mut viewport, command.as_ptr(), &mut sink) }
+                .unwrap()
+        );
     }
     assert_eq!(run("KEYBINDING w").1, "MoveForward|button bBroomPitchUp|button bSpellLessonUp");
-    let cached = access.config_get_units_from(Some(&wide("User")[..4]), &wide("Engine.Input")[..12], &wide("W")[..1]).unwrap().unwrap();
-    assert_eq!(cached.iter().copied().map(|u| char::from_u32(u).unwrap()).collect::<String>(), "MoveForward|button bBroomPitchUp|button bSpellLessonUp");
+    let cached = access
+        .config_get_units_from(Some(&wide("User")[..4]), &wide("Engine.Input")[..12], &wide("W")[..1])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        cached.iter().copied().map(|u| char::from_u32(u).unwrap()).collect::<String>(),
+        "MoveForward|button bBroomPitchUp|button bSpellLessonUp"
+    );
     let path = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap())
         .join(format!("render-stock-set-input-{}/System/DefUser.ini", std::process::id()));
     let on_disk = std::fs::read_to_string(&path).unwrap();
@@ -48,9 +62,15 @@ fn stock_key_commands_edit_live_binding_and_user_cache() {
     std::fs::rename(replacement, &path).unwrap();
     assert!(run("SET Input W Jump").0.is_err());
     assert_eq!(run("KEYBINDING W").1, "");
-    let cached = access.config_get_units_from(Some(&wide("User")[..4]), &wide("Engine.Input")[..12], &wide("W")[..1]).unwrap().unwrap();
+    let cached = access
+        .config_get_units_from(Some(&wide("User")[..4]), &wide("Engine.Input")[..12], &wide("W")[..1])
+        .unwrap()
+        .unwrap();
     assert!(cached.is_empty());
-    let defaults = unsafe { access.default_object((*input.cast::<UObject>()).class.cast()).unwrap().cast::<UInput>() };
-    let default_text = unsafe { hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(&(*defaults).bindings[index])) };
+    let defaults =
+        unsafe { access.default_object((*input.cast::<UObject>()).class.cast()).unwrap().cast::<UInput>() };
+    let default_text = unsafe {
+        hp2_core::native_text::code_units(hp2_core::native_text::fstring_units(&(*defaults).bindings[index]))
+    };
     assert!(default_text.is_empty(), "failed publication leaves class defaults unchanged");
 }

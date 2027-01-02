@@ -15,9 +15,8 @@ use std::ffi::{CStr, c_void};
 use std::ptr::null_mut;
 
 use hp2_abi::engine::generated::{
-    AActor, CFSkelHeader, FAnalogTrack, FBox as FBoxRaw, FMeshAnimSeq, FMeshBone, FMeshFace,
-    FNamedBone, FPlace, MotionChunk, TArrayRaw, TRefArrayRaw, UAnimation, USkeletalMesh,
-    VBoneInfIndex, VBoneInfluence,
+    AActor, CFSkelHeader, FAnalogTrack, FBox as FBoxRaw, FMeshAnimSeq, FMeshBone, FMeshFace, FNamedBone,
+    FPlace, MotionChunk, TArrayRaw, TRefArrayRaw, UAnimation, USkeletalMesh, VBoneInfIndex, VBoneInfluence,
 };
 use hp2_abi::{FCoords, FVector};
 
@@ -47,11 +46,7 @@ const CFSKEL_HEADER_SIZE: usize = 168;
 const CACHE_BYTES_PER_BONE: usize = 4 + 28;
 /// `NAME_None` as stored in `[u8; 4]` name fields.
 const NAME_NONE: [u8; 4] = [0; 4];
-const ZERO_V: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO_V: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 
 /// First checked native failure. The native boundary retains the exception.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,39 +57,24 @@ pub type SkelResult<T> = Result<T, SkelError>;
 pub trait SkelHost {
     fn sin_tab(&self, index: i32) -> f32;
     /// Whether this draw requests skeletal basis diagnostics.
-    fn trace_bases_enabled(&self) -> bool { false }
+    fn trace_bases_enabled(&self) -> bool {
+        false
+    }
     /// Observe the computed bases without affecting skeletal evaluation.
     fn trace_bases(&self, _bases: &[FCoords]) {}
     fn cos_tab(&self, index: i32) -> f32;
     fn cache_get(&self, owner: *const AActor, item: &mut *mut c_void) -> SkelResult<*mut u8>;
-    fn cache_create(
-        &self,
-        owner: *const AActor,
-        bytes: usize,
-        item: &mut *mut c_void,
-    ) -> SkelResult<*mut u8>;
+    fn cache_create(&self, owner: *const AActor, bytes: usize, item: &mut *mut c_void)
+    -> SkelResult<*mut u8>;
     fn cache_flush(&self, owner: *const AActor) -> SkelResult<()>;
     fn cache_unlock(&self, item: *mut c_void) -> SkelResult<()>;
     fn warn_missing_link(&self, mesh: *const USkeletalMesh, bone: usize) -> SkelResult<()>;
     fn remove_aux(&self, owner: *mut AActor, index: usize, channel: *mut AActor) -> SkelResult<()>;
-    fn debug_pivots(
-        &self,
-        mesh: *mut USkeletalMesh,
-        bases: *const FCoords,
-        num: usize,
-    ) -> SkelResult<()>;
+    fn debug_pivots(&self, mesh: *mut USkeletalMesh, bases: *const FCoords, num: usize) -> SkelResult<()>;
     fn debug_influences(&self, mesh: *mut USkeletalMesh) -> SkelResult<()>;
     fn fail_check(&self, expr: &CStr) -> SkelResult<()>;
-    fn animation_sequence(
-        &self,
-        anim: *mut UAnimation,
-        name: [u8; 4],
-    ) -> SkelResult<*const FMeshAnimSeq>;
-    fn animation_movement(
-        &self,
-        anim: *mut UAnimation,
-        name: [u8; 4],
-    ) -> SkelResult<*const MotionChunk>;
+    fn animation_sequence(&self, anim: *mut UAnimation, name: [u8; 4]) -> SkelResult<*const FMeshAnimSeq>;
+    fn animation_movement(&self, anim: *mut UAnimation, name: [u8; 4]) -> SkelResult<*const MotionChunk>;
     /// Native TCacheItem lifetime, including unlock during exception propagation.
     fn with_cache<R>(
         &self,
@@ -104,17 +84,10 @@ pub trait SkelHost {
     /// Original SkLinkup guard surrounds the Rust link-up policy.
     fn with_linkup<R>(&self, body: impl FnOnce() -> SkelResult<R>) -> SkelResult<R>;
     /// Native TArray<FCoords>, constructed only after the cache lookup and check.
-    fn with_bases<R>(
-        &self,
-        num: usize,
-        body: impl FnOnce(*mut FCoords) -> SkelResult<R>,
-    ) -> SkelResult<R>;
+    fn with_bases<R>(&self, num: usize, body: impl FnOnce(*mut FCoords) -> SkelResult<R>) -> SkelResult<R>;
     /// Native AddZeroed TArray<FVector>, only on the multi-bone path.
-    fn with_vertices<R>(
-        &self,
-        num: usize,
-        body: impl FnOnce(*mut FVector) -> SkelResult<R>,
-    ) -> SkelResult<R>;
+    fn with_vertices<R>(&self, num: usize, body: impl FnOnce(*mut FVector) -> SkelResult<R>)
+    -> SkelResult<R>;
 }
 
 fn check_failed<H: SkelHost>(host: &H, expr: &CStr) -> SkelResult<()> {
@@ -125,10 +98,7 @@ fn check_failed<H: SkelHost>(host: &H, expr: &CStr) -> SkelResult<()> {
 fn with_trig<H: SkelHost, R>(host: &H, f: impl FnOnce(&Trig) -> R) -> R {
     let sin = |i: i32| host.sin_tab(i);
     let cos = |i: i32| host.cos_tab(i);
-    f(&Trig {
-        sin: &sin,
-        cos: &cos,
-    })
+    f(&Trig { sin: &sin, cos: &cos })
 }
 
 /// Element view of an engine `TArray` (empty when unallocated).
@@ -137,9 +107,7 @@ fn with_trig<H: SkelHost, R>(host: &H, f: impl FnOnce(&Trig) -> R) -> R {
 /// `a.data` must hold `a.num` live elements of `T` when `a.num > 0`.
 unsafe fn tarr<'a, T>(a: &TArrayRaw) -> &'a [T] {
     match usize::try_from(a.num) {
-        Ok(n) if n > 0 && !a.data.is_null() => unsafe {
-            std::slice::from_raw_parts(a.data.cast::<T>(), n)
-        },
+        Ok(n) if n > 0 && !a.data.is_null() => unsafe { std::slice::from_raw_parts(a.data.cast::<T>(), n) },
         _ => &[],
     }
 }
@@ -150,9 +118,7 @@ unsafe fn tarr<'a, T>(a: &TArrayRaw) -> &'a [T] {
 /// `a.data` must hold `a.num` live elements of `T` when `a.num > 0`.
 unsafe fn tref<'a, T>(a: &TRefArrayRaw) -> &'a [T] {
     match usize::try_from(a.num) {
-        Ok(n) if n > 0 && !a.data.is_null() => unsafe {
-            std::slice::from_raw_parts(a.data.cast::<T>(), n)
-        },
+        Ok(n) if n > 0 && !a.data.is_null() => unsafe { std::slice::from_raw_parts(a.data.cast::<T>(), n) },
         _ => &[],
     }
 }
@@ -204,48 +170,29 @@ pub struct Quat {
     pub w: f32,
 }
 
-const QUAT_IDENTITY: Quat = Quat {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-    w: 1.0,
-};
+const QUAT_IDENTITY: Quat = Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 };
 
 impl Quat {
     /// `FQuat(X, Y, Z)`: W is rebuilt from the unit-length constraint.
     pub fn from_xyz(x: f32, y: f32, z: f32) -> Quat {
         // Max(0, 1 - X*X - Y*Y - Z*Z), fused left to right.
         let sq = (-z).mul_add(z, (-y).mul_add(y, (-x).mul_add(x, 1.0)));
-        Quat {
-            x,
-            y,
-            z,
-            w: app_sqrt(prim::max_f(0.0, sq) as f64) as f32,
-        }
+        Quat { x, y, z, w: app_sqrt(prim::max_f(0.0, sq) as f64) as f32 }
     }
 
     /// `FQuat::Vector()`.
     fn vector(self) -> FVector {
-        if self.w < 0.0 {
-            prim::v3(-self.x, -self.y, -self.z)
-        } else {
-            prim::v3(self.x, self.y, self.z)
-        }
+        if self.w < 0.0 { prim::v3(-self.x, -self.y, -self.z) } else { prim::v3(self.x, self.y, self.z) }
     }
 
     /// `FQuat::operator|` (dot product), fused left to right.
     fn dot(self, q: Quat) -> f32 {
-        self.w
-            .mul_add(q.w, self.z.mul_add(q.z, self.x.mul_add(q.x, self.y * q.y)))
+        self.w.mul_add(q.w, self.z.mul_add(q.z, self.x.mul_add(q.x, self.y * q.y)))
     }
 
     /// `FQuat::Normalize`; returns false when the quaternion collapsed.
     fn normalize(&mut self) -> bool {
-        let sq = self.w.mul_add(
-            self.w,
-            self.z
-                .mul_add(self.z, self.x.mul_add(self.x, self.y * self.y)),
-        );
+        let sq = self.w.mul_add(self.w, self.z.mul_add(self.z, self.x.mul_add(self.x, self.y * self.y)));
         if (sq - 1.0).abs() > DELTA {
             if sq >= DELTA {
                 let scale = sq.mul_add(-0.5, 1.5);
@@ -307,28 +254,14 @@ pub struct Place {
     pub pos: FVector,
 }
 
-const PLACE_IDENTITY: Place = Place {
-    q: QUAT_IDENTITY,
-    pos: ZERO_V,
-};
+const PLACE_IDENTITY: Place = Place { q: QUAT_IDENTITY, pos: ZERO_V };
 
 fn place_of(p: &FPlace) -> Place {
-    Place {
-        q: Quat {
-            x: p.quat[0],
-            y: p.quat[1],
-            z: p.quat[2],
-            w: p.quat[3],
-        },
-        pos: p.pos,
-    }
+    Place { q: Quat { x: p.quat[0], y: p.quat[1], z: p.quat[2], w: p.quat[3] }, pos: p.pos }
 }
 
 fn raw_place(p: Place) -> FPlace {
-    FPlace {
-        quat: [p.q.x, p.q.y, p.q.z, p.q.w],
-        pos: p.pos,
-    }
+    FPlace { quat: [p.q.x, p.q.y, p.q.z, p.q.w], pos: p.pos }
 }
 
 /// `FCoords(const FPlace&)` (UnMath.cpp 305–326).
@@ -356,10 +289,7 @@ fn coords_from_place(p: Place) -> FCoords {
 
 /// `FPlace operator<<` (UnMath.h 2929–2932).
 fn place_shl(a: Place, b: Place) -> Place {
-    Place {
-        q: quat_shl(a.q, b.q),
-        pos: coords::vec_times_coords(a.pos, &coords_from_place(b)),
-    }
+    Place { q: quat_shl(a.q, b.q), pos: coords::vec_times_coords(a.pos, &coords_from_place(b)) }
 }
 
 /// `FTriple` (UnMath.h 2196–2202).
@@ -401,11 +331,7 @@ fn inverse(c: &FCoords) -> FCoords {
 
 /// `FVector operator^` (UnMath.h 677–685), fused left to right.
 fn cross_fused(a: FVector, b: FVector) -> FVector {
-    prim::v3(
-        a.y.mul_add(b.z, -(a.z * b.y)),
-        a.z.mul_add(b.x, -(a.x * b.z)),
-        a.x.mul_add(b.y, -(a.y * b.x)),
-    )
+    prim::v3(a.y.mul_add(b.z, -(a.z * b.y)), a.z.mul_add(b.x, -(a.x * b.z)), a.x.mul_add(b.y, -(a.y * b.x)))
 }
 
 /// `FCoords << FScale` (UnMath.h 2896–2900).
@@ -438,20 +364,12 @@ fn interp_place(p1: Place, p2: Place, alpha: f32) -> Place {
 
 /// Engine `FBox(0)`: zero extents, invalid.
 fn zero_box() -> Aabb {
-    Aabb {
-        min: ZERO_V,
-        max: ZERO_V,
-        valid: false,
-    }
+    Aabb { min: ZERO_V, max: ZERO_V, valid: false }
 }
 
 /// Mirror `FBox` to `Aabb`.
 pub fn box_from_raw(b: &FBoxRaw) -> Aabb {
-    Aabb {
-        min: b.min,
-        max: b.max,
-        valid: b.is_valid != 0,
-    }
+    Aabb { min: b.min, max: b.max, valid: b.is_valid != 0 }
 }
 
 /// Store only native FBox members; do not initialize its untouched padding.
@@ -468,11 +386,7 @@ pub unsafe fn write_box(target: *mut FBoxRaw, b: Aabb) {
 
 /// `FBox(const FCoords&)` (UnMath.cpp 212–228).
 fn box_from_coords(c: &FCoords) -> Aabb {
-    let mut b = Aabb {
-        min: c.origin,
-        max: c.origin,
-        valid: true,
-    };
+    let mut b = Aabb { min: c.origin, max: c.origin, valid: true };
     for axis in [c.x_axis, c.y_axis, c.z_axis] {
         if axis.x >= 0.0 {
             b.max.x += axis.x;
@@ -634,11 +548,7 @@ impl AnimVec {
     /// `FAnimVec::Vector(float Scale)`: `Scale /= BASE_SCALE`, then `X * Scale` per component.
     pub fn vector(self, scale: f32) -> FVector {
         let s = scale / BASE_SCALE;
-        prim::v3(
-            f32::from(self.x) * s,
-            f32::from(self.y) * s,
-            f32::from(self.z) * s,
-        )
+        prim::v3(f32::from(self.x) * s, f32::from(self.y) * s, f32::from(self.z) * s)
     }
 }
 
@@ -649,10 +559,7 @@ impl AnimVec {
 unsafe fn key_pos(track: &FAnalogTrack, i: i32) -> FVector {
     unsafe {
         let keys = tref::<AnimVec>(&track.key_pos);
-        usize::try_from(i)
-            .ok()
-            .and_then(|i| keys.get(i))
-            .map_or(ZERO_V, |k| k.vector(track.pos_scale))
+        usize::try_from(i).ok().and_then(|i| keys.get(i)).map_or(ZERO_V, |k| k.vector(track.pos_scale))
     }
 }
 
@@ -663,10 +570,7 @@ unsafe fn key_pos(track: &FAnalogTrack, i: i32) -> FVector {
 unsafe fn key_quat(track: &FAnalogTrack, i: i32) -> Quat {
     unsafe {
         let keys = tref::<AnimVec>(&track.key_quat);
-        usize::try_from(i)
-            .ok()
-            .and_then(|i| keys.get(i))
-            .map_or(QUAT_IDENTITY, |k| k.quat())
+        usize::try_from(i).ok().and_then(|i| keys.get(i)).map_or(QUAT_IDENTITY, |k| k.quat())
     }
 }
 
@@ -696,10 +600,7 @@ unsafe fn get_place(mv: &MotionChunk, t: usize, frame_time: f32) -> Place {
         let deltas = tref::<u8>(&track.key_delta);
         let num = deltas.len() as i32;
         if num == 1 {
-            return Place {
-                q: key_quat(track, 0),
-                pos: key_pos(track, 0),
-            };
+            return Place { q: key_quat(track, 0), pos: key_pos(track, 0) };
         }
         let mut key_a_time = 0.0_f32;
         let mut key_b_time = 0.0_f32;
@@ -724,11 +625,7 @@ unsafe fn get_place(mv: &MotionChunk, t: usize, frame_time: f32) -> Place {
         if key_a == key_b {
             Place {
                 q: key_quat(track, key_a),
-                pos: if pos_single {
-                    key_pos(track, 0)
-                } else {
-                    key_pos(track, key_a)
-                },
+                pos: if pos_single { key_pos(track, 0) } else { key_pos(track, key_a) },
             }
         } else {
             let alpha = (frame_time - key_a_time) / (key_b_time - key_a_time);
@@ -768,11 +665,8 @@ pub unsafe fn get_mesh_coords_with_trig(
     unsafe {
         let o = &*owner;
         let m = &*mesh;
-        let mut ss = FScale {
-            scale: prim::scale(m.scale, o.draw_scale),
-            sheer_rate: 0.0,
-            sheer_axis: SHEER_NONE,
-        };
+        let mut ss =
+            FScale { scale: prim::scale(m.scale, o.draw_scale), sheer_rate: 0.0, sheer_axis: SHEER_NONE };
         let wideness = f32::from(o.wideness) / 128.0;
         ss.scale.x *= wideness;
         ss.scale.y *= -wideness;
@@ -797,11 +691,7 @@ pub unsafe fn mesh_adjust(owner: *const AActor, mesh: *const USkeletalMesh) -> F
     unsafe {
         let o = &*owner;
         let m = &*mesh;
-        if o.b_align_bottom()
-            && o.b_collide_world()
-            && o.physics != PHYS_NONE
-            && o.collide_type != CT_SHAPE
-        {
+        if o.b_align_bottom() && o.b_collide_world() && o.physics != PHYS_NONE && o.collide_type != CT_SHAPE {
             let inner = ((m.origin.z - m.bounding_box.min.z) * m.scale.z) * o.draw_scale;
             let z = ((-o.collision_height) as f64 - 2.5 + f64::from(inner)) as f32;
             prim::v3(0.0, 0.0, z)
@@ -818,10 +708,7 @@ pub unsafe fn mesh_adjust(owner: *const AActor, mesh: *const USkeletalMesh) -> F
 pub unsafe fn set_scale(mesh: *mut USkeletalMesh, new_scale: FVector) {
     unsafe {
         (*mesh).scale = new_scale;
-        let extent = prim::max_f(
-            new_scale.x.abs(),
-            prim::max_f(new_scale.y.abs(), new_scale.z.abs()),
-        );
+        let extent = prim::max_f(new_scale.x.abs(), prim::max_f(new_scale.y.abs(), new_scale.z.abs()));
         (*mesh).mesh_scale_max = (5.0_f32 * 1.0 / 128.0) * (*mesh).bounding_sphere.w * extent;
     }
 }
@@ -843,12 +730,7 @@ pub unsafe fn flip_faces(mesh: *mut USkeletalMesh) {
 /// # Safety
 /// `mesh` must point to a live `USkeletalMesh`.
 pub unsafe fn bone_index(mesh: *const USkeletalMesh, name: [u8; 4]) -> i32 {
-    unsafe {
-        ref_skel(mesh)
-            .iter()
-            .position(|b| b.name == name)
-            .map_or(INDEX_NONE, |i| i as i32)
-    }
+    unsafe { ref_skel(mesh).iter().position(|b| b.name == name).map_or(INDEX_NONE, |i| i as i32) }
 }
 
 /// `USkeletalMesh::BoneName(index)`; `NAME_None` when out of range.
@@ -856,12 +738,7 @@ pub unsafe fn bone_index(mesh: *const USkeletalMesh, name: [u8; 4]) -> i32 {
 /// # Safety
 /// `mesh` must point to a live `USkeletalMesh`.
 pub unsafe fn bone_name(mesh: *const USkeletalMesh, index: i32) -> [u8; 4] {
-    unsafe {
-        usize::try_from(index)
-            .ok()
-            .and_then(|i| ref_skel(mesh).get(i))
-            .map_or(NAME_NONE, |b| b.name)
-    }
+    unsafe { usize::try_from(index).ok().and_then(|i| ref_skel(mesh).get(i)).map_or(NAME_NONE, |b| b.name) }
 }
 
 /// `USkeletalMesh::AnimBox(Owner)`: bounds of the playing animation and its aux anims.
@@ -876,11 +753,7 @@ pub unsafe fn anim_box<H: SkelHost>(host: &H, owner: *const AActor) -> SkelResul
             let mesh = (*owner).mesh.cast::<USkeletalMesh>();
             let seqs = tarr::<FMeshAnimSeq>(&(*skel_anim).anim_seqs);
             if let Some(s) = seqs.iter().position(|s| s.name == (*owner).anim_sequence) {
-                let raw = if mesh.is_null() {
-                    None
-                } else {
-                    tarr::<FBoxRaw>(&(*mesh).bounding_boxes).get(s)
-                };
+                let raw = if mesh.is_null() { None } else { tarr::<FBoxRaw>(&(*mesh).bounding_boxes).get(s) };
                 bound = raw.map_or_else(zero_box, box_from_raw);
             }
         }
@@ -965,10 +838,7 @@ pub unsafe fn apply_anim<H: SkelHost>(
             }
 
             host.with_linkup(|| {
-                if !this_move.is_null()
-                    && !skel_anim.is_null()
-                    && (*frame).cached_anim != skel_anim.cast()
-                {
+                if !this_move.is_null() && !skel_anim.is_null() && (*frame).cached_anim != skel_anim.cast() {
                     let mv = this_move;
                     let mut p = 0usize;
                     while p < (*this).ref_skeleton.num as usize {
@@ -1001,11 +871,7 @@ pub unsafe fn apply_anim<H: SkelHost>(
             let af = (*owner).anim_frame;
             let tween_alpha = (*owner).tween_alpha;
 
-            let parent = if parent_hdr.is_null() {
-                frame
-            } else {
-                parent_hdr
-            };
+            let parent = if parent_hdr.is_null() { frame } else { parent_hdr };
             let num_bones = if root_only { n.min(1) } else { n };
 
             if skel_anim.is_null() || seq.is_null() {
@@ -1074,14 +940,13 @@ pub unsafe fn apply_anim<H: SkelHost>(
                                 (*frame).prev_root = place.pos;
                                 place.pos = skel[0].bone_pos.place.pos;
                                 (*frame).movement = prim::add((*frame).movement, delta);
-                                if (*frame).cached_seq == anim_seq && af != (*frame).prev_root_frame
-                                {
+                                if (*frame).cached_seq == anim_seq && af != (*frame).prev_root_frame {
                                     if !is_zero((*frame).movement_surplus) {
                                         let kp = key_pos_len(track) as i32 - 1;
                                         let mut max_rate =
                                             abs_v(prim::sub(key_pos(track, kp), key_pos(track, 0)));
-                                        let amount = (if af != 0.0 { af } else { 1.0 })
-                                            - (*frame).prev_root_frame;
+                                        let amount =
+                                            (if af != 0.0 { af } else { 1.0 }) - (*frame).prev_root_frame;
                                         max_rate = prim::scale(max_rate, amount);
                                         let surplus = (*frame).movement_surplus;
                                         let adjust = prim::v3(
@@ -1245,8 +1110,7 @@ pub unsafe fn get_frame<H: SkelHost>(
                 // No native array borrow is retained across the allocation continuation.
                 let local_points = tarr::<FVector>(&(*this).local_points);
                 if bw_idx.len() == 1 {
-                    let number =
-                        usize::try_from(vertex_num.min(i32::from(bw_idx[0].number))).unwrap_or(0);
+                    let number = usize::try_from(vertex_num.min(i32::from(bw_idx[0].number))).unwrap_or(0);
                     for (b, lp) in local_points.iter().take(number).enumerate() {
                         write_vert(result, b, stride, coords::vec_times_coords(*lp, &base0));
                     }
@@ -1260,9 +1124,7 @@ pub unsafe fn get_frame<H: SkelHost>(
                             let first = usize::from(idx.weight_index);
                             let count = usize::from(idx.number);
                             for b in first..first + count {
-                                let (Some(bw), Some(lp)) =
-                                    (bone_weights.get(b), local_points.get(b))
-                                else {
+                                let (Some(bw), Some(lp)) = (bone_weights.get(b), local_points.get(b)) else {
                                     break;
                                 };
                                 let vi = i32::from(bw.point_index);
@@ -1349,10 +1211,8 @@ pub unsafe fn adjust_root_movement<H: SkelHost>(
         }
         host.with_cache(owner.cast_const(), |hdr| {
             if !hdr.is_null() {
-                (*hdr).movement_surplus = prim::add(
-                    (*hdr).movement_surplus,
-                    prim::transform_vector(adjust, &(*hdr).mesh_coords),
-                );
+                (*hdr).movement_surplus =
+                    prim::add((*hdr).movement_surplus, prim::transform_vector(adjust, &(*hdr).mesh_coords));
             }
             Ok(())
         })
@@ -1494,10 +1354,7 @@ pub unsafe fn get_collision_bounding_box_with_trig(
         let m = &*this;
         if world {
             let mc = get_mesh_coords_with_trig(owner, this, trig);
-            return box_from_coords(&coords::box_times_coords(
-                &box_from_raw(&m.bounding_box),
-                &mc,
-            ));
+            return box_from_coords(&coords::box_times_coords(&box_from_raw(&m.bounding_box), &mc));
         }
         let box_scale = prim::scale(m.scale, (*owner).draw_scale);
         let bb = &m.bounding_box;

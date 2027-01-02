@@ -70,11 +70,7 @@ fn replay(line: &str, list: &mut ParticleList, dummy: &UParticle) -> &'static st
             p.id = parse_i32(t[1]);
             p.width = f(t[2]);
             p.length = f(t[3]);
-            p.position = FVector {
-                x: f(t[4]),
-                y: f(t[5]),
-                z: f(t[6]),
-            };
+            p.position = FVector { x: f(t[4]), y: f(t[5]), z: f(t[6]) };
             list.add(&p);
             "add"
         }
@@ -85,30 +81,18 @@ fn replay(line: &str, list: &mut ParticleList, dummy: &UParticle) -> &'static st
         }
         "next" => {
             assert_eq!(t.len(), 3, "{line}");
-            assert_eq!(
-                observed_id(list.next_particle()),
-                expected_id(t[2]),
-                "{line}"
-            );
+            assert_eq!(observed_id(list.next_particle()), expected_id(t[2]), "{line}");
             "next"
         }
         "get" => {
             assert_eq!(t.len(), 4, "{line}");
-            assert_eq!(
-                observed_id(list.get_particle(parse_i32(t[1]))),
-                expected_id(t[3]),
-                "{line}"
-            );
+            assert_eq!(observed_id(list.get_particle(parse_i32(t[1]))), expected_id(t[3]), "{line}");
             "get"
         }
         "remove" => {
             assert_eq!(t.len(), 4, "{line}");
             let found = list.get_particle(parse_i32(t[1]));
-            let target = if found.is_null() {
-                ptr::from_ref(dummy)
-            } else {
-                found.cast_const()
-            };
+            let target = if found.is_null() { ptr::from_ref(dummy) } else { found.cast_const() };
             list.remove(target);
             assert_eq!(list.size(), parse_size(t[3]), "{line}");
             "remove"
@@ -156,11 +140,7 @@ fn replay(line: &str, list: &mut ParticleList, dummy: &UParticle) -> &'static st
 #[test]
 fn particle_list_fixtures_bit_exact() {
     let lines: Vec<&str> = LIST_FIXTURE.lines().collect();
-    assert_eq!(
-        lines.len(),
-        SCENARIOS * OPS_PER_SCENARIO,
-        "list record count"
-    );
+    assert_eq!(lines.len(), SCENARIOS * OPS_PER_SCENARIO, "list record count");
 
     let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
     for scenario in lines.chunks(OPS_PER_SCENARIO) {
@@ -185,15 +165,7 @@ fn particle_list_fixtures_bit_exact() {
     ];
     assert_eq!(counts.len(), expected.len(), "operation kinds: {counts:?}");
     for (kind, n) in expected {
-        assert_eq!(
-            counts.get(kind).copied().unwrap_or(0),
-            n,
-            "count for {kind}"
-        );
+        assert_eq!(counts.get(kind).copied().unwrap_or(0), n, "count for {kind}");
     }
-    assert_eq!(
-        counts.values().sum::<usize>(),
-        SCENARIOS * OPS_PER_SCENARIO,
-        "total list records"
-    );
+    assert_eq!(counts.values().sum::<usize>(), SCENARIOS * OPS_PER_SCENARIO, "total list records");
 }

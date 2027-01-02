@@ -1,12 +1,7 @@
 include!("physic_scripted.rs");
 
-const SWIM_FUNCTIONS: [&str; 5] = [
-    "start_swimming",
-    "phys_flying",
-    "swim",
-    "find_water_line",
-    "phys_swimming",
-];
+const SWIM_FUNCTIONS: [&str; 5] =
+    ["start_swimming", "phys_flying", "swim", "find_water_line", "phys_swimming"];
 
 fn swim_arg_words(name: &str) -> usize {
     match name {
@@ -29,21 +24,11 @@ fn swim_point_region_zone(s: &mut Scene, location: FVector) -> *mut c_void {
         s.zone
     };
     let water = location.z < 0.0;
-    lg(
-        s,
-        format!(
-            "point_region {:08x} {}\n",
-            bits(location.x),
-            i32::from(water)
-        ),
-    );
+    lg(s, format!("point_region {:08x} {}\n", bits(location.x), i32::from(water)));
     water_zone as *mut c_void
 }
 
-unsafe extern "C" fn m_swim_point_region_zone(
-    _actor: *mut c_void,
-    location: *const FVector,
-) -> *mut c_void {
+unsafe extern "C" fn m_swim_point_region_zone(_actor: *mut c_void, location: *const FVector) -> *mut c_void {
     let location = unsafe { *location };
     with(|s| swim_point_region_zone(s, location))
 }
@@ -63,11 +48,8 @@ fn run_swim_case(name: &str, seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
     let mut pool = [vec![0u64; 1024], vec![0u64; 1024], vec![0u64; 1024]];
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
     let actor = subj_p as *mut APawn;
     with(|s| {
         s.svc = seed;
@@ -93,11 +75,7 @@ fn run_swim_case(name: &str, seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
         (*(pool_p[2] as *mut AZoneInfo)).set_b_water_zone(w[38] == 0);
         let p = subj_p as *mut APawn;
         (*p).base.location = v3(&w[0..3]);
-        (*p).base.rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*p).base.rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*p).base.velocity = v3(&w[6..9]);
         (*p).base.acceleration = v3(&w[9..12]);
         (*p).base.physics = w[12] as u8;
@@ -232,24 +210,12 @@ fn physic_swim_matches_original() {
             .unwrap_or_else(|| panic!("record {record}: missing separator"));
         let name = toks[0];
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input word"))
-            .collect();
-        let expected: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output word"))
-            .collect();
-        assert_eq!(
-            input.len(),
-            ARG0 + swim_arg_words(name),
-            "record {record} ({name}): input width"
-        );
-        assert_eq!(
-            expected.len(),
-            OUT_WORDS,
-            "record {record} ({name}): output width"
-        );
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input word")).collect();
+        let expected: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output word")).collect();
+        assert_eq!(input.len(), ARG0 + swim_arg_words(name), "record {record} ({name}): input width");
+        assert_eq!(expected.len(), OUT_WORDS, "record {record} ({name}): output width");
         let got = run_swim_case(name, seed, &input);
         if let Some(i) = (0..OUT_WORDS).find(|&i| got[i] != expected[i]) {
             panic!(
@@ -258,19 +224,12 @@ fn physic_swim_matches_original() {
             );
         }
         *per_fn.entry(name).or_default() += 1;
-        *branch_values
-            .entry(name)
-            .or_default()
-            .entry(expected[12])
-            .or_default() += 1;
+        *branch_values.entry(name).or_default().entry(expected[12]).or_default() += 1;
     }
     assert_eq!(text.lines().count(), 5 * 1200);
     for name in SWIM_FUNCTIONS {
         assert_eq!(per_fn.get(name).copied(), Some(1200), "{name} case count");
-        assert!(
-            branch_values.get(name).unwrap().len() >= 2,
-            "{name} physics branch coverage"
-        );
+        assert!(branch_values.get(name).unwrap().len() >= 2, "{name} physics branch coverage");
     }
 }
 

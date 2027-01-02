@@ -78,10 +78,8 @@ pub fn clear_observer(owner: &EngineOwner) -> RuntimeResult<()> {
 
 fn attached(access: CoreAccess<'_>) -> Option<LiveTraceObserver> {
     let state = access.owner_context::<EngineState>().map(ptr::from_ref)?;
-    OBSERVER.with(|slot| {
-        slot.get()
-            .and_then(|(registered, observer)| (registered == state).then_some(observer))
-    })
+    OBSERVER
+        .with(|slot| slot.get().and_then(|(registered, observer)| (registered == state).then_some(observer)))
 }
 
 pub(crate) fn post_init_execution(access: CoreAccess<'_>, actor: *mut AActor) {
@@ -142,11 +140,7 @@ pub(crate) fn creature_tick_dispatch(access: CoreAccess<'_>, actor: *mut AActor,
     }
 }
 
-pub(crate) fn creature_class_resolution(
-    access: CoreAccess<'_>,
-    class: *mut UClass,
-    actor: *mut AActor,
-) {
+pub(crate) fn creature_class_resolution(access: CoreAccess<'_>, class: *mut UClass, actor: *mut AActor) {
     if let Some(observer) = attached(access) {
         (observer.creature_class_resolution)(class, actor);
     }
@@ -158,9 +152,8 @@ pub(crate) fn global_tick_begin_dispatch(
     relation: *const c_char,
     root_admission: *const c_char,
 ) -> u64 {
-    attached(access).map_or(u64::MAX, |observer| {
-        (observer.global_tick_begin_dispatch)(actor, relation, root_admission)
-    })
+    attached(access)
+        .map_or(u64::MAX, |observer| (observer.global_tick_begin_dispatch)(actor, relation, root_admission))
 }
 
 pub(crate) fn global_tick_event_tick(access: CoreAccess<'_>, token: u64) {
@@ -182,11 +175,7 @@ pub(crate) fn global_tick_process_state(
     }
 }
 
-pub(crate) fn global_tick_end_dispatch(
-    access: CoreAccess<'_>,
-    token: u64,
-    tick_outcome: *const c_char,
-) {
+pub(crate) fn global_tick_end_dispatch(access: CoreAccess<'_>, token: u64, tick_outcome: *const c_char) {
     if token != u64::MAX
         && let Some(observer) = attached(access)
     {

@@ -59,11 +59,7 @@ pub(crate) fn dot(a: FVector, b: FVector) -> f32 {
 /// each positive product with a separately rounded negative product.
 #[inline]
 pub(crate) fn cross(a: FVector, b: FVector) -> FVector {
-    v3(
-        a.y.mul_add(b.z, -(a.z * b.y)),
-        a.z.mul_add(b.x, -(a.x * b.z)),
-        a.x.mul_add(b.y, -(a.y * b.x)),
-    )
+    v3(a.y.mul_add(b.z, -(a.z * b.y)), a.z.mul_add(b.x, -(a.x * b.z)), a.x.mul_add(b.y, -(a.y * b.x)))
 }
 
 /// `Square(a) + Square(b)`, left-fused.
@@ -157,12 +153,7 @@ pub(crate) fn transform_plane_by_ortho(p: FPlane, c: &FCoords) -> FPlane {
     let n = v3(p.x, p.y, p.z);
     let nn = transform_vector(n, c);
     let w = p.w - dot(transform_vector(c.origin, c), nn);
-    FPlane {
-        x: nn.x,
-        y: nn.y,
-        z: nn.z,
-        w,
-    }
+    FPlane { x: nn.x, y: nn.y, z: nn.z, w }
 }
 
 /// C++ `FBox`, valid flag included. Pure Rust so it can be built freely;
@@ -177,44 +168,24 @@ pub struct Aabb {
 impl Aabb {
     /// `FBox(INT)`: zero and invalid.
     pub fn empty() -> Self {
-        Aabb {
-            min: v3(0.0, 0.0, 0.0),
-            max: v3(0.0, 0.0, 0.0),
-            valid: false,
-        }
+        Aabb { min: v3(0.0, 0.0, 0.0), max: v3(0.0, 0.0, 0.0), valid: false }
     }
 
     /// `FBox(const FVector& InExt)`: `(-InExt, InExt)`, valid.
     pub fn from_extent(ext: FVector) -> Self {
-        Aabb {
-            min: neg(ext),
-            max: ext,
-            valid: true,
-        }
+        Aabb { min: neg(ext), max: ext, valid: true }
     }
 
     /// `FBox(Min, Max)`, valid.
     pub fn from_min_max(min: FVector, max: FVector) -> Self {
-        Aabb {
-            min,
-            max,
-            valid: true,
-        }
+        Aabb { min, max, valid: true }
     }
 
     /// `FBox::operator+=(FVector)`.
     pub fn add_point(&mut self, p: FVector) {
         if self.valid {
-            self.min = v3(
-                min_f(self.min.x, p.x),
-                min_f(self.min.y, p.y),
-                min_f(self.min.z, p.z),
-            );
-            self.max = v3(
-                max_f(self.max.x, p.x),
-                max_f(self.max.y, p.y),
-                max_f(self.max.z, p.z),
-            );
+            self.min = v3(min_f(self.min.x, p.x), min_f(self.min.y, p.y), min_f(self.min.z, p.z));
+            self.max = v3(max_f(self.max.x, p.x), max_f(self.max.y, p.y), max_f(self.max.z, p.z));
         } else {
             self.min = p;
             self.max = p;
@@ -322,12 +293,7 @@ pub struct FCheck {
 impl FCheck {
     /// `FCheck(Start, Extent, Owner)`: a point check (`End = Start`).
     pub fn point(start: FVector, extent: FVector, owner: Option<Owner>) -> Self {
-        FCheck {
-            end: start,
-            start,
-            extent,
-            owner,
-        }
+        FCheck { end: start, start, extent, owner }
     }
 }
 
@@ -340,11 +306,7 @@ pub fn empty_result() -> FCheckResult {
 
 /// `UPrimitive::GetCollisionExtent` (cylinder): `(Radius, Radius, Height)`.
 pub fn cyl_extent(owner: &Owner) -> FVector {
-    v3(
-        owner.collision_radius,
-        owner.collision_radius,
-        owner.collision_height,
-    )
+    v3(owner.collision_radius, owner.collision_radius, owner.collision_height)
 }
 
 /// `UPrimitive::PointCheck` (cylinder). Returns `true` on no hit.
@@ -359,8 +321,7 @@ pub fn cyl_point_check(
     };
     let loc = o.location;
     let inside_z = sq((loc.z + o.collision_width) - location.z) < sq(o.collision_height + extent.z);
-    let inside_xy =
-        sq_sum(loc.x - location.x, loc.y - location.y) < sq(o.collision_radius + extent.x);
+    let inside_xy = sq_sum(loc.x - location.x, loc.y - location.y) < sq(o.collision_radius + extent.x);
     if !(inside_z && inside_xy) {
         return true;
     }
@@ -665,29 +626,13 @@ pub fn cyl_bounds(o: &Owner, world: bool) -> Aabb {
 
 /// `UOrientedCylinder`/`UOrientedOvalCylinder` bounding box helpers.
 pub fn oriented_cyl_bounds(o: &Owner, world: bool) -> Aabb {
-    let b = Aabb::from_extent(v3(
-        o.collision_radius,
-        o.collision_radius,
-        o.collision_height,
-    ));
-    if world {
-        b.transform_by(&o.to_world)
-    } else {
-        b
-    }
+    let b = Aabb::from_extent(v3(o.collision_radius, o.collision_radius, o.collision_height));
+    if world { b.transform_by(&o.to_world) } else { b }
 }
 
 pub fn oriented_oval_bounds(o: &Owner, world: bool) -> Aabb {
-    let b = Aabb::from_extent(v3(
-        o.collision_width,
-        o.collision_radius,
-        o.collision_height,
-    ));
-    if world {
-        b.transform_by(&o.to_world)
-    } else {
-        b
-    }
+    let b = Aabb::from_extent(v3(o.collision_width, o.collision_radius, o.collision_height));
+    if world { b.transform_by(&o.to_world) } else { b }
 }
 
 /// `UAlignedOvalCylinder::GetCollisionBoundingBox`.
@@ -701,11 +646,8 @@ pub fn aligned_oval_bounds(o: &Owner, world: bool) -> Aabb {
 pub fn box_point_check(res: &mut FCheckResult, check: &FCheck, bx: &Aabb) -> bool {
     if let Some(o) = check.owner {
         let local = o.to_local;
-        let inner = FCheck::point(
-            transform_point(check.start, &local),
-            transform_extent(check.extent, &local),
-            None,
-        );
+        let inner =
+            FCheck::point(transform_point(check.start, &local), transform_extent(check.extent, &local), None);
         if box_point_check(res, &inner, bx) {
             return true;
         }
@@ -716,10 +658,7 @@ pub fn box_point_check(res: &mut FCheckResult, check: &FCheck, bx: &Aabb) -> boo
         return false;
     }
 
-    let source = Aabb::from_min_max(
-        sub(check.start, check.extent),
-        add(check.start, check.extent),
-    );
+    let source = Aabb::from_min_max(sub(check.start, check.extent), add(check.start, check.extent));
     // Tolerance absorbs error accumulated by transformations in LineCheck.
     if !b_intersects(bx, &source, 0.003) {
         return true;
@@ -813,12 +752,7 @@ pub fn box_line_check(res: &mut FCheckResult, check: &FCheck, bx: &Aabb) -> bool
 
     // Start already inside the box: check the reverse segment.
     if !box_point_check(res, check, bx) {
-        let reverse = FCheck {
-            end: check.start,
-            start: check.end,
-            extent: check.extent,
-            owner: check.owner,
-        };
+        let reverse = FCheck { end: check.start, start: check.end, extent: check.extent, owner: check.owner };
         let mut reverse_result = empty_result();
         if box_point_check(&mut reverse_result, &reverse, bx) && reverse_result.time > res.time {
             // End is moving further into the box; it's a hit.
@@ -831,89 +765,30 @@ pub fn box_line_check(res: &mut FCheckResult, check: &FCheck, bx: &Aabb) -> bool
 
     res.time = 1.0;
     let big = Aabb::from_min_max(sub(bx.min, check.extent), add(bx.max, check.extent));
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(-1.0, 0.0, 0.0),
-        big.min.x - check.start.x,
-        check.end.x - check.start.x,
-    );
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(1.0, 0.0, 0.0),
-        check.start.x - big.max.x,
-        check.start.x - check.end.x,
-    );
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(0.0, -1.0, 0.0),
-        big.min.y - check.start.y,
-        check.end.y - check.start.y,
-    );
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(0.0, 1.0, 0.0),
-        check.start.y - big.max.y,
-        check.start.y - check.end.y,
-    );
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(0.0, 0.0, -1.0),
-        big.min.z - check.start.z,
-        check.end.z - check.start.z,
-    );
-    clip_plane(
-        res,
-        check,
-        &big,
-        v3(0.0, 0.0, 1.0),
-        check.start.z - big.max.z,
-        check.start.z - check.end.z,
-    );
+    clip_plane(res, check, &big, v3(-1.0, 0.0, 0.0), big.min.x - check.start.x, check.end.x - check.start.x);
+    clip_plane(res, check, &big, v3(1.0, 0.0, 0.0), check.start.x - big.max.x, check.start.x - check.end.x);
+    clip_plane(res, check, &big, v3(0.0, -1.0, 0.0), big.min.y - check.start.y, check.end.y - check.start.y);
+    clip_plane(res, check, &big, v3(0.0, 1.0, 0.0), check.start.y - big.max.y, check.start.y - check.end.y);
+    clip_plane(res, check, &big, v3(0.0, 0.0, -1.0), big.min.z - check.start.z, check.end.z - check.start.z);
+    clip_plane(res, check, &big, v3(0.0, 0.0, 1.0), check.start.z - big.max.z, check.start.z - check.end.z);
     res.time == 1.0
 }
 
 /// `UBox` / `UBoxPrim`-free helper: `UBox::GetCollisionBoundingBox`.
 pub fn ubox_bounds(o: &Owner, world: bool) -> Aabb {
-    let width = if o.collision_width != 0.0 {
-        o.collision_width
-    } else {
-        o.collision_radius
-    };
+    let width = if o.collision_width != 0.0 { o.collision_width } else { o.collision_radius };
     let b = Aabb::from_extent(v3(o.collision_radius, width, o.collision_height));
-    if world {
-        b.transform_by(&o.to_world)
-    } else {
-        b
-    }
+    if world { b.transform_by(&o.to_world) } else { b }
 }
 
 /// `UBox::GetCollisionExtent`.
 pub fn ubox_extent(o: &Owner) -> FVector {
-    let width = if o.collision_width != 0.0 {
-        o.collision_width
-    } else {
-        o.collision_radius
-    };
+    let width = if o.collision_width != 0.0 { o.collision_width } else { o.collision_radius };
     v3(o.collision_radius, width, o.collision_height)
 }
 
 /// `UBox::PointCheck`.
-pub fn ubox_point_check(
-    res: &mut FCheckResult,
-    o: &Owner,
-    location: FVector,
-    extent: FVector,
-) -> bool {
+pub fn ubox_point_check(res: &mut FCheckResult, o: &Owner, location: FVector, extent: FVector) -> bool {
     let check = FCheck::point(location, extent, Some(*o));
     box_point_check(res, &check, &ubox_bounds(o, false))
 }
@@ -926,22 +801,13 @@ pub fn ubox_line_check(
     start: FVector,
     extent: FVector,
 ) -> bool {
-    let check = FCheck {
-        end,
-        start,
-        extent,
-        owner: Some(*o),
-    };
+    let check = FCheck { end, start, extent, owner: Some(*o) };
     box_line_check(res, &check, &ubox_bounds(o, false))
 }
 
 /// `UBoxPrim::GetCollisionBoundingBox`.
 pub fn boxprim_bounds(bounding_box: &Aabb, o: &Owner, world: bool) -> Aabb {
-    if world {
-        bounding_box.transform_by(&o.to_world)
-    } else {
-        *bounding_box
-    }
+    if world { bounding_box.transform_by(&o.to_world) } else { *bounding_box }
 }
 
 /// `UBoxPrim::GetCollisionExtent`.
@@ -1008,12 +874,7 @@ pub fn bsp_node(
                 normalize(&mut clip_norm);
                 // FPlane(Vertex, ClipNorm): W = Vertex | ClipNorm.
                 let w = dot(vertex, clip_norm);
-                let clip_plane = FPlane {
-                    x: clip_norm.x,
-                    y: clip_norm.y,
-                    z: clip_norm.z,
-                    w,
-                };
+                let clip_plane = FPlane { x: clip_norm.x, y: clip_norm.y, z: clip_norm.z, w };
                 let d = plane_dot(clip_plane, loc);
                 if d * sense < -radius {
                     if i == 0 {

@@ -30,8 +30,8 @@ use std::str::SplitWhitespace;
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, AInventory, AInventorySpot, AMover, ANavigationPoint, APawn, AZoneInfo, FCheckResult,
-    FReachSpec, TArrayRaw, ULevel,
+    AActor, AInventory, AInventorySpot, AMover, ANavigationPoint, APawn, AZoneInfo, FCheckResult, FReachSpec,
+    TArrayRaw, ULevel,
 };
 use hp2_engine::route::{self, Hp2RouteServices, Hp2SortedPathList};
 
@@ -187,25 +187,14 @@ fn directive(w: &mut World, cmd: &str, ts: &mut SplitWhitespace<'_>) {
             let y1 = hexf(next(ts));
             let mover = next(ts) == "M";
             let po = if mover { num(ts) } else { 0 };
-            w.walls.push(WallDef {
-                x,
-                y0,
-                y1,
-                mover,
-                po,
-            });
+            w.walls.push(WallDef { x, y0, y1, mover, po });
         }
         "item" => {
             let probing = num(ts);
             let lf = hexf(next(ts));
             let maxd = hexf(next(ts));
             let desir = hexf(next(ts));
-            w.items.push(ItemDef {
-                probing,
-                lf,
-                maxd,
-                desir,
-            });
+            w.items.push(ItemDef { probing, lf, maxd, desir });
         }
         "node" => {
             let k = next(ts);
@@ -216,11 +205,7 @@ fn directive(w: &mut World, cmd: &str, ts: &mut SplitWhitespace<'_>) {
             let pos = [hexf(next(ts)), hexf(next(ts)), hexf(next(ts))];
             w.nodes.push(NodeDef {
                 spot: k == "I",
-                item: if it == "-" {
-                    -1
-                } else {
-                    it.parse().expect("item")
-                },
+                item: if it == "-" { -1 } else { it.parse().expect("item") },
                 flags,
                 extra,
                 scost,
@@ -234,14 +219,7 @@ fn directive(w: &mut World, cmd: &str, ts: &mut SplitWhitespace<'_>) {
             let radius = num(ts);
             let height = num(ts);
             let rflags = num(ts);
-            w.specs.push(SpecDef {
-                start,
-                end,
-                dist,
-                radius,
-                height,
-                rflags,
-            });
+            w.specs.push(SpecDef { start, end, dist, radius, height, rflags });
         }
         "pawn" | "goalpawn" => {
             let pos = [hexf(next(ts)), hexf(next(ts)), hexf(next(ts))];
@@ -251,15 +229,7 @@ fn directive(w: &mut World, cmd: &str, ts: &mut SplitWhitespace<'_>) {
             let eye = hexf(next(ts));
             let flags = num(ts);
             let mt = num(ts);
-            let p = PawnDef {
-                pos,
-                phys,
-                radius,
-                height,
-                eye,
-                flags,
-                mt,
-            };
+            let p = PawnDef { pos, phys, radius, height, eye, flags, mt };
             if cmd == "pawn" {
                 w.pawn = Some(p);
             } else {
@@ -271,21 +241,14 @@ fn directive(w: &mut World, cmd: &str, ts: &mut SplitWhitespace<'_>) {
 }
 
 fn place(slots: &mut [i32; 16], value: i32) {
-    *slots
-        .iter_mut()
-        .find(|slot| **slot < 0)
-        .expect("free reach-spec slot") = value;
+    *slots.iter_mut().find(|slot| **slot < 0).expect("free reach-spec slot") = value;
 }
 
 fn make_pawn(d: &PawnDef, level: *mut c_void, np: &[*mut ANavigationPoint]) -> Box<APawn> {
     let mut p: Box<APawn> = Box::new(unsafe { zeroed() });
     p.base.physics = d.phys as u8;
     p.base.x_level = level;
-    p.base.location = FVector {
-        x: d.pos[0],
-        y: d.pos[1],
-        z: d.pos[2],
-    };
+    p.base.location = FVector { x: d.pos[0], y: d.pos[1], z: d.pos[2] };
     p.base.collision_radius = d.radius;
     p.base.collision_height = d.height;
     p.base_eye_height = d.eye;
@@ -297,11 +260,7 @@ fn make_pawn(d: &PawnDef, level: *mut c_void, np: &[*mut ANavigationPoint]) -> B
     p.set_b_can_do_special(d.flags & 32 != 0);
     p.set_b_is_player(d.flags & 64 != 0);
     p.set_b_hunting(d.flags & 128 != 0);
-    p.move_target = if d.mt >= 0 {
-        np[d.mt as usize].cast()
-    } else {
-        ptr::null_mut()
-    };
+    p.move_target = if d.mt >= 0 { np[d.mt as usize].cast() } else { ptr::null_mut() };
     p
 }
 
@@ -324,8 +283,7 @@ fn build(w: &mut World) {
         })
         .collect();
     for (i, it) in items.iter().enumerate() {
-        w.ents
-            .insert(it as *const AInventory as usize, Ent::Item(i));
+        w.ents.insert(it as *const AInventory as usize, Ent::Item(i));
     }
 
     let mut nodes: Vec<AInventorySpot> = w
@@ -334,16 +292,10 @@ fn build(w: &mut World) {
         .map(|d| {
             let mut s: AInventorySpot = unsafe { zeroed() };
             if d.spot && d.item >= 0 {
-                s.marked_item = (&items[d.item as usize] as *const AInventory)
-                    .cast_mut()
-                    .cast();
+                s.marked_item = (&items[d.item as usize] as *const AInventory).cast_mut().cast();
             }
             let n = &mut s.base;
-            n.base.location = FVector {
-                x: d.pos[0],
-                y: d.pos[1],
-                z: d.pos[2],
-            };
+            n.base.location = FVector { x: d.pos[0], y: d.pos[1], z: d.pos[2] };
             n.base.x_level = level_ptr;
             n.extra_cost = d.extra;
             n.cost = 0;
@@ -358,10 +310,8 @@ fn build(w: &mut World) {
             s
         })
         .collect();
-    let np: Vec<*mut ANavigationPoint> = nodes
-        .iter_mut()
-        .map(|s| &mut s.base as *mut ANavigationPoint)
-        .collect();
+    let np: Vec<*mut ANavigationPoint> =
+        nodes.iter_mut().map(|s| &mut s.base as *mut ANavigationPoint).collect();
     for (i, &p) in np.iter().enumerate() {
         w.ents.insert(p as usize, Ent::Node(i));
     }
@@ -389,19 +339,10 @@ fn build(w: &mut World) {
         }
     }
     let spec_count = specs.len() as i32;
-    level.reach_specs = TArrayRaw {
-        data: specs.as_mut_ptr().cast(),
-        num: spec_count,
-        max: spec_count,
-    };
+    level.reach_specs = TArrayRaw { data: specs.as_mut_ptr().cast(), num: spec_count, max: spec_count };
 
-    let mover_walls: Vec<usize> = w
-        .walls
-        .iter()
-        .enumerate()
-        .filter(|(_, wd)| wd.mover)
-        .map(|(i, _)| i)
-        .collect();
+    let mover_walls: Vec<usize> =
+        w.walls.iter().enumerate().filter(|(_, wd)| wd.mover).map(|(i, _)| i).collect();
     let mut movers: Vec<AMover> = mover_walls.iter().map(|_| unsafe { zeroed() }).collect();
     let mut mover_of_wall: Vec<*mut c_void> = vec![ptr::null_mut(); w.walls.len()];
     for (k, &i) in mover_walls.iter().enumerate() {
@@ -411,16 +352,12 @@ fn build(w: &mut World) {
     }
 
     let mut pawn = w.pawn.map(|d| make_pawn(&d, level_ptr, &np));
-    let pawn_ptr: *mut APawn = pawn
-        .as_deref_mut()
-        .map_or(ptr::null_mut(), |p| p as *mut APawn);
+    let pawn_ptr: *mut APawn = pawn.as_deref_mut().map_or(ptr::null_mut(), |p| p as *mut APawn);
     if !pawn_ptr.is_null() {
         w.ents.insert(pawn_ptr as usize, Ent::Pawn);
     }
     let mut gpawn = w.gpawn.map(|d| make_pawn(&d, level_ptr, &np));
-    let gpawn_ptr: *mut APawn = gpawn
-        .as_deref_mut()
-        .map_or(ptr::null_mut(), |p| p as *mut APawn);
+    let gpawn_ptr: *mut APawn = gpawn.as_deref_mut().map_or(ptr::null_mut(), |p| p as *mut APawn);
     // Dry, zero-gravity zone for the real `jumpLanding` (see `LANDING`).
     let mut gzone: Box<AZoneInfo> = Box::new(unsafe { zeroed() });
     if !gpawn_ptr.is_null() {
@@ -478,9 +415,9 @@ fn crosses(w: &WallDef, a: &FVector, b: &FVector) -> bool {
 unsafe extern "C" fn svc_app_frand(out: *mut f32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow_mut(|w| {
-                w.seed = w.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
-                ((w.seed >> 8) & 0x00FF_FFFF) as f32 / 16_777_216.0
-            }));
+            w.seed = w.seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            ((w.seed >> 8) & 0x00FF_FFFF) as f32 / 16_777_216.0
+        }));
     }
     0
 }
@@ -541,9 +478,7 @@ unsafe extern "C" fn svc_model_fast_line_check(
     unsafe {
         out.write({
             let (e, s) = { (*end.cast::<FVector>(), *start.cast::<FVector>()) };
-            WORLD.with_borrow(|w| {
-                u8::from(!w.walls.iter().any(|wd| !wd.mover && crosses(wd, &s, &e)))
-            })
+            WORLD.with_borrow(|w| u8::from(!w.walls.iter().any(|wd| !wd.mover && crosses(wd, &s, &e))))
         });
     }
     0
@@ -574,11 +509,11 @@ unsafe extern "C" fn svc_single_line_hit_actor(
 unsafe extern "C" fn svc_navigation_point_list(_level: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| {
-                w.built
-                    .as_ref()
-                    .and_then(|b| b.np.first().copied())
-                    .map_or(ptr::null_mut::<c_void>(), |p| p.cast::<c_void>())
-            }));
+            w.built
+                .as_ref()
+                .and_then(|b| b.np.first().copied())
+                .map_or(ptr::null_mut::<c_void>(), |p| p.cast::<c_void>())
+        }));
     }
     0
 }
@@ -586,17 +521,17 @@ unsafe extern "C" fn svc_navigation_point_list(_level: *mut c_void, out: *mut *m
 unsafe extern "C" fn svc_actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| {
-                let hit = match w.ents.get(&(actor as usize)) {
-                    Some(Ent::Node(i)) => {
-                        kind == route::CLASS_NAVIGATION_POINT
-                            || (w.nodes[*i].spot && kind == route::CLASS_INVENTORY_SPOT)
-                    }
-                    Some(Ent::Pawn | Ent::GoalPawn) => kind == route::CLASS_PAWN,
-                    Some(Ent::Mover(_)) => kind == route::CLASS_MOVER,
-                    Some(Ent::Item(_)) | None => false,
-                };
-                i32::from(hit)
-            }));
+            let hit = match w.ents.get(&(actor as usize)) {
+                Some(Ent::Node(i)) => {
+                    kind == route::CLASS_NAVIGATION_POINT
+                        || (w.nodes[*i].spot && kind == route::CLASS_INVENTORY_SPOT)
+                }
+                Some(Ent::Pawn | Ent::GoalPawn) => kind == route::CLASS_PAWN,
+                Some(Ent::Mover(_)) => kind == route::CLASS_MOVER,
+                Some(Ent::Item(_)) | None => false,
+            };
+            i32::from(hit)
+        }));
     }
     0
 }
@@ -604,23 +539,19 @@ unsafe extern "C" fn svc_actor_is_a(actor: *mut c_void, kind: i32, out: *mut i32
 unsafe extern "C" fn svc_mover_player_only(mover: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| match w.ents.get(&(mover as usize)) {
-                Some(Ent::Mover(i)) => w.walls[*i].po,
-                _ => 0,
-            }));
+            Some(Ent::Mover(i)) => w.walls[*i].po,
+            _ => 0,
+        }));
     }
     0
 }
 
-unsafe extern "C" fn svc_event_special_cost(
-    node: *mut c_void,
-    _seeker: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn svc_event_special_cost(node: *mut c_void, _seeker: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| match w.ents.get(&(node as usize)) {
-                Some(Ent::Node(i)) => w.nodes[*i].scost,
-                _ => 0,
-            }));
+            Some(Ent::Node(i)) => w.nodes[*i].scost,
+            _ => 0,
+        }));
     }
     0
 }
@@ -628,23 +559,19 @@ unsafe extern "C" fn svc_event_special_cost(
 unsafe extern "C" fn svc_item_is_probing_touch(item: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
-                Some(Ent::Item(i)) => i32::from(w.items[*i].probing != 0),
-                _ => 0,
-            }));
+            Some(Ent::Item(i)) => i32::from(w.items[*i].probing != 0),
+            _ => 0,
+        }));
     }
     0
 }
 
-unsafe extern "C" fn svc_item_bot_desirability(
-    item: *mut c_void,
-    _bot: *mut c_void,
-    out: *mut f32,
-) -> i32 {
+unsafe extern "C" fn svc_item_bot_desirability(item: *mut c_void, _bot: *mut c_void, out: *mut f32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| match w.ents.get(&(item as usize)) {
-                Some(Ent::Item(i)) => w.items[*i].desir,
-                _ => 0.0,
-            }));
+            Some(Ent::Item(i)) => w.items[*i].desir,
+            _ => 0.0,
+        }));
     }
     0
 }
@@ -652,9 +579,9 @@ unsafe extern "C" fn svc_item_bot_desirability(
 unsafe extern "C" fn svc_actor_name_index(actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         out.write(WORLD.with_borrow(|w| match w.ents.get(&(actor as usize)) {
-                Some(Ent::Node(i)) => NODE_NAME_BASE + *i as i32,
-                _ => -1,
-            }));
+            Some(Ent::Node(i)) => NODE_NAME_BASE + *i as i32,
+            _ => -1,
+        }));
     }
     0
 }
@@ -685,10 +612,7 @@ unsafe extern "C" fn svc_actor_class(actor: *mut c_void, out: *mut *mut c_void) 
 unsafe extern "C" fn svc_log_actor(kind: i32, actor: *mut c_void) -> i32 {
     {
         let name = refname(actor);
-        WORLD.with_borrow_mut(|w| {
-            w.log
-                .push(format!("log {} {name}", LOG_KINDS[kind as usize]))
-        });
+        WORLD.with_borrow_mut(|w| w.log.push(format!("log {} {name}", LOG_KINDS[kind as usize])));
     };
     0
 }
@@ -710,11 +634,7 @@ unsafe extern "C" fn land_move_actor(
         (*actor.cast::<AActor>()).location.z -= 16.0;
         let hit = &mut *hit.cast::<FCheckResult>();
         hit.time = 0.0;
-        hit.normal = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        };
+        hit.normal = FVector { x: 0.0, y: 0.0, z: 1.0 };
         *out = 1;
     }
     0
@@ -776,11 +696,7 @@ fn run_call(ts: &mut SplitWhitespace<'_>, out: &mut String) {
                 let g = next(ts);
                 let single = num::<i32>(ts);
                 let clr = num::<i32>(ts);
-                let goal: *mut AActor = if g == "G" {
-                    gpawn.cast()
-                } else {
-                    np[node_index(g)].cast()
-                };
+                let goal: *mut AActor = if g == "G" { gpawn.cast() } else { np[node_index(g)].cast() };
                 let mut bp: *mut AActor = ptr::null_mut();
                 let r = route::find_path_toward(&s, pawn, goal, single, &mut bp, clr)
                     .expect("fixture route callback");
@@ -805,10 +721,8 @@ fn run_call(ts: &mut SplitWhitespace<'_>, out: &mut String) {
                 let min_weight = hexf(next(ts));
                 let predict = num::<i32>(ts);
                 let mut bp: *mut AActor = ptr::null_mut();
-                let w = route::find_path_toward_best_inventory(
-                    &s, pawn, &mut bp, clr, min_weight, predict,
-                )
-                .expect("fixture route callback");
+                let w = route::find_path_toward_best_inventory(&s, pawn, &mut bp, clr, min_weight, predict)
+                    .expect("fixture route callback");
                 ret = format!("f:{:08x}", w.to_bits());
                 best = refname(bp.cast());
             }
@@ -821,19 +735,9 @@ fn run_call(ts: &mut SplitWhitespace<'_>, out: &mut String) {
             "canmove" => {
                 let a = next(ts);
                 let b = next(ts);
-                let aa: *mut AActor = if a == "-" {
-                    ptr::null_mut()
-                } else {
-                    np[node_index(a)].cast()
-                };
-                let bb: *mut AActor = if b == "-" {
-                    ptr::null_mut()
-                } else {
-                    np[node_index(b)].cast()
-                };
-                ret = route::can_move_to(&s, pawn, aa, bb)
-                    .expect("fixture route callback")
-                    .to_string();
+                let aa: *mut AActor = if a == "-" { ptr::null_mut() } else { np[node_index(a)].cast() };
+                let bb: *mut AActor = if b == "-" { ptr::null_mut() } else { np[node_index(b)].cast() };
+                ret = route::can_move_to(&s, pawn, aa, bb).expect("fixture route callback").to_string();
             }
             "prime" => {
                 let i = node_index(next(ts));
@@ -873,21 +777,13 @@ fn run_call(ts: &mut SplitWhitespace<'_>, out: &mut String) {
             }
             "setcache" => {
                 let i = next(ts);
-                let best_ptr: *mut c_void = if i == "-" {
-                    ptr::null_mut()
-                } else {
-                    np[node_index(i)].cast()
-                };
+                let best_ptr: *mut c_void = if i == "-" { ptr::null_mut() } else { np[node_index(i)].cast() };
                 route::set_route_cache(pawn, best_ptr);
             }
             "find" => {
                 let i = node_index(next(ts));
                 let d = next(ts);
-                let dest_name = if d == "-" {
-                    0
-                } else {
-                    NODE_NAME_BASE + node_index(d) as i32
-                };
+                let dest_name = if d == "-" { 0 } else { NODE_NAME_BASE + node_index(d) as i32 };
                 let mut nxt: *mut ANavigationPoint = ptr::null_mut();
                 let found = route::find_path(&s, pawn, &mut nxt, np[i].cast(), dest_name)
                     .expect("fixture route callback");

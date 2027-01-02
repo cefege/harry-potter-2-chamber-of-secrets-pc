@@ -60,4 +60,3 @@ const OPERATIONS: ClassOps = {
     operations.serialize = crate::primitive_owner::serialize_primitive;
     operations
 };
-

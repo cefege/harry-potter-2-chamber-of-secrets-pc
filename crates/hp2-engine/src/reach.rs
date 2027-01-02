@@ -180,19 +180,13 @@ pub unsafe fn find_best_reachable(
                 result = 1;
                 best_radius = (*scout).base.collision_radius;
                 best_height = (*scout).base.collision_height;
-                set_size(
-                    (*scout).base.collision_radius + stepsize,
-                    MINCOMMONHEIGHT as f32,
-                )?;
+                set_size((*scout).base.collision_radius + stepsize, MINCOMMONHEIGHT as f32)?;
                 stepsize *= 0.5;
                 if stepsize < 2.0 || (*scout).base.collision_radius > MAXCOMMONRADIUS as f32 {
                     stilltrying = false;
                 }
             } else {
-                set_size(
-                    (*scout).base.collision_radius - stepsize,
-                    (*scout).base.collision_height,
-                )?;
+                set_size((*scout).base.collision_radius - stepsize, (*scout).base.collision_height)?;
                 stepsize *= 0.5;
                 if stepsize < 2.0 || (*scout).base.collision_radius < HUMANRADIUS as f32 {
                     stilltrying = false;
@@ -225,19 +219,13 @@ pub unsafe fn find_best_reachable(
                 if success != 0 {
                     (*spec).reach_flags = success;
                     best_height = (*scout).base.collision_height;
-                    set_size(
-                        (*scout).base.collision_radius,
-                        (*scout).base.collision_height + stepsize,
-                    )?;
+                    set_size((*scout).base.collision_radius, (*scout).base.collision_height + stepsize)?;
                     stepsize *= 0.5;
                     if stepsize < 1.0 || (*scout).base.collision_height > MAXCOMMONHEIGHT as f32 {
                         stilltrying = false;
                     }
                 } else {
-                    set_size(
-                        (*scout).base.collision_radius,
-                        (*scout).base.collision_height - stepsize,
-                    )?;
+                    set_size((*scout).base.collision_radius, (*scout).base.collision_height - stepsize)?;
                     stepsize *= 0.5;
                     if stepsize < 1.0 || (*scout).base.collision_height < (HUMANHEIGHT + 1) as f32 {
                         stilltrying = false;

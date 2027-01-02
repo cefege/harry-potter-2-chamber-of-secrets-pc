@@ -12,8 +12,7 @@
 
 use hp2_abi::FVector;
 use hp2_engine::gesture::{
-    CMousePoint, compare_gesture, compare_gesture_point, internal_gesture_compare2,
-    internal_point_compare,
+    CMousePoint, compare_gesture, compare_gesture_point, internal_gesture_compare2, internal_point_compare,
 };
 
 const COMPARE_FIXTURE: &str = include_str!("fixtures/gesture_compare.txt");
@@ -32,16 +31,11 @@ struct Tokens<'a> {
 
 impl<'a> Tokens<'a> {
     fn new(line: &'a str) -> Self {
-        Self {
-            it: line.split_whitespace(),
-            line,
-        }
+        Self { it: line.split_whitespace(), line }
     }
 
     fn next_token(&mut self) -> &'a str {
-        self.it
-            .next()
-            .unwrap_or_else(|| panic!("truncated line: {}", self.line))
+        self.it.next().unwrap_or_else(|| panic!("truncated line: {}", self.line))
     }
 
     fn tag(&mut self) -> &'a str {
@@ -62,18 +56,11 @@ impl<'a> Tokens<'a> {
     }
 
     fn point(&mut self) -> CMousePoint {
-        CMousePoint {
-            x_pos: self.hex(),
-            y_pos: self.hex(),
-        }
+        CMousePoint { x_pos: self.hex(), y_pos: self.hex() }
     }
 
     fn vec(&mut self) -> FVector {
-        FVector {
-            x: self.hex(),
-            y: self.hex(),
-            z: self.hex(),
-        }
+        FVector { x: self.hex(), y: self.hex(), z: self.hex() }
     }
 
     fn done(&mut self) {
@@ -82,11 +69,7 @@ impl<'a> Tokens<'a> {
 }
 
 fn assert_bits(line: &str, actual: f32, expected: f32) {
-    assert_eq!(
-        actual.to_bits(),
-        expected.to_bits(),
-        "f32 bits differ: {line}"
-    );
+    assert_eq!(actual.to_bits(), expected.to_bits(), "f32 bits differ: {line}");
 }
 
 #[test]
@@ -103,11 +86,7 @@ fn compare_helpers_are_bit_exact() {
                 let target: Vec<CMousePoint> = (0..nt).map(|_| t.point()).collect();
                 let ret = t.hex();
                 t.done();
-                assert_bits(
-                    line,
-                    internal_gesture_compare2(&mouse, &target, accuracy),
-                    ret,
-                );
+                assert_bits(line, internal_gesture_compare2(&mouse, &target, accuracy), ret);
                 cmp2 += 1;
             }
             "pt" => {

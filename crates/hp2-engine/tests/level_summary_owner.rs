@@ -1,4 +1,4 @@
-use hp2_abi::engine::generated::{TArrayRaw, UObject, ULevelSummary};
+use hp2_abi::engine::generated::{TArrayRaw, ULevelSummary, UObject};
 use hp2_core::core_access::{CoreAccess, CoreOptions, RuntimeResult};
 use hp2_engine::EngineOwner;
 
@@ -72,7 +72,6 @@ fn text(value: &[u32]) -> String {
     value.iter().filter_map(|&unit| char::from_u32(unit)).collect()
 }
 
-
 #[test]
 fn prototype_entry_level_summary_localizes_saves_reloads_and_destroys() {
     let root = sandbox();
@@ -87,21 +86,24 @@ fn prototype_entry_level_summary_localizes_saves_reloads_and_destroys() {
 
     // Open metadata with lazy imports: this owner constructs LevelSummary, not
     // the unrelated native world/resource types referenced by the original map.
-    let metadata_flags = 1 | hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.verify
+    let metadata_flags = 1
+        | hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.verify
         | hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.no_verify;
     // LOAD_Propagate is zero in this ABI: open the dependency explicitly in the
     // same metadata mode instead of accidentally requesting a full Engine load.
     unsafe { access.load_package(&root.join("System/Engine.u"), metadata_flags) }
         .expect("open Engine metadata for the selected native class");
-    unsafe { access.load_package(&saved, metadata_flags) }
-        .expect("open prototype Entry metadata");
+    unsafe { access.load_package(&saved, metadata_flags) }.expect("open prototype Entry metadata");
 
     let name = utf32("Entry.LevelSummary");
     let summary = unsafe { access.static_load_object(class, ptr::null_mut(), &name, 1) }
         .expect("load the real prototype Entry LevelSummary through the Rust owner")
         .cast::<ULevelSummary>();
     assert_eq!(text(&unsafe { read_string(ptr::addr_of!((*summary).title)) }), "Rust-owned Entry title");
-    assert_eq!(text(&unsafe { read_string(ptr::addr_of!((*summary).ideal_player_count)) }), "Rust-owned ideal count");
+    assert_eq!(
+        text(&unsafe { read_string(ptr::addr_of!((*summary).ideal_player_count)) }),
+        "Rust-owned ideal count"
+    );
 
     let replacement = utf32("Saved by the Rust LevelSummary owner");
     let author = unsafe { ptr::addr_of_mut!((*summary).author) };
@@ -111,14 +113,21 @@ fn prototype_entry_level_summary_localizes_saves_reloads_and_destroys() {
         .expect("change reflected Author FString using Core's Rust allocation policy");
 
     let index = unsafe { (*summary).base.index };
-    unsafe { access.add_root(summary.cast()); }
+    unsafe {
+        access.add_root(summary.cast());
+    }
     access.collect_garbage(0, 0, &|_| Ok(())).expect("collect with the summary rooted");
     assert_eq!(access.object_at(index), summary.cast(), "rooted summary retains canonical identity");
-    assert_eq!(text(&unsafe { read_string(ptr::addr_of!((*summary).author)) }), "Saved by the Rust LevelSummary owner");
+    assert_eq!(
+        text(&unsafe { read_string(ptr::addr_of!((*summary).author)) }),
+        "Saved by the Rust LevelSummary owner"
+    );
 
     let package = unsafe { (*summary).base.outer.cast::<UObject>() };
-    assert!(unsafe { access.save_package(package, summary.cast(), 0, &saved, None) }
-        .expect("save the Rust-owned Entry package"));
+    assert!(
+        unsafe { access.save_package(package, summary.cast(), 0, &saved, None) }
+            .expect("save the Rust-owned Entry package")
+    );
     access.remove_root(summary.cast());
     access.collect_garbage(0, 0, &|_| Ok(())).expect("collect the unrooted summary and its strings");
     assert!(access.object_at(index).is_null(), "unrooted summary storage is retired");
@@ -133,13 +142,15 @@ fn prototype_entry_level_summary_localizes_saves_reloads_and_destroys() {
     let class = access.native_class("Engine.LevelSummary").expect("qualified class in reloaded graph");
     unsafe { access.load_package(&root.join("System/Engine.u"), metadata_flags) }
         .expect("open Engine metadata in the fresh owner");
-    unsafe { access.load_package(&saved, metadata_flags) }
-        .expect("open saved Entry metadata");
+    unsafe { access.load_package(&saved, metadata_flags) }.expect("open saved Entry metadata");
     let name = utf32("Entry.LevelSummary");
     let summary = unsafe { access.static_load_object(class, ptr::null_mut(), &name, 1) }
         .expect("reload saved LevelSummary from the Rust-owned package")
         .cast::<ULevelSummary>();
-    assert_eq!(text(&unsafe { read_string(ptr::addr_of!((*summary).author)) }), "Saved by the Rust LevelSummary owner");
+    assert_eq!(
+        text(&unsafe { read_string(ptr::addr_of!((*summary).author)) }),
+        "Saved by the Rust LevelSummary owner"
+    );
     assert_eq!(text(&unsafe { read_string(ptr::addr_of!((*summary).title)) }), "Rust-owned Entry title");
     reloaded.shutdown().expect("destroy reloaded Rust-owned package graph");
 }

@@ -2,12 +2,12 @@
 use hp2_abi::engine::generated::{FSceneNode, UCanvas, UTexture};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::ptr;
-#[path = "render_actor_sprite_owner.rs"]
-mod sprite;
 #[path = "render_actor_dynamic_owner.rs"]
 mod dynamic;
 #[path = "render_actor_mesh_owner.rs"]
 pub(super) mod mesh;
+#[path = "render_actor_sprite_owner.rs"]
+mod sprite;
 #[cfg(feature = "renderer-wgpu")]
 pub(crate) use mesh::set_high_detail_models;
 
@@ -47,12 +47,7 @@ pub(super) unsafe fn draw_icon(
         scale: 1.0,
         span: ptr::null_mut(),
         z: 1.0,
-        color: crate::canvas_text::Hp2Plane {
-            x: packet.f[3],
-            y: packet.f[4],
-            z: packet.f[5],
-            w: 0.0,
-        },
+        color: crate::canvas_text::Hp2Plane { x: packet.f[3], y: packet.f[4], z: packet.f[5], w: 0.0 },
         fog: crate::canvas_text::Hp2Plane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
         flags: crate::canvas_text::PF_TWO_SIDED | crate::canvas_text::PF_TRANSLUCENT,
     };
@@ -126,15 +121,5 @@ pub(super) unsafe fn pre_render(
     first_volumetric: *mut *mut hp2_abi::render_scene::FVolActorLink,
     leaf_lights: *mut *mut hp2_abi::render_scene::FVolActorLink,
 ) -> RuntimeResult<()> {
-    unsafe {
-        dynamic::pre_render(
-            access,
-            render,
-            frame,
-            item,
-            span,
-            first_volumetric,
-            leaf_lights,
-        )
-    }
+    unsafe { dynamic::pre_render(access, render, frame, item, span, first_volumetric, leaf_lights) }
 }

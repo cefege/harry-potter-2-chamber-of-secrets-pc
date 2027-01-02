@@ -9,8 +9,16 @@ fn owner(label: &str) -> CoreOwner {
     std::fs::create_dir_all(root.join("System")).unwrap();
     std::fs::write(root.join("System/Default.ini"), "").unwrap();
     std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-    CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-        user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output: |_, _, _| Ok(()), log_file: None }).unwrap()
+    CoreOwner::new(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(),
+        system_ini: root.join("System/Default.ini"),
+        user_ini: root.join("System/DefUser.ini"),
+        command_line: Vec::new(),
+        output: |_, _, _| Ok(()),
+        log_file: None,
+    })
+    .unwrap()
 }
 
 #[test]
@@ -67,7 +75,9 @@ fn script_state_pawn_lost_targets_and_landing_poll_side_effects() {
     let a = (&mut *pawn as *mut APawn).cast::<AActor>();
     unsafe {
         (*a.cast::<UObject>()).state_frame = (&mut *frame as *mut FStateFrame).cast();
-        for action in [generated::AI_PollMoveToward, generated::AI_PollStrafeFacing, generated::AI_PollTurnToward] {
+        for action in
+            [generated::AI_PollMoveToward, generated::AI_PollStrafeFacing, generated::AI_PollTurnToward]
+        {
             frame.latent_action = action;
             poll(owner.access(), a, action, 0.25).unwrap();
             assert_eq!(frame.latent_action, 0, "lost target for action {action}");
@@ -86,9 +96,17 @@ fn script_state_pawn_lost_targets_and_landing_poll_side_effects() {
         (*a).physics = 2;
         (*a).latent_float = 0.125;
         let delta = 0.25_f32;
-        crate::pawn_native_ai::poll_wait_for_landing_with(a.cast(), &delta,
+        crate::pawn_native_ai::poll_wait_for_landing_with(
+            a.cast(),
+            &delta,
             |_, _| -> Result<(), ()> { panic!("falling must not clear latent action") },
-            |p| { assert_eq!(p, a.cast()); calls += 1; Ok(()) }).unwrap();
+            |p| {
+                assert_eq!(p, a.cast());
+                calls += 1;
+                Ok(())
+            },
+        )
+        .unwrap();
         assert_eq!((*a).latent_float, -0.125);
         assert_eq!(calls, 1);
         assert!(poll(owner.access(), a, -1, 0.0).is_err());

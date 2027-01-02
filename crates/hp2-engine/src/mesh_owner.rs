@@ -90,11 +90,7 @@ unsafe fn array_slots(raw: *mut TArrayRaw) -> Hp2ArraySlots {
 
 unsafe fn initialize_array(raw: *mut TArrayRaw) {
     unsafe {
-        raw.write_unaligned(TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        });
+        raw.write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
     }
 }
 
@@ -176,10 +172,7 @@ unsafe fn initialize_lazy(access: CoreAccess<'_>, slots: LazyArraySlots) -> Runt
 ///
 /// # Safety
 /// `object` must be a live canonical UMesh or subclass allocation with compiler-probed layout.
-pub(crate) unsafe fn construct_mesh(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+pub(crate) unsafe fn construct_mesh(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe {
         (crate::primitive_owner::NATIVE_CLASSES[2]
             .operations
@@ -199,16 +192,8 @@ pub(crate) unsafe fn construct_mesh(
         initialize_array(ptr::addr_of_mut!((*mesh).texture_lod));
         ptr::addr_of_mut!((*mesh).and_flags).write_unaligned(u32::MAX);
         ptr::addr_of_mut!((*mesh).or_flags).write_unaligned(0);
-        ptr::addr_of_mut!((*mesh).scale).write_unaligned(hp2_abi::FVector {
-            x: 1.0,
-            y: 1.0,
-            z: 1.0,
-        });
-        ptr::addr_of_mut!((*mesh).origin).write_unaligned(hp2_abi::FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        });
+        ptr::addr_of_mut!((*mesh).scale).write_unaligned(hp2_abi::FVector { x: 1.0, y: 1.0, z: 1.0 });
+        ptr::addr_of_mut!((*mesh).origin).write_unaligned(hp2_abi::FVector { x: 0.0, y: 0.0, z: 0.0 });
         ptr::addr_of_mut!((*mesh).rot_origin).write_unaligned(generated::FRotator {
             pitch: 0,
             yaw: 0,
@@ -225,10 +210,7 @@ pub(crate) unsafe fn construct_mesh(
 ///
 /// # Safety
 /// `object` must be a live canonical ULodMesh allocation with compiler-probed layout.
-pub(crate) unsafe fn construct_lod_mesh(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+pub(crate) unsafe fn construct_lod_mesh(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe {
         construct_mesh(access, object)?;
     }
@@ -246,27 +228,19 @@ pub(crate) unsafe fn construct_lod_mesh(
     Ok(())
 }
 
-
 /// Releases UMesh-owned storage during final member destruction.
 ///
 /// Derived finalizers release their fields before this inherited storage.
 ///
 /// # Safety
 /// `object` must be a live canonical UMesh or subclass allocation being finalized.
-pub(crate) unsafe fn destroy_mesh_storage(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+pub(crate) unsafe fn destroy_mesh_storage(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     let mesh = object.cast::<UMesh>();
     let mut cleanup = Ok(());
     unsafe {
         cleanup = combine(
             cleanup,
-            animation_owner::destroy_array(
-                ptr::addr_of_mut!((*mesh).texture_lod),
-                size_of::<f32>(),
-                None,
-            ),
+            animation_owner::destroy_array(ptr::addr_of_mut!((*mesh).texture_lod), size_of::<f32>(), None),
         );
         cleanup = combine(
             cleanup,
@@ -276,10 +250,7 @@ pub(crate) unsafe fn destroy_mesh_storage(
                 None,
             ),
         );
-        cleanup = combine(
-            cleanup,
-            destroy_lazy(access, vert_links_slots(mesh), size_of::<i32>()),
-        );
+        cleanup = combine(cleanup, destroy_lazy(access, vert_links_slots(mesh), size_of::<i32>()));
         cleanup = combine(
             cleanup,
             animation_owner::destroy_array(
@@ -296,10 +267,7 @@ pub(crate) unsafe fn destroy_mesh_storage(
                 None,
             ),
         );
-        cleanup = combine(
-            cleanup,
-            destroy_lazy(access, connects_slots(mesh), size_of::<FMeshVertConnect>()),
-        );
+        cleanup = combine(cleanup, destroy_lazy(access, connects_slots(mesh), size_of::<FMeshVertConnect>()));
         cleanup = combine(
             cleanup,
             animation_owner::destroy_array(
@@ -308,14 +276,8 @@ pub(crate) unsafe fn destroy_mesh_storage(
                 Some(animation_owner::destroy_sequence),
             ),
         );
-        cleanup = combine(
-            cleanup,
-            destroy_lazy(access, tris_slots(mesh), size_of::<FMeshTri>()),
-        );
-        cleanup = combine(
-            cleanup,
-            destroy_lazy(access, verts_slots(mesh), size_of::<FMeshVert>()),
-        );
+        cleanup = combine(cleanup, destroy_lazy(access, tris_slots(mesh), size_of::<FMeshTri>()));
+        cleanup = combine(cleanup, destroy_lazy(access, verts_slots(mesh), size_of::<FMeshVert>()));
     }
     cleanup
 }
@@ -324,11 +286,7 @@ unsafe fn finalize_mesh(access: CoreAccess<'_>, object: *mut UObject) -> Runtime
     unsafe { destroy_mesh_storage(access, object) }
 }
 
-unsafe fn destroy_lazy(
-    access: CoreAccess<'_>,
-    slots: LazyArraySlots,
-    width: usize,
-) -> RuntimeResult<()> {
+unsafe fn destroy_lazy(access: CoreAccess<'_>, slots: LazyArraySlots, width: usize) -> RuntimeResult<()> {
     let destroy = unsafe { lazy_array::lazy_array_destroy(access, slots) };
     let release = unsafe { animation_owner::destroy_array(slots.array, width, None) };
     combine(destroy, release)
@@ -374,11 +332,7 @@ pub(crate) unsafe fn destroy_lod_mesh_storage(
         );
         cleanup = combine(
             cleanup,
-            animation_owner::destroy_array(
-                ptr::addr_of_mut!((*lod).wedges),
-                size_of::<FMeshWedge>(),
-                None,
-            ),
+            animation_owner::destroy_array(ptr::addr_of_mut!((*lod).wedges), size_of::<FMeshWedge>(), None),
         );
         cleanup = combine(
             cleanup,
@@ -390,19 +344,11 @@ pub(crate) unsafe fn destroy_lod_mesh_storage(
         );
         cleanup = combine(
             cleanup,
-            animation_owner::destroy_array(
-                ptr::addr_of_mut!((*lod).faces),
-                size_of::<FMeshFace>(),
-                None,
-            ),
+            animation_owner::destroy_array(ptr::addr_of_mut!((*lod).faces), size_of::<FMeshFace>(), None),
         );
         cleanup = combine(
             cleanup,
-            animation_owner::destroy_array(
-                ptr::addr_of_mut!((*lod).face_level),
-                size_of::<u16>(),
-                None,
-            ),
+            animation_owner::destroy_array(ptr::addr_of_mut!((*lod).face_level), size_of::<u16>(), None),
         );
         cleanup = combine(
             cleanup,
@@ -450,14 +396,8 @@ pub(crate) unsafe fn serialize_mesh(
             false,
         )?;
         serialize_lazy(access, object, mesh, archive, LazyField::Connects)?;
-        serialize_box(
-            archive,
-            ptr::addr_of_mut!((*object.cast::<UPrimitive>()).bounding_box),
-        )?;
-        serialize_sphere(
-            archive,
-            ptr::addr_of_mut!((*object.cast::<UPrimitive>()).bounding_sphere).cast(),
-        )?;
+        serialize_box(archive, ptr::addr_of_mut!((*object.cast::<UPrimitive>()).bounding_box))?;
+        serialize_sphere(archive, ptr::addr_of_mut!((*object.cast::<UPrimitive>()).bounding_sphere).cast())?;
         serialize_lazy(access, object, mesh, archive, LazyField::VertLinks)?;
         animation_owner::serialize_array(
             archive,
@@ -529,26 +469,20 @@ unsafe fn serialize_lazy(
 ) -> RuntimeResult<()> {
     let (slots, width, body) = unsafe {
         match field {
-            LazyField::Verts => (
-                verts_slots(mesh),
-                size_of::<FMeshVert>(),
-                serialize_verts_body as lazy_array::LazyArrayBody,
-            ),
-            LazyField::Tris => (
-                tris_slots(mesh),
-                size_of::<FMeshTri>(),
-                serialize_tris_body as lazy_array::LazyArrayBody,
-            ),
+            LazyField::Verts => {
+                (verts_slots(mesh), size_of::<FMeshVert>(), serialize_verts_body as lazy_array::LazyArrayBody)
+            }
+            LazyField::Tris => {
+                (tris_slots(mesh), size_of::<FMeshTri>(), serialize_tris_body as lazy_array::LazyArrayBody)
+            }
             LazyField::Connects => (
                 connects_slots(mesh),
                 size_of::<FMeshVertConnect>(),
                 serialize_connects_body as lazy_array::LazyArrayBody,
             ),
-            LazyField::VertLinks => (
-                vert_links_slots(mesh),
-                size_of::<i32>(),
-                serialize_links_body as lazy_array::LazyArrayBody,
-            ),
+            LazyField::VertLinks => {
+                (vert_links_slots(mesh), size_of::<i32>(), serialize_links_body as lazy_array::LazyArrayBody)
+            }
         }
     };
     unsafe { lazy_array::lazy_array_serialize(access, owner, slots, archive, width, body) }
@@ -620,10 +554,7 @@ unsafe fn serialize_links_body(
 }
 
 fn is_reference_mode(archive: &ObjectArchive<'_>) -> bool {
-    matches!(
-        archive.mode(),
-        ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports
-    )
+    matches!(archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports)
 }
 
 unsafe fn visit_mesh(
@@ -647,8 +578,7 @@ pub(crate) unsafe fn visit_lod_mesh(
 
 unsafe fn visit_mesh_payload(mesh: *mut UMesh, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
     unsafe {
-        let (textures, texture_count) =
-            array_parts::<*mut UObject>(ptr::addr_of!((*mesh).textures).cast())?;
+        let (textures, texture_count) = array_parts::<*mut UObject>(ptr::addr_of!((*mesh).textures).cast())?;
         for index in 0..texture_count {
             archive.serialize_object_slot(textures.add(index))?;
         }
@@ -692,19 +622,14 @@ unsafe fn validate_first_triangle(access: CoreAccess<'_>, mesh: *mut UMesh) -> R
                 return Err(error("Invalid mesh vertex storage"));
             }
             if count != 0 && i32::from((*tris).i_vertex[0]) >= verts.num {
-                return Err(error(
-                    "Mesh triangle references a vertex outside its vertex array",
-                ));
+                return Err(error("Mesh triangle references a vertex outside its vertex array"));
             }
         }
     }
     Ok(())
 }
 
-unsafe fn serialize_mesh_vert(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_mesh_vert(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     unsafe { archive.serialize_u32(&mut *value.cast::<u32>()) }
 }
 
@@ -729,10 +654,7 @@ unsafe fn serialize_uv(archive: &ObjectArchive<'_>, uv: *mut FMeshUV) -> Runtime
     }
 }
 
-unsafe fn serialize_vert_connect(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_vert_connect(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let connect = value.cast::<FMeshVertConnect>();
     unsafe {
         archive.serialize_i32(&mut *ptr::addr_of_mut!((*connect).num_vert_triangles))?;
@@ -750,10 +672,7 @@ unsafe fn serialize_texture(archive: &ObjectArchive<'_>, value: *mut c_void) -> 
     unsafe { archive.serialize_object_slot(value.cast::<*mut UObject>()) }
 }
 
-unsafe fn serialize_box(
-    archive: &ObjectArchive<'_>,
-    value: *mut generated::FBox,
-) -> RuntimeResult<()> {
+unsafe fn serialize_box(archive: &ObjectArchive<'_>, value: *mut generated::FBox) -> RuntimeResult<()> {
     unsafe {
         serialize_vector(archive, ptr::addr_of_mut!((*value).min))?;
         serialize_vector(archive, ptr::addr_of_mut!((*value).max))?;
@@ -772,16 +691,10 @@ unsafe fn serialize_sphere(archive: &ObjectArchive<'_>, value: *mut f32) -> Runt
     }
     Ok(())
 }
-unsafe fn serialize_sphere_item(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_sphere_item(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     unsafe { serialize_sphere(archive, value.cast()) }
 }
-unsafe fn serialize_vector(
-    archive: &ObjectArchive<'_>,
-    value: *mut hp2_abi::FVector,
-) -> RuntimeResult<()> {
+unsafe fn serialize_vector(archive: &ObjectArchive<'_>, value: *mut hp2_abi::FVector) -> RuntimeResult<()> {
     let components = value.cast::<f32>();
     for index in 0..3 {
         unsafe {
@@ -817,25 +730,14 @@ pub(crate) unsafe fn serialize_lod_mesh(
         access,
         object,
         archive,
-        new_vertices: TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        },
+        new_vertices: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
         error: RefCell::new(None),
     };
     let status = unsafe {
-        lod_mesh_archive::serialize(
-            (&raw mut context).cast(),
-            lod_archive_leaf as Hp2LodArchiveLeaf,
-        )
+        lod_mesh_archive::serialize((&raw mut context).cast(), lod_archive_leaf as Hp2LodArchiveLeaf)
     };
     let cleanup = unsafe {
-        animation_owner::destroy_array(
-            ptr::addr_of_mut!(context.new_vertices),
-            size_of::<FMeshVert>(),
-            None,
-        )
+        animation_owner::destroy_array(ptr::addr_of_mut!(context.new_vertices), size_of::<FMeshVert>(), None)
     };
     let result = match context.error.into_inner() {
         Some(error) => Err(error),
@@ -891,10 +793,7 @@ unsafe fn lod_archive_action(
             serialize_mesh(context.access, context.object, context.archive)?;
         },
         CollapsePointThus => unsafe {
-            serialize_word_array(
-                context.archive,
-                ptr::addr_of_mut!((*lod).collapse_point_thus),
-            )?;
+            serialize_word_array(context.archive, ptr::addr_of_mut!((*lod).collapse_point_thus))?;
         },
         FaceLevel => unsafe {
             serialize_word_array(context.archive, ptr::addr_of_mut!((*lod).face_level))?;
@@ -910,10 +809,7 @@ unsafe fn lod_archive_action(
             )?;
         },
         CollapseWedgeThus => unsafe {
-            serialize_word_array(
-                context.archive,
-                ptr::addr_of_mut!((*lod).collapse_wedge_thus),
-            )?;
+            serialize_word_array(context.archive, ptr::addr_of_mut!((*lod).collapse_wedge_thus))?;
         },
         Wedges => unsafe {
             animation_owner::serialize_array(
@@ -946,60 +842,41 @@ unsafe fn lod_archive_action(
             )?;
         },
         ModelVerts => unsafe {
-            context
-                .archive
-                .serialize_i32(&mut *ptr::addr_of_mut!((*lod).model_verts))?;
+            context.archive.serialize_i32(&mut *ptr::addr_of_mut!((*lod).model_verts))?;
         },
         SpecialVerts => unsafe {
-            context
-                .archive
-                .serialize_i32(&mut *ptr::addr_of_mut!((*lod).special_verts))?;
+            context.archive.serialize_i32(&mut *ptr::addr_of_mut!((*lod).special_verts))?;
         },
         MeshScaleMax => unsafe {
-            context
-                .archive
-                .serialize_f32(&mut *ptr::addr_of_mut!((*lod).mesh_scale_max))?;
+            context.archive.serialize_f32(&mut *ptr::addr_of_mut!((*lod).mesh_scale_max))?;
         },
         LODHysteresis => unsafe {
-            context
-                .archive
-                .serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_hysteresis))?;
+            context.archive.serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_hysteresis))?;
         },
         LODStrength => unsafe {
-            context
-                .archive
-                .serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_strength))?;
+            context.archive.serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_strength))?;
         },
         LODMinVerts => unsafe {
-            context
-                .archive
-                .serialize_i32(&mut *ptr::addr_of_mut!((*lod).lod_min_verts))?;
+            context.archive.serialize_i32(&mut *ptr::addr_of_mut!((*lod).lod_min_verts))?;
         },
         LODMorph => unsafe {
-            context
-                .archive
-                .serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_morph))?;
+            context.archive.serialize_f32(&mut *ptr::addr_of_mut!((*lod).lod_morph))?;
         },
         LODZDisplace => unsafe {
-            context
-                .archive
-                .serialize_f32(&mut *ptr::addr_of_mut!((*lod).lodz_displace))?;
+            context.archive.serialize_f32(&mut *ptr::addr_of_mut!((*lod).lodz_displace))?;
         },
         RemapAnimVerts => unsafe {
             serialize_word_array(context.archive, ptr::addr_of_mut!((*lod).remap_anim_verts))?;
         },
         OldFrameVerts => unsafe {
-            context
-                .archive
-                .serialize_i32(&mut *ptr::addr_of_mut!((*lod).old_frame_verts))?;
+            context.archive.serialize_i32(&mut *ptr::addr_of_mut!((*lod).old_frame_verts))?;
         },
         LoadingState => {
             state.loading = i32::from(context.archive.is_loading());
             state.frame_verts = unsafe { (*mesh).frame_verts };
             state.anim_frames = unsafe { (*mesh).anim_frames };
             state.old_frame_verts = unsafe { (*lod).old_frame_verts };
-            state.remap_count =
-                unsafe { ptr::read_unaligned(ptr::addr_of!((*lod).remap_anim_verts.num)) };
+            state.remap_count = unsafe { ptr::read_unaligned(ptr::addr_of!((*lod).remap_anim_verts.num)) };
             state.lod_min_verts = unsafe { ptr::addr_of_mut!((*lod).lod_min_verts) };
         }
         LoadVertices => {
@@ -1007,17 +884,15 @@ unsafe fn lod_archive_action(
                 lazy_array::lazy_array_load(context.access, verts_slots(mesh))?;
             }
             let (vertices, count) = unsafe { array_parts::<FMeshVert>(verts_slots(mesh).array)? };
-            let (remap, _) =
-                unsafe { array_parts::<u16>(ptr::addr_of!((*lod).remap_anim_verts).cast())? };
+            let (remap, _) = unsafe { array_parts::<u16>(ptr::addr_of!((*lod).remap_anim_verts).cast())? };
             state.vertices = vertices.cast();
-            state.vertex_count =
-                i32::try_from(count).map_err(|_| error("Mesh vertex count exceeds INT"))?;
+            state.vertex_count = i32::try_from(count).map_err(|_| error("Mesh vertex count exceeds INT"))?;
             state.remap = remap;
         }
         AllocateVertices => {
             let slots = unsafe { array_slots(ptr::addr_of_mut!(context.new_vertices)) };
-            let width = i32::try_from(size_of::<FMeshVert>())
-                .map_err(|_| error("Mesh vertex width exceeds INT"))?;
+            let width =
+                i32::try_from(size_of::<FMeshVert>()).map_err(|_| error("Mesh vertex width exceeds INT"))?;
             unsafe { array_storage::set_exact(slots, arg, width, ptr::null(), ARRAYS) }
                 .map_err(|status| storage_error(status, "LOD remapped-vertex allocation failed"))?;
             let data = unsafe { slots.data.read_unaligned() };
@@ -1030,10 +905,7 @@ unsafe fn lod_archive_action(
             animation_owner::destroy_array(verts_slots(mesh).array, size_of::<FMeshVert>(), None)?;
         },
         ExchangeVertices => unsafe {
-            ptr::swap(
-                verts_slots(mesh).array,
-                ptr::addr_of_mut!(context.new_vertices),
-            );
+            ptr::swap(verts_slots(mesh).array, ptr::addr_of_mut!(context.new_vertices));
         },
         ReleaseVertices => unsafe {
             animation_owner::destroy_array(
@@ -1052,18 +924,13 @@ unsafe fn lod_archive_action(
         InvalidDimensions => return Err(error("LOD mesh animation dimensions are invalid")),
         InvalidRemapIndex => return Err(error("LOD mesh vertex remap index is outside its array")),
         InvalidVertexIndex => {
-            return Err(error(
-                "LOD mesh vertex remap references outside vertex storage",
-            ));
+            return Err(error("LOD mesh vertex remap references outside vertex storage"));
         }
     }
     Ok(())
 }
 
-unsafe fn serialize_word_array(
-    archive: &ObjectArchive<'_>,
-    raw: *mut TArrayRaw,
-) -> RuntimeResult<()> {
+unsafe fn serialize_word_array(archive: &ObjectArchive<'_>, raw: *mut TArrayRaw) -> RuntimeResult<()> {
     unsafe {
         animation_owner::serialize_array(
             archive,
@@ -1078,10 +945,7 @@ unsafe fn serialize_word_array(
 unsafe fn serialize_u16(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     unsafe { archive.serialize_u16(&mut *value.cast::<u16>()) }
 }
-unsafe fn serialize_mesh_face(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_mesh_face(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let face = value.cast::<FMeshFace>();
     unsafe {
         for index in 0..3 {
@@ -1090,20 +954,14 @@ unsafe fn serialize_mesh_face(
         archive.serialize_u16(&mut *ptr::addr_of_mut!((*face).material_index))
     }
 }
-unsafe fn serialize_mesh_wedge(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_mesh_wedge(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let wedge = value.cast::<FMeshWedge>();
     unsafe {
         archive.serialize_u16(&mut *ptr::addr_of_mut!((*wedge).i_vertex))?;
         serialize_uv(archive, ptr::addr_of_mut!((*wedge).tex_uv))
     }
 }
-unsafe fn serialize_mesh_material(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_mesh_material(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let material = value.cast::<FMeshMaterial>();
     unsafe {
         archive.serialize_u32(&mut *ptr::addr_of_mut!((*material).poly_flags))?;

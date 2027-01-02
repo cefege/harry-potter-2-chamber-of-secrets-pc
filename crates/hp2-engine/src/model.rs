@@ -5,8 +5,8 @@ use hp2_abi::engine::generated::{
     FBox, FDecal, FLightMapIndex, FPoly, TArrayRaw, TTransArrayRaw, UModel, UPolys,
 };
 use hp2_abi::render_scene::{FBspNode, FBspSurf, FLeaf, FVert, FZoneProperties};
-use hp2_core::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
 use hp2_abi::{FCoords, FPlane, FVector};
+use hp2_core::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
 use std::{ffi::c_void, mem::size_of, ptr};
 
 use crate::fpoly;
@@ -94,7 +94,9 @@ pub(crate) unsafe fn model_array(
             Verts => (model_trans_slots(ptr::addr_of_mut!((*model).verts)), ModelArrayKind::FVert),
             Polys => {
                 let polys = ptr::addr_of!((*model).polys).read_unaligned().cast::<UPolys>();
-                if polys.is_null() { return Err(1); }
+                if polys.is_null() {
+                    return Err(1);
+                }
                 (model_trans_slots(ptr::addr_of_mut!((*polys).element)), ModelArrayKind::FPoly)
             }
             LightMap => (model_slots(ptr::addr_of_mut!((*model).light_map)), ModelArrayKind::FLightMapIndex),
@@ -128,11 +130,7 @@ pub(crate) unsafe fn destroy_model_element(
                 let count = decals.num.read();
                 let data = decals.data.read_unaligned().cast::<FDecal>();
                 for i in 0..count {
-                    destroy_model_element(
-                        ModelArrayKind::FDecal,
-                        data.add(i as usize).cast(),
-                        arrays,
-                    )?;
+                    destroy_model_element(ModelArrayKind::FDecal, data.add(i as usize).cast(), arrays)?;
                 }
                 array_storage::release(decals, arrays)?;
             }
@@ -171,14 +169,21 @@ pub(crate) unsafe fn empty_model_array(
 /// # Safety
 /// The descriptor exclusively owns its allocation; retained elements fit `num`.
 pub(crate) unsafe fn reallocate_model_array(
-    array: ModelArray, num: i32, capacity: i32, arrays: Hp2ArrayServices,
+    array: ModelArray,
+    num: i32,
+    capacity: i32,
+    arrays: Hp2ArrayServices,
 ) -> Result<(), i32> {
-    if capacity < 0 { return Err(1); }
+    if capacity < 0 {
+        return Err(1);
+    }
     let mut bytes = 0;
-    let status = unsafe { (arrays.checked_int_size)(
-        arrays.context, capacity as usize * array.width as usize, &mut bytes,
-    ) };
-    if status != 0 { return Err(status); }
+    let status = unsafe {
+        (arrays.checked_int_size)(arrays.context, capacity as usize * array.width as usize, &mut bytes)
+    };
+    if status != 0 {
+        return Err(status);
+    }
     unsafe {
         let mut header = TArrayRaw { data: array.slots.data.read_unaligned(), num, max: capacity };
         let staged = Hp2ArraySlots {
@@ -200,8 +205,13 @@ unsafe fn destroy_array_elements(array: ModelArray, arrays: Hp2ArrayServices) ->
             for i in 0..array.slots.num.read() {
                 destroy_model_element(
                     array.kind,
-                    array.slots.data.read_unaligned().cast::<u8>()
-                        .add(i as usize * array.width as usize).cast(),
+                    array
+                        .slots
+                        .data
+                        .read_unaligned()
+                        .cast::<u8>()
+                        .add(i as usize * array.width as usize)
+                        .cast(),
                     arrays,
                 )?;
             }
@@ -230,8 +240,9 @@ pub unsafe fn destroy_storage(model: *mut c_void, arrays: Hp2ArrayServices) -> i
     use crate::model_archive::Hp2ModelArchiveField::*;
     unsafe {
         let result = (|| -> Result<(), i32> {
-            for field in [Lights, Leaves, LeafHulls, Bounds, LightBits, LightMap,
-                Surfs, Points, Vectors, Verts, Nodes] {
+            for field in
+                [Lights, Leaves, LeafHulls, Bounds, LightBits, LightMap, Surfs, Points, Vectors, Verts, Nodes]
+            {
                 release_model_array(model_array(model.cast(), field)?, arrays)?;
             }
             Ok(())
@@ -254,15 +265,22 @@ pub(crate) unsafe fn initialize_model_element(kind: ModelArrayKind, element: *mu
                 ptr::addr_of_mut!((*surf).texture).write(ptr::null_mut());
                 ptr::addr_of_mut!((*surf).actor).write(ptr::null_mut());
                 ptr::addr_of_mut!((*surf).decals).write_unaligned(hp2_abi::render_scene::TArrayRaw {
-                    data: ptr::null_mut(), array_num: 0, array_max: 0,
+                    data: ptr::null_mut(),
+                    array_num: 0,
+                    array_max: 0,
                 });
                 ptr::addr_of_mut!((*surf).nodes).write_unaligned(hp2_abi::render_scene::TArrayRaw {
-                    data: ptr::null_mut(), array_num: 0, array_max: 0,
+                    data: ptr::null_mut(),
+                    array_num: 0,
+                    array_max: 0,
                 });
             }
             ModelArrayKind::FDecal => {
-                ptr::addr_of_mut!((*element.cast::<FDecal>()).nodes)
-                    .write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+                ptr::addr_of_mut!((*element.cast::<FDecal>()).nodes).write_unaligned(TArrayRaw {
+                    data: ptr::null_mut(),
+                    num: 0,
+                    max: 0,
+                });
             }
             ModelArrayKind::FPoly => {
                 // FPoly's native default constructor only assigns ItemName = NAME_None.
@@ -287,11 +305,7 @@ pub struct Bound {
 
 /// `FBox(0)`: zeroed corners, invalid.
 pub fn empty_bound() -> Bound {
-    Bound {
-        min: vec::zero(),
-        max: vec::zero(),
-        is_valid: false,
-    }
+    Bound { min: vec::zero(), max: vec::zero(), is_valid: false }
 }
 
 /// `::Min(A, B)` from `UnTemplate.h`: `(A<=B) ? A : B`.
@@ -307,16 +321,8 @@ fn max(a: f32, b: f32) -> f32 {
 /// `FBox::operator+=(const FVector&)`: the first point seeds both corners.
 fn bound_add(b: &mut Bound, p: FVector) {
     if b.is_valid {
-        b.min = FVector {
-            x: min(b.min.x, p.x),
-            y: min(b.min.y, p.y),
-            z: min(b.min.z, p.z),
-        };
-        b.max = FVector {
-            x: max(b.max.x, p.x),
-            y: max(b.max.y, p.y),
-            z: max(b.max.z, p.z),
-        };
+        b.min = FVector { x: min(b.min.x, p.x), y: min(b.min.y, p.y), z: min(b.min.z, p.z) };
+        b.max = FVector { x: max(b.max.x, p.x), y: max(b.max.y, p.y), z: max(b.max.z, p.z) };
     } else {
         b.min = p;
         b.max = p;
@@ -342,12 +348,7 @@ where
 {
     let bx = bound_of_points(points.clone());
     if !bx.is_valid {
-        return FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        };
+        return FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
     }
     let center = vec::div(vec::add(bx.min, bx.max), 2.0);
     let mut w = 0.0f32;
@@ -362,12 +363,7 @@ where
     }
     // `W = appSqrt(W) * 1.001f`: `appSqrt` is DOUBLE, so the multiply is DOUBLE.
     w = (app_sqrt(f64::from(w)) * f64::from(1.001f32)) as f32;
-    FPlane {
-        x: center.x,
-        y: center.y,
-        z: center.z,
-        w,
-    }
+    FPlane { x: center.x, y: center.y, z: center.z, w }
 }
 
 /// `UModel::BuildBound` for the polygon list. Returns the box and, when there are
@@ -405,12 +401,7 @@ pub trait ModelServices {
 /// `UModel::ModifySurf(Index, UpdateMaster)`. Indices outside `surfs` are a C++
 /// out-of-bounds read (`checkSlow` is compiled out), so the port skips the
 /// master update for them, after the transaction hook has run.
-pub fn modify_surf(
-    svc: &mut impl ModelServices,
-    surfs: &[FBspSurf],
-    index: i32,
-    update_master: i32,
-) {
+pub fn modify_surf(svc: &mut impl ModelServices, surfs: &[FBspSurf], index: i32, update_master: i32) {
     svc.surf_modify_item(index);
     let Some(surf) = usize::try_from(index).ok().and_then(|i| surfs.get(i)) else {
         return;
@@ -541,10 +532,15 @@ unsafe fn empty_model(
             for i in 0..surfaces.slots.num.read() {
                 let surface = surfaces.slots.data.read_unaligned().cast::<FBspSurf>().add(i as usize);
                 let raw = ptr::addr_of_mut!((*surface).decals).cast::<TArrayRaw>();
-                empty_model_array(ModelArray {
-                    slots: model_slots(raw),
-                    width: ModelArrayKind::FDecal.width(), kind: ModelArrayKind::FDecal,
-                }, 0, arrays)?;
+                empty_model_array(
+                    ModelArray {
+                        slots: model_slots(raw),
+                        width: ModelArrayKind::FDecal.width(),
+                        kind: ModelArrayKind::FDecal,
+                    },
+                    0,
+                    arrays,
+                )?;
             }
             lifecycle_status((s.undo_empty)(model.cast(), Surfs))?;
             direct_empty(model, Surfs, 0, arrays)?;
@@ -596,29 +592,25 @@ pub unsafe fn lifecycle(
             }
             Hp2ModelLifecycleOperation::Empty => {
                 // SAFETY: the model and paired allocator are live and exclusive.
-                unsafe { empty_model(model, empty_surfs, empty_polys, s, arrays)?; }
+                unsafe {
+                    empty_model(model, empty_surfs, empty_polys, s, arrays)?;
+                }
             }
             Hp2ModelLifecycleOperation::Shrink => {
                 // SAFETY: model arrays are live, exclusive, and owned by this allocator.
                 unsafe {
                     for field in [Vectors, Points, Verts, Nodes, Surfs] {
                         let array = model_array(model, field)?;
-                        array_storage::shrink(
-                            array.slots, array.width, ptr::null(), arrays,
-                        )?;
+                        array_storage::shrink(array.slots, array.width, ptr::null(), arrays)?;
                     }
                     let polys = ptr::addr_of!((*model).polys).read_unaligned();
                     if !polys.is_null() {
                         let array = model_array(model, Polys)?;
-                        array_storage::shrink(
-                            array.slots, array.width, ptr::null(), arrays,
-                        )?;
+                        array_storage::shrink(array.slots, array.width, ptr::null(), arrays)?;
                     }
                     for field in [Bounds, LeafHulls] {
                         let array = model_array(model, field)?;
-                        array_storage::shrink(
-                            array.slots, array.width, ptr::null(), arrays,
-                        )?;
+                        array_storage::shrink(array.slots, array.width, ptr::null(), arrays)?;
                     }
                 }
             }
@@ -664,7 +656,6 @@ pub unsafe fn destroy_transaction_item(
 ) -> i32 {
     // SAFETY: the undo owner supplies the matching typed item and allocator.
     unsafe {
-        destroy_model_element(crate::model_archive::item_kind(field), element, arrays)
-            .err().unwrap_or(0)
+        destroy_model_element(crate::model_archive::item_kind(field), element, arrays).err().unwrap_or(0)
     }
 }

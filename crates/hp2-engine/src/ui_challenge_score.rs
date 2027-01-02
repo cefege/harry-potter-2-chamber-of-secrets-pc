@@ -2,10 +2,16 @@
 use std::{ffi::c_void, ptr};
 
 use hp2_abi::engine::generated::{UFunction, UObject};
-use hp2_core::{ScriptPreCallDecision, core_access::{CoreAccess, RuntimeError, RuntimeResult}};
+use hp2_core::{
+    ScriptPreCallDecision,
+    core_access::{CoreAccess, RuntimeError, RuntimeResult},
+};
 
 use super::{find_function, int_of, param_object, player_fonts, quidditch_bar as paint, status_groups};
-use crate::{stock_graphics_menu::{field, live, object}, ui_vm::{V, invoke_resolved, invoke_virtual}};
+use crate::{
+    stock_graphics_menu::{field, live, object},
+    ui_vm::{V, invoke_resolved, invoke_virtual},
+};
 
 const SCORE_STATES: &[(&str, &str)] = &[
     ("HGame.ChallengeScoreManager.ChallengeInProgress", "Core.State"),
@@ -23,13 +29,22 @@ unsafe fn validate_xy(a: CoreAccess<'_>, receiver: *mut UObject, name: &str) -> 
         let (x, y) = if name == "GetScorePosition" { ("nIconX", "nIconY") } else { ("nMidX", "nMidY") };
         paint::validate_args(a, function, &[(x, "Core.IntProperty", 4), (y, "Core.IntProperty", 4)])?;
         if name == "GetScorePosition" {
-            paint::validate_args(a, function, &[("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>())])?;
+            paint::validate_args(
+                a,
+                function,
+                &[("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>())],
+            )?;
         }
     }
     Ok(())
 }
 
-unsafe fn xy(a: CoreAccess<'_>, receiver: *mut UObject, name: &str, canvas: *mut UObject) -> RuntimeResult<(i32, i32)> {
+unsafe fn xy(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    name: &str,
+    canvas: *mut UObject,
+) -> RuntimeResult<(i32, i32)> {
     // SAFETY: the admitted, typed coordinate callback receives an aligned stack parameter block.
     unsafe {
         validate_xy(a, receiver, name)?;
@@ -41,7 +56,15 @@ unsafe fn xy(a: CoreAccess<'_>, receiver: *mut UObject, name: &str, canvas: *mut
         let x = field(a, function.cast(), x, "Core.IntProperty", 4, size, true)?;
         let y = field(a, function.cast(), y, "Core.IntProperty", 4, size, true)?;
         if name == "GetScorePosition" {
-            let offset = field(a, function.cast(), "Canvas", "Core.ObjectProperty", size_of::<*mut UObject>(), size, true)?;
+            let offset = field(
+                a,
+                function.cast(),
+                "Canvas",
+                "Core.ObjectProperty",
+                size_of::<*mut UObject>(),
+                size,
+                true,
+            )?;
             base.add(offset).cast::<*mut UObject>().write_unaligned(canvas);
         }
         a.execute_event(receiver, function, base.cast(), ptr::null_mut())?;
@@ -50,30 +73,68 @@ unsafe fn xy(a: CoreAccess<'_>, receiver: *mut UObject, name: &str, canvas: *mut
 }
 
 fn anchor(icon: (i32, i32), midpoint: (i32, i32), scale: f32, text: (f32, f32)) -> (f32, f32) {
-    (icon.0 as f32 + midpoint.0 as f32 * scale - text.0 / 2., icon.1 as f32 + midpoint.1 as f32 * scale - text.1 / 2.)
+    (
+        icon.0 as f32 + midpoint.0 as f32 * scale - text.0 / 2.,
+        icon.1 as f32 + midpoint.1 as f32 * scale - text.1 / 2.,
+    )
 }
 
-unsafe fn admit_score(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UObject) -> RuntimeResult<bool> {
+unsafe fn admit_score(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    canvas: *mut UObject,
+) -> RuntimeResult<bool> {
     // SAFETY: complete route admission does not invoke callbacks, measurements or assignments.
     unsafe {
-        if !paint::class_route(a, receiver, "HGame.ChallengeScoreManager")? || !paint::validate_scale(a, receiver)? { return Ok(false); }
+        if !paint::class_route(a, receiver, "HGame.ChallengeScoreManager")?
+            || !paint::validate_scale(a, receiver)?
+        {
+            return Ok(false);
+        }
         paint::validate_canvas(a, canvas)?;
         for name in ["GetScorePosition", "GetCurrScoreTextXY", "GetHighScoreTextXY", "GetScoreTexture"] {
-            if !paint::canonical(a, receiver, name, SCORE_STATES)? { return Ok(false); }
+            if !paint::canonical(a, receiver, name, SCORE_STATES)? {
+                return Ok(false);
+            }
         }
         for name in ["GetInProgressScorePosition", "GetTallyScorePosition", "GetScoreFont"] {
-            if !paint::canonical(a, receiver, name, &[("HGame.ChallengeScoreManager", "Core.Class")])? { return Ok(false); }
+            if !paint::canonical(a, receiver, name, &[("HGame.ChallengeScoreManager", "Core.Class")])? {
+                return Ok(false);
+            }
         }
-        for name in ["GetScorePosition", "GetCurrScoreTextXY", "GetHighScoreTextXY"] { validate_xy(a, receiver, name)?; }
-        paint::validate_args(a, paint::resolve(a, receiver, "GetScoreTexture")?, &[("ReturnValue", "Core.ObjectProperty", size_of::<*mut UObject>())])?;
-        paint::validate_args(a, paint::resolve(a, receiver, "GetScoreFont")?, &[("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>()), ("ReturnValue", "Core.ObjectProperty", size_of::<*mut UObject>())])?;
-        for name in ["textureScoreIcon", "textureTallyScoreIcon"] { paint::texture(a, receiver, name)?; }
+        for name in ["GetScorePosition", "GetCurrScoreTextXY", "GetHighScoreTextXY"] {
+            validate_xy(a, receiver, name)?;
+        }
+        paint::validate_args(
+            a,
+            paint::resolve(a, receiver, "GetScoreTexture")?,
+            &[("ReturnValue", "Core.ObjectProperty", size_of::<*mut UObject>())],
+        )?;
+        paint::validate_args(
+            a,
+            paint::resolve(a, receiver, "GetScoreFont")?,
+            &[
+                ("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>()),
+                ("ReturnValue", "Core.ObjectProperty", size_of::<*mut UObject>()),
+            ],
+        )?;
+        for name in ["textureScoreIcon", "textureTallyScoreIcon"] {
+            paint::texture(a, receiver, name)?;
+        }
         int_of(a, receiver, "nCurrScore")?;
         int_of(a, receiver, "nHighScore")?;
         let fonts = player_fonts(a, object(a, receiver, "PlayerHarry")?)?;
         let width = int_of(a, canvas, "SizeX")?;
-        let slot = if width <= 512 { 2 } else if width <= 640 { 1 } else { 0 };
-        if !live(a, fonts[slot]) { return Ok(false); }
+        let slot = if width <= 512 {
+            2
+        } else if width <= 640 {
+            1
+        } else {
+            0
+        };
+        if !live(a, fonts[slot]) {
+            return Ok(false);
+        }
     }
     Ok(true)
 }
@@ -102,37 +163,86 @@ unsafe fn draw_score(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UOb
         black[..3].fill(0);
         paint::set_color(a, canvas, black)?;
         let mut font = ptr::null_mut::<UObject>();
-        invoke_virtual(a, receiver, "GetScoreFont", &[("Canvas", V::Obj(canvas))], &[], (&raw mut font).cast::<c_void>())?;
+        invoke_virtual(
+            a,
+            receiver,
+            "GetScoreFont",
+            &[("Canvas", V::Obj(canvas))],
+            &[],
+            (&raw mut font).cast::<c_void>(),
+        )?;
         paint::validate_canvas(a, canvas)?;
-        if !live(a, font) { return Err(RuntimeError::new("Challenge score font unavailable")); }
+        if !live(a, font) {
+            return Err(RuntimeError::new("Challenge score font unavailable"));
+        }
         paint::set_font(a, canvas, font)?;
         let measured = paint::measure(a, canvas, &current)?;
         let midpoint = xy(a, receiver, "GetCurrScoreTextXY", canvas)?;
         paint::validate_canvas(a, canvas)?;
-        paint::text(a, receiver, canvas, 31, current, anchor(icon, midpoint, scale, measured), measured, false)?;
+        paint::text(
+            a,
+            receiver,
+            canvas,
+            31,
+            current,
+            anchor(icon, midpoint, scale, measured),
+            measured,
+            false,
+        )?;
         let measured = paint::measure(a, canvas, &previous)?;
         let midpoint = xy(a, receiver, "GetHighScoreTextXY", canvas)?;
         paint::validate_canvas(a, canvas)?;
-        paint::text(a, receiver, canvas, 32, previous, anchor(icon, midpoint, scale, measured), measured, false)?;
+        paint::text(
+            a,
+            receiver,
+            canvas,
+            32,
+            previous,
+            anchor(icon, midpoint, scale, measured),
+            measured,
+            false,
+        )?;
         paint::set_color(a, canvas, saved_color)?;
         paint::set_font(a, canvas, saved_font)
     }
 }
 
 unsafe fn child(a: CoreAccess<'_>, receiver: *mut UObject, name: &str) -> RuntimeResult<*mut UObject> {
-    if !live(a, receiver) { return Err(RuntimeError::new("Challenge receiver unavailable")); }
+    if !live(a, receiver) {
+        return Err(RuntimeError::new("Challenge receiver unavailable"));
+    }
     let item = unsafe { object(a, receiver, name)? };
-    if !live(a, item) { return Err(RuntimeError::new("Challenge result item unavailable")); }
+    if !live(a, item) {
+        return Err(RuntimeError::new("Challenge result item unavailable"));
+    }
     Ok(item)
 }
 
-unsafe fn validate_child(a: CoreAccess<'_>, item: *mut UObject, canvas: *mut UObject, specified: bool) -> RuntimeResult<()> {
+unsafe fn validate_child(
+    a: CoreAccess<'_>,
+    item: *mut UObject,
+    canvas: *mut UObject,
+    specified: bool,
+) -> RuntimeResult<()> {
     unsafe {
         for name in ["GetHudIconUSize", "GetHudIconVSize"] {
-            paint::validate_args(a, paint::resolve(a, item, name)?, &[("ReturnValue", "Core.IntProperty", 4)])?;
+            paint::validate_args(
+                a,
+                paint::resolve(a, item, name)?,
+                &[("ReturnValue", "Core.IntProperty", 4)],
+            )?;
         }
         let draw = paint::resolve(a, item, if specified { "DrawSpecifiedCount" } else { "DrawItem" })?;
-        paint::validate_args(a, draw, &[("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>()), ("nCurrX", "Core.IntProperty", 4), ("nCurrY", "Core.IntProperty", 4), ("fScaleFactor", "Core.FloatProperty", 4)])?;
+        paint::validate_args(
+            a,
+            draw,
+            &[
+                ("Canvas", "Core.ObjectProperty", size_of::<*mut UObject>()),
+                ("nCurrX", "Core.IntProperty", 4),
+                ("nCurrY", "Core.IntProperty", 4),
+                ("fScaleFactor", "Core.FloatProperty", 4),
+            ],
+        )?;
         if specified {
             paint::validate_args(a, draw, &[("nLocalCount", "Core.IntProperty", 4)])?;
             status_groups::admits_specified_count(a, item, canvas)?;
@@ -143,9 +253,17 @@ unsafe fn validate_child(a: CoreAccess<'_>, item: *mut UObject, canvas: *mut UOb
     Ok(())
 }
 
-unsafe fn admit_points(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UObject) -> RuntimeResult<bool> {
+unsafe fn admit_points(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    canvas: *mut UObject,
+) -> RuntimeResult<bool> {
     unsafe {
-        if !paint::class_route(a, receiver, "HGame.ChallengeScoreManager")? || !paint::validate_scale(a, receiver)? { return Ok(false); }
+        if !paint::class_route(a, receiver, "HGame.ChallengeScoreManager")?
+            || !paint::validate_scale(a, receiver)?
+        {
+            return Ok(false);
+        }
         paint::validate_canvas(a, canvas)?;
         for (name, specified) in [("siGryffPts", true), ("siJellybeans", false), ("siStars", false)] {
             let item = child(a, receiver, name)?;
@@ -167,7 +285,16 @@ unsafe fn dimension(a: CoreAccess<'_>, receiver: *mut UObject, item: &str, name:
     Ok(result)
 }
 
-unsafe fn draw_item(a: CoreAccess<'_>, receiver: *mut UObject, name: &str, canvas: *mut UObject, x: i32, y: i32, scale: f32, count: Option<i32>) -> RuntimeResult<()> {
+unsafe fn draw_item(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    name: &str,
+    canvas: *mut UObject,
+    x: i32,
+    y: i32,
+    scale: f32,
+    count: Option<i32>,
+) -> RuntimeResult<()> {
     // SAFETY: re-admit the current child after previous callbacks. Unsupported
     // custom children run their resolved script exactly once, never a nested hook.
     unsafe {
@@ -179,12 +306,37 @@ unsafe fn draw_item(a: CoreAccess<'_>, receiver: *mut UObject, name: &str, canva
                 return status_groups::draw_specified_count(a, item, canvas, x, y, scale, count);
             }
             let function = paint::resolve(a, item, "DrawSpecifiedCount")?;
-            invoke_resolved(a, item, function, &[("Canvas", V::Obj(canvas)), ("nCurrX", V::I(x)), ("nCurrY", V::I(y)), ("fScaleFactor", V::F(scale)), ("nLocalCount", V::I(count))], &[], ptr::null_mut())?;
+            invoke_resolved(
+                a,
+                item,
+                function,
+                &[
+                    ("Canvas", V::Obj(canvas)),
+                    ("nCurrX", V::I(x)),
+                    ("nCurrY", V::I(y)),
+                    ("fScaleFactor", V::F(scale)),
+                    ("nLocalCount", V::I(count)),
+                ],
+                &[],
+                ptr::null_mut(),
+            )?;
         } else if status_groups::admits_item(a, item, canvas)? {
             status_groups::draw_item(a, item, canvas, x, y, scale)?;
         } else {
             let function = paint::resolve(a, item, "DrawItem")?;
-            invoke_resolved(a, item, function, &[("Canvas", V::Obj(canvas)), ("nCurrX", V::I(x)), ("nCurrY", V::I(y)), ("fScaleFactor", V::F(scale))], &[], ptr::null_mut())?;
+            invoke_resolved(
+                a,
+                item,
+                function,
+                &[
+                    ("Canvas", V::Obj(canvas)),
+                    ("nCurrX", V::I(x)),
+                    ("nCurrY", V::I(y)),
+                    ("fScaleFactor", V::F(scale)),
+                ],
+                &[],
+                ptr::null_mut(),
+            )?;
         }
     }
     Ok(())
@@ -202,7 +354,16 @@ unsafe fn draw_points(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UO
         let py = (2_f32 * scale) as i32;
         paint::validate_canvas(a, canvas)?;
         paint::set_pos(a, canvas, px as f32, py as f32)?;
-        paint::icon(a, receiver, canvas, 33, paint::texture(a, child(a, receiver, "siGryffPts")?, "textureHudIcon")?, px as f32, py as f32, scale)?;
+        paint::icon(
+            a,
+            receiver,
+            canvas,
+            33,
+            paint::texture(a, child(a, receiver, "siGryffPts")?, "textureHudIcon")?,
+            px as f32,
+            py as f32,
+            scale,
+        )?;
         let award = int_of(a, receiver, "nAwardGryffPoints")?;
         draw_item(a, receiver, "siGryffPts", canvas, px, py, scale, Some(award))?;
         let bean_width = dimension(a, receiver, "siJellybeans", "GetHudIconUSize")?.wrapping_add(30);
@@ -223,32 +384,69 @@ unsafe fn draw_points(a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UO
     }
 }
 
-unsafe fn callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize) -> RuntimeResult<ScriptPreCallDecision> {
-    let Some(canvas) = (unsafe { param_object(a, function, params, size, "Canvas") }) else { return Ok(ScriptPreCallDecision::Continue) };
-    let points = function == unsafe { find_function(a, "HGame.ChallengeScoreManager.PostTallyHoldPoints", "Core.State", "RenderHudItemManager")? };
+unsafe fn callback(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    function: *mut UFunction,
+    params: *const u8,
+    size: usize,
+) -> RuntimeResult<ScriptPreCallDecision> {
+    let Some(canvas) = (unsafe { param_object(a, function, params, size, "Canvas") }) else {
+        return Ok(ScriptPreCallDecision::Continue);
+    };
+    let points = function
+        == unsafe {
+            find_function(
+                a,
+                "HGame.ChallengeScoreManager.PostTallyHoldPoints",
+                "Core.State",
+                "RenderHudItemManager",
+            )?
+        };
     let menu = match unsafe { paint::menu_param(a, function, params, size) } {
         Ok(menu) => menu,
         Err(_) => return Ok(ScriptPreCallDecision::Continue),
     };
-    if menu { return Ok(ScriptPreCallDecision::Consume); }
-    let admission = unsafe { if points { admit_points(a, receiver, canvas) } else { admit_score(a, receiver, canvas) } };
-    match admission {
-        Ok(true) => {},
-        Ok(false) => return Ok(ScriptPreCallDecision::Continue),
-        Err(error) => { super::warn(a, &error); return Ok(ScriptPreCallDecision::Continue); }
+    if menu {
+        return Ok(ScriptPreCallDecision::Consume);
     }
-    unsafe { if points { draw_points(a, receiver, canvas)?; } else { draw_score(a, receiver, canvas)?; } }
+    let admission =
+        unsafe { if points { admit_points(a, receiver, canvas) } else { admit_score(a, receiver, canvas) } };
+    match admission {
+        Ok(true) => {}
+        Ok(false) => return Ok(ScriptPreCallDecision::Continue),
+        Err(error) => {
+            super::warn(a, &error);
+            return Ok(ScriptPreCallDecision::Continue);
+        }
+    }
+    unsafe {
+        if points {
+            draw_points(a, receiver, canvas)?;
+        } else {
+            draw_score(a, receiver, canvas)?;
+        }
+    }
     Ok(ScriptPreCallDecision::Consume)
 }
 
 pub(super) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Drop + '_>> {
     // SAFETY: only the drawing leaves are observed; all award/tally state wrappers remain script.
     unsafe {
-        if !super::enabled() { return Ok(None); }
+        if !super::enabled() {
+            return Ok(None);
+        }
         let score = find_function(a, "HGame.ChallengeScoreManager", "Core.Class", "DrawScore")?;
-        let points = find_function(a, "HGame.ChallengeScoreManager.PostTallyHoldPoints", "Core.State", "RenderHudItemManager")?;
+        let points = find_function(
+            a,
+            "HGame.ChallengeScoreManager.PostTallyHoldPoints",
+            "Core.State",
+            "RenderHudItemManager",
+        )?;
         let functions: Vec<_> = [score, points].into_iter().filter(|f| !f.is_null()).collect();
-        if functions.is_empty() { return Ok(None); }
+        if functions.is_empty() {
+            return Ok(None);
+        }
         Ok(Some(a.install_script_pre_observer("ui-challenge-score", &functions, callback)?))
     }
 }
@@ -283,7 +481,14 @@ mod tests {
         Ok(())
     }
 
-    unsafe fn body_scope(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase) -> RuntimeResult<()> {
+    unsafe fn body_scope(
+        _: CoreAccess<'_>,
+        _: *mut UObject,
+        _: *mut UFunction,
+        _: *const u8,
+        _: usize,
+        phase: hp2_core::ScriptScopePhase,
+    ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             PARENT_ENTERS.with(|entries| entries.set(entries.get() + 1));
         }
@@ -309,9 +514,11 @@ mod tests {
         use crate::stock_graphics_menu::prop;
 
         assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
-        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
-        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
-            .join(format!("challenge-points-{}", std::process::id()));
+        let data =
+            std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root =
+            std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+                .join(format!("challenge-points-{}", std::process::id()));
         assert!(!root.exists());
         copy_tree(&data.join("System"), &root.join("System"));
         for dir in ["Maps", "Textures", "Sounds", "Music"] {
@@ -322,32 +529,50 @@ mod tests {
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let a = owner.access();
-        a.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false });
+        a.set_process_mode(CoreProcessMode {
+            is_client: true,
+            is_server: true,
+            is_editor: true,
+            is_scriptable: true,
+            lazy_load: false,
+        });
         // SAFETY: all reflected objects belong to this owner and remain live until shutdown.
         unsafe {
             for package in ["Engine.u", "HGame.u"] {
                 a.load_package(&root.join("System").join(package), 1).unwrap();
             }
             let load = |name: &str| {
-                a.static_load_class(a.native_class("Engine.Actor").unwrap(), ptr::null_mut(),
-                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap()
+                a.static_load_class(
+                    a.native_class("Engine.Actor").unwrap(),
+                    ptr::null_mut(),
+                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(),
+                    2,
+                )
+                .unwrap()
             };
             let manager_class = load("HGame.ChallengeScoreManager");
             assert!(!manager_class.is_null());
-            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let construct =
+                |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
             let manager = construct(manager_class);
             let level = construct(a.native_class("Engine.LevelInfo").unwrap());
             let world = construct(a.native_class("Engine.Level").unwrap());
             let canvas = construct(a.native_class("Engine.Canvas").unwrap());
             (*level.cast::<hp2_abi::engine::generated::ALevelInfo>()).set_b_begun_play(true);
             let attach = |actor: *mut UObject| {
-                prop(a, actor, "Level", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(level);
+                prop(a, actor, "Level", "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(level);
                 (*actor.cast::<hp2_abi::engine::generated::AActor>()).x_level = world.cast();
             };
             attach(manager);
@@ -360,16 +585,32 @@ mod tests {
                 assert!(!item_class.is_null());
                 let item = construct(item_class);
                 attach(item);
-                prop(a, item, "nActualIconW", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(80);
-                prop(a, item, "nActualIconH", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(40);
-                prop(a, item, "textureHudIcon", "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
-                prop(a, manager, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(item);
+                prop(a, item, "nActualIconW", "Core.IntProperty", 4)
+                    .unwrap()
+                    .cast::<i32>()
+                    .write_unaligned(80);
+                prop(a, item, "nActualIconH", "Core.IntProperty", 4)
+                    .unwrap()
+                    .cast::<i32>()
+                    .write_unaligned(40);
+                prop(a, item, "textureHudIcon", "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(ptr::null_mut());
+                prop(a, manager, name, "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(item);
             }
             prop(a, canvas, "SizeX", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(640);
             prop(a, canvas, "SizeY", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(480);
-            let function = find_function(a, "HGame.ChallengeScoreManager.PostTallyHoldPoints", "Core.State", "RenderHudItemManager").unwrap();
+            let function = find_function(
+                a,
+                "HGame.ChallengeScoreManager.PostTallyHoldPoints",
+                "Core.State",
+                "RenderHudItemManager",
+            )
+            .unwrap();
             let font = find_function(a, "HGame.StatusItem", "Core.Class", "GetCountFont").unwrap();
             assert!(!function.is_null() && !font.is_null());
             FONT.with(|f| f.set(font));
@@ -377,21 +618,45 @@ mod tests {
             FONT_ENTERS.with(|n| n.set(0));
             a.set_vm_observer(Some(observe));
             let guard = install(a).unwrap().expect("retail challenge observer");
-            let scope = a.install_script_scope_observer("challenge-witness-scope", &[function], body_scope).unwrap();
-            let call = |menu| invoke_resolved(a, manager, function, &[
-                ("Canvas", V::Obj(canvas)), ("bMenuMode", V::Bool(menu)),
-                ("bFullCutMode", V::Bool(true)), ("bHalfCutMode", V::Bool(true)),
-            ], &[], ptr::null_mut());
+            let scope =
+                a.install_script_scope_observer("challenge-witness-scope", &[function], body_scope).unwrap();
+            let call = |menu| {
+                invoke_resolved(
+                    a,
+                    manager,
+                    function,
+                    &[
+                        ("Canvas", V::Obj(canvas)),
+                        ("bMenuMode", V::Bool(menu)),
+                        ("bFullCutMode", V::Bool(true)),
+                        ("bHalfCutMode", V::Bool(true)),
+                    ],
+                    &[],
+                    ptr::null_mut(),
+                )
+            };
             paint::set_pos(a, canvas, 17., 19.).unwrap();
             call(true).unwrap();
-            assert_eq!((super::super::f32_of(a, canvas, "CurX").unwrap(), super::super::f32_of(a, canvas, "CurY").unwrap()), (17., 19.));
+            assert_eq!(
+                (
+                    super::super::f32_of(a, canvas, "CurX").unwrap(),
+                    super::super::f32_of(a, canvas, "CurY").unwrap()
+                ),
+                (17., 19.)
+            );
             assert_eq!(PARENT_ENTERS.with(Cell::get), 0);
             assert_eq!(FONT_ENTERS.with(Cell::get), 0);
             let error = call(false).unwrap_err();
             assert!(error.to_string().contains("challenge nested font failure"), "{error}");
             assert_eq!(FONT_ENTERS.with(Cell::get), 1);
             assert_eq!(PARENT_ENTERS.with(Cell::get), 0, "failed hook must not replay stock");
-            assert_eq!((super::super::f32_of(a, canvas, "CurX").unwrap(), super::super::f32_of(a, canvas, "CurY").unwrap()), (280., 2.));
+            assert_eq!(
+                (
+                    super::super::f32_of(a, canvas, "CurX").unwrap(),
+                    super::super::f32_of(a, canvas, "CurY").unwrap()
+                ),
+                (280., 2.)
+            );
             drop(guard);
             call(true).unwrap();
             assert_eq!(PARENT_ENTERS.with(Cell::get), 1, "guard drop restores stock event");

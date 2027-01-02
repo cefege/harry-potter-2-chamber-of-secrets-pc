@@ -5,23 +5,27 @@
 //! leaves directly from canonical Core records; no native service table or
 //! UObject virtual call is used.
 
-use super::super::super::{lighting, state, RenderGraphState, URender};
+use super::super::super::{RenderGraphState, URender, lighting, state};
+use hp2_abi::FPlane;
 use hp2_abi::engine::generated::{
-    AActor, AParticleFX, FSceneNode as GeneratedSceneNode, FTextureInfo, UParticle, UTexture,
-    UViewport,
+    AActor, AParticleFX, FSceneNode as GeneratedSceneNode, FTextureInfo, UParticle, UTexture, UViewport,
 };
 use hp2_abi::render_particle::FTransTexture;
 use hp2_abi::render_scene::{FDynamicSprite, FSceneNode};
-use hp2_abi::FPlane;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::mem_owner::MemStackOwner;
 use hp2_render::particle::ParticleFrame;
 use hp2_render::particle_shard::RenderMath;
 use hp2_render::particle_system::{
-    self, ColorState, Draw, ParticleDrawKind, ParticlePrimitive, ParticleRenderData,
-    ParticleRenderOps, ParticleRenderView, ParticleStatistic, ParticleSystemOps,
+    self, ColorState, Draw, ParticleDrawKind, ParticlePrimitive, ParticleRenderData, ParticleRenderOps,
+    ParticleRenderView, ParticleStatistic, ParticleSystemOps,
 };
-use std::{cell::{Cell, RefCell}, ffi::c_void, mem, ptr, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    mem, ptr,
+    rc::Rc,
+};
 
 const STATS_ENABLED: bool = hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0;
 
@@ -120,11 +124,21 @@ impl<'a> CoreParticleOps<'a> {
 
     fn particle_stat_value(&self, statistic: ParticleStatistic, amount: i32) {
         match statistic {
-            ParticleStatistic::Updated => self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_updated) }, amount),
-            ParticleStatistic::Seen => self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_seen) }, amount),
-            ParticleStatistic::Rendered => self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_rendered) }, amount),
-            ParticleStatistic::Area => self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particle_area) }, amount),
-            ParticleStatistic::AreaRendered => self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particle_area_rendered) }, amount),
+            ParticleStatistic::Updated => {
+                self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_updated) }, amount)
+            }
+            ParticleStatistic::Seen => {
+                self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_seen) }, amount)
+            }
+            ParticleStatistic::Rendered => {
+                self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particles_rendered) }, amount)
+            }
+            ParticleStatistic::Area => {
+                self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particle_area) }, amount)
+            }
+            ParticleStatistic::AreaRendered => {
+                self.stats_add(|s| unsafe { ptr::addr_of_mut!((*s).particle_area_rendered) }, amount)
+            }
         }
     }
 }
@@ -159,15 +173,23 @@ impl ParticleSystemOps for CoreParticleOps<'_> {
             if actor.is_null() {
                 return Err(RuntimeError::new("Particle density sprite has no actor"));
             }
-            let level = unsafe { ptr::addr_of!((*actor).x_level).read_unaligned().cast::<hp2_abi::engine::generated::ULevel>() };
+            let level = unsafe {
+                ptr::addr_of!((*actor).x_level).read_unaligned().cast::<hp2_abi::engine::generated::ULevel>()
+            };
             if level.is_null() {
                 return Err(RuntimeError::new("Particle density actor has no Level"));
             }
-            let engine = unsafe { ptr::addr_of!((*level).base.engine).read_unaligned().cast::<hp2_abi::engine::generated::UEngine>() };
+            let engine = unsafe {
+                ptr::addr_of!((*level).base.engine)
+                    .read_unaligned()
+                    .cast::<hp2_abi::engine::generated::UEngine>()
+            };
             if engine.is_null() {
                 return Err(RuntimeError::new("Particle density Level has no Engine"));
             }
-            let client = unsafe { ptr::addr_of!((*engine).client).read_unaligned().cast::<hp2_abi::engine::generated::UClient>() };
+            let client = unsafe {
+                ptr::addr_of!((*engine).client).read_unaligned().cast::<hp2_abi::engine::generated::UClient>()
+            };
             if client.is_null() {
                 return Err(RuntimeError::new("Particle density Engine has no Client"));
             }
@@ -177,9 +199,7 @@ impl ParticleSystemOps for CoreParticleOps<'_> {
     }
 
     fn update_particles(&mut self, _sprite: *mut FDynamicSprite) -> Result<bool, ()> {
-        self.remember(unsafe {
-            crate::particle_fx_owner::update(self.access, self.fx, 0.0)
-        })
+        self.remember(unsafe { crate::particle_fx_owner::update(self.access, self.fx, 0.0) })
     }
 
     fn begin_particle_timing(&mut self) -> Result<(), ()> {
@@ -278,7 +298,10 @@ impl ParticleRenderOps for CoreParticleOps<'_> {
         let style = unsafe { (*self.fx).base.style as u32 };
         let texture = match self.texture() {
             Ok(texture) => texture,
-            Err(error) => { self.record(error); return Err(()); }
+            Err(error) => {
+                self.record(error);
+                return Err(());
+            }
         };
         Ok([style, unsafe { (*texture).poly_flags }])
     }
@@ -356,20 +379,14 @@ impl ParticleRenderOps for CoreParticleOps<'_> {
             if leaf < 0 {
                 return Err(RuntimeError::new("Particle lighting leaf index is negative"));
             }
-            let leaf_lights = self.graph.with_leaf_lights(|lights| {
-                lights.get(leaf as usize).copied().unwrap_or(ptr::null_mut())
-            });
+            let leaf_lights = self
+                .graph
+                .with_leaf_lights(|lights| lights.get(leaf as usize).copied().unwrap_or(ptr::null_mut()));
             if leaf_lights.is_null() {
                 return Err(RuntimeError::new("Particle lighting leaf has no canonical light link"));
             }
             let (_, setup) = unsafe {
-                lighting::setup_actor(
-                    self.access,
-                    self.frame,
-                    self.fx.cast(),
-                    leaf_lights,
-                    ptr::null_mut(),
-                )?
+                lighting::setup_actor(self.access, self.frame, self.fx.cast(), leaf_lights, ptr::null_mut())?
             };
             *self.light_setup.borrow_mut() = Some(setup);
             Ok(())
@@ -384,8 +401,14 @@ impl ParticleRenderOps for CoreParticleOps<'_> {
             if manager.is_null() {
                 return;
             }
-            let mut color = [(*self.fx).light_color.x, (*self.fx).light_color.y, (*self.fx).light_color.z, (*self.fx).light_color.w];
-            let mut light = ptr::addr_of!((*manager).FirstLight).cast::<hp2_render::light_manager::LightInfo>();
+            let mut color = [
+                (*self.fx).light_color.x,
+                (*self.fx).light_color.y,
+                (*self.fx).light_color.z,
+                (*self.fx).light_color.w,
+            ];
+            let mut light =
+                ptr::addr_of!((*manager).FirstLight).cast::<hp2_render::light_manager::LightInfo>();
             let last = (*manager).LastLight;
             let first = light;
             while light < last {
@@ -431,7 +454,11 @@ impl ParticleRenderOps for CoreParticleOps<'_> {
         self.remember(crate::particle_list_owner::next(self.access, list)).map(|p| p.cast())
     }
 
-    fn render_view(&mut self, _frame: *mut FSceneNode, _sprite: *mut FDynamicSprite) -> Result<ParticleRenderView, ()> {
+    fn render_view(
+        &mut self,
+        _frame: *mut FSceneNode,
+        _sprite: *mut FDynamicSprite,
+    ) -> Result<ParticleRenderView, ()> {
         let texture = match self.texture() {
             Ok(texture) => texture,
             Err(error) => {
@@ -629,16 +656,13 @@ pub(super) unsafe fn draw_particles(
         error: RefCell::new(None),
         clocks: Cell::new([0; 3]),
     };
-    let result = particle_system::run_with_ops(
-        &mut ops,
-        frame.cast::<FSceneNode>(),
-        ptr::null_mut(),
-        sprite,
-    );
+    let result = particle_system::run_with_ops(&mut ops, frame.cast::<FSceneNode>(), ptr::null_mut(), sprite);
     if let Some(error) = ops.take_error() {
         return Err(error);
     }
-    result.map_err(|()| RuntimeError::new("Canonical particle-system policy failed without a recorded Core error"))
+    result.map_err(|()| {
+        RuntimeError::new("Canonical particle-system policy failed without a recorded Core error")
+    })
 }
 
 impl Drop for CoreParticleOps<'_> {

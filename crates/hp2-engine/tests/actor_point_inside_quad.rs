@@ -12,11 +12,7 @@ fn f(hex: &str) -> f32 {
 }
 
 fn vec3(it: &mut std::str::SplitWhitespace<'_>) -> FVector {
-    FVector {
-        x: f(it.next().unwrap()),
-        y: f(it.next().unwrap()),
-        z: f(it.next().unwrap()),
-    }
+    FVector { x: f(it.next().unwrap()), y: f(it.next().unwrap()), z: f(it.next().unwrap()) }
 }
 
 #[test]
@@ -28,11 +24,7 @@ fn point_inside_quad_matches_contracted_cpp_bits() {
         assert_eq!(it.next(), Some("case"));
         let idx: usize = it.next().unwrap().parse().unwrap();
         assert_eq!(it.next(), Some("in"));
-        let mut verts = [FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        }; 4];
+        let mut verts = [FVector { x: 0.0, y: 0.0, z: 0.0 }; 4];
         for v in &mut verts {
             *v = vec3(&mut it);
         }
@@ -61,11 +53,7 @@ fn point_inside_quad_matches_contracted_cpp_bits() {
                 ("w", gw, ww),
                 ("dot", gd, wd),
             ] {
-                assert_eq!(
-                    a.to_bits(),
-                    b.to_bits(),
-                    "case {idx} plane {p} {name}: got {a:e} want {b:e}"
-                );
+                assert_eq!(a.to_bits(), b.to_bits(), "case {idx} plane {p} {name}: got {a:e} want {b:e}");
             }
         }
         assert_eq!(got_result as u32, want_result, "case {idx}: result");

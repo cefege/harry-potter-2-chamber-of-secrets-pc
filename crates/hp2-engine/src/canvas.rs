@@ -27,20 +27,10 @@ pub struct Hp2CanvasTileRect {
 pub fn clip_tile(frame_fx: f32, frame_fy: f32, rect: &mut Hp2CanvasTileRect) -> bool {
     let clip_y0: f32 = 0.0;
     let clip_y1: f32 = frame_fy;
-    let Hp2CanvasTileRect {
-        mut x,
-        mut y,
-        mut xl,
-        mut yl,
-        mut u,
-        mut v,
-        mut ul,
-        mut vl,
-    } = *rect;
+    let Hp2CanvasTileRect { mut x, mut y, mut xl, mut yl, mut u, mut v, mut ul, mut vl } = *rect;
 
     // Reject.
-    if xl <= 0.0 || yl <= 0.0 || x + xl <= 0.0 || y + yl <= clip_y0 || x >= frame_fx || y >= clip_y1
-    {
+    if xl <= 0.0 || yl <= 0.0 || x + xl <= 0.0 || y + yl <= clip_y0 || x >= frame_fx || y >= clip_y1 {
         return false;
     }
 
@@ -68,16 +58,7 @@ pub fn clip_tile(frame_fx: f32, frame_fy: f32, rect: &mut Hp2CanvasTileRect) -> 
         yl = frame_fy - y;
     }
 
-    *rect = Hp2CanvasTileRect {
-        x,
-        y,
-        xl,
-        yl,
-        u,
-        v,
-        ul,
-        vl,
-    };
+    *rect = Hp2CanvasTileRect { x, y, xl, yl, u, v, ul, vl };
     true
 }
 

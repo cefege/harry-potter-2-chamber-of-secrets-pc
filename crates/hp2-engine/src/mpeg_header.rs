@@ -10,22 +10,14 @@ use core::ffi::c_void;
 const SAMPLE_RATE: [[u16; 4]; 2] = [[22_050, 24_000, 16_000, 0], [44_100, 48_000, 32_000, 0]];
 const BIT_RATE: [[[u32; 15]; 3]; 2] = [
     [
-        [
-            0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256,
-        ],
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
         [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
         [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
     ],
     [
-        [
-            0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448,
-        ],
-        [
-            0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384,
-        ],
-        [
-            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
-        ],
+        [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
     ],
 ];
 
@@ -102,8 +94,8 @@ pub unsafe fn parse_header(header: u32, output: *mut c_void) -> i32 {
         return 0;
     }
 
-    output.bitrate = BIT_RATE[(output.version == 3) as usize][output.layer as usize - 1]
-        [output.bitrateindex as usize];
+    output.bitrate =
+        BIT_RATE[(output.version == 3) as usize][output.layer as usize - 1][output.bitrateindex as usize];
     if output.layer == 1 {
         output.framebytes = ((12_000 * output.bitrate) / u32::from(output.samplerate)) as u16;
         output.framebytes = (output.framebytes + u16::from(output.padded)) << 2;
@@ -184,35 +176,15 @@ mod tests {
     #[test]
     fn parses_version_one_and_two_legacy_headers() {
         let mut v1 = blank();
+        assert_eq!(unsafe { parse_header(0xfffb_9000, (&mut v1 as *mut MpegAudioHeader).cast()) }, 417);
         assert_eq!(
-            unsafe { parse_header(0xfffb_9000, (&mut v1 as *mut MpegAudioHeader).cast()) },
-            417
-        );
-        assert_eq!(
-            (
-                v1.version,
-                v1.layer,
-                v1.bitrate,
-                v1.samplerate,
-                v1.framebytes,
-                v1.numframes
-            ),
+            (v1.version, v1.layer, v1.bitrate, v1.samplerate, v1.framebytes, v1.numframes),
             (3, 3, 128, 44_100, 417, 1152)
         );
         let mut v2 = blank();
+        assert_eq!(unsafe { parse_header(0xfff3_9000, (&mut v2 as *mut MpegAudioHeader).cast()) }, 261);
         assert_eq!(
-            unsafe { parse_header(0xfff3_9000, (&mut v2 as *mut MpegAudioHeader).cast()) },
-            261
-        );
-        assert_eq!(
-            (
-                v2.version,
-                v2.layer,
-                v2.bitrate,
-                v2.samplerate,
-                v2.framebytes,
-                v2.numframes
-            ),
+            (v2.version, v2.layer, v2.bitrate, v2.samplerate, v2.framebytes, v2.numframes),
             (2, 3, 80, 22_050, 261, 576)
         );
     }
@@ -221,23 +193,13 @@ mod tests {
     fn rejected_headers_preserve_original_partial_write_order() {
         let mut invalid_sync = blank();
         assert_eq!(
-            unsafe {
-                parse_header(
-                    0x1234_5678,
-                    (&mut invalid_sync as *mut MpegAudioHeader).cast(),
-                )
-            },
+            unsafe { parse_header(0x1234_5678, (&mut invalid_sync as *mut MpegAudioHeader).cast(),) },
             0
         );
         assert_eq!(invalid_sync.version, 0xa5);
         let mut invalid_rate = blank();
         assert_eq!(
-            unsafe {
-                parse_header(
-                    0xfffb_9c00,
-                    (&mut invalid_rate as *mut MpegAudioHeader).cast(),
-                )
-            },
+            unsafe { parse_header(0xfffb_9c00, (&mut invalid_rate as *mut MpegAudioHeader).cast(),) },
             0
         );
         assert_eq!(

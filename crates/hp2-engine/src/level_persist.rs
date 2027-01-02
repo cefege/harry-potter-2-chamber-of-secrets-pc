@@ -32,21 +32,17 @@ macro_rules! checked_void {
 pub struct Hp2LevelPersistServices {
     pub is_editor: unsafe extern "C" fn(out: *mut i32) -> i32,
     pub build_filenames: unsafe extern "C" fn(context: *mut c_void, map_name: *const u32) -> i32,
-    pub filename:
-        unsafe extern "C" fn(context: *mut c_void, index: i32, out: *mut *const u32) -> i32,
+    pub filename: unsafe extern "C" fn(context: *mut c_void, index: i32, out: *mut *const u32) -> i32,
     pub fstring_ne: unsafe extern "C" fn(context: *mut c_void, b: *const u32, out: *mut i32) -> i32,
     pub app_strcmp: unsafe extern "C" fn(a: *const u32, b: *const u32, out: *mut i32) -> i32,
     pub level_actors_num: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
-    pub level_actor_at:
-        unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
+    pub level_actor_at: unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
     pub actor_name: unsafe extern "C" fn(actor: *mut c_void, out: *mut *const u32) -> i32,
     pub save_array_add: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void) -> i32,
     pub save_array_num: unsafe extern "C" fn(context: *mut c_void, out: *mut i32) -> i32,
-    pub save_array_at:
-        unsafe extern "C" fn(context: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
+    pub save_array_at: unsafe extern "C" fn(context: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
     pub save_array_empty: unsafe extern "C" fn(context: *mut c_void) -> i32,
-    pub load_map_add:
-        unsafe extern "C" fn(context: *mut c_void, name: *const u32, actor: *mut c_void) -> i32,
+    pub load_map_add: unsafe extern "C" fn(context: *mut c_void, name: *const u32, actor: *mut c_void) -> i32,
     pub load_map_find:
         unsafe extern "C" fn(context: *mut c_void, name: *const u32, out: *mut *mut c_void) -> i32,
     pub load_map_remove: unsafe extern "C" fn(context: *mut c_void, name: *const u32) -> i32,
@@ -57,8 +53,7 @@ pub struct Hp2LevelPersistServices {
         context: *mut c_void,
     ) -> i32,
     pub load_map_iter_valid: unsafe extern "C" fn(iterator: *mut c_void, out: *mut i32) -> i32,
-    pub load_map_iter_value:
-        unsafe extern "C" fn(iterator: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub load_map_iter_value: unsafe extern "C" fn(iterator: *mut c_void, out: *mut *mut c_void) -> i32,
     pub load_map_iter_next: unsafe extern "C" fn(iterator: *mut c_void) -> i32,
     pub archive_writer_create: unsafe extern "C" fn(path: *const u32, out: *mut *mut c_void) -> i32,
     pub archive_reader_create: unsafe extern "C" fn(path: *const u32, out: *mut *mut c_void) -> i32,
@@ -70,12 +65,10 @@ pub struct Hp2LevelPersistServices {
     pub archive_serialize_bytes:
         unsafe extern "C" fn(archive: *mut c_void, data: *mut c_void, len: i32) -> i32,
     pub archive_serialize_int: unsafe extern "C" fn(archive: *mut c_void, value: *mut i32) -> i32,
-    pub archive_serialize_sqword:
-        unsafe extern "C" fn(archive: *mut c_void, value: *mut i64) -> i32,
+    pub archive_serialize_sqword: unsafe extern "C" fn(archive: *mut c_void, value: *mut i64) -> i32,
     pub file_manager_file_size: unsafe extern "C" fn(path: *const u32, out: *mut i32) -> i32,
     pub file_manager_global_time: unsafe extern "C" fn(path: *const u32, out: *mut i64) -> i32,
-    pub actor_serialize_persistence:
-        unsafe extern "C" fn(archive: *mut c_void, actor: *mut c_void) -> i32,
+    pub actor_serialize_persistence: unsafe extern "C" fn(archive: *mut c_void, actor: *mut c_void) -> i32,
     pub actor_destroy: unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void) -> i32,
     pub debug_log: unsafe extern "C" fn(context: *mut c_void, message: i32) -> i32,
 }
@@ -86,7 +79,11 @@ impl Hp2LevelPersistServices {
         Ok(unsafe { (*actor.cast::<AActor>()).b_persistent() as i32 })
     }
     /// `AActor::bScriptInitialized` (`UnActor.cpp`): a plain bitfield, no virtual dispatch.
-    unsafe fn actor_set_b_script_initialized(&self, actor: *mut c_void, value: i32) -> Result<(), ServiceFailure> {
+    unsafe fn actor_set_b_script_initialized(
+        &self,
+        actor: *mut c_void,
+        value: i32,
+    ) -> Result<(), ServiceFailure> {
         unsafe { (*actor.cast::<AActor>()).set_b_script_initialized(value != 0) };
         Ok(())
     }
@@ -95,7 +92,11 @@ impl Hp2LevelPersistServices {
 pub(crate) const WIRE_CAPACITY: usize = 256;
 const UNICHAR_BYTES: i32 = 2;
 
-unsafe fn ser_int(s: &Hp2LevelPersistServices, ar: *mut c_void, value: &mut i32) -> Result<(), ServiceFailure> {
+unsafe fn ser_int(
+    s: &Hp2LevelPersistServices,
+    ar: *mut c_void,
+    value: &mut i32,
+) -> Result<(), ServiceFailure> {
     checked_void!(s.archive_serialize_int, ar, value);
     Ok(())
 }
@@ -117,12 +118,7 @@ unsafe fn write_units(
 ) -> Result<bool, ServiceFailure> {
     for &unit in wire {
         let mut unit = unit;
-        checked_void!(
-            s.archive_serialize_bytes,
-            ar,
-            (&mut unit as *mut u16).cast(),
-            UNICHAR_BYTES
-        );
+        checked_void!(s.archive_serialize_bytes, ar, (&mut unit as *mut u16).cast(), UNICHAR_BYTES);
         if unsafe { get_error(s, ar)? } {
             return Ok(false);
         }
@@ -140,12 +136,7 @@ unsafe fn read_units(
         return Ok(false);
     }
     for unit in wire {
-        checked_void!(
-            s.archive_serialize_bytes,
-            ar,
-            (unit as *mut u16).cast(),
-            UNICHAR_BYTES
-        );
+        checked_void!(s.archive_serialize_bytes, ar, (unit as *mut u16).cast(), UNICHAR_BYTES);
         if unsafe { get_error(s, ar)? } {
             return Ok(false);
         }
@@ -244,11 +235,7 @@ unsafe fn read_wire_string(
     unsafe {
         ser_int(s, ar, &mut bytes)?;
     }
-    if unsafe { get_error(s, ar)? }
-        || bytes < 2
-        || bytes & 1 != 0
-        || bytes / 2 > WIRE_CAPACITY as i32
-    {
+    if unsafe { get_error(s, ar)? } || bytes < 2 || bytes & 1 != 0 || bytes / 2 > WIRE_CAPACITY as i32 {
         return Ok(None);
     }
     let mut wire = [0; WIRE_CAPACITY];

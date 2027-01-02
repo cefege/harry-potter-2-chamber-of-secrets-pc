@@ -24,8 +24,7 @@ pub type MoveActor = unsafe extern "C" fn(
     *mut c_void,
     *mut i32,
 ) -> i32;
-pub type FarMoveActor =
-    unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut i32) -> i32;
+pub type FarMoveActor = unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut i32) -> i32;
 
 /// Publish once per process; the first caller's callbacks win, so a binary
 /// must always pass the same pair.
@@ -34,12 +33,7 @@ pub fn publish(move_actor: MoveActor, far_move_actor: FarMoveActor) {
     static PUBLISHED: Once = Once::new();
     PUBLISHED.call_once(|| {
         let table = TABLE.get_or_init(|| Hp2PawnReachServices {
-            pawn: Hp2PawnServices {
-                move_actor,
-                far_move_actor,
-                find_water_line: unused_water,
-                with_hit,
-            },
+            pawn: Hp2PawnServices { move_actor, far_move_actor, find_water_line: unused_water, with_hit },
             far_move_actor_flags: unused_far_flags,
             single_line_check: unused_trace,
             point_region: unused_region,
@@ -82,20 +76,10 @@ unsafe extern "C" fn unused_trace(
 ) -> i32 {
     1
 }
-unsafe extern "C" fn unused_region(
-    _: *mut c_void,
-    _: *mut c_void,
-    _: *const c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn unused_region(_: *mut c_void, _: *mut c_void, _: *const c_void, _: *mut c_void) -> i32 {
     1
 }
-unsafe extern "C" fn unused_fast(
-    _: *mut c_void,
-    _: *const c_void,
-    _: *const c_void,
-    _: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unused_fast(_: *mut c_void, _: *const c_void, _: *const c_void, _: *mut i32) -> i32 {
     1
 }
 unsafe extern "C" fn unused_is_a(_: *mut c_void, _: i32, _: *mut i32) -> i32 {

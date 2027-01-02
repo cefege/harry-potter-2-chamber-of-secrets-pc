@@ -1,7 +1,10 @@
 //! Menu styling and ornaments inspired by the retail starry title screen.
 use std::sync::LazyLock;
 
-use hp2_ui::{BlendMode, Color, Edges, Fit, Font, Node, PopupMetrics, Size, Skin, SkinPart, SliderMetrics, Style, Stylesheet, TextAlign, TextureRef, button, col, image, label};
+use hp2_ui::{
+    BlendMode, Color, Edges, Fit, Font, Node, PopupMetrics, Size, Skin, SkinPart, SliderMetrics, Style,
+    Stylesheet, TextAlign, TextureRef, button, col, image, label,
+};
 
 // Opaque content surfaces (for example the language grid), not the book backdrop.
 pub(crate) const BACKGROUND: Color = Color(13, 18, 26, 255);
@@ -50,9 +53,13 @@ pub(crate) fn stylesheet() -> Stylesheet {
 }
 
 pub(crate) fn navigation(caption: &str) -> Node {
-    button(caption).font(Font::Bold).color(TEXT).text_align(TextAlign::Left)
+    button(caption)
+        .font(Font::Bold)
+        .color(TEXT)
+        .text_align(TextAlign::Left)
         .padding(Edges { left: 12., ..Edges::default() })
-        .width(Size::Px(NAV_W)).height(Size::Px(NAV_H))
+        .width(Size::Px(NAV_W))
+        .height(Size::Px(NAV_H))
 }
 
 pub(crate) fn heading(caption: &str) -> Node {
@@ -63,15 +70,23 @@ pub(crate) fn heading(caption: &str) -> Node {
 // once into ordinary UI nodes; no runtime file access or general SVG renderer is needed.
 fn ornaments() -> &'static [(f32, f32, f32, f32)] {
     static RECTS: LazyLock<Vec<(f32, f32, f32, f32)>> = LazyLock::new(|| {
-        include_str!("../assets/menu-ornament.svg").lines().filter(|line| line.trim_start().starts_with("<rect "))
+        include_str!("../assets/menu-ornament.svg")
+            .lines()
+            .filter(|line| line.trim_start().starts_with("<rect "))
             .map(|line| {
                 let attr = |name: &str| -> f32 {
-                    line.split_once(name).expect("ornament attribute").1
-                        .split_once('"').expect("ornament attribute end").0
-                        .parse().expect("numeric ornament attribute")
+                    line.split_once(name)
+                        .expect("ornament attribute")
+                        .1
+                        .split_once('"')
+                        .expect("ornament attribute end")
+                        .0
+                        .parse()
+                        .expect("numeric ornament attribute")
                 };
                 (attr("x=\""), attr("y=\""), attr("width=\""), attr("height=\""))
-            }).collect()
+            })
+            .collect()
     });
     &RECTS
 }
@@ -80,18 +95,26 @@ pub(crate) fn frame(title: &str) -> Node {
     let mut frame = col().width(Size::Px(640.)).height(Size::Px(480.));
     if title == "Main Menu" {
         for (texture, x) in [("MenuArt.cosLogo1", 220.), ("MenuArt.cosLogo2", 320.)] {
-            frame = frame.child(image(TextureRef(texture.into()), Fit::Stretch)
-                .at(x, 8.).width(Size::Px(100.)).height(Size::Px(100.))
-                .color(Color(255, 255, 255, 255)).blend(BlendMode::Masked));
+            frame = frame.child(
+                image(TextureRef(texture.into()), Fit::Stretch)
+                    .at(x, 8.)
+                    .width(Size::Px(100.))
+                    .height(Size::Px(100.))
+                    .color(Color(255, 255, 255, 255))
+                    .blend(BlendMode::Masked),
+            );
         }
     }
     for &(x, y, w, h) in ornaments() {
         // The key binding columns have a wider left side.
-        if title == "Key bindings" && x == 211. && y == 104. { continue; }
+        if title == "Key bindings" && x == 211. && y == 104. {
+            continue;
+        }
         frame = frame.child(col().at(x, y).width(Size::Px(w)).height(Size::Px(h)).background(ACCENT));
     }
     if title == "Key bindings" {
-        frame = frame.child(col().at(338., 104.).width(Size::Px(1.)).height(Size::Px(304.)).background(ACCENT));
+        frame =
+            frame.child(col().at(338., 104.).width(Size::Px(1.)).height(Size::Px(304.)).background(ACCENT));
     }
     if title != "Main Menu" {
         frame = frame.child(heading(title).at(28., 48.).width(Size::Px(180.)));

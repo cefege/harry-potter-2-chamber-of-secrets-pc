@@ -13,11 +13,8 @@ fn run_dispatch(seed: u64, w: &[u32]) -> [u32; DISPATCH_OUTPUT_WORDS] {
     let mut pool = [vec![0u64; 1024], vec![0u64; 1024], vec![0u64; 1024]];
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
     with(|s| {
         s.svc = seed;
         s.log.clear();
@@ -41,11 +38,7 @@ fn run_dispatch(seed: u64, w: &[u32]) -> [u32; DISPATCH_OUTPUT_WORDS] {
         let p = subj_p as *mut APawn;
         (*a).location = v3(&w[0..3]);
         (*a).old_location = v3(&w[17..20]);
-        (*a).rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*a).rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*a).velocity = v3(&w[6..9]);
         (*a).acceleration = v3(&w[9..12]);
         (*a).physics = match action {
@@ -54,16 +47,10 @@ fn run_dispatch(seed: u64, w: &[u32]) -> [u32; DISPATCH_OUTPUT_WORDS] {
         };
         (*a).set_b_is_pawn(w[13] != 0);
         (*a).set_b_just_teleported(w[14] != 0);
-        (*a).rotation_rate = FRotator {
-            pitch: (w[3] as i32) % 1200,
-            yaw: (w[4] as i32) % 2400,
-            roll: (w[5] as i32) % 800,
-        };
-        (*a).desired_rotation = FRotator {
-            pitch: (w[3] as i32) + 500,
-            yaw: (w[4] as i32) - 700,
-            roll: (w[5] as i32) + 300,
-        };
+        (*a).rotation_rate =
+            FRotator { pitch: (w[3] as i32) % 1200, yaw: (w[4] as i32) % 2400, roll: (w[5] as i32) % 800 };
+        (*a).desired_rotation =
+            FRotator { pitch: (w[3] as i32) + 500, yaw: (w[4] as i32) - 700, roll: (w[5] as i32) + 300 };
         (*a).set_b_rotate_to_desired(w[66] != 0);
         (*a).set_b_fixed_rotation_dir(w[57] & 1 != 0);
         (*a).collision_radius = f(w[25]);
@@ -99,11 +86,7 @@ fn run_dispatch(seed: u64, w: &[u32]) -> [u32; DISPATCH_OUTPUT_WORDS] {
                 a,
                 &SERVICES,
                 (w[57] % 12) as u8,
-                if w[66] != 0 {
-                    pool_p[0] as *mut AActor
-                } else {
-                    std::ptr::null_mut()
-                },
+                if w[66] != 0 { pool_p[0] as *mut AActor } else { std::ptr::null_mut() },
             )
             .expect("checked physics fixture"),
             2 => physic::dispatch::perform_physics_actor(a, &SERVICES, f(w[56]))
@@ -182,34 +165,19 @@ fn physic_dispatch_matches_original() {
         let sep = toks.iter().position(|t| *t == "|").expect("separator");
         assert_eq!(toks[0], "phys_dispatch", "record {rec}");
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input"))
-            .collect();
-        let expected: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output"))
-            .collect();
-        assert_eq!(
-            input.len(),
-            DISPATCH_INPUT_WORDS,
-            "record {rec} input width"
-        );
-        assert_eq!(
-            expected.len(),
-            DISPATCH_OUTPUT_WORDS,
-            "record {rec} output width"
-        );
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input")).collect();
+        let expected: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output")).collect();
+        assert_eq!(input.len(), DISPATCH_INPUT_WORDS, "record {rec} input width");
+        assert_eq!(expected.len(), DISPATCH_OUTPUT_WORDS, "record {rec} output width");
         let action = input[58] as usize;
         seen[action] = true;
         let actual = run_dispatch(seed, &input);
         assert_eq!(actual, expected.as_slice(), "record {rec}");
         if action == 0 {
             let log = with(|s| s.log.clone());
-            let trace = log
-                .lines()
-                .find(|line| line.starts_with("slc "))
-                .expect("FindBase trace");
+            let trace = log.lines().find(|line| line.starts_with("slc ")).expect("FindBase trace");
             find_trace[usize::from(trace.ends_with(" 1"))] = true;
             find_rebase |= log.contains("set_base ");
         } else if action == 1 {
@@ -245,16 +213,8 @@ fn set_physics_preserves_motion_after_reentrant_base_callback() {
     actor_services_mock::publish_with_mesh_and_base_change(t_mesh_collision_extent, t_base_change);
     let mut actor = unsafe { std::mem::zeroed::<AActor>() };
     actor.physics = 1;
-    actor.velocity = FVector {
-        x: 4.0,
-        y: -3.0,
-        z: 2.0,
-    };
-    actor.acceleration = FVector {
-        x: 1.0,
-        y: 2.0,
-        z: -1.0,
-    };
+    actor.velocity = FVector { x: 4.0, y: -3.0, z: 2.0 };
+    actor.acceleration = FVector { x: 1.0, y: 2.0, z: -1.0 };
     let floor = Box::into_raw(Box::new(unsafe { std::mem::zeroed::<AActor>() }));
     MUTATE_PHYSICS_ON_BASE_CHANGE.with(|f| f.set(true));
     let result = unsafe { physic::dispatch::set_physics(&mut actor, &SERVICES, 0, floor) };

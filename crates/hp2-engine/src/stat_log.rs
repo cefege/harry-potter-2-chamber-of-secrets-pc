@@ -108,12 +108,8 @@ pub struct StatLogServices {
     pub stat_log_event_special_class:
         unsafe extern "C" fn(this: *mut c_void, id: *const TChar, target: *mut c_void),
     /// `eventLogGameSpecial2(id, param1, param2)`.
-    pub stat_log_event_special2: unsafe extern "C" fn(
-        this: *mut c_void,
-        id: *const TChar,
-        param1: *const TChar,
-        param2: *const TChar,
-    ),
+    pub stat_log_event_special2:
+        unsafe extern "C" fn(this: *mut c_void, id: *const TChar, param1: *const TChar, param2: *const TChar),
     /// `TObjectIterator<UClass>`: calls `callback(user, CastChecked<UPackage>(class->GetOuter()))`
     /// once per class, in iterator order.
     pub class_iterate_packages: unsafe extern "C" fn(
@@ -155,8 +151,7 @@ pub struct StatLogServices {
     /// Sets the Rust-owned graceful-exit request.
     pub set_requesting_exit: unsafe extern "C" fn(),
     /// `appCreateProc(url, params, show)`.
-    pub proc_create:
-        unsafe extern "C" fn(url: *const TChar, params: *const TChar, show: i32) -> *mut c_void,
+    pub proc_create: unsafe extern "C" fn(url: *const TChar, params: *const TChar, show: i32) -> *mut c_void,
     /// `appGetProcReturnCode(handle, &rc)`; returns nonzero on success.
     pub proc_return_code: unsafe extern "C" fn(handle: *mut c_void, rc: *mut i32) -> i32,
     /// `appLaunchURL(GFileManager->GetDefaultDirectory() * url)`.
@@ -237,11 +232,7 @@ fn runtime_get_or_add(owner: *mut c_void) -> Runtime {
     if let Some(r) = table.iter().copied().find(|r| r.owner == owner) {
         return r;
     }
-    let r = Runtime {
-        owner,
-        context: 0,
-        log_ar: 0,
-    };
+    let r = Runtime { owner, context: 0, log_ar: 0 };
     table.push(r);
     r
 }
@@ -329,9 +320,7 @@ pub fn encode_utf16le(text: &[TChar], append_line_ending: bool) -> Option<Vec<u8
     let mut index = 0;
     while index < text.len() {
         let mut code = host_code(text[index]);
-        if std::mem::size_of::<TChar>() == std::mem::size_of::<u16>()
-            && (0xd800..=0xdbff).contains(&code)
-        {
+        if std::mem::size_of::<TChar>() == std::mem::size_of::<u16>() && (0xd800..=0xdbff).contains(&code) {
             let low = text.get(index + 1).map(|&u| host_code(u));
             match low {
                 Some(lo) if (0xdc00..=0xdfff).contains(&lo) => {
@@ -412,11 +401,7 @@ fn caps_of(units: &[TChar]) -> Vec<TChar> {
         .iter()
         .map(|&c| {
             let raw = c as i64;
-            if (i64::from(b'a')..=i64::from(b'z')).contains(&raw) {
-                (raw - 32) as TChar
-            } else {
-                c
-            }
+            if (i64::from(b'a')..=i64::from(b'z')).contains(&raw) { (raw - 32) as TChar } else { c }
         })
         .collect()
 }
@@ -455,12 +440,7 @@ unsafe fn debugf(svc: &StatLogServices, text: &str) {
 ///
 /// # Safety
 /// The services must be live.
-unsafe fn create_proc(
-    svc: &StatLogServices,
-    url: &[TChar],
-    params: &[TChar],
-    show: i32,
-) -> *mut c_void {
+unsafe fn create_proc(svc: &StatLogServices, url: &[TChar], params: &[TChar], show: i32) -> *mut c_void {
     let url = nul_terminated(url);
     let params = nul_terminated(params);
     unsafe { (svc.proc_create)(url.as_ptr(), params.as_ptr(), show) }
@@ -517,10 +497,7 @@ pub unsafe fn execute_local_log_batcher(svc: &StatLogServices, this: *mut c_void
 ///
 /// # Safety
 /// `this` must be a live `AStatLog`, and the services must be live.
-pub unsafe fn execute_silent_log_batcher(
-    svc: &StatLogServices,
-    this: *mut c_void,
-) -> StatLogResult {
+pub unsafe fn execute_silent_log_batcher(svc: &StatLogServices, this: *mut c_void) -> StatLogResult {
     let level = unsafe { (svc.actor_level)(this) };
     let game = unsafe { (svc.level_game)(level) };
     if game.is_null() {
@@ -575,22 +552,12 @@ pub unsafe fn execute_world_log_batcher(svc: &StatLogServices, this: *mut c_void
         let mut return_code: i32 = 0;
         if unsafe { (svc.proc_return_code)(handle, &mut return_code) } == 0 {
             // The batcher is still running, or the handle is invalid. A new copy replaces it.
-            unsafe {
-                debugf(
-                    svc,
-                    "ngWorldStats: Old batcher was still running or handle was invalid.",
-                )
-            };
+            unsafe { debugf(svc, "ngWorldStats: Old batcher was still running or handle was invalid.") };
         } else if return_code >= 0 {
             unsafe { (svc.stat_log_set_world_batcher_error)(this, 0) };
         } else {
             unsafe {
-                debugf(
-                    svc,
-                    &format!(
-                        "ngWorldStats: Previous batcher failed with return code {return_code}."
-                    ),
-                )
+                debugf(svc, &format!("ngWorldStats: Previous batcher failed with return code {return_code}."))
             };
             unsafe { (svc.stat_log_set_world_batcher_error)(this, 1) };
         }
@@ -616,12 +583,7 @@ pub unsafe fn execute_world_log_batcher(svc: &StatLogServices, this: *mut c_void
 ///
 /// # Safety
 /// The services and objects must be live.
-unsafe fn event_special_class(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    id: &str,
-    target: *mut c_void,
-) {
+unsafe fn event_special_class(svc: &StatLogServices, this: *mut c_void, id: &str, target: *mut c_void) {
     let id = nul_terminated(&wide(id));
     unsafe { (svc.stat_log_event_special_class)(this, id.as_ptr(), target) };
 }
@@ -630,18 +592,11 @@ unsafe fn event_special_class(
 ///
 /// # Safety
 /// The services and objects must be live.
-unsafe fn event_checksum(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    file_name: &[TChar],
-    checksum: &[TChar],
-) {
+unsafe fn event_checksum(svc: &StatLogServices, this: *mut c_void, file_name: &[TChar], checksum: &[TChar]) {
     let id = nul_terminated(&wide("CodePackageChecksum"));
     let file_name = nul_terminated(file_name);
     let checksum = nul_terminated(checksum);
-    unsafe {
-        (svc.stat_log_event_special2)(this, id.as_ptr(), file_name.as_ptr(), checksum.as_ptr())
-    };
+    unsafe { (svc.stat_log_event_special2)(this, id.as_ptr(), file_name.as_ptr(), checksum.as_ptr()) };
 }
 
 /// Package-iteration callback. Appends each package once, in first-seen order.
@@ -661,22 +616,13 @@ unsafe extern "C" fn collect_package(user: *mut c_void, package: *mut c_void) {
 ///
 /// # Safety
 /// `this` must be a live `AStatLog`, `game` null or a live `AGameInfo`, and the services live.
-pub unsafe fn initial_check(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    game: *mut c_void,
-) -> StatLogResult {
+pub unsafe fn initial_check(svc: &StatLogServices, this: *mut c_void, game: *mut c_void) -> StatLogResult {
     if !game.is_null() {
         unsafe { event_special_class(svc, this, "GameClass", game) };
     }
 
     let mut packages: Vec<*mut c_void> = Vec::new();
-    unsafe {
-        (svc.class_iterate_packages)(
-            collect_package,
-            (&mut packages as *mut Vec<*mut c_void>).cast(),
-        )
-    };
+    unsafe { (svc.class_iterate_packages)(collect_package, (&mut packages as *mut Vec<*mut c_void>).cast()) };
 
     for package in packages {
         // CapsName is declared inside the loop, so it resets per package. The DLL pass
@@ -744,11 +690,7 @@ pub unsafe fn get_player_checksum(
         return Ok(());
     }
     let name_ptr = unsafe { (svc.stat_log_player_name)(pawn) };
-    let name = if name_ptr.is_null() {
-        Vec::new()
-    } else {
-        unsafe { fstr_units(svc, name_ptr) }
-    };
+    let name = if name_ptr.is_null() { Vec::new() } else { unsafe { fstr_units(svc, name_ptr) } };
     let digest = unsafe { md5_digest(svc, &[(&name, false), (&secret, false)])? };
     let text = nul_terminated(&hex_units(&digest));
     unsafe { (svc.fstr_assign)(checksum, text.as_ptr()) };
@@ -817,11 +759,7 @@ pub unsafe fn close_log(svc: &StatLogServices, this: *mut c_void) {
 ///
 /// # Safety
 /// `this` must be a live `AStatLogFile`, `event` a live `FString`, and the services live.
-pub unsafe fn watermark(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    event: *mut c_void,
-) -> StatLogResult {
+pub unsafe fn watermark(svc: &StatLogServices, this: *mut c_void, event: *mut c_void) -> StatLogResult {
     let context = match runtime_find(this) {
         Some(r) if r.context != 0 => r.context as *mut c_void,
         _ => return Err(StatLogError::CheckFailed("Runtime && Runtime->Context")),
@@ -834,11 +772,7 @@ pub unsafe fn watermark(
 ///
 /// # Safety
 /// `this` must be a live `AStatLogFile`, `checksum` a live `FString`, and the services live.
-pub unsafe fn get_checksum(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    checksum: *mut c_void,
-) -> StatLogResult {
+pub unsafe fn get_checksum(svc: &StatLogServices, this: *mut c_void, checksum: *mut c_void) -> StatLogResult {
     let context = match runtime_find(this) {
         Some(r) if r.context != 0 => r.context as *mut c_void,
         _ => return Err(StatLogError::CheckFailed("Runtime && Runtime->Context")),
@@ -867,11 +801,7 @@ pub unsafe fn file_flush(svc: &StatLogServices, this: *mut c_void) {
 ///
 /// # Safety
 /// `this` must be a live `AStatLogFile`, `event` a live `FString`, and the services live.
-pub unsafe fn file_log(
-    svc: &StatLogServices,
-    this: *mut c_void,
-    event: *mut c_void,
-) -> StatLogResult {
+pub unsafe fn file_log(svc: &StatLogServices, this: *mut c_void, event: *mut c_void) -> StatLogResult {
     let log_ar = runtime_find(this).map_or(0, |r| r.log_ar);
     let text = unsafe { fstr_units(svc, event) };
     let mut bytes = encode_utf16le(&text, true).ok_or(StatLogError::ArchiveOverflow)?;
@@ -881,9 +811,7 @@ pub unsafe fn file_log(
         }
     }
     if log_ar != 0 {
-        unsafe {
-            (svc.archive_serialize)(log_ar as *mut c_void, bytes.as_ptr(), bytes.len() as i32)
-        };
+        unsafe { (svc.archive_serialize)(log_ar as *mut c_void, bytes.as_ptr(), bytes.len() as i32) };
     }
     Ok(())
 }
@@ -892,10 +820,7 @@ pub unsafe fn file_log(
 ///
 /// # Safety
 /// `file_name` must be a NUL-terminated `TCHAR` string, and the services must be live.
-pub unsafe fn checksum_commandlet_main(
-    svc: &StatLogServices,
-    file_name: *const TChar,
-) -> StatLogResult {
+pub unsafe fn checksum_commandlet_main(svc: &StatLogServices, file_name: *const TChar) -> StatLogResult {
     let size = unsafe { (svc.file_size)(file_name) };
     if size < 0 {
         return Err(StatLogError::FileMissing);
@@ -928,14 +853,9 @@ mod tests {
 
     #[test]
     fn hex_units_is_lowercase_pairs() {
-        let digest: [u8; 16] = [
-            0xd4, 0x1d, 0x8c, 0xd9, 0x8f, 0x00, 0xb2, 0x04, 0xe9, 0x80, 0x09, 0x98, 0xec, 0xf8,
-            0x42, 0x7e,
-        ];
-        let text: String = hex_units(&digest)
-            .iter()
-            .map(|&u| char::from(u as u8))
-            .collect();
+        let digest: [u8; 16] =
+            [0xd4, 0x1d, 0x8c, 0xd9, 0x8f, 0x00, 0xb2, 0x04, 0xe9, 0x80, 0x09, 0x98, 0xec, 0xf8, 0x42, 0x7e];
+        let text: String = hex_units(&digest).iter().map(|&u| char::from(u as u8)).collect();
         assert_eq!(text, "d41d8cd98f00b204e9800998ecf8427e");
     }
 
@@ -944,26 +864,11 @@ mod tests {
     fn encode_without_merge_on_wide_tchar() {
         let u = |c: i32| c as TChar;
         assert_eq!(encode_utf16le(&[], false), Some(Vec::new()));
-        assert_eq!(
-            encode_utf16le(&[u(0x41)], true),
-            Some(vec![0x41, 0, 0x0d, 0, 0x0a, 0])
-        );
-        assert_eq!(
-            encode_utf16le(&[u(0xd800), u(0xdc00)], false),
-            Some(vec![0xfd, 0xff, 0xfd, 0xff])
-        );
+        assert_eq!(encode_utf16le(&[u(0x41)], true), Some(vec![0x41, 0, 0x0d, 0, 0x0a, 0]));
+        assert_eq!(encode_utf16le(&[u(0xd800), u(0xdc00)], false), Some(vec![0xfd, 0xff, 0xfd, 0xff]));
         assert_eq!(encode_utf16le(&[u(-1)], false), Some(vec![0xfd, 0xff]));
-        assert_eq!(
-            encode_utf16le(&[u(0x110000)], false),
-            Some(vec![0xfd, 0xff])
-        );
-        assert_eq!(
-            encode_utf16le(&[u(0x10000)], false),
-            Some(vec![0x00, 0xd8, 0x00, 0xdc])
-        );
-        assert_eq!(
-            encode_utf16le(&[u(0x10ffff)], false),
-            Some(vec![0xff, 0xdb, 0xff, 0xdf])
-        );
+        assert_eq!(encode_utf16le(&[u(0x110000)], false), Some(vec![0xfd, 0xff]));
+        assert_eq!(encode_utf16le(&[u(0x10000)], false), Some(vec![0x00, 0xd8, 0x00, 0xdc]));
+        assert_eq!(encode_utf16le(&[u(0x10ffff)], false), Some(vec![0xff, 0xdb, 0xff, 0xdf]));
     }
 }

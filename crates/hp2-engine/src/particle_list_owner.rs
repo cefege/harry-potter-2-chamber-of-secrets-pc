@@ -11,7 +11,6 @@ use std::ptr;
 
 const OBJECT_OPS: ClassOps = NativeRecordKind::Object.operations();
 
-
 /// The actor owner and native list record associated with one Rust particle arena.
 pub(crate) struct ParticleListState {
     pub(crate) actor_owner: *mut c_void,
@@ -20,10 +19,7 @@ pub(crate) struct ParticleListState {
 
 impl ParticleListState {
     pub(crate) fn new(actor_owner: *mut c_void) -> Self {
-        Self {
-            actor_owner,
-            particles: ParticleList::new(),
-        }
+        Self { actor_owner, particles: ParticleList::new() }
     }
 }
 
@@ -75,8 +71,11 @@ unsafe fn construct(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResu
         return Err(RuntimeError::new("Null canonical particle-list constructor target"));
     }
     // SAFETY: Core allocated the exact inherited UPrimitive prefix for this class.
-    unsafe { crate::primitive_owner::construct_primitive(access, object)?; }
-    let engine = access.owner_context::<crate::core_owner::EngineState>()
+    unsafe {
+        crate::primitive_owner::construct_primitive(access, object)?;
+    }
+    let engine = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Particle-list construction has no canonical Engine state"))?;
     let mut lists = engine.particle_lists.borrow_mut();
     if lists.insert(object as usize, ParticleListState::new(ptr::null_mut())).is_some() {
@@ -91,9 +90,13 @@ unsafe fn finalize_members(access: CoreAccess<'_>, object: *mut UObject) -> Runt
     if object.is_null() {
         return Err(RuntimeError::new("Null canonical particle-list finalization target"));
     }
-    let engine = access.owner_context::<crate::core_owner::EngineState>()
+    let engine = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Particle-list finalization has no canonical Engine state"))?;
-    let state = engine.particle_lists.borrow_mut().remove(&(object as usize))
+    let state = engine
+        .particle_lists
+        .borrow_mut()
+        .remove(&(object as usize))
         .ok_or_else(|| RuntimeError::new("Canonical particle-list state is missing at finalization"))?;
     if !state.actor_owner.is_null() {
         let owner = state.actor_owner.cast::<hp2_abi::engine::generated::AParticleFX>();
@@ -106,25 +109,36 @@ unsafe fn finalize_members(access: CoreAccess<'_>, object: *mut UObject) -> Runt
     Ok(())
 }
 
-
-fn state_mut<'a>(access: CoreAccess<'a>, list: *mut c_void) -> RuntimeResult<std::cell::RefMut<'a, ParticleListState>> {
+fn state_mut<'a>(
+    access: CoreAccess<'a>,
+    list: *mut c_void,
+) -> RuntimeResult<std::cell::RefMut<'a, ParticleListState>> {
     if list.is_null() {
         return Err(RuntimeError::new("Null canonical particle-list identity"));
     }
-    let engine = access.owner_context::<crate::core_owner::EngineState>()
+    let engine = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Particle-list operation has no canonical Engine state"))?;
     let lists = engine.particle_lists.borrow_mut();
     if !lists.contains_key(&(list as usize)) {
         return Err(RuntimeError::new("Canonical particle-list state is missing"));
     }
-    Ok(std::cell::RefMut::map(lists, |entries| entries.get_mut(&(list as usize)).expect("list checked above")))
+    Ok(std::cell::RefMut::map(lists, |entries| {
+        entries.get_mut(&(list as usize)).expect("list checked above")
+    }))
 }
 
-pub(crate) fn start(access: CoreAccess<'_>, list: *mut c_void) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
+pub(crate) fn start(
+    access: CoreAccess<'_>,
+    list: *mut c_void,
+) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
     Ok(state_mut(access, list)?.particles.start())
 }
 
-pub(crate) fn next(access: CoreAccess<'_>, list: *mut c_void) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
+pub(crate) fn next(
+    access: CoreAccess<'_>,
+    list: *mut c_void,
+) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
     Ok(state_mut(access, list)?.particles.next_particle())
 }
 
@@ -142,12 +156,18 @@ pub(crate) fn remove_all(access: CoreAccess<'_>, list: *mut c_void) -> RuntimeRe
     Ok(())
 }
 
-pub(crate) fn add(access: CoreAccess<'_>, list: *mut c_void, particle: *const hp2_abi::engine::generated::UParticle) -> RuntimeResult<()> {
+pub(crate) fn add(
+    access: CoreAccess<'_>,
+    list: *mut c_void,
+    particle: *const hp2_abi::engine::generated::UParticle,
+) -> RuntimeResult<()> {
     if particle.is_null() {
         return Err(RuntimeError::new("Null particle added to canonical particle list"));
     }
     // SAFETY: callers provide a live native UParticle and the list copies its bytes.
-    unsafe { state_mut(access, list)?.particles.add_native(particle); }
+    unsafe {
+        state_mut(access, list)?.particles.add_native(particle);
+    }
     Ok(())
 }
 
@@ -161,7 +181,9 @@ pub(crate) fn update_box(access: CoreAccess<'_>, list: *mut c_void) -> RuntimeRe
     let mut bounds: FBox = unsafe { std::mem::zeroed() };
     state.particles.update_box(&mut bounds);
     // SAFETY: the owner map admits only compiler-sized canonical particle lists.
-    unsafe { ptr::addr_of_mut!((*list.cast::<UParticleList>()).world_box).write_unaligned(bounds); }
+    unsafe {
+        ptr::addr_of_mut!((*list.cast::<UParticleList>()).world_box).write_unaligned(bounds);
+    }
     Ok(bounds)
 }
 
@@ -176,6 +198,10 @@ pub(crate) fn bind_owner(access: CoreAccess<'_>, list: *mut c_void, actor: *mut 
     Ok(())
 }
 
-pub(crate) fn get_particle(access: CoreAccess<'_>, list: *mut c_void, id: i32) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
+pub(crate) fn get_particle(
+    access: CoreAccess<'_>,
+    list: *mut c_void,
+    id: i32,
+) -> RuntimeResult<*mut hp2_abi::engine::generated::UParticle> {
     Ok(state_mut(access, list)?.particles.get_particle(id))
 }

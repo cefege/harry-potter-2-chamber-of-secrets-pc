@@ -45,8 +45,8 @@ fn hex_f32(s: &str) -> f32 {
 
 fn flat(c: &FCoords) -> [f32; 12] {
     [
-        c.origin.x, c.origin.y, c.origin.z, c.x_axis.x, c.x_axis.y, c.x_axis.z, c.y_axis.x,
-        c.y_axis.y, c.y_axis.z, c.z_axis.x, c.z_axis.y, c.z_axis.z,
+        c.origin.x, c.origin.y, c.origin.z, c.x_axis.x, c.x_axis.y, c.x_axis.z, c.y_axis.x, c.y_axis.y,
+        c.y_axis.z, c.z_axis.x, c.z_axis.y, c.z_axis.z,
     ]
 }
 
@@ -69,10 +69,7 @@ fn parse_case(line: &str) -> Case {
     let idx: usize = it.next().expect("idx").parse().expect("idx parses");
     let kv: HashMap<&str, &str> = it.map(|t| t.split_once('=').expect("key=value")).collect();
     let loc: Vec<f32> = kv["loc"].split(',').map(hex_f32).collect();
-    let rot: Vec<i32> = kv["rot"]
-        .split(',')
-        .map(|r| r.parse().expect("rot"))
-        .collect();
+    let rot: Vec<i32> = kv["rot"].split(',').map(|r| r.parse().expect("rot")).collect();
     Case {
         idx,
         x: kv["x"].parse().expect("x"),
@@ -81,16 +78,8 @@ fn parse_case(line: &str) -> Case {
         maintain: kv["maintain"].parse().expect("maintain"),
         fov: hex_f32(kv["fov"]),
         zoom: hex_f32(kv["zoom"]),
-        loc: FVector {
-            x: loc[0],
-            y: loc[1],
-            z: loc[2],
-        },
-        rot: FRotator {
-            pitch: rot[0],
-            yaw: rot[1],
-            roll: rot[2],
-        },
+        loc: FVector { x: loc[0], y: loc[1], z: loc[2] },
+        rot: FRotator { pitch: rot[0], yaw: rot[1], roll: rot[2] },
     }
 }
 
@@ -120,15 +109,7 @@ fn run_case(svc: &CameraServices, c: &Case) -> ([u32; 12], [u32; 12], Vec<u32>) 
     let coords = flat(&n.coords).map(f32::to_bits);
     let uc = flat(&n.uncoords).map(f32::to_bits);
     let mut out: Vec<f32> = Vec::with_capacity(OUT_WORDS);
-    out.extend([
-        n.fx,
-        n.fy,
-        n.fx2,
-        n.fy2,
-        n.fx15,
-        n.fy15,
-        n.effective_fov_angle,
-    ]);
+    out.extend([n.fx, n.fy, n.fx2, n.fy2, n.fx15, n.fy15, n.effective_fov_angle]);
     out.extend([n.proj.x, n.proj.y, n.proj.z]);
     out.extend([n.r_proj.x, n.r_proj.y, n.r_proj.z]);
     out.extend([n.zoom, n.prj_xm, n.prj_xp, n.prj_ym, n.prj_yp]);
@@ -139,9 +120,7 @@ fn run_case(svc: &CameraServices, c: &Case) -> ([u32; 12], [u32; 12], Vec<u32>) 
 }
 
 fn words(line: &str, label: &str) -> Vec<u32> {
-    let rest = line
-        .strip_prefix(label)
-        .unwrap_or_else(|| panic!("want {label}: {line}"));
+    let rest = line.strip_prefix(label).unwrap_or_else(|| panic!("want {label}: {line}"));
     rest.split(|c: char| c == ',' || c.is_whitespace())
         .filter(|w| !w.is_empty())
         .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
@@ -175,10 +154,7 @@ fn compute_render_coords_matches_original() {
 }
 
 // Checked adapters for the unchanged replay oracle, not native exception proof.
-unsafe extern "C" fn checked_render_dev_set_scene_node(
-    _render_dev: *mut c_void,
-    _frame: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_render_dev_set_scene_node(_render_dev: *mut c_void, _frame: *mut c_void) -> i32 {
     unsafe {
         record_set_scene(_render_dev, _frame);
     }

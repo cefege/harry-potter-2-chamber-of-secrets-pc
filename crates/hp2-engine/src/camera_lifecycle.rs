@@ -159,8 +159,7 @@ mod tests {
         // SAFETY: zeroed URenderDevice is valid harness state for the ABI mirror.
         let mut render_dev: URenderDevice = unsafe { zeroed() };
         render_dev.decomp_format = 0xFF;
-        unsafe { set_render_device_defaults(&svc, (&mut render_dev as *mut URenderDevice).cast()) }
-            .unwrap();
+        unsafe { set_render_device_defaults(&svc, (&mut render_dev as *mut URenderDevice).cast()) }.unwrap();
         assert_eq!(render_dev.decomp_format, crate::tex::TEXF_P8);
 
         unsafe { destroy(&svc, &mut viewport) }.unwrap();

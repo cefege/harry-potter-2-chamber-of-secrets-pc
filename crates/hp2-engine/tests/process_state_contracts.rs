@@ -75,11 +75,7 @@ impl Context {
         let kind = call.kind();
         self.calls.push(call);
         let count = self.calls.iter().filter(|call| call.kind() == kind).count();
-        if self.fail == Some((kind, count)) {
-            FAILURE
-        } else {
-            0
-        }
+        if self.fail == Some((kind, count)) { FAILURE } else { 0 }
     }
 
     fn run(&mut self) -> i32 {
@@ -88,10 +84,7 @@ impl Context {
     }
 
     fn step_count(&self) -> usize {
-        self.calls
-            .iter()
-            .filter(|call| **call == Call::Step)
-            .count()
+        self.calls.iter().filter(|call| **call == Call::Step).count()
     }
 }
 
@@ -110,10 +103,7 @@ unsafe extern "C" fn snapshot(
 
 unsafe extern "C" fn trace(context: *mut c_void, node: *mut c_void, outcome: *const c_char) -> i32 {
     let context = unsafe { &mut *context.cast::<Context>() };
-    let outcome = unsafe { CStr::from_ptr(outcome) }
-        .to_str()
-        .unwrap()
-        .to_owned();
+    let outcome = unsafe { CStr::from_ptr(outcome) }.to_str().unwrap().to_owned();
     context.record(Call::Trace(outcome, node as usize))
 }
 
@@ -138,9 +128,10 @@ unsafe extern "C" fn poll(context: *mut c_void, delta: f32) -> i32 {
     let context = unsafe { &mut *context.cast::<Context>() };
     let status = context.record(Call::Poll(delta.to_bits()));
     if status == 0
-        && let Some(state) = context.after_latent.take() {
-            context.state = state;
-        }
+        && let Some(state) = context.after_latent.take()
+    {
+        context.state = state;
+    }
     status
 }
 
@@ -151,10 +142,7 @@ unsafe extern "C" fn step(context: *mut c_void) -> i32 {
         context.state = context
             .after_steps
             .pop_front()
-            .unwrap_or(Hp2ProcessStateSnapshot {
-                has_code: 0,
-                ..context.state
-            });
+            .unwrap_or(Hp2ProcessStateSnapshot { has_code: 0, ..context.state });
     }
     status
 }
@@ -239,22 +227,11 @@ fn latent_poll_runs_once_and_only_completion_allows_steps() {
         }
         assert_eq!(context.run(), 0);
         assert_eq!(context.step_count(), usize::from(completes));
-        assert_eq!(
-            context
-                .calls
-                .iter()
-                .filter(|call| call.kind() == "latent")
-                .count(),
-            1
-        );
-        assert_eq!(
-            &context.calls[5..8],
-            &[Call::Snapshot, Call::Poll(DELTA.to_bits()), Call::Snapshot,]
-        );
+        assert_eq!(context.calls.iter().filter(|call| call.kind() == "latent").count(), 1);
+        assert_eq!(&context.calls[5..8], &[Call::Snapshot, Call::Poll(DELTA.to_bits()), Call::Snapshot,]);
         assert_eq!(context.calls.last(), Some(&Call::Observe(DELTA.to_bits())));
     }
 }
-
 
 #[test]
 fn unchanged_state_has_no_step_count_limit() {
@@ -344,11 +321,7 @@ fn service_failures_stop_calls_and_unwind_scope_before_returning() {
             } else {
                 &[]
             };
-        assert_eq!(
-            &context.calls[failed_index + 1..],
-            expected_tail,
-            "{fail:?}"
-        );
+        assert_eq!(&context.calls[failed_index + 1..], expected_tail, "{fail:?}");
     }
 }
 
@@ -360,10 +333,6 @@ fn observer_failure_is_returned_even_when_dispatch_is_skipped() {
     assert_eq!(context.run(), FAILURE);
     assert_eq!(
         context.calls,
-        [
-            Call::Snapshot,
-            Call::Trace("skip_no_code".into(), 1),
-            Call::Observe(DELTA.to_bits()),
-        ]
+        [Call::Snapshot, Call::Trace("skip_no_code".into(), 1), Call::Observe(DELTA.to_bits()),]
     );
 }

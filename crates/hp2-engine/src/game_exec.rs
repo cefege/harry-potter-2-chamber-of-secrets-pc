@@ -55,30 +55,18 @@ pub struct Hp2GameExecServices {
     /// `GetMaxTickRate()` (virtual).
     pub engine_get_max_tick_rate: unsafe extern "C" fn(engine: *mut c_void, out: *mut f32) -> i32,
     /// `SetProgress(Str1, Str2, Seconds)` (virtual on `UGameEngine`).
-    pub engine_set_progress: unsafe extern "C" fn(
-        engine: *mut c_void,
-        str1: *const u32,
-        str2: *const u32,
-        seconds: f32,
-    ) -> i32,
+    pub engine_set_progress:
+        unsafe extern "C" fn(engine: *mut c_void, str1: *const u32, str2: *const u32, seconds: f32) -> i32,
     /// `CancelPending()` (virtual).
     pub engine_cancel_pending: unsafe extern "C" fn(engine: *mut c_void) -> i32,
     /// `SaveGame(Position)` (virtual).
     pub engine_save_game: unsafe extern "C" fn(engine: *mut c_void, position: i32) -> i32,
     /// `Exec(Cmd, Ar)` on `this` (virtual dispatch).
-    pub engine_exec: unsafe extern "C" fn(
-        engine: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub engine_exec:
+        unsafe extern "C" fn(engine: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `UEngine::Exec(Cmd, Ar)` (qualified, non-virtual base call).
-    pub engine_exec_base: unsafe extern "C" fn(
-        engine: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub engine_exec_base:
+        unsafe extern "C" fn(engine: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// Native stack FString lifetime surrounding the entire travel command branch.
     pub travel_scope: unsafe extern "C" fn(
         engine: *mut c_void,
@@ -101,15 +89,10 @@ pub struct Hp2GameExecServices {
     /// `*Error`: NUL-terminated text of the error string.
     pub browse_error_text: unsafe extern "C" fn(error: *const c_void, out: *mut *const u32) -> i32,
     /// `Ar.Logf(Fmt, Arg)` with one string argument.
-    pub output_logf_s:
-        unsafe extern "C" fn(ar: *mut c_void, fmt: *const u32, arg: *const u32) -> i32,
+    pub output_logf_s: unsafe extern "C" fn(ar: *mut c_void, fmt: *const u32, arg: *const u32) -> i32,
     /// `SetClientTravel(Viewport, URL, 0, Travel)`.
-    pub engine_set_client_travel: unsafe extern "C" fn(
-        engine: *mut c_void,
-        viewport: *mut c_void,
-        url: *const u32,
-        travel: i32,
-    ) -> i32,
+    pub engine_set_client_travel:
+        unsafe extern "C" fn(engine: *mut c_void, viewport: *mut c_void, url: *const u32, travel: i32) -> i32,
     /// `SetClientTravel(Viewport, *LastURL.String(), 0, Travel)`.
     pub engine_set_client_travel_last_url:
         unsafe extern "C" fn(engine: *mut c_void, viewport: *mut c_void, travel: i32) -> i32,
@@ -126,12 +109,8 @@ pub struct Hp2GameExecServices {
     /// `ULevel::SavePersistentActors(GetLevelInfo()->LevelEnterText)`.
     pub level_save_persistent_actors: unsafe extern "C" fn(level: *mut c_void) -> i32,
     /// `ULevel::Exec(Cmd, Ar)` (virtual).
-    pub level_exec: unsafe extern "C" fn(
-        level: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub level_exec:
+        unsafe extern "C" fn(level: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `ALevelInfo::NextURL != TEXT("")`.
     pub level_info_next_url_nonempty: unsafe extern "C" fn(info: *mut c_void, out: *mut i32) -> i32,
     /// `ALevelInfo::NetMode == NM_Client`.
@@ -141,40 +120,30 @@ pub struct Hp2GameExecServices {
     /// `ALevelInfo::eventServerTravel(URL, 0)`.
     pub level_info_server_travel: unsafe extern "C" fn(info: *mut c_void, url: *const u32) -> i32,
     /// `AActor::eventBroadcastMessage(Msg, 1, NAME_None)`.
-    pub level_info_broadcast_message:
-        unsafe extern "C" fn(info: *mut c_void, msg: *const u32) -> i32,
+    pub level_info_broadcast_message: unsafe extern "C" fn(info: *mut c_void, msg: *const u32) -> i32,
     /// `AGameInfo::ScriptConsoleExec(Cmd, Ar, NULL)`.
-    pub game_script_console_exec: unsafe extern "C" fn(
-        game: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub game_script_console_exec:
+        unsafe extern "C" fn(game: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `UPendingLevel::NetDriver`.
-    pub pending_net_driver:
-        unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub pending_net_driver: unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UPendingLevel::TrySkipFile()` (virtual).
     pub pending_try_skip_file: unsafe extern "C" fn(pending: *mut c_void, out: *mut i32) -> i32,
     /// `UNetDriver::ServerConnection`.
-    pub net_driver_server_connection:
-        unsafe extern "C" fn(driver: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub net_driver_server_connection: unsafe extern "C" fn(driver: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UNetConnection::Channels[0]`.
-    pub connection_channel0:
-        unsafe extern "C" fn(connection: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub connection_channel0: unsafe extern "C" fn(connection: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UChannel::Close()`.
     pub channel_close: unsafe extern "C" fn(channel: *mut c_void) -> i32,
     /// `UNetConnection::FlushNet()`.
     pub connection_flush_net: unsafe extern "C" fn(connection: *mut c_void) -> i32,
     /// `FindObject<UClass>(ANY_PACKAGE, name)`; null when absent.
-    pub find_class_any_package:
-        unsafe extern "C" fn(name: *const u32, out: *mut *mut c_void) -> i32,
+    pub find_class_any_package: unsafe extern "C" fn(name: *const u32, out: *mut *mut c_void) -> i32,
     /// `UClass::IsChildOf(AActor::StaticClass())` as `UBOOL`.
     pub class_is_child_of_actor: unsafe extern "C" fn(cls: *mut c_void, out: *mut i32) -> i32,
     /// `UClass::IsChildOf(AGameInfo::StaticClass())` as `UBOOL`.
     pub class_is_child_of_game_info: unsafe extern "C" fn(cls: *mut c_void, out: *mut i32) -> i32,
     /// `ParseCommand(Stream, Match)` (advances `*stream`).
-    pub parse_command:
-        unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
+    pub parse_command: unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
     /// `ParseToken(Stream, Out, MaxLen, UseEscape)` (advances `*stream`).
     pub parse_token: unsafe extern "C" fn(
         stream: *mut *const u32,
@@ -264,16 +233,8 @@ unsafe fn has_client_viewports(s: &Hp2GameExecServices, engine: *mut c_void) -> 
 }
 
 /// `Client->Viewports(0)`. The caller has checked `has_client_viewports`.
-unsafe fn client_viewport0(
-    s: &Hp2GameExecServices,
-    engine: *mut c_void,
-) -> Result<*mut c_void, i32> {
-    {
-        Ok(checked!(
-            s.client_viewport0,
-            checked!(s.engine_client, engine)
-        ))
-    }
+unsafe fn client_viewport0(s: &Hp2GameExecServices, engine: *mut c_void) -> Result<*mut c_void, i32> {
+    Ok(checked!(s.client_viewport0, checked!(s.engine_client, engine)))
 }
 
 /// Close the control channel, then reread the complete native root chain before FlushNet.
@@ -284,19 +245,13 @@ unsafe fn close_server_channel(
     pending: bool,
 ) -> Result<(), i32> {
     {
-        let root = if pending {
-            checked!(s.engine_pending, engine)
-        } else {
-            checked!(s.engine_level, engine)
-        };
+        let root =
+            if pending { checked!(s.engine_pending, engine) } else { checked!(s.engine_level, engine) };
         if root.is_null() {
             return Ok(());
         }
-        let driver = if pending {
-            checked!(s.pending_net_driver, root)
-        } else {
-            checked!(s.level_net_driver, root)
-        };
+        let driver =
+            if pending { checked!(s.pending_net_driver, root) } else { checked!(s.level_net_driver, root) };
         if driver.is_null() {
             return Ok(());
         }
@@ -309,19 +264,13 @@ unsafe fn close_server_channel(
             return Ok(());
         }
         checked_void!(s.channel_close, channel);
-        let root = if pending {
-            checked!(s.engine_pending, engine)
-        } else {
-            checked!(s.engine_level, engine)
-        };
+        let root =
+            if pending { checked!(s.engine_pending, engine) } else { checked!(s.engine_level, engine) };
         if root.is_null() {
             return Ok(());
         }
-        let driver = if pending {
-            checked!(s.pending_net_driver, root)
-        } else {
-            checked!(s.level_net_driver, root)
-        };
+        let driver =
+            if pending { checked!(s.pending_net_driver, root) } else { checked!(s.level_net_driver, root) };
         if driver.is_null() {
             return Ok(());
         }
@@ -349,12 +298,7 @@ pub unsafe fn travel(
         let (url, travel, copy_last, fmt) = match branch {
             0 => (text, TRAVEL_PARTIAL, 0, w!("Open failed: %s")),
             1 => (text, TRAVEL_ABSOLUTE, 0, w!("Start failed: %s")),
-            2 => (
-                w!("?failed"),
-                TRAVEL_ABSOLUTE,
-                0,
-                w!("Disconnect failed: %s"),
-            ),
+            2 => (w!("?failed"), TRAVEL_ABSOLUTE, 0, w!("Disconnect failed: %s")),
             3 => (text, TRAVEL_ABSOLUTE, 1, w!("Reconnect failed: %s")),
             _ => return Err(1),
         };
@@ -371,23 +315,12 @@ pub unsafe fn travel(
                     travel
                 );
             } else {
-                checked_void!(
-                    s.engine_set_client_travel,
-                    engine,
-                    client_viewport0(s, engine)?,
-                    url,
-                    travel
-                );
+                checked_void!(s.engine_set_client_travel, engine, client_viewport0(s, engine)?, url, travel);
             }
         } else {
             let should_log = checked!(s.url_scope, engine, url, travel, copy_last, error);
             if should_log != 0 {
-                checked_void!(
-                    s.output_logf_s,
-                    ar,
-                    fmt,
-                    checked!(s.browse_error_text, error)
-                );
+                checked_void!(s.output_logf_s, ar, fmt, checked!(s.browse_error_text, error));
             }
         }
         Ok(1)
@@ -504,8 +437,7 @@ pub(crate) unsafe fn exec_with_ops<O: ExecOps>(
             _ => unreachable!("recognized command leaves must return"),
         };
     }
-    if unsafe { ops.is_server_only()? }
-        && unsafe { ops.parse_command(command, Tail, hp2_core::lit!("SAY"))? }
+    if unsafe { ops.is_server_only()? } && unsafe { ops.parse_command(command, Tail, hp2_core::lit!("SAY"))? }
     {
         return match unsafe { ops.action(Say, engine, command)? } {
             ExecStep::Return(value) => Ok(value),
@@ -599,7 +531,12 @@ impl ExecOps for NativeExecOps<'_> {
             let s = self.0;
             let value = match action {
                 Open | Start | Disconnect | Reconnect => {
-                    let branch = match action { Open => 0, Start => 1, Disconnect => 2, _ => 3 };
+                    let branch = match action {
+                        Open => 0,
+                        Start => 1,
+                        Disconnect => 2,
+                        _ => 3,
+                    };
                     let handled = checked!(s.travel_scope, engine, command.output, command.tail, branch);
                     return Ok(ExecStep::Return(handled != 0));
                 }
@@ -621,13 +558,21 @@ impl ExecOps for NativeExecOps<'_> {
                     1
                 }
                 CurrentTickRate => {
-                    checked_void!(s.output_logf_f, command.output, w!("%f"),
-                        checked!(s.engine_current_tick_rate, engine));
+                    checked_void!(
+                        s.output_logf_f,
+                        command.output,
+                        w!("%f"),
+                        checked!(s.engine_current_tick_rate, engine)
+                    );
                     1
                 }
                 MaxTickRate => {
-                    checked_void!(s.output_logf_f, command.output, w!("%f"),
-                        checked!(s.engine_get_max_tick_rate, engine));
+                    checked_void!(
+                        s.output_logf_f,
+                        command.output,
+                        w!("%f"),
+                        checked!(s.engine_get_max_tick_rate, engine)
+                    );
                     1
                 }
                 GSpyLite => {
@@ -636,7 +581,9 @@ impl ExecOps for NativeExecOps<'_> {
                 }
                 ObjectClean => {
                     let level = checked!(s.engine_level, engine);
-                    if !level.is_null() { checked_void!(s.level_cleanup_destroyed, level); }
+                    if !level.is_null() {
+                        checked_void!(s.level_cleanup_destroyed, level);
+                    }
                     1
                 }
                 SaveGame => {
@@ -646,7 +593,11 @@ impl ExecOps for NativeExecOps<'_> {
                         let slot = checked!(s.app_atoi, command.tail);
                         let mut filename = [0u32; FILENAME_LEN];
                         checked_void!(s.save_slot_filename, slot, filename.as_mut_ptr());
-                        checked_void!(s.debugf_log_s, w!("Saving game...(before call) Filename: %s"), filename.as_ptr());
+                        checked_void!(
+                            s.debugf_log_s,
+                            w!("Saving game...(before call) Filename: %s"),
+                            filename.as_ptr()
+                        );
                         checked_void!(s.engine_save_game, engine, checked!(s.app_atoi, command.tail));
                         checked!(s.engine_exec, engine, w!("RestartSounds"), checked!(s.glog));
                     }
@@ -664,7 +615,9 @@ impl ExecOps for NativeExecOps<'_> {
                             checked_void!(s.make_save_directory, 1);
                             checked_void!(s.debugf_log_i, w!("Loading game slot %i"), slot);
                             let mut url = [0u32; LOAD_URL_LEN];
-                            if checked!(s.format_load_game_url, slot, url.as_mut_ptr(), LOAD_URL_LEN as i32) != 0 {
+                            if checked!(s.format_load_game_url, slot, url.as_mut_ptr(), LOAD_URL_LEN as i32)
+                                != 0
+                            {
                                 let info = checked!(s.level_info, checked!(s.engine_level, engine));
                                 checked_void!(s.level_info_server_travel, info, url.as_ptr());
                             }
@@ -674,7 +627,9 @@ impl ExecOps for NativeExecOps<'_> {
                 }
                 SavePersistentActors => {
                     let level = checked!(s.engine_level, engine);
-                    if level.is_null() { return Ok(ExecStep::Return(false)); }
+                    if level.is_null() {
+                        return Ok(ExecStep::Return(false));
+                    }
                     checked_void!(s.make_save_directory, 0);
                     checked_void!(s.make_save_directory, 1);
                     checked_void!(s.level_save_persistent_actors, level);
@@ -689,9 +644,13 @@ impl ExecOps for NativeExecOps<'_> {
                                 IN_CANCEL.store(0, Ordering::Relaxed);
                                 return Ok(ExecStep::Return(true));
                             }
-                            checked_void!(s.engine_set_progress, engine,
+                            checked_void!(
+                                s.engine_set_progress,
+                                engine,
                                 checked!(s.localize_progress, c"CancelledConnect".as_ptr()),
-                                w!(""), 2.0);
+                                w!(""),
+                                2.0
+                            );
                         } else {
                             checked_void!(s.engine_set_progress, engine, w!(""), w!(""), 0.0);
                         }
@@ -702,29 +661,48 @@ impl ExecOps for NativeExecOps<'_> {
                 }
                 LevelExec => {
                     let level = checked!(s.engine_level, engine);
-                    let handled = !level.is_null() && checked!(s.level_exec, level, command.cmd, command.output) != 0;
+                    let handled =
+                        !level.is_null() && checked!(s.level_exec, level, command.cmd, command.output) != 0;
                     return Ok(if handled { ExecStep::Return(true) } else { ExecStep::Continue });
                 }
                 GameInfoExec => {
                     let level = checked!(s.engine_level, engine);
-                    let handled = if level.is_null() { false } else {
+                    let handled = if level.is_null() {
+                        false
+                    } else {
                         let game = checked!(s.level_info_game, checked!(s.level_info, level));
-                        !game.is_null() && checked!(s.game_script_console_exec, game, command.cmd, command.output) != 0
+                        !game.is_null()
+                            && checked!(s.game_script_console_exec, game, command.cmd, command.output) != 0
                     };
                     return Ok(if handled { ExecStep::Return(true) } else { ExecStep::Continue });
                 }
                 RestrictSet => {
                     let mut allow = true;
                     let level = checked!(s.engine_level, engine);
-                    if !level.is_null() && checked!(s.level_info_is_net_client, checked!(s.level_info, level)) != 0 {
+                    if !level.is_null()
+                        && checked!(s.level_info_is_net_client, checked!(s.level_info, level)) != 0
+                    {
                         let mut tail = command.cmd;
                         if checked!(s.parse_command, &mut tail, w!("SET")) != 0 {
                             let mut name = [0u32; CLASS_NAME_LEN];
-                            let cls = if checked!(s.parse_token, &mut tail, name.as_mut_ptr(), CLASS_NAME_LEN as i32, 1) != 0 {
+                            let cls = if checked!(
+                                s.parse_token,
+                                &mut tail,
+                                name.as_mut_ptr(),
+                                CLASS_NAME_LEN as i32,
+                                1
+                            ) != 0
+                            {
                                 checked!(s.find_class_any_package, name.as_ptr())
-                            } else { ptr::null_mut() };
-                            if !cls.is_null() && checked!(s.class_is_child_of_actor, cls) != 0
-                                && checked!(s.class_is_child_of_game_info, cls) == 0 { allow = false; }
+                            } else {
+                                ptr::null_mut()
+                            };
+                            if !cls.is_null()
+                                && checked!(s.class_is_child_of_actor, cls) != 0
+                                && checked!(s.class_is_child_of_game_info, cls) == 0
+                            {
+                                allow = false;
+                            }
                         }
                     }
                     return Ok(if allow { ExecStep::Allow } else { ExecStep::Return(false) });

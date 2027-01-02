@@ -1,7 +1,9 @@
 //! Original-VM witnesses for the three ambiguous recovered retail functions.
 use std::{cell::RefCell, fs, path::PathBuf, ptr};
 
-use hp2_abi::engine::generated::{AActor, ALevelInfo, TArrayRaw, UClass, UFunction, ULevel, UObject, UProperty};
+use hp2_abi::engine::generated::{
+    AActor, ALevelInfo, TArrayRaw, UClass, UFunction, ULevel, UObject, UProperty,
+};
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
     core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult},
@@ -34,7 +36,8 @@ pub(super) struct Fixture {
 }
 impl Fixture {
     pub(super) fn new(label: &str) -> Self {
-        let data = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit frozen retail root"));
+        let data =
+            PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit frozen retail root"));
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("private artifact directory"))
             .join(format!("source-cfg-{label}-{}", std::process::id()));
         assert!(!root.exists(), "fresh private source witness root");
@@ -44,7 +47,8 @@ impl Fixture {
             if entry.file_type().unwrap().is_file() {
                 let destination = root.join("System").join(entry.file_name());
                 if entry.file_name().to_string_lossy().to_ascii_lowercase().ends_with(".u") {
-                    crate::fixture_assets::stage(fs::canonicalize(entry.path()).unwrap(), destination).unwrap();
+                    crate::fixture_assets::stage(fs::canonicalize(entry.path()).unwrap(), destination)
+                        .unwrap();
                 } else {
                     fs::copy(entry.path(), destination).unwrap();
                 }
@@ -53,7 +57,8 @@ impl Fixture {
         for directory in ["Maps", "Textures", "Sounds", "Music"] {
             let source = data.join(directory);
             if source.is_dir() {
-                crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory))
+                    .unwrap();
             }
         }
         for (file, expected) in [
@@ -70,37 +75,91 @@ impl Fixture {
                 sha256::update(state.as_mut_ptr(), bytes.as_ptr(), bytes.len().try_into().unwrap());
                 sha256::final_digest(digest.as_mut_ptr(), state.as_mut_ptr());
             }
-            assert_eq!(digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>(), expected, "frozen {file}");
+            assert_eq!(
+                digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+                expected,
+                "frozen {file}"
+            );
         }
-        let owner = unsafe { crate::EngineOwner::new_for_script_reference(CoreOptions {
-            content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
-        }) }.unwrap();
+        let owner = unsafe {
+            crate::EngineOwner::new_for_script_reference(CoreOptions {
+                content_profile: None,
+                data_root: root.clone(),
+                system_ini: root.join("System/Default.ini"),
+                user_ini: root.join("System/DefUser.ini"),
+                command_line: Vec::new(),
+                output,
+                log_file: None,
+            })
+        }
+        .unwrap();
         let access = owner.access();
-        access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
+        access.set_process_mode(CoreProcessMode {
+            is_client: true,
+            is_scriptable: true,
+            ..CoreProcessMode::default()
+        });
         // SAFETY: these are ordinary indexed objects owned by the reference engine.
-        let world = unsafe { access.construct_object(access.native_class("Engine.Level").unwrap(), access.transient_package(), 0, 0, ptr::null_mut()).unwrap() }.cast::<ULevel>();
-        let info = unsafe { access.construct_object(access.native_class("Engine.LevelInfo").unwrap(), world.cast(), 0, 0, ptr::null_mut()).unwrap() }.cast::<ALevelInfo>();
-        unsafe { (*info).set_b_begun_play(true); }
+        let world = unsafe {
+            access
+                .construct_object(
+                    access.native_class("Engine.Level").unwrap(),
+                    access.transient_package(),
+                    0,
+                    0,
+                    ptr::null_mut(),
+                )
+                .unwrap()
+        }
+        .cast::<ULevel>();
+        let info = unsafe {
+            access
+                .construct_object(
+                    access.native_class("Engine.LevelInfo").unwrap(),
+                    world.cast(),
+                    0,
+                    0,
+                    ptr::null_mut(),
+                )
+                .unwrap()
+        }
+        .cast::<ALevelInfo>();
+        unsafe {
+            (*info).set_b_begun_play(true);
+        }
         let fixture = Self { owner, world, info };
-        unsafe { fixture.publish_actor(info.cast()); }
+        unsafe {
+            fixture.publish_actor(info.cast());
+        }
         take_logs();
         fixture
     }
-    pub(super) fn access(&self) -> CoreAccess<'_> { self.owner.access() }
+    pub(super) fn access(&self) -> CoreAccess<'_> {
+        self.owner.access()
+    }
     pub(super) unsafe fn class(&self, path: &str) -> *mut UClass {
         let access = self.access();
-        let class = unsafe { access.static_load_class(access.native_class("Object").unwrap(), ptr::null_mut(), &wide(path), 1) }.unwrap();
+        let class = unsafe {
+            access.static_load_class(access.native_class("Object").unwrap(), ptr::null_mut(), &wide(path), 1)
+        }
+        .unwrap();
         assert!(!class.is_null(), "{path}");
         class
     }
     pub(super) unsafe fn make(&self, path: &str) -> *mut UObject {
         let access = self.access();
         let class = unsafe { self.class(path) };
-        let object = unsafe { access.construct_object(class, self.world.cast(), 0, 0, ptr::null_mut()) }.unwrap();
-        if unsafe { hp2_core::object_model::is_child_of(class.cast(), access.native_class("Engine.Actor").unwrap().cast()) } {
-            unsafe { self.publish_actor(object.cast()); }
+        let object =
+            unsafe { access.construct_object(class, self.world.cast(), 0, 0, ptr::null_mut()) }.unwrap();
+        if unsafe {
+            hp2_core::object_model::is_child_of(
+                class.cast(),
+                access.native_class("Engine.Actor").unwrap().cast(),
+            )
+        } {
+            unsafe {
+                self.publish_actor(object.cast());
+            }
         }
         object
     }
@@ -110,19 +169,41 @@ impl Fixture {
             (*actor).x_level = self.world.cast();
             (*actor).region.zone = self.info.cast();
             let array = ptr::addr_of_mut!((*self.world).base.actors).cast::<TArrayRaw>();
-            let index = array_storage::add(Hp2ArraySlots { data: &raw mut (*array).data, num: &raw mut (*array).num, max: &raw mut (*array).max }, 1, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap();
+            let index = array_storage::add(
+                Hp2ArraySlots {
+                    data: &raw mut (*array).data,
+                    num: &raw mut (*array).num,
+                    max: &raw mut (*array).max,
+                },
+                1,
+                size_of::<*mut AActor>() as i32,
+                ptr::null(),
+                array_storage::system_allocator(),
+            )
+            .unwrap();
             (*array).data.cast::<*mut AActor>().add(index as usize).write_unaligned(actor);
         }
     }
     pub(super) unsafe fn function(&self, path: &str) -> *mut UFunction {
         let access = self.access();
-        let function = unsafe { access.static_load_object(access.native_class("Function").unwrap(), ptr::null_mut(), &wide(path), 1) }.unwrap().cast::<UFunction>();
+        let function = unsafe {
+            access.static_load_object(
+                access.native_class("Function").unwrap(),
+                ptr::null_mut(),
+                &wide(path),
+                1,
+            )
+        }
+        .unwrap()
+        .cast::<UFunction>();
         assert!(!function.is_null(), "{path}");
         function
     }
     pub(super) unsafe fn address(&self, object: *mut UObject, name: &str, kind: &str) -> *mut u8 {
         assert!(!object.is_null());
-        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, kind) }.unwrap().unwrap_or_else(|| panic!("missing {kind} {name}"));
+        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, kind) }
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing {kind} {name}"));
         assert!(slot.offset >= 0);
         unsafe { object.cast::<u8>().add(slot.offset as usize) }
     }
@@ -130,21 +211,38 @@ impl Fixture {
         unsafe { self.address(object, name, kind).cast::<T>().read_unaligned() }
     }
     pub(super) unsafe fn write<T: Copy>(&self, object: *mut UObject, name: &str, kind: &str, value: T) {
-        unsafe { self.address(object, name, kind).cast::<T>().write_unaligned(value); }
+        unsafe {
+            self.address(object, name, kind).cast::<T>().write_unaligned(value);
+        }
     }
     pub(super) unsafe fn flag(&self, object: *mut UObject, name: &str) -> bool {
-        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, "BoolProperty") }.unwrap().unwrap();
-        unsafe { object.cast::<u8>().add(slot.offset as usize).cast::<u32>().read_unaligned() & slot.bit_mask != 0 }
+        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, "BoolProperty") }
+            .unwrap()
+            .unwrap();
+        unsafe {
+            object.cast::<u8>().add(slot.offset as usize).cast::<u32>().read_unaligned() & slot.bit_mask != 0
+        }
     }
     pub(super) unsafe fn set_flag(&self, object: *mut UObject, name: &str, value: bool) {
-        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, "BoolProperty") }.unwrap().unwrap();
+        let slot = unsafe { self.access().property_slot((*object).class.cast(), name, "BoolProperty") }
+            .unwrap()
+            .unwrap();
         let address = unsafe { object.cast::<u8>().add(slot.offset as usize).cast::<u32>() };
         let previous = unsafe { address.read_unaligned() };
-        unsafe { address.write_unaligned(if value { previous | slot.bit_mask } else { previous & !slot.bit_mask }); }
+        unsafe {
+            address.write_unaligned(if value { previous | slot.bit_mask } else { previous & !slot.bit_mask });
+        }
     }
     pub(super) unsafe fn parameter_offset(&self, function: *mut UFunction, name: &str, kind: &str) -> usize {
         let access = self.access();
-        let property = unsafe { access.find_field(function.cast(), access.intern_str(name, FindName::Find).unwrap(), access.native_class(kind).unwrap()) }.cast::<UProperty>();
+        let property = unsafe {
+            access.find_field(
+                function.cast(),
+                access.intern_str(name, FindName::Find).unwrap(),
+                access.native_class(kind).unwrap(),
+            )
+        }
+        .cast::<UProperty>();
         assert!(!property.is_null(), "parameter {name}");
         let offset = unsafe { (*property).offset };
         assert!(offset >= 0);

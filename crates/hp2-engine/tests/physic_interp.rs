@@ -8,12 +8,8 @@ use hp2_engine::physic::interp::{get_desired_rotation_at_pause, get_desired_rota
 #[test]
 fn interpolation_pause_and_position_rotations_match_original() {
     let text = include_str!("fixtures/physic_interp.txt");
-    let cases: [(i32, i32, i32); 4] = [
-        (0, 0, 0),
-        (16384, -8192, 7),
-        (-32768, 65535, -1),
-        (1073741824, -1073741824, 123456789),
-    ];
+    let cases: [(i32, i32, i32); 4] =
+        [(0, 0, 0), (16384, -8192, 7), (-32768, 65535, -1), (1073741824, -1073741824, 123456789)];
     let mut count = 0;
     for line in text.lines() {
         if !line.starts_with("interp_pause ") && !line.starts_with("interp_position ") {
@@ -27,11 +23,7 @@ fn interpolation_pause_and_position_rotations_match_original() {
         assert_eq!(output.len(), 3, "bad output record: {line}");
         let case = count;
         assert!(case < cases.len() * 2, "unexpected extra case: {line}");
-        let fn_name = if case < cases.len() {
-            "interp_pause"
-        } else {
-            "interp_position"
-        };
+        let fn_name = if case < cases.len() { "interp_pause" } else { "interp_position" };
         assert_eq!(input[0], fn_name, "unexpected case: {line}");
         let rotation_case = case % cases.len();
         let words: [u32; 3] = [
@@ -41,11 +33,7 @@ fn interpolation_pause_and_position_rotations_match_original() {
         ];
         assert_eq!(
             words,
-            [
-                cases[rotation_case].0 as u32,
-                cases[rotation_case].1 as u32,
-                cases[rotation_case].2 as u32
-            ],
+            [cases[rotation_case].0 as u32, cases[rotation_case].1 as u32, cases[rotation_case].2 as u32],
             "wrong input case: {line}"
         );
         let mut memory = vec![0u64; 1024];
@@ -57,46 +45,15 @@ fn interpolation_pause_and_position_rotations_match_original() {
                 roll: words[2] as i32,
             });
             let got = if case < cases.len() {
-                get_desired_rotation_at_pause(
-                    point,
-                    &SERVICES,
-                    0,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.0,
-                    },
-                )
-                .expect("checked physics fixture")
+                get_desired_rotation_at_pause(point, &SERVICES, 0, FVector { x: 0.0, y: 0.0, z: 0.0 })
+                    .expect("checked physics fixture")
             } else {
-                get_desired_rotation_at_position(
-                    point,
-                    &SERVICES,
-                    0,
-                    0,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.0,
-                    },
-                )
-                .expect("checked physics fixture")
+                get_desired_rotation_at_position(point, &SERVICES, 0, 0, FVector { x: 0.0, y: 0.0, z: 0.0 })
+                    .expect("checked physics fixture")
             };
-            assert_eq!(
-                got.pitch as u32,
-                u32::from_str_radix(output[0], 16).unwrap(),
-                "pitch: {line}"
-            );
-            assert_eq!(
-                got.yaw as u32,
-                u32::from_str_radix(output[1], 16).unwrap(),
-                "yaw: {line}"
-            );
-            assert_eq!(
-                got.roll as u32,
-                u32::from_str_radix(output[2], 16).unwrap(),
-                "roll: {line}"
-            );
+            assert_eq!(got.pitch as u32, u32::from_str_radix(output[0], 16).unwrap(), "pitch: {line}");
+            assert_eq!(got.yaw as u32, u32::from_str_radix(output[1], 16).unwrap(), "yaw: {line}");
+            assert_eq!(got.roll as u32, u32::from_str_radix(output[2], 16).unwrap(), "roll: {line}");
         }
         count += 1;
     }
@@ -107,10 +64,7 @@ fn interpolation_pause_and_position_rotations_match_original() {
 fn interpolation_manager_idle_matches_original() {
     let text = include_str!("fixtures/physic_interp.txt");
     let mut count = 0;
-    for line in text
-        .lines()
-        .filter(|line| line.starts_with("interp_manager_idle "))
-    {
+    for line in text.lines().filter(|line| line.starts_with("interp_manager_idle ")) {
         let parts: Vec<&str> = line.split('|').collect();
         assert_eq!(parts.len(), 2, "bad record: {line}");
         let input: Vec<&str> = parts[0].split_whitespace().collect();
@@ -130,29 +84,14 @@ fn interpolation_manager_idle_matches_original() {
                 y: f(word(input[4])),
                 z: f(word(input[5])),
             });
-            core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector {
-                x: 2.0,
-                y: -4.0,
-                z: 8.0,
-            });
+            core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector { x: 2.0, y: -4.0, z: 8.0 });
             hp2_engine::physic::interp::perform_physics(manager, &SERVICES, f(word(input[2])))
                 .expect("checked physics fixture");
             let velocity = core::ptr::addr_of!((*owner).velocity).read_unaligned();
             let acceleration = core::ptr::addr_of!((*owner).acceleration).read_unaligned();
-            let actual = [
-                velocity.x,
-                velocity.y,
-                velocity.z,
-                acceleration.x,
-                acceleration.y,
-                acceleration.z,
-            ];
+            let actual = [velocity.x, velocity.y, velocity.z, acceleration.x, acceleration.y, acceleration.z];
             for (index, value) in actual.into_iter().enumerate() {
-                assert_eq!(
-                    value.to_bits(),
-                    word(output[index]),
-                    "output {index}: {line}"
-                );
+                assert_eq!(value.to_bits(), word(output[index]), "output {index}: {line}");
             }
         }
         count += 1;
@@ -171,10 +110,7 @@ unsafe extern "C" fn interp_cos_zero(_index: i32) -> f32 {
 #[test]
 fn interpolated_position_instant_path_matches_original() {
     let text = include_str!("fixtures/physic_interp.txt");
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("interp_position_instant "))
-        .unwrap();
+    let line = text.lines().find(|line| line.starts_with("interp_position_instant ")).unwrap();
     let parts: Vec<&str> = line.split('|').collect();
     assert_eq!(parts.len(), 2, "bad record: {line}");
     let input: Vec<&str> = parts[0].split_whitespace().collect();
@@ -195,36 +131,16 @@ fn interpolated_position_instant_path_matches_original() {
             z: f(word(input[5])),
         });
         let coords = FCoords {
-            origin: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            x_axis: FVector {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            y_axis: FVector {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
-            z_axis: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-            },
+            origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+            y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+            z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
         };
         let got = hp2_engine::physic::interp::get_interpolated_position(
             point,
             &svc,
             coords,
-            FVector {
-                x: 1.0,
-                y: 2.0,
-                z: 3.0,
-            },
+            FVector { x: 1.0, y: 2.0, z: 3.0 },
             f(word(input[2])),
             0,
         )
@@ -244,11 +160,7 @@ fn interpolated_position_instant_path_matches_original() {
             got.z_axis.z,
         ];
         for (index, value) in actual.into_iter().enumerate() {
-            assert_eq!(
-                value.to_bits(),
-                word(output[index]),
-                "output {index}: {line}"
-            );
+            assert_eq!(value.to_bits(), word(output[index]), "output {index}: {line}");
         }
     }
 }
@@ -256,10 +168,7 @@ fn interpolated_position_instant_path_matches_original() {
 #[test]
 fn interpolation_manager_active_step_matches_original() {
     let text = include_str!("fixtures/physic_interp.txt");
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("interp_manager_active "))
-        .unwrap();
+    let line = text.lines().find(|line| line.starts_with("interp_manager_active ")).unwrap();
     let parts: Vec<&str> = line.split('|').collect();
     assert_eq!(parts.len(), 2, "bad record: {line}");
     let input: Vec<&str> = parts[0].split_whitespace().collect();
@@ -293,16 +202,8 @@ fn interpolation_manager_active_step_matches_original() {
         core::ptr::addr_of_mut!((*manager).remaining_pause).write_unaligned(0.0);
         (*owner).set_b_interpolating(true);
         (*owner).set_b_interpolating_ignore_rot(true);
-        core::ptr::addr_of_mut!((*owner).location).write_unaligned(FVector {
-            x: 3.0,
-            y: -2.0,
-            z: 1.0,
-        });
-        core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector {
-            x: 2.0,
-            y: -4.0,
-            z: 8.0,
-        });
+        core::ptr::addr_of_mut!((*owner).location).write_unaligned(FVector { x: 3.0, y: -2.0, z: 1.0 });
+        core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector { x: 2.0, y: -4.0, z: 8.0 });
         core::ptr::addr_of_mut!((*point).base.base.location).write_unaligned(FVector {
             x: 5.0,
             y: 6.0,
@@ -340,22 +241,12 @@ fn interpolation_manager_active_step_matches_original() {
             acceleration.z,
         ];
         for (index, value) in actual.into_iter().enumerate() {
-            assert_eq!(
-                value.to_bits(),
-                word(output[index]),
-                "output {index}: {line}"
-            );
+            assert_eq!(value.to_bits(), word(output[index]), "output {index}: {line}");
         }
     }
     let (log, digest, len) = with(|s| (s.log.clone(), fnv1a(s.log.as_bytes()), s.log.len()));
-    assert!(
-        log.contains("event_update_camera "),
-        "missing camera callback: {line}"
-    );
-    assert!(
-        log.contains("event_interpolate_end 2 0 1\n"),
-        "missing completion callback: {line}"
-    );
+    assert!(log.contains("event_update_camera "), "missing camera callback: {line}");
+    assert!(log.contains("event_interpolate_end 2 0 1\n"), "missing completion callback: {line}");
     assert_eq!((digest >> 32) as u32, word(output[11]), "log high: {line}");
     assert_eq!(digest as u32, word(output[12]), "log low: {line}");
     assert_eq!(len as u32, word(output[13]), "log length: {line}");
@@ -364,10 +255,7 @@ fn interpolation_manager_active_step_matches_original() {
 #[test]
 fn interpolation_manager_finished_event_matches_original() {
     let text = include_str!("fixtures/physic_interp.txt");
-    let line = text
-        .lines()
-        .find(|line| line.starts_with("interp_manager_finished "))
-        .unwrap();
+    let line = text.lines().find(|line| line.starts_with("interp_manager_finished ")).unwrap();
     let parts: Vec<&str> = line.split('|').collect();
     assert_eq!(parts.len(), 2, "bad record: {line}");
     let input: Vec<&str> = parts[0].split_whitespace().collect();
@@ -393,16 +281,8 @@ fn interpolation_manager_finished_event_matches_original() {
         core::ptr::addr_of_mut!((*manager).phys_rate).write_unaligned(0.5);
         core::ptr::addr_of_mut!((*manager).phys_alpha).write_unaligned(0.0);
         (*owner).set_b_interpolating(true);
-        core::ptr::addr_of_mut!((*owner).location).write_unaligned(FVector {
-            x: 7.0,
-            y: -3.0,
-            z: 11.0,
-        });
-        core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector {
-            x: 2.0,
-            y: -4.0,
-            z: 8.0,
-        });
+        core::ptr::addr_of_mut!((*owner).location).write_unaligned(FVector { x: 7.0, y: -3.0, z: 11.0 });
+        core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(FVector { x: 2.0, y: -4.0, z: 8.0 });
         hp2_engine::physic::interp::perform_physics(manager, &SERVICES, f(word(input[2])))
             .expect("checked physics fixture");
         let alpha = core::ptr::addr_of!((*manager).phys_alpha).read_unaligned();
@@ -424,18 +304,11 @@ fn interpolation_manager_finished_event_matches_original() {
             acceleration.z,
         ];
         for (index, value) in actual.into_iter().enumerate() {
-            assert_eq!(
-                value.to_bits(),
-                word(output[index]),
-                "output {index}: {line}"
-            );
+            assert_eq!(value.to_bits(), word(output[index]), "output {index}: {line}");
         }
     }
     let (log, digest, len) = with(|s| (s.log.clone(), fnv1a(s.log.as_bytes()), s.log.len()));
-    assert!(
-        log.contains("event_finished_interpolation 0 2\n"),
-        "missing finished callback: {line}"
-    );
+    assert!(log.contains("event_finished_interpolation 0 2\n"), "missing finished callback: {line}");
     assert_eq!((digest >> 32) as u32, word(output[11]), "log high: {line}");
     assert_eq!(digest as u32, word(output[12]), "log low: {line}");
     assert_eq!(len as u32, word(output[13]), "log length: {line}");

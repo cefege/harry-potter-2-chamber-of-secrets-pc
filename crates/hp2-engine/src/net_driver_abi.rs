@@ -39,42 +39,14 @@ pub struct Hp2NetDriverServices {
     pub drv_parse_param: unsafe extern "C" fn(*const u32, *const u32) -> i32,
     pub drv_parse_command: unsafe extern "C" fn(*mut *const u32, *const u32) -> i32,
     // Static-constructor property leaves.
-    pub drv_static_float: unsafe extern "C" fn(
-        *mut c_void,
-        *const u32,
-        u32,
-        i32,
-        *const u32,
-        u32,
-        *mut *mut c_void,
-    ) -> i32,
-    pub drv_static_int: unsafe extern "C" fn(
-        *mut c_void,
-        *const u32,
-        u32,
-        i32,
-        *const u32,
-        u32,
-        *mut *mut c_void,
-    ) -> i32,
-    pub drv_static_bool: unsafe extern "C" fn(
-        *mut c_void,
-        *const u32,
-        u32,
-        i32,
-        *const u32,
-        u32,
-        *mut *mut c_void,
-    ) -> i32,
-    pub drv_static_array: unsafe extern "C" fn(
-        *mut c_void,
-        *const u32,
-        u32,
-        i32,
-        *const u32,
-        u32,
-        *mut *mut c_void,
-    ) -> i32,
+    pub drv_static_float:
+        unsafe extern "C" fn(*mut c_void, *const u32, u32, i32, *const u32, u32, *mut *mut c_void) -> i32,
+    pub drv_static_int:
+        unsafe extern "C" fn(*mut c_void, *const u32, u32, i32, *const u32, u32, *mut *mut c_void) -> i32,
+    pub drv_static_bool:
+        unsafe extern "C" fn(*mut c_void, *const u32, u32, i32, *const u32, u32, *mut *mut c_void) -> i32,
+    pub drv_static_array:
+        unsafe extern "C" fn(*mut c_void, *const u32, u32, i32, *const u32, u32, *mut *mut c_void) -> i32,
     pub drv_static_str: unsafe extern "C" fn(*mut c_void, *const u32, u32, *mut *mut c_void) -> i32,
     // Base-class and teardown leaves.
     pub drv_low_level_destroy: unsafe extern "C" fn(*mut c_void) -> i32,

@@ -5,9 +5,7 @@ use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind},
     name_owner::FindName,
-    object_archive::{
-        ArchiveFlags, ArchiveMapping, ArchiveMode, BorrowedArchiveCursor, ObjectArchive,
-    },
+    object_archive::{ArchiveFlags, ArchiveMapping, ArchiveMode, BorrowedArchiveCursor, ObjectArchive},
     object_owner::ClassOps,
     runtime_archive::{RuntimeArchive, RuntimeNameMapping},
 };
@@ -106,34 +104,22 @@ impl RuntimeNameMapping for Names<'_> {
 struct FileArchiveMapping;
 impl ArchiveMapping for FileArchiveMapping {
     fn load_object(&self, _index: i32) -> RuntimeResult<*mut UObject> {
-        Err(RuntimeError::new(
-            "Base file archive does not map UObject references",
-        ))
+        Err(RuntimeError::new("Base file archive does not map UObject references"))
     }
     fn save_object(&self, _object: *mut UObject) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Base file archive does not map UObject references",
-        ))
+        Err(RuntimeError::new("Base file archive does not map UObject references"))
     }
     fn load_name(&self, _index: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Unix file archive names use the FName text codec",
-        ))
+        Err(RuntimeError::new("Unix file archive names use the FName text codec"))
     }
     fn save_name(&self, _index: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Unix file archive names use the FName text codec",
-        ))
+        Err(RuntimeError::new("Unix file archive names use the FName text codec"))
     }
     fn visit_object(&self, _slot: *mut *mut UObject) -> RuntimeResult<()> {
-        Err(RuntimeError::new(
-            "Base file archive does not visit UObject references",
-        ))
+        Err(RuntimeError::new("Base file archive does not visit UObject references"))
     }
     fn visit_name(&self, _index: i32) -> RuntimeResult<()> {
-        Err(RuntimeError::new(
-            "Unix file archive names use the FName text codec",
-        ))
+        Err(RuntimeError::new("Unix file archive names use the FName text codec"))
     }
 }
 
@@ -170,58 +156,30 @@ impl BorrowedArchiveCursor for FileCursor<'_> {
     fn seek(&self, position: usize) -> RuntimeResult<()> {
         let position = i32::try_from(position)
             .map_err(|_| RuntimeError::new("Actor-file archive position exceeds INT"))?;
-        self.archive
-            .borrow_mut()
-            .seek(position)
-            .map_err(archive_error)
+        self.archive.borrow_mut().seek(position).map_err(archive_error)
     }
     fn total_size(&self) -> RuntimeResult<usize> {
-        usize::try_from(
-            self.archive
-                .borrow_mut()
-                .total_size()
-                .map_err(archive_error)?,
-        )
-        .map_err(|_| RuntimeError::new("Negative actor-file archive size"))
+        usize::try_from(self.archive.borrow_mut().total_size().map_err(archive_error)?)
+            .map_err(|_| RuntimeError::new("Negative actor-file archive size"))
     }
     fn is_error(&self) -> RuntimeResult<bool> {
         Ok(self.archive.borrow().error().is_some())
     }
     fn read(&self, output: &mut [u8]) -> RuntimeResult<()> {
-        let count = i32::try_from(output.len())
-            .map_err(|_| RuntimeError::new("Actor-file read exceeds INT"))?;
-        let status = unsafe {
-            self.archive
-                .borrow_mut()
-                .serialize(output.as_mut_ptr().cast(), count)
-        };
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(archive_error(status))
-        }
+        let count =
+            i32::try_from(output.len()).map_err(|_| RuntimeError::new("Actor-file read exceeds INT"))?;
+        let status = unsafe { self.archive.borrow_mut().serialize(output.as_mut_ptr().cast(), count) };
+        if status == 0 { Ok(()) } else { Err(archive_error(status)) }
     }
     fn write(&self, input: &[u8]) -> RuntimeResult<()> {
-        let count = i32::try_from(input.len())
-            .map_err(|_| RuntimeError::new("Actor-file write exceeds INT"))?;
-        let status = unsafe {
-            self.archive
-                .borrow_mut()
-                .serialize(input.as_ptr().cast_mut().cast(), count)
-        };
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(archive_error(status))
-        }
+        let count =
+            i32::try_from(input.len()).map_err(|_| RuntimeError::new("Actor-file write exceeds INT"))?;
+        let status = unsafe { self.archive.borrow_mut().serialize(input.as_ptr().cast_mut().cast(), count) };
+        if status == 0 { Ok(()) } else { Err(archive_error(status)) }
     }
     unsafe fn serialize_name(&self, name_index: *mut i32) -> RuntimeResult<()> {
-        unsafe {
-            self.archive
-                .borrow_mut()
-                .serialize_name_with(name_index, self.names)
-        }
-        .map_err(archive_error)
+        unsafe { self.archive.borrow_mut().serialize_name_with(name_index, self.names) }
+            .map_err(archive_error)
     }
 }
 
@@ -305,9 +263,7 @@ unsafe extern "C" fn open(
             context.access.data_root().join("System").join(leaf)
         };
         match hp2_core::unix_file_manager_owner::open_archive(context.access, &path, writing != 0)? {
-            Some(archive) => Ok(Some(Box::new(FileSession {
-                archive: RefCell::new(archive),
-            }))),
+            Some(archive) => Ok(Some(Box::new(FileSession { archive: RefCell::new(archive) }))),
             None => Ok(None),
         }
     })();
@@ -322,10 +278,7 @@ unsafe extern "C" fn open(
         }
         Ok(Some(archive)) => {
             drop(archive);
-            remember(
-                context,
-                RuntimeError::new("Actor-file context already owns an archive"),
-            )
+            remember(context, RuntimeError::new("Actor-file context already owns an archive"))
         }
         Ok(None) => 0,
         Err(error) => remember(context, error),
@@ -340,16 +293,9 @@ unsafe fn serialize_object(
     let session = { session(archive)? };
     let names = Names(context.access);
     let mapping = FileArchiveMapping;
-    let cursor = FileCursor {
-        archive: &session.archive,
-        names: &names,
-    };
+    let cursor = FileCursor { archive: &session.archive, names: &names };
     let loading = session.archive.borrow().is_loading();
-    let mode = if loading {
-        ArchiveMode::Loading
-    } else {
-        ArchiveMode::Saving
-    };
+    let mode = if loading { ArchiveMode::Loading } else { ArchiveMode::Saving };
     let archive = ObjectArchive::borrowed(&cursor, mode, source_archive_flags(), &mapping)?;
     let object = object.cast::<UObject>();
     if object.is_null() {
@@ -368,9 +314,7 @@ unsafe extern "C" fn serialize_object_callback(
     let Ok(context) = contextual(context) else {
         return 1;
     };
-    service_result(context, unsafe {
-        serialize_object(context, archive, object)
-    })
+    service_result(context, unsafe { serialize_object(context, archive, object) })
 }
 
 unsafe fn serialize_info_field(
@@ -385,16 +329,9 @@ unsafe fn serialize_info_field(
     }
     let names = Names(context.access);
     let mapping = FileArchiveMapping;
-    let cursor = FileCursor {
-        archive: &session.archive,
-        names: &names,
-    };
+    let cursor = FileCursor { archive: &session.archive, names: &names };
     let loading = session.archive.borrow().is_loading();
-    let mode = if loading {
-        ArchiveMode::Loading
-    } else {
-        ArchiveMode::Saving
-    };
+    let mode = if loading { ArchiveMode::Loading } else { ArchiveMode::Saving };
     let archive = ObjectArchive::borrowed(&cursor, mode, source_archive_flags(), &mapping)?;
     let info = info.cast::<UGameSaveInfo>();
     unsafe {
@@ -403,13 +340,13 @@ unsafe fn serialize_info_field(
             1 => archive.serialize_i32(&mut *ptr::addr_of_mut!((*info).num_stars))?,
             2 => archive.serialize_i32(&mut *ptr::addr_of_mut!((*info).num_points))?,
             3 => archive.serialize_i32(&mut *ptr::addr_of_mut!((*info).save_point_id))?,
-            4 => context.access.serialize_owned_fstring(
-                &archive,
-                ptr::addr_of_mut!((*info).current_level_string),
-            )?,
+            4 => context
+                .access
+                .serialize_owned_fstring(&archive, ptr::addr_of_mut!((*info).current_level_string))?,
             _ => {
-                return Err(RuntimeError::new("Unknown GameSaveInfo archive field")
-                    .with_context(&field.to_string()));
+                return Err(
+                    RuntimeError::new("Unknown GameSaveInfo archive field").with_context(&field.to_string())
+                );
             }
         }
     }
@@ -424,19 +361,14 @@ unsafe extern "C" fn serialize_info_field_callback(
     let Ok(context) = contextual(context) else {
         return 1;
     };
-    service_result(context, unsafe {
-        serialize_info_field(context, archive, info, field)
-    })
+    service_result(context, unsafe { serialize_info_field(context, archive, info, field) })
 }
 unsafe extern "C" fn close(context: *mut c_void, archive: *mut c_void) -> i32 {
     let Ok(context) = contextual(context) else {
         return 1;
     };
     if archive.is_null() {
-        return remember(
-            context,
-            RuntimeError::new("Null actor-file archive on close"),
-        );
+        return remember(context, RuntimeError::new("Null actor-file archive on close"));
     }
     let owned = context.active_session.replace(ptr::null_mut());
     if owned.cast::<c_void>() != archive {
@@ -474,15 +406,8 @@ pub(crate) unsafe fn transfer_file(
         serialize_info_field: serialize_info_field_callback,
         close,
     };
-    let result =
-        unsafe { actor_files::transfer_file(&services, operation, path.cast(), object.cast()) }
-            .map_err(|status| {
-                context
-                    .first_error
-                    .borrow_mut()
-                    .take()
-                    .unwrap_or_else(|| archive_error(status))
-            })?;
+    let result = unsafe { actor_files::transfer_file(&services, operation, path.cast(), object.cast()) }
+        .map_err(|status| context.first_error.borrow_mut().take().unwrap_or_else(|| archive_error(status)))?;
     if let Some(error) = context.first_error.borrow_mut().take() {
         return Err(error);
     }

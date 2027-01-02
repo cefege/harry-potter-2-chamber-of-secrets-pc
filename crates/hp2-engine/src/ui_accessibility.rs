@@ -65,9 +65,16 @@ fn ensure(access: CoreAccess<'_>) {
     if LOADED.load(Ordering::Acquire) {
         return;
     }
-    SUBTITLE_PERCENT.store(read_text(access, KEY_SUBTITLE_SCALE).map_or(100, |t| parse_percent(&t)), Ordering::Relaxed);
-    ALWAYS_SUBTITLES.store(read_text(access, KEY_ALWAYS_SUBTITLES).is_some_and(|t| parse_bool(&t, false)), Ordering::Relaxed);
-    COLOR_BLIND.store(read_text(access, KEY_COLOR_BLIND_HUD).is_some_and(|t| parse_bool(&t, false)), Ordering::Relaxed);
+    SUBTITLE_PERCENT
+        .store(read_text(access, KEY_SUBTITLE_SCALE).map_or(100, |t| parse_percent(&t)), Ordering::Relaxed);
+    ALWAYS_SUBTITLES.store(
+        read_text(access, KEY_ALWAYS_SUBTITLES).is_some_and(|t| parse_bool(&t, false)),
+        Ordering::Relaxed,
+    );
+    COLOR_BLIND.store(
+        read_text(access, KEY_COLOR_BLIND_HUD).is_some_and(|t| parse_bool(&t, false)),
+        Ordering::Relaxed,
+    );
     LOADED.store(true, Ordering::Release);
 }
 
@@ -149,7 +156,10 @@ pub(crate) fn health_palette(tint: [u8; 4]) -> HealthPalette {
     if green > red {
         // strength 0 (white) .. 255 (full retail green)
         let s = green - red;
-        return HealthPalette { fill: [255, 255, 255, alpha], overlay: Some([scale(255, s), scale(140, s), 0, alpha]) };
+        return HealthPalette {
+            fill: [255, 255, 255, alpha],
+            overlay: Some([scale(255, s), scale(140, s), 0, alpha]),
+        };
     }
     let s = red - green;
     let dim = 255 - scale(255, s);
@@ -177,7 +187,11 @@ fn dialog_id(full_name: &str) -> Option<&str> {
 fn strip_markers(text: &str) -> &str {
     let mut rest = text.trim_start();
     loop {
-        let (open, close) = match rest.chars().next() { Some('[') => ('[', ']'), Some('<') => ('<', '>'), _ => break };
+        let (open, close) = match rest.chars().next() {
+            Some('[') => ('[', ']'),
+            Some('<') => ('<', '>'),
+            _ => break,
+        };
         match rest[open.len_utf8()..].find(close) {
             Some(end) => rest = rest[open.len_utf8() + end + 1..].trim_start(),
             None => break,
@@ -213,16 +227,17 @@ unsafe fn localize(a: CoreAccess<'_>, receiver: *mut UObject, key: &str) -> Runt
 /// # Safety
 /// `actor` is the live receiver of the native `PlaySound`/`PlayOwnedSound`; `sound` is its sound
 /// argument (null or a live Sound).
-pub(crate) unsafe fn on_play_sound(a: CoreAccess<'_>, actor: *mut UObject, sound: *mut c_void) -> RuntimeResult<()> {
+pub(crate) unsafe fn on_play_sound(
+    a: CoreAccess<'_>,
+    actor: *mut UObject,
+    sound: *mut c_void,
+) -> RuntimeResult<()> {
     if sound.is_null() || !always_subtitles(a) {
         return Ok(());
     }
     // SAFETY: the sound and actor are live for the call; every reflected read is checked.
     unsafe {
-        let full: String = a.object_full_name(sound.cast())?
-            .into_iter()
-            .filter_map(char::from_u32)
-            .collect();
+        let full: String = a.object_full_name(sound.cast())?.into_iter().filter_map(char::from_u32).collect();
         let Some(id) = dialog_id(&full) else { return Ok(()) };
         let level = object(a, actor, "Level")?;
         if level.is_null() {
@@ -244,7 +259,14 @@ pub(crate) unsafe fn on_play_sound(a: CoreAccess<'_>, actor: *mut UObject, sound
         }
         let duration = crate::sound_owner::get_duration(a, sound.cast())?;
         let duration = if duration > 0.0 { duration } else { text.chars().count() as f32 * 0.01 + 3.0 };
-        ui_vm::invoke_virtual(a, hud, "SetSubtitleText", &[("text", V::S(text)), ("duration", V::F(duration))], &[], std::ptr::null_mut())?;
+        ui_vm::invoke_virtual(
+            a,
+            hud,
+            "SetSubtitleText",
+            &[("text", V::S(text)), ("duration", V::F(duration))],
+            &[],
+            std::ptr::null_mut(),
+        )?;
     }
     Ok(())
 }
@@ -298,7 +320,10 @@ pub(crate) fn assert_contracts() {
     fn localized_marker_prefixes_are_removed_from_subtitles() {
         assert_eq!(strip_markers("<smile> Hello there. "), "Hello there.");
         assert_eq!(strip_markers("<a><b>Text"), "Text");
-        assert_eq!(strip_markers("[Normal]Haha! Beaten down by your own house!"), "Haha! Beaten down by your own house!");
+        assert_eq!(
+            strip_markers("[Normal]Haha! Beaten down by your own house!"),
+            "Haha! Beaten down by your own house!"
+        );
         assert_eq!(strip_markers("[mad] <x> Text"), "Text");
         assert_eq!(strip_markers("[unterminated"), "[unterminated");
         assert_eq!(strip_markers("Plain"), "Plain");

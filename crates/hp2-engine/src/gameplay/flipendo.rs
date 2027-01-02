@@ -1,9 +1,9 @@
 //! Target-side Flipendo behavior, independent of retail object offsets and native IDs.
 
 #[cfg(feature = "compiled-script-catalog")]
-use hp2_core::core_access::RuntimeResult;
-#[cfg(feature = "compiled-script-catalog")]
 use super::retail::flipendo::Target;
+#[cfg(feature = "compiled-script-catalog")]
+use hp2_core::core_access::RuntimeResult;
 
 /// Immutable force multipliers admitted before class/default construction.
 #[derive(Clone, Copy, Debug, PartialEq)]

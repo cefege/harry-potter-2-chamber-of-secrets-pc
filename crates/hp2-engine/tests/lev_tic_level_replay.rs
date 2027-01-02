@@ -108,11 +108,7 @@ fn parse_fixture() -> Fixture {
             after_call = false;
             let mut parts = rest.split_whitespace();
             let family = parts.next().expect("case family");
-            let index: usize = parts
-                .next()
-                .expect("case index")
-                .parse()
-                .expect("case index is numeric");
+            let index: usize = parts.next().expect("case index").parse().expect("case index is numeric");
             match family {
                 "timing" => {
                     timing_headers += 1;
@@ -149,12 +145,9 @@ fn parse_fixture() -> Fixture {
         } else if let Some(row) = line.strip_prefix("knob ") {
             let mut parts = row.split_whitespace();
             let obj = parts.next().expect("knob object").to_string();
-            let values: Vec<i32> = parts
-                .map(|v| v.parse().expect("knob value is an integer"))
-                .collect();
-            let arr: [i32; KNOB_COUNT] = values
-                .try_into()
-                .unwrap_or_else(|v: Vec<i32>| panic!("knob {obj} has {} columns", v.len()));
+            let values: Vec<i32> = parts.map(|v| v.parse().expect("knob value is an integer")).collect();
+            let arr: [i32; KNOB_COUNT] =
+                values.try_into().unwrap_or_else(|v: Vec<i32>| panic!("knob {obj} has {} columns", v.len()));
             rec.knobs.insert(obj, arr);
         } else if let Some(row) = line.strip_prefix("in ") {
             rec.ins.push(split3(row));
@@ -168,10 +161,7 @@ fn parse_fixture() -> Fixture {
                 .expect("call type=")
                 .parse()
                 .expect("call type is an integer");
-            let dt = parts
-                .next()
-                .and_then(|p| p.strip_prefix("dt="))
-                .expect("call dt=");
+            let dt = parts.next().and_then(|p| p.strip_prefix("dt=")).expect("call dt=");
             rec.tick_type = tick_type;
             rec.dt_bits = u32::from_str_radix(dt, 16).expect("call dt is hex f32 bits");
             after_call = true;
@@ -190,11 +180,7 @@ fn parse_fixture() -> Fixture {
     if let Some(done) = current.take() {
         levels.push(done);
     }
-    Fixture {
-        base,
-        levels,
-        timing_headers,
-    }
+    Fixture { base, levels, timing_headers }
 }
 
 /// Parses a fixture family with the shared base, inputs, knobs, and expected record stream.
@@ -254,16 +240,10 @@ fn parse_demo_family(family: &str) -> (Vec<Row>, Vec<Record>) {
             assert!(!after_call, "record {} has two calls", rec.index);
             let mut fields = call.split_whitespace();
             assert_eq!(fields.next(), Some(family), "call family");
-            let dt = fields
-                .next()
-                .and_then(|field| field.strip_prefix("dt="))
-                .expect("call dt");
+            let dt = fields.next().and_then(|field| field.strip_prefix("dt=")).expect("call dt");
             rec.dt_bits = u32::from_str_radix(dt, 16).expect("call dt is hex f32 bits");
             rec.connection = fields.next().map(|connection| {
-                connection
-                    .strip_prefix("conn=")
-                    .expect("optional call argument is conn=")
-                    .to_string()
+                connection.strip_prefix("conn=").expect("optional call argument is conn=").to_string()
             });
             assert!(fields.next().is_none(), "unexpected call arguments");
             after_call = true;
@@ -298,11 +278,7 @@ fn build_world(base: &[Row], ins: &[Row]) -> World {
 
 /// Object names referenced by base/`in` rows and knob rows. Uppercase-initial value tokens
 /// (`NETDRV`, `LEV`, `HASH`, ...) become objects; extra opaque names are harmless.
-fn object_names(
-    base: &[Row],
-    ins: &[Row],
-    knobs: &BTreeMap<String, [i32; KNOB_COUNT]>,
-) -> BTreeSet<String> {
+fn object_names(base: &[Row], ins: &[Row], knobs: &BTreeMap<String, [i32; KNOB_COUNT]>) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for (obj, _, value) in base.iter().chain(ins.iter()) {
         names.insert(obj.clone());
@@ -325,9 +301,7 @@ fn alloc_objects(names: &BTreeSet<String>) {
                 "LI" => Box::into_raw(Box::new(unsafe { zeroed::<ALevelInfo>() })).cast(),
                 "PP0" | "PP1" => Box::into_raw(Box::new(unsafe { zeroed::<APlayerPawn>() })).cast(),
                 "LEV" => Box::into_raw(Box::new(unsafe { zeroed::<ULevel>() })).cast(),
-                "NETDRV" | "DEMOREC" => {
-                    Box::into_raw(Box::new(unsafe { zeroed::<UNetDriver>() })).cast()
-                }
+                "NETDRV" | "DEMOREC" => Box::into_raw(Box::new(unsafe { zeroed::<UNetDriver>() })).cast(),
                 name if name.starts_with("CONN") => {
                     Box::into_raw(Box::new(unsafe { zeroed::<UNetConnection>() })).cast()
                 }
@@ -346,13 +320,7 @@ fn alloc_objects(names: &BTreeSet<String>) {
 
 fn ptr_of(name: &str) -> *mut c_void {
     OBJECTS
-        .with(|objects| {
-            objects
-                .borrow()
-                .iter()
-                .find(|e| e.0 == name)
-                .map(|e| e.1 as *mut c_void)
-        })
+        .with(|objects| objects.borrow().iter().find(|e| e.0 == name).map(|e| e.1 as *mut c_void))
         .unwrap_or_else(|| panic!("unknown fixture object {name}"))
 }
 
@@ -361,30 +329,18 @@ fn name_of(p: *const c_void) -> String {
         return "NULL".to_string();
     }
     OBJECTS
-        .with(|objects| {
-            objects
-                .borrow()
-                .iter()
-                .find(|e| e.1 == p as usize)
-                .map(|e| e.0.clone())
-        })
+        .with(|objects| objects.borrow().iter().find(|e| e.1 == p as usize).map(|e| e.0.clone()))
         .unwrap_or_else(|| panic!("unregistered fixture object {p:?}"))
 }
 
 fn field(obj: &str, name: &str) -> Option<String> {
-    WORLD.with(|w| {
-        w.borrow()
-            .get(&(obj.to_string(), name.to_string()))
-            .cloned()
-    })
+    WORLD.with(|w| w.borrow().get(&(obj.to_string(), name.to_string())).cloned())
 }
 
 /// Missing integer fields read as zero, matching zero-initialized harness objects.
 fn int_field(obj: &str, name: &str) -> i64 {
     match field(obj, name) {
-        Some(v) => v
-            .parse()
-            .unwrap_or_else(|_| panic!("{obj} {name} = {v} is not an integer")),
+        Some(v) => v.parse().unwrap_or_else(|_| panic!("{obj} {name} = {v} is not an integer")),
         None => 0,
     }
 }
@@ -415,11 +371,7 @@ fn list_field(obj: &str, name: &str) -> Vec<String> {
         .strip_prefix('[')
         .and_then(|r| r.strip_suffix(']'))
         .unwrap_or_else(|| panic!("{obj} {name} is not a list: {raw}"));
-    if inner.is_empty() {
-        Vec::new()
-    } else {
-        inner.split(',').map(str::to_string).collect()
-    }
+    if inner.is_empty() { Vec::new() } else { inner.split(',').map(str::to_string).collect() }
 }
 
 fn knob(name: &str, index: usize) -> i32 {
@@ -437,10 +389,7 @@ fn cstr(p: *const c_char) -> String {
     if p.is_null() {
         "NULL".to_string()
     } else {
-        unsafe { CStr::from_ptr(p) }
-            .to_str()
-            .expect("trace label is UTF-8")
-            .to_string()
+        unsafe { CStr::from_ptr(p) }.to_str().expect("trace label is UTF-8").to_string()
     }
 }
 
@@ -539,12 +488,7 @@ unsafe extern "C" fn m_trace_begin_dispatch(
     relation: *const c_char,
     root: *const c_char,
 ) -> u64 {
-    emit(format!(
-        "trace begin {} {} {}",
-        name_of(actor),
-        cstr(relation),
-        cstr(root)
-    ));
+    emit(format!("trace begin {} {} {}", name_of(actor), cstr(relation), cstr(root)));
     TOKEN.with(|t| {
         let next = t.get() + 1;
         t.set(next);
@@ -586,7 +530,6 @@ unsafe extern "C" fn m_frame_timing_log(_start: i64) {
     emit("log".to_string());
 }
 
-
 unsafe extern "C" fn m_driver_tick_dispatch(driver: *mut c_void, _delta: f32) {
     emit(format!("hook TickDispatch {}", name_of(driver)));
 }
@@ -594,7 +537,6 @@ unsafe extern "C" fn m_driver_tick_dispatch(driver: *mut c_void, _delta: f32) {
 unsafe extern "C" fn m_driver_tick_flush(driver: *mut c_void) {
     emit(format!("hook TickFlush {}", name_of(driver)));
 }
-
 
 unsafe extern "C" fn m_driver_client_connection_count(driver: *mut c_void) -> i32 {
     list_field(&name_of(driver), "ClientConnections").len() as i32
@@ -604,9 +546,6 @@ unsafe extern "C" fn m_driver_client_connection(driver: *mut c_void, index: i32)
     let list = list_field(&name_of(driver), "ClientConnections");
     ptr_of(&list[index as usize])
 }
-
-
-
 
 unsafe extern "C" fn m_conn_is_net_ready(conn: *mut c_void, _saturate: i32) -> i32 {
     let name = name_of(conn);
@@ -649,10 +588,7 @@ unsafe extern "C" fn m_actor_net_priority(
     knob(&name, GET_NET_PRIORITY) as f32
 }
 
-unsafe extern "C" fn m_actor_no_variables_to_replicate(
-    actor: *mut c_void,
-    _old_version: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn m_actor_no_variables_to_replicate(actor: *mut c_void, _old_version: *mut c_void) -> i32 {
     let name = name_of(actor);
     emit(format!("hook NoVariablesToReplicate {name}"));
     knob(&name, 8)
@@ -723,11 +659,7 @@ fn net_priority_lines(phase: &str, count: usize) -> Vec<String> {
     let mut lines = vec![format!("priority {phase} -1 NULL {count}")];
     for index in 0..count {
         let priority = unsafe { &**array.add(index) };
-        lines.push(format!(
-            "priority {phase} {index} {} {}",
-            name_of(priority.actor),
-            priority.priority
-        ));
+        lines.push(format!("priority {phase} {index} {} {}", name_of(priority.actor), priority.priority));
     }
     lines
 }
@@ -789,10 +721,7 @@ unsafe extern "C" fn m_conn_set_channel_actor(channel: *mut c_void, actor: *mut 
     CHANNEL_ACTOR.with(|m| m.borrow_mut().insert(channel as usize, actor as usize));
 }
 
-unsafe extern "C" fn m_conn_package_map_class_index(
-    _conn: *mut c_void,
-    _actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn m_conn_package_map_class_index(_conn: *mut c_void, _actor: *mut c_void) -> i32 {
     flush_net_priority_trace();
     emit("hook ObjectToIndex PKGMAP".to_string());
     knob("PKGMAP", OBJECT_TO_INDEX)
@@ -808,11 +737,7 @@ unsafe extern "C" fn m_channel_replicate_actor(channel: *mut c_void) {
     let actor = CHANNEL_ACTOR
         .with(|m| m.borrow().get(&(channel as usize)).copied())
         .expect("replicated channel has an actor");
-    emit(format!(
-        "hook ReplicateActor {} {}",
-        name_of(channel),
-        name_of(actor as *const c_void)
-    ));
+    emit(format!("hook ReplicateActor {} {}", name_of(channel), name_of(actor as *const c_void)));
 }
 
 unsafe extern "C" fn m_actor_class_default_is_static(_actor: *mut c_void) -> i32 {
@@ -928,10 +853,7 @@ unsafe extern "C" fn m_net_mem_push(mem: *mut c_void, size: u64, count: i32) -> 
         calls.set(call + 1);
         call
     });
-    assert!(
-        call < 2,
-        "server tick allocates exactly two priority arrays"
-    );
+    assert!(call < 2, "server tick allocates exactly two priority arrays");
     unsafe {
         let start = ((*stack).top as usize + 7) & !7;
         let Some(bytes) = (size as usize).checked_mul(count as usize) else {
@@ -965,14 +887,9 @@ unsafe extern "C" fn m_net_mem_push(mem: *mut c_void, size: u64, count: i32) -> 
 /// Every slot starts as `never`; the level-family mocks above replace the reached ones.
 fn services() -> Hp2LevTicServices {
     let bytes = size_of::<Hp2LevTicServices>();
-    assert_eq!(
-        bytes % size_of::<usize>(),
-        0,
-        "services table must hold only pointer slots"
-    );
-    let slots: Vec<unsafe extern "C" fn()> = (0..SLOT_COUNT)
-        .map(|_| never as unsafe extern "C" fn())
-        .collect();
+    assert_eq!(bytes % size_of::<usize>(), 0, "services table must hold only pointer slots");
+    let slots: Vec<unsafe extern "C" fn()> =
+        (0..SLOT_COUNT).map(|_| never as unsafe extern "C" fn()).collect();
     let mut svc = unsafe { ptr::read_unaligned(slots.as_ptr().cast::<Hp2LevTicServices>()) };
     svc.actor_is_a = checked_actor_is_a_m_actor_is_a;
     svc.level_frame_timing_enabled = checked_level_frame_timing_enabled_m_frame_timing_enabled;
@@ -989,12 +906,10 @@ fn services() -> Hp2LevTicServices {
     svc.conn_actor_channel = checked_conn_actor_channel_m_conn_actor_channel;
     svc.conn_create_actor_channel = checked_conn_create_actor_channel_m_conn_create_actor_channel;
     svc.conn_set_channel_actor = checked_conn_set_channel_actor_m_conn_set_channel_actor;
-    svc.conn_package_map_class_index =
-        checked_conn_package_map_class_index_m_conn_package_map_class_index;
+    svc.conn_package_map_class_index = checked_conn_package_map_class_index_m_conn_package_map_class_index;
     svc.channel_is_net_ready = checked_channel_is_net_ready_m_channel_is_net_ready;
     svc.channel_replicate_actor = checked_channel_replicate_actor_m_channel_replicate_actor;
-    svc.actor_class_default_is_static =
-        checked_actor_class_default_is_static_m_actor_class_default_is_static;
+    svc.actor_class_default_is_static = checked_actor_class_default_is_static_m_actor_class_default_is_static;
     svc.level_cleanup_destroyed = checked_level_cleanup_destroyed_m_level_cleanup_destroyed;
     svc.level_init_stats = checked_level_init_stats_m_level_init_stats;
     svc.level_init_runaway = checked_level_init_runaway_m_level_init_runaway;
@@ -1006,10 +921,8 @@ fn services() -> Hp2LevTicServices {
     svc.level_hash_tick = checked_level_hash_tick_m_level_hash_tick;
     svc.level_engine_set_progress_empty =
         checked_level_engine_set_progress_empty_m_level_engine_set_progress_empty;
-    svc.level_engine_client_travel =
-        checked_level_engine_client_travel_m_level_engine_client_travel;
-    svc.level_client_viewports_num =
-        checked_level_client_viewports_num_m_level_client_viewports_num;
+    svc.level_engine_client_travel = checked_level_engine_client_travel_m_level_engine_client_travel;
+    svc.level_client_viewports_num = checked_level_client_viewports_num_m_level_client_viewports_num;
     svc.level_actor_count = checked_level_actor_count_m_level_actor_count;
     svc.level_actor = checked_level_actor_m_level_actor;
     svc.level_info = checked_level_info_m_level_info;
@@ -1033,16 +946,13 @@ fn services() -> Hp2LevTicServices {
 
 fn net_services() -> Hp2LevTicServices {
     let mut svc = services();
-    svc.actor_event_player_calc_view =
-        checked_actor_event_player_calc_view_m_actor_event_player_calc_view;
+    svc.actor_event_player_calc_view = checked_actor_event_player_calc_view_m_actor_event_player_calc_view;
     svc.actor_update_frequency = checked_actor_update_frequency_m_actor_update_frequency;
     svc.actor_net_priority = checked_actor_net_priority_m_actor_net_priority;
     svc.actor_no_variables_to_replicate =
         checked_actor_no_variables_to_replicate_m_actor_no_variables_to_replicate;
-    svc.actor_check_recent_changes =
-        checked_actor_check_recent_changes_m_actor_check_recent_changes;
-    svc.actor_class_default_life_span =
-        checked_actor_class_default_life_span_m_actor_class_default_life_span;
+    svc.actor_check_recent_changes = checked_actor_check_recent_changes_m_actor_check_recent_changes;
+    svc.actor_class_default_life_span = checked_actor_class_default_life_span_m_actor_class_default_life_span;
     svc.level_fast_line_check = checked_level_fast_line_check_m_level_fast_line_check;
     svc.level_model_line_check = checked_level_model_line_check_m_level_model_line_check;
     svc.level_max_tick_rate = checked_level_max_tick_rate_m_level_max_tick_rate;
@@ -1089,16 +999,7 @@ fn replay(base: &[Row], rec: &Record) {
     let svc = services();
     SVC.with(|s| s.set(&svc as *const Hp2LevTicServices as usize));
     let mut frame_start = 0_i64;
-    unsafe {
-        level_tick(
-            &svc,
-            lv,
-            rec.tick_type,
-            f32::from_bits(rec.dt_bits),
-            &mut frame_start,
-        )
-        .unwrap()
-    };
+    unsafe { level_tick(&svc, lv, rec.tick_type, f32::from_bits(rec.dt_bits), &mut frame_start).unwrap() };
 
     let ticked = unsafe { (*lv.cast::<ULevel>()).ticked };
     let mut actual = OUT.with(|o| o.borrow().clone());
@@ -1116,11 +1017,7 @@ fn lev_tic_level_family_counts_match_fixture() {
     let fx = parse_fixture();
     assert_eq!(fx.levels.len(), 23, "level family record count");
     assert_eq!(fx.timing_headers, 3, "timing family header count");
-    assert_eq!(
-        fx.levels.iter().filter(|r| r.timing).count(),
-        3,
-        "timing-flagged level records"
-    );
+    assert_eq!(fx.levels.iter().filter(|r| r.timing).count(), 3, "timing-flagged level records");
 }
 
 #[test]
@@ -1145,15 +1042,29 @@ unsafe extern "C" fn test_player_class(actor: *mut c_void, _: i32, out: *mut i32
     unsafe { *out = i32::from(actor == ptr_of("PP0")) };
     0
 }
-unsafe extern "C" fn test_read_input(_: *mut c_void, _: f32) -> i32 { 0 }
-unsafe extern "C" fn test_zero_input(_: *mut c_void) -> i32 { 0 }
-unsafe extern "C" fn test_player_input(actor: *mut c_void, _: i32, _: f32) -> i32 {
-    let p = unsafe { &*actor.cast::<APlayerPawn>() };
-    TEST_EVENT_HISTORY.with(|h| h.set([p.smooth_mouse_x, p.smooth_mouse_y, p.borrowed_mouse_x, p.borrowed_mouse_y]));
-    if TEST_CLOSE_MENU.with(Cell::get) { TEST_PAUSED.with(|p| p.set(false)); }
+unsafe extern "C" fn test_read_input(_: *mut c_void, _: f32) -> i32 {
     0
 }
-unsafe extern "C" fn test_gameplay_tick(_: *mut c_void, _: f32, _: i32, _: *const c_char, _: *const c_char, out: *mut i32) -> i32 {
+unsafe extern "C" fn test_zero_input(_: *mut c_void) -> i32 {
+    0
+}
+unsafe extern "C" fn test_player_input(actor: *mut c_void, _: i32, _: f32) -> i32 {
+    let p = unsafe { &*actor.cast::<APlayerPawn>() };
+    TEST_EVENT_HISTORY
+        .with(|h| h.set([p.smooth_mouse_x, p.smooth_mouse_y, p.borrowed_mouse_x, p.borrowed_mouse_y]));
+    if TEST_CLOSE_MENU.with(Cell::get) {
+        TEST_PAUSED.with(|p| p.set(false));
+    }
+    0
+}
+unsafe extern "C" fn test_gameplay_tick(
+    _: *mut c_void,
+    _: f32,
+    _: i32,
+    _: *const c_char,
+    _: *const c_char,
+    out: *mut i32,
+) -> i32 {
     unsafe { *out = 1 };
     0
 }
@@ -1165,7 +1076,9 @@ fn paused_level_clears_mouse_history_before_menu_tick_and_preserves_gameplay() {
     WORLD.with(|w| *w.borrow_mut() = build_world(&fx.base, &[]));
     alloc_objects(&object_names(&fx.base, &[], &BTreeMap::new()));
     sync_structs();
-    WORLD.with(|w| { w.borrow_mut().insert(("LEV".into(), "Actors".into()), "[LI,PP0]".into()); });
+    WORLD.with(|w| {
+        w.borrow_mut().insert(("LEV".into(), "Actors".into()), "[LI,PP0]".into());
+    });
     let lv = ptr_of("LEV").cast::<ULevel>();
     let pawn = ptr_of("PP0").cast::<APlayerPawn>();
     unsafe {
@@ -1189,14 +1102,16 @@ fn paused_level_clears_mouse_history_before_menu_tick_and_preserves_gameplay() {
     TEST_PAUSED.with(|p| p.set(true));
     TEST_CLOSE_MENU.with(|p| p.set(true));
     unsafe {
-        level_tick_body(&svc, lv.cast(), 2, 0.016, ptr_of("LI"), 0, 0, ptr::null_mut(), ptr::null_mut()).unwrap();
+        level_tick_body(&svc, lv.cast(), 2, 0.016, ptr_of("LI"), 0, 0, ptr::null_mut(), ptr::null_mut())
+            .unwrap();
         assert_eq!(TEST_EVENT_HISTORY.with(Cell::get), [0.0; 4]);
         assert!(!TEST_PAUSED.with(Cell::get));
         assert_eq!((*pawn).a_forward, 7.0);
         // A later normal tick must not clear newly accumulated smoothing.
         (*pawn).smooth_mouse_x = 5.0;
         (*pawn).borrowed_mouse_y = 6.0;
-        level_tick_body(&svc, lv.cast(), 2, 0.016, ptr_of("LI"), 0, 0, ptr::null_mut(), ptr::null_mut()).unwrap();
+        level_tick_body(&svc, lv.cast(), 2, 0.016, ptr_of("LI"), 0, 0, ptr::null_mut(), ptr::null_mut())
+            .unwrap();
         assert_eq!((*pawn).smooth_mouse_x, 5.0);
         assert_eq!((*pawn).borrowed_mouse_y, 6.0);
     }
@@ -1208,22 +1123,12 @@ fn demo_snapshot() -> Vec<(String, String, String)> {
         rows.push((
             "LI".to_string(),
             "LevelAction".to_string(),
-            (*ptr_of("LI").cast::<ALevelInfo>())
-                .level_action
-                .to_string(),
+            (*ptr_of("LI").cast::<ALevelInfo>()).level_action.to_string(),
         ));
         for name in ["A0", "A1", "A2", "A3", "A4", "A5", "PP0", "PP1", "Z0"] {
             let actor = ptr_of(name).cast::<AActor>();
-            rows.push((
-                name.to_string(),
-                "Role".to_string(),
-                (*actor).role.to_string(),
-            ));
-            rows.push((
-                name.to_string(),
-                "RemoteRole".to_string(),
-                (*actor).remote_role.to_string(),
-            ));
+            rows.push((name.to_string(), "Role".to_string(), (*actor).role.to_string()));
+            rows.push((name.to_string(), "RemoteRole".to_string(), (*actor).remote_role.to_string()));
         }
     }
     rows
@@ -1284,31 +1189,16 @@ fn replay_demo(base: &[Row], rec: &Record, family: &str) {
             actual.push(format!("out {} {} {}", after.0, after.1, after.2));
         }
     }
-    assert_eq!(
-        actual, rec.expected,
-        "{family} record {} diverged from fixture",
-        rec.index
-    );
+    assert_eq!(actual, rec.expected, "{family} record {} diverged from fixture", rec.index);
 
-    let expected_calls = if family == "demoplay" {
-        expected_demo_playback_calls()
-    } else {
-        Vec::new()
-    };
+    let expected_calls = if family == "demoplay" { expected_demo_playback_calls() } else { Vec::new() };
     let calls = DEMO_CALLS.with(|calls| calls.borrow().clone());
-    assert_eq!(
-        calls, expected_calls,
-        "{family} record {} engine service calls",
-        rec.index
-    );
+    assert_eq!(calls, expected_calls, "{family} record {} engine service calls", rec.index);
     if family == "demorec" {
         for name in ["A0", "A1", "A2", "A3", "A4", "A5", "PP0", "PP1", "Z0"] {
             let actor = unsafe { &*ptr_of(name).cast::<AActor>() };
             assert!(!actor.b_demo_recording(), "demo flag not reset for {name}");
-            assert!(
-                !actor.b_client_demo_recording(),
-                "client demo flag not reset for {name}"
-            );
+            assert!(!actor.b_client_demo_recording(), "client demo flag not reset for {name}");
         }
     }
 }
@@ -1337,20 +1227,11 @@ fn net_snapshot() -> Vec<(String, String, String)> {
         "NetTag".to_string(),
         unsafe { (*ptr_of("LEV").cast::<ULevel>()).net_tag }.to_string(),
     )];
-    let object_names: Vec<String> = OBJECTS.with(|objects| {
-        objects
-            .borrow()
-            .iter()
-            .map(|(name, _)| name.clone())
-            .collect()
-    });
+    let object_names: Vec<String> =
+        OBJECTS.with(|objects| objects.borrow().iter().map(|(name, _)| name.clone()).collect());
     for name in object_names.iter().filter(|name| name.starts_with("CONN")) {
         let conn = ptr_of(name).cast::<UNetConnection>();
-        rows.push((
-            name.clone(),
-            "TickCount".to_string(),
-            unsafe { (*conn).tick_count }.to_string(),
-        ));
+        rows.push((name.clone(), "TickCount".to_string(), unsafe { (*conn).tick_count }.to_string()));
         rows.push((
             name.clone(),
             "LastRepTime".to_string(),
@@ -1397,20 +1278,14 @@ fn replay_net(base: &[Row], rec: &Record, family: &str) {
     struct Arena([u8; 4096]);
     let mut arena = Arena([0; 4096]);
     let arena_base = arena.0.as_mut_ptr();
-    let mut mem = MockMemStack {
-        top: arena_base,
-        end: unsafe { arena_base.add(arena.0.len()) },
-    };
+    let mut mem = MockMemStack { top: arena_base, end: unsafe { arena_base.add(arena.0.len()) } };
     NET_GMEM.with(|stack| stack.set(&mut mem as *mut MockMemStack as usize));
 
     let before = net_snapshot();
     unsafe {
         match family {
             "servertick" => {
-                let connection = rec
-                    .connection
-                    .as_deref()
-                    .expect("servertick record has a connection");
+                let connection = rec.connection.as_deref().expect("servertick record has a connection");
                 server_tick_client(&svc, level, ptr_of(connection)).unwrap();
             }
             "netserver" => tick_net_server(&svc, level, f32::from_bits(rec.dt_bits)).unwrap(),
@@ -1418,11 +1293,7 @@ fn replay_net(base: &[Row], rec: &Record, family: &str) {
         }
     }
     flush_net_priority_trace();
-    assert_eq!(
-        NET_PRIORITY_AFTER.with(Cell::get),
-        0,
-        "network replay leaves no deferred priority trace"
-    );
+    assert_eq!(NET_PRIORITY_AFTER.with(Cell::get), 0, "network replay leaves no deferred priority trace");
     let after = net_snapshot();
 
     let mut actual = OUT.with(|output| output.borrow().clone());
@@ -1461,19 +1332,13 @@ fn lev_tic_net_server_family_replays_every_record() {
 }
 
 // Checked adapters for the existing deterministic fixture callbacks.
-unsafe extern "C" fn checked_actor_is_a_m_actor_is_a(
-    arg0: *mut c_void,
-    arg1: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_m_actor_is_a(arg0: *mut c_void, arg1: i32, out: *mut i32) -> i32 {
     unsafe {
         out.write(m_actor_is_a(arg0, arg1));
     }
     0
 }
-unsafe extern "C" fn checked_level_frame_timing_enabled_m_frame_timing_enabled(
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_frame_timing_enabled_m_frame_timing_enabled(out: *mut i32) -> i32 {
     unsafe {
         out.write(m_frame_timing_enabled());
     }
@@ -1591,9 +1456,7 @@ unsafe extern "C" fn checked_channel_is_net_ready_m_channel_is_net_ready(
     }
     0
 }
-unsafe extern "C" fn checked_channel_replicate_actor_m_channel_replicate_actor(
-    arg0: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_channel_replicate_actor_m_channel_replicate_actor(arg0: *mut c_void) -> i32 {
     unsafe {
         m_channel_replicate_actor(arg0);
     }
@@ -1608,9 +1471,7 @@ unsafe extern "C" fn checked_actor_class_default_is_static_m_actor_class_default
     }
     0
 }
-unsafe extern "C" fn checked_level_cleanup_destroyed_m_level_cleanup_destroyed(
-    arg0: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_level_cleanup_destroyed_m_level_cleanup_destroyed(arg0: *mut c_void) -> i32 {
     unsafe {
         m_level_cleanup_destroyed(arg0);
     }
@@ -1628,27 +1489,19 @@ unsafe extern "C" fn checked_level_init_runaway_m_level_init_runaway() -> i32 {
     }
     0
 }
-unsafe extern "C" fn checked_level_gseconds_per_cycle_m_level_gseconds_per_cycle(
-    out: *mut f32,
-) -> i32 {
+unsafe extern "C" fn checked_level_gseconds_per_cycle_m_level_gseconds_per_cycle(out: *mut f32) -> i32 {
     unsafe {
         out.write(m_level_gseconds_per_cycle());
     }
     0
 }
-unsafe extern "C" fn checked_level_cycles_clock_m_level_cycles_clock(
-    arg0: *mut c_void,
-    arg1: i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_cycles_clock_m_level_cycles_clock(arg0: *mut c_void, arg1: i32) -> i32 {
     unsafe {
         m_level_cycles_clock(arg0, arg1);
     }
     0
 }
-unsafe extern "C" fn checked_level_cycles_unclock_m_level_cycles_clock(
-    arg0: *mut c_void,
-    arg1: i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_cycles_unclock_m_level_cycles_clock(arg0: *mut c_void, arg1: i32) -> i32 {
     unsafe {
         m_level_cycles_clock(arg0, arg1);
     }
@@ -1660,9 +1513,7 @@ unsafe extern "C" fn checked_level_update_time_m_level_update_time(arg0: *mut c_
     }
     0
 }
-unsafe extern "C" fn checked_level_startup_phase_trace_m_level_startup_phase_trace(
-    arg0: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_level_startup_phase_trace_m_level_startup_phase_trace(arg0: *mut c_void) -> i32 {
     unsafe {
         m_level_startup_phase_trace(arg0);
     }
@@ -1700,10 +1551,7 @@ unsafe extern "C" fn checked_level_client_viewports_num_m_level_client_viewports
     }
     0
 }
-unsafe extern "C" fn checked_level_actor_count_m_level_actor_count(
-    arg0: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_actor_count_m_level_actor_count(arg0: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         out.write(m_level_actor_count(arg0));
     }
@@ -1719,10 +1567,7 @@ unsafe extern "C" fn checked_level_actor_m_level_actor(
     }
     0
 }
-unsafe extern "C" fn checked_level_info_m_level_info(
-    arg0: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_level_info_m_level_info(arg0: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         out.write(m_level_info(arg0));
     }
@@ -1958,20 +1803,14 @@ unsafe extern "C" fn fixture_guard_scope(
 ) -> i32 {
     unsafe { continuation(context) }
 }
-unsafe fn actor_tick(
-    svc: &Hp2LevTicServices,
-    actor: *mut c_void,
-    delta: f32,
-    tick_type: i32,
-) -> i32 {
+unsafe fn actor_tick(svc: &Hp2LevTicServices, actor: *mut c_void, delta: f32, tick_type: i32) -> i32 {
     let mut dispatch = hp2_engine::lev_tic::Hp2TickDispatch {
         token: u64::MAX,
         skip_reason: c"skip_no_event".as_ptr(),
         event_tick_dispatched: 0,
     };
     if unsafe { m_trace_enabled() } != 0 {
-        dispatch.token =
-            unsafe { m_trace_begin_dispatch(actor, m_trace_relation_get(), m_trace_root_get()) };
+        dispatch.token = unsafe { m_trace_begin_dispatch(actor, m_trace_relation_get(), m_trace_root_get()) };
     }
     let result = unsafe { checked_actor_tick(svc, actor, delta, tick_type, &mut dispatch) };
     if dispatch.token != u64::MAX {
@@ -2038,10 +1877,7 @@ unsafe extern "C" fn fixture_sort_priorities(
         NET_PRIORITY_AFTER.with(|pending| pending.set(before_count));
     }
     unsafe {
-        hp2_engine::lev_tic::sort_priority_ptrs(std::slice::from_raw_parts_mut(
-            actors,
-            count as usize,
-        ));
+        hp2_engine::lev_tic::sort_priority_ptrs(std::slice::from_raw_parts_mut(actors, count as usize));
     }
     0
 }
@@ -2083,15 +1919,11 @@ unsafe extern "C" fn fixture_level_tick_net_server(level: *mut c_void, delta: f3
 }
 unsafe extern "C" fn fixture_level_tick_demo_record(level: *mut c_void, delta: f32) -> i32 {
     let svc = unsafe { &*(SVC.with(|s| s.get()) as *const Hp2LevTicServices) };
-    unsafe {
-        hp2_engine::lev_tic_demo::tick_demo_record(svc, level, delta).map_or_else(|s| s, |_| 0)
-    }
+    unsafe { hp2_engine::lev_tic_demo::tick_demo_record(svc, level, delta).map_or_else(|s| s, |_| 0) }
 }
 unsafe extern "C" fn fixture_level_tick_demo_playback(level: *mut c_void, delta: f32) -> i32 {
     let svc = unsafe { &*(SVC.with(|s| s.get()) as *const Hp2LevTicServices) };
-    unsafe {
-        hp2_engine::lev_tic_demo::tick_demo_playback(svc, level, delta).map_or_else(|s| s, |_| 0)
-    }
+    unsafe { hp2_engine::lev_tic_demo::tick_demo_playback(svc, level, delta).map_or_else(|s| s, |_| 0) }
 }
 unsafe extern "C" fn fixture_level_server_tick_client(
     level: *mut c_void,

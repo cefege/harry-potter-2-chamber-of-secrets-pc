@@ -12,8 +12,8 @@ use hp2_abi::{FCoords, FPlane, FVector};
 use crate::math::app_sqrt;
 use crate::native_guard::guarded;
 use crate::prim::{
-    Aabb, BspArrays, INDEX_NONE, Owner, add, box_push_out, clamp_f, cross, dot, neg, normalize,
-    plane_dot, scale, sub, transform_plane_by_ortho, transform_point, transform_vector, v3,
+    Aabb, BspArrays, INDEX_NONE, Owner, add, box_push_out, clamp_f, cross, dot, neg, normalize, plane_dot,
+    scale, sub, transform_plane_by_ortho, transform_point, transform_vector, v3,
 };
 use crate::vec;
 
@@ -56,12 +56,7 @@ fn xyz(p: FPlane) -> FVector {
 
 #[inline]
 fn zero_plane() -> FPlane {
-    FPlane {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-        w: 0.0,
-    }
+    FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }
 }
 
 fn unit_coords() -> FCoords {
@@ -74,22 +69,12 @@ fn unit_coords() -> FCoords {
 }
 
 fn plane_flip(p: FPlane) -> FPlane {
-    FPlane {
-        x: -p.x,
-        y: -p.y,
-        z: -p.z,
-        w: -p.w,
-    }
+    FPlane { x: -p.x, y: -p.y, z: -p.z, w: -p.w }
 }
 
 /// `FPlane(Base, Normal)`.
 fn plane_from(base: FVector, normal: FVector) -> FPlane {
-    FPlane {
-        x: normal.x,
-        y: normal.y,
-        z: normal.z,
-        w: dot(base, normal),
-    }
+    FPlane { x: normal.x, y: normal.y, z: normal.z, w: dot(base, normal) }
 }
 
 fn actor_ptr(owner: Option<Owner>) -> *mut c_void {
@@ -107,17 +92,12 @@ fn child_of(node: &FBspNode, front: bool) -> i32 {
 /// `FBspNode::IsCsg`.
 fn is_csg(node: &FBspNode, extra: u32) -> bool {
     node.num_vertices > 0
-        && (u32::from(node.node_flags) & (u32::from(NF_IS_NEW) | u32::from(NF_NOT_CSG) | extra))
-            == 0
+        && (u32::from(node.node_flags) & (u32::from(NF_IS_NEW) | u32::from(NF_NOT_CSG) | extra)) == 0
 }
 
 /// `FBspNode::ChildOutside`.
 fn child_outside(node: &FBspNode, front: bool, outside: bool, extra: u32) -> bool {
-    if front {
-        outside || is_csg(node, extra)
-    } else {
-        outside && !is_csg(node, extra)
-    }
+    if front { outside || is_csg(node, extra) } else { outside && !is_csg(node, extra) }
 }
 
 /// `FBoxPushOut`-style hull flags of `FBoxCheckInfo::SetupHulls`.
@@ -203,12 +183,7 @@ impl<'a> Hulls<'a> {
         let base = i_collision_bound as usize;
         self.hull_nodes = &leaf[base..];
         self.num = 0;
-        while self.num < MAX_HULLS
-            && self
-                .hull_nodes
-                .get(self.num)
-                .is_some_and(|&n| n != INDEX_NONE)
-        {
+        while self.num < MAX_HULLS && self.hull_nodes.get(self.num).is_some_and(|&n| n != INDEX_NONE) {
             let raw = self.hull_nodes[self.num];
             let mut hull = m.bsp.nodes[(raw & !HULL_FLIP) as usize].plane;
             if let Some(c) = coords {
@@ -237,14 +212,7 @@ trait HullClip {
 }
 
 /// `CONVOLVE_EDGE`. Returns `false` for the C++ `goto NoBlock`.
-fn convolve_edge<C: HullClip>(
-    c: &mut C,
-    hi: FPlane,
-    hj: FPlane,
-    axis: FVector,
-    or2: u32,
-    mask: u32,
-) -> bool {
+fn convolve_edge<C: HullClip>(c: &mut C, hi: FPlane, hj: FPlane, axis: FVector, or2: u32, mask: u32) -> bool {
     if or2 & mask != mask {
         return true;
     }
@@ -278,42 +246,12 @@ fn clip_collision_primitive<C: HullClip>(c: &mut C) -> bool {
     if !c.has_owner() {
         let b = c.hulls().bbox;
         let planes = [
-            FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: -1.0,
-                w: 0.1 - b.min.z,
-            },
-            FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-                w: b.max.z + 0.1,
-            },
-            FPlane {
-                x: -1.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.1 - b.min.x,
-            },
-            FPlane {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-                w: b.max.x - 0.1,
-            },
-            FPlane {
-                x: 0.0,
-                y: -1.0,
-                z: 0.0,
-                w: 0.1 - b.min.y,
-            },
-            FPlane {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-                w: b.max.y - 0.1,
-            },
+            FPlane { x: 0.0, y: 0.0, z: -1.0, w: 0.1 - b.min.z },
+            FPlane { x: 0.0, y: 0.0, z: 1.0, w: b.max.z + 0.1 },
+            FPlane { x: -1.0, y: 0.0, z: 0.0, w: 0.1 - b.min.x },
+            FPlane { x: 1.0, y: 0.0, z: 0.0, w: b.max.x - 0.1 },
+            FPlane { x: 0.0, y: -1.0, z: 0.0, w: 0.1 - b.min.y },
+            FPlane { x: 0.0, y: 1.0, z: 0.0, w: b.max.y - 0.1 },
         ];
         for p in planes {
             if !c.clip_to(p, INDEX_NONE) {
@@ -394,9 +332,7 @@ impl BoxPointTrace<'_, '_> {
             };
             let push_out = box_push_out(xyz(plane), scale(self.extent, 1.1));
             let dist = plane_dot(plane, self.point);
-            if dist > -push_out
-                && !self.run(i_node, node.i_front, outside || is_csg(node, self.extra))
-            {
+            if dist > -push_out && !self.run(i_node, node.i_front, outside || is_csg(node, self.extra)) {
                 result = false;
             }
             i_parent = i_node;
@@ -408,8 +344,7 @@ impl BoxPointTrace<'_, '_> {
         }
         let parent = &nodes[i_parent as usize];
         if !outside && parent.i_collision_bound != INDEX_NONE {
-            self.hs
-                .setup(&m, self.coords.as_ref(), parent.i_collision_bound);
+            self.hs.setup(&m, self.coords.as_ref(), parent.i_collision_bound);
             if clip_collision_primitive(self) {
                 result = false;
             }
@@ -658,17 +593,10 @@ impl BoxLineTrace<'_, '_> {
             let d0 = plane_dot(plane, self.start);
             let d1 = plane_dot(plane, self.end);
             let push_out = box_push_out(xyz(plane), scale(self.extent, 1.1));
-            let use_ = [
-                d0 <= push_out || d1 <= push_out,
-                d0 >= -push_out || d1 >= -push_out,
-            ];
+            let use_ = [d0 <= push_out || d1 <= push_out, d0 >= -push_out || d1 >= -push_out];
             let front_first = d0 >= d1;
             if use_[usize::from(front_first)] {
-                self.run(
-                    i_node,
-                    child_of(node, front_first),
-                    child_outside(node, front_first, outside, 0),
-                );
+                self.run(i_node, child_of(node, front_first), child_outside(node, front_first, outside, 0));
             }
             if !use_[usize::from(!front_first)] {
                 return;
@@ -679,17 +607,12 @@ impl BoxLineTrace<'_, '_> {
         }
         let parent = &nodes[i_parent as usize];
         if !outside && parent.i_collision_bound != INDEX_NONE {
-            self.hs
-                .setup(&m, self.coords.as_ref(), parent.i_collision_bound);
+            self.hs.setup(&m, self.coords.as_ref(), parent.i_collision_bound);
             self.t0 = -1.0;
             self.t1 = self.hit.time;
             self.local_hit = v3(0.0, 0.0, 0.0);
             self.local_item = i_parent;
-            if clip_collision_primitive(self)
-                && self.t0 > -1.0
-                && self.t0 < self.t1
-                && self.t1 > 0.0
-            {
+            if clip_collision_primitive(self) && self.t0 > -1.0 && self.t0 < self.t1 && self.t1 > 0.0 {
                 self.hit.time = self.t0;
                 self.hit.normal = self.local_hit;
                 self.hit.actor = actor_ptr(self.owner);
@@ -723,18 +646,8 @@ pub fn model_line_check(
     if !is_nonzero(extent) {
         let mut out_of_corner = false;
         let coords = owner.map(|o| o.to_world);
-        let outside = line_check(
-            hit,
-            m,
-            coords.as_ref(),
-            0,
-            0,
-            end,
-            start,
-            m.root_outside,
-            flags,
-            &mut out_of_corner,
-        );
+        let outside =
+            line_check(hit, m, coords.as_ref(), 0, 0, end, start, m.root_outside, flags, &mut out_of_corner);
         if !outside {
             let v = sub(end, start);
             hit.time = dot(sub(hit.location, start), v) / dot(v, v);
@@ -791,10 +704,7 @@ pub struct PointRegion {
 
 /// `UModel::PointRegion` (`UnTrace.cpp:650`).
 pub fn point_region(m: &ModelView, location: FVector) -> PointRegion {
-    let mut result = PointRegion {
-        i_leaf: INDEX_NONE,
-        zone_number: 0,
-    };
+    let mut result = PointRegion { i_leaf: INDEX_NONE, zone_number: 0 };
     let nodes = m.bsp.nodes;
     if nodes.is_empty() {
         return result;
@@ -811,11 +721,7 @@ pub fn point_region(m: &ModelView, location: FVector) -> PointRegion {
     let parent = &nodes[i_parent as usize];
     let front = usize::from(is_front);
     result.i_leaf = parent.i_leaf[front];
-    result.zone_number = if m.num_zones != 0 {
-        parent.i_zone[front]
-    } else {
-        0
-    };
+    result.zone_number = if m.num_zones != 0 { parent.i_zone[front] } else { 0 };
     result
 }
 
@@ -845,8 +751,7 @@ fn find_nearest_vertex_inner(
         let i_back = node.i_back;
         let plane_dist = plane_dot(node.plane, source);
         if plane_dist >= -min_radius && node.i_front != INDEX_NONE {
-            let temp =
-                find_nearest_vertex_inner(m, source, dest, min_radius, node.i_front, p_vertex);
+            let temp = find_nearest_vertex_inner(m, source, dest, min_radius, node.i_front, p_vertex);
             if temp >= 0.0 {
                 result = temp;
                 min_radius = temp;

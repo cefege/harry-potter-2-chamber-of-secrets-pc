@@ -46,23 +46,16 @@ pub unsafe fn get_desired_rotation_at_pause(
     new_location: FVector,
 ) -> crate::physic::PhysicsResult<FRotator> {
     Ok({
-        let tag_ptr = unsafe {
-            core::ptr::addr_of!((*this).view_target_tag)
-                .cast::<[u8; 4]>()
-                .add(pause_num as usize)
-        };
+        let tag_ptr =
+            unsafe { core::ptr::addr_of!((*this).view_target_tag).cast::<[u8; 4]>().add(pause_num as usize) };
         let tag = unsafe { tag_ptr.read_unaligned() };
         if tag != [0; 4] {
             let cached_ptr = unsafe {
-                core::ptr::addr_of!((*this).view_target)
-                    .cast::<*mut c_void>()
-                    .add(pause_num as usize)
+                core::ptr::addr_of!((*this).view_target).cast::<*mut c_void>().add(pause_num as usize)
             };
             let mut target = unsafe { cached_ptr.read_unaligned() };
             if target.is_null()
-                || unsafe {
-                    core::ptr::addr_of!((*(target.cast::<AActor>())).tag).read_unaligned() != tag
-                }
+                || unsafe { core::ptr::addr_of!((*(target.cast::<AActor>())).tag).read_unaligned() != tag }
             {
                 let found = unsafe { svc.find_view_target(this.cast(), tag_ptr)? };
                 if !found.is_null() {
@@ -71,15 +64,10 @@ pub unsafe fn get_desired_rotation_at_pause(
                 }
             }
             if !target.is_null() {
-                let location = unsafe {
-                    core::ptr::addr_of!((*(target.cast::<AActor>())).location).read_unaligned()
-                };
+                let location =
+                    unsafe { core::ptr::addr_of!((*(target.cast::<AActor>())).location).read_unaligned() };
                 let direction = sub(location, new_location);
-                let mut rotation = FRotator {
-                    pitch: 0,
-                    yaw: 0,
-                    roll: 0,
-                };
+                let mut rotation = FRotator { pitch: 0, yaw: 0, roll: 0 };
                 unsafe { svc.rotation_from_vector(&direction, &mut rotation)? };
                 return Ok(rotation);
             }
@@ -111,23 +99,14 @@ pub unsafe fn get_desired_rotation_at_position(
                     )?
                 });
             }
-            let prev = unsafe {
-                core::ptr::addr_of!((*this).prev)
-                    .read_unaligned()
-                    .cast::<AInterpolationPoint>()
-            };
+            let prev =
+                unsafe { core::ptr::addr_of!((*this).prev).read_unaligned().cast::<AInterpolationPoint>() };
             if unsafe { (*this).b_instant_next_path() } || unsafe { (*prev).b_end_of_path() } {
-                return Ok(unsafe {
-                    svc.call_get_desired_rotation_at_pause(this, pause_num, new_location)?
-                });
+                return Ok(unsafe { svc.call_get_desired_rotation_at_pause(this, pause_num, new_location)? });
             }
             let mut i = 0;
-            while unsafe {
-                core::ptr::addr_of!((*prev).pause)
-                    .cast::<f32>()
-                    .add(i as usize)
-                    .read_unaligned()
-            } > 0.0
+            while unsafe { core::ptr::addr_of!((*prev).pause).cast::<f32>().add(i as usize).read_unaligned() }
+                > 0.0
             {
                 i += 1;
             }
@@ -136,42 +115,29 @@ pub unsafe fn get_desired_rotation_at_position(
             });
         }
         if pos_offset == 0 {
-            return Ok(unsafe {
-                svc.call_get_desired_rotation_at_pause(this, pause_num, new_location)?
-            });
+            return Ok(unsafe { svc.call_get_desired_rotation_at_pause(this, pause_num, new_location)? });
         }
         while unsafe {
-            core::ptr::addr_of!((*this).pause)
-                .cast::<f32>()
-                .add((pause_num + 1) as usize)
-                .read_unaligned()
+            core::ptr::addr_of!((*this).pause).cast::<f32>().add((pause_num + 1) as usize).read_unaligned()
         } > 0.0
             && pos_offset > 0
         {
             pause_num += 1;
             pos_offset -= 1;
         }
-        let next = unsafe {
-            core::ptr::addr_of!((*this).next)
-                .read_unaligned()
-                .cast::<AInterpolationPoint>()
-        };
+        let next =
+            unsafe { core::ptr::addr_of!((*this).next).read_unaligned().cast::<AInterpolationPoint>() };
         if unsafe { (*this).b_end_of_path() || pos_offset == 0 || (*next).b_instant_next_path() } {
             unsafe { svc.call_get_desired_rotation_at_pause(this, pause_num, new_location)? }
         } else {
-            unsafe {
-                svc.call_get_desired_rotation_at_position(next, pos_offset - 1, 0, new_location)?
-            }
+            unsafe { svc.call_get_desired_rotation_at_position(next, pos_offset - 1, 0, new_location)? }
         }
     })
 }
 
 fn rotate_coords(rot: FRotator, svc: &Hp2PhysicServices) -> FCoords {
     let mut coords = coords::unit_coords();
-    let trig = Trig {
-        sin: &|i| unsafe { (svc.sin_tab)(i) },
-        cos: &|i| unsafe { (svc.cos_tab)(i) },
-    };
+    let trig = Trig { sin: &|i| unsafe { (svc.sin_tab)(i) }, cos: &|i| unsafe { (svc.cos_tab)(i) } };
     coords::div_rot(&mut coords, rot, &trig);
     coords
 }
@@ -180,11 +146,7 @@ unsafe fn direction_rotation(
     vector: FVector,
 ) -> crate::physic::PhysicsResult<FRotator> {
     Ok({
-        let mut rotation = FRotator {
-            pitch: 0,
-            yaw: 0,
-            roll: 0,
-        };
+        let mut rotation = FRotator { pitch: 0, yaw: 0, roll: 0 };
         unsafe { svc.rotation_from_vector(&vector, &mut rotation)? };
         rotation
     })
@@ -195,22 +157,14 @@ unsafe fn find_target(
     pause_num: i32,
 ) -> crate::physic::PhysicsResult<*mut AActor> {
     Ok({
-        let tagp = unsafe {
-            core::ptr::addr_of!((*this).view_target_tag)
-                .cast::<[u8; 4]>()
-                .add(pause_num as usize)
-        };
+        let tagp =
+            unsafe { core::ptr::addr_of!((*this).view_target_tag).cast::<[u8; 4]>().add(pause_num as usize) };
         let tag = unsafe { tagp.read_unaligned() };
-        let cache = unsafe {
-            core::ptr::addr_of!((*this).view_target)
-                .cast::<*mut c_void>()
-                .add(pause_num as usize)
-        };
+        let cache =
+            unsafe { core::ptr::addr_of!((*this).view_target).cast::<*mut c_void>().add(pause_num as usize) };
         let mut target = unsafe { cache.read_unaligned() };
         if target.is_null()
-            || unsafe {
-                core::ptr::addr_of!((*(target.cast::<AActor>())).tag).read_unaligned() != tag
-            }
+            || unsafe { core::ptr::addr_of!((*(target.cast::<AActor>())).tag).read_unaligned() != tag }
         {
             let found = unsafe { svc.find_view_target(this.cast(), tagp)? };
             if !found.is_null() {
@@ -242,8 +196,7 @@ pub unsafe fn get_interpolated_position(
             return Ok(out);
         }
         let location = unsafe { point_location(this) };
-        let end_control =
-            unsafe { core::ptr::addr_of!((*this).end_control_point).read_unaligned() };
+        let end_control = unsafe { core::ptr::addr_of!((*this).end_control_point).read_unaligned() };
         let r = 1.0 - phys_alpha;
         let w0 = r * r * r;
         let w1 = 3.0 * phys_alpha * r * r;
@@ -251,10 +204,7 @@ pub unsafe fn get_interpolated_position(
         let w3 = phys_alpha * phys_alpha * phys_alpha;
         let new_location = add(
             add(
-                add(
-                    scale(old_coords.origin, w0),
-                    scale(add(old_coords.origin, start_control), w1),
-                ),
+                add(scale(old_coords.origin, w0), scale(add(old_coords.origin, start_control), w1)),
                 scale(add(location, end_control), w2),
             ),
             scale(location, w3),
@@ -264,16 +214,10 @@ pub unsafe fn get_interpolated_position(
             let back = phys_alpha - 0.001;
             if back <= 0.0 {
                 let prev = unsafe {
-                    core::ptr::addr_of!((*this).prev)
-                        .read_unaligned()
-                        .cast::<AInterpolationPoint>()
+                    core::ptr::addr_of!((*this).prev).read_unaligned().cast::<AInterpolationPoint>()
                 };
                 out = rotate_coords(
-                    if prev.is_null() {
-                        rotation
-                    } else {
-                        unsafe { point_rotation(prev) }
-                    },
+                    if prev.is_null() { rotation } else { unsafe { point_rotation(prev) } },
                     svc,
                 );
             } else {
@@ -284,35 +228,21 @@ pub unsafe fn get_interpolated_position(
                 let bw3 = back * back * back;
                 let p = add(
                     add(
-                        add(
-                            scale(old_coords.origin, bw0),
-                            scale(add(old_coords.origin, start_control), bw1),
-                        ),
+                        add(scale(old_coords.origin, bw0), scale(add(old_coords.origin, start_control), bw1)),
                         scale(add(location, end_control), bw2),
                     ),
                     scale(location, bw3),
                 );
-                out = rotate_coords(
-                    unsafe { direction_rotation(svc, sub(new_location, p))? },
-                    svc,
-                );
+                out = rotate_coords(unsafe { direction_rotation(svc, sub(new_location, p))? }, svc);
             }
         } else if unsafe { (*this).b_new_rotation_smoothing() } {
             let a = phys_alpha * phys_alpha;
             let three = a * phys_alpha;
             let rots = [
-                unsafe {
-                    svc.call_get_desired_rotation_at_position(this, -2, pause_num, new_location)?
-                },
-                unsafe {
-                    svc.call_get_desired_rotation_at_position(this, -1, pause_num, new_location)?
-                },
-                unsafe {
-                    svc.call_get_desired_rotation_at_position(this, 0, pause_num, new_location)?
-                },
-                unsafe {
-                    svc.call_get_desired_rotation_at_position(this, 1, pause_num, new_location)?
-                },
+                unsafe { svc.call_get_desired_rotation_at_position(this, -2, pause_num, new_location)? },
+                unsafe { svc.call_get_desired_rotation_at_position(this, -1, pause_num, new_location)? },
+                unsafe { svc.call_get_desired_rotation_at_position(this, 0, pause_num, new_location)? },
+                unsafe { svc.call_get_desired_rotation_at_position(this, 1, pause_num, new_location)? },
             ];
             let (aa, b, c, d) = (rots[0], rots[1], rots[2], rots[3]);
             let term0 = rot_scale(2.0 * three - 3.0 * a + 1.0, b);
@@ -333,10 +263,7 @@ pub unsafe fn get_interpolated_position(
                     out = old_coords;
                 } else {
                     let loc = unsafe { core::ptr::addr_of!((*target).location).read_unaligned() };
-                    out = rotate_coords(
-                        unsafe { direction_rotation(svc, sub(loc, new_location))? },
-                        svc,
-                    );
+                    out = rotate_coords(unsafe { direction_rotation(svc, sub(loc, new_location))? }, svc);
                 }
             } else {
                 let turn = if unsafe { this.cast::<u8>().add(960).read() & 2 != 0 } {
@@ -362,19 +289,11 @@ pub unsafe fn get_interpolated_position(
 
 /// `FCoords::OrthoRotation` (`UnMath.cpp`).
 pub(super) fn ortho_rotation(c: FCoords, svc: &Hp2PhysicServices) -> FRotator {
-    let atan =
-        |y: f32, x: f32| (f64::from(y).atan2(f64::from(x)) * 32768.0 / std::f64::consts::PI) as i32;
+    let atan = |y: f32, x: f32| (f64::from(y).atan2(f64::from(x)) * 32768.0 / std::f64::consts::PI) as i32;
     let horizontal = app_sqrt((c.x_axis.x * c.x_axis.x + c.x_axis.y * c.x_axis.y) as f64) as f32;
-    let mut r = FRotator {
-        pitch: atan(c.x_axis.z, horizontal),
-        yaw: atan(c.x_axis.y, c.x_axis.x),
-        roll: 0,
-    };
+    let mut r = FRotator { pitch: atan(c.x_axis.z, horizontal), yaw: atan(c.x_axis.y, c.x_axis.x), roll: 0 };
     let mut s = coords::unit_coords();
-    let trig = Trig {
-        sin: &|i| unsafe { (svc.sin_tab)(i) },
-        cos: &|i| unsafe { (svc.cos_tab)(i) },
-    };
+    let trig = Trig { sin: &|i| unsafe { (svc.sin_tab)(i) }, cos: &|i| unsafe { (svc.cos_tab)(i) } };
     coords::div_rot(&mut s, r, &trig);
     r.roll = atan(dot(c.z_axis, s.y_axis), dot(c.y_axis, s.y_axis));
     r
@@ -391,11 +310,7 @@ pub unsafe fn perform_physics(
 ) -> crate::physic::PhysicsResult<()> {
     {
         let actor = this.cast::<AActor>();
-        let mut owner = unsafe {
-            core::ptr::addr_of!((*actor).owner)
-                .read_unaligned()
-                .cast::<AActor>()
-        };
+        let mut owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
         if owner.is_null() || unsafe { (*owner).b_delete_me() } {
             unsafe { svc.destroy_actor(this.cast())? };
             return Ok(());
@@ -409,11 +324,8 @@ pub unsafe fn perform_physics(
             && remaining > 0.0
         {
             let mut segment = unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
-            let mut dest = unsafe {
-                core::ptr::addr_of!((*this).dest)
-                    .read_unaligned()
-                    .cast::<AInterpolationPoint>()
-            };
+            let mut dest =
+                unsafe { core::ptr::addr_of!((*this).dest).read_unaligned().cast::<AInterpolationPoint>() };
             let alpha = unsafe { core::ptr::addr_of!((*this).phys_alpha).read_unaligned() };
             let rate = unsafe { core::ptr::addr_of!((*this).phys_rate).read_unaligned() };
             let mut rate_mod = 1.0;
@@ -423,20 +335,16 @@ pub unsafe fn perform_physics(
                     desired_speed = own_speed;
                 } else {
                     let next = unsafe {
-                        core::ptr::addr_of!((*dest).next)
-                            .read_unaligned()
-                            .cast::<AInterpolationPoint>()
+                        core::ptr::addr_of!((*dest).next).read_unaligned().cast::<AInterpolationPoint>()
                     };
                     if !next.is_null() {
-                        let ds =
-                            unsafe { core::ptr::addr_of!((*dest).desired_speed).read_unaligned() };
+                        let ds = unsafe { core::ptr::addr_of!((*dest).desired_speed).read_unaligned() };
                         let current = if ds > 0.0 {
                             ds
                         } else {
                             size(unsafe { core::ptr::addr_of!((*owner).velocity).read_unaligned() })
                         };
-                        let nd =
-                            unsafe { core::ptr::addr_of!((*next).desired_speed).read_unaligned() };
+                        let nd = unsafe { core::ptr::addr_of!((*next).desired_speed).read_unaligned() };
                         desired_speed = if nd > 0.0 {
                             current.mul_add(1.0 - alpha, nd * alpha)
                         } else if ds > 0.0 {
@@ -452,12 +360,10 @@ pub unsafe fn perform_physics(
                         rate_mod = desired_speed / path;
                     }
                 } else {
-                    let end = size(unsafe {
-                        core::ptr::addr_of!((*dest).end_control_point).read_unaligned()
-                    });
-                    let start = size(unsafe {
-                        core::ptr::addr_of!((*dest).start_control_point).read_unaligned()
-                    });
+                    let end =
+                        size(unsafe { core::ptr::addr_of!((*dest).end_control_point).read_unaligned() });
+                    let start =
+                        size(unsafe { core::ptr::addr_of!((*dest).start_control_point).read_unaligned() });
                     rate_mod = alpha.mul_add(end / start - 1.0, 1.0);
                 }
             }
@@ -475,8 +381,7 @@ pub unsafe fn perform_physics(
             if dest.is_null() {
                 done = true;
             } else {
-                let pause =
-                    unsafe { core::ptr::addr_of!((*this).remaining_pause).read_unaligned() };
+                let pause = unsafe { core::ptr::addr_of!((*this).remaining_pause).read_unaligned() };
                 let pause_num = unsafe { core::ptr::addr_of!((*this).pause_num).read_unaligned() };
                 let mut newloc = segment;
                 let mut coords;
@@ -490,48 +395,30 @@ pub unsafe fn perform_physics(
                     }
                     unsafe {
                         core::ptr::addr_of_mut!((*this).phys_alpha).write_unaligned(0.0);
-                        core::ptr::addr_of_mut!((*this).remaining_pause)
-                            .write_unaligned(remaining_pause);
+                        core::ptr::addr_of_mut!((*this).remaining_pause).write_unaligned(remaining_pause);
                     }
-                    let start_pause =
-                        unsafe { core::ptr::addr_of!((*this).start_pause).read_unaligned() };
+                    let start_pause = unsafe { core::ptr::addr_of!((*this).start_pause).read_unaligned() };
                     unsafe {
-                        svc.event_update_camera(
-                            this.cast(),
-                            (start_pause - remaining_pause) / start_pause,
-                        )?
+                        svc.event_update_camera(this.cast(), (start_pause - remaining_pause) / start_pause)?
                     };
-                    owner = unsafe {
-                        core::ptr::addr_of!((*actor).owner)
-                            .read_unaligned()
-                            .cast::<AActor>()
-                    };
+                    owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
                     if owner.is_null() {
                         return Ok(());
                     }
                     dest = unsafe {
-                        core::ptr::addr_of!((*this).dest)
-                            .read_unaligned()
-                            .cast::<AInterpolationPoint>()
+                        core::ptr::addr_of!((*this).dest).read_unaligned().cast::<AInterpolationPoint>()
                     };
                     new_alpha = unsafe { core::ptr::addr_of!((*this).phys_alpha).read_unaligned() };
                     coords = coords::unit_coords();
-                    coords.origin =
-                        unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
+                    coords.origin = unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
                 } else {
                     unsafe { svc.event_update_camera(this.cast(), old_alpha)? };
-                    owner = unsafe {
-                        core::ptr::addr_of!((*actor).owner)
-                            .read_unaligned()
-                            .cast::<AActor>()
-                    };
+                    owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
                     if owner.is_null() {
                         return Ok(());
                     }
                     dest = unsafe {
-                        core::ptr::addr_of!((*this).dest)
-                            .read_unaligned()
-                            .cast::<AInterpolationPoint>()
+                        core::ptr::addr_of!((*this).dest).read_unaligned().cast::<AInterpolationPoint>()
                     };
                     new_alpha = unsafe { core::ptr::addr_of!((*this).phys_alpha).read_unaligned() };
                     if dest.is_null() {
@@ -541,9 +428,7 @@ pub unsafe fn perform_physics(
                         done = true;
                     } else {
                         let prev = unsafe {
-                            core::ptr::addr_of!((*dest).prev)
-                                .read_unaligned()
-                                .cast::<AInterpolationPoint>()
+                            core::ptr::addr_of!((*dest).prev).read_unaligned().cast::<AInterpolationPoint>()
                         };
                         let oldrot = if prev.is_null() {
                             unsafe { point_rotation(dest) }
@@ -552,15 +437,9 @@ pub unsafe fn perform_physics(
                         };
                         let mut oldcoords = rotate_coords(oldrot, svc);
                         let start = if prev.is_null() {
-                            FVector {
-                                x: 0.0,
-                                y: 0.0,
-                                z: 0.0,
-                            }
+                            FVector { x: 0.0, y: 0.0, z: 0.0 }
                         } else {
-                            unsafe {
-                                core::ptr::addr_of!((*prev).start_control_point).read_unaligned()
-                            }
+                            unsafe { core::ptr::addr_of!((*prev).start_control_point).read_unaligned() }
                         };
                         if prev.is_null() {
                             oldcoords.origin =
@@ -569,9 +448,7 @@ pub unsafe fn perform_physics(
                             oldcoords.origin = unsafe { point_location(prev) };
                         }
                         coords = unsafe {
-                            svc.call_get_interpolated_position(
-                                dest, oldcoords, start, new_alpha, pause_num,
-                            )?
+                            svc.call_get_interpolated_position(dest, oldcoords, start, new_alpha, pause_num)?
                         };
                         newloc = coords.origin;
                         if unsafe { (*dest).b_constant_speed() }
@@ -580,37 +457,26 @@ pub unsafe fn perform_physics(
                             && !unsafe { (*dest).b_instant_next_path() }
                         {
                             let new_speed = size(sub(newloc, segment)) / actual;
-                            if (new_speed - desired_speed).abs() as f64
-                                > 0.05f64 * desired_speed as f64
-                            {
-                                dest_alpha = old_alpha
-                                    + rate * rate_mod * actual * desired_speed / new_speed;
+                            if (new_speed - desired_speed).abs() as f64 > 0.05f64 * desired_speed as f64 {
+                                dest_alpha = old_alpha + rate * rate_mod * actual * desired_speed / new_speed;
                                 let a = dest_alpha.clamp(0.0, 1.0);
-                                unsafe {
-                                    core::ptr::addr_of_mut!((*this).phys_alpha).write_unaligned(a)
-                                };
+                                unsafe { core::ptr::addr_of_mut!((*this).phys_alpha).write_unaligned(a) };
                                 coords = unsafe {
-                                    svc.call_get_interpolated_position(
-                                        dest, oldcoords, start, a, pause_num,
-                                    )?
+                                    svc.call_get_interpolated_position(dest, oldcoords, start, a, pause_num)?
                                 };
                                 newloc = coords.origin;
                                 if dest_alpha > 1.0
                                     && unsafe {
-                                        core::ptr::addr_of!((*this).remaining_pause)
-                                            .read_unaligned()
+                                        core::ptr::addr_of!((*this).remaining_pause).read_unaligned()
                                     } <= 0.0
                                 {
-                                    actual =
-                                        (rate * rate_mod).mul_add(remaining, -dest_alpha) + 1.0;
+                                    actual = (rate * rate_mod).mul_add(remaining, -dest_alpha) + 1.0;
                                 }
                             }
                         }
                         if unsafe { (*dest).b_face_move_direction() } {
                             coords = rotate_coords(
-                                unsafe {
-                                    direction_rotation(svc, sub(coords.origin, old_location))?
-                                },
+                                unsafe { direction_rotation(svc, sub(coords.origin, old_location))? },
                                 svc,
                             );
                             coords.origin = newloc;
@@ -618,25 +484,18 @@ pub unsafe fn perform_physics(
                     }
                 }
                 if !dest.is_null() && !unsafe { (*dest).b_new_rotation_smoothing() } {
-                    let owner_rot =
-                        unsafe { core::ptr::addr_of!((*owner).rotation).read_unaligned() };
+                    let owner_rot = unsafe { core::ptr::addr_of!((*owner).rotation).read_unaligned() };
                     let current = rotate_coords(owner_rot, svc);
-                    let old_x =
-                        unsafe { core::ptr::addr_of!((*this).old_desired_x).read_unaligned() };
-                    let old_z =
-                        unsafe { core::ptr::addr_of!((*this).old_desired_z).read_unaligned() };
+                    let old_x = unsafe { core::ptr::addr_of!((*this).old_desired_x).read_unaligned() };
+                    let old_z = unsafe { core::ptr::addr_of!((*this).old_desired_z).read_unaligned() };
                     let mut rate_x = div(sub(coords.x_axis, old_x), actual);
                     let mut rate_z = div(sub(coords.z_axis, old_z), actual);
                     unsafe {
-                        core::ptr::addr_of_mut!((*this).old_desired_x)
-                            .write_unaligned(coords.x_axis);
-                        core::ptr::addr_of_mut!((*this).old_desired_z)
-                            .write_unaligned(coords.z_axis);
+                        core::ptr::addr_of_mut!((*this).old_desired_x).write_unaligned(coords.x_axis);
+                        core::ptr::addr_of_mut!((*this).old_desired_z).write_unaligned(coords.z_axis);
                     }
                     let prev = unsafe {
-                        core::ptr::addr_of!((*dest).prev)
-                            .read_unaligned()
-                            .cast::<AInterpolationPoint>()
+                        core::ptr::addr_of!((*dest).prev).read_unaligned().cast::<AInterpolationPoint>()
                     };
                     let smoothing = if prev.is_null() {
                         1.0
@@ -644,10 +503,8 @@ pub unsafe fn perform_physics(
                         let s = unsafe { core::ptr::addr_of!((*prev).smoothing).read_unaligned() };
                         if s == 0.0 { 0.0 } else { 1.0 / s }
                     };
-                    let mut turn_x =
-                        unsafe { core::ptr::addr_of!((*this).turn_rate_x).read_unaligned() };
-                    let mut turn_z =
-                        unsafe { core::ptr::addr_of!((*this).turn_rate_z).read_unaligned() };
+                    let mut turn_x = unsafe { core::ptr::addr_of!((*this).turn_rate_x).read_unaligned() };
+                    let mut turn_z = unsafe { core::ptr::addr_of!((*this).turn_rate_z).read_unaligned() };
                     let smooth_x = div(sub(coords.x_axis, current.x_axis), smoothing);
                     let smooth_z = div(sub(coords.z_axis, current.z_axis), smoothing);
                     if dot(smooth_x, rate_x) <= 0.0 {
@@ -687,26 +544,17 @@ pub unsafe fn perform_physics(
                     let _ = (smooth_x, smooth_z);
                 }
                 if !dest.is_null() {
-                    coords.origin = FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.0,
-                    };
+                    coords.origin = FVector { x: 0.0, y: 0.0, z: 0.0 };
                     let mut hit = blank_hit(1.0);
-                    let delta = sub(newloc, unsafe {
-                        core::ptr::addr_of!((*owner).location).read_unaligned()
-                    });
+                    let delta =
+                        sub(newloc, unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() });
                     let rot = if unsafe { (*owner).b_interpolating_ignore_rot() } {
                         unsafe { core::ptr::addr_of!((*owner).rotation).read_unaligned() }
                     } else {
                         ortho_rotation(coords, svc)
                     };
                     unsafe { svc.move_actor(owner.cast(), &delta, &rot, &mut hit)? };
-                    owner = unsafe {
-                        core::ptr::addr_of!((*actor).owner)
-                            .read_unaligned()
-                            .cast::<AActor>()
-                    };
+                    owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
                     if owner.is_null() {
                         return Ok(());
                     }
@@ -728,28 +576,17 @@ pub unsafe fn perform_physics(
                 } else {
                     unsafe { svc.event_finished_interpolation(this.cast())? };
                 }
-                owner = unsafe {
-                    core::ptr::addr_of!((*actor).owner)
-                        .read_unaligned()
-                        .cast::<AActor>()
-                };
+                owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
                 if owner.is_null() {
                     return Ok(());
                 }
                 dest = unsafe {
-                    core::ptr::addr_of!((*this).dest)
-                        .read_unaligned()
-                        .cast::<AInterpolationPoint>()
+                    core::ptr::addr_of!((*this).dest).read_unaligned().cast::<AInterpolationPoint>()
                 };
                 let instant = unsafe { this.cast::<u8>().add(1008).read() & 1 != 0 };
                 if instant {
-                    unsafe {
-                        this.cast::<u8>()
-                            .add(1008)
-                            .write(this.cast::<u8>().add(1008).read() & !1)
-                    };
-                    old_location =
-                        unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
+                    unsafe { this.cast::<u8>().add(1008).write(this.cast::<u8>().add(1008).read() & !1) };
+                    old_location = unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
                     segment = old_location;
                 }
                 let location = unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() };
@@ -769,25 +606,16 @@ pub unsafe fn perform_physics(
         if desired_speed > 0.0 && new_speed > 1.05 * desired_speed {
             let rotation = unsafe { core::ptr::addr_of!((*owner).rotation).read_unaligned() };
             let factor = desired_speed / new_speed;
-            let delta = add(
-                add(scale(sub(location, old_location), factor), old_location),
-                scale(location, -1.0),
-            );
+            let delta =
+                add(add(scale(sub(location, old_location), factor), old_location), scale(location, -1.0));
             let mut hit = blank_hit(1.0);
             unsafe { svc.move_actor(owner.cast(), &delta, &rotation, &mut hit)? };
-            owner = unsafe {
-                core::ptr::addr_of!((*actor).owner)
-                    .read_unaligned()
-                    .cast::<AActor>()
-            };
+            owner = unsafe { core::ptr::addr_of!((*actor).owner).read_unaligned().cast::<AActor>() };
             if owner.is_null() {
                 return Ok(());
             }
             velocity = div(
-                sub(
-                    unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() },
-                    old_location,
-                ),
+                sub(unsafe { core::ptr::addr_of!((*owner).location).read_unaligned() }, old_location),
                 delta_time,
             );
             unsafe { core::ptr::addr_of_mut!((*owner).velocity).write_unaligned(velocity) };

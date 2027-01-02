@@ -15,20 +15,7 @@ fn run_trailer(seed: u64, w: &[u32]) -> ([u32; OUTPUT_WORDS], String) {
     let middle_ptr = middle.as_mut_ptr() as usize;
     let other_ptr = other.as_mut_ptr() as usize;
     let action = w[19];
-    let bone_coords = [
-        f(w[20]),
-        f(w[21]),
-        f(w[22]),
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0,
-        0.0,
-        1.0,
-    ];
+    let bone_coords = [f(w[20]), f(w[21]), f(w[22]), 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
     with(|s| {
         s.svc = seed;
         s.log.clear();
@@ -41,39 +28,22 @@ fn run_trailer(seed: u64, w: &[u32]) -> ([u32; OUTPUT_WORDS], String) {
         let actor = subject_ptr as *mut AActor;
         let owner = owner_ptr as *mut AActor;
         (*actor).location = v3(&w[0..3]);
-        (*actor).rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*actor).rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*actor).mass = f(w[18]);
         // Match the native harness's live collision flags, not only its callback snapshot.
         (*actor).set_b_block_actors(action == 4);
         (*actor).set_b_collide_world(false);
-        (*actor).owner = if action == 0 {
-            null_mut()
-        } else {
-            owner.cast()
-        };
+        (*actor).owner = if action == 0 { null_mut() } else { owner.cast() };
         (*owner).location = v3(&w[6..9]);
         (*owner).velocity = zero();
-        (*owner).rotation = FRotator {
-            pitch: w[12] as i32,
-            yaw: w[13] as i32,
-            roll: w[14] as i32,
-        };
+        (*owner).rotation = FRotator { pitch: w[12] as i32, yaw: w[13] as i32, roll: w[14] as i32 };
         (*actor).pre_pivot = v3(&w[15..18]);
         (*actor).draw_type = if action == 1 { 1 } else { 2 };
         (*actor).anim_bone = u8::from(action == 2);
         (*actor).set_b_trailer_pre_pivot(action == 1);
         (*actor).set_b_trailer_same_rotation(false);
-        (*owner).mesh = if action == 2 {
-            owner.cast()
-        } else {
-            null_mut()
-        };
-        hp2_engine::physic::dispatch::phys_trailer(actor, &SERVICES, 0.0)
-            .expect("checked physics fixture");
+        (*owner).mesh = if action == 2 { owner.cast() } else { null_mut() };
+        hp2_engine::physic::dispatch::phys_trailer(actor, &SERVICES, 0.0).expect("checked physics fixture");
     }
     let mut out = [0u32; OUTPUT_WORDS];
     unsafe {
@@ -105,22 +75,14 @@ fn original_trailer_cases_replay_state_and_ordered_move_trace() {
         let mut fields = record.split_whitespace();
         assert_eq!(fields.next(), Some("phys_move"));
         let seed = u64::from_str_radix(fields.next().unwrap(), 16).unwrap();
-        let w: Vec<u32> = fields
-            .map(|word| u32::from_str_radix(word, 16).unwrap())
-            .collect();
+        let w: Vec<u32> = fields.map(|word| u32::from_str_radix(word, 16).unwrap()).collect();
         assert_eq!(w.len(), INPUT_WORDS);
-        let expected: Vec<u32> = expected_words
-            .split_whitespace()
-            .map(|word| u32::from_str_radix(word, 16).unwrap())
-            .collect();
+        let expected: Vec<u32> =
+            expected_words.split_whitespace().map(|word| u32::from_str_radix(word, 16).unwrap()).collect();
         assert_eq!(expected.len(), OUTPUT_WORDS);
         let (actual, log) = run_trailer(seed, &w);
         assert_eq!(actual.as_slice(), expected.as_slice(), "seed {seed:016x}");
-        assert_eq!(
-            hex(log.as_bytes()),
-            expected_hex.trim(),
-            "ordered move trace for seed {seed:016x}"
-        );
+        assert_eq!(hex(log.as_bytes()), expected_hex.trim(), "ordered move trace for seed {seed:016x}");
         let action = w[19];
         if action == 0 {
             branches |= 1;

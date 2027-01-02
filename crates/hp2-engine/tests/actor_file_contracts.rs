@@ -29,13 +29,7 @@ unsafe extern "C" fn open(
     archive.opened += 1;
     archive.position = 0;
     archive.writing = writing != 0;
-    unsafe {
-        *out = if archive.missing {
-            std::ptr::null_mut()
-        } else {
-            context
-        }
-    };
+    unsafe { *out = if archive.missing { std::ptr::null_mut() } else { context } };
     0
 }
 
@@ -67,9 +61,7 @@ unsafe extern "C" fn serialize_info_field(
     let info = unsafe { &mut *object.cast::<SaveInfo>() };
     if archive.writing {
         if field < 4 {
-            archive
-                .bytes
-                .extend(info.counts[field as usize].to_le_bytes());
+            archive.bytes.extend(info.counts[field as usize].to_le_bytes());
         } else {
             archive.bytes.extend(&info.level);
         }
@@ -101,10 +93,7 @@ fn services(archive: &mut Archive) -> Hp2ActorFileServices {
 
 #[test]
 fn missing_archive_and_null_load_info_return_false_without_serializing() {
-    let mut archive = Archive {
-        missing: true,
-        ..Archive::default()
-    };
+    let mut archive = Archive { missing: true, ..Archive::default() };
     let services = services(&mut archive);
     assert_eq!(
         unsafe {
@@ -136,15 +125,9 @@ fn missing_archive_and_null_load_info_return_false_without_serializing() {
 
 #[test]
 fn field_failure_propagates_without_serializing_later_fields_or_reporting_success() {
-    let mut archive = Archive {
-        fail_field: Some(2),
-        ..Archive::default()
-    };
+    let mut archive = Archive { fail_field: Some(2), ..Archive::default() };
     let services = services(&mut archive);
-    let mut info = SaveInfo {
-        counts: [7, 8, 9, 10],
-        level: b"not written".to_vec(),
-    };
+    let mut info = SaveInfo { counts: [7, 8, 9, 10], level: b"not written".to_vec() };
     assert_eq!(
         unsafe {
             actor_files::transfer_file(

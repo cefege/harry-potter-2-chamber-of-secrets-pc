@@ -28,10 +28,7 @@ unsafe fn st(status: i32) -> R<()> {
     if status == 0 { Ok(()) } else { Err(Thrown) }
 }
 
-unsafe fn out_i32(
-    f: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32,
-    context: *mut c_void,
-) -> R<i32> {
+unsafe fn out_i32(f: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32, context: *mut c_void) -> R<i32> {
     let mut value = 0;
     unsafe {
         st(f(context, &mut value))?;
@@ -44,10 +41,7 @@ unsafe fn out_i32(
 /// # Safety
 /// `services` and `context` must remain valid for the calls. C++ leaf failures are
 /// represented by nonzero status and never unwind through Rust.
-pub unsafe fn install_native_lookups(
-    services: &Hp2StaticPackagesServices,
-    context: *mut c_void,
-) -> R<()> {
+pub unsafe fn install_native_lookups(services: &Hp2StaticPackagesServices, context: *mut c_void) -> R<()> {
     let capacity = unsafe { out_i32(services.lookup_table_count, context)? };
     for index in 0..capacity {
         unsafe {
@@ -59,18 +53,12 @@ pub unsafe fn install_native_lookups(
     for selector in 0..LOOKUP_COUNT {
         if lookup >= capacity {
             unsafe {
-                st((services.report_error)(
-                    context,
-                    ERROR_LOOKUP_OVERFLOW,
-                    lookup,
-                ))?;
+                st((services.report_error)(context, ERROR_LOOKUP_OVERFLOW, lookup))?;
             }
             return Err(Thrown);
         }
         unsafe {
-            st((services.lookup_table_set_selector)(
-                context, lookup, selector,
-            ))?;
+            st((services.lookup_table_set_selector)(context, lookup, selector))?;
         }
         lookup += 1;
     }
@@ -83,29 +71,17 @@ pub unsafe fn install_native_lookups(
     }
     if lookup >= capacity {
         unsafe {
-            st((services.report_error)(
-                context,
-                ERROR_LOOKUP_NOT_TERMINATED,
-                lookup,
-            ))?;
+            st((services.report_error)(context, ERROR_LOOKUP_NOT_TERMINATED, lookup))?;
         }
         return Err(Thrown);
     }
     let mut is_null = 0;
     unsafe {
-        st((services.lookup_table_is_null)(
-            context,
-            lookup,
-            &mut is_null,
-        ))?;
+        st((services.lookup_table_is_null)(context, lookup, &mut is_null))?;
     }
     if is_null == 0 {
         unsafe {
-            st((services.report_error)(
-                context,
-                ERROR_LOOKUP_NOT_TERMINATED,
-                lookup,
-            ))?;
+            st((services.report_error)(context, ERROR_LOOKUP_NOT_TERMINATED, lookup))?;
         }
         return Err(Thrown);
     }
@@ -116,10 +92,7 @@ pub unsafe fn install_native_lookups(
 ///
 /// # Safety
 /// The native registration leaves must accept selectors 0 through 3.
-pub unsafe fn register_runtime_classes(
-    services: &Hp2StaticPackagesServices,
-    context: *mut c_void,
-) -> R<()> {
+pub unsafe fn register_runtime_classes(services: &Hp2StaticPackagesServices, context: *mut c_void) -> R<()> {
     for selector in 0..4 {
         unsafe {
             st((services.register_runtime)(context, selector))?;
@@ -132,10 +105,7 @@ pub unsafe fn register_runtime_classes(
 ///
 /// # Safety
 /// Available only in a client-package build; the C++ caller preserves that gate.
-pub unsafe fn register_client_classes(
-    services: &Hp2StaticPackagesServices,
-    context: *mut c_void,
-) -> R<()> {
+pub unsafe fn register_client_classes(services: &Hp2StaticPackagesServices, context: *mut c_void) -> R<()> {
     for selector in 0..3 {
         unsafe {
             st((services.register_client)(context, selector))?;
@@ -216,20 +186,14 @@ mod tests {
 
     #[test]
     fn preserves_lookup_reset_order_termination_and_registration_order() {
-        let mut mock = Mock {
-            table: vec![Some(-1); 32],
-            ..Default::default()
-        };
+        let mut mock = Mock { table: vec![Some(-1); 32], ..Default::default() };
         unsafe {
             install_native_lookups(&SVC, (&mut mock as *mut Mock).cast()).unwrap();
             register_runtime_classes(&SVC, (&mut mock as *mut Mock).cast()).unwrap();
             register_client_classes(&SVC, (&mut mock as *mut Mock).cast()).unwrap();
         }
         assert_eq!(mock.clears, (0..32).collect::<Vec<_>>());
-        assert_eq!(
-            mock.sets,
-            (0..LOOKUP_COUNT).map(|i| (i, i)).collect::<Vec<_>>()
-        );
+        assert_eq!(mock.sets, (0..LOOKUP_COUNT).map(|i| (i, i)).collect::<Vec<_>>());
         assert_eq!(
             &mock.table[..LOOKUP_COUNT as usize],
             (0..LOOKUP_COUNT).map(Some).collect::<Vec<_>>().as_slice()
@@ -242,10 +206,7 @@ mod tests {
 
     #[test]
     fn reports_overflow_before_selecting_an_out_of_bounds_lookup() {
-        let mut mock = Mock {
-            table: vec![None; 0],
-            ..Default::default()
-        };
+        let mut mock = Mock { table: vec![None; 0], ..Default::default() };
         assert!(unsafe { install_native_lookups(&SVC, (&mut mock as *mut Mock).cast()) }.is_err());
         assert_eq!(mock.sets, Vec::<(i32, i32)>::new());
         assert_eq!(mock.errors, vec![(ERROR_LOOKUP_OVERFLOW, 0)]);

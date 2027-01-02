@@ -10,41 +10,25 @@ use crate::math::app_sqrt;
 
 #[inline]
 pub fn zero() -> FVector {
-    FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }
+    FVector { x: 0.0, y: 0.0, z: 0.0 }
 }
 
 /// `operator+(const FVector&)`.
 #[inline]
 pub fn add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 /// `operator-(const FVector&)`.
 #[inline]
 pub fn sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 /// `operator*(FLOAT)`.
 #[inline]
 pub fn scale(a: FVector, s: f32) -> FVector {
-    FVector {
-        x: a.x * s,
-        y: a.y * s,
-        z: a.z * s,
-    }
+    FVector { x: a.x * s, y: a.y * s, z: a.z * s }
 }
 
 /// `operator/(FLOAT)`: multiplies by `RScale = 1.f / s`.

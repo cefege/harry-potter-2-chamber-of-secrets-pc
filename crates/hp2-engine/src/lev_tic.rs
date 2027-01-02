@@ -10,8 +10,8 @@ use std::ptr;
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APawn, APlayerPawn, FActorLink, UActorChannel, UChannel, ULevel,
-    UNetConnection, UNetDriver,
+    AActor, ALevelInfo, APawn, APlayerPawn, FActorLink, UActorChannel, UChannel, ULevel, UNetConnection,
+    UNetDriver,
 };
 
 use crate::coords::{self, FRotator};
@@ -30,8 +30,7 @@ pub struct Hp2LevTicServices {
     pub actor_process_state: unsafe extern "C" fn(actor: *mut c_void, delta: f32) -> i32,
     pub actor_perform_physics: unsafe extern "C" fn(actor: *mut c_void, delta: f32) -> i32,
     pub actor_move_smooth: unsafe extern "C" fn(actor: *mut c_void, delta: *const f32) -> i32,
-    pub actor_is_probing:
-        unsafe extern "C" fn(actor: *mut c_void, probe: i32, out: *mut i32) -> i32,
+    pub actor_is_probing: unsafe extern "C" fn(actor: *mut c_void, probe: i32, out: *mut i32) -> i32,
     pub actor_creature_trace_tick: unsafe extern "C" fn(actor: *mut c_void, delta: f32) -> i32,
     pub actor_latent_action: unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
     pub actor_show_self: unsafe extern "C" fn(actor: *mut c_void) -> i32,
@@ -65,12 +64,8 @@ pub struct Hp2LevTicServices {
     pub actor_get_anim:
         unsafe extern "C" fn(actor: *mut c_void, sequence: *const u8, out: *mut *mut c_void) -> i32,
     pub anim_notify_count: unsafe extern "C" fn(seq: *mut c_void, out: *mut i32) -> i32,
-    pub anim_notify_get: unsafe extern "C" fn(
-        seq: *mut c_void,
-        index: i32,
-        out_time: *mut f32,
-        out_function: *mut u8,
-    ) -> i32,
+    pub anim_notify_get:
+        unsafe extern "C" fn(seq: *mut c_void, index: i32, out_time: *mut f32, out_function: *mut u8) -> i32,
     pub actor_find_function:
         unsafe extern "C" fn(actor: *mut c_void, name: *const u8, out: *mut *mut c_void) -> i32,
     pub actor_process_event: unsafe extern "C" fn(actor: *mut c_void, function: *mut c_void) -> i32,
@@ -95,20 +90,13 @@ pub struct Hp2LevTicServices {
     pub actor_no_variables_to_replicate:
         unsafe extern "C" fn(actor: *mut c_void, old_version: *mut c_void, out: *mut i32) -> i32,
     pub actor_check_recent_changes: unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
-    pub actor_class_default_life_span:
-        unsafe extern "C" fn(actor: *mut c_void, out: *mut f32) -> i32,
-    pub actor_class_default_is_static:
-        unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
+    pub actor_class_default_life_span: unsafe extern "C" fn(actor: *mut c_void, out: *mut f32) -> i32,
+    pub actor_class_default_is_static: unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
     pub level_actor_count: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
-    pub level_actor:
-        unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
+    pub level_actor: unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
     pub level_info: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
-    pub level_fast_line_check: unsafe extern "C" fn(
-        level: *mut c_void,
-        end: *const f32,
-        start: *const f32,
-        out: *mut i32,
-    ) -> i32,
+    pub level_fast_line_check:
+        unsafe extern "C" fn(level: *mut c_void, end: *const f32, start: *const f32, out: *mut i32) -> i32,
     pub level_single_line_check: unsafe extern "C" fn(
         level: *mut c_void,
         actor: *mut c_void,
@@ -162,32 +150,25 @@ pub struct Hp2LevTicServices {
     pub level_app_frand: unsafe extern "C" fn(out: *mut f32) -> i32,
     pub driver_tick_dispatch: unsafe extern "C" fn(driver: *mut c_void, delta: f32) -> i32,
     pub driver_tick_flush: unsafe extern "C" fn(driver: *mut c_void) -> i32,
-    pub driver_client_connection_count:
-        unsafe extern "C" fn(driver: *mut c_void, out: *mut i32) -> i32,
+    pub driver_client_connection_count: unsafe extern "C" fn(driver: *mut c_void, out: *mut i32) -> i32,
     pub driver_client_connection:
         unsafe extern "C" fn(driver: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
-    pub conn_is_net_ready:
-        unsafe extern "C" fn(conn: *mut c_void, saturate: i32, out: *mut i32) -> i32,
+    pub conn_is_net_ready: unsafe extern "C" fn(conn: *mut c_void, saturate: i32, out: *mut i32) -> i32,
     pub conn_sent_temp_count: unsafe extern "C" fn(conn: *mut c_void, out: *mut i32) -> i32,
-    pub conn_sent_temp_set_net_tag:
-        unsafe extern "C" fn(conn: *mut c_void, index: i32, net_tag: i32) -> i32,
+    pub conn_sent_temp_set_net_tag: unsafe extern "C" fn(conn: *mut c_void, index: i32, net_tag: i32) -> i32,
     pub conn_sent_temp_index:
         unsafe extern "C" fn(conn: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
     pub conn_actor_channel:
         unsafe extern "C" fn(conn: *mut c_void, actor: *mut c_void, out: *mut *mut c_void) -> i32,
-    pub conn_create_actor_channel:
-        unsafe extern "C" fn(conn: *mut c_void, out: *mut *mut c_void) -> i32,
-    pub conn_set_channel_actor:
-        unsafe extern "C" fn(channel: *mut c_void, actor: *mut c_void) -> i32,
+    pub conn_create_actor_channel: unsafe extern "C" fn(conn: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub conn_set_channel_actor: unsafe extern "C" fn(channel: *mut c_void, actor: *mut c_void) -> i32,
     pub conn_package_map_class_index:
         unsafe extern "C" fn(conn: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
     pub conn_replicate_player_channels: unsafe extern "C" fn(conn: *mut c_void) -> i32,
     pub channel_recent_count: unsafe extern "C" fn(channel: *mut c_void, out: *mut i32) -> i32,
-    pub channel_recent_first:
-        unsafe extern "C" fn(channel: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub channel_recent_first: unsafe extern "C" fn(channel: *mut c_void, out: *mut *mut c_void) -> i32,
     pub channel_dirty_count: unsafe extern "C" fn(channel: *mut c_void, out: *mut i32) -> i32,
-    pub channel_is_net_ready:
-        unsafe extern "C" fn(channel: *mut c_void, saturate: i32, out: *mut i32) -> i32,
+    pub channel_is_net_ready: unsafe extern "C" fn(channel: *mut c_void, saturate: i32, out: *mut i32) -> i32,
     pub channel_replicate_actor: unsafe extern "C" fn(channel: *mut c_void) -> i32,
     pub channel_close: unsafe extern "C" fn(channel: *mut c_void) -> i32,
     pub level_cleanup_destroyed: unsafe extern "C" fn(level: *mut c_void) -> i32,
@@ -199,8 +180,7 @@ pub struct Hp2LevTicServices {
     pub level_gmem: unsafe extern "C" fn(out: *mut *mut c_void) -> i32,
     pub level_info_pauser_empty: unsafe extern "C" fn(info: *mut c_void, out: *mut i32) -> i32,
     pub check_enabled: unsafe extern "C" fn(out: *mut i32) -> i32,
-    pub mem_push:
-        unsafe extern "C" fn(mem: *mut c_void, size: u64, count: i32, out: *mut *mut c_void) -> i32,
+    pub mem_push: unsafe extern "C" fn(mem: *mut c_void, size: u64, count: i32, out: *mut *mut c_void) -> i32,
     pub tick_actor_scoped: unsafe extern "C" fn(
         actor: *mut c_void,
         delta: f32,
@@ -223,12 +203,8 @@ pub struct Hp2LevTicServices {
     pub level_tick_net_server: unsafe extern "C" fn(level: *mut c_void, delta: f32) -> i32,
     pub level_tick_demo_record: unsafe extern "C" fn(level: *mut c_void, delta: f32) -> i32,
     pub level_tick_demo_playback: unsafe extern "C" fn(level: *mut c_void, delta: f32) -> i32,
-    pub level_server_tick_client: unsafe extern "C" fn(
-        level: *mut c_void,
-        connection: *mut c_void,
-        delta: f32,
-        out: *mut i32,
-    ) -> i32,
+    pub level_server_tick_client:
+        unsafe extern "C" fn(level: *mut c_void, connection: *mut c_void, delta: f32, out: *mut i32) -> i32,
     pub guard_scope: unsafe extern "C" fn(
         scope: i32,
         context: *mut c_void,
@@ -244,13 +220,11 @@ pub struct Hp2LevTicServices {
     ) -> i32,
     pub channel_iterator_valid: unsafe extern "C" fn(iterator: *mut c_void, out: *mut i32) -> i32,
     pub channel_iterator_next: unsafe extern "C" fn(iterator: *mut c_void) -> i32,
-    pub channel_iterator_value:
-        unsafe extern "C" fn(iterator: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub channel_iterator_value: unsafe extern "C" fn(iterator: *mut c_void, out: *mut *mut c_void) -> i32,
     pub root_movement_scoped: unsafe extern "C" fn(actor: *mut c_void) -> i32,
 }
 
-const _: () =
-    assert!(std::mem::size_of::<Hp2LevTicServices>() == 102 * std::mem::size_of::<usize>());
+const _: () = assert!(std::mem::size_of::<Hp2LevTicServices>() == 102 * std::mem::size_of::<usize>());
 
 /// Native stack-owned trace state. No engine object is borrowed across callbacks.
 #[repr(C)]
@@ -276,56 +250,35 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn actor_event(
-        &self,
-        actor: *mut c_void,
-        event: i32,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn actor_event(&self, actor: *mut c_void, event: i32, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.actor_event)(actor, event, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn actor_process_state(
-        &self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn actor_process_state(&self, actor: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.actor_process_state)(actor, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn actor_perform_physics(
-        &self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn actor_perform_physics(&self, actor: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.actor_perform_physics)(actor, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn actor_move_smooth(
-        &self,
-        actor: *mut c_void,
-        delta: *const f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn actor_move_smooth(&self, actor: *mut c_void, delta: *const f32) -> Result<(), i32> {
         let status = unsafe { (self.actor_move_smooth)(actor, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn actor_is_probing(
-        &self,
-        actor: *mut c_void,
-        probe: i32,
-    ) -> Result<i32, i32> {
+    pub(crate) unsafe fn actor_is_probing(&self, actor: *mut c_void, probe: i32) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.actor_is_probing)(actor, probe, out.as_mut_ptr()) };
         if status != 0 {
@@ -333,11 +286,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn actor_creature_trace_tick(
-        &self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn actor_creature_trace_tick(&self, actor: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.actor_creature_trace_tick)(actor, delta) };
         if status != 0 {
             return Err(status);
@@ -373,19 +322,14 @@ impl Hp2LevTicServices {
         rotation: *mut i32,
     ) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe {
-            (self.actor_event_player_calc_view)(viewer, location, rotation, out.as_mut_ptr())
-        };
+        let status =
+            unsafe { (self.actor_event_player_calc_view)(viewer, location, rotation, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn player_read_input(
-        &self,
-        player: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn player_read_input(&self, player: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.player_read_input)(player, delta) };
         if status != 0 {
             return Err(status);
@@ -544,9 +488,8 @@ impl Hp2LevTicServices {
         view_pos: *mut f32,
     ) -> Result<f32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe {
-            (self.actor_update_frequency)(actor, viewer, view_dir, view_pos, out.as_mut_ptr())
-        };
+        let status =
+            unsafe { (self.actor_update_frequency)(actor, viewer, view_dir, view_pos, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -572,8 +515,7 @@ impl Hp2LevTicServices {
         old_version: *mut c_void,
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.actor_no_variables_to_replicate)(actor, old_version, out.as_mut_ptr()) };
+        let status = unsafe { (self.actor_no_variables_to_replicate)(actor, old_version, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -587,10 +529,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn actor_class_default_life_span(
-        &self,
-        actor: *mut c_void,
-    ) -> Result<f32, i32> {
+    pub(crate) unsafe fn actor_class_default_life_span(&self, actor: *mut c_void) -> Result<f32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.actor_class_default_life_span)(actor, out.as_mut_ptr()) };
         if status != 0 {
@@ -598,10 +537,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn actor_class_default_is_static(
-        &self,
-        actor: *mut c_void,
-    ) -> Result<i32, i32> {
+    pub(crate) unsafe fn actor_class_default_is_static(&self, actor: *mut c_void) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.actor_class_default_is_static)(actor, out.as_mut_ptr()) };
         if status != 0 {
@@ -617,11 +553,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn level_actor(
-        &self,
-        level: *mut c_void,
-        index: i32,
-    ) -> Result<*mut c_void, i32> {
+    pub(crate) unsafe fn level_actor(&self, level: *mut c_void, index: i32) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.level_actor)(level, index, out.as_mut_ptr()) };
         if status != 0 {
@@ -694,8 +626,7 @@ impl Hp2LevTicServices {
         end: *const f32,
         node_flags: i32,
     ) -> Result<(), i32> {
-        let status =
-            unsafe { (self.level_model_line_check)(level, out_location, start, end, node_flags) };
+        let status = unsafe { (self.level_model_line_check)(level, out_location, start, end, node_flags) };
         if status != 0 {
             return Err(status);
         }
@@ -713,16 +644,7 @@ impl Hp2LevTicServices {
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe {
-            (self.level_move_actor)(
-                level,
-                actor,
-                mv,
-                rotation,
-                hit,
-                out_time,
-                out_normal,
-                out.as_mut_ptr(),
-            )
+            (self.level_move_actor)(level, actor, mv, rotation, hit, out_time, out_normal, out.as_mut_ptr())
         };
         if status != 0 {
             return Err(status);
@@ -758,8 +680,7 @@ impl Hp2LevTicServices {
         zone_number: i32,
     ) -> Result<f32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.level_zone_time_since_render)(level, zone_number, out.as_mut_ptr()) };
+        let status = unsafe { (self.level_zone_time_since_render)(level, zone_number, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -777,22 +698,14 @@ impl Hp2LevTicServices {
         unsafe { (*level.cast::<ULevel>()).num_pv += 1 };
         Ok(())
     }
-    pub(crate) unsafe fn level_cycles_clock(
-        &self,
-        level: *mut c_void,
-        which: i32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_cycles_clock(&self, level: *mut c_void, which: i32) -> Result<(), i32> {
         let status = unsafe { (self.level_cycles_clock)(level, which) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_cycles_unclock(
-        &self,
-        level: *mut c_void,
-        which: i32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_cycles_unclock(&self, level: *mut c_void, which: i32) -> Result<(), i32> {
         let status = unsafe { (self.level_cycles_unclock)(level, which) };
         if status != 0 {
             return Err(status);
@@ -850,21 +763,14 @@ impl Hp2LevTicServices {
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_engine_set_progress_empty(
-        &self,
-        level: *mut c_void,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_engine_set_progress_empty(&self, level: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.level_engine_set_progress_empty)(level) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_engine_client_travel(
-        &self,
-        level: *mut c_void,
-        url: i32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_engine_client_travel(&self, level: *mut c_void, url: i32) -> Result<(), i32> {
         let status = unsafe { (self.level_engine_client_travel)(level, url) };
         if status != 0 {
             return Err(status);
@@ -882,11 +788,7 @@ impl Hp2LevTicServices {
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_send_net_stats(
-        &self,
-        level: *mut c_void,
-        updated: i32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_send_net_stats(&self, level: *mut c_void, updated: i32) -> Result<(), i32> {
         let status = unsafe { (self.level_send_net_stats)(level, updated) };
         if status != 0 {
             return Err(status);
@@ -925,24 +827,15 @@ impl Hp2LevTicServices {
         Ok(unsafe { out.assume_init() })
     }
     pub(crate) unsafe fn driver_time(&self, driver: *mut c_void) -> Result<i64, i32> {
-        Ok(i64::from_ne_bytes(unsafe {
-            (*driver.cast::<UNetDriver>()).time
-        }))
+        Ok(i64::from_ne_bytes(unsafe { (*driver.cast::<UNetDriver>()).time }))
     }
-    pub(crate) unsafe fn driver_spawn_priority_seconds(
-        &self,
-        driver: *mut c_void,
-    ) -> Result<f32, i32> {
+    pub(crate) unsafe fn driver_spawn_priority_seconds(&self, driver: *mut c_void) -> Result<f32, i32> {
         Ok(unsafe { (*driver.cast::<UNetDriver>()).spawn_priority_seconds })
     }
     pub(crate) unsafe fn driver_relevant_timeout(&self, driver: *mut c_void) -> Result<f32, i32> {
         Ok(unsafe { (*driver.cast::<UNetDriver>()).relevant_timeout })
     }
-    pub(crate) unsafe fn driver_tick_dispatch(
-        &self,
-        driver: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn driver_tick_dispatch(&self, driver: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.driver_tick_dispatch)(driver, delta) };
         if status != 0 {
             return Err(status);
@@ -956,16 +849,10 @@ impl Hp2LevTicServices {
         }
         Ok(())
     }
-    pub(crate) unsafe fn driver_server_connection(
-        &self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    pub(crate) unsafe fn driver_server_connection(&self, driver: *mut c_void) -> Result<*mut c_void, i32> {
         Ok(unsafe { (*driver.cast::<UNetDriver>()).server_connection })
     }
-    pub(crate) unsafe fn driver_client_connection_count(
-        &self,
-        driver: *mut c_void,
-    ) -> Result<i32, i32> {
+    pub(crate) unsafe fn driver_client_connection_count(&self, driver: *mut c_void) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.driver_client_connection_count)(driver, out.as_mut_ptr()) };
         if status != 0 {
@@ -994,11 +881,7 @@ impl Hp2LevTicServices {
     pub(crate) unsafe fn conn_driver(&self, conn: *mut c_void) -> Result<*mut c_void, i32> {
         Ok(unsafe { (*conn.cast::<UNetConnection>()).driver })
     }
-    pub(crate) unsafe fn conn_is_net_ready(
-        &self,
-        conn: *mut c_void,
-        saturate: i32,
-    ) -> Result<i32, i32> {
+    pub(crate) unsafe fn conn_is_net_ready(&self, conn: *mut c_void, saturate: i32) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.conn_is_net_ready)(conn, saturate, out.as_mut_ptr()) };
         if status != 0 {
@@ -1007,15 +890,9 @@ impl Hp2LevTicServices {
         Ok(unsafe { out.assume_init() })
     }
     pub(crate) unsafe fn conn_last_receive_time(&self, conn: *mut c_void) -> Result<i64, i32> {
-        Ok(i64::from_ne_bytes(unsafe {
-            (*conn.cast::<UNetConnection>()).last_receive_time
-        }))
+        Ok(i64::from_ne_bytes(unsafe { (*conn.cast::<UNetConnection>()).last_receive_time }))
     }
-    pub(crate) unsafe fn conn_set_last_rep_time(
-        &self,
-        conn: *mut c_void,
-        time: i64,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn conn_set_last_rep_time(&self, conn: *mut c_void, time: i64) -> Result<(), i32> {
         unsafe { (*conn.cast::<UNetConnection>()).last_rep_time = time.to_ne_bytes() };
         Ok(())
     }
@@ -1074,10 +951,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn conn_create_actor_channel(
-        &self,
-        conn: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    pub(crate) unsafe fn conn_create_actor_channel(&self, conn: *mut c_void) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.conn_create_actor_channel)(conn, out.as_mut_ptr()) };
         if status != 0 {
@@ -1108,10 +982,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn conn_replicate_player_channels(
-        &self,
-        conn: *mut c_void,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn conn_replicate_player_channels(&self, conn: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.conn_replicate_player_channels)(conn) };
         if status != 0 {
             return Err(status);
@@ -1119,14 +990,10 @@ impl Hp2LevTicServices {
         Ok(())
     }
     pub(crate) unsafe fn channel_last_update_time(&self, channel: *mut c_void) -> Result<i64, i32> {
-        Ok(i64::from_ne_bytes(unsafe {
-            (*channel.cast::<UActorChannel>()).last_update_time
-        }))
+        Ok(i64::from_ne_bytes(unsafe { (*channel.cast::<UActorChannel>()).last_update_time }))
     }
     pub(crate) unsafe fn channel_relevant_time(&self, channel: *mut c_void) -> Result<i64, i32> {
-        Ok(i64::from_ne_bytes(unsafe {
-            (*channel.cast::<UActorChannel>()).relevant_time
-        }))
+        Ok(i64::from_ne_bytes(unsafe { (*channel.cast::<UActorChannel>()).relevant_time }))
     }
     pub(crate) unsafe fn channel_set_relevant_time(
         &self,
@@ -1144,10 +1011,7 @@ impl Hp2LevTicServices {
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn channel_recent_first(
-        &self,
-        channel: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    pub(crate) unsafe fn channel_recent_first(&self, channel: *mut c_void) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.channel_recent_first)(channel, out.as_mut_ptr()) };
         if status != 0 {
@@ -1213,9 +1077,7 @@ impl Hp2LevTicServices {
         Ok(unsafe { out.assume_init() })
     }
     pub(crate) unsafe fn conn_last_rep_time(&self, conn: *mut c_void) -> Result<i64, i32> {
-        Ok(i64::from_ne_bytes(unsafe {
-            (*conn.cast::<UNetConnection>()).last_rep_time
-        }))
+        Ok(i64::from_ne_bytes(unsafe { (*conn.cast::<UNetConnection>()).last_rep_time }))
     }
     pub(crate) unsafe fn check_failed(&self, expr: *const c_char, line: i32) -> Result<(), i32> {
         let status = unsafe { (self.check_failed)(expr, line) };
@@ -1291,9 +1153,8 @@ impl Hp2LevTicServices {
         root: *const c_char,
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe {
-            (self.tick_actor_scoped)(actor, delta, tick_type, relation, root, out.as_mut_ptr())
-        };
+        let status =
+            unsafe { (self.tick_actor_scoped)(actor, delta, tick_type, relation, root, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -1308,9 +1169,8 @@ impl Hp2LevTicServices {
         frame_timing: i32,
         frame_start: i64,
     ) -> Result<(), i32> {
-        let status = unsafe {
-            (self.level_tick_scoped)(level, tick_type, delta, info, frame_timing, frame_start)
-        };
+        let status =
+            unsafe { (self.level_tick_scoped)(level, tick_type, delta, info, frame_timing, frame_start) };
         if status != 0 {
             return Err(status);
         }
@@ -1322,51 +1182,34 @@ impl Hp2LevTicServices {
         connection: *mut c_void,
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.server_tick_client_scoped)(level, connection, out.as_mut_ptr()) };
+        let status = unsafe { (self.server_tick_client_scoped)(level, connection, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
         Ok(unsafe { out.assume_init() })
     }
-    pub(crate) unsafe fn level_tick_net_client(
-        &self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_tick_net_client(&self, level: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.level_tick_net_client)(level, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_tick_net_server(
-        &self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_tick_net_server(&self, level: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.level_tick_net_server)(level, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_tick_demo_record(
-        &self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_tick_demo_record(&self, level: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.level_tick_demo_record)(level, delta) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    pub(crate) unsafe fn level_tick_demo_playback(
-        &self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), i32> {
+    pub(crate) unsafe fn level_tick_demo_playback(&self, level: *mut c_void, delta: f32) -> Result<(), i32> {
         let status = unsafe { (self.level_tick_demo_playback)(level, delta) };
         if status != 0 {
             return Err(status);
@@ -1380,8 +1223,7 @@ impl Hp2LevTicServices {
         delta: f32,
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.level_server_tick_client)(level, connection, delta, out.as_mut_ptr()) };
+        let status = unsafe { (self.level_server_tick_client)(level, connection, delta, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -1419,8 +1261,7 @@ impl Hp2LevTicServices {
         actor_count: i32,
         max_rate: f32,
     ) -> Result<(), i32> {
-        let status =
-            unsafe { (self.conn_send_stats)(level, connection, kind, actor_count, max_rate) };
+        let status = unsafe { (self.conn_send_stats)(level, connection, kind, actor_count, max_rate) };
         if status != 0 {
             return Err(status);
         }
@@ -1444,10 +1285,7 @@ impl Hp2LevTicServices {
         }
         Ok(())
     }
-    pub(crate) unsafe fn channel_iterator_value(
-        &self,
-        iterator: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    pub(crate) unsafe fn channel_iterator_value(&self, iterator: *mut c_void) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe { (self.channel_iterator_value)(iterator, out.as_mut_ptr()) };
         if status != 0 {
@@ -1483,18 +1321,9 @@ pub(crate) unsafe fn guarded<T, F: FnMut() -> Result<T, i32>>(
             }
         }
     }
-    let mut context = Context {
-        f,
-        value: std::mem::MaybeUninit::uninit(),
-        panic: None,
-    };
-    let result = unsafe {
-        svc.guard_scope(
-            scope,
-            (&mut context as *mut Context<T, F>).cast(),
-            invoke::<T, F>,
-        )
-    };
+    let mut context = Context { f, value: std::mem::MaybeUninit::uninit(), panic: None };
+    let result =
+        unsafe { svc.guard_scope(scope, (&mut context as *mut Context<T, F>).cast(), invoke::<T, F>) };
     if let Some(panic) = context.panic {
         std::panic::resume_unwind(panic);
     }
@@ -1609,10 +1438,7 @@ pub(crate) unsafe fn make_priority_with<O: crate::lev_tic_net::LevelTickNetOps>(
             let time = if channel.is_null() {
                 ops.driver_spawn_priority_seconds(driver)?
             } else {
-                ftime_sub(
-                    ops.driver_time(driver)?,
-                    ops.channel_last_update_time(channel)?,
-                )
+                ftime_sub(ops.driver_time(driver)?, ops.channel_last_update_time(channel)?)
             };
             let mut dot_val: f32 = 0.0;
             if (*a).b_always_relevant() {
@@ -1642,11 +1468,7 @@ pub(crate) unsafe fn make_priority_with<O: crate::lev_tic_net::LevelTickNetOps>(
             if (*a).b_net_optional() {
                 priority = priority.wrapping_sub(3_000_000);
             }
-            Ok(ActorPriority {
-                priority,
-                actor,
-                channel,
-            })
+            Ok(ActorPriority { priority, actor, channel })
         })
     }
 }
@@ -1691,13 +1513,7 @@ pub(crate) unsafe fn actor_can_see_with<O: crate::lev_tic_net::LevelTickNetOps>(
                 && (*(*a).owner.cast::<AActor>()).b_is_pawn()
                 && actor == (*(*a).owner.cast::<APawn>()).weapon
             {
-                return actor_can_see_with(
-                    ops,
-                    (*a).owner,
-                    real_viewer,
-                    viewer,
-                    src_location,
-                );
+                return actor_can_see_with(ops, (*a).owner, real_viewer, viewer, src_location);
             }
             if ((*a).b_hidden() || (*a).b_only_owner_see())
                 && !(*a).b_block_players()
@@ -1758,26 +1574,10 @@ pub(crate) unsafe fn rotator_vector_with<O: crate::lev_tic_net::LevelTickNetOps>
         coords::mul_coords(
             &mut c,
             &hp2_abi::FCoords {
-                origin: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                x_axis: FVector {
-                    x: 1.0,
-                    y: -0.0,
-                    z: 0.0,
-                },
-                y_axis: FVector {
-                    x: -0.0,
-                    y: cr,
-                    z: sr,
-                },
-                z_axis: FVector {
-                    x: 0.0,
-                    y: -sr,
-                    z: cr,
-                },
+                origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                x_axis: FVector { x: 1.0, y: -0.0, z: 0.0 },
+                y_axis: FVector { x: -0.0, y: cr, z: sr },
+                z_axis: FVector { x: 0.0, y: -sr, z: cr },
             },
         );
         let cp = ops.gmath_cos_tab(rot.pitch)?;
@@ -1785,26 +1585,10 @@ pub(crate) unsafe fn rotator_vector_with<O: crate::lev_tic_net::LevelTickNetOps>
         coords::mul_coords(
             &mut c,
             &hp2_abi::FCoords {
-                origin: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                x_axis: FVector {
-                    x: cp,
-                    y: 0.0,
-                    z: -sp,
-                },
-                y_axis: FVector {
-                    x: 0.0,
-                    y: 1.0,
-                    z: -0.0,
-                },
-                z_axis: FVector {
-                    x: sp,
-                    y: 0.0,
-                    z: cp,
-                },
+                origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                x_axis: FVector { x: cp, y: 0.0, z: -sp },
+                y_axis: FVector { x: 0.0, y: 1.0, z: -0.0 },
+                z_axis: FVector { x: sp, y: 0.0, z: cp },
             },
         );
         let cy = ops.gmath_cos_tab(rot.yaw)?;
@@ -1812,26 +1596,10 @@ pub(crate) unsafe fn rotator_vector_with<O: crate::lev_tic_net::LevelTickNetOps>
         coords::mul_coords(
             &mut c,
             &hp2_abi::FCoords {
-                origin: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                x_axis: FVector {
-                    x: cy,
-                    y: -sy,
-                    z: -0.0,
-                },
-                y_axis: FVector {
-                    x: sy,
-                    y: cy,
-                    z: 0.0,
-                },
-                z_axis: FVector {
-                    x: -0.0,
-                    y: 0.0,
-                    z: 1.0,
-                },
+                origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                x_axis: FVector { x: cy, y: -sy, z: -0.0 },
+                y_axis: FVector { x: sy, y: cy, z: 0.0 },
+                z_axis: FVector { x: -0.0, y: 0.0, z: 1.0 },
             },
         );
         Ok(c.x_axis)
@@ -1851,24 +1619,13 @@ pub unsafe fn level_tick(
 ) -> Result<(), i32> {
     unsafe {
         let frame_timing = svc.level_frame_timing_enabled()? != 0;
-        let frame_start = if frame_timing {
-            svc.level_frame_timing_now()?
-        } else {
-            0
-        };
+        let frame_start = if frame_timing { svc.level_frame_timing_now()? } else { 0 };
         // The native FTime stays alive until ULevel::Tick exits. Its sole field
         // has the same signed 64-bit representation as this checked time sample.
         frame_start_storage.write(frame_start);
         let info = svc.level_info(level)?;
         svc.level_init_stats(level)?;
-        svc.level_tick_scoped(
-            level,
-            tick_type,
-            delta_seconds,
-            info,
-            frame_timing as i32,
-            frame_start,
-        )?;
+        svc.level_tick_scoped(level, tick_type, delta_seconds, info, frame_timing as i32, frame_start)?;
         Ok(())
     }
 }
@@ -1882,24 +1639,11 @@ pub(crate) trait LevelTickOps {
         F: FnOnce(&mut Self) -> Result<T, Self::Error>;
     unsafe fn init_runaway(&mut self) -> Result<(), Self::Error>;
     unsafe fn seconds_per_cycle(&mut self) -> Result<f32, Self::Error>;
-    unsafe fn driver_tick(&mut self, driver: *mut c_void, delta: f32)
-        -> Result<(), Self::Error>;
-    unsafe fn driver_server_connection(
-        &mut self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, Self::Error>;
-    unsafe fn connection_open(&mut self, connection: *mut c_void)
-        -> Result<bool, Self::Error>;
-    unsafe fn tick_net_client(
-        &mut self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
-    unsafe fn tick_demo_playback(
-        &mut self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
+    unsafe fn driver_tick(&mut self, driver: *mut c_void, delta: f32) -> Result<(), Self::Error>;
+    unsafe fn driver_server_connection(&mut self, driver: *mut c_void) -> Result<*mut c_void, Self::Error>;
+    unsafe fn connection_open(&mut self, connection: *mut c_void) -> Result<bool, Self::Error>;
+    unsafe fn tick_net_client(&mut self, level: *mut c_void, delta: f32) -> Result<(), Self::Error>;
+    unsafe fn tick_demo_playback(&mut self, level: *mut c_void, delta: f32) -> Result<(), Self::Error>;
     unsafe fn hash_tick(&mut self, level: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn update_time(&mut self, info: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn players_only(&mut self, info: *mut c_void) -> Result<bool, Self::Error>;
@@ -1908,11 +1652,7 @@ pub(crate) trait LevelTickOps {
     unsafe fn actor_cycles_end(&mut self, level: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn startup_trace(&mut self, level: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn actor_count(&mut self, level: *mut c_void) -> Result<i32, Self::Error>;
-    unsafe fn actor_at(
-        &mut self,
-        level: *mut c_void,
-        index: i32,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn actor_at(&mut self, level: *mut c_void, index: i32) -> Result<*mut c_void, Self::Error>;
     unsafe fn tick_actor(
         &mut self,
         actor: *mut c_void,
@@ -1927,29 +1667,12 @@ pub(crate) trait LevelTickOps {
     unsafe fn actor_always_tick(&mut self, actor: *mut c_void) -> bool;
     unsafe fn player_pawn(&mut self, actor: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn pawn_player(&mut self, actor: *mut c_void) -> *mut c_void;
-    unsafe fn player_read_input(
-        &mut self,
-        player: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
-    unsafe fn player_input_event(
-        &mut self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
-    unsafe fn zero_input_floats(&mut self, actor: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn tick_net_server(
-        &mut self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
+    unsafe fn player_read_input(&mut self, player: *mut c_void, delta: f32) -> Result<(), Self::Error>;
+    unsafe fn player_input_event(&mut self, actor: *mut c_void, delta: f32) -> Result<(), Self::Error>;
+    unsafe fn zero_input_floats(&mut self, actor: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn tick_net_server(&mut self, level: *mut c_void, delta: f32) -> Result<(), Self::Error>;
     unsafe fn driver_flush(&mut self, driver: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn tick_demo_record(
-        &mut self,
-        level: *mut c_void,
-        delta: f32,
-    ) -> Result<(), Self::Error>;
+    unsafe fn tick_demo_record(&mut self, level: *mut c_void, delta: f32) -> Result<(), Self::Error>;
     unsafe fn finish(
         &mut self,
         level: *mut c_void,
@@ -1995,11 +1718,7 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             let demo = (*lv).base.demo_rec_driver;
             if !demo.is_null() {
                 ops.driver_tick(demo, delta)?;
-                if !{
-                    ops.driver_server_connection((*lv).base.demo_rec_driver)?
-                }
-                .is_null()
-                {
+                if !{ ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null() {
                     ops.tick_demo_playback(level, delta)?;
                 }
             }
@@ -2019,25 +1738,17 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
             (*lv).time_seconds = time.to_ne_bytes();
             (*info_ref).time_seconds = ftime_get_float(time);
             ops.update_time(info)?;
-            tick_type = if ops.players_only(info)? {
-                LEVELTICK_VIEWPORTS_ONLY
-            } else {
-                tick_type
-            };
+            tick_type = if ops.players_only(info)? { LEVELTICK_VIEWPORTS_ONLY } else { tick_type };
             Ok(())
         })?;
 
         ops.actor_cycles_begin(level)?;
-        if tick_type != LEVELTICK_TIME_ONLY
-            && ops.pauser_empty(info)?
-            && {
-                (*lv).base.net_driver.is_null()
-                    || {
-                        let conn = ops.driver_server_connection((*lv).base.net_driver)?;
-                        conn.is_null() || ops.connection_open(conn)?
-                    }
+        if tick_type != LEVELTICK_TIME_ONLY && ops.pauser_empty(info)? && {
+            (*lv).base.net_driver.is_null() || {
+                let conn = ops.driver_server_connection((*lv).base.net_driver)?;
+                conn.is_null() || ops.connection_open(conn)?
             }
-        {
+        } {
             ops.guarded(4, |ops| {
                 ops.clear_newly_spawned(level);
                 ops.startup_trace(level)?;
@@ -2074,11 +1785,7 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
                     } else {
                         ptr::null_mut()
                     };
-                    let player = if pawn.is_null() {
-                        ptr::null_mut()
-                    } else {
-                        ops.pawn_player(actor)
-                    };
+                    let player = if pawn.is_null() { ptr::null_mut() } else { ops.pawn_player(actor) };
                     if !player.is_null() {
                         // Clear only mouse history before script callbacks: MenuTick can
                         // unpause or destroy the pawn during PlayerInput.
@@ -2114,8 +1821,7 @@ pub(crate) unsafe fn level_tick_body_with<O: LevelTickOps>(
         ops.guarded(7, |ops| {
             let demo = (*lv).base.demo_rec_driver;
             if !demo.is_null() {
-                if { ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null()
-                {
+                if { ops.driver_server_connection((*lv).base.demo_rec_driver)? }.is_null() {
                     ops.tick_demo_record(level, delta)?;
                 }
                 ops.driver_flush((*lv).base.demo_rec_driver)?;
@@ -2156,10 +1862,7 @@ impl LevelTickOps for NativeLevelTickOps<'_> {
     unsafe fn driver_tick(&mut self, driver: *mut c_void, delta: f32) -> Result<(), i32> {
         unsafe { self.svc.driver_tick_dispatch(driver, delta) }
     }
-    unsafe fn driver_server_connection(
-        &mut self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn driver_server_connection(&mut self, driver: *mut c_void) -> Result<*mut c_void, i32> {
         unsafe { self.svc.driver_server_connection(driver) }
     }
     unsafe fn connection_open(&mut self, connection: *mut c_void) -> Result<bool, i32> {
@@ -2178,18 +1881,10 @@ impl LevelTickOps for NativeLevelTickOps<'_> {
         unsafe { self.svc.level_update_time(info) }
     }
     unsafe fn players_only(&mut self, info: *mut c_void) -> Result<bool, i32> {
-        unsafe {
-            self.svc
-                .level_info_players_only(info)
-                .map(|value| value != 0)
-        }
+        unsafe { self.svc.level_info_players_only(info).map(|value| value != 0) }
     }
     unsafe fn pauser_empty(&mut self, info: *mut c_void) -> Result<bool, i32> {
-        unsafe {
-            self.svc
-                .level_info_pauser_empty(info)
-                .map(|value| value != 0)
-        }
+        unsafe { self.svc.level_info_pauser_empty(info).map(|value| value != 0) }
     }
     unsafe fn actor_cycles_begin(&mut self, level: *mut c_void) -> Result<(), i32> {
         unsafe { self.svc.level_cycles_clock(level, 0) }
@@ -2206,21 +1901,8 @@ impl LevelTickOps for NativeLevelTickOps<'_> {
     unsafe fn actor_at(&mut self, level: *mut c_void, index: i32) -> Result<*mut c_void, i32> {
         unsafe { self.svc.level_actor(level, index) }
     }
-    unsafe fn tick_actor(
-        &mut self,
-        actor: *mut c_void,
-        delta: f32,
-        tick_type: i32,
-    ) -> Result<i32, i32> {
-        unsafe {
-            self.svc.tick_actor_scoped(
-                actor,
-                delta,
-                tick_type,
-                ptr::null(),
-                c"dynamic".as_ptr(),
-            )
-        }
+    unsafe fn tick_actor(&mut self, actor: *mut c_void, delta: f32, tick_type: i32) -> Result<i32, i32> {
+        unsafe { self.svc.tick_actor_scoped(actor, delta, tick_type, ptr::null(), c"dynamic".as_ptr()) }
     }
     unsafe fn clear_newly_spawned(&mut self, level: *mut c_void) {
         unsafe {
@@ -2313,7 +1995,6 @@ pub unsafe fn level_tick_body(
         )
     }
 }
-
 
 /// Engine-owned state-frame values used by `AActor::ProcessState`.
 #[repr(C)]
@@ -2471,7 +2152,15 @@ pub unsafe fn actor_can_see(
     viewer: *mut c_void,
     src_location: FVector,
 ) -> Result<bool, i32> {
-    unsafe { actor_can_see_with(&crate::lev_tic_net::NativeNetTickOps(svc), actor, real_viewer, viewer, src_location) }
+    unsafe {
+        actor_can_see_with(
+            &crate::lev_tic_net::NativeNetTickOps(svc),
+            actor,
+            real_viewer,
+            viewer,
+            src_location,
+        )
+    }
 }
 
 #[cfg(test)]

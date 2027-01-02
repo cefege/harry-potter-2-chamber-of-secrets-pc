@@ -111,8 +111,7 @@ pub struct Hp2ParticleFxServices {
     pub mesh_tri_verts: unsafe extern "C" fn(a0: *mut c_void, a1: i32, a2: *mut i32) -> i32,
     pub pattern_num_points: unsafe extern "C" fn(a0: *mut c_void, result: *mut i32) -> i32,
     pub pattern_point: unsafe extern "C" fn(a0: *mut c_void, a1: i32, a2: *mut c_void) -> i32,
-    pub palette_color0:
-        unsafe extern "C" fn(a0: *mut c_void, a1: *mut c_void, result: *mut i32) -> i32,
+    pub palette_color0: unsafe extern "C" fn(a0: *mut c_void, a1: *mut c_void, result: *mut i32) -> i32,
     pub list_start: unsafe extern "C" fn(a0: *mut c_void, result: *mut *mut c_void) -> i32,
     pub list_next: unsafe extern "C" fn(a0: *mut c_void, result: *mut *mut c_void) -> i32,
     pub list_add: unsafe extern "C" fn(a0: *mut c_void, a1: *const c_void) -> i32,
@@ -120,12 +119,10 @@ pub struct Hp2ParticleFxServices {
     pub list_remove_all: unsafe extern "C" fn(a0: *mut c_void) -> i32,
     pub list_remove_from_front: unsafe extern "C" fn(a0: *mut c_void) -> i32,
     pub list_size: unsafe extern "C" fn(a0: *mut c_void, result: *mut i32) -> i32,
-    pub list_get_particle:
-        unsafe extern "C" fn(a0: *mut c_void, a1: i32, result: *mut *mut c_void) -> i32,
+    pub list_get_particle: unsafe extern "C" fn(a0: *mut c_void, a1: i32, result: *mut *mut c_void) -> i32,
     pub list_update_box: unsafe extern "C" fn(a0: *mut c_void) -> i32,
     pub list_world_box: unsafe extern "C" fn(a0: *mut c_void, a1: *mut c_void) -> i32,
-    pub emit_particles_shell:
-        unsafe extern "C" fn(a0: *mut c_void, a1: f32, result: *mut i32) -> i32,
+    pub emit_particles_shell: unsafe extern "C" fn(a0: *mut c_void, a1: f32, result: *mut i32) -> i32,
     pub update_shell: unsafe extern "C" fn(a0: *mut c_void, a1: f32, result: *mut i32) -> i32,
     pub stat_clock_update: unsafe extern "C" fn() -> i32,
     pub stat_unclock_update: unsafe extern "C" fn() -> i32,
@@ -140,8 +137,7 @@ pub struct Hp2ParticleFxServices {
         params: *const c_void,
         result: *mut i32,
     ) -> i32,
-    pub mesh_vertex:
-        unsafe extern "C" fn(vertices: *mut c_void, index: i32, out: *mut FVector) -> i32,
+    pub mesh_vertex: unsafe extern "C" fn(vertices: *mut c_void, index: i32, out: *mut FVector) -> i32,
     pub with_mesh_vertices: unsafe extern "C" fn(
         *mut AParticleFX,
         unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
@@ -175,7 +171,16 @@ pub trait ParticleFxOps {
     /// `ULevel` and `system` to the live `AParticleFX` that owns the particle. Call on the engine
     /// thread; for the native table, `self` must be the published `GHp2ParticleFxServices` whose
     /// function pointers are live.
-    unsafe fn update_particle(&self, particle: *mut UParticle, gravity: FVector, damping: f32, wind: FVector, level: *mut c_void, tick: f32, system: *mut c_void) -> Result<bool, i32>;
+    unsafe fn update_particle(
+        &self,
+        particle: *mut UParticle,
+        gravity: FVector,
+        damping: f32,
+        wind: FVector,
+        level: *mut c_void,
+        tick: f32,
+        system: *mut c_void,
+    ) -> Result<bool, i32>;
     /// Runs `body` once with a temporary particle constructed at `position`.
     ///
     /// # Safety
@@ -183,7 +188,11 @@ pub trait ParticleFxOps {
     /// `body` is valid only for that call and must not escape it. Call on the engine thread; for
     /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
     /// pointers are live.
-    unsafe fn with_particle_scope<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(&self, position: *const FVector, body: F) -> Result<T, i32>;
+    unsafe fn with_particle_scope<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(
+        &self,
+        position: *const FVector,
+        body: F,
+    ) -> Result<T, i32>;
     /// Runs `body` once with the owner mesh's vertex array for `fx`.
     ///
     /// # Safety
@@ -191,7 +200,11 @@ pub trait ParticleFxOps {
     /// array handed to `body` is valid only for that call and must not escape it. Call on the
     /// engine thread; for the native table, `self` must be the published `GHp2ParticleFxServices`
     /// whose function pointers are live.
-    unsafe fn with_mesh_scope<T, F: FnMut(*mut c_void) -> Result<T, i32>>(&self, fx: *mut AParticleFX, body: F) -> Result<T, i32>;
+    unsafe fn with_mesh_scope<T, F: FnMut(*mut c_void) -> Result<T, i32>>(
+        &self,
+        fx: *mut AParticleFX,
+        body: F,
+    ) -> Result<T, i32>;
     /// `AParticleFX::UpdateParticles` through the owner's shell.
     ///
     /// # Safety
@@ -222,7 +235,13 @@ pub trait ParticleFxOps {
     /// `FVector`, and `params` null or a readable `FParticleParams`. Call on the engine thread; for
     /// the native table, `self` must be the published `GHp2ParticleFxServices` whose function
     /// pointers are live.
-    unsafe fn add_particle_shell(&self, fx: *mut c_void, id: i32, pos: *const c_void, params: *const c_void) -> Result<i32, i32>;
+    unsafe fn add_particle_shell(
+        &self,
+        fx: *mut c_void,
+        id: i32,
+        pos: *const c_void,
+        params: *const c_void,
+    ) -> Result<i32, i32>;
     /// Reads vertex `index` from a mesh vertex array into `out`.
     ///
     /// # Safety
@@ -479,38 +498,57 @@ impl ParticleFxOps for Hp2ParticleFxServices {
     unsafe fn app_frand(&self) -> Result<f32, i32> {
         unsafe { (*self.particle).app_frand() }
     }
-    fn sin_tab(&self, index: i32) -> f32 { unsafe { ((*self.particle).sin_tab)(index) } }
-    fn cos_tab(&self, index: i32) -> f32 { unsafe { ((*self.particle).cos_tab)(index) } }
+    fn sin_tab(&self, index: i32) -> f32 {
+        unsafe { ((*self.particle).sin_tab)(index) }
+    }
+    fn cos_tab(&self, index: i32) -> f32 {
+        unsafe { ((*self.particle).cos_tab)(index) }
+    }
     unsafe fn total_wind(&self, level: *mut c_void, location: FVector) -> Result<FVector, i32> {
         let mut out = vec::zero();
-        unsafe { (*self.particle).total_wind(level, ptr::from_ref(&location).cast(), ptr::from_mut(&mut out).cast())?; }
+        unsafe {
+            (*self.particle).total_wind(
+                level,
+                ptr::from_ref(&location).cast(),
+                ptr::from_mut(&mut out).cast(),
+            )?;
+        }
         Ok(out)
     }
-    unsafe fn update_particle(&self, p: *mut UParticle, gravity: FVector, damping: f32, wind: FVector, level: *mut c_void, tick: f32, system: *mut c_void) -> Result<bool, i32> {
+    unsafe fn update_particle(
+        &self,
+        p: *mut UParticle,
+        gravity: FVector,
+        damping: f32,
+        wind: FVector,
+        level: *mut c_void,
+        tick: f32,
+        system: *mut c_void,
+    ) -> Result<bool, i32> {
         unsafe { particle::update(p, gravity, damping, wind, level, tick, system, &*self.particle) }
     }
-    unsafe fn with_particle_scope<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(&self, position: *const FVector, body: F) -> Result<T, i32> {
+    unsafe fn with_particle_scope<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(
+        &self,
+        position: *const FVector,
+        body: F,
+    ) -> Result<T, i32> {
         unsafe { with_native_particle(self, position, body) }
     }
-    unsafe fn with_mesh_scope<T, F: FnMut(*mut c_void) -> Result<T, i32>>(&self, fx: *mut AParticleFX, body: F) -> Result<T, i32> {
+    unsafe fn with_mesh_scope<T, F: FnMut(*mut c_void) -> Result<T, i32>>(
+        &self,
+        fx: *mut AParticleFX,
+        body: F,
+    ) -> Result<T, i32> {
         unsafe { with_mesh_vertices(self, fx, body) }
     }
     unsafe fn update_particles_shell(&self, fx: *mut c_void, tick: f32) -> Result<(), i32> {
         let status = unsafe { (self.update_particles_shell)(fx, tick) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn get_sys_params_shell(
-        &self,
-        fx: *mut c_void,
-        buffer: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn get_sys_params_shell(&self, fx: *mut c_void, buffer: *mut c_void) -> Result<*mut c_void, i32> {
         let mut result = MaybeUninit::<*mut c_void>::uninit();
         let status = unsafe { (self.get_sys_params_shell)(fx, buffer, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn get_params_shell(&self, sys: *const c_void, params: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.get_params_shell)(sys, params) };
@@ -525,232 +563,207 @@ impl ParticleFxOps for Hp2ParticleFxServices {
     ) -> Result<i32, i32> {
         let mut result = MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.add_particle_shell)(fx, id, pos, params, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
-    unsafe fn mesh_vertex(
-        &self,
-        vertices: *mut c_void,
-        index: i32,
-        out: *mut FVector,
-    ) -> Result<(), i32> {
+    unsafe fn mesh_vertex(&self, vertices: *mut c_void, index: i32, out: *mut FVector) -> Result<(), i32> {
         let status = unsafe { (self.mesh_vertex)(vertices, index, out) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
     #[inline]
-    unsafe fn app_frand_range(&self, a0: f32, a1: f32) -> Result<f32, i32> { let mut result = MaybeUninit::<f32>::uninit();
-    let status = unsafe { (self.app_frand_range)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn app_frand_range(&self, a0: f32, a1: f32) -> Result<f32, i32> {
+        let mut result = MaybeUninit::<f32>::uninit();
+        let status = unsafe { (self.app_frand_range)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn app_rand_range_int(&self, a0: i32, a1: i32) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.app_rand_range_int)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn app_rand_range_int(&self, a0: i32, a1: i32) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.app_rand_range_int)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn app_exp(&self, a0: f64) -> Result<f64, i32> { let mut result = MaybeUninit::<f64>::uninit();
-    let status = unsafe { (self.app_exp)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn app_exp(&self, a0: f64) -> Result<f64, i32> {
+        let mut result = MaybeUninit::<f64>::uninit();
+        let status = unsafe { (self.app_exp)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn sqrt_approx(&self, a0: f32) -> Result<f32, i32> { let mut result = MaybeUninit::<f32>::uninit();
-    let status = unsafe { (self.sqrt_approx)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn sqrt_approx(&self, a0: f32) -> Result<f32, i32> {
+        let mut result = MaybeUninit::<f32>::uninit();
+        let status = unsafe { (self.sqrt_approx)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn sin_float(&self, a0: f32) -> Result<f32, i32> { let mut result = MaybeUninit::<f32>::uninit();
-    let status = unsafe { (self.sin_float)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn sin_float(&self, a0: f32) -> Result<f32, i32> {
+        let mut result = MaybeUninit::<f32>::uninit();
+        let status = unsafe { (self.sin_float)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn cos_float(&self, a0: f32) -> Result<f32, i32> { let mut result = MaybeUninit::<f32>::uninit();
-    let status = unsafe { (self.cos_float)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn cos_float(&self, a0: f32) -> Result<f32, i32> {
+        let mut result = MaybeUninit::<f32>::uninit();
+        let status = unsafe { (self.cos_float)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn actor_to_local(&self, a0: *mut c_void,
-    a1: *mut c_void,) -> Result<(), i32> { let status = unsafe { (self.actor_to_local)(a0, a1) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn actor_to_local(&self, a0: *mut c_void, a1: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.actor_to_local)(a0, a1) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn actor_zone_gravity(&self, a0: *mut c_void,
-    a1: *mut c_void,) -> Result<(), i32> { let status = unsafe { (self.actor_zone_gravity)(a0, a1) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn actor_zone_gravity(&self, a0: *mut c_void, a1: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.actor_zone_gravity)(a0, a1) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn actor_lod_bias(&self, a0: *mut c_void) -> Result<f32, i32> { let mut result = MaybeUninit::<f32>::uninit();
-    let status = unsafe { (self.actor_lod_bias)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn actor_lod_bias(&self, a0: *mut c_void) -> Result<f32, i32> {
+        let mut result = MaybeUninit::<f32>::uninit();
+        let status = unsafe { (self.actor_lod_bias)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn level_time_seconds(&self, a0: *mut c_void) -> Result<f64, i32> { let mut result = MaybeUninit::<f64>::uninit();
-    let status = unsafe { (self.level_time_seconds)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn level_time_seconds(&self, a0: *mut c_void) -> Result<f64, i32> {
+        let mut result = MaybeUninit::<f64>::uninit();
+        let status = unsafe { (self.level_time_seconds)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn level_destroy_actor(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.level_destroy_actor)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn level_destroy_actor(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.level_destroy_actor)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn is_editor(&self) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.is_editor)(result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn is_editor(&self) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.is_editor)(result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn sync_owner_transient(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.sync_owner_transient)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn sync_owner_transient(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.sync_owner_transient)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn parent_defaults(&self, a0: *mut c_void) -> Result<*mut c_void, i32> { let mut result = MaybeUninit::<*mut c_void>::uninit();
-    let status = unsafe { (self.parent_defaults)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn parent_defaults(&self, a0: *mut c_void) -> Result<*mut c_void, i32> {
+        let mut result = MaybeUninit::<*mut c_void>::uninit();
+        let status = unsafe { (self.parent_defaults)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn mesh_render_box(&self, a0: *mut c_void,
-    a1: *mut c_void,) -> Result<(), i32> { let status = unsafe { (self.mesh_render_box)(a0, a1) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn mesh_render_box(&self, a0: *mut c_void, a1: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.mesh_render_box)(a0, a1) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
 
     #[inline]
-    unsafe fn mesh_num_tris(&self, a0: *mut c_void) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.mesh_num_tris)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn mesh_num_tris(&self, a0: *mut c_void) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.mesh_num_tris)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn mesh_tri_verts(&self, a0: *mut c_void,
-    a1: i32,
-    a2: *mut i32,) -> Result<(), i32> { let status = unsafe { (self.mesh_tri_verts)(a0, a1, a2) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn mesh_tri_verts(&self, a0: *mut c_void, a1: i32, a2: *mut i32) -> Result<(), i32> {
+        let status = unsafe { (self.mesh_tri_verts)(a0, a1, a2) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn pattern_num_points(&self, a0: *mut c_void) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.pattern_num_points)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn pattern_num_points(&self, a0: *mut c_void) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.pattern_num_points)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn pattern_point(&self, a0: *mut c_void,
-    a1: i32,
-    a2: *mut c_void,) -> Result<(), i32> { let status = unsafe { (self.pattern_point)(a0, a1, a2) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn pattern_point(&self, a0: *mut c_void, a1: i32, a2: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.pattern_point)(a0, a1, a2) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn palette_color0(&self, a0: *mut c_void,
-    a1: *mut c_void,) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.palette_color0)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn palette_color0(&self, a0: *mut c_void, a1: *mut c_void) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.palette_color0)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_start(&self, a0: *mut c_void) -> Result<*mut c_void, i32> { let mut result = MaybeUninit::<*mut c_void>::uninit();
-    let status = unsafe { (self.list_start)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn list_start(&self, a0: *mut c_void) -> Result<*mut c_void, i32> {
+        let mut result = MaybeUninit::<*mut c_void>::uninit();
+        let status = unsafe { (self.list_start)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_next(&self, a0: *mut c_void) -> Result<*mut c_void, i32> { let mut result = MaybeUninit::<*mut c_void>::uninit();
-    let status = unsafe { (self.list_next)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn list_next(&self, a0: *mut c_void) -> Result<*mut c_void, i32> {
+        let mut result = MaybeUninit::<*mut c_void>::uninit();
+        let status = unsafe { (self.list_next)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_add(&self, a0: *mut c_void, a1: *const c_void) -> Result<(), i32> { let status = unsafe { (self.list_add)(a0, a1) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_add(&self, a0: *mut c_void, a1: *const c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_add)(a0, a1) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_remove_current(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.list_remove_current)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_remove_current(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_remove_current)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_remove_all(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.list_remove_all)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_remove_all(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_remove_all)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_remove_from_front(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.list_remove_from_front)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_remove_from_front(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_remove_from_front)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_size(&self, a0: *mut c_void) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.list_size)(a0, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn list_size(&self, a0: *mut c_void) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.list_size)(a0, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_get_particle(&self, a0: *mut c_void,
-    a1: i32,) -> Result<*mut c_void, i32> { let mut result = MaybeUninit::<*mut c_void>::uninit();
-    let status = unsafe { (self.list_get_particle)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn list_get_particle(&self, a0: *mut c_void, a1: i32) -> Result<*mut c_void, i32> {
+        let mut result = MaybeUninit::<*mut c_void>::uninit();
+        let status = unsafe { (self.list_get_particle)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_update_box(&self, a0: *mut c_void) -> Result<(), i32> { let status = unsafe { (self.list_update_box)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_update_box(&self, a0: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_update_box)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn list_world_box(&self, a0: *mut c_void,
-    a1: *mut c_void,) -> Result<(), i32> { let status = unsafe { (self.list_world_box)(a0, a1) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn list_world_box(&self, a0: *mut c_void, a1: *mut c_void) -> Result<(), i32> {
+        let status = unsafe { (self.list_world_box)(a0, a1) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn emit_particles_shell(&self, a0: *mut c_void, a1: f32) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.emit_particles_shell)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn emit_particles_shell(&self, a0: *mut c_void, a1: f32) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.emit_particles_shell)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn update_shell(&self, a0: *mut c_void, a1: f32) -> Result<i32, i32> { let mut result = MaybeUninit::<i32>::uninit();
-    let status = unsafe { (self.update_shell)(a0, a1, result.as_mut_ptr()) };
-    if status == 0 {
-        Ok(unsafe { result.assume_init() })
-    } else {
-        Err(status)
-    } }
+    unsafe fn update_shell(&self, a0: *mut c_void, a1: f32) -> Result<i32, i32> {
+        let mut result = MaybeUninit::<i32>::uninit();
+        let status = unsafe { (self.update_shell)(a0, a1, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn stat_clock_update(&self) -> Result<(), i32> { let status = unsafe { (self.stat_clock_update)() };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn stat_clock_update(&self) -> Result<(), i32> {
+        let status = unsafe { (self.stat_clock_update)() };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn stat_unclock_update(&self) -> Result<(), i32> { let status = unsafe { (self.stat_unclock_update)() };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn stat_unclock_update(&self) -> Result<(), i32> {
+        let status = unsafe { (self.stat_unclock_update)() };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
     #[inline]
-    unsafe fn stat_particles_emitted(&self, a0: i32) -> Result<(), i32> { let status = unsafe { (self.stat_particles_emitted)(a0) };
-    if status == 0 { Ok(()) } else { Err(status) } }
+    unsafe fn stat_particles_emitted(&self, a0: i32) -> Result<(), i32> {
+        let status = unsafe { (self.stat_particles_emitted)(a0) };
+        if status == 0 { Ok(()) } else { Err(status) }
+    }
 }
 
 static mut PARTICLE_FX_SERVICES: Option<Hp2ParticleFxServices> = None;
@@ -791,22 +804,10 @@ unsafe fn with_native_particle<T, F: FnMut(*mut UParticle) -> Result<T, i32>>(
             Err(status) => status,
         }
     }
-    let mut context = Context {
-        body,
-        result: MaybeUninit::uninit(),
-    };
-    let status = unsafe {
-        (svc.with_particle)(
-            position,
-            invoke::<T, F>,
-            (&mut context as *mut Context<T, F>).cast(),
-        )
-    };
-    if status == 0 {
-        Ok(unsafe { context.result.assume_init() })
-    } else {
-        Err(status)
-    }
+    let mut context = Context { body, result: MaybeUninit::uninit() };
+    let status =
+        unsafe { (svc.with_particle)(position, invoke::<T, F>, (&mut context as *mut Context<T, F>).cast()) };
+    if status == 0 { Ok(unsafe { context.result.assume_init() }) } else { Err(status) }
 }
 unsafe fn with_mesh_vertices<T, F: FnMut(*mut c_void) -> Result<T, i32>>(
     svc: &Hp2ParticleFxServices,
@@ -830,22 +831,10 @@ unsafe fn with_mesh_vertices<T, F: FnMut(*mut c_void) -> Result<T, i32>>(
             Err(status) => status,
         }
     }
-    let mut context = Context {
-        body,
-        result: MaybeUninit::uninit(),
-    };
-    let status = unsafe {
-        (svc.with_mesh_vertices)(
-            fx,
-            invoke::<T, F>,
-            (&mut context as *mut Context<T, F>).cast(),
-        )
-    };
-    if status == 0 {
-        Ok(unsafe { context.result.assume_init() })
-    } else {
-        Err(status)
-    }
+    let mut context = Context { body, result: MaybeUninit::uninit() };
+    let status =
+        unsafe { (svc.with_mesh_vertices)(fx, invoke::<T, F>, (&mut context as *mut Context<T, F>).cast()) };
+    if status == 0 { Ok(unsafe { context.result.assume_init() }) } else { Err(status) }
 }
 
 type Col = [u8; 4];
@@ -920,23 +909,13 @@ fn deg_to_rad(x: f32) -> f32 {
 }
 
 fn zero_coords() -> FCoords {
-    FCoords {
-        origin: vec::zero(),
-        x_axis: vec::zero(),
-        y_axis: vec::zero(),
-        z_axis: vec::zero(),
-    }
+    FCoords { origin: vec::zero(), x_axis: vec::zero(), y_axis: vec::zero(), z_axis: vec::zero() }
 }
 
 /// `FColor::Plane()` (UnTex.h:108–111). W is dropped, so the result has W = 0.
 #[inline]
 fn color_plane(c: Col) -> FPlane {
-    FPlane {
-        x: f32::from(c[0]) / 255.0,
-        y: f32::from(c[1]) / 255.0,
-        z: f32::from(c[2]) / 255.0,
-        w: 0.0,
-    }
+    FPlane { x: f32::from(c[0]) / 255.0, y: f32::from(c[1]) / 255.0, z: f32::from(c[2]) / 255.0, w: 0.0 }
 }
 
 /// `FColor::FColor(const FPlane&)` (UnTex.h:62–67).
@@ -969,12 +948,7 @@ fn col_of(c: FColor) -> Col {
 
 #[inline]
 fn fcolor_of(c: Col) -> FColor {
-    FColor {
-        r: c[0],
-        g: c[1],
-        b: c[2],
-        a: c[3],
-    }
+    FColor { r: c[0], g: c[1], b: c[2], a: c[3] }
 }
 
 /// `ExpandBy(FBox&, FVector)` (file-local, TU L105–119).
@@ -987,11 +961,7 @@ fn expand_by_vec(b: &mut Aabb, v: FVector) {
 
 /// `FBox::ExpandBy(float W)`.
 fn expand_by_w(b: &Aabb, w: f32) -> Aabb {
-    Aabb {
-        min: vec::sub(b.min, fvec(w, w, w)),
-        max: vec::add(b.max, fvec(w, w, w)),
-        valid: b.valid,
-    }
+    Aabb { min: vec::sub(b.min, fvec(w, w, w)), max: vec::add(b.max, fvec(w, w, w)), valid: b.valid }
 }
 
 /// `FBox(const FCoords&)`: the box spanned by the origin plus each axis.
@@ -1015,19 +985,12 @@ fn aabb_from_coords(c: &FCoords) -> Aabb {
             mn.z += a.z;
         }
     }
-    Aabb {
-        min: mn,
-        max: mx,
-        valid: true,
-    }
+    Aabb { min: mn, max: mx, valid: true }
 }
 
 /// `FBox(const FBox& Box, const FCoords& C)`.
 fn aabb_transform(b: &Aabb, c: &FCoords) -> Aabb {
-    aabb_from_coords(&coords::box_times_coords(
-        &Aabb::from_min_max(b.min, b.max),
-        c,
-    ))
+    aabb_from_coords(&coords::box_times_coords(&Aabb::from_min_max(b.min, b.max), c))
 }
 
 /// `FBox::GetCoords()`.
@@ -1074,10 +1037,7 @@ unsafe fn fx_to_world(loc: FVector, rot: FRotator, svc: &impl ParticleFxOps) -> 
     {
         let sin = |i: i32| svc.sin_tab(i);
         let cos = |i: i32| svc.cos_tab(i);
-        let trig = Trig {
-            sin: &sin,
-            cos: &cos,
-        };
+        let trig = Trig { sin: &sin, cos: &cos };
         let mut c = coords::unit_coords();
         coords::mul_vec(&mut c, loc);
         coords::mul_rot(&mut c, rot, &trig);
@@ -1103,11 +1063,7 @@ unsafe fn to_local(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<FCo
 ///
 /// # Safety
 /// `level` must be a live `ULevel` pointer.
-unsafe fn total_wind(
-    svc: &impl ParticleFxOps,
-    level: *mut c_void,
-    loc: FVector,
-) -> Result<FVector, i32> {
+unsafe fn total_wind(svc: &impl ParticleFxOps, level: *mut c_void, loc: FVector) -> Result<FVector, i32> {
     unsafe { svc.total_wind(level, loc) }
 }
 
@@ -1116,10 +1072,7 @@ unsafe fn total_wind(
 ///
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
-unsafe fn system_gravity(
-    fx: *mut AParticleFX,
-    svc: &impl ParticleFxOps,
-) -> Result<FVector, i32> {
+unsafe fn system_gravity(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> Result<FVector, i32> {
     Ok({
         unsafe {
             let mut zg = vec::zero();
@@ -1138,11 +1091,7 @@ unsafe fn world_box(svc: &impl ParticleFxOps, list: *mut c_void) -> Result<Aabb,
         unsafe {
             let mut b: FBox = std::mem::zeroed();
             svc.list_world_box(list, (&mut b as *mut FBox).cast())?;
-            Aabb {
-                min: b.min,
-                max: b.max,
-                valid: b.is_valid != 0,
-            }
+            Aabb { min: b.min, max: b.max, valid: b.is_valid != 0 }
         }
     })
 }
@@ -1151,11 +1100,7 @@ unsafe fn world_box(svc: &impl ParticleFxOps, list: *mut c_void) -> Result<Aabb,
 ///
 /// # Safety
 /// `pat` must be a live `UGesture`; `i` must be in range.
-unsafe fn pattern_point(
-    svc: &impl ParticleFxOps,
-    pat: *mut c_void,
-    i: i32,
-) -> Result<FVector, i32> {
+unsafe fn pattern_point(svc: &impl ParticleFxOps, pat: *mut c_void, i: i32) -> Result<FVector, i32> {
     Ok({
         unsafe {
             let mut v = vec::zero();
@@ -1191,11 +1136,7 @@ unsafe fn rand_color(p: FColorParams, s: &impl ParticleFxOps) -> Result<Col, i32
         unsafe {
             let rand = p.rand;
             let base = p.base;
-            if rand != [0; 4] {
-                col_add(base, col_mul(rand, frand(s)?))
-            } else {
-                base
-            }
+            if rand != [0; 4] { col_add(base, col_mul(rand, frand(s)?)) } else { base }
         }
     })
 }
@@ -1244,18 +1185,8 @@ pub unsafe fn get_sys_params(
             let nf = &mut *buf;
             let pf = &*parent;
             let inv = 1.0 - pb;
-            blend_f(
-                &mut nf.angular_spread_width,
-                pf.angular_spread_width,
-                inv,
-                pb,
-            );
-            blend_f(
-                &mut nf.angular_spread_height,
-                pf.angular_spread_height,
-                inv,
-                pb,
-            );
+            blend_f(&mut nf.angular_spread_width, pf.angular_spread_width, inv, pb);
+            blend_f(&mut nf.angular_spread_height, pf.angular_spread_height, inv, pb);
             blend_f(&mut nf.source_width, pf.source_width, inv, pb);
             blend_f(&mut nf.source_depth, pf.source_depth, inv, pb);
             blend_f(&mut nf.source_height, pf.source_height, inv, pb);
@@ -1304,15 +1235,9 @@ pub unsafe fn get_params(
             (*o).color_end = fcolor_of(rand_color((*s).color_end, svc)?);
             let size_rand = frand(svc)?;
             // Fused: SizeWidth.Base + SizeRand*SizeWidth.Rand
-            (*o).size_width = (*s)
-                .size_width
-                .rand
-                .mul_add(size_rand, (*s).size_width.base);
+            (*o).size_width = (*s).size_width.rand.mul_add(size_rand, (*s).size_width.base);
             // Fused: SizeLength.Base + SizeRand*SizeLength.Rand
-            (*o).size_length = (*s)
-                .size_length
-                .rand
-                .mul_add(size_rand, (*s).size_length.base);
+            (*o).size_length = (*s).size_length.rand.mul_add(size_rand, (*s).size_length.base);
             (*o).size_end_scale = rand_value((*s).size_end_scale, svc)?;
         }
     };
@@ -1362,14 +1287,10 @@ pub unsafe fn add_particle(
                 (*part).lifetime = (*p).lifetime;
                 if (*part).lifetime > 0.01 {
                     // Fused: (SizeWidth*SizeEndScale - SizeWidth)
-                    (*part).width_delta = (*p)
-                        .size_width
-                        .mul_add((*p).size_end_scale, -(*p).size_width)
-                        / (*part).lifetime;
-                    (*part).length_delta = (*p)
-                        .size_length
-                        .mul_add((*p).size_end_scale, -(*p).size_length)
-                        / (*part).lifetime;
+                    (*part).width_delta =
+                        (*p).size_width.mul_add((*p).size_end_scale, -(*p).size_width) / (*part).lifetime;
+                    (*part).length_delta =
+                        (*p).size_length.mul_add((*p).size_end_scale, -(*p).size_length) / (*part).lifetime;
                 } else {
                     (*part).width_delta = 0.0;
                     (*part).length_delta = 0.0;
@@ -1409,12 +1330,7 @@ pub unsafe fn add_particle(
                 }
 
                 let palette = (*fx).color_palette;
-                let mut palette_plane = FPlane {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                    w: 0.0,
-                };
+                let mut palette_plane = FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
                 if !palette.is_null()
                     && svc.palette_color0(palette, (&mut palette_plane as *mut FPlane).cast())? != 0
                 {
@@ -1425,12 +1341,9 @@ pub unsafe fn add_particle(
                         let color_recip = 1.0f32 / 255.0 * life_recip;
                         let cs = col_of((*p).color_start);
                         let ce = col_of((*p).color_end);
-                        (*part).color_delta.x =
-                            (i32::from(ce[0]) - i32::from(cs[0])) as f32 * color_recip;
-                        (*part).color_delta.y =
-                            (i32::from(ce[1]) - i32::from(cs[1])) as f32 * color_recip;
-                        (*part).color_delta.z =
-                            (i32::from(ce[2]) - i32::from(cs[2])) as f32 * color_recip;
+                        (*part).color_delta.x = (i32::from(ce[0]) - i32::from(cs[0])) as f32 * color_recip;
+                        (*part).color_delta.y = (i32::from(ce[1]) - i32::from(cs[1])) as f32 * color_recip;
+                        (*part).color_delta.z = (i32::from(ce[2]) - i32::from(cs[2])) as f32 * color_recip;
                     } else {
                         (*part).color_delta.x = 0.0;
                         (*part).color_delta.y = 0.0;
@@ -1458,11 +1371,7 @@ pub unsafe fn add_particle(
 ///
 /// # Safety
 /// `fx` must point to a live `AParticleFX` with a valid particle list.
-pub unsafe fn emit_particles(
-    fx: *mut AParticleFX,
-    tick: f32,
-    svc: &impl ParticleFxOps,
-) -> Result<i32, i32> {
+pub unsafe fn emit_particles(fx: *mut AParticleFX, tick: f32, svc: &impl ParticleFxOps) -> Result<i32, i32> {
     Ok({
         unsafe {
             (*fx).emit_delay += tick;
@@ -1496,8 +1405,7 @@ pub unsafe fn emit_particles(
                 let n = std::cmp::min(f as i32, num - 2);
                 let del = vec::sub(pattern_point(svc, pat, n)?, pattern_point(svc, pat, n + 1)?);
                 emissions =
-                    vec::size(del) * (*fx).base.draw_scale * period.rand * ((num - 1) as f32)
-                        / emissions;
+                    vec::size(del) * (*fx).base.draw_scale * period.rand * ((num - 1) as f32) / emissions;
             } else {
                 emissions = vec::size(emit_delta) / emissions;
             }
@@ -1535,8 +1443,7 @@ pub unsafe fn emit_particles(
                 if new_particles > (*fx).particles_alive {
                     new_particles = (*fx).particles_alive;
                 }
-                let excess =
-                    new_particles + svc.list_size((*fx).particle_list)? - (*fx).particles_alive;
+                let excess = new_particles + svc.list_size((*fx).particle_list)? - (*fx).particles_alive;
                 for _ in 0..excess {
                     svc.list_remove_from_front((*fx).particle_list)?;
                 }
@@ -1546,27 +1453,19 @@ pub unsafe fn emit_particles(
             let system_gravity = system_gravity(fx, svc)?;
             let mut system_wind = vec::zero();
             if (*fx).damping * (*fx).wind_modifier > 0.0 {
-                system_wind = vec::scale(
-                    total_wind(svc, level, (*fx).base.location)?,
-                    (*fx).wind_modifier,
-                );
+                system_wind = vec::scale(total_wind(svc, level, (*fx).base.location)?, (*fx).wind_modifier);
             }
 
             svc.with_mesh_scope(fx, |verts| {
                 let mut sys_buf = MaybeUninit::<AParticleFX>::uninit();
-                let sys = svc
-                    .get_sys_params_shell(fx.cast(), sys_buf.as_mut_ptr().cast())?
-                    .cast::<AParticleFX>();
+                let sys =
+                    svc.get_sys_params_shell(fx.cast(), sys_buf.as_mut_ptr().cast())?.cast::<AParticleFX>();
 
                 for i in 0..new_particles {
                     svc.get_params_shell(sys.cast(), (&mut new_params as *mut FParams).cast())?;
 
                     let delta = if (*fx).distribution == DIST_UNIFORM {
-                        if emissions > 0.0 {
-                            (i + 1) as f32 / emissions
-                        } else {
-                            0.0
-                        }
+                        if emissions > 0.0 { (i + 1) as f32 / emissions } else { 0.0 }
                     } else {
                         frand(svc)?
                     };
@@ -1579,14 +1478,12 @@ pub unsafe fn emit_particles(
                             return Ok(());
                         }
 
-                        
                         let world_dir = if (*fx).distribution == DIST_OWNER_MESH
                             && !(*fx).base.owner.is_null()
                             && !(*(*fx).base.owner.cast::<AActor>()).mesh.is_null()
                         {
                             let mut tv = [0i32; 3];
-                            let tri = svc
-                                .app_rand_range_int(0, svc.mesh_num_tris((*fx).base.owner)? - 1)?;
+                            let tri = svc.app_rand_range_int(0, svc.mesh_num_tris((*fx).base.owner)? - 1)?;
                             svc.mesh_tri_verts((*fx).base.owner, tri, tv.as_mut_ptr())?;
                             let u = frand(svc)?;
                             let v = frand(svc)?;
@@ -1607,18 +1504,15 @@ pub unsafe fn emit_particles(
                                 let num = svc.pattern_num_points(pat)?;
                                 let period = (*fx).period;
                                 // Fused: (Period.Base + Delta*Period.Rand) * (Num-1)
-                                let mut f =
-                                    delta.mul_add(period.rand, period.base) * ((num - 1) as f32);
+                                let mut f = delta.mul_add(period.rand, period.base) * ((num - 1) as f32);
                                 let n = std::cmp::min(f as i32, num - 2);
                                 f -= n as f32;
                                 let pos = vec::add(
                                     vec::scale(pattern_point(svc, pat, n)?, 1.0 - f),
                                     vec::scale(pattern_point(svc, pat, n + 1)?, f),
                                 );
-                                let pos = vec::scale(
-                                    fvec(0.0, pos.x - 0.5, 0.5 - pos.y),
-                                    (*fx).base.draw_scale,
-                                );
+                                let pos =
+                                    vec::scale(fvec(0.0, pos.x - 0.5, 0.5 - pos.y), (*fx).base.draw_scale);
                                 (*part).position = prim::transform_point(pos, &to_world);
                             } else {
                                 (*part).position = (*fx).base.location;
@@ -1647,8 +1541,7 @@ pub unsafe fn emit_particles(
                         );
                         (*part).position =
                             vec::add((*part).position, prim::transform_vector(offset, &to_world));
-                        (*part).position =
-                            vec::add((*part).position, vec::scale(emit_delta, 1.0 - delta));
+                        (*part).position = vec::add((*part).position, vec::scale(emit_delta, 1.0 - delta));
 
                         (*part).width = new_params.size_width;
                         (*part).width_full = new_params.size_width;
@@ -1686,10 +1579,8 @@ pub unsafe fn emit_particles(
 
                         (*part).velocity = vec::scale(world_dir, new_params.speed);
                         if (*fx).b_velocity_relative() && !(*fx).base.owner.is_null() {
-                            (*part).velocity = vec::add(
-                                (*part).velocity,
-                                (*(*fx).base.owner.cast::<AActor>()).velocity,
-                            );
+                            (*part).velocity =
+                                vec::add((*part).velocity, (*(*fx).base.owner.cast::<AActor>()).velocity);
                         }
 
                         (*part).color = color_plane(col_of(new_params.color_start));
@@ -1704,18 +1595,10 @@ pub unsafe fn emit_particles(
                             (*part).spin = frand(svc)? * std::f32::consts::PI * 2.0;
                         }
 
-                        let mut palette_plane = FPlane {
-                            x: 0.0,
-                            y: 0.0,
-                            z: 0.0,
-                            w: 0.0,
-                        };
+                        let mut palette_plane = FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
                         let palette = (*fx).color_palette;
                         if !palette.is_null()
-                            && svc.palette_color0(
-                                palette,
-                                (&mut palette_plane as *mut FPlane).cast(),
-                            )? != 0
+                            && svc.palette_color0(palette, (&mut palette_plane as *mut FPlane).cast())? != 0
                         {
                             (*part).color = palette_plane;
                         } else {
@@ -1731,25 +1614,18 @@ pub unsafe fn emit_particles(
                                     ((i32::from(ce[2]) - i32::from(cs[2])) as f32 / 255.0) / t;
                                 (*part).color_delta.w = 0.0;
                             } else {
-                                (*part).color_delta = FPlane {
-                                    x: 0.0,
-                                    y: 0.0,
-                                    z: 0.0,
-                                    w: 0.0,
-                                };
+                                (*part).color_delta = FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
                             }
 
                             if (*part).lifetime > (*fx).alpha_delay {
-                                (*part).alpha_delta = (new_params.alpha_end
-                                    - new_params.alpha_start)
+                                (*part).alpha_delta = (new_params.alpha_end - new_params.alpha_start)
                                     / ((*part).lifetime - (*fx).alpha_delay);
                             } else {
                                 (*part).alpha_delta = 0.0;
                             }
                         }
 
-                        let time_slice =
-                            !is_zero((*fx).attraction) || (*fx).elasticity > KINDA_SMALL_NUMBER;
+                        let time_slice = !is_zero((*fx).attraction) || (*fx).elasticity > KINDA_SMALL_NUMBER;
                         while time_delta > 0.0 {
                             let tick_slice = if time_delta > MAX_TIMESLICE && time_slice {
                                 MAX_TIMESLICE
@@ -1762,8 +1638,13 @@ pub unsafe fn emit_particles(
                                 1.0
                             };
                             let _ = svc.update_particle(
-                                part, system_gravity, system_damping, system_wind,
-                                (*fx).base.x_level, tick_slice, fx.cast(),
+                                part,
+                                system_gravity,
+                                system_damping,
+                                system_wind,
+                                (*fx).base.x_level,
+                                tick_slice,
+                                fx.cast(),
                             )?;
                             time_delta -= tick_slice;
                         }
@@ -1792,7 +1673,6 @@ pub unsafe fn emit_particles(
 }
 /// Typed Engine operations needed by the callback-free particle update and density policies.
 pub trait ParticleLifecycleOps: particle::ParticleUpdateOps {
-
     /// Returns the first particle in a list, or null when it is empty.
     fn list_start(&mut self, list: *mut c_void) -> Result<*mut UParticle, Self::Error>;
     /// Advances the list's current iterator.
@@ -1806,11 +1686,7 @@ pub trait ParticleLifecycleOps: particle::ParticleUpdateOps {
     /// Computes the source system gravity.
     fn system_gravity(&mut self, fx: *mut AParticleFX) -> Result<FVector, Self::Error>;
     /// Reads total system wind at a world location.
-    fn system_total_wind(
-        &mut self,
-        level: *mut c_void,
-        location: FVector,
-    ) -> Result<FVector, Self::Error>;
+    fn system_total_wind(&mut self, level: *mut c_void, location: FVector) -> Result<FVector, Self::Error>;
     /// Evaluates the engine exponential function.
     fn app_exp(&mut self, value: f64) -> Result<f64, Self::Error>;
     /// Returns the actor LOD bias used by non-uniform particle systems.
@@ -1853,20 +1729,13 @@ pub unsafe fn update_particles_with_ops<O: ParticleLifecycleOps>(
         let gravity = ops.system_gravity(fx)?;
         let mut wind = vec::zero();
         if (*fx).damping * (*fx).wind_modifier > 0.0 {
-            wind = vec::scale(
-                ops.system_total_wind(level, (*fx).base.location)?,
-                (*fx).wind_modifier,
-            );
+            wind = vec::scale(ops.system_total_wind(level, (*fx).base.location)?, (*fx).wind_modifier);
         }
 
         let slice_time = !is_zero((*fx).attraction) || (*fx).elasticity > KINDA_SMALL_NUMBER;
         let mut remaining = tick;
         while remaining > 0.0 {
-            let slice = if remaining > MAX_TIMESLICE && slice_time {
-                MAX_TIMESLICE
-            } else {
-                remaining
-            };
+            let slice = if remaining > MAX_TIMESLICE && slice_time { MAX_TIMESLICE } else { remaining };
             let damping = if (*fx).damping > 0.0 {
                 ops.app_exp(f64::from(-(*fx).damping * slice))? as f32
             } else {
@@ -1917,8 +1786,7 @@ pub unsafe fn lod_particle_density_with_ops<O: ParticleLifecycleOps>(
         let size = ops.list_size(list)?;
         let sample_lod = 20.0 / size as f32;
         let sample_priority = std::cmp::min(max_priority, math::app_round(sample_lod * 9.0));
-        let factor =
-            ((max_priority as f64 + 1.0) as f32) / ((sample_priority as f64 + 1.0) as f32);
+        let factor = ((max_priority as f64 + 1.0) as f32) / ((sample_priority as f64 + 1.0) as f32);
         let frame = &*frame;
         let size_mul = frame.proj.z / (frame.fx * frame.fy);
         let mut density = 0.0_f32;
@@ -1928,11 +1796,7 @@ pub unsafe fn lod_particle_density_with_ops<O: ParticleLifecycleOps>(
                 let distance = vec::sub((*particle).position, frame.coords.origin);
                 let distance = ops.sqrt_approx(vec::size_squared(distance))?;
                 let size = (*particle).width * (*particle).length * size_mul;
-                density += if size >= distance {
-                    1.0
-                } else {
-                    size / distance
-                };
+                density += if size >= distance { 1.0 } else { size / distance };
             }
             particle = ops.list_next(list)?;
         }
@@ -1944,11 +1808,7 @@ pub unsafe fn lod_particle_density_with_ops<O: ParticleLifecycleOps>(
 ///
 /// # Safety
 /// `fx` must point to a live `AParticleFX` with a valid particle list.
-pub unsafe fn update_particles(
-    fx: *mut AParticleFX,
-    tick: f32,
-    svc: &impl ParticleFxOps,
-) -> Result<(), i32> {
+pub unsafe fn update_particles(fx: *mut AParticleFX, tick: f32, svc: &impl ParticleFxOps) -> Result<(), i32> {
     let _: () = {
         unsafe {
             let max_life = max_lifetime(fx);
@@ -1973,20 +1833,13 @@ pub unsafe fn update_particles(
             let system_gravity = system_gravity(fx, svc)?;
             let mut system_wind = vec::zero();
             if (*fx).damping * (*fx).wind_modifier > 0.0 {
-                system_wind = vec::scale(
-                    total_wind(svc, level, (*fx).base.location)?,
-                    (*fx).wind_modifier,
-                );
+                system_wind = vec::scale(total_wind(svc, level, (*fx).base.location)?, (*fx).wind_modifier);
             }
 
             let time_slice = !is_zero((*fx).attraction) || (*fx).elasticity > KINDA_SMALL_NUMBER;
             let mut tick = tick;
             while tick > 0.0 {
-                let tick_slice = if tick > MAX_TIMESLICE && time_slice {
-                    MAX_TIMESLICE
-                } else {
-                    tick
-                };
+                let tick_slice = if tick > MAX_TIMESLICE && time_slice { MAX_TIMESLICE } else { tick };
                 let system_damping = if (*fx).damping > 0.0 {
                     svc.app_exp(f64::from(-(*fx).damping * tick_slice))? as f32
                 } else {
@@ -1995,8 +1848,13 @@ pub unsafe fn update_particles(
                 let mut p = svc.list_start((*fx).particle_list)?.cast::<UParticle>();
                 while !p.is_null() {
                     let _ = svc.update_particle(
-                        p, system_gravity, system_damping, system_wind,
-                        level, tick_slice, fx.cast(),
+                        p,
+                        system_gravity,
+                        system_damping,
+                        system_wind,
+                        level,
+                        tick_slice,
+                        fx.cast(),
                     )?;
                     p = svc.list_next((*fx).particle_list)?.cast::<UParticle>();
                 }
@@ -2012,11 +1870,7 @@ pub unsafe fn update_particles(
 ///
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
-pub unsafe fn update(
-    fx: *mut AParticleFX,
-    step: f32,
-    svc: &impl ParticleFxOps,
-) -> Result<bool, i32> {
+pub unsafe fn update(fx: *mut AParticleFX, step: f32, svc: &impl ParticleFxOps) -> Result<bool, i32> {
     Ok({
         unsafe {
             let list = (*fx).particle_list;
@@ -2121,8 +1975,8 @@ pub unsafe fn get_render_bounding_box(
             let mut bx = world_box(svc, list)?;
             if (*fx).age > (*fx).elapsed_time {
                 let start_size = max_c(max_val((*fx).size_width), max_val((*fx).size_length)) * 0.5;
-                let b_const = (*fx).b_steady_state()
-                    && vec_eq((*fx).base.location, (*fx).last_update_location);
+                let b_const =
+                    (*fx).b_steady_state() && vec_eq((*fx).base.location, (*fx).last_update_location);
 
                 let owner = (*fx).base.owner.cast::<AActor>();
                 let source_box = if (*fx).distribution == DIST_OWNER_MESH
@@ -2133,8 +1987,7 @@ pub unsafe fn get_render_bounding_box(
                     svc.mesh_render_box(owner.cast(), (&mut c as *mut FCoords).cast())?;
                     aabb_from_coords(&c)
                 } else if !(*fx).pattern.is_null() {
-                    let sb =
-                        Aabb::from_extent(vec::scale(fvec(0.0, 0.5, 0.5), (*fx).base.draw_scale));
+                    let sb = Aabb::from_extent(vec::scale(fvec(0.0, 0.5, 0.5), (*fx).base.draw_scale));
                     aabb_transform(&sb, &to_local(fx, svc)?)
                 } else {
                     let ext = vec::scale(
@@ -2158,8 +2011,7 @@ pub unsafe fn get_render_bounding_box(
                     }
                     let mut expand = max_speed * delta;
                     // Fused: StartSize*Max(MaxVal(SizeEndScale),0) - 1
-                    let mut size_del =
-                        start_size.mul_add(max_c(max_val((*fx).size_end_scale), 0.0), -1.0);
+                    let mut size_del = start_size.mul_add(max_c(max_val((*fx).size_end_scale), 0.0), -1.0);
                     if delta < min_val((*fx).lifetime) {
                         size_del *= delta / min_val((*fx).lifetime);
                     }
@@ -2219,8 +2071,8 @@ pub unsafe fn tick(
                 if has_particles || max_val((*fx).particles_per_sec) > 0.0 {
                     (*fx).age += delta_seconds;
                     if !editor && (*fx).particles_max > 0 && (*fx).particles_per_sec.base > 0.0 {
-                        let sys_life = (*fx).particles_max as f32 / (*fx).particles_per_sec.base
-                            + max_lifetime(fx);
+                        let sys_life =
+                            (*fx).particles_max as f32 / (*fx).particles_per_sec.base + max_lifetime(fx);
                         if (*fx).age > sys_life {
                             svc.level_destroy_actor(fx.cast())?;
                         }
@@ -2244,11 +2096,7 @@ pub unsafe fn max_lifetime(fx: *mut AParticleFX) -> f32 {
 ///
 /// # Safety
 /// `fx` must point to a live actor.
-pub unsafe fn lod(
-    fx: *mut AParticleFX,
-    screen_frac: f32,
-    svc: &impl ParticleFxOps,
-) -> Result<f32, i32> {
+pub unsafe fn lod(fx: *mut AParticleFX, screen_frac: f32, svc: &impl ParticleFxOps) -> Result<f32, i32> {
     Ok({
         unsafe {
             if (*fx).distribution == DIST_UNIFORM {
@@ -2273,11 +2121,7 @@ pub unsafe fn lod_particles(
     Ok({
         unsafe {
             let list = (*fx).particle_list;
-            let count = if list.is_null() {
-                0
-            } else {
-                svc.list_size((*fx).particle_list)?
-            };
+            let count = if list.is_null() { 0 } else { svc.list_size((*fx).particle_list)? };
             lod(fx, screen_frac, svc)? * count as f32
         }
     })
@@ -2333,20 +2177,14 @@ pub unsafe fn lod_particle_density(
 ///
 /// # Safety
 /// `fx` must point to a live `AParticleFX`.
-pub unsafe fn recompute_deltas(
-    fx: *mut AParticleFX,
-    id: i32,
-    svc: &impl ParticleFxOps,
-) -> Result<bool, i32> {
+pub unsafe fn recompute_deltas(fx: *mut AParticleFX, id: i32, svc: &impl ParticleFxOps) -> Result<bool, i32> {
     Ok({
         unsafe {
             let list = (*fx).particle_list;
             if !(*fx).color_palette.is_null() || list.is_null() {
                 return Ok(false);
             }
-            let p = svc
-                .list_get_particle((*fx).particle_list, id)?
-                .cast::<UParticle>();
+            let p = svc.list_get_particle((*fx).particle_list, id)?.cast::<UParticle>();
             if p.is_null() {
                 return Ok(false);
             }
@@ -2386,9 +2224,7 @@ pub unsafe fn exec_add_particle(
         unsafe {
             (*fx).set_b_steady_state(false);
             let mut buf = MaybeUninit::<AParticleFX>::uninit();
-            let sys = svc
-                .get_sys_params_shell(fx.cast(), buf.as_mut_ptr().cast())?
-                .cast::<AParticleFX>();
+            let sys = svc.get_sys_params_shell(fx.cast(), buf.as_mut_ptr().cast())?.cast::<AParticleFX>();
             let mut np: FParams = std::mem::zeroed();
             svc.get_params_shell(sys.cast(), (&mut np as *mut FParams).cast())?;
             svc.add_particle_shell(fx.cast(), id, loc.cast(), (&np as *const FParams).cast())?;
@@ -2405,11 +2241,7 @@ pub unsafe fn num_particles(fx: *mut AParticleFX, svc: &impl ParticleFxOps) -> R
     Ok({
         unsafe {
             let list = (*fx).particle_list;
-            if list.is_null() {
-                -1
-            } else {
-                svc.list_size((*fx).particle_list)?
-            }
+            if list.is_null() { -1 } else { svc.list_size((*fx).particle_list)? }
         }
     })
 }
@@ -2430,8 +2262,7 @@ pub unsafe fn get_particle_params(
             let p = if list.is_null() {
                 std::ptr::null_mut()
             } else {
-                svc.list_get_particle((*fx).particle_list, id)?
-                    .cast::<UParticle>()
+                svc.list_get_particle((*fx).particle_list, id)?.cast::<UParticle>()
             };
             if p.is_null() {
                 return Ok(false);
@@ -2468,8 +2299,7 @@ pub unsafe fn set_particle_params(
             let p = if list.is_null() {
                 std::ptr::null_mut()
             } else {
-                svc.list_get_particle((*fx).particle_list, id)?
-                    .cast::<UParticle>()
+                svc.list_get_particle((*fx).particle_list, id)?.cast::<UParticle>()
             };
             if p.is_null() {
                 return Ok(false);

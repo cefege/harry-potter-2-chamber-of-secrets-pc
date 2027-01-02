@@ -7,8 +7,7 @@ use std::{ffi::c_void, path::PathBuf, ptr, slice};
 const FILEWRITE_EVEN_IF_READ_ONLY: u32 = 0x04;
 
 fn archive_error(status: i32) -> RuntimeError {
-    RuntimeError::new("Canonical StatLog archive operation failed")
-        .with_context(&status.to_string())
+    RuntimeError::new("Canonical StatLog archive operation failed").with_context(&status.to_string())
 }
 
 unsafe fn path_units(path: *const TChar) -> RuntimeResult<PathBuf> {
@@ -22,11 +21,7 @@ unsafe fn path_units(path: *const TChar) -> RuntimeResult<PathBuf> {
 
 unsafe fn system_path(access: CoreAccess<'_>, path: *const TChar) -> RuntimeResult<PathBuf> {
     let path = unsafe { path_units(path) }?;
-    Ok(if path.is_absolute() {
-        path
-    } else {
-        access.data_root().join("System").join(path)
-    })
+    Ok(if path.is_absolute() { path } else { access.data_root().join("System").join(path) })
 }
 
 pub(super) unsafe extern "C" fn file_size(name: *const TChar) -> i32 {
@@ -63,8 +58,7 @@ pub(super) unsafe extern "C" fn file_move(dst: *const TChar, src: *const TChar) 
     crate::stat_log_owner::boundary((), |access| {
         let dst = unsafe { system_path(*access, dst) }?;
         let src = unsafe { system_path(*access, src) }?;
-        hp2_core::unix_file_manager_owner::move_file_paths(*access, &dst, &src, true, true, true)
-            .map(|_| ())
+        hp2_core::unix_file_manager_owner::move_file_paths(*access, &dst, &src, true, true, true).map(|_| ())
     });
 }
 
@@ -72,11 +66,7 @@ pub(super) unsafe extern "C" fn archive_serialize(archive: *mut c_void, data: *c
     crate::stat_log_owner::boundary((), |_| {
         let archive = unsafe { &mut *archive.cast::<hp2_core::runtime_archive::RuntimeArchive>() };
         let status = unsafe { archive.serialize(data.cast_mut().cast(), len) };
-        if status == 0 {
-            Ok(())
-        } else {
-            Err(archive_error(status))
-        }
+        if status == 0 { Ok(()) } else { Err(archive_error(status)) }
     });
 }
 
@@ -109,11 +99,7 @@ pub(super) unsafe extern "C" fn md5_context_init(context: *mut c_void) {
     unsafe { hp2_core::md5::init(context.cast()) };
 }
 
-pub(super) unsafe extern "C" fn md5_context_update(
-    context: *mut c_void,
-    data: *const u8,
-    len: i32,
-) {
+pub(super) unsafe extern "C" fn md5_context_update(context: *mut c_void, data: *const u8, len: i32) {
     unsafe { hp2_core::md5::update(context.cast(), data, len) };
 }
 

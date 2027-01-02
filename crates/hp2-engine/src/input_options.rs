@@ -144,7 +144,9 @@ pub(crate) fn set_use_game_controller(access: CoreAccess<'_>, on: bool) -> Runti
         }
         hp2_platform::game_controller::DeviceChange::Unavailable => {
             crate::platform_owner::release_controller_inputs(access)?;
-            return Err(hp2_core::core_access::RuntimeError::new("Selected game controller disconnected while changing input mode"));
+            return Err(hp2_core::core_access::RuntimeError::new(
+                "Selected game controller disconnected while changing input mode",
+            ));
         }
         _ => {}
     }

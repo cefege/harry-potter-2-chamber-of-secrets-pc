@@ -22,14 +22,8 @@ use hp2_engine::params::TChar;
 
 const FIXTURE: &str = include_str!("fixtures/camera_exec.txt");
 const EXPECTED_CASES: usize = 57;
-const EXPECTED_FAMILIES: [(&str, usize); 6] = [
-    ("exec", 35),
-    ("lock", 5),
-    ("unlock", 3),
-    ("setdrag", 3),
-    ("iswire", 8),
-    ("readinput", 3),
-];
+const EXPECTED_FAMILIES: [(&str, usize); 6] =
+    [("exec", 35), ("lock", 5), ("unlock", 3), ("setdrag", 3), ("iswire", 8), ("readinput", 3)];
 
 // Non-dereferenced identity tokens for the C++ objects. Only their addresses are compared.
 static SENT: [u8; 96] = [0; 96];
@@ -81,9 +75,7 @@ fn next_u32() -> u32 {
 
 /// Pixel seed per record: `0x2545F491 + 1000*family + idx`.
 fn seed(family: u32, idx: usize) {
-    let value = 0x2545_F491u32
-        .wrapping_add(1000u32.wrapping_mul(family))
-        .wrapping_add(idx as u32);
+    let value = 0x2545_F491u32.wrapping_add(1000u32.wrapping_mul(family)).wrapping_add(idx as u32);
     WORLD.with(|w| w.borrow_mut().lcg = value);
 }
 
@@ -130,10 +122,7 @@ unsafe fn read_str(p: *const c_void) -> String {
 }
 
 fn tchars(s: &str) -> Vec<TChar> {
-    s.chars()
-        .map(|c| c as u32 as TChar)
-        .chain(std::iter::once(0))
-        .collect()
+    s.chars().map(|c| c as u32 as TChar).chain(std::iter::once(0)).collect()
 }
 
 fn is_blank(c: u32) -> bool {
@@ -145,11 +134,7 @@ fn is_alnum(c: u32) -> bool {
 }
 
 fn fold_case(c: u32) -> u32 {
-    if (0x41..=0x5a).contains(&c) {
-        c + 0x20
-    } else {
-        c
-    }
+    if (0x41..=0x5a).contains(&c) { c + 0x20 } else { c }
 }
 
 /// Harness `ParseCommand`: a case-insensitive keyword at a word boundary; advances the cursor on match.
@@ -261,13 +246,7 @@ fn label(ar: *mut c_void) -> &'static str {
 }
 
 fn plane_bits(p: &FPlane) -> String {
-    format!(
-        "{:08x},{:08x},{:08x},{:08x}",
-        p.x.to_bits(),
-        p.y.to_bits(),
-        p.z.to_bits(),
-        p.w.to_bits()
-    )
+    format!("{:08x},{:08x},{:08x},{:08x}", p.x.to_bits(), p.y.to_bits(), p.z.to_bits(), p.w.to_bits())
 }
 
 /// Bitmap archive: captures the serialized bytes, printed on delete.
@@ -279,10 +258,7 @@ struct Archive {
 fn create_archive(path: &str) -> *mut c_void {
     let p = esc(path);
     emit(format!("  CREATE \"{p}\""));
-    Box::into_raw(Box::new(Archive {
-        path: p,
-        bytes: Vec::new(),
-    })) as *mut c_void
+    Box::into_raw(Box::new(Archive { path: p, bytes: Vec::new() })) as *mut c_void
 }
 
 unsafe extern "C" fn unexpected_service() {
@@ -298,11 +274,7 @@ unsafe extern "C" fn parse_token(cursor: *mut c_void, buf: *mut c_void, len: i32
 }
 
 /// Harness `Parse(stream, match, &value)`: `appStrfind`, then `appAtoi` after the match.
-unsafe extern "C" fn parse_int(
-    stream: *const c_void,
-    matched: *const c_void,
-    value: *mut i32,
-) -> i32 {
+unsafe extern "C" fn parse_int(stream: *const c_void, matched: *const c_void, value: *mut i32) -> i32 {
     unsafe {
         let s = read_str(stream);
         let m = read_str(matched);
@@ -371,11 +343,7 @@ unsafe extern "C" fn archive_delete(ar: *mut c_void) {
     unsafe {
         let arc = Box::from_raw(ar as *mut Archive);
         let hex: String = arc.bytes.iter().map(|b| format!("{b:02x}")).collect();
-        emit(format!(
-            "  FILE \"{}\" n={} {hex}",
-            arc.path,
-            arc.bytes.len()
-        ));
+        emit(format!("  FILE \"{}\" n={} {hex}", arc.path, arc.bytes.len()));
     }
 }
 
@@ -436,10 +404,7 @@ unsafe extern "C" fn viewport_script_console_exec(
         if ret < 0 {
             return 0;
         }
-        emit(format!(
-            "  CONSOLE \"{}\" executor=actor -> {ret}",
-            esc(&read_str(cmd))
-        ));
+        emit(format!("  CONSOLE \"{}\" executor=actor -> {ret}", esc(&read_str(cmd))));
         ret
     }
 }
@@ -451,10 +416,7 @@ unsafe extern "C" fn viewport_player_exec(
 ) -> i32 {
     unsafe {
         let ret = WORLD.with(|w| w.borrow().plr_ret);
-        emit(format!(
-            "  PLAYER_EXEC \"{}\" -> {ret}",
-            esc(&read_str(cmd))
-        ));
+        emit(format!("  PLAYER_EXEC \"{}\" -> {ret}", esc(&read_str(cmd))));
         ret
     }
 }
@@ -471,15 +433,7 @@ unsafe extern "C" fn viewport_snap_buff_add(viewport: *mut c_void, count: i32) {
         let data = WORLD.with(|w| {
             let mut w = w.borrow_mut();
             w.snap.clear();
-            w.snap.resize(
-                n,
-                FColor {
-                    r: 0,
-                    g: 0,
-                    b: 0,
-                    a: 0,
-                },
-            );
+            w.snap.resize(n, FColor { r: 0, g: 0, b: 0, a: 0 });
             w.snap.as_mut_ptr()
         });
         let view = &mut *(viewport as *mut UViewport);
@@ -502,11 +456,7 @@ unsafe extern "C" fn input_read_input(_input: *mut c_void, delta: f32) {
 }
 
 /// Delegates to the Rust port, as the production C++ -> Rust wiring does.
-unsafe extern "C" fn render_dev_exec_fake(
-    rd: *mut c_void,
-    cmd: *const c_void,
-    ar: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn render_dev_exec_fake(rd: *mut c_void, cmd: *const c_void, ar: *mut c_void) -> i32 {
     unsafe {
         let svc = SERVICES.with(|c| c.get());
         assert!(!svc.is_null(), "services pointer is set before replay");
@@ -617,25 +567,16 @@ fn state_line(vp: &UViewport, pawn: &APlayerPawn, detail: i32) -> String {
     let (show, rend, hidden): (u32, i32, usize) = if vp.actor.is_null() {
         (0, -1, 0)
     } else {
-        let hidden = WORLD.with(|w| {
-            w.borrow()
-                .level
-                .iter()
-                .filter(|a| **a == Some(true))
-                .count()
-        });
+        let hidden = WORLD.with(|w| w.borrow().level.iter().filter(|a| **a == Some(true)).count());
         (pawn.show_flags as u32, pawn.rend_map, hidden)
     };
     let n = vp.snap_buff.num;
     let fnv = if n > 0 {
         // SAFETY: the snap buffer holds `num` FColor entries backed by `World::snap`.
-        let px =
-            unsafe { std::slice::from_raw_parts(vp.snap_buff.data as *const FColor, n as usize) };
+        let px = unsafe { std::slice::from_raw_parts(vp.snap_buff.data as *const FColor, n as usize) };
         px.iter()
             .flat_map(|c| [c.r, c.g, c.b, c.a])
-            .fold(0x811c_9dc5u32, |h, b| {
-                (h ^ u32::from(b)).wrapping_mul(16_777_619)
-            })
+            .fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16_777_619))
     } else {
         0x811c_9dc5
     };
@@ -653,45 +594,15 @@ fn state_line(vp: &UViewport, pawn: &APlayerPawn, detail: i32) -> String {
 }
 
 /// Locks the render device with the harness's fixed planes.
-fn lock_call(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    flags: u32,
-    hit: bool,
-    hitsize: bool,
-) -> i32 {
-    let flash = FPlane {
-        x: 0.3,
-        y: 0.7,
-        z: 0.11,
-        w: 1.0,
-    };
-    let fog = FPlane {
-        x: 0.05,
-        y: 0.9,
-        z: 0.25,
-        w: 0.5,
-    };
-    let clear = FPlane {
-        x: 0.2,
-        y: 0.4,
-        z: 0.6,
-        w: 0.8,
-    };
+fn lock_call(svc: &CameraServices, vp: *mut UViewport, flags: u32, hit: bool, hitsize: bool) -> i32 {
+    let flash = FPlane { x: 0.3, y: 0.7, z: 0.11, w: 1.0 };
+    let fog = FPlane { x: 0.05, y: 0.9, z: 0.25, w: 0.5 };
+    let clear = FPlane { x: 0.2, y: 0.4, z: 0.6, w: 0.8 };
     let mut size: i32 = 5;
-    let hit_data = if hit {
-        sentinel(HITBUF_OFF)
-    } else {
-        std::ptr::null_mut()
-    };
-    let hit_size: *mut i32 = if hitsize {
-        &mut size as *mut i32
-    } else {
-        std::ptr::null_mut()
-    };
+    let hit_data = if hit { sentinel(HITBUF_OFF) } else { std::ptr::null_mut() };
+    let hit_size: *mut i32 = if hitsize { &mut size as *mut i32 } else { std::ptr::null_mut() };
     unsafe {
-        lock(svc, vp, &flash, &fog, &clear, flags, hit_data, hit_size)
-            .expect("checked replay callback")
+        lock(svc, vp, &flash, &fog, &clear, flags, hit_data, hit_size).expect("checked replay callback")
     }
 }
 
@@ -706,54 +617,30 @@ struct Case {
 
 impl Case {
     fn num(&self, key: &str) -> i64 {
-        let v = self
-            .kv
-            .get(key)
-            .unwrap_or_else(|| panic!("case {} {} lacks {key}=", self.family, self.idx));
-        v.parse().unwrap_or_else(|_| {
-            panic!("case {} {} {key}={v} is not decimal", self.family, self.idx)
-        })
+        let v = self.kv.get(key).unwrap_or_else(|| panic!("case {} {} lacks {key}=", self.family, self.idx));
+        v.parse().unwrap_or_else(|_| panic!("case {} {} {key}={v} is not decimal", self.family, self.idx))
     }
 
     fn hex(&self, key: &str) -> u32 {
-        let v = self
-            .kv
-            .get(key)
-            .unwrap_or_else(|| panic!("case {} {} lacks {key}=", self.family, self.idx));
+        let v = self.kv.get(key).unwrap_or_else(|| panic!("case {} {} lacks {key}=", self.family, self.idx));
         u32::from_str_radix(v, 16)
             .unwrap_or_else(|_| panic!("case {} {} {key}={v} is not hex", self.family, self.idx))
     }
 }
 
 fn parse_header(rest: &str) -> Case {
-    let (head, cmds) = rest
-        .split_once(" cmds=")
-        .expect("camera_exec case header carries cmds=");
+    let (head, cmds) = rest.split_once(" cmds=").expect("camera_exec case header carries cmds=");
     let mut fields = head.split_whitespace();
     let family = fields.next().expect("case family").to_string();
-    let idx = fields
-        .next()
-        .expect("case index")
-        .parse::<usize>()
-        .expect("case index is numeric");
+    let idx = fields.next().expect("case index").parse::<usize>().expect("case index is numeric");
     let kv: HashMap<String, String> = fields
         .map(|f| {
             let (k, v) = f.split_once('=').expect("knob is key=value");
             (k.to_string(), v.to_string())
         })
         .collect();
-    let cmds = if cmds == "-" {
-        Vec::new()
-    } else {
-        cmds.split('|').map(str::to_string).collect()
-    };
-    Case {
-        family,
-        idx,
-        kv,
-        cmds,
-        expect: Vec::new(),
-    }
+    let cmds = if cmds == "-" { Vec::new() } else { cmds.split('|').map(str::to_string).collect() };
+    Case { family, idx, kv, cmds, expect: Vec::new() }
 }
 
 fn parse_fixture() -> Vec<Case> {
@@ -786,11 +673,7 @@ fn replay(case: &Case) -> Vec<String> {
             in_ret: case.num("in") as i32,
             con_ret: case.num("con") as i32,
             plr_ret: case.num("plr") as i32,
-            level: if actor {
-                vec![Some(true), None, Some(true)]
-            } else {
-                Vec::new()
-            },
+            level: if actor { vec![Some(true), None, Some(true)] } else { Vec::new() },
             ..World::default()
         };
     });
@@ -810,13 +693,11 @@ fn replay(case: &Case) -> Vec<String> {
     if actor {
         let conn = case.num("conn");
         unsafe {
-            std::ptr::addr_of_mut!(model.nodes)
-                .cast::<TArrayRaw>()
-                .write_unaligned(TArrayRaw {
-                    data: std::ptr::null_mut(),
-                    num: case.num("nodes") as i32,
-                    max: 0,
-                });
+            std::ptr::addr_of_mut!(model.nodes).cast::<TArrayRaw>().write_unaligned(TArrayRaw {
+                data: std::ptr::null_mut(),
+                num: case.num("nodes") as i32,
+                max: 0,
+            });
         }
         level.model = (&mut model as *mut UModel).cast();
         if conn >= 1 {
@@ -846,15 +727,8 @@ fn replay(case: &Case) -> Vec<String> {
             for cmd in &case.cmds {
                 emit(format!("  CMD \"{cmd}\""));
                 let buf = tchars(cmd);
-                let r = unsafe {
-                    exec(
-                        &svc,
-                        vp_ptr,
-                        buf.as_ptr() as *const c_void,
-                        sentinel(AR_OFF),
-                    )
-                }
-                .unwrap_or_else(|fault| panic!("exec case {idx} faulted with {fault} on {cmd}"));
+                let r = unsafe { exec(&svc, vp_ptr, buf.as_ptr() as *const c_void, sentinel(AR_OFF)) }
+                    .unwrap_or_else(|fault| panic!("exec case {idx} faulted with {fault} on {cmd}"));
                 emit(format!("  RET {r}"));
             }
         }
@@ -874,9 +748,7 @@ fn replay(case: &Case) -> Vec<String> {
                 let r = lock_call(&svc, vp_ptr, 0, false, false);
                 emit(format!("  RET {r}"));
             }
-            unsafe {
-                unlock(&svc, vp_ptr, case.num("blit") as i32).expect("checked replay callback")
-            };
+            unsafe { unlock(&svc, vp_ptr, case.num("blit") as i32).expect("checked replay callback") };
         }
         "setdrag" => {
             let r = unsafe {
@@ -894,11 +766,7 @@ fn replay(case: &Case) -> Vec<String> {
         }
         other => panic!("unknown camera_exec family {other}"),
     }
-    let detail = if rd {
-        i32::from(render_dev.detail_textures())
-    } else {
-        -1
-    };
+    let detail = if rd { i32::from(render_dev.detail_textures()) } else { -1 };
     emit(state_line(&vp, &pawn, detail));
     WORLD.with(|w| std::mem::take(&mut w.borrow_mut().trace))
 }
@@ -906,20 +774,12 @@ fn replay(case: &Case) -> Vec<String> {
 #[test]
 fn camera_exec_fixture_replays_bit_exact() {
     let cases = parse_fixture();
-    assert_eq!(
-        cases.len(),
-        EXPECTED_CASES,
-        "camera_exec.txt holds {EXPECTED_CASES} records"
-    );
+    assert_eq!(cases.len(), EXPECTED_CASES, "camera_exec.txt holds {EXPECTED_CASES} records");
     let mut per_family: BTreeMap<&str, usize> = BTreeMap::new();
     let mut matched = 0usize;
     for case in &cases {
         let got = replay(case);
-        assert_eq!(
-            got, case.expect,
-            "{} case {} diverged from the C++ fixture",
-            case.family, case.idx
-        );
+        assert_eq!(got, case.expect, "{} case {} diverged from the C++ fixture", case.family, case.idx);
         *per_family.entry(case.family.as_str()).or_insert(0) += 1;
         matched += 1;
     }
@@ -973,10 +833,7 @@ unsafe extern "C" fn checked_file_size(path: *const c_void, result_out: *mut i32
     }
     0
 }
-unsafe extern "C" fn checked_create_file_writer(
-    path: *const c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_create_file_writer(path: *const c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write(create_file_writer(path));
     }
@@ -1000,11 +857,7 @@ unsafe extern "C" fn checked_create_user_dir_file_writer(
     }
     0
 }
-unsafe extern "C" fn checked_archive_serialize(
-    ar: *mut c_void,
-    data: *const c_void,
-    count: i32,
-) -> i32 {
+unsafe extern "C" fn checked_archive_serialize(ar: *mut c_void, data: *const c_void, count: i32) -> i32 {
     unsafe {
         archive_serialize(ar, data, count);
     }
@@ -1022,11 +875,7 @@ unsafe extern "C" fn checked_log_format(ar: *mut c_void, fmt: *const c_void) -> 
     }
     0
 }
-unsafe extern "C" fn checked_log_str(
-    ar: *mut c_void,
-    fmt: *const c_void,
-    arg: *const c_void,
-) -> i32 {
+unsafe extern "C" fn checked_log_str(ar: *mut c_void, fmt: *const c_void, arg: *const c_void) -> i32 {
     unsafe {
         log_str(ar, fmt, arg);
     }
@@ -1146,15 +995,7 @@ unsafe extern "C" fn checked_render_dev_lock(
     hit_size: *mut i32,
 ) -> i32 {
     unsafe {
-        render_dev_lock(
-            _rd,
-            flash_scale,
-            flash_fog,
-            screen_clear,
-            flags,
-            hit_data,
-            hit_size,
-        );
+        render_dev_lock(_rd, flash_scale, flash_fog, screen_clear, flags, hit_data, hit_size);
     }
     0
 }
@@ -1214,9 +1055,7 @@ unsafe extern "C" fn replay_shot_path(
     unsafe { run(context, path.as_ptr().cast()) }
 }
 unsafe extern "C" fn replay_shot_name(index: i32, out: *mut c_void) -> i32 {
-    let name = tchars(&format!("{}Shot{index:04}.bmp", unsafe {
-        read_str(app_user_dir())
-    }));
+    let name = tchars(&format!("{}Shot{index:04}.bmp", unsafe { read_str(app_user_dir()) }));
     unsafe {
         std::ptr::copy_nonoverlapping(name.as_ptr(), out.cast::<TChar>(), name.len());
     }

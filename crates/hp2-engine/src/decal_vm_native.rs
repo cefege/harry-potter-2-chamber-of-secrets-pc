@@ -46,7 +46,9 @@ unsafe fn attach_decal(
         return Err(RuntimeError::new("Null canonical ADecal.AttachDecal result"));
     }
     // The source initializes the UObject result before any callback can fail.
-    unsafe { call.set_object(CallValue::Return, 0, ptr::null_mut())?; }
+    unsafe {
+        call.set_object(CallValue::Return, 0, ptr::null_mut())?;
+    }
     let texture = unsafe { decal_owner::attach(access, object.cast::<ADecal>(), distance, direction)? };
     unsafe { call.set_object(CallValue::Return, 0, texture.cast())? };
     Ok(())

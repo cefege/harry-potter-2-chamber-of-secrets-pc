@@ -57,10 +57,7 @@ impl Default for World {
         Self {
             calls: vec![],
             fail_at: 0,
-            flags: Hp2ActorRpcSnapshot {
-                is_net: 1,
-                ..Default::default()
-            },
+            flags: Hp2ActorRpcSnapshot { is_net: 1, ..Default::default() },
             root_reliable: 0,
             role: 4,
             remote_role: 2,
@@ -81,11 +78,7 @@ impl Default for World {
 impl World {
     fn call(&mut self, call: Call) -> i32 {
         self.calls.push(call);
-        if self.calls.len() == self.fail_at {
-            FAILURE
-        } else {
-            0
-        }
+        if self.calls.len() == self.fail_at { FAILURE } else { 0 }
     }
 }
 macro_rules! enter {
@@ -97,11 +90,7 @@ macro_rules! enter {
         }
     };
 }
-unsafe extern "C" fn snapshot(
-    ctx: *mut c_void,
-    function: *mut c_void,
-    out: *mut Hp2ActorRpcSnapshot,
-) -> i32 {
+unsafe extern "C" fn snapshot(ctx: *mut c_void, function: *mut c_void, out: *mut Hp2ActorRpcSnapshot) -> i32 {
     enter!(ctx, w, Call::Snapshot(function as usize));
     let mut flags = w.flags;
     flags.authority = i32::from(w.role == 4);
@@ -128,11 +117,7 @@ unsafe extern "C" fn record_demo(ctx: *mut c_void, function: *mut c_void) -> i32
     }
     let s = services(ctx);
     let mut local_function = function;
-    unsafe {
-        actor_rpc::process_demo(&s, &mut local_function)
-            .err()
-            .unwrap_or(0)
-    }
+    unsafe { actor_rpc::process_demo(&s, &mut local_function).err().unwrap_or(0) }
 }
 unsafe extern "C" fn mode(ctx: *mut c_void, demo: i32, out: *mut Hp2ActorRpcMode) -> i32 {
     enter!(ctx, w, Call::Mode(demo));
@@ -152,38 +137,22 @@ unsafe extern "C" fn top_owner(ctx: *mut c_void, out: *mut *mut c_void) -> i32 {
     }
     0
 }
-unsafe extern "C" fn client_connection(
-    ctx: *mut c_void,
-    top: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn client_connection(ctx: *mut c_void, top: *mut c_void, out: *mut *mut c_void) -> i32 {
     enter!(ctx, w, Call::ClientConnection(top as usize));
     unsafe {
         *out = ptr(w.client);
     }
     0
 }
-unsafe extern "C" fn super_function(
-    ctx: *mut c_void,
-    function: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn super_function(ctx: *mut c_void, function: *mut c_void, out: *mut *mut c_void) -> i32 {
     enter!(ctx, w, Call::Super(function as usize));
     unsafe {
-        *out = if function as usize == FUNCTION {
-            ptr(ROOT)
-        } else {
-            ptr(0)
-        };
+        *out = if function as usize == FUNCTION { ptr(ROOT) } else { ptr(0) };
     }
     0
 }
 unsafe extern "C" fn condition(ctx: *mut c_void, function: *mut c_void, out: *mut i32) -> i32 {
-    enter!(
-        ctx,
-        w,
-        Call::Condition(function as usize, w.role, w.recording, w.client_recording)
-    );
+    enter!(ctx, w, Call::Condition(function as usize, w.role, w.recording, w.client_recording));
     if let Some(mode) = w.mode_after_condition {
         w.mode = mode;
     }
@@ -279,11 +248,7 @@ fn demo(w: &mut World) -> (Result<(), i32>, usize) {
 #[test]
 fn rejection_absorption_and_playback_precedence() {
     for deleted in [false, true] {
-        let mut w = World {
-            demo: 1,
-            playback: 1,
-            ..Default::default()
-        };
+        let mut w = World { demo: 1, playback: 1, ..Default::default() };
         if deleted {
             w.flags.deleted = 1;
         } else {
@@ -296,20 +261,11 @@ fn rejection_absorption_and_playback_precedence() {
         for simulated in [0, 1] {
             let absorb = i32::from(role <= 2 && simulated == 0);
             for playback in [0, 1] {
-                let mut w = World {
-                    role,
-                    demo: playback,
-                    playback,
-                    ..Default::default()
-                };
+                let mut w = World { role, demo: playback, playback, ..Default::default() };
                 w.flags.is_simulated = simulated;
                 w.flags.is_net = 0;
                 assert_eq!(remote(&mut w), (Ok(absorb), FUNCTION));
-                assert!(
-                    !w.calls
-                        .iter()
-                        .any(|c| matches!(c, Call::TopOwner | Call::Condition(..)))
-                );
+                assert!(!w.calls.iter().any(|c| matches!(c, Call::TopOwner | Call::Condition(..))));
                 if playback != 0 {
                     assert_eq!(w.calls, [Call::Snapshot(FUNCTION), Call::DemoDriver]);
                 }
@@ -318,13 +274,7 @@ fn rejection_absorption_and_playback_precedence() {
     }
     // Playback absorbs before both standalone and FUNC_Net checks.
     for is_net in [0, 1] {
-        let mut w = World {
-            role: 2,
-            mode: 0,
-            demo: 1,
-            playback: 1,
-            ..Default::default()
-        };
+        let mut w = World { role: 2, mode: 0, demo: 1, playback: 1, ..Default::default() };
         w.flags.is_net = is_net;
         assert_eq!(remote(&mut w), (Ok(1), FUNCTION));
         assert_eq!(w.calls, [Call::Snapshot(FUNCTION), Call::DemoDriver]);
@@ -333,12 +283,7 @@ fn rejection_absorption_and_playback_precedence() {
 
 #[test]
 fn standalone_records_demo_before_returning_zero() {
-    let mut w = World {
-        role: 2,
-        mode: 0,
-        demo: 1,
-        ..Default::default()
-    };
+    let mut w = World { role: 2, mode: 0, demo: 1, ..Default::default() };
     assert_eq!(remote(&mut w), (Ok(0), FUNCTION));
     assert_eq!(
         w.calls,
@@ -360,40 +305,22 @@ fn standalone_records_demo_before_returning_zero() {
             Call::Mode(0),
         ]
     );
-    let mut w = World {
-        role: 2,
-        mode: 0,
-        ..Default::default()
-    };
+    let mut w = World { role: 2, mode: 0, ..Default::default() };
     assert_eq!(remote(&mut w).0, Ok(0));
 }
 
 #[test]
 fn authority_requires_player_owner_and_client_connection() {
     for (owner, client) in [(0, CLIENT), (OWNER, 0)] {
-        let mut w = World {
-            owner,
-            client,
-            ..Default::default()
-        };
+        let mut w = World { owner, client, ..Default::default() };
         assert_eq!(remote(&mut w), (Ok(0), FUNCTION));
         assert!(!w.calls.iter().any(|c| matches!(c, Call::Super(..))));
         assert_eq!(
             w.calls.last(),
-            Some(&if owner == 0 {
-                Call::TopOwner
-            } else {
-                Call::ClientConnection(OWNER)
-            })
+            Some(&if owner == 0 { Call::TopOwner } else { Call::ClientConnection(OWNER) })
         );
     }
-    let mut w = World {
-        role: 2,
-        mode: 1,
-        owner: 0,
-        client: 0,
-        ..Default::default()
-    };
+    let mut w = World { role: 2, mode: 1, owner: 0, client: 0, ..Default::default() };
     assert_eq!(remote(&mut w), (Ok(1), ROOT));
     assert!(w.calls.contains(&Call::TopOwner));
     assert!(!w.calls.contains(&Call::ClientConnection(OWNER)));
@@ -403,18 +330,11 @@ fn authority_requires_player_owner_and_client_connection() {
 #[test]
 fn replication_condition_returns_original_absorb_and_precedes_connection_selection() {
     for role in [2, 3, 4] {
-        let mut w = World {
-            role,
-            condition: 0,
-            ..Default::default()
-        };
+        let mut w = World { role, condition: 0, ..Default::default() };
         assert_eq!(remote(&mut w), (Ok(i32::from(role <= 2)), ROOT));
         assert_eq!(w.calls.last(), Some(&Call::Condition(ROOT, role, 0, 0)));
     }
-    let mut w = World {
-        mode_after_condition: Some(1),
-        ..Default::default()
-    };
+    let mut w = World { mode_after_condition: Some(1), ..Default::default() };
     assert_eq!(remote(&mut w).0, Ok(1));
     assert!(w.calls.contains(&Call::Send(SERVER, ROOT, 0)));
 }
@@ -424,12 +344,7 @@ fn server_client_routes_reliability_and_saturation() {
     for mode in [1, 2, 3] {
         for reliable in [0, 1] {
             for ready in [0, 1] {
-                let mut w = World {
-                    mode,
-                    root_reliable: reliable,
-                    ready,
-                    ..Default::default()
-                };
+                let mut w = World { mode, root_reliable: reliable, ready, ..Default::default() };
                 // Root flags, not override flags, decide reliability.
                 w.flags.is_reliable = 1 - reliable;
                 assert_eq!(remote(&mut w), (Ok(1), ROOT));
@@ -437,8 +352,7 @@ fn server_client_routes_reliability_and_saturation() {
                 assert!(w.calls.contains(&Call::Check(connection)));
                 assert_eq!(w.calls.contains(&Call::Ready(connection)), reliable == 0);
                 assert_eq!(
-                    w.calls
-                        .contains(&Call::Send(connection, ROOT, i32::from(mode != 1))),
+                    w.calls.contains(&Call::Send(connection, ROOT, i32::from(mode != 1))),
                     reliable != 0 || ready != 0
                 );
             }
@@ -479,12 +393,8 @@ fn demo_client_server_flags_roles_and_condition() {
                 ..Default::default()
             };
             assert_eq!(demo(&mut w), (Ok(()), ROOT));
-            let mut expected = vec![
-                Call::Snapshot(FUNCTION),
-                Call::Mode(1),
-                Call::Super(FUNCTION),
-                Call::Super(ROOT),
-            ];
+            let mut expected =
+                vec![Call::Snapshot(FUNCTION), Call::Mode(1), Call::Super(FUNCTION), Call::Super(ROOT)];
             if client {
                 expected.push(Call::Exchange);
             }
@@ -498,11 +408,7 @@ fn demo_client_server_flags_roles_and_condition() {
             }
             expected.push(Call::Reset);
             if condition != 0 {
-                expected.extend([
-                    Call::DemoConnection,
-                    Call::Check(DEMO),
-                    Call::Send(DEMO, ROOT, 1),
-                ]);
+                expected.extend([Call::DemoConnection, Call::Check(DEMO), Call::Send(DEMO, ROOT, 1)]);
             }
             assert_eq!(w.calls, expected);
             assert_eq!(
@@ -515,33 +421,12 @@ fn demo_client_server_flags_roles_and_condition() {
 
 #[test]
 fn recording_routes_before_network_checks_and_uses_independent_function_slot() {
-    let mut w = World {
-        demo: 1,
-        ..Default::default()
-    };
+    let mut w = World { demo: 1, ..Default::default() };
     assert_eq!(remote(&mut w), (Ok(1), ROOT));
-    let sends: Vec<_> = w
-        .calls
-        .iter()
-        .filter(|c| matches!(c, Call::Send(..)))
-        .cloned()
-        .collect();
-    assert_eq!(
-        sends,
-        [Call::Send(DEMO, ROOT, 1), Call::Send(CLIENT, ROOT, 1)]
-    );
-    assert_eq!(
-        w.calls
-            .iter()
-            .filter(|c| **c == Call::Super(FUNCTION))
-            .count(),
-        2
-    );
-    let mut w = World {
-        role: 2,
-        demo: 1,
-        ..Default::default()
-    };
+    let sends: Vec<_> = w.calls.iter().filter(|c| matches!(c, Call::Send(..))).cloned().collect();
+    assert_eq!(sends, [Call::Send(DEMO, ROOT, 1), Call::Send(CLIENT, ROOT, 1)]);
+    assert_eq!(w.calls.iter().filter(|c| **c == Call::Super(FUNCTION)).count(), 2);
+    let mut w = World { role: 2, demo: 1, ..Default::default() };
     w.flags.is_net = 0;
     assert_eq!(remote(&mut w), (Ok(1), FUNCTION));
     assert_eq!(
@@ -577,16 +462,8 @@ fn every_callback_failure_stops_at_the_exact_prefix_and_preserves_status() {
             for fail_at in 1..=baseline.calls.len() {
                 let mut failed = seed.clone();
                 failed.fail_at = fail_at;
-                let result = if is_demo {
-                    demo(&mut failed).0.map(|_| 1)
-                } else {
-                    remote(&mut failed).0
-                };
-                assert_eq!(
-                    result,
-                    Err(FAILURE),
-                    "demo={is_demo} client={client} index={fail_at}"
-                );
+                let result = if is_demo { demo(&mut failed).0.map(|_| 1) } else { remote(&mut failed).0 };
+                assert_eq!(result, Err(FAILURE), "demo={is_demo} client={client} index={fail_at}");
                 assert_eq!(failed.calls, baseline.calls[..fail_at]);
             }
         }
@@ -595,45 +472,19 @@ fn every_callback_failure_stops_at_the_exact_prefix_and_preserves_status() {
 
 #[test]
 fn throwing_demo_condition_does_not_run_legacy_cleanup() {
-    let mut w = World {
-        mode: 1,
-        role: 2,
-        remote_role: 4,
-        fail_at: 7,
-        ..Default::default()
-    };
+    let mut w = World { mode: 1, role: 2, remote_role: 4, fail_at: 7, ..Default::default() };
     assert_eq!(demo(&mut w), (Err(FAILURE), ROOT));
     assert_eq!(w.calls.last(), Some(&Call::Condition(ROOT, 4, 1, 1)));
-    assert_eq!(
-        (
-            w.role,
-            w.remote_role,
-            w.recording,
-            w.client_recording,
-            w.client_net_func
-        ),
-        (4, 2, 1, 1, 1)
-    );
+    assert_eq!((w.role, w.remote_role, w.recording, w.client_recording, w.client_net_func), (4, 2, 1, 1, 1));
 }
 
 #[test]
 fn demo_serializer_failure_preserves_committed_roles_and_flags() {
     let mut baseline = World::default();
     assert_eq!(demo(&mut baseline).0, Ok(()));
-    let send_index = baseline
-        .calls
-        .iter()
-        .position(|c| matches!(c, Call::Send(..)))
-        .unwrap()
-        + 1;
-    let mut w = World {
-        fail_at: send_index,
-        ..Default::default()
-    };
+    let send_index = baseline.calls.iter().position(|c| matches!(c, Call::Send(..))).unwrap() + 1;
+    let mut w = World { fail_at: send_index, ..Default::default() };
     assert_eq!(demo(&mut w), (Err(FAILURE), ROOT));
     assert_eq!(w.calls.last(), Some(&Call::Send(DEMO, ROOT, 1)));
-    assert_eq!(
-        (w.recording, w.client_recording, w.client_net_func),
-        (0, 0, 0)
-    );
+    assert_eq!((w.recording, w.client_recording, w.client_net_func), (0, 0, 0));
 }

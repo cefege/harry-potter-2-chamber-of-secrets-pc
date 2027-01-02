@@ -5,8 +5,8 @@
 use hp2_abi::{
     FColor, FPlane,
     engine::generated::{
-        AActor, ALevelInfo, APlayerPawn, FFrame, FMipmap, UEngine, UGameEngine, ULevel,
-        UObject, USDLClient, UStruct, UTexture, UViewport,
+        AActor, ALevelInfo, APlayerPawn, FFrame, FMipmap, UEngine, UGameEngine, ULevel, UObject, USDLClient,
+        UStruct, UTexture, UViewport,
     },
 };
 use hp2_core::{
@@ -26,9 +26,7 @@ fn output(_: CoreAccess<'_>, category: i32, text: &[u32]) -> RuntimeResult<()> {
     use std::io::Write;
     LOG.with(|log| {
         let mut log = log.borrow_mut();
-        let log = log
-            .as_mut()
-            .expect("artifact logger initialized before EngineOwner");
+        let log = log.as_mut().expect("artifact logger initialized before EngineOwner");
         let record = (|| -> std::io::Result<()> {
             write!(log, "{category}: ")?;
             for &unit in text {
@@ -46,26 +44,14 @@ fn output(_: CoreAccess<'_>, category: i32, text: &[u32]) -> RuntimeResult<()> {
 }
 
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
-    unsafe {
-        access.construct_object(
-            access.native_class(class).unwrap(),
-            outer,
-            0,
-            0,
-            ptr::null_mut(),
-        )
-    }
-    .unwrap_or_else(|error| panic!("construct {class}: {error:?}"))
+    unsafe { access.construct_object(access.native_class(class).unwrap(), outer, 0, 0, ptr::null_mut()) }
+        .unwrap_or_else(|error| panic!("construct {class}: {error:?}"))
 }
 
 unsafe fn set_array<T: Copy>(raw: *mut hp2_abi::engine::generated::TArrayRaw, values: &[T]) {
     unsafe {
         array_storage::set(
-            Hp2ArraySlots {
-                data: &raw mut (*raw).data,
-                num: &raw mut (*raw).num,
-                max: &raw mut (*raw).max,
-            },
+            Hp2ArraySlots { data: &raw mut (*raw).data, num: &raw mut (*raw).num, max: &raw mut (*raw).max },
             values.len() as i32,
             size_of::<T>() as i32,
             ptr::null(),
@@ -85,10 +71,7 @@ fn run() {
     // The production capture path renders real GPU frames even when Aqua
     // reports Occluded; it does not claim a window frame was presented.
     unsafe {
-        std::env::set_var(
-            "HP2_CAPTURE_FRAMES",
-            artifact_root.join("screenshot-frame-capture"),
-        );
+        std::env::set_var("HP2_CAPTURE_FRAMES", artifact_root.join("screenshot-frame-capture"));
     }
     let root = artifact_root.join(format!("screenshot-vm-{}", std::process::id()));
     std::fs::create_dir_all(root.join("System")).unwrap();
@@ -97,9 +80,8 @@ fn run() {
     std::fs::write(&system_ini, "[Engine.Engine]\nCanvas=Engine.Canvas\nInput=Engine.Input\nGameRenderDevice=WgpuDrv.WgpuRenderDevice\n").unwrap();
     std::fs::write(&user_ini, "").unwrap();
     LOG.with(|log| {
-        *log.borrow_mut() = Some(std::io::BufWriter::new(
-            std::fs::File::create(root.join("runtime.log")).unwrap(),
-        ))
+        *log.borrow_mut() =
+            Some(std::io::BufWriter::new(std::fs::File::create(root.join("runtime.log")).unwrap()))
     });
 
     // This binary has harness=false, so main is the process's actual main
@@ -112,15 +94,17 @@ fn run() {
     // The frame-free native is called through a constructed retail-shaped declaration, which the
     // production owner (frozen executable-package provenance) would reject in this data-none world.
     // SAFETY: This isolated test executes only its own constructed script fixtures.
-    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
-        content_profile: None,
-        data_root: root.clone(),
-        system_ini,
-        user_ini,
-        command_line: vec![0],
-        output,
-        log_file: None,
-    }) }
+    let owner = unsafe {
+        EngineOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(),
+            system_ini,
+            user_ini,
+            command_line: vec![0],
+            output,
+            log_file: None,
+        })
+    }
     .unwrap();
     let access = owner.access();
     access.set_process_mode(CoreProcessMode {
@@ -130,22 +114,14 @@ fn run() {
         ..access.process_mode()
     });
     unsafe {
-        let engine = construct(access, "Engine.GameEngine", access.transient_package())
-            .cast::<UGameEngine>();
-        hp2_engine::engine_owner::init(
-            access,
-            ptr::NonNull::new(engine.cast::<UEngine>()).unwrap(),
-        )
-        .unwrap();
+        let engine = construct(access, "Engine.GameEngine", access.transient_package()).cast::<UGameEngine>();
+        hp2_engine::engine_owner::init(access, ptr::NonNull::new(engine.cast::<UEngine>()).unwrap()).unwrap();
         let level = construct(access, "Engine.Level", engine.cast()).cast::<ULevel>();
         (*level).base.engine = engine.cast();
         (*level).model = construct(access, "Engine.Model", level.cast()).cast();
         let info = construct(access, "Engine.LevelInfo", level.cast()).cast::<ALevelInfo>();
         let pawn = construct(access, "Engine.PlayerPawn", level.cast()).cast::<APlayerPawn>();
-        set_array(
-            ptr::addr_of_mut!((*level).base.actors).cast(),
-            &[info.cast::<AActor>(), pawn.cast()],
-        );
+        set_array(ptr::addr_of_mut!((*level).base.actors).cast(), &[info.cast::<AActor>(), pawn.cast()]);
         for actor in [info.cast::<AActor>(), pawn.cast()] {
             (*actor).x_level = level.cast();
             (*actor).level = info.cast();
@@ -169,37 +145,18 @@ fn run() {
         let viewport = hp2_engine::platform_owner::new_viewport(access, client, 0).unwrap();
         (*viewport).base.actor = pawn.cast();
         (*pawn).player = viewport.cast();
-        hp2_engine::platform_owner::open_viewport_window(access, viewport, false, -1, -1, -1, -1)
-            .unwrap();
+        hp2_engine::platform_owner::open_viewport_window(access, viewport, false, -1, -1, -1, -1).unwrap();
         let viewport_base = viewport.cast::<UViewport>();
         assert_eq!((*viewport_base).size_x, 512);
         assert_eq!((*viewport_base).size_y, 256);
         let device = (*viewport_base).ren_dev;
-        assert!(
-            !device.is_null(),
-            "canonical SDL viewport owns a real render device"
-        );
+        assert!(!device.is_null(), "canonical SDL viewport owns a real render device");
 
         // Submit a genuine wgpu frame through the canonical viewport lock,
         // with an unmistakable clear plane; no fake SnapBuff/provider exists.
-        let scale = FPlane {
-            x: 1.0,
-            y: 1.0,
-            z: 1.0,
-            w: 1.0,
-        };
-        let fog = FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        };
-        let clear = FPlane {
-            x: 0.125,
-            y: 0.5,
-            z: 0.875,
-            w: 1.0,
-        };
+        let scale = FPlane { x: 1.0, y: 1.0, z: 1.0, w: 1.0 };
+        let fog = FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
+        let clear = FPlane { x: 0.125, y: 0.5, z: 0.875, w: 1.0 };
         assert!(
             hp2_engine::platform_owner::lock_viewport(
                 access,
@@ -214,37 +171,16 @@ fn run() {
             .unwrap()
         );
         hp2_engine::platform_owner::unlock_viewport(access, viewport_base, true).unwrap();
-        let mut source = vec![
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            };
-            512 * 256
-        ];
+        let mut source = vec![FColor { r: 0, g: 0, b: 0, a: 0 }; 512 * 256];
         hp2_engine::render_device_owner::read_pixels(access, device.cast(), &mut source).unwrap();
-        let expected_clear = FColor {
-            r: 32,
-            g: 128,
-            b: 223,
-            a: 255,
-        };
+        let expected_clear = FColor { r: 32, g: 128, b: 223, a: 255 };
         assert!(
             source.iter().all(|pixel| *pixel == expected_clear),
             "known linear clear color, gamma-1 postprocess, and non-sRGB RGBA8 readback"
         );
-        let source_bytes = {
-            std::slice::from_raw_parts(
-                source.as_ptr().cast::<u8>(),
-                source.len() * size_of::<FColor>(),
-            )
-        };
-        std::fs::write(
-            artifact_root.join("screenshot-source-rgba.bin"),
-            source_bytes,
-        )
-        .unwrap();
+        let source_bytes =
+            { std::slice::from_raw_parts(source.as_ptr().cast::<u8>(), source.len() * size_of::<FColor>()) };
+        std::fs::write(artifact_root.join("screenshot-source-rgba.bin"), source_bytes).unwrap();
 
         // Build a real Core function frame and step the real viewport object
         // argument through native 322, then check its actual owned mip storage.
@@ -267,9 +203,7 @@ fn run() {
         };
         let actor = construct(access, "Engine.Actor", access.transient_package());
         let mut texture = ptr::null_mut::<UObject>();
-        access
-            .execute_vm_native_index(actor.cast(), 322, &raw mut frame, (&raw mut texture).cast())
-            .unwrap();
+        access.execute_vm_native_index(actor.cast(), 322, &raw mut frame, (&raw mut texture).cast()).unwrap();
         assert_eq!(
             frame.code,
             code.add(script.len()),
@@ -286,10 +220,7 @@ fn run() {
             2,
             "SNAP populated its owned viewport pixel buffer through read_pixels"
         );
-        assert!(
-            !texture.is_null(),
-            "native returns a real canonical texture"
-        );
+        assert!(!texture.is_null(), "native returns a real canonical texture");
         let texture = texture.cast::<UTexture>();
         assert_eq!(ptr::addr_of!((*texture).base.format).read_unaligned(), 5);
         assert_eq!(ptr::addr_of!((*texture).base.u_size).read_unaligned(), 128);
@@ -299,16 +230,10 @@ fn run() {
         assert!(!mips.data.is_null());
         let mip = &*mips.data.cast::<FMipmap>();
         let texture_bytes = &mip.data_array;
-        assert_eq!(
-            texture_bytes.array_num,
-            128 * 64 * 4,
-            "texture pixels live in its owned lazy byte array"
-        );
+        assert_eq!(texture_bytes.array_num, 128 * 64 * 4, "texture pixels live in its owned lazy byte array");
         assert!(!texture_bytes.data.is_null());
-        let mip_bytes = std::slice::from_raw_parts(
-            texture_bytes.data.cast::<u8>(),
-            texture_bytes.array_num as usize,
-        );
+        let mip_bytes =
+            std::slice::from_raw_parts(texture_bytes.data.cast::<u8>(), texture_bytes.array_num as usize);
         let snap = std::slice::from_raw_parts((*viewport_base).snap_buff.data.cast::<u8>(), 2 * 4);
         assert_eq!(
             snap,
@@ -329,30 +254,37 @@ fn run() {
                     "LoadFromSnap leaves row padding zero"
                 );
             } else {
-                assert!(
-                    row.iter().all(|&byte| byte == 0),
-                    "LoadFromSnap leaves lower texture rows zero"
-                );
+                assert!(row.iter().all(|&byte| byte == 0), "LoadFromSnap leaves lower texture rows zero");
             }
         }
-        assert!(
-            (*texture).b_realtime_changed(),
-            "LoadFromSnap marks texture storage changed"
-        );
+        assert!((*texture).b_realtime_changed(), "LoadFromSnap marks texture storage changed");
         std::fs::write(artifact_root.join("screenshot-texture-rgba.bin"), mip_bytes).unwrap();
 
         // The compiled caller reaches the same frame-free native through execute_script_function.
         let compiled = declared::compiled(
-            access, actor, "Engine.Actor", "CreateTextureFromScreenShot", &[true], &[],
-            |call| call.set_object(hp2_core::script_call::CallValue::Argument(0), 0, viewport.cast()).unwrap(),
+            access,
+            actor,
+            "Engine.Actor",
+            "CreateTextureFromScreenShot",
+            &[true],
+            &[],
+            |call| {
+                call.set_object(hp2_core::script_call::CallValue::Argument(0), 0, viewport.cast()).unwrap()
+            },
             |call| call.object(hp2_core::script_call::CallValue::Return, 0).unwrap(),
         )
         .unwrap()
         .cast::<UTexture>();
-        assert!(!compiled.is_null() && compiled != texture, "the compiled caller returns its own canonical texture");
+        assert!(
+            !compiled.is_null() && compiled != texture,
+            "the compiled caller returns its own canonical texture"
+        );
         assert_eq!(ptr::addr_of!((*compiled).base.format).read_unaligned(), 5);
         assert_eq!(
-            (ptr::addr_of!((*compiled).base.u_size).read_unaligned(), ptr::addr_of!((*compiled).base.v_size).read_unaligned()),
+            (
+                ptr::addr_of!((*compiled).base.u_size).read_unaligned(),
+                ptr::addr_of!((*compiled).base.v_size).read_unaligned()
+            ),
             (128, 64)
         );
         let compiled_mips = ptr::addr_of!((*compiled).mips).read_unaligned();

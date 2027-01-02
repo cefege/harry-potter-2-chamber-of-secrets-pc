@@ -11,140 +11,41 @@ use crate::settings_policy::{ConfigFile, ConfigKey, SettingsPatch, SettingsPlan,
 use hp2_core::core_access::{CoreAccess, RuntimeError};
 
 const KEYS: &[ConfigKey] = &[
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "Brightness",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "ShowFPS",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "NativeText",
-    },
-    ConfigKey {
-        section: "Engine.GameEngine",
-        key: "FrameRateLimit",
-    },
-    ConfigKey {
-        section: "WgpuDrv.WgpuRenderDevice",
-        key: "UseVSync",
-    },
-    ConfigKey {
-        section: "WgpuDrv.WgpuRenderDevice",
-        key: "RenderScale",
-    },
-    ConfigKey {
-        section: "WgpuDrv.WgpuRenderDevice",
-        key: "UseAA",
-    },
-    ConfigKey {
-        section: "WgpuDrv.WgpuRenderDevice",
-        key: "NumAASamples",
-    },
-    ConfigKey {
-        section: "WgpuDrv.WgpuRenderDevice",
-        key: "MaxAnisotropy",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "StartupFullscreen",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "BorderlessWindow",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "UseDesktopResolution",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "WindowedViewportX",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "WindowedViewportY",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "FullscreenViewportX",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "FullscreenViewportY",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "TextureDetail",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "UIScale",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "MaintainVerticalFOV",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "ScreenFlashes",
-    },
-    ConfigKey {
-        section: "SDLDrv.SDLClient",
-        key: "UseJoystick",
-    },
-    ConfigKey {
-        section: "Engine.GameEngine",
-        key: "UseSound",
-    },
-    ConfigKey {
-        section: "ALAudio.ALAudioSubsystem",
-        key: "SoundVolume",
-    },
-    ConfigKey {
-        section: "ALAudio.ALAudioSubsystem",
-        key: "MusicVolume",
-    },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "Brightness" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "ShowFPS" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "NativeText" },
+    ConfigKey { section: "Engine.GameEngine", key: "FrameRateLimit" },
+    ConfigKey { section: "WgpuDrv.WgpuRenderDevice", key: "UseVSync" },
+    ConfigKey { section: "WgpuDrv.WgpuRenderDevice", key: "RenderScale" },
+    ConfigKey { section: "WgpuDrv.WgpuRenderDevice", key: "UseAA" },
+    ConfigKey { section: "WgpuDrv.WgpuRenderDevice", key: "NumAASamples" },
+    ConfigKey { section: "WgpuDrv.WgpuRenderDevice", key: "MaxAnisotropy" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "StartupFullscreen" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "BorderlessWindow" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "UseDesktopResolution" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "WindowedViewportX" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "WindowedViewportY" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "FullscreenViewportX" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "FullscreenViewportY" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "TextureDetail" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "UIScale" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "MaintainVerticalFOV" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "ScreenFlashes" },
+    ConfigKey { section: "SDLDrv.SDLClient", key: "UseJoystick" },
+    ConfigKey { section: "Engine.GameEngine", key: "UseSound" },
+    ConfigKey { section: "ALAudio.ALAudioSubsystem", key: "SoundVolume" },
+    ConfigKey { section: "ALAudio.ALAudioSubsystem", key: "MusicVolume" },
 ];
 const USER_KEYS: &[ConfigKey] = &[
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "MouseSensitivity",
-    },
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "bMaxMouseSmoothing",
-    },
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "bInvertMouse",
-    },
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "bModernThirdPersonControls",
-    },
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "Difficulty",
-    },
-    ConfigKey {
-        section: "Engine.PlayerPawn",
-        key: "ObjectDetail",
-    },
-    ConfigKey {
-        section: "HGame.Harry",
-        key: "bAutoCenterCamera",
-    },
-    ConfigKey {
-        section: "HGame.Harry",
-        key: "bMoveWhileCasting",
-    },
-    ConfigKey {
-        section: "HGame.Harry",
-        key: "bAutoQuaff",
-    },
+    ConfigKey { section: "Engine.PlayerPawn", key: "MouseSensitivity" },
+    ConfigKey { section: "Engine.PlayerPawn", key: "bMaxMouseSmoothing" },
+    ConfigKey { section: "Engine.PlayerPawn", key: "bInvertMouse" },
+    ConfigKey { section: "Engine.PlayerPawn", key: "bModernThirdPersonControls" },
+    ConfigKey { section: "Engine.PlayerPawn", key: "Difficulty" },
+    ConfigKey { section: "Engine.PlayerPawn", key: "ObjectDetail" },
+    ConfigKey { section: "HGame.Harry", key: "bAutoCenterCamera" },
+    ConfigKey { section: "HGame.Harry", key: "bMoveWhileCasting" },
+    ConfigKey { section: "HGame.Harry", key: "bAutoQuaff" },
 ];
 
 /// Raw cached values. Missing values remain absent; no launcher defaults are
@@ -173,10 +74,7 @@ pub fn read(access: CoreAccess<'_>) -> Result<SettingsSnapshot, RuntimeError> {
 }
 
 /// Read supported settings from either canonical cache.
-pub fn read_file(
-    access: CoreAccess<'_>,
-    file: ConfigFile,
-) -> Result<SettingsSnapshot, RuntimeError> {
+pub fn read_file(access: CoreAccess<'_>, file: ConfigFile) -> Result<SettingsSnapshot, RuntimeError> {
     let keys = match file {
         ConfigFile::System => KEYS,
         ConfigFile::User => USER_KEYS,
@@ -193,10 +91,7 @@ pub fn read_file(
             .map(|value| {
                 value
                     .into_iter()
-                    .map(|unit| {
-                        char::from_u32(unit)
-                            .ok_or_else(|| RuntimeError::new("Invalid config value"))
-                    })
+                    .map(|unit| char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid config value")))
                     .collect::<Result<String, _>>()
             })
             .transpose()?;
@@ -216,13 +111,7 @@ pub fn apply(access: CoreAccess<'_>, patch: &SettingsPatch) -> Result<SettingsPl
     let changes: Vec<_> = plan
         .changes()
         .iter()
-        .map(|change| {
-            (
-                units(change.key.section),
-                units(change.key.key),
-                units(&change.value),
-            )
-        })
+        .map(|change| (units(change.key.section), units(change.key.key), units(&change.value)))
         .collect();
     let file = plan.changes()[0].file;
     if plan.changes().iter().any(|change| change.file != file) {

@@ -73,7 +73,9 @@ impl Host for CoreHost<'_> {
         };
         let message = Self::log_units(text);
         self.access.emit_log(name, &message).map_err(|error| {
-            if self.error.is_none() { self.error = Some(error); }
+            if self.error.is_none() {
+                self.error = Some(error);
+            }
             HostFailed
         })
     }
@@ -84,14 +86,15 @@ impl Host for CoreHost<'_> {
         };
         let message = Self::log_units(text);
         output(&message).map_err(|error| {
-            if self.error.is_none() { self.error = Some(error); }
+            if self.error.is_none() {
+                self.error = Some(error);
+            }
             HostFailed
         })
     }
 
     fn app_seconds(&mut self) -> HostResult<i64> {
-        let seconds = hp2_audio::verification::seconds()
-            .unwrap_or_else(hp2_core::unix_clock::seconds_slow);
+        let seconds = hp2_audio::verification::seconds().unwrap_or_else(hp2_core::unix_clock::seconds_slow);
         Ok(hp2_core::time::from_double(seconds))
     }
 
@@ -106,42 +109,118 @@ impl Host for CoreHost<'_> {
         }
         Err(self.fail_with(RuntimeError::new(text).with_context("Audio fatal error")))
     }
-    fn sound_info(&mut self, sound: usize) -> HostResult<hp2_audio::host::SoundInfo> { self.host_sound_info(sound) }
-    fn sound_data_len(&mut self, sound: usize) -> HostResult<i32> { self.host_sound_data_len(sound) }
-    fn sound_name(&mut self, sound: usize) -> HostResult<String> { self.host_sound_name(sound) }
-    fn sound_path_name(&mut self, sound: usize) -> HostResult<String> { self.host_sound_path_name(sound) }
-    fn sound_filename(&mut self, sound: usize) -> HostResult<String> { self.host_sound_filename(sound) }
-    fn sound_set_working_flags(&mut self, sound: usize, flags: i32) -> HostResult<()> { self.host_sound_set_working_flags(sound, flags) }
-    fn sound_set_handle(&mut self, sound: usize, handle: i32) -> HostResult<()> { self.host_sound_set_handle(sound, handle) }
-    fn sound_get_handle(&mut self, sound: usize, id: i32) -> HostResult<i32> { self.host_sound_get_handle(sound, id) }
-    fn sound_set_duration(&mut self, sound: usize, duration: f32) -> HostResult<()> { self.host_sound_set_duration(sound, duration) }
-    fn sound_add_ref(&mut self, sound: usize, delta: i32) -> HostResult<i32> { self.host_sound_add_ref(sound, delta) }
-    fn sound_is_registered(&mut self, sound: usize) -> HostResult<bool> { self.host_sound_is_registered(sound) }
-    fn sound_add_stream_handle(&mut self, sound: usize, id: i32) -> HostResult<()> { self.host_sound_add_stream_handle(sound, id) }
-    fn sound_delete_stream_handle(&mut self, sound: usize, handle: i32) -> HostResult<()> { self.host_sound_delete_stream_handle(sound, handle) }
-    fn sound_bind_stream(&mut self, sound: usize, id: i32) -> HostResult<()> { self.host_sound_bind_stream(sound, id) }
-    fn sound_unbind_stream(&mut self, sound: usize, id: i32) -> HostResult<()> { self.host_sound_unbind_stream(sound, id) }
-    fn sound_unbind_all_streams(&mut self, sound: usize) -> HostResult<()> { self.host_sound_unbind_all_streams(sound) }
-    fn sound_delete_all_stream_handles(&mut self, sound: usize) -> HostResult<()> { self.host_sound_delete_all_stream_handles(sound) }
-    fn sound_playing_stream_count(&mut self, sound: usize) -> HostResult<usize> { self.host_sound_playing_stream_count(sound) }
-    fn sound_playing_stream_fill(&mut self, sound: usize, out: &mut [i32]) -> HostResult<()> { self.host_sound_playing_stream_fill(sound, out) }
-    fn sound_load_data(&mut self, sound: usize) -> HostResult<()> { self.host_sound_load_data(sound) }
-    fn sound_unload_data(&mut self, sound: usize) -> HostResult<()> { self.host_sound_unload_data(sound) }
-    fn sound_wave_info(&mut self, sound: usize) -> HostResult<hp2_audio::host::WaveInfo> { self.host_sound_wave_info(sound) }
-    fn sound_count(&mut self) -> HostResult<usize> { self.host_sound_count() }
-    fn sound_fill(&mut self, out: &mut [usize]) -> HostResult<()> { self.host_sound_fill(out) }
-    fn music_sound_new(&mut self, filename: &str) -> HostResult<usize> { self.host_music_sound_new(filename) }
-    fn vorbis_new(&mut self) -> HostResult<usize> { self.host_vorbis_new() }
-    fn vorbis_free(&mut self, decoder: usize) -> HostResult<()> { self.host_vorbis_free(decoder) }
-    fn vorbis_info(&mut self, decoder: usize) -> HostResult<hp2_audio::host::VorbisInfo> { self.host_vorbis_info(decoder) }
-    fn gfile_create_ogg_stream(&mut self, sound: usize, chunk: i32, num: i32, prime: &mut [u8], looping: bool, decoder: usize) -> HostResult<i32> {
+    fn sound_info(&mut self, sound: usize) -> HostResult<hp2_audio::host::SoundInfo> {
+        self.host_sound_info(sound)
+    }
+    fn sound_data_len(&mut self, sound: usize) -> HostResult<i32> {
+        self.host_sound_data_len(sound)
+    }
+    fn sound_name(&mut self, sound: usize) -> HostResult<String> {
+        self.host_sound_name(sound)
+    }
+    fn sound_path_name(&mut self, sound: usize) -> HostResult<String> {
+        self.host_sound_path_name(sound)
+    }
+    fn sound_filename(&mut self, sound: usize) -> HostResult<String> {
+        self.host_sound_filename(sound)
+    }
+    fn sound_set_working_flags(&mut self, sound: usize, flags: i32) -> HostResult<()> {
+        self.host_sound_set_working_flags(sound, flags)
+    }
+    fn sound_set_handle(&mut self, sound: usize, handle: i32) -> HostResult<()> {
+        self.host_sound_set_handle(sound, handle)
+    }
+    fn sound_get_handle(&mut self, sound: usize, id: i32) -> HostResult<i32> {
+        self.host_sound_get_handle(sound, id)
+    }
+    fn sound_set_duration(&mut self, sound: usize, duration: f32) -> HostResult<()> {
+        self.host_sound_set_duration(sound, duration)
+    }
+    fn sound_add_ref(&mut self, sound: usize, delta: i32) -> HostResult<i32> {
+        self.host_sound_add_ref(sound, delta)
+    }
+    fn sound_is_registered(&mut self, sound: usize) -> HostResult<bool> {
+        self.host_sound_is_registered(sound)
+    }
+    fn sound_add_stream_handle(&mut self, sound: usize, id: i32) -> HostResult<()> {
+        self.host_sound_add_stream_handle(sound, id)
+    }
+    fn sound_delete_stream_handle(&mut self, sound: usize, handle: i32) -> HostResult<()> {
+        self.host_sound_delete_stream_handle(sound, handle)
+    }
+    fn sound_bind_stream(&mut self, sound: usize, id: i32) -> HostResult<()> {
+        self.host_sound_bind_stream(sound, id)
+    }
+    fn sound_unbind_stream(&mut self, sound: usize, id: i32) -> HostResult<()> {
+        self.host_sound_unbind_stream(sound, id)
+    }
+    fn sound_unbind_all_streams(&mut self, sound: usize) -> HostResult<()> {
+        self.host_sound_unbind_all_streams(sound)
+    }
+    fn sound_delete_all_stream_handles(&mut self, sound: usize) -> HostResult<()> {
+        self.host_sound_delete_all_stream_handles(sound)
+    }
+    fn sound_playing_stream_count(&mut self, sound: usize) -> HostResult<usize> {
+        self.host_sound_playing_stream_count(sound)
+    }
+    fn sound_playing_stream_fill(&mut self, sound: usize, out: &mut [i32]) -> HostResult<()> {
+        self.host_sound_playing_stream_fill(sound, out)
+    }
+    fn sound_load_data(&mut self, sound: usize) -> HostResult<()> {
+        self.host_sound_load_data(sound)
+    }
+    fn sound_unload_data(&mut self, sound: usize) -> HostResult<()> {
+        self.host_sound_unload_data(sound)
+    }
+    fn sound_wave_info(&mut self, sound: usize) -> HostResult<hp2_audio::host::WaveInfo> {
+        self.host_sound_wave_info(sound)
+    }
+    fn sound_count(&mut self) -> HostResult<usize> {
+        self.host_sound_count()
+    }
+    fn sound_fill(&mut self, out: &mut [usize]) -> HostResult<()> {
+        self.host_sound_fill(out)
+    }
+    fn music_sound_new(&mut self, filename: &str) -> HostResult<usize> {
+        self.host_music_sound_new(filename)
+    }
+    fn vorbis_new(&mut self) -> HostResult<usize> {
+        self.host_vorbis_new()
+    }
+    fn vorbis_free(&mut self, decoder: usize) -> HostResult<()> {
+        self.host_vorbis_free(decoder)
+    }
+    fn vorbis_info(&mut self, decoder: usize) -> HostResult<hp2_audio::host::VorbisInfo> {
+        self.host_vorbis_info(decoder)
+    }
+    fn gfile_create_ogg_stream(
+        &mut self,
+        sound: usize,
+        chunk: i32,
+        num: i32,
+        prime: &mut [u8],
+        looping: bool,
+        decoder: usize,
+    ) -> HostResult<i32> {
         self.host_gfile_create_ogg_stream(sound, chunk, num, prime, looping, decoder)
     }
-    fn gfile_create_xa_stream(&mut self, sound: usize, num_samples: i32, chunk: i32, num: i32, prime: &mut [u8], looping: bool) -> HostResult<i32> {
+    fn gfile_create_xa_stream(
+        &mut self,
+        sound: usize,
+        num_samples: i32,
+        chunk: i32,
+        num: i32,
+        prime: &mut [u8],
+        looping: bool,
+    ) -> HostResult<i32> {
         self.host_gfile_create_xa_stream(sound, num_samples, chunk, num, prime, looping)
     }
-    fn gfile_destroy_stream(&mut self, id: i32) -> HostResult<()> { self.host_gfile_destroy_stream(id) }
-    fn gfile_request_chunk(&mut self, id: i32, dest: usize) -> HostResult<bool> { self.host_gfile_request_chunk(id, dest) }
+    fn gfile_destroy_stream(&mut self, id: i32) -> HostResult<()> {
+        self.host_gfile_destroy_stream(id)
+    }
+    fn gfile_request_chunk(&mut self, id: i32, dest: usize) -> HostResult<bool> {
+        self.host_gfile_request_chunk(id, dest)
+    }
     fn gfile_pop_completed_chunk(&mut self, id: i32) -> HostResult<Option<(usize, bool)>> {
         self.host_gfile_pop_completed_chunk(id)
     }
@@ -161,7 +240,12 @@ impl Host for CoreHost<'_> {
     ) -> HostResult<bool> {
         self.world_level_is_audible_at(level, sound_location, listener_location, actor, occlusion)
     }
-    fn level_point_region_zone(&mut self, level: usize, actor_level: usize, location: hp2_audio::vec3::Vec3) -> HostResult<i32> {
+    fn level_point_region_zone(
+        &mut self,
+        level: usize,
+        actor_level: usize,
+        location: hp2_audio::vec3::Vec3,
+    ) -> HostResult<i32> {
         self.world_level_point_region_zone(level, actor_level, location)
     }
     fn level_radius_multiplier(&mut self, level: usize, zone_a: i32, zone_b: i32) -> HostResult<f32> {
@@ -195,8 +279,9 @@ impl Host for CoreHost<'_> {
 
 impl CoreHost<'_> {
     pub(super) fn fail_with(&mut self, error: RuntimeError) -> HostFailed {
-        if self.error.is_none() { self.error = Some(error); }
+        if self.error.is_none() {
+            self.error = Some(error);
+        }
         HostFailed
     }
 }
-

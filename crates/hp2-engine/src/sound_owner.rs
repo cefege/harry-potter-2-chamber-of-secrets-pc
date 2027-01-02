@@ -1,7 +1,7 @@
 //! Canonical Rust ClassOps for Engine.Sound and its owned audio storage.
 
 use crate::{audio, core_owner::EngineState};
-use hp2_abi::engine::generated::{self, FSoundData, FLipSyncData, TArrayRaw, UObject, USound};
+use hp2_abi::engine::generated::{self, FLipSyncData, FSoundData, TArrayRaw, UObject, USound};
 use hp2_core::{
     array_storage::{self, Hp2ArrayServices, Hp2ArraySlots},
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
@@ -26,35 +26,38 @@ const SOUND: ClassOps = {
     operations
 };
 
-pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
-    short_name: "Sound",
-    package: "Engine",
-    super_name: Some("Object"),
-    within: "Object",
-    flags: generated::SOUND_CLASS_FLAGS,
-    object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
-    config: "System",
-    guid: [0; 4],
-    kind: NativeRecordKind::Object,
-    layout: Some(native_layout::<USound>(USound::NATIVE_ALIGNMENT)),
-    operations: Some(SOUND),
-    properties: &[],
-    defaults: &[],
-}, NativeClassSpec {
-    short_name: "Music",
-    package: "Engine",
-    super_name: Some("Object"),
-    within: "Object",
-    flags: 0,
-    object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
-    config: "System",
-    guid: [0; 4],
-    kind: NativeRecordKind::Object,
-    layout: Some(native_layout::<generated::UMusic>(generated::UMusic::NATIVE_ALIGNMENT)),
-    operations: Some(OBJECT),
-    properties: &[],
-    defaults: &[],
-}];
+pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[
+    NativeClassSpec {
+        short_name: "Sound",
+        package: "Engine",
+        super_name: Some("Object"),
+        within: "Object",
+        flags: generated::SOUND_CLASS_FLAGS,
+        object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(native_layout::<USound>(USound::NATIVE_ALIGNMENT)),
+        operations: Some(SOUND),
+        properties: &[],
+        defaults: &[],
+    },
+    NativeClassSpec {
+        short_name: "Music",
+        package: "Engine",
+        super_name: Some("Object"),
+        within: "Object",
+        flags: 0,
+        object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(native_layout::<generated::UMusic>(generated::UMusic::NATIVE_ALIGNMENT)),
+        operations: Some(OBJECT),
+        properties: &[],
+        defaults: &[],
+    },
+];
 
 const fn native_layout<T>(alignment: usize) -> Layout {
     match Layout::from_size_align(size_of::<T>(), alignment) {
@@ -83,7 +86,9 @@ unsafe fn array_slots(array: *mut TArrayRaw) -> Hp2ArraySlots {
 }
 
 unsafe fn construct_sound(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (OBJECT.construct)(access, object)?; }
+    unsafe {
+        (OBJECT.construct)(access, object)?;
+    }
     let sound = object.cast::<USound>();
     unsafe {
         ptr::addr_of_mut!((*sound).duration).write_unaligned(-1.0);
@@ -99,11 +104,16 @@ unsafe fn construct_sound(access: CoreAccess<'_>, object: *mut UObject) -> Runti
         initialize_array(ptr::addr_of_mut!((*sound).open_streams));
         initialize_array(ptr::addr_of_mut!((*sound).filename));
         lazy_array::lazy_array_initialize(access, lazy_slots_data(ptr::addr_of_mut!((*sound).data)))?;
-        if let Err(init_error) = lazy_array::lazy_array_initialize(access, lazy_slots_lip(ptr::addr_of_mut!((*sound).lip_sync_data))) {
+        if let Err(init_error) = lazy_array::lazy_array_initialize(
+            access,
+            lazy_slots_lip(ptr::addr_of_mut!((*sound).lip_sync_data)),
+        ) {
             let _ = destroy_lazy(access, lazy_slots_data(ptr::addr_of_mut!((*sound).data)));
             return Err(init_error);
         }
-        if let Err(init_error) = hp2_core::map_storage::initialize_owned_pod(ptr::addr_of_mut!((*sound).playing_streams).cast()) {
+        if let Err(init_error) =
+            hp2_core::map_storage::initialize_owned_pod(ptr::addr_of_mut!((*sound).playing_streams).cast())
+        {
             let _ = destroy_sound_members(access, sound);
             return Err(init_error);
         }
@@ -121,7 +131,8 @@ unsafe fn destroy_sound(access: CoreAccess<'_>, object: *mut UObject) -> Runtime
     let sound = object.cast::<USound>();
     audio::usound_destroy_policy(
         || {
-            let state = access.owner_context::<EngineState>()
+            let state = access
+                .owner_context::<EngineState>()
                 .ok_or_else(|| error("Sound class operations require their Engine owner context"))?;
             match state.sound_audio.get() {
                 None => Ok(()),
@@ -135,16 +146,24 @@ unsafe fn destroy_sound(access: CoreAccess<'_>, object: *mut UObject) -> Runtime
 }
 
 unsafe fn finalize_members(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    if object.is_null() { return Err(error("Null canonical USound")); }
+    if object.is_null() {
+        return Err(error("Null canonical USound"));
+    }
     unsafe { destroy_sound_members(access, object.cast()) }
 }
 
 unsafe fn destroy_sound_members(access: CoreAccess<'_>, sound: *mut USound) -> RuntimeResult<()> {
     let mut result = Ok(());
-    let filename = unsafe { release_array(ptr::addr_of_mut!((*sound).filename), "Sound filename storage release failed") };
+    let filename = unsafe {
+        release_array(ptr::addr_of_mut!((*sound).filename), "Sound filename storage release failed")
+    };
     result = combine(result, filename);
-    unsafe { hp2_core::map_storage::destroy_owned_pod(ptr::addr_of_mut!((*sound).playing_streams).cast()); }
-    let streams = unsafe { release_array(ptr::addr_of_mut!((*sound).open_streams), "Sound stream storage release failed") };
+    unsafe {
+        hp2_core::map_storage::destroy_owned_pod(ptr::addr_of_mut!((*sound).playing_streams).cast());
+    }
+    let streams = unsafe {
+        release_array(ptr::addr_of_mut!((*sound).open_streams), "Sound stream storage release failed")
+    };
     result = combine(result, streams);
     let lip = unsafe { destroy_lazy(access, lazy_slots_lip(ptr::addr_of_mut!((*sound).lip_sync_data))) };
     result = combine(result, lip);
@@ -169,11 +188,10 @@ unsafe fn serialize_sound(
     archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
     let sound = object.cast::<USound>();
-    unsafe { (OBJECT.serialize)(access, object, archive)?; }
-    if matches!(
-        archive.mode(),
-        ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports
-    ) {
+    unsafe {
+        (OBJECT.serialize)(access, object, archive)?;
+    }
+    if matches!(archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) {
         return unsafe { archive.serialize_name_slot(ptr::addr_of_mut!((*sound).file_type).cast()) };
     }
     unsafe {
@@ -190,12 +208,27 @@ unsafe fn serialize_sound(
             archive.serialize_i32(&mut *value)
         })?;
         if matches!(archive.mode(), ArchiveMode::Loading | ArchiveMode::Saving | ArchiveMode::Transaction) {
-            lazy_array::lazy_array_serialize(access, object, lazy_slots_data(ptr::addr_of_mut!((*sound).data)), archive, 1, serialize_bytes)?;
+            lazy_array::lazy_array_serialize(
+                access,
+                object,
+                lazy_slots_data(ptr::addr_of_mut!((*sound).data)),
+                archive,
+                1,
+                serialize_bytes,
+            )?;
             if (*sound).core_flags & HAS_LIP_SYNC != 0 {
-                lazy_array::lazy_array_serialize(access, object, lazy_slots_lip(ptr::addr_of_mut!((*sound).lip_sync_data)), archive, 1, serialize_bytes)?;
+                lazy_array::lazy_array_serialize(
+                    access,
+                    object,
+                    lazy_slots_lip(ptr::addr_of_mut!((*sound).lip_sync_data)),
+                    archive,
+                    1,
+                    serialize_bytes,
+                )?;
             }
         } else {
-            let size = usize::try_from((*sound).original_size).map_err(|_| error("Invalid Sound original size"))?;
+            let size =
+                usize::try_from((*sound).original_size).map_err(|_| error("Invalid Sound original size"))?;
             archive.count_bytes(size, size)?;
         }
     }
@@ -253,24 +286,25 @@ unsafe fn lazy_slots(record: *mut u8, lazy_offset: usize) -> LazyArraySlots {
 ///
 /// # Safety
 /// `sound` is a live canonical Sound record owned by `access`.
-pub(crate) unsafe fn get_duration(
-    access: CoreAccess<'_>,
-    sound: *mut USound,
-) -> RuntimeResult<f32> {
+pub(crate) unsafe fn get_duration(access: CoreAccess<'_>, sound: *mut USound) -> RuntimeResult<f32> {
     if sound.is_null() {
         return Err(error("Null canonical Sound duration receiver"));
     }
     let duration = unsafe { ptr::addr_of!((*sound).duration).read_unaligned() };
-    #[expect(clippy::neg_cmp_op_on_partial_ord, reason = "a NaN duration must be returned as-is, as in the original")]
+    #[expect(
+        clippy::neg_cmp_op_on_partial_ord,
+        reason = "a NaN duration must be returned as-is, as in the original"
+    )]
     if !(duration < 0.0) {
         return Ok(duration);
     }
     let data = unsafe { ptr::addr_of_mut!((*sound).data).cast::<FSoundData>() };
     let mut ops = CoreSoundDurationOps { access };
-    let duration =
-        unsafe { audio::sound_data_get_period_with_ops(data.cast(), &mut ops) }
-            .map_err(|failure| failure.with_context("Computing canonical Sound duration"))?;
-    unsafe { ptr::addr_of_mut!((*sound).duration).write_unaligned(duration); }
+    let duration = unsafe { audio::sound_data_get_period_with_ops(data.cast(), &mut ops) }
+        .map_err(|failure| failure.with_context("Computing canonical Sound duration"))?;
+    unsafe {
+        ptr::addr_of_mut!((*sound).duration).write_unaligned(duration);
+    }
     Ok(duration)
 }
 
@@ -286,12 +320,7 @@ impl audio::SoundDurationOps for CoreSoundDurationOps<'_> {
         if sound.is_null() {
             return Err(error("Canonical Sound data has no owner"));
         }
-        unsafe {
-            lazy_array::lazy_array_load(
-                self.access,
-                lazy_slots_data(ptr::addr_of_mut!((*sound).data)),
-            )
-        }
+        unsafe { lazy_array::lazy_array_load(self.access, lazy_slots_data(ptr::addr_of_mut!((*sound).data))) }
     }
 
     unsafe fn is_ps2(&mut self, sound: *mut USound) -> RuntimeResult<bool> {

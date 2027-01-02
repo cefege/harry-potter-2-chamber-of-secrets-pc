@@ -44,13 +44,19 @@ pub(crate) trait ReplayOps {
     type Error;
     /// # Safety
     /// The replay, log device, and initialized filename member are live.
-    unsafe fn log_already_recording(&self, replay: *mut FReplay, log: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn log_already_recording(&self, replay: *mut FReplay, log: *mut c_void)
+    -> Result<(), Self::Error>;
     /// # Safety
     /// The replay, log device, and initialized filename member are live.
-    unsafe fn log_already_replaying(&self, replay: *mut FReplay, log: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn log_already_replaying(&self, replay: *mut FReplay, log: *mut c_void)
+    -> Result<(), Self::Error>;
     /// # Safety
     /// The replay member and input name are valid for the implementation.
-    unsafe fn assign_file_name(&self, replay: *mut FReplay, input_name: *const c_void) -> Result<(), Self::Error>;
+    unsafe fn assign_file_name(
+        &self,
+        replay: *mut FReplay,
+        input_name: *const c_void,
+    ) -> Result<(), Self::Error>;
     /// # Safety
     /// The filename member is initialized and `record` selects the matching file mode.
     unsafe fn create_file(&self, replay: *mut FReplay, record: bool) -> Result<*mut c_void, Self::Error>;
@@ -62,7 +68,12 @@ pub(crate) trait ReplayOps {
     unsafe fn serialize_url(&self, archive: *mut c_void, replay: *mut FReplay) -> Result<(), Self::Error>;
     /// # Safety
     /// The replay, log device, and initialized filename member are live.
-    unsafe fn log_cannot_open(&self, replay: *mut FReplay, log: *mut c_void, record: bool) -> Result<(), Self::Error>;
+    unsafe fn log_cannot_open(
+        &self,
+        replay: *mut FReplay,
+        log: *mut c_void,
+        record: bool,
+    ) -> Result<(), Self::Error>;
     unsafe fn reseed(&self) -> Result<(), Self::Error>;
     /// # Safety
     /// `archive` is this implementation's live archive handle.
@@ -72,7 +83,11 @@ pub(crate) trait ReplayOps {
     unsafe fn at_end(&self, archive: *mut c_void) -> Result<bool, Self::Error>;
     /// # Safety
     /// `archive` and `event` are live values accepted by this implementation.
-    unsafe fn serialize_input(&self, archive: *mut c_void, event: *mut FReplayInputEvent) -> Result<(), Self::Error>;
+    unsafe fn serialize_input(
+        &self,
+        archive: *mut c_void,
+        event: *mut FReplayInputEvent,
+    ) -> Result<(), Self::Error>;
     /// # Safety
     /// `archive` is this implementation's live writable archive.
     unsafe fn flush(&self, archive: *mut c_void) -> Result<(), Self::Error>;
@@ -115,7 +130,6 @@ pub(crate) unsafe fn open_file_with<O: ReplayOps>(
     Ok(true)
 }
 
-
 pub(crate) unsafe fn destroy_with<O: ReplayOps>(replay: *mut FReplay, ops: &O) -> Result<(), O::Error> {
     unsafe {
         ops.delete((*replay).file_ar)?;
@@ -145,7 +159,9 @@ pub(crate) unsafe fn serialize_tick_with<O: ReplayOps>(
             ops.flush((*replay).file_ar)?;
         } else if replaying(replay) {
             *tick_delta = (*replay).next_tick;
-            if (*replay).pause_count > 0 { (*replay).pause_count -= 1; }
+            if (*replay).pause_count > 0 {
+                (*replay).pause_count -= 1;
+            }
         }
         (*replay).frame_num = (*replay).frame_num.wrapping_add(1);
     }
@@ -158,14 +174,15 @@ pub(crate) unsafe fn serialize_input_with<O: ReplayOps>(
     event: *mut FReplayInputEvent,
 ) -> Result<bool, O::Error> {
     unsafe {
-        if (*replay).file_ar.is_null() { return Ok(false); }
-        if replaying(replay)
-            && ops.at_end((*replay).file_ar)? {
-                ops.delete((*replay).file_ar)?;
-                (*replay).file_ar = null_mut();
-                (*replay).b_in_replay = 0;
-                return Ok(false);
-            }
+        if (*replay).file_ar.is_null() {
+            return Ok(false);
+        }
+        if replaying(replay) && ops.at_end((*replay).file_ar)? {
+            ops.delete((*replay).file_ar)?;
+            (*replay).file_ar = null_mut();
+            (*replay).b_in_replay = 0;
+            return Ok(false);
+        }
         ops.serialize_input((*replay).file_ar, event)?;
         if replaying(replay) && (*event).i_key == IK_PLAY && (*event).state == IST_AXIS {
             (*replay).next_tick = (*event).delta;
@@ -236,30 +253,24 @@ impl ReplayOps for ServiceOps<'_> {
 #[repr(C)]
 pub struct Hp2NetReplayServices {
     /// `Ar.Logf(TEXT("Already recording: %s"), *FileName)`.
-    pub replay_log_already_recording:
-        unsafe extern "C" fn(ar: *mut c_void, file_name: *const c_void) -> i32,
+    pub replay_log_already_recording: unsafe extern "C" fn(ar: *mut c_void, file_name: *const c_void) -> i32,
     /// `Ar.Logf(TEXT("Already replaying: %s"), *FileName)`.
-    pub replay_log_already_replaying:
-        unsafe extern "C" fn(ar: *mut c_void, file_name: *const c_void) -> i32,
+    pub replay_log_already_replaying: unsafe extern "C" fn(ar: *mut c_void, file_name: *const c_void) -> i32,
     /// `Ar.Logf(TEXT("Cannot %s file %s"), bRecord ? "create" : "open", *FileName)`.
     pub replay_log_cannot_open:
         unsafe extern "C" fn(ar: *mut c_void, record: i32, file_name: *const c_void) -> i32,
     /// `FileName = FString(appUserDir()) + InName + TEXT(".rep")`.
-    pub replay_file_name_assign:
-        unsafe extern "C" fn(file_name: *mut c_void, in_name: *const c_void) -> i32,
+    pub replay_file_name_assign: unsafe extern "C" fn(file_name: *mut c_void, in_name: *const c_void) -> i32,
     /// `URLStr = StartURL`. A NULL `start_url` with non-empty `URLStr` crashes in
     /// the C++ `operator=` (raw deref), as the original does.
-    pub replay_url_assign:
-        unsafe extern "C" fn(url_str: *mut c_void, start_url: *const c_void) -> i32,
+    pub replay_url_assign: unsafe extern "C" fn(url_str: *mut c_void, start_url: *const c_void) -> i32,
     /// `*out = bRecord ? GFileManager->CreateFileWriter(*FileName) : GFileManager->CreateFileReader(*FileName)`.
     pub replay_create_file:
         unsafe extern "C" fn(file_name: *const c_void, record: i32, out: *mut *mut c_void) -> i32,
     /// `*FileAr << URLStr`.
-    pub replay_archive_serialize_url:
-        unsafe extern "C" fn(ar: *mut c_void, url_str: *mut c_void) -> i32,
+    pub replay_archive_serialize_url: unsafe extern "C" fn(ar: *mut c_void, url_str: *mut c_void) -> i32,
     /// `*FileAr << IE` (`FReplay::FInputEvent`, `UnReplayWire.cpp`).
-    pub replay_archive_serialize_input:
-        unsafe extern "C" fn(ar: *mut c_void, ie: *mut c_void) -> i32,
+    pub replay_archive_serialize_input: unsafe extern "C" fn(ar: *mut c_void, ie: *mut c_void) -> i32,
     /// `*out = FileAr->AtEnd()`.
     pub replay_archive_at_end: unsafe extern "C" fn(ar: *mut c_void, out: *mut i32) -> i32,
     /// `FileAr->Flush()`.
@@ -414,11 +425,7 @@ pub unsafe fn serialize_frame_input_write(
     delta: f32,
 ) -> Res<bool> {
     unsafe {
-        let mut ie = FReplayInputEvent {
-            i_key: key,
-            state,
-            delta,
-        };
+        let mut ie = FReplayInputEvent { i_key: key, state, delta };
         serialize_frame_input(r, svc, &mut ie)
     }
 }

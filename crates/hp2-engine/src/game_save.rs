@@ -31,8 +31,7 @@ pub struct Hp2GameSaveServices {
     pub format_save_hub_file: unsafe extern "C" fn(out: *mut u32, position: i32, index: i32) -> i32,
     pub debugf_saving: unsafe extern "C" fn(filename: *const u32) -> i32,
     pub level_info_set_action: unsafe extern "C" fn(engine: *mut c_void, action: i32) -> i32,
-    pub level_info_hub_stack_level:
-        unsafe extern "C" fn(engine: *mut c_void, result: *mut i32) -> i32,
+    pub level_info_hub_stack_level: unsafe extern "C" fn(engine: *mut c_void, result: *mut i32) -> i32,
     pub begin_slow_task_saving: unsafe extern "C" fn() -> i32,
     pub end_slow_task: unsafe extern "C" fn() -> i32,
     pub level_has_brush_tracker: unsafe extern "C" fn(engine: *mut c_void, result: *mut i32) -> i32,
@@ -44,8 +43,7 @@ pub struct Hp2GameSaveServices {
     pub file_size: unsafe extern "C" fn(filename: *const u32, result: *mut i32) -> i32,
     pub file_delete: unsafe extern "C" fn(filename: *const u32) -> i32,
     pub level_actor_count: unsafe extern "C" fn(engine: *mut c_void, result: *mut i32) -> i32,
-    pub level_actor:
-        unsafe extern "C" fn(engine: *mut c_void, index: i32, result: *mut *mut c_void) -> i32,
+    pub level_actor: unsafe extern "C" fn(engine: *mut c_void, index: i32, result: *mut *mut c_void) -> i32,
     pub actor_is_mover: unsafe extern "C" fn(actor: *mut c_void, result: *mut i32) -> i32,
     pub mover_reset_saved_pos: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub level_new_brush_tracker: unsafe extern "C" fn(engine: *mut c_void) -> i32,
@@ -69,12 +67,8 @@ pub struct Hp2GameSaveServices {
     pub out_logf_index: unsafe extern "C" fn(out: *mut c_void, index: i32) -> i32,
     pub out_log_equals: unsafe extern "C" fn(out: *mut c_void) -> i32,
     pub prop_is_actor_ref: unsafe extern "C" fn(it: *mut c_void, result: *mut i32) -> i32,
-    pub out_logf_object_ref: unsafe extern "C" fn(
-        out: *mut c_void,
-        it: *mut c_void,
-        actor: *mut c_void,
-        index: i32,
-    ) -> i32,
+    pub out_logf_object_ref:
+        unsafe extern "C" fn(out: *mut c_void, it: *mut c_void, actor: *mut c_void, index: i32) -> i32,
     pub out_logf_value: unsafe extern "C" fn(out: *mut c_void, value: *const u32) -> i32,
     pub out_logf_footer: unsafe extern "C" fn(out: *mut c_void) -> i32,
     pub begin_load: unsafe extern "C" fn() -> i32,
@@ -91,8 +85,7 @@ pub struct Hp2GameSaveServices {
     pub server_package_linker:
         unsafe extern "C" fn(engine: *mut c_void, index: i32, result: *mut *mut c_void) -> i32,
     pub debugf_server_side_only: unsafe extern "C" fn() -> i32,
-    pub strnicmp:
-        unsafe extern "C" fn(a: *const u32, b: *const u32, count: i32, result: *mut i32) -> i32,
+    pub strnicmp: unsafe extern "C" fn(a: *const u32, b: *const u32, count: i32, result: *mut i32) -> i32,
     pub with_properties: unsafe extern "C" fn(out: *mut c_void, actor: *mut c_void) -> i32,
 }
 
@@ -347,8 +340,7 @@ impl Hp2GameSaveServices {
         actor: *mut c_void,
     ) -> Result<i32> {
         let mut result = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.prop_export_text)(it, index, value, actor, result.as_mut_ptr()) };
+        let status = unsafe { (self.prop_export_text)(it, index, value, actor, result.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -456,14 +448,9 @@ impl Hp2GameSaveServices {
         }
         Ok(unsafe { result.assume_init() })
     }
-    unsafe fn master_map_add_linker(
-        &self,
-        net_driver: *mut c_void,
-        linker: *mut c_void,
-    ) -> Result<i32> {
+    unsafe fn master_map_add_linker(&self, net_driver: *mut c_void, linker: *mut c_void) -> Result<i32> {
         let mut result = std::mem::MaybeUninit::uninit();
-        let status =
-            unsafe { (self.master_map_add_linker)(net_driver, linker, result.as_mut_ptr()) };
+        let status = unsafe { (self.master_map_add_linker)(net_driver, linker, result.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -697,21 +684,40 @@ pub(crate) trait SaveGameOps {
     unsafe fn make_dir_save_slot_path(&self) -> std::result::Result<(), Self::Error>;
     unsafe fn format_slot_file(&self, out: *mut u32, position: i32) -> std::result::Result<(), Self::Error>;
     unsafe fn debugf_saving(&self, filename: *const u32) -> std::result::Result<(), Self::Error>;
-    unsafe fn level_info_set_action(&self, engine: *mut c_void, action: i32) -> std::result::Result<(), Self::Error>;
+    unsafe fn level_info_set_action(
+        &self,
+        engine: *mut c_void,
+        action: i32,
+    ) -> std::result::Result<(), Self::Error>;
     unsafe fn paint_progress(&self, engine: *mut c_void) -> std::result::Result<(), Self::Error>;
     unsafe fn begin_slow_task_saving(&self) -> std::result::Result<(), Self::Error>;
     unsafe fn level_has_brush_tracker(&self, engine: *mut c_void) -> std::result::Result<i32, Self::Error>;
     unsafe fn level_delete_brush_tracker(&self, engine: *mut c_void) -> std::result::Result<(), Self::Error>;
     unsafe fn level_cleanup_destroyed(&self, engine: *mut c_void) -> std::result::Result<(), Self::Error>;
-    unsafe fn level_save_package(&self, engine: *mut c_void, filename: *const u32) -> std::result::Result<i32, Self::Error>;
-    unsafe fn level_info_hub_stack_level(&self, engine: *mut c_void) -> std::result::Result<i32, Self::Error>;
+    unsafe fn level_save_package(
+        &self,
+        engine: *mut c_void,
+        filename: *const u32,
+    ) -> std::result::Result<i32, Self::Error>;
+    unsafe fn level_info_hub_stack_level(&self, engine: *mut c_void)
+    -> std::result::Result<i32, Self::Error>;
     unsafe fn format_game_file(&self, out: *mut u32, index: i32) -> std::result::Result<(), Self::Error>;
-    unsafe fn format_save_hub_file(&self, out: *mut u32, position: i32, index: i32) -> std::result::Result<(), Self::Error>;
-    unsafe fn file_copy(&self, first: *const u32, second: *const u32) -> std::result::Result<(), Self::Error>;
+    unsafe fn format_save_hub_file(
+        &self,
+        out: *mut u32,
+        position: i32,
+        index: i32,
+    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn file_copy(&self, first: *const u32, second: *const u32)
+    -> std::result::Result<(), Self::Error>;
     unsafe fn file_size(&self, filename: *const u32) -> std::result::Result<i32, Self::Error>;
     unsafe fn file_delete(&self, filename: *const u32) -> std::result::Result<(), Self::Error>;
     unsafe fn level_actor_count(&self, engine: *mut c_void) -> std::result::Result<i32, Self::Error>;
-    unsafe fn level_actor(&self, engine: *mut c_void, index: i32) -> std::result::Result<*mut c_void, Self::Error>;
+    unsafe fn level_actor(
+        &self,
+        engine: *mut c_void,
+        index: i32,
+    ) -> std::result::Result<*mut c_void, Self::Error>;
     unsafe fn actor_is_mover(&self, actor: *mut c_void) -> std::result::Result<i32, Self::Error>;
     unsafe fn mover_reset_saved_pos(&self, actor: *mut c_void) -> std::result::Result<(), Self::Error>;
     unsafe fn level_new_brush_tracker(&self, engine: *mut c_void) -> std::result::Result<(), Self::Error>;
@@ -723,37 +729,91 @@ pub(crate) trait SaveGameOps {
 impl SaveGameOps for Hp2GameSaveServices {
     type Error = i32;
 
-    unsafe fn make_dir_save_path(&self) -> Result<()> { unsafe { Hp2GameSaveServices::make_dir_save_path(self) } }
-    unsafe fn make_dir_save_slot_path(&self) -> Result<()> { unsafe { Hp2GameSaveServices::make_dir_save_slot_path(self) } }
-    unsafe fn format_slot_file(&self, out: *mut u32, position: i32) -> Result<()> { unsafe { Hp2GameSaveServices::format_slot_file(self, out, position) } }
-    unsafe fn debugf_saving(&self, filename: *const u32) -> Result<()> { unsafe { Hp2GameSaveServices::debugf_saving(self, filename) } }
-    unsafe fn level_info_set_action(&self, engine: *mut c_void, action: i32) -> Result<()> { unsafe { Hp2GameSaveServices::level_info_set_action(self, engine, action) } }
-    unsafe fn paint_progress(&self, engine: *mut c_void) -> Result<()> { unsafe { Hp2GameSaveServices::paint_progress(self, engine) } }
-    unsafe fn begin_slow_task_saving(&self) -> Result<()> { unsafe { Hp2GameSaveServices::begin_slow_task_saving(self) } }
-    unsafe fn level_has_brush_tracker(&self, engine: *mut c_void) -> Result<i32> { unsafe { Hp2GameSaveServices::level_has_brush_tracker(self, engine) } }
-    unsafe fn level_delete_brush_tracker(&self, engine: *mut c_void) -> Result<()> { unsafe { Hp2GameSaveServices::level_delete_brush_tracker(self, engine) } }
-    unsafe fn level_cleanup_destroyed(&self, engine: *mut c_void) -> Result<()> { unsafe { Hp2GameSaveServices::level_cleanup_destroyed(self, engine) } }
-    unsafe fn level_save_package(&self, engine: *mut c_void, filename: *const u32) -> Result<i32> { unsafe { Hp2GameSaveServices::level_save_package(self, engine, filename) } }
-    unsafe fn level_info_hub_stack_level(&self, engine: *mut c_void) -> Result<i32> { unsafe { Hp2GameSaveServices::level_info_hub_stack_level(self, engine) } }
-    unsafe fn format_game_file(&self, out: *mut u32, index: i32) -> Result<()> { unsafe { Hp2GameSaveServices::format_game_file(self, out, index) } }
-    unsafe fn format_save_hub_file(&self, out: *mut u32, position: i32, index: i32) -> Result<()> { unsafe { Hp2GameSaveServices::format_save_hub_file(self, out, position, index) } }
-    unsafe fn file_copy(&self, first: *const u32, second: *const u32) -> Result<()> { unsafe { Hp2GameSaveServices::file_copy(self, first, second) } }
-    unsafe fn file_size(&self, filename: *const u32) -> Result<i32> { unsafe { Hp2GameSaveServices::file_size(self, filename) } }
-    unsafe fn file_delete(&self, filename: *const u32) -> Result<()> { unsafe { Hp2GameSaveServices::file_delete(self, filename) } }
-    unsafe fn level_actor_count(&self, engine: *mut c_void) -> Result<i32> { unsafe { Hp2GameSaveServices::level_actor_count(self, engine) } }
-    unsafe fn level_actor(&self, engine: *mut c_void, index: i32) -> Result<*mut c_void> { unsafe { Hp2GameSaveServices::level_actor(self, engine, index) } }
-    unsafe fn actor_is_mover(&self, actor: *mut c_void) -> Result<i32> { unsafe { Hp2GameSaveServices::actor_is_mover(self, actor) } }
-    unsafe fn mover_reset_saved_pos(&self, actor: *mut c_void) -> Result<()> { unsafe { Hp2GameSaveServices::mover_reset_saved_pos(self, actor) } }
-    unsafe fn level_new_brush_tracker(&self, engine: *mut c_void) -> Result<()> { unsafe { Hp2GameSaveServices::level_new_brush_tracker(self, engine) } }
-    unsafe fn end_slow_task(&self) -> Result<()> { unsafe { Hp2GameSaveServices::end_slow_task(self) } }
-    unsafe fn gcache_flush(&self) -> Result<()> { unsafe { Hp2GameSaveServices::gcache_flush(self) } }
-    unsafe fn save_persistent_actor_cache(&self) -> Result<()> { unsafe { Hp2GameSaveServices::save_persistent_actor_cache(self) } }
+    unsafe fn make_dir_save_path(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::make_dir_save_path(self) }
+    }
+    unsafe fn make_dir_save_slot_path(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::make_dir_save_slot_path(self) }
+    }
+    unsafe fn format_slot_file(&self, out: *mut u32, position: i32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::format_slot_file(self, out, position) }
+    }
+    unsafe fn debugf_saving(&self, filename: *const u32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::debugf_saving(self, filename) }
+    }
+    unsafe fn level_info_set_action(&self, engine: *mut c_void, action: i32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::level_info_set_action(self, engine, action) }
+    }
+    unsafe fn paint_progress(&self, engine: *mut c_void) -> Result<()> {
+        unsafe { Hp2GameSaveServices::paint_progress(self, engine) }
+    }
+    unsafe fn begin_slow_task_saving(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::begin_slow_task_saving(self) }
+    }
+    unsafe fn level_has_brush_tracker(&self, engine: *mut c_void) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::level_has_brush_tracker(self, engine) }
+    }
+    unsafe fn level_delete_brush_tracker(&self, engine: *mut c_void) -> Result<()> {
+        unsafe { Hp2GameSaveServices::level_delete_brush_tracker(self, engine) }
+    }
+    unsafe fn level_cleanup_destroyed(&self, engine: *mut c_void) -> Result<()> {
+        unsafe { Hp2GameSaveServices::level_cleanup_destroyed(self, engine) }
+    }
+    unsafe fn level_save_package(&self, engine: *mut c_void, filename: *const u32) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::level_save_package(self, engine, filename) }
+    }
+    unsafe fn level_info_hub_stack_level(&self, engine: *mut c_void) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::level_info_hub_stack_level(self, engine) }
+    }
+    unsafe fn format_game_file(&self, out: *mut u32, index: i32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::format_game_file(self, out, index) }
+    }
+    unsafe fn format_save_hub_file(&self, out: *mut u32, position: i32, index: i32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::format_save_hub_file(self, out, position, index) }
+    }
+    unsafe fn file_copy(&self, first: *const u32, second: *const u32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::file_copy(self, first, second) }
+    }
+    unsafe fn file_size(&self, filename: *const u32) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::file_size(self, filename) }
+    }
+    unsafe fn file_delete(&self, filename: *const u32) -> Result<()> {
+        unsafe { Hp2GameSaveServices::file_delete(self, filename) }
+    }
+    unsafe fn level_actor_count(&self, engine: *mut c_void) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::level_actor_count(self, engine) }
+    }
+    unsafe fn level_actor(&self, engine: *mut c_void, index: i32) -> Result<*mut c_void> {
+        unsafe { Hp2GameSaveServices::level_actor(self, engine, index) }
+    }
+    unsafe fn actor_is_mover(&self, actor: *mut c_void) -> Result<i32> {
+        unsafe { Hp2GameSaveServices::actor_is_mover(self, actor) }
+    }
+    unsafe fn mover_reset_saved_pos(&self, actor: *mut c_void) -> Result<()> {
+        unsafe { Hp2GameSaveServices::mover_reset_saved_pos(self, actor) }
+    }
+    unsafe fn level_new_brush_tracker(&self, engine: *mut c_void) -> Result<()> {
+        unsafe { Hp2GameSaveServices::level_new_brush_tracker(self, engine) }
+    }
+    unsafe fn end_slow_task(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::end_slow_task(self) }
+    }
+    unsafe fn gcache_flush(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::gcache_flush(self) }
+    }
+    unsafe fn save_persistent_actor_cache(&self) -> Result<()> {
+        unsafe { Hp2GameSaveServices::save_persistent_actor_cache(self) }
+    }
 }
 /// `UGameEngine::SaveGame` (`UnGame.cpp:2205`).
 ///
 /// # Safety
 /// `engine` must be a live `UGameEngine*` (or the call is UB as in the original).
-pub(crate) unsafe fn save_game_with<O: SaveGameOps>(s: &O, engine: *mut c_void, position: i32) -> std::result::Result<(), O::Error> {
+pub(crate) unsafe fn save_game_with<O: SaveGameOps>(
+    s: &O,
+    engine: *mut c_void,
+    position: i32,
+) -> std::result::Result<(), O::Error> {
     let mut filename = [0u32; PATH_CAPACITY];
     // SAFETY: every adapter performs the original call on the live engine.
     unsafe {
@@ -822,11 +882,7 @@ pub unsafe fn save_game(s: &Hp2GameSaveServices, engine: *mut c_void, position: 
 ///
 /// # Safety
 /// `out` must be a live `FOutputDevice*`, and `actor` a live `AActor*`.
-pub unsafe fn export_travel(
-    s: &Hp2GameSaveServices,
-    out: *mut c_void,
-    actor: *mut c_void,
-) -> Result {
+pub unsafe fn export_travel(s: &Hp2GameSaveServices, out: *mut c_void, actor: *mut c_void) -> Result {
     unsafe {
         s.debugf_export_class(actor)?;
         if actor.is_null() {
@@ -884,7 +940,11 @@ pub unsafe fn export_properties(
 pub(crate) trait ServerMasterMapOps {
     type Error;
 
-    unsafe fn check_failed(&mut self, expression: &'static [u8], line: i32) -> std::result::Result<(), Self::Error>;
+    unsafe fn check_failed(
+        &mut self,
+        expression: &'static [u8],
+        line: i32,
+    ) -> std::result::Result<(), Self::Error>;
     unsafe fn begin_load(&mut self) -> std::result::Result<(), Self::Error>;
     unsafe fn end_load(&mut self) -> std::result::Result<(), Self::Error>;
     unsafe fn level_linker(&mut self, level: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
@@ -905,9 +965,15 @@ pub(crate) trait ServerMasterMapOps {
         index: i32,
     ) -> std::result::Result<*mut c_void, Self::Error>;
     unsafe fn debugf_server_side_only(&mut self) -> std::result::Result<(), Self::Error>;
-    unsafe fn level_level_info(&mut self, level: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
+    unsafe fn level_level_info(
+        &mut self,
+        level: *mut c_void,
+    ) -> std::result::Result<*mut c_void, Self::Error>;
     unsafe fn level_info_game(&mut self, info: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
-    unsafe fn game_class_linker(&mut self, game: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
+    unsafe fn game_class_linker(
+        &mut self,
+        game: *mut c_void,
+    ) -> std::result::Result<*mut c_void, Self::Error>;
     unsafe fn master_map_compute(&mut self, driver: *mut c_void) -> std::result::Result<(), Self::Error>;
 }
 
@@ -979,8 +1045,12 @@ impl ServerMasterMapOps for NativeServerMasterMapOps<'_> {
         // SAFETY: expression is a static NUL-terminated C string.
         unsafe { self.0.check_failed(expression.as_ptr().cast(), line) }
     }
-    unsafe fn begin_load(&mut self) -> Result<()> { unsafe { self.0.begin_load() } }
-    unsafe fn end_load(&mut self) -> Result<()> { unsafe { self.0.end_load() } }
+    unsafe fn begin_load(&mut self) -> Result<()> {
+        unsafe { self.0.begin_load() }
+    }
+    unsafe fn end_load(&mut self) -> Result<()> {
+        unsafe { self.0.end_load() }
+    }
     unsafe fn level_linker(&mut self, level: *mut c_void) -> Result<*mut c_void> {
         unsafe { self.0.level_linker(level) }
     }
@@ -1025,12 +1095,5 @@ pub unsafe fn build_server_master_map(
     level: *mut c_void,
 ) -> Result {
     // SAFETY: forwarded from this function's caller.
-    unsafe {
-        build_server_master_map_with(
-            &mut NativeServerMasterMapOps(s),
-            engine,
-            net_driver,
-            level,
-        )
-    }
+    unsafe { build_server_master_map_with(&mut NativeServerMasterMapOps(s), engine, net_driver, level) }
 }

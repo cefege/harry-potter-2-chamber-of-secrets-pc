@@ -5,8 +5,8 @@ use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AActor, APawn, AZoneInfo, FCheckResult};
 
 use super::{
-    CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, ZERO, abs_f, add, app_sqrt, blank_hit, div,
-    dot, is_a, is_zero, move_actor, safe_normal, scale, size, size_sq, sub, two_wall_adjust, v3,
+    CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, ZERO, abs_f, add, app_sqrt, blank_hit, div, dot,
+    is_a, is_zero, move_actor, safe_normal, scale, size, size_sq, sub, two_wall_adjust, v3,
 };
 
 /// `EPhysics` values (`EngineClasses.h`) not used by the shared constants.
@@ -51,19 +51,12 @@ pub unsafe fn start_swimming(
                     / size(sub((*actor).location, (*actor).old_location));
                 remaining_time += water_time;
                 let mut hit = blank_hit(1.0);
-                move_actor(
-                    this,
-                    svc,
-                    sub(end, (*actor).location),
-                    &mut hit as *mut FCheckResult,
-                )?;
+                move_actor(this, svc, sub(end, (*actor).location), &mut hit as *mut FCheckResult)?;
             }
             if !(*actor).b_bounce() && !(*actor).b_just_teleported() {
                 // actual average velocity
-                (*actor).velocity = div(
-                    sub((*actor).location, (*actor).old_location),
-                    time_tick - water_time,
-                );
+                (*actor).velocity =
+                    div(sub((*actor).location, (*actor).old_location), time_tick - water_time);
                 // end velocity has 2* accel of avg
                 (*actor).velocity = sub(scale((*actor).velocity, 2.0), old_velocity);
                 if size_sq((*actor).velocity) > 16_000_000.0 {
@@ -108,11 +101,7 @@ pub unsafe fn phys_flying(
                 return Ok(());
             }
             let acceleration = (*actor).acceleration;
-            let accel_dir = if is_zero(acceleration) {
-                acceleration
-            } else {
-                safe_normal(acceleration)
-            };
+            let accel_dir = if is_zero(acceleration) { acceleration } else { safe_normal(acceleration) };
             svc.call_calc_velocity(
                 this,
                 accel_dir,
@@ -153,28 +142,19 @@ pub unsafe fn phys_flying(
                         scale(adjusted, 1.0 - hit.time),
                         &mut hit as *mut FCheckResult,
                     )?;
-                    (*actor).old_location.z =
-                        (*actor).location.z + ((*actor).old_location.z - step_z);
+                    (*actor).old_location.z = (*actor).location.z + ((*actor).old_location.z - step_z);
                 } else {
                     svc.call_process_hit_wall(actor, hit.normal, hit.actor)?;
                     // adjust and try again
                     let old_hit_normal = hit.normal;
-                    let mut delta = scale(
-                        sub(adjusted, scale(hit.normal, dot(adjusted, hit.normal))),
-                        1.0 - hit.time,
-                    );
+                    let mut delta =
+                        scale(sub(adjusted, scale(hit.normal, dot(adjusted, hit.normal))), 1.0 - hit.time);
                     if dot(delta, adjusted) >= 0.0 {
                         move_actor(this, svc, delta, &mut hit as *mut FCheckResult)?;
                         if hit.time < 1.0 {
                             // hit second wall
                             svc.call_process_hit_wall(actor, hit.normal, hit.actor)?;
-                            two_wall_adjust(
-                                desired_dir,
-                                &mut delta,
-                                hit.normal,
-                                old_hit_normal,
-                                hit.time,
-                            );
+                            two_wall_adjust(desired_dir, &mut delta, hit.normal, old_hit_normal, hit.time);
                             move_actor(this, svc, delta, &mut hit as *mut FCheckResult)?;
                         }
                     }
@@ -237,13 +217,13 @@ pub unsafe fn find_water_line(
         let actor = this.cast::<AActor>();
         let mid_point = scale(add(start, *end), 0.5);
         let zone = svc.point_region_zone(actor.cast(), &mid_point)?;
-        let next_start =
-            if (*zone.cast::<AZoneInfo>()).b_water_zone() != (*region_zone(actor)).b_water_zone() {
-                mid_point
-            } else {
-                *end = mid_point;
-                start
-            };
+        let next_start = if (*zone.cast::<AZoneInfo>()).b_water_zone() != (*region_zone(actor)).b_water_zone()
+        {
+            mid_point
+        } else {
+            *end = mid_point;
+            start
+        };
         svc.call_find_water_line(this, next_start, end)
     }
 }
@@ -274,11 +254,7 @@ pub unsafe fn phys_swimming(
             (*actor).old_location = (*actor).location;
             (*actor).set_b_just_teleported(false);
             let acceleration = (*actor).acceleration;
-            let accel_dir = if is_zero(acceleration) {
-                acceleration
-            } else {
-                safe_normal(acceleration)
-            };
+            let accel_dir = if is_zero(acceleration) { acceleration } else { safe_normal(acceleration) };
             svc.call_calc_velocity(
                 this,
                 accel_dir,
@@ -321,16 +297,13 @@ pub unsafe fn phys_swimming(
                         scale(adjusted, 1.0 - hit.time),
                         &mut hit as *mut FCheckResult,
                     )?;
-                    (*actor).old_location.z =
-                        (*actor).location.z + ((*actor).old_location.z - step_z);
+                    (*actor).old_location.z = (*actor).location.z + ((*actor).old_location.z - step_z);
                 } else {
                     svc.call_process_hit_wall(actor, hit.normal, hit.actor)?;
                     // adjust and try again
                     let old_hit_normal = hit.normal;
-                    let mut delta = scale(
-                        sub(adjusted, scale(hit.normal, dot(adjusted, hit.normal))),
-                        1.0 - hit.time,
-                    );
+                    let mut delta =
+                        scale(sub(adjusted, scale(hit.normal, dot(adjusted, hit.normal))), 1.0 - hit.time);
                     if dot(delta, adjusted) >= 0.0 {
                         // `remainingTime * (1 - Hit.Time)` is evaluated before `Swim`.
                         let scaled = remaining_time * (1.0 - hit.time);
@@ -339,16 +312,10 @@ pub unsafe fn phys_swimming(
                         if hit.time < 1.0 {
                             // hit second wall
                             svc.call_process_hit_wall(actor, hit.normal, hit.actor)?;
-                            two_wall_adjust(
-                                desired_dir,
-                                &mut delta,
-                                hit.normal,
-                                old_hit_normal,
-                                hit.time,
-                            );
+                            two_wall_adjust(desired_dir, &mut delta, hit.normal, old_hit_normal, hit.time);
                             let scaled = remaining_time * (1.0 - hit.time);
-                            remaining_time = scaled
-                                * svc.call_swim(this, delta, &mut hit as *mut FCheckResult)?;
+                            remaining_time =
+                                scaled * svc.call_swim(this, delta, &mut hit as *mut FCheckResult)?;
                         }
                     }
                 }
@@ -359,10 +326,8 @@ pub unsafe fn phys_swimming(
                 if water_jump {
                     vel_z = (*actor).velocity.z;
                 }
-                (*actor).velocity = div(
-                    sub((*actor).location, (*actor).old_location),
-                    delta_time - remaining_time,
-                );
+                (*actor).velocity =
+                    div(sub((*actor).location, (*actor).old_location), delta_time - remaining_time);
                 if water_jump {
                     (*actor).velocity.z = vel_z;
                 }

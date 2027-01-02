@@ -5,19 +5,27 @@
 //! mirrored orientation; no C++ brush virtual is called.
 
 use crate::actor_owner;
+use hp2_abi::engine::generated::{ABrush, FRotator, FScale};
 use hp2_abi::{FCoords, FVector};
-use hp2_abi::engine::generated::{ABrush, FScale, FRotator};
 use hp2_core::core_access::{RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
 use hp2_core::math;
 use std::{alloc::Layout, ptr};
 
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
-    short_name: "Brush", package: "Engine", super_name: Some("Actor"), within: "Object",
-    flags: 0, object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
-    config: "System", guid: [0; 4], kind: NativeRecordKind::Object,
-    layout: Some(Layout::new::<ABrush>()), operations: Some(actor_owner::ACTOR_OPERATIONS),
-    properties: &[], defaults: &[],
+    short_name: "Brush",
+    package: "Engine",
+    super_name: Some("Actor"),
+    within: "Object",
+    flags: 0,
+    object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
+    config: "System",
+    guid: [0; 4],
+    kind: NativeRecordKind::Object,
+    layout: Some(Layout::new::<ABrush>()),
+    operations: Some(actor_owner::ACTOR_OPERATIONS),
+    properties: &[],
+    defaults: &[],
 }];
 
 #[inline]
@@ -56,7 +64,8 @@ pub unsafe fn to_world(brush: *const ABrush) -> FCoords {
 /// Same live-record and engine-thread requirements as [`to_world`].
 pub unsafe fn to_local(brush: *const ABrush) -> FCoords {
     unsafe {
-        let mut coords = math::coords_div_point(math::unit_coords(), math::vector_neg((*brush).base.pre_pivot));
+        let mut coords =
+            math::coords_div_point(math::unit_coords(), math::vector_neg((*brush).base.pre_pivot));
         coords = divide_scale(coords, (*brush).main_scale);
         coords = math::coords_div_rotator(&coords, rotation((*brush).base.rotation), math::trig_table());
         coords = divide_scale(coords, (*brush).post_scale);
@@ -81,8 +90,11 @@ pub unsafe fn build_coords(brush: *const ABrush) -> (FCoords, FCoords, f32) {
             math::coords_div_rotator(&divide_scale(math::unit_coords(), main), rot, math::trig_table()),
             post,
         );
-        (point, math::coords_transpose(inverse),
-            math::scale_orientation(main.scale) * math::scale_orientation(post.scale))
+        (
+            point,
+            math::coords_transpose(inverse),
+            math::scale_orientation(main.scale) * math::scale_orientation(post.scale),
+        )
     }
 }
 
@@ -97,7 +109,9 @@ pub unsafe fn init_pos_rot_scale(brush: *mut ABrush) -> RuntimeResult<()> {
     unsafe {
         // The generated FScale padding is opaque; copy the genuine immutable
         // native unit record rather than constructing a second scale default.
-        const { assert!(std::mem::size_of::<FScale>() == std::mem::size_of::<math::NativeScale>()); }
+        const {
+            assert!(std::mem::size_of::<FScale>() == std::mem::size_of::<math::NativeScale>());
+        }
         let unit = ptr::addr_of!(math::UNIT_SCALE).cast::<FScale>().read_unaligned();
         ptr::addr_of_mut!((*brush).main_scale).write_unaligned(unit);
         ptr::addr_of_mut!((*brush).post_scale).write_unaligned(unit);

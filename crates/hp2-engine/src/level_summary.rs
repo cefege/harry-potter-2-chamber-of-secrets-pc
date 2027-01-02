@@ -3,8 +3,7 @@
 //! The reflected subclass, storage, properties and class operations live in
 //! Core's canonical graph; this module supplies its Engine-specific behavior.
 
-
-use hp2_abi::engine::generated::{TArrayRaw, UObject, ULevelSummary};
+use hp2_abi::engine::generated::{TArrayRaw, ULevelSummary, UObject};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind, StartupProperty, StartupPropertyKind};
 use hp2_core::object_owner::ClassOps;
@@ -22,14 +21,69 @@ const CLASS_OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 
 const LOCALIZATION_SECTION: &[u32] = &[76, 101, 118, 101, 108, 73, 110, 102, 111, 48];
 const TITLE_KEY: &[u32] = &[84, 105, 116, 108, 101];
-const IDEAL_PLAYER_COUNT_KEY: &[u32] = &[73, 100, 101, 97, 108, 80, 108, 97, 121, 101, 114, 67, 111, 117, 110, 116];
+const IDEAL_PLAYER_COUNT_KEY: &[u32] =
+    &[73, 100, 101, 97, 108, 80, 108, 97, 121, 101, 114, 67, 111, 117, 110, 116];
 const PROPERTIES: &[StartupProperty] = &[
-    StartupProperty { name: "Title", kind: StartupPropertyKind::String, category: "", property_flags: EDIT | LOCALIZED, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, title), array_dim: 1 },
-    StartupProperty { name: "Author", kind: StartupPropertyKind::String, category: "", property_flags: EDIT, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, author), array_dim: 1 },
-    StartupProperty { name: "IdealPlayerCount", kind: StartupPropertyKind::String, category: "", property_flags: EDIT | LOCALIZED, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, ideal_player_count), array_dim: 1 },
-    StartupProperty { name: "RecommendedEnemies", kind: StartupPropertyKind::Int, category: "", property_flags: EDIT, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, recommended_enemies), array_dim: 1 },
-    StartupProperty { name: "RecommendedTeammates", kind: StartupPropertyKind::Int, category: "", property_flags: EDIT, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, recommended_teammates), array_dim: 1 },
-    StartupProperty { name: "LevelEnterText", kind: StartupPropertyKind::String, category: "", property_flags: EDIT | LOCALIZED, object_flags: PROPERTY_OBJECT_FLAGS, inner_name: None, offset: std::mem::offset_of!(ULevelSummary, level_enter_text), array_dim: 1 },
+    StartupProperty {
+        name: "Title",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: EDIT | LOCALIZED,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, title),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "Author",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: EDIT,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, author),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "IdealPlayerCount",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: EDIT | LOCALIZED,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, ideal_player_count),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "RecommendedEnemies",
+        kind: StartupPropertyKind::Int,
+        category: "",
+        property_flags: EDIT,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, recommended_enemies),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "RecommendedTeammates",
+        kind: StartupPropertyKind::Int,
+        category: "",
+        property_flags: EDIT,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, recommended_teammates),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "LevelEnterText",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: EDIT | LOCALIZED,
+        object_flags: PROPERTY_OBJECT_FLAGS,
+        inner_name: None,
+        offset: std::mem::offset_of!(ULevelSummary, level_enter_text),
+        array_dim: 1,
+    },
 ];
 
 const fn level_summary_operations() -> ClassOps {
@@ -56,7 +110,6 @@ pub static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
     properties: PROPERTIES,
     defaults: &[],
 }];
-
 
 fn policy<E, T>(
     mut superclass: impl FnMut() -> Result<(), E>,
@@ -89,16 +142,15 @@ unsafe fn rust_post_load(access: CoreAccess<'_>, object: *mut UObject) -> Runtim
                 }
                 package_name = Some(access.name_text(i32::from_ne_bytes(unsafe { (*outer).name }))?);
             }
-            let package_name = package_name.as_deref()
+            let package_name = package_name
+                .as_deref()
                 .ok_or_else(|| RuntimeError::new("LevelSummary package name is unavailable"))?;
             let key = match field {
                 TITLE => TITLE_KEY,
                 IDEAL_PLAYER_COUNT => IDEAL_PLAYER_COUNT_KEY,
                 _ => return Err(RuntimeError::new("Unknown LevelSummary localization field")),
             };
-            let text = access.localize_text(
-                LOCALIZATION_SECTION, key, Some(package_name), None, true,
-            )?;
+            let text = access.localize_text(LOCALIZATION_SECTION, key, Some(package_name), None, true)?;
             Ok((!text.is_empty()).then_some(text))
         },
         |field, mut text| {
@@ -178,60 +230,31 @@ mod tests {
     }
     unsafe extern "C" fn assign(ctx: *mut c_void, field: u32, _: *const u32) -> i32 {
         unsafe {
-            (&mut *ctx.cast::<State>()).log.push(if field == TITLE {
-                "assign-title"
-            } else {
-                "assign-ideal"
-            })
+            (&mut *ctx.cast::<State>()).log.push(if field == TITLE { "assign-title" } else { "assign-ideal" })
         };
         0
     }
     fn svc() -> Hp2LevelSummaryServices {
-        Hp2LevelSummaryServices {
-            super_post_load: sup,
-            localize: loc,
-            assign,
-        }
+        Hp2LevelSummaryServices { super_post_load: sup, localize: loc, assign }
     }
 
     #[test]
     fn preserves_order_and_skips_empty_localization() {
-        let mut s = State {
-            log: vec![],
-            text: [b'T' as u32, 0],
-            fail: 0,
-            super_status: 0,
-        };
+        let mut s = State { log: vec![], text: [b'T' as u32, 0], fail: 0, super_status: 0 };
         unsafe { post_load(&svc(), (&mut s as *mut State).cast()).unwrap() };
         assert_eq!(s.log, ["super", "title", "assign-title", "ideal"]);
     }
     #[test]
     fn stops_after_a_localization_failure() {
-        let mut s = State {
-            log: vec![],
-            text: [b'T' as u32, b'I' as u32],
-            fail: 2,
-            super_status: 0,
-        };
-        assert_eq!(
-            unsafe { post_load(&svc(), (&mut s as *mut State).cast()) },
-            Err(9)
-        );
+        let mut s = State { log: vec![], text: [b'T' as u32, b'I' as u32], fail: 2, super_status: 0 };
+        assert_eq!(unsafe { post_load(&svc(), (&mut s as *mut State).cast()) }, Err(9));
         assert_eq!(s.log, ["super", "title", "assign-title", "ideal"]);
     }
 
     #[test]
     fn stops_before_localization_when_super_post_load_fails() {
-        let mut s = State {
-            log: vec![],
-            text: [b'T' as u32, b'I' as u32],
-            fail: 0,
-            super_status: 7,
-        };
-        assert_eq!(
-            unsafe { post_load(&svc(), (&mut s as *mut State).cast()) },
-            Err(7)
-        );
+        let mut s = State { log: vec![], text: [b'T' as u32, b'I' as u32], fail: 0, super_status: 7 };
+        assert_eq!(unsafe { post_load(&svc(), (&mut s as *mut State).cast()) }, Err(7));
         assert_eq!(s.log, ["super"]);
     }
 }

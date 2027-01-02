@@ -227,11 +227,7 @@ unsafe fn st<T: Copy>(a: usize, v: T) {
 /// # Safety
 /// `end` must be the end of a readable region that contains the valid bytes.
 unsafe fn checked_u32(a: usize, end: usize) -> u32 {
-    if a.checked_add(4).is_some_and(|e| e <= end) {
-        unsafe { ld::<u32>(a) }
-    } else {
-        0
-    }
+    if a.checked_add(4).is_some_and(|e| e <= end) { unsafe { ld::<u32>(a) } } else { 0 }
 }
 
 /// `Pad16Bit(x)`: rounds `x` up to an even number.
@@ -405,9 +401,7 @@ pub unsafe fn read_wave_info(w: *mut FWaveModInfo, arr: *const TArrayRaw) -> boo
 unsafe fn offset_from_time(w: &FWaveModInfo, t: f32) -> usize {
     unsafe {
         let bytes_per_sample = (bits(w) as i32 + 7) / 8;
-        let per_second = samples_per_sec(w)
-            .wrapping_mul(channels(w))
-            .wrapping_mul(bytes_per_sample as u32);
+        let per_second = samples_per_sec(w).wrapping_mul(channels(w)).wrapping_mul(bytes_per_sample as u32);
         let offset = ((per_second as f32) * t) as i32;
         let start = w.sample_data_start as usize;
         let mut p = start.wrapping_add_signed(offset as isize);
@@ -484,11 +478,7 @@ pub unsafe fn sample_window_amplitude(
 /// # Safety
 /// `w` must hold valid pointers from a successful `read_wave_info`. `arr` must
 /// be the array those pointers were read from.
-pub unsafe fn update_wave_data(
-    w: *mut FWaveModInfo,
-    arr: *mut TArrayRaw,
-    svc: &Hp2AudioServices,
-) -> bool {
+pub unsafe fn update_wave_data(w: *mut FWaveModInfo, arr: *mut TArrayRaw, svc: &Hp2AudioServices) -> bool {
     unsafe {
         let sds = (*w).sample_data_size;
         let nds = (*w).new_data_size;
@@ -499,10 +489,7 @@ pub unsafe fn update_wave_data(
 
         st::<u32>((*w).p_wave_data_size as usize, nds);
         let master = ld::<u32>((*w).p_master_size as usize);
-        st::<u32>(
-            (*w).p_master_size as usize,
-            master.wrapping_sub(shrink as u32),
-        );
+        st::<u32>((*w).p_master_size as usize, master.wrapping_sub(shrink as u32));
 
         let block = (channels(&*w) * (bits(&*w) >> 3)) as u16;
         st::<u16>((*w).p_block_align as usize, block);
@@ -527,11 +514,7 @@ pub unsafe fn update_wave_data(
         let wde = (*w).wave_data_end as usize;
         let count = wde.wrapping_sub(sde) as isize;
         if count > 0 {
-            copy(
-                sde as *const u8,
-                (sde.wrapping_sub(shrink as usize)) as *mut u8,
-                count as usize,
-            );
+            copy(sde as *const u8, (sde.wrapping_sub(shrink as usize)) as *mut u8, count as usize);
         }
 
         (svc.array_u8_remove)(arr.cast(), (*arr).array_num - shrink, shrink);
@@ -581,9 +564,7 @@ pub unsafe fn reduce_16_to_8(w: *mut FWaveModInfo) {
         let sd = (*w).sample_data_start as usize;
         let mut err: i32 = 0;
         for t in 0..sample_bytes as usize {
-            let orig = err
-                .wrapping_add(32768)
-                .wrapping_add(ld::<i16>(sd + t * 2) as i32);
+            let orig = err.wrapping_add(32768).wrapping_add(ld::<i16>(sd + t * 2) as i32);
             let mut new_value = orig.wrapping_add(127) & (0xffffff00u32 as i32);
             if new_value > 0xff00 {
                 new_value = 0xff00;
@@ -671,8 +652,8 @@ pub unsafe fn noise_gate_filter(w: *mut FWaveModInfo) {
         let mut end_silence = 0i32;
         for t in 0..sample_bytes {
             let sample = ld::<u8>(sample_data + t as usize) as i32;
-            let loud = (sample - 128).abs() >= amplitude
-                && !(start_silence > 0 && t - start_silence < glitch);
+            let loud =
+                (sample - 128).abs() >= amplitude && !(start_silence > 0 && t - start_silence < glitch);
             if start_silence == 0 {
                 if !loud {
                     start_silence = t;
@@ -793,9 +774,7 @@ pub(crate) unsafe fn sound_data_get_period_with_ops<O: SoundDurationOps>(
         let mut w = wave_mod_info_new();
         let mut period = 0.0f32;
         if read_wave_info(&mut w, arr) {
-            let dur_div = channels(&w)
-                .wrapping_mul(bits(&w))
-                .wrapping_mul(samples_per_sec(&w)) as i32;
+            let dur_div = channels(&w).wrapping_mul(bits(&w)).wrapping_mul(samples_per_sec(&w)) as i32;
             if dur_div != 0 {
                 period = ld::<u32>(w.p_wave_data_size as usize) as f32 * 8.0 / (dur_div as f32);
             }
@@ -850,9 +829,7 @@ unsafe fn lip_interp_amplitude(lip: *mut LipSyncDataRaw, t: f32) -> u8 {
         let num = (*arr).array_num;
 
         if t + LIP_AMP_SAMPLE_INTERVAL > duration {
-            let idx = ((t / LIP_AMP_SAMPLE_INTERVAL).floor() as i32)
-                .max(0)
-                .min(num - 1);
+            let idx = ((t / LIP_AMP_SAMPLE_INTERVAL).floor() as i32).max(0).min(num - 1);
             ld::<u8>(base.wrapping_add_signed(idx as isize))
         } else {
             let i_start = (t / LIP_AMP_SAMPLE_INTERVAL).floor() as i32;
@@ -926,7 +903,6 @@ pub unsafe fn usound_serialize(sound: *mut USound, ar: *mut c_void, svc: &Hp2Aud
             (svc.archive_serialize_i32)(ar, value.cast());
             Ok::<(), ()>(())
         });
-
 
         if (svc.archive_is_loading)(ar) != 0 || (svc.archive_is_saving)(ar) != 0 {
             (svc.archive_serialize_sound_data)(ar, sound_data_of(sound).cast());
@@ -1012,11 +988,7 @@ pub(crate) fn usound_destroy_policy<E>(
     super_destroy: impl FnOnce() -> Result<(), E>,
 ) -> Result<(), E> {
     let unregister_result = unregister();
-    let super_result = if unregister_result.is_ok() {
-        Some(super_destroy())
-    } else {
-        None
-    };
+    let super_result = if unregister_result.is_ok() { Some(super_destroy()) } else { None };
     unregister_result.and(super_result.unwrap_or(Ok(())))
 }
 
@@ -1066,21 +1038,11 @@ pub unsafe fn usound_calc_lip_sync(sound: *mut USound, svc: &Hp2AudioServices) -
 
         let mut f_time = 0.0f32;
         for i in 0..n {
-            let amp = sample_window_amplitude(
-                &w,
-                f_time,
-                LIP_AMP_SAMPLE_WINDOW_SIZE,
-                SampleWindow::Trailing,
-            );
+            let amp = sample_window_amplitude(&w, f_time, LIP_AMP_SAMPLE_WINDOW_SIZE, SampleWindow::Trailing);
             st::<u8>(arr_base(lip_arr) + i as usize, amp as u8);
             f_time += LIP_AMP_SAMPLE_INTERVAL;
         }
-        let last = sample_window_amplitude(
-            &w,
-            duration,
-            LIP_AMP_SAMPLE_WINDOW_SIZE,
-            SampleWindow::Leading,
-        );
+        let last = sample_window_amplitude(&w, duration, LIP_AMP_SAMPLE_WINDOW_SIZE, SampleWindow::Leading);
         st::<u8>(arr_base(lip_arr) + n.max(0) as usize, last as u8);
 
         (*sound).core_flags |= SF_HAS_LIP_SYNC;

@@ -23,11 +23,16 @@ fn segments(s: &str) -> Result<Vec<&str>, BindingError> {
             '/' if !quoted && it.peek().is_some_and(|(_, c)| *c == '/') => {
                 return Err(BindingError::UnsupportedSyntax);
             }
-            '|' if !quoted => { out.push(&s[start..i]); start = i + 1; }
+            '|' if !quoted => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
             _ => {}
         }
     }
-    if quoted { return Err(BindingError::UnsupportedSyntax); }
+    if quoted {
+        return Err(BindingError::UnsupportedSyntax);
+    }
     out.push(&s[start..]);
     Ok(out)
 }
@@ -35,7 +40,9 @@ fn segments(s: &str) -> Result<Vec<&str>, BindingError> {
 fn validate_command(command: &str) -> Result<&str, BindingError> {
     let command = command.trim();
     let parts = segments(command)?;
-    if command.is_empty() || parts.len() != 1 { return Err(BindingError::InvalidCommand); }
+    if command.is_empty() || parts.len() != 1 {
+        return Err(BindingError::InvalidCommand);
+    }
     Ok(command)
 }
 
@@ -51,7 +58,9 @@ pub fn contains(binding: &str, command: &str) -> Result<bool, BindingError> {
 pub fn remove(binding: &str, command: &str) -> Result<String, BindingError> {
     let command = validate_command(command)?;
     let parts = segments(binding)?;
-    if !parts.iter().any(|p| p.trim().eq_ignore_ascii_case(command)) { return Ok(binding.to_owned()); }
+    if !parts.iter().any(|p| p.trim().eq_ignore_ascii_case(command)) {
+        return Ok(binding.to_owned());
+    }
     Ok(parts.into_iter().filter(|p| !p.trim().eq_ignore_ascii_case(command)).collect::<Vec<_>>().join("|"))
 }
 
@@ -61,8 +70,12 @@ pub fn remove_exact(binding: &str, command: &str) -> Result<String, BindingError
     let command = validate_command(command)?;
     let parts = segments(binding)?;
     let count = parts.iter().filter(|part| part.trim() == command).count();
-    if count == 0 { return Err(BindingError::CommandNotFound); }
-    if count != 1 { return Err(BindingError::AmbiguousCommand); }
+    if count == 0 {
+        return Err(BindingError::CommandNotFound);
+    }
+    if count != 1 {
+        return Err(BindingError::AmbiguousCommand);
+    }
     Ok(parts.into_iter().filter(|part| part.trim() != command).collect::<Vec<_>>().join("|"))
 }
 
@@ -71,16 +84,26 @@ pub fn remove_exact(binding: &str, command: &str) -> Result<String, BindingError
 pub fn add_exact(binding: &str, command: &str) -> Result<String, BindingError> {
     let command = validate_command(command)?;
     let parts = segments(binding)?;
-    if parts.iter().any(|p| p.trim() == command) { return Ok(binding.to_owned()); }
-    if parts.iter().any(|p| p.trim().eq_ignore_ascii_case(command)) { return Err(BindingError::AmbiguousCommand); }
-    if binding.trim().is_empty() { return Ok(command.to_owned()); }
+    if parts.iter().any(|p| p.trim() == command) {
+        return Ok(binding.to_owned());
+    }
+    if parts.iter().any(|p| p.trim().eq_ignore_ascii_case(command)) {
+        return Err(BindingError::AmbiguousCommand);
+    }
+    if binding.trim().is_empty() {
+        return Ok(command.to_owned());
+    }
     Ok(format!("{binding}|{command}"))
 }
 
 pub fn add(binding: &str, command: &str) -> Result<String, BindingError> {
     let command = validate_command(command)?;
-    if contains(binding, command)? { return Ok(binding.to_owned()); }
-    if binding.trim().is_empty() { return Ok(command.to_owned()); }
+    if contains(binding, command)? {
+        return Ok(binding.to_owned());
+    }
+    if binding.trim().is_empty() {
+        return Ok(command.to_owned());
+    }
     Ok(format!("{binding}|{command}"))
 }
 
@@ -96,14 +119,23 @@ pub struct Action<'a> {
     pub contexts: &'a [&'a str],
 }
 
-pub fn conflicts<'a>(binding: &str, selected: &Action<'_>, actions: &'a [Action<'a>]) -> Result<Vec<&'a str>, BindingError> {
+pub fn conflicts<'a>(
+    binding: &str,
+    selected: &Action<'_>,
+    actions: &'a [Action<'a>],
+) -> Result<Vec<&'a str>, BindingError> {
     // Validate even when no contexts overlap.
     segments(binding)?;
     let mut result = Vec::new();
     for action in actions {
-        if action.id == selected.id || !action.contexts.iter().any(|c| selected.contexts.contains(c)) { continue; }
+        if action.id == selected.id || !action.contexts.iter().any(|c| selected.contexts.contains(c)) {
+            continue;
+        }
         for command in action.commands {
-            if contains(binding, command)? { result.push(action.id); break; }
+            if contains(binding, command)? {
+                result.push(action.id);
+                break;
+            }
         }
     }
     Ok(result)
@@ -111,17 +143,33 @@ pub fn conflicts<'a>(binding: &str, selected: &Action<'_>, actions: &'a [Action<
 
 /// Replace only the specified commands on one key. All other keys remain intact.
 /// Callers decide which conflicts to remove, after presenting them to the user.
-pub fn edit_key(bindings: &mut BTreeMap<String, String>, key: &str, remove_commands: &[&str], add_commands: &[&str]) -> Result<(), BindingError> {
+pub fn edit_key(
+    bindings: &mut BTreeMap<String, String>,
+    key: &str,
+    remove_commands: &[&str],
+    add_commands: &[&str],
+) -> Result<(), BindingError> {
     let original = bindings.get(key).map(String::as_str).unwrap_or("");
     let mut value = original.to_owned();
-    for command in remove_commands { value = remove(&value, command)?; }
-    for command in add_commands { value = add(&value, command)?; }
-    if value != original { bindings.insert(key.to_owned(), value); }
+    for command in remove_commands {
+        value = remove(&value, command)?;
+    }
+    for command in add_commands {
+        value = add(&value, command)?;
+    }
+    if value != original {
+        bindings.insert(key.to_owned(), value);
+    }
     Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureResult { Consume, Captured(u16), Cancelled, Pass }
+pub enum CaptureResult {
+    Consume,
+    Captured(u16),
+    Cancelled,
+    Pass,
+}
 
 /// The input owner must deliver events in order and retain this state through
 /// capture and draining. Keys whose presses reached gameplay must be supplied as
@@ -129,9 +177,17 @@ pub enum CaptureResult { Consume, Captured(u16), Cancelled, Pass }
 /// was consumed. The sets must be disjoint. A previously forwarded release is
 /// passed even during capture, so gameplay can clear its held state.
 #[derive(Debug, Default)]
-pub struct Capture { active: bool, forwarded: BTreeSet<u16>, suppressed: BTreeSet<u16> }
+pub struct Capture {
+    active: bool,
+    forwarded: BTreeSet<u16>,
+    suppressed: BTreeSet<u16>,
+}
 impl Capture {
-    pub fn begin(&mut self, forwarded: impl IntoIterator<Item = u16>, suppressed: impl IntoIterator<Item = u16>) {
+    pub fn begin(
+        &mut self,
+        forwarded: impl IntoIterator<Item = u16>,
+        suppressed: impl IntoIterator<Item = u16>,
+    ) {
         let mut forwarded: BTreeSet<_> = forwarded.into_iter().collect();
         let mut suppressed: BTreeSet<_> = suppressed.into_iter().collect();
         forwarded.extend(&self.forwarded);
@@ -141,18 +197,27 @@ impl Capture {
         self.forwarded = forwarded;
         self.suppressed = suppressed;
     }
-    pub fn cancel(&mut self) { self.active = false; }
+    pub fn cancel(&mut self) {
+        self.active = false;
+    }
     pub fn event(&mut self, key: u16, pressed: bool, cancel_key: bool) -> CaptureResult {
         if self.forwarded.contains(&key) {
-            if !pressed { self.forwarded.remove(&key); return CaptureResult::Pass; }
+            if !pressed {
+                self.forwarded.remove(&key);
+                return CaptureResult::Pass;
+            }
             return CaptureResult::Consume;
         }
         if self.suppressed.contains(&key) {
-            if !pressed { self.suppressed.remove(&key); }
+            if !pressed {
+                self.suppressed.remove(&key);
+            }
             return CaptureResult::Consume;
         }
         if self.active {
-            if !pressed { return CaptureResult::Consume; }
+            if !pressed {
+                return CaptureResult::Consume;
+            }
             self.suppressed.insert(key);
             self.active = false;
             return if cancel_key { CaptureResult::Cancelled } else { CaptureResult::Captured(key) };

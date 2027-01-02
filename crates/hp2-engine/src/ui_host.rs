@@ -1,13 +1,24 @@
 //! Hosts `hp2-ui` menus inside the stock UWindow pages: the toolkit lays out, handles input and
 //! produces draw commands; the page's own script functions do the canvas work, so clipping and GUI
 //! scale stay exactly the stock page's.
-use std::{cell::{Cell, RefCell}, collections::HashMap, ptr, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ptr,
+    rc::Rc,
+};
 
 use hp2_abi::engine::generated::{TArrayRaw, UClass, UObject, UProperty};
-use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
+use hp2_core::{
+    core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    name_owner::FindName,
+};
 use hp2_ui::{BlendMode, DrawCmd, Fit, Font, Rect, TextAlign, TextMetrics};
 
-use crate::{stock_graphics_menu::{live, object, prop}, ui_vm::{invoke, V}};
+use crate::{
+    stock_graphics_menu::{live, object, prop},
+    ui_vm::{V, invoke},
+};
 
 thread_local! {
     static PAINTING_PAGE: Cell<*mut UObject> = const { Cell::new(ptr::null_mut()) };
@@ -27,30 +38,60 @@ pub(crate) fn paints_page(page: *mut UObject) -> bool {
 pub(crate) fn key_from_code(code: i32) -> Option<hp2_ui::Key> {
     use hp2_ui::Key;
     Some(match code {
-        8 => Key::Backspace, 9 => Key::Tab, 13 => Key::Enter, 27 => Key::Escape,
-        32 => Key::Space, 37 => Key::Left, 38 | 236 => Key::Up,
-        39 => Key::Right, 40 | 237 => Key::Down, 46 => Key::Delete,
+        8 => Key::Backspace,
+        9 => Key::Tab,
+        13 => Key::Enter,
+        27 => Key::Escape,
+        32 => Key::Space,
+        37 => Key::Left,
+        38 | 236 => Key::Up,
+        39 => Key::Right,
+        40 | 237 => Key::Down,
+        46 => Key::Delete,
         _ => return None,
     })
 }
 
 pub(crate) fn name_of(a: CoreAccess<'_>, object: *mut UObject) -> String {
-    a.name_text(i32::from_ne_bytes(unsafe { (*object).name })).map(|u| u.iter().take_while(|&&c| c != 0).filter_map(|&c| char::from_u32(c)).collect()).unwrap_or_default()
+    a.name_text(i32::from_ne_bytes(unsafe { (*object).name }))
+        .map(|u| u.iter().take_while(|&&c| c != 0).filter_map(|&c| char::from_u32(c)).collect())
+        .unwrap_or_default()
 }
-pub(crate) fn class_name_of(a: CoreAccess<'_>, object: *mut UObject) -> String { name_of(a, unsafe { (*object).class.cast() }) }
+pub(crate) fn class_name_of(a: CoreAccess<'_>, object: *mut UObject) -> String {
+    name_of(a, unsafe { (*object).class.cast() })
+}
 
 pub(crate) unsafe fn find_class(a: CoreAccess<'_>, path: &str) -> RuntimeResult<Option<*mut UClass>> {
-    Ok(unsafe { a.find_object_by_name(a.native_class("Core.Class")?, &path.chars().map(u32::from).collect::<Vec<_>>())? }.map(|p| p.cast()))
+    Ok(unsafe {
+        a.find_object_by_name(
+            a.native_class("Core.Class")?,
+            &path.chars().map(u32::from).collect::<Vec<_>>(),
+        )?
+    }
+    .map(|p| p.cast()))
 }
 
 pub(crate) unsafe fn find_texture(a: CoreAccess<'_>, path: &str) -> RuntimeResult<*mut UObject> {
-    let texture = unsafe { a.find_object_by_name(a.native_class("Engine.Texture")?, &path.chars().map(u32::from).collect::<Vec<_>>())? };
+    let texture = unsafe {
+        a.find_object_by_name(
+            a.native_class("Engine.Texture")?,
+            &path.chars().map(u32::from).collect::<Vec<_>>(),
+        )?
+    };
     texture.map(|p| p.cast()).ok_or_else(|| RuntimeError::new(&format!("Texture {path} not found")))
 }
 
 /// A string property of `object` (for example `UWindowComboListItem.Value`).
-pub(crate) unsafe fn read_string(a: CoreAccess<'_>, object: *mut UObject, name: &str) -> RuntimeResult<String> {
-    let array = unsafe { prop(a, object, name, "Core.StrProperty", size_of::<TArrayRaw>())?.cast::<TArrayRaw>().read_unaligned() };
+pub(crate) unsafe fn read_string(
+    a: CoreAccess<'_>,
+    object: *mut UObject,
+    name: &str,
+) -> RuntimeResult<String> {
+    let array = unsafe {
+        prop(a, object, name, "Core.StrProperty", size_of::<TArrayRaw>())?
+            .cast::<TArrayRaw>()
+            .read_unaligned()
+    };
     if array.num <= 0 || array.data.is_null() || array.num > 4096 {
         return Ok(String::new());
     }
@@ -59,17 +100,34 @@ pub(crate) unsafe fn read_string(a: CoreAccess<'_>, object: *mut UObject, name: 
 }
 
 /// `Root.Fonts[index]`.
-pub(crate) unsafe fn root_font(a: CoreAccess<'_>, root: *mut UObject, index: usize) -> RuntimeResult<*mut UObject> {
+pub(crate) unsafe fn root_font(
+    a: CoreAccess<'_>,
+    root: *mut UObject,
+    index: usize,
+) -> RuntimeResult<*mut UObject> {
     let class = unsafe { (*root).class.cast::<UClass>() };
-    let property = unsafe { a.find_field(class.cast(), a.intern_str("Fonts", FindName::Find)?, a.native_class("Core.ObjectProperty")?) }.cast::<UProperty>();
+    let property = unsafe {
+        a.find_field(
+            class.cast(),
+            a.intern_str("Fonts", FindName::Find)?,
+            a.native_class("Core.ObjectProperty")?,
+        )
+    }
+    .cast::<UProperty>();
     if property.is_null() {
         return Err(RuntimeError::new("Root has no Fonts"));
     }
-    let offset = usize::try_from(unsafe { (*property).offset }).map_err(|_| RuntimeError::new("Fonts offset"))?;
+    let offset =
+        usize::try_from(unsafe { (*property).offset }).map_err(|_| RuntimeError::new("Fonts offset"))?;
     if index >= usize::try_from(unsafe { (*property).array_dim }).unwrap_or(0) {
         return Err(RuntimeError::new("Font index out of range"));
     }
-    Ok(unsafe { root.cast::<u8>().add(offset + index * size_of::<*mut UObject>()).cast::<*mut UObject>().read_unaligned() })
+    Ok(unsafe {
+        root.cast::<u8>()
+            .add(offset + index * size_of::<*mut UObject>())
+            .cast::<*mut UObject>()
+            .read_unaligned()
+    })
 }
 
 /// Measured text sizes (width, height) per font and string.
@@ -98,7 +156,12 @@ impl HostMetrics {
 impl TextMetrics for HostMetrics {
     fn text_size(&self, text: &str, font: Font) -> (f32, f32) {
         // Before the first paint has measured a string, use a plausible size.
-        self.cache.borrow().get(&font).and_then(|entries| entries.get(text)).copied().unwrap_or((text.chars().count() as f32 * 7.5, 17.))
+        self.cache
+            .borrow()
+            .get(&font)
+            .and_then(|entries| entries.get(text))
+            .copied()
+            .unwrap_or((text.chars().count() as f32 * 7.5, 17.))
     }
 }
 
@@ -120,7 +183,12 @@ pub(crate) struct Surface {
 }
 
 impl Surface {
-    pub(crate) unsafe fn new(a: CoreAccess<'_>, page: *mut UObject, canvas: *mut UObject, textures: Rc<RefCell<HashMap<String, (*mut UObject, i32)>>>) -> RuntimeResult<Self> {
+    pub(crate) unsafe fn new(
+        a: CoreAccess<'_>,
+        page: *mut UObject,
+        canvas: *mut UObject,
+        textures: Rc<RefCell<HashMap<String, (*mut UObject, i32)>>>,
+    ) -> RuntimeResult<Self> {
         let root = unsafe { object(a, page, "Root")? };
         if !live(a, root) || !live(a, canvas) {
             return Err(RuntimeError::new("UI surface unavailable"));
@@ -151,34 +219,79 @@ impl Surface {
     }
 
     unsafe fn set_color(&self, a: CoreAccess<'_>, color: [u8; 4]) -> RuntimeResult<()> {
-        unsafe { prop(a, self.canvas, "DrawColor", "Core.StructProperty", 4)?.cast::<[u8; 4]>().write_unaligned(color) };
+        unsafe {
+            prop(a, self.canvas, "DrawColor", "Core.StructProperty", 4)?
+                .cast::<[u8; 4]>()
+                .write_unaligned(color)
+        };
         Ok(())
     }
 
     unsafe fn use_font(&self, a: CoreAccess<'_>, font: Font, color: [u8; 4]) -> RuntimeResult<()> {
         let font = unsafe { root_font(a, self.root, font_index(font))? };
-        unsafe { prop(a, self.canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(font) };
+        unsafe {
+            prop(a, self.canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?
+                .cast::<*mut UObject>()
+                .write_unaligned(font)
+        };
         unsafe { self.set_color(a, color) }
     }
 
     /// Text width and height in page units.
-    pub(crate) unsafe fn text_size(&self, a: CoreAccess<'_>, text: &str, font: Font) -> RuntimeResult<(f32, f32)> {
+    pub(crate) unsafe fn text_size(
+        &self,
+        a: CoreAccess<'_>,
+        text: &str,
+        font: Font,
+    ) -> RuntimeResult<(f32, f32)> {
         unsafe { self.use_font(a, font, [255, 255, 255, 255])? };
-        let outs = unsafe { invoke(a, self.page, "TextSize", &[("C", V::Obj(self.canvas)), ("Text", V::S(text))], &["W", "H"], ptr::null_mut())? };
+        let outs = unsafe {
+            invoke(
+                a,
+                self.page,
+                "TextSize",
+                &[("C", V::Obj(self.canvas)), ("Text", V::S(text))],
+                &["W", "H"],
+                ptr::null_mut(),
+            )?
+        };
         Ok((outs[0], outs[1]))
     }
 
     unsafe fn fill(&self, a: CoreAccess<'_>, rect: Rect, color: [u8; 4]) -> RuntimeResult<()> {
         // Canvas tile styles cannot represent source-alpha fills. A fully
         // transparent UI brush still means no draw, without changing Canvas state.
-        if color[3] == 0 { return Ok(()); }
+        if color[3] == 0 {
+            return Ok(());
+        }
         unsafe { self.set_color(a, color)? };
-        unsafe { invoke(a, self.page, "DrawStretchedTexture", &[("C", V::Obj(self.canvas)), ("X", V::F(rect.x)), ("Y", V::F(rect.y)), ("W", V::F(rect.w)), ("H", V::F(rect.h)), ("Tex", V::Obj(self.white))], &[], ptr::null_mut())? };
+        unsafe {
+            invoke(
+                a,
+                self.page,
+                "DrawStretchedTexture",
+                &[
+                    ("C", V::Obj(self.canvas)),
+                    ("X", V::F(rect.x)),
+                    ("Y", V::F(rect.y)),
+                    ("W", V::F(rect.w)),
+                    ("H", V::F(rect.h)),
+                    ("Tex", V::Obj(self.white)),
+                ],
+                &[],
+                ptr::null_mut(),
+            )?
+        };
         Ok(())
     }
 
     /// Draws a toolkit draw list. `metrics` must already know every drawn string.
-    pub(crate) unsafe fn render(&self, a: CoreAccess<'_>, commands: &[DrawCmd], metrics: &HostMetrics) -> RuntimeResult<()> {
+    pub(crate) unsafe fn render(
+        &self,
+        a: CoreAccess<'_>,
+        commands: &[DrawCmd],
+        metrics: &HostMetrics,
+    ) -> RuntimeResult<()> {
         let _painting = PaintingPage(PAINTING_PAGE.with(|page| page.replace(self.page)));
         unsafe { render_commands(self, a, commands, metrics) }
     }
@@ -202,9 +315,25 @@ pub(crate) trait DrawTarget {
     unsafe fn fill(&self, a: CoreAccess<'_>, rect: Rect, color: [u8; 4]) -> RuntimeResult<()>;
     unsafe fn texture_object(&self, a: CoreAccess<'_>, name: &str) -> RuntimeResult<*mut UObject>;
     /// Draws texture region `src` into `dest`.
-    unsafe fn segment(&self, a: CoreAccess<'_>, tex: *mut UObject, dest: Rect, src: Rect, color: [u8; 4], blend: BlendMode) -> RuntimeResult<()>;
+    unsafe fn segment(
+        &self,
+        a: CoreAccess<'_>,
+        tex: *mut UObject,
+        dest: Rect,
+        src: Rect,
+        color: [u8; 4],
+        blend: BlendMode,
+    ) -> RuntimeResult<()>;
     /// Draws `text` with its top-left at `(x, y)`.
-    unsafe fn text_at(&self, a: CoreAccess<'_>, x: f32, y: f32, text: &str, font: Font, color: [u8; 4]) -> RuntimeResult<()>;
+    unsafe fn text_at(
+        &self,
+        a: CoreAccess<'_>,
+        x: f32,
+        y: f32,
+        text: &str,
+        font: Font,
+        color: [u8; 4],
+    ) -> RuntimeResult<()>;
 }
 
 impl DrawTarget for Surface {
@@ -214,30 +343,87 @@ impl DrawTarget for Surface {
     unsafe fn texture_object(&self, a: CoreAccess<'_>, name: &str) -> RuntimeResult<*mut UObject> {
         unsafe { self.texture(a, name) }
     }
-    unsafe fn segment(&self, a: CoreAccess<'_>, tex: *mut UObject, dest: Rect, src: Rect, color: [u8; 4], blend: BlendMode) -> RuntimeResult<()> {
+    unsafe fn segment(
+        &self,
+        a: CoreAccess<'_>,
+        tex: *mut UObject,
+        dest: Rect,
+        src: Rect,
+        color: [u8; 4],
+        blend: BlendMode,
+    ) -> RuntimeResult<()> {
         unsafe { self.set_color(a, color)? };
         if let Some(style) = canvas_blend(blend) {
             unsafe { prop(a, self.canvas, "Style", "Core.ByteProperty", 1)?.write(style) };
         }
-        unsafe { invoke(a, self.page, "DrawStretchedTextureSegment", &[("C", V::Obj(self.canvas)), ("X", V::F(dest.x)), ("Y", V::F(dest.y)), ("W", V::F(dest.w)), ("H", V::F(dest.h)), ("tX", V::F(src.x)), ("tY", V::F(src.y)), ("tW", V::F(src.w)), ("tH", V::F(src.h)), ("Tex", V::Obj(tex))], &[], ptr::null_mut())? };
+        unsafe {
+            invoke(
+                a,
+                self.page,
+                "DrawStretchedTextureSegment",
+                &[
+                    ("C", V::Obj(self.canvas)),
+                    ("X", V::F(dest.x)),
+                    ("Y", V::F(dest.y)),
+                    ("W", V::F(dest.w)),
+                    ("H", V::F(dest.h)),
+                    ("tX", V::F(src.x)),
+                    ("tY", V::F(src.y)),
+                    ("tW", V::F(src.w)),
+                    ("tH", V::F(src.h)),
+                    ("Tex", V::Obj(tex)),
+                ],
+                &[],
+                ptr::null_mut(),
+            )?
+        };
         Ok(())
     }
-    unsafe fn text_at(&self, a: CoreAccess<'_>, x: f32, y: f32, text: &str, font: Font, color: [u8; 4]) -> RuntimeResult<()> {
+    unsafe fn text_at(
+        &self,
+        a: CoreAccess<'_>,
+        x: f32,
+        y: f32,
+        text: &str,
+        font: Font,
+        color: [u8; 4],
+    ) -> RuntimeResult<()> {
         unsafe { self.use_font(a, font, color)? };
-        unsafe { invoke(a, self.page, "ClipText", &[("C", V::Obj(self.canvas)), ("X", V::F(x)), ("Y", V::F(y)), ("S", V::S(text))], &[], ptr::null_mut())? };
+        unsafe {
+            invoke(
+                a,
+                self.page,
+                "ClipText",
+                &[("C", V::Obj(self.canvas)), ("X", V::F(x)), ("Y", V::F(y)), ("S", V::S(text))],
+                &[],
+                ptr::null_mut(),
+            )?
+        };
         Ok(())
     }
 }
 
 /// Replays a toolkit draw list on any [`DrawTarget`], applying the widget clip rectangles.
-pub(crate) unsafe fn render_commands<T: DrawTarget>(target: &T, a: CoreAccess<'_>, commands: &[DrawCmd], metrics: &HostMetrics) -> RuntimeResult<()> {
+pub(crate) unsafe fn render_commands<T: DrawTarget>(
+    target: &T,
+    a: CoreAccess<'_>,
+    commands: &[DrawCmd],
+    metrics: &HostMetrics,
+) -> RuntimeResult<()> {
     let mut clips: Vec<Rect> = Vec::new();
     for command in commands {
         match command {
-            DrawCmd::Rect { rect, color } => unsafe { target.fill(a, *rect, [color.0, color.1, color.2, color.3])? },
+            DrawCmd::Rect { rect, color } => unsafe {
+                target.fill(a, *rect, [color.0, color.1, color.2, color.3])?
+            },
             DrawCmd::Outline { rect, color } => {
                 let c = [color.0, color.1, color.2, color.3];
-                for edge in [Rect::new(rect.x, rect.y, rect.w, 1.), Rect::new(rect.x, rect.bottom() - 1., rect.w, 1.), Rect::new(rect.x, rect.y, 1., rect.h), Rect::new(rect.right() - 1., rect.y, 1., rect.h)] {
+                for edge in [
+                    Rect::new(rect.x, rect.y, rect.w, 1.),
+                    Rect::new(rect.x, rect.bottom() - 1., rect.w, 1.),
+                    Rect::new(rect.x, rect.y, 1., rect.h),
+                    Rect::new(rect.right() - 1., rect.y, 1., rect.h),
+                ] {
                     unsafe { target.fill(a, edge, c)? };
                 }
             }
@@ -246,7 +432,9 @@ pub(crate) unsafe fn render_commands<T: DrawTarget>(target: &T, a: CoreAccess<'_
                 let size = unsafe { (i32_prop(a, tex, "USize") as f32, i32_prop(a, tex, "VSize") as f32) };
                 // Destination rectangle and the texture region drawn into it.
                 let (dest, src) = match fit {
-                    Fit::Native => (Rect::new(rect.x, rect.y, size.0, size.1), Rect::new(0., 0., size.0, size.1)),
+                    Fit::Native => {
+                        (Rect::new(rect.x, rect.y, size.0, size.1), Rect::new(0., 0., size.0, size.1))
+                    }
                     Fit::Stretch => (*rect, Rect::new(0., 0., size.0, size.1)),
                     Fit::Region(u, v, w, h) => (*rect, Rect::new(*u, *v, *w, *h)),
                 };
@@ -293,11 +481,16 @@ fn clip_image(dest: Rect, src: Rect, clip: Option<Rect>) -> Option<(Rect, Rect)>
         return None;
     }
     let (sx, sy) = (src.w / dest.w, src.h / dest.h);
-    Some((cut, Rect::new(src.x + (cut.x - dest.x) * sx, src.y + (cut.y - dest.y) * sy, cut.w * sx, cut.h * sy)))
+    Some((
+        cut,
+        Rect::new(src.x + (cut.x - dest.x) * sx, src.y + (cut.y - dest.y) * sy, cut.w * sx, cut.h * sy),
+    ))
 }
 
 unsafe fn i32_prop(a: CoreAccess<'_>, o: *mut UObject, name: &str) -> i32 {
-    unsafe { prop(a, o, name, "Core.IntProperty", 4) }.map(|p| unsafe { p.cast::<i32>().read_unaligned() }).unwrap_or(0)
+    unsafe { prop(a, o, name, "Core.IntProperty", 4) }
+        .map(|p| unsafe { p.cast::<i32>().read_unaligned() })
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -318,10 +511,27 @@ mod tests {
 
     #[test]
     fn clipping_crops_the_texture_region_in_proportion() {
-        let (d, s) = clip_image(Rect::new(10., 10., 256., 256.), Rect::new(0., 0., 256., 256.), Some(Rect::new(10., 10., 180., 24.))).unwrap();
+        let (d, s) = clip_image(
+            Rect::new(10., 10., 256., 256.),
+            Rect::new(0., 0., 256., 256.),
+            Some(Rect::new(10., 10., 180., 24.)),
+        )
+        .unwrap();
         assert_eq!((d, s), (Rect::new(10., 10., 180., 24.), Rect::new(0., 0., 180., 24.)));
-        let (d, s) = clip_image(Rect::new(0., 0., 20., 20.), Rect::new(0., 0., 10., 10.), Some(Rect::new(5., 0., 100., 100.))).unwrap();
+        let (d, s) = clip_image(
+            Rect::new(0., 0., 20., 20.),
+            Rect::new(0., 0., 10., 10.),
+            Some(Rect::new(5., 0., 100., 100.)),
+        )
+        .unwrap();
         assert_eq!((d, s), (Rect::new(5., 0., 15., 20.), Rect::new(2.5, 0., 7.5, 10.)));
-        assert!(clip_image(Rect::new(0., 0., 5., 5.), Rect::new(0., 0., 5., 5.), Some(Rect::new(10., 10., 5., 5.))).is_none());
+        assert!(
+            clip_image(
+                Rect::new(0., 0., 5., 5.),
+                Rect::new(0., 0., 5., 5.),
+                Some(Rect::new(10., 10., 5., 5.))
+            )
+            .is_none()
+        );
     }
 }

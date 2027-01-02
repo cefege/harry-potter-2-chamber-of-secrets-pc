@@ -36,24 +36,16 @@ struct References {
 }
 impl ArchiveMapping for References {
     fn load_object(&self, _: i32) -> RuntimeResult<*mut UObject> {
-        Err(RuntimeError::new(
-            "Reference collector has no package indices",
-        ))
+        Err(RuntimeError::new("Reference collector has no package indices"))
     }
     fn save_object(&self, _: *mut UObject) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Reference collector has no package indices",
-        ))
+        Err(RuntimeError::new("Reference collector has no package indices"))
     }
     fn load_name(&self, _: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Reference collector has no package names",
-        ))
+        Err(RuntimeError::new("Reference collector has no package names"))
     }
     fn save_name(&self, _: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Reference collector has no package names",
-        ))
+        Err(RuntimeError::new("Reference collector has no package names"))
     }
     fn visit_name(&self, _: i32) -> RuntimeResult<()> {
         Ok(())
@@ -72,8 +64,7 @@ fn flags() -> ArchiveFlags {
     ArchiveFlags::new(c.version as u16, c.licensee as u16, false)
 }
 #[test]
-fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_objects_unpublished()
-{
+fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_objects_unpublished() {
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("artifacts"))
         .join(format!("canonical-transactions-{}", std::process::id()));
     fs::create_dir_all(root.join("System")).unwrap();
@@ -93,35 +84,27 @@ fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_o
     unsafe {
         let text_buffer = construct(access, "Core.TextBuffer").cast::<UTextBuffer>();
         access
-            .assign_fstring(
-                ptr::addr_of_mut!((*text_buffer).text),
-                &wide("saved Ω transaction text"),
-            )
+            .assign_fstring(ptr::addr_of_mut!((*text_buffer).text), &wide("saved Ω transaction text"))
             .unwrap();
         (*text_buffer).pos = 7;
         (*text_buffer).top = 3;
-        let saved_class = access
-            .native_class("Engine.Actor")
+        let saved_class = access.native_class("Engine.Actor").unwrap().cast::<UObject>();
+        let property = access
+            .construct_object(
+                access.native_class("Core.ObjectProperty").unwrap(),
+                saved_class,
+                0,
+                0,
+                ptr::null_mut(),
+            )
             .unwrap()
-            .cast::<UObject>();
-        let property = access.construct_object(
-            access.native_class("Core.ObjectProperty").unwrap(),
-            saved_class,
-            0,
-            0,
-            ptr::null_mut(),
-        ).unwrap().cast::<UObjectProperty>();
-        let current_class = access
-            .native_class("Engine.Level")
-            .unwrap()
-            .cast::<UObject>();
+            .cast::<UObjectProperty>();
+        let current_class = access.native_class("Engine.Level").unwrap().cast::<UObject>();
         (*property).property_class = saved_class.cast();
         let transaction = transactions::create_internal_transaction().unwrap();
         transaction.save_object(access, text_buffer.cast()).unwrap();
         transaction.save_object(access, property.cast()).unwrap();
-        access
-            .assign_fstring(ptr::addr_of_mut!((*text_buffer).text), &wide("changed"))
-            .unwrap();
+        access.assign_fstring(ptr::addr_of_mut!((*text_buffer).text), &wide("changed")).unwrap();
         (*text_buffer).pos = 90;
         (*text_buffer).top = 91;
         (*property).property_class = current_class.cast();
@@ -148,17 +131,11 @@ fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_o
             "reference traversal does not restore the live object"
         );
         transaction.apply(access).unwrap();
-        assert_eq!(
-            text(ptr::addr_of!((*text_buffer).text)),
-            "saved Ω transaction text"
-        );
+        assert_eq!(text(ptr::addr_of!((*text_buffer).text)), "saved Ω transaction text");
         assert_eq!(((*text_buffer).pos, (*text_buffer).top), (7, 3));
         assert_eq!((*property).property_class, saved_class.cast());
 
-        let failing = References {
-            objects: RefCell::new(Vec::new()),
-            fail_on: Some(saved_class),
-        };
+        let failing = References { objects: RefCell::new(Vec::new()), fail_on: Some(saved_class) };
         let failing_archive = ObjectArchive::reference(flags(), &failing);
         assert!(transaction.serialize(access, &failing_archive).is_err());
         assert_eq!(
@@ -175,12 +152,7 @@ fn real_snapshots_restore_owned_strings_visit_saved_references_and_keep_pseudo_o
         transactions::begin(access, buffer, &wide("canonical object modification")).unwrap();
         (*text_buffer.cast::<UObject>()).object_flags |= 1;
         access.modify_object(text_buffer.cast()).unwrap();
-        access
-            .assign_fstring(
-                ptr::addr_of_mut!((*text_buffer).text),
-                &wide("history value"),
-            )
-            .unwrap();
+        access.assign_fstring(ptr::addr_of_mut!((*text_buffer).text), &wide("history value")).unwrap();
         transactions::end(access, buffer).unwrap();
         assert!(transactions::can_undo(access, buffer, ptr::null_mut()).unwrap());
         let history_refs = References::default();

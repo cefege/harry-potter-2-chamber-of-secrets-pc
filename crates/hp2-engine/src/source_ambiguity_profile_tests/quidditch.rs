@@ -1,8 +1,18 @@
 //! Frozen state-local Quidditch Tick control-flow witnesses.
-use std::{cell::{Cell, RefCell}, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ptr,
+};
 
-use hp2_abi::{FVector, engine::generated::{UFunction, UObject}};
-use hp2_core::{core_access::{CompiledCallPhase, CoreAccess, RuntimeResult, VmObservation}, rng_private, ScriptPreCallDecision};
+use hp2_abi::{
+    FVector,
+    engine::generated::{UFunction, UObject},
+};
+use hp2_core::{
+    ScriptPreCallDecision,
+    core_access::{CompiledCallPhase, CoreAccess, RuntimeResult, VmObservation},
+    rng_private,
+};
 
 use super::Fixture;
 
@@ -20,12 +30,20 @@ thread_local! {
 fn observe(_: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
     match event {
         VmObservation::FunctionEnter { function, .. } if function == TARGET.get() => {
-            let mut counts = COUNTS.get(); counts[0] += 1; COUNTS.set(counts);
+            let mut counts = COUNTS.get();
+            counts[0] += 1;
+            COUNTS.set(counts);
         }
-        VmObservation::CompiledCall { phase: CompiledCallPhase::FunctionEnter, function, .. } if function == TARGET.get() => {
-            let mut counts = COUNTS.get(); counts[1] += 1; COUNTS.set(counts);
+        VmObservation::CompiledCall { phase: CompiledCallPhase::FunctionEnter, function, .. }
+            if function == TARGET.get() =>
+        {
+            let mut counts = COUNTS.get();
+            counts[1] += 1;
+            COUNTS.set(counts);
         }
-        VmObservation::Rand { raw, bound, index, .. } => DRAWS.with(|v| v.borrow_mut().push((raw, bound, index))),
+        VmObservation::Rand { raw, bound, index, .. } => {
+            DRAWS.with(|v| v.borrow_mut().push((raw, bound, index)))
+        }
         _ => {}
     }
     Ok(())
@@ -33,10 +51,17 @@ fn observe(_: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
 
 // This observer does not consume the non-void callback. Its real muted body
 // returns false without consuming RNG or playing sound.
-unsafe fn comment(_: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction, args: *const u8, size: usize) -> RuntimeResult<ScriptPreCallDecision> {
+unsafe fn comment(
+    _: CoreAccess<'_>,
+    object: *mut UObject,
+    function: *mut UFunction,
+    args: *const u8,
+    size: usize,
+) -> RuntimeResult<ScriptPreCallDecision> {
     assert_eq!(object, COMMENTATOR.get());
     assert_eq!(function, SAY.get());
-    let c = COMMENT_OFFSET.get(); let t = TEAM_OFFSET.get();
+    let c = COMMENT_OFFSET.get();
+    let t = TEAM_OFFSET.get();
     assert!(!args.is_null() && c < size && t < size);
     // SAFETY: the pre-observer borrows the reflected parameter prefix, and the
     // two checked offsets identify its byte-typed enum parameters.
@@ -45,12 +70,18 @@ unsafe fn comment(_: CoreAccess<'_>, object: *mut UObject, function: *mut UFunct
     Ok(ScriptPreCallDecision::Continue)
 }
 
-fn next(seed: u32) -> u32 { ((u64::from(seed) * 16807) % 2_147_483_647) as u32 }
+fn next(seed: u32) -> u32 {
+    ((u64::from(seed) * 16807) % 2_147_483_647) as u32
+}
 fn seed_for(case: i32, inner: i32, bound: i32) -> u32 {
-    (1..100_000).find(|&s| {
-        let first = next(s); let second = next(first); let third = next(second);
-        second as i32 % 4 == case && third as i32 % bound == inner
-    }).expect("a Park-Miller seed for the chosen switch path")
+    (1..100_000)
+        .find(|&s| {
+            let first = next(s);
+            let second = next(first);
+            let third = next(second);
+            second as i32 % 4 == case && third as i32 % bound == inner
+        })
+        .expect("a Park-Miller seed for the chosen switch path")
 }
 
 unsafe fn tick(f: &Fixture, director: *mut UObject, function: *mut UFunction) {
@@ -58,7 +89,8 @@ unsafe fn tick(f: &Fixture, director: *mut UObject, function: *mut UFunction) {
     let mut delta = 0.0_f32;
     // SAFETY: the receiver and exact state-local function are live, with a
     // reflected float parameter and the reference owner active for this call.
-    unsafe { f.access().execute_event(director, function, (&raw mut delta).cast(), ptr::null_mut()) }.unwrap();
+    unsafe { f.access().execute_event(director, function, (&raw mut delta).cast(), ptr::null_mut()) }
+        .unwrap();
     assert_eq!(COUNTS.get(), [1, 0], "state-local Tick must execute in the VM");
 }
 
@@ -78,7 +110,9 @@ fn retail_quidditch_tick_original_cfg() {
         let function = f.function("HGame.QuidditchDirector.GamePlay.Tick");
         let say = f.function("HGame.QuidditchCommentator.SayComment");
         assert_eq!(f.parameter_offset(function, "DeltaTime", "FloatProperty"), 0);
-        TARGET.set(function); SAY.set(say); COMMENTATOR.set(commentator);
+        TARGET.set(function);
+        SAY.set(say);
+        COMMENTATOR.set(commentator);
         COMMENT_OFFSET.set(f.parameter_offset(say, "eComment", "ByteProperty"));
         TEAM_OFFSET.set(f.parameter_offset(say, "eTeam", "ByteProperty"));
         f.write(director, "Snitch", "ObjectProperty", snitch);
@@ -91,7 +125,8 @@ fn retail_quidditch_tick_original_cfg() {
         f.write(f.info.cast(), "TimeSeconds", "FloatProperty", 0.0_f32);
         f.set_flag(commentator, "bMute", true);
         f.access().set_vm_observer(Some(observe));
-        let _comment_guard = f.access().install_script_pre_observer("quidditch-comment", &[say], comment).unwrap();
+        let _comment_guard =
+            f.access().install_script_pre_observer("quidditch-comment", &[say], comment).unwrap();
 
         // HGame.u export 2772, body SHA 1e4564d57f5f2813f28e5011c682d6307f1d7df5b797745d6a68be15fc7927ed:
         // the edges 0x8ae -> 0xd4f and 0xd4f -> 0xe0b make
@@ -132,12 +167,20 @@ fn retail_quidditch_tick_original_cfg() {
             f.write(director, "GryffScore", "IntProperty", 0i32);
             f.write(director, "OpponentScore", "IntProperty", 0i32);
             f.write(director, "fTimeToCheer", "FloatProperty", -1.0_f32);
-            COMMENTS.with(|v| v.borrow_mut().clear()); DRAWS.with(|v| v.borrow_mut().clear());
+            COMMENTS.with(|v| v.borrow_mut().clear());
+            DRAWS.with(|v| v.borrow_mut().clear());
             let seed = seed_for(outer, inner, bound);
-            let first = next(seed); let second = next(first); let third = next(second); let fourth = next(third);
+            let first = next(seed);
+            let second = next(first);
+            let third = next(second);
+            let fourth = next(third);
             rng_private::srand(seed);
             tick(&f, director, function);
-            assert_eq!(DRAWS.with(|v| v.borrow().clone()), vec![(second as i32, 4, outer), (third as i32, bound, inner)], "outer {outer}, inner {inner}");
+            assert_eq!(
+                DRAWS.with(|v| v.borrow().clone()),
+                vec![(second as i32, 4, outer), (third as i32, bound, inner)],
+                "outer {outer}, inner {inner}"
+            );
             let expected_comment = if outer == 2 { 32 + inner } else { 39 + inner };
             assert_eq!(COMMENTS.with(|v| v.borrow().clone()), vec![(expected_comment as u8, 0)]);
             assert_eq!(f.read::<i32>(director, "OpponentScore", "IntProperty"), 10);
@@ -149,9 +192,12 @@ fn retail_quidditch_tick_original_cfg() {
         f.write(director, "GryffScore", "IntProperty", 20i32);
         f.write(director, "OpponentScore", "IntProperty", 0i32);
         f.write(director, "fTimeToCheer", "FloatProperty", -1.0_f32);
-        COMMENTS.with(|v| v.borrow_mut().clear()); DRAWS.with(|v| v.borrow_mut().clear());
+        COMMENTS.with(|v| v.borrow_mut().clear());
+        DRAWS.with(|v| v.borrow_mut().clear());
         let seed = seed_for(3, 0, 4);
-        let first = next(seed); let second = next(first); let third = next(second);
+        let first = next(seed);
+        let second = next(first);
+        let third = next(second);
         rng_private::srand(seed);
         tick(&f, director, function);
         assert_eq!(DRAWS.with(|v| v.borrow().clone()), vec![(second as i32, 4, 3)]);

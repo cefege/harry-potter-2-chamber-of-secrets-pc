@@ -21,21 +21,34 @@ pub(crate) fn visit_packages(
 ) -> RuntimeResult<()> {
     fn walk(root: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> RuntimeResult<()> {
         let entries = fs::read_dir(dir).map_err(|error| {
-            RuntimeError::new("cannot enumerate data root").with_context(&format!("{}: {error}", dir.display()))
+            RuntimeError::new("cannot enumerate data root")
+                .with_context(&format!("{}: {error}", dir.display()))
         })?;
         for entry in entries {
-            let entry = entry.map_err(|error| RuntimeError::new("cannot read directory entry").with_context(&format!("{}: {error}", dir.display())))?;
+            let entry = entry.map_err(|error| {
+                RuntimeError::new("cannot read directory entry")
+                    .with_context(&format!("{}: {error}", dir.display()))
+            })?;
             let path = entry.path();
-            let kind = entry.file_type().map_err(|error| RuntimeError::new("cannot inspect data-root entry").with_context(&format!("{}: {error}", path.display())))?;
+            let kind = entry.file_type().map_err(|error| {
+                RuntimeError::new("cannot inspect data-root entry")
+                    .with_context(&format!("{}: {error}", path.display()))
+            })?;
             if kind.is_symlink() {
-                return Err(RuntimeError::new("symbolic link in data root cannot be inventoried safely").with_context(&path.display().to_string()));
+                return Err(RuntimeError::new("symbolic link in data root cannot be inventoried safely")
+                    .with_context(&path.display().to_string()));
             }
             if kind.is_dir() {
                 walk(root, &path, files)?;
             } else if kind.is_file() {
-                files.push(path.strip_prefix(root).map_err(|_| RuntimeError::new("data-root entry escaped root"))?.to_path_buf());
+                files.push(
+                    path.strip_prefix(root)
+                        .map_err(|_| RuntimeError::new("data-root entry escaped root"))?
+                        .to_path_buf(),
+                );
             } else {
-                return Err(RuntimeError::new("unsupported data-root entry").with_context(&path.display().to_string()));
+                return Err(RuntimeError::new("unsupported data-root entry")
+                    .with_context(&path.display().to_string()));
             }
         }
         Ok(())
@@ -46,14 +59,22 @@ pub(crate) fn visit_packages(
     files.sort();
     for relative in files {
         let path = root.join(&relative);
-        let mut file = File::open(&path).map_err(|error| RuntimeError::new("cannot open data-root file").with_context(&format!("{}: {error}", path.display())))?;
+        let mut file = File::open(&path).map_err(|error| {
+            RuntimeError::new("cannot open data-root file")
+                .with_context(&format!("{}: {error}", path.display()))
+        })?;
         let mut magic = [0u8; 4];
         match file.read_exact(&mut magic) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => continue,
-            Err(error) => return Err(RuntimeError::new("cannot read data-root file").with_context(&format!("{}: {error}", path.display()))),
+            Err(error) => {
+                return Err(RuntimeError::new("cannot read data-root file")
+                    .with_context(&format!("{}: {error}", path.display())));
+            }
         }
-        if magic != PACKAGE_MAGIC { continue; }
+        if magic != PACKAGE_MAGIC {
+            continue;
+        }
         let package = OwnedPackage::open(&path)?;
         visit(&relative, &package)?;
     }
@@ -67,7 +88,9 @@ pub(crate) fn visit_packages(
 pub(crate) fn is_class_export(package: &OwnedPackage, export_index: usize) -> RuntimeResult<bool> {
     use hp2_core::package_archive::PackageObjectRef;
 
-    let export = package.exports().get(export_index)
+    let export = package
+        .exports()
+        .get(export_index)
         .ok_or_else(|| RuntimeError::new("class export index out of range"))?;
     let (outer, name) = match package.resolve_object_index(export.class_index)? {
         PackageObjectRef::Null => return Ok(true),
@@ -103,10 +126,13 @@ pub(crate) fn discover_classes(root: &Path) -> RuntimeResult<Vec<ClassExport>> {
     visit_packages(root, |path, package| {
         let mut digest = None;
         for (index, export) in package.exports().iter().enumerate() {
-            if !is_class_export(package, index)? { continue; }
-            let package_name = path.file_stem()
-                .and_then(|name| name.to_str())
-                .ok_or_else(|| RuntimeError::new("package name is not valid Unicode").with_context(&path.display().to_string()))?;
+            if !is_class_export(package, index)? {
+                continue;
+            }
+            let package_name = path.file_stem().and_then(|name| name.to_str()).ok_or_else(|| {
+                RuntimeError::new("package name is not valid Unicode")
+                    .with_context(&path.display().to_string())
+            })?;
             let mut identity: Vec<u32> = package_name.chars().map(u32::from).collect();
             for component in package.object_path(export.package_index, export.object_name)? {
                 identity.push(u32::from('.'));
@@ -152,7 +178,6 @@ enum LayoutVisit<'a> {
     Class(&'a ClassExport, *mut hp2_abi::engine::generated::UClass),
     Types,
 }
-
 
 /// Visits discovered declarations after canonical loading in one metadata-only owner.
 ///
@@ -206,19 +231,23 @@ fn visit_loaded_classes(
             } else {
                 let path = root.join(&item.package_path);
                 if path.to_str().is_none() {
-                    return Err(RuntimeError::new("package path is not valid Unicode").with_context(&path.display().to_string()));
+                    return Err(RuntimeError::new("package path is not valid Unicode")
+                        .with_context(&path.display().to_string()));
                 }
                 // SAFETY: the metadata-only owner is live and path is a parsed package.
                 let linker = unsafe { access.get_package_linker(&path, 1, ptr::null_mut(), None)? };
-                let actual = fs::canonicalize(access.linker_package_path(linker)?)
-                    .map_err(|error| RuntimeError::new("cannot resolve loaded package path").with_context(&error.to_string()))?;
+                let actual = fs::canonicalize(access.linker_package_path(linker)?).map_err(|error| {
+                    RuntimeError::new("cannot resolve loaded package path").with_context(&error.to_string())
+                })?;
                 if actual != path {
                     return Err(RuntimeError::new("loaded package path differs from inventoried path")
                         .with_context(&format!("expected {} got {}", path.display(), actual.display())));
                 }
                 let digest = access.linker_package_sha256(linker)?;
                 let mut hex = String::with_capacity(64);
-                for byte in digest { let _ = write!(hex, "{byte:02x}"); }
+                for byte in digest {
+                    let _ = write!(hex, "{byte:02x}");
+                }
                 if hex != item.package_sha256 {
                     return Err(RuntimeError::new("loaded package digest differs from inventoried package")
                         .with_context(&path.display().to_string()));
@@ -228,16 +257,16 @@ fn visit_loaded_classes(
             };
             // SAFETY: the base class belongs to this owner and all package
             // identities were taken from validated canonical archive tables.
-            let class = unsafe {
-                access.static_load_class(base, ptr::null_mut(), &item.identity, 1)?
-            };
+            let class = unsafe { access.static_load_class(base, ptr::null_mut(), &item.identity, 1)? };
             if class.is_null() {
                 return Err(RuntimeError::new("class export did not resolve")
                     .with_utf32_context(item.identity.clone()));
             }
             // SAFETY: the returned class is live in this owner; root it before
             // any visitor callback or subsequent package load can reenter.
-            unsafe { access.add_root(class.cast()); }
+            unsafe {
+                access.add_root(class.cast());
+            }
             // SAFETY: the rooted class has the canonical UObject prefix.
             let (actual_linker, row) = unsafe {
                 let object = class.cast::<hp2_abi::engine::generated::UObject>();
@@ -264,12 +293,9 @@ fn visit_loaded_classes(
 ///
 /// # Errors
 /// Returns an error for invalid Unicode scalar values or an output failure.
-pub(crate) fn write_name_json(
-    output: &mut impl io::Write,
-    units: &[u32],
-) -> RuntimeResult<()> {
-    let write_error = |error: io::Error| RuntimeError::new("cannot write layout JSON")
-        .with_context(&error.to_string());
+pub(crate) fn write_name_json(output: &mut impl io::Write, units: &[u32]) -> RuntimeResult<()> {
+    let write_error =
+        |error: io::Error| RuntimeError::new("cannot write layout JSON").with_context(&error.to_string());
     output.write_all(b"\"").map_err(write_error)?;
     for &unit in units {
         match unit {
@@ -317,9 +343,7 @@ pub(crate) unsafe fn declared_fields(
         }
         // SAFETY: each checked field is an owned live UField from the UStruct
         // chain; only scalar pointers are copied and no callback is invoked.
-        let (outer, next) = unsafe {
-            ((*field.cast::<UObject>()).outer, (*field).next.cast::<UField>())
-        };
+        let (outer, next) = unsafe { ((*field.cast::<UObject>()).outer, (*field).next.cast::<UField>()) };
         if outer == structure.cast() {
             result.push(field);
         }
@@ -363,12 +387,22 @@ pub(crate) unsafe fn property_layout(
     // SAFETY: the caller guarantees a live UProperty and these are its
     // fixed-width reflected prefix members; no callback occurs in this block.
     let (offset, element_size, array_dim, property_flags, class) = unsafe {
-        ((*property).offset, (*property).element_size, (*property).array_dim,
-         (*property).property_flags, (*property.cast::<UObject>()).class)
+        (
+            (*property).offset,
+            (*property).element_size,
+            (*property).array_dim,
+            (*property).property_flags,
+            (*property.cast::<UObject>()).class,
+        )
     };
     let identity = unsafe { access.object_path_text(property.cast())? };
-    if offset < 0 || element_size <= 0 || array_dim <= 0 || size < 0
-        || element_size.checked_mul(array_dim).and_then(|bytes| offset.checked_add(bytes))
+    if offset < 0
+        || element_size <= 0
+        || array_dim <= 0
+        || size < 0
+        || element_size
+            .checked_mul(array_dim)
+            .and_then(|bytes| offset.checked_add(bytes))
             .is_none_or(|end| end > size)
     {
         return Err(RuntimeError::new("property extent is unresolved or outside owner storage")
@@ -379,8 +413,10 @@ pub(crate) unsafe fn property_layout(
     }
     // SAFETY: the property and its checked class belong to this live owner.
     let kind = unsafe { access.object_path_text(class.cast())? };
-    let kind_text: String = kind.iter().map(|&unit| char::from_u32(unit)
-        .ok_or_else(|| RuntimeError::new("invalid property class identity"))).collect::<RuntimeResult<_>>()?;
+    let kind_text: String = kind
+        .iter()
+        .map(|&unit| char::from_u32(unit).ok_or_else(|| RuntimeError::new("invalid property class identity")))
+        .collect::<RuntimeResult<_>>()?;
     // SAFETY: the canonical class identity selects the corresponding concrete
     // reflected descriptor layout, and all values are copied before callbacks.
     let (bit_mask, type_pointer) = unsafe {
@@ -405,12 +441,23 @@ pub(crate) unsafe fn property_layout(
         None
     } else {
         if !access.contains_object(type_pointer) {
-            return Err(RuntimeError::new("property referenced type is not live").with_utf32_context(identity));
+            return Err(
+                RuntimeError::new("property referenced type is not live").with_utf32_context(identity)
+            );
         }
         // SAFETY: the checked pointer identifies a live object in this owner.
         Some(unsafe { access.object_path_text(type_pointer.cast())? })
     };
-    Ok(PropertyLayout { identity, kind, offset, element_size, array_dim, property_flags, bit_mask, type_identity })
+    Ok(PropertyLayout {
+        identity,
+        kind,
+        offset,
+        element_size,
+        array_dim,
+        property_flags,
+        bit_mask,
+        type_identity,
+    })
 }
 
 type Access<'a> = hp2_core::core_access::CoreAccess<'a>;
@@ -438,7 +485,9 @@ unsafe fn object_name(access: Access<'_>, object: *mut Object) -> RuntimeResult<
 }
 
 unsafe fn optional_name(
-    access: Access<'_>, out: &mut impl io::Write, object: *mut Object,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    object: *mut Object,
 ) -> RuntimeResult<()> {
     if object.is_null() {
         json_write!(out, "null");
@@ -456,12 +505,15 @@ unsafe fn is_kind(access: Access<'_>, field: *mut Field, name: &str) -> RuntimeR
 }
 
 unsafe fn kind_name(access: Access<'_>, property: *mut Property) -> RuntimeResult<String> {
-    if !access.contains_object(property) { return Err(RuntimeError::new("stale property descriptor")); }
+    if !access.contains_object(property) {
+        return Err(RuntimeError::new("stale property descriptor"));
+    }
     // SAFETY: the live property has the canonical UObject prefix.
     let class = unsafe { (*property.cast::<Object>()).class.cast::<Object>() };
     let name = unsafe { object_name(access, class)? };
-    name.into_iter().map(|unit| char::from_u32(unit)
-        .ok_or_else(|| RuntimeError::new("invalid property class name"))).collect()
+    name.into_iter()
+        .map(|unit| char::from_u32(unit).ok_or_else(|| RuntimeError::new("invalid property class name")))
+        .collect()
 }
 
 unsafe fn array_header(value: *const u8) -> RuntimeResult<hp2_abi::engine::generated::TArrayRaw> {
@@ -483,15 +535,21 @@ fn require_width(actual: usize, required: usize) -> RuntimeResult<()> {
 
 /// Writes one complete value, with its concrete property supplying the type.
 unsafe fn default_value(
-    access: Access<'_>, out: &mut impl io::Write, property: *mut Property,
-    value: *const u8, width: usize, depth: usize,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    property: *mut Property,
+    value: *const u8,
+    width: usize,
+    depth: usize,
 ) -> RuntimeResult<()> {
     use hp2_abi::engine::generated::{
         FName, TArrayRaw, UArrayProperty, UBoolProperty, UFixedArrayProperty, UStructProperty,
     };
     use std::mem::size_of;
     use std::ptr;
-    if depth > 64 { return Err(RuntimeError::new("default value nesting exceeds 64")); }
+    if depth > 64 {
+        return Err(RuntimeError::new("default value nesting exceeds 64"));
+    }
     let kind = unsafe { kind_name(access, property)? };
     match kind.as_str() {
         "Core.ByteProperty" => {
@@ -509,7 +567,9 @@ unsafe fn default_value(
         "Core.BoolProperty" => {
             require_width(width, size_of::<u32>())?;
             let mask = unsafe { (*property.cast::<UBoolProperty>()).bit_mask };
-            if mask == 0 || !mask.is_power_of_two() { return Err(RuntimeError::new("invalid default bool mask")); }
+            if mask == 0 || !mask.is_power_of_two() {
+                return Err(RuntimeError::new("invalid default bool mask"));
+            }
             let bits = unsafe { ptr::read_unaligned(value.cast::<u32>()) };
             json_write!(out, "{}", if bits & mask != 0 { "true" } else { "false" });
         }
@@ -521,17 +581,24 @@ unsafe fn default_value(
         "Core.ObjectProperty" | "Core.ClassProperty" => {
             require_width(width, size_of::<*mut Object>())?;
             let object = unsafe { ptr::read_unaligned(value.cast::<*mut Object>()) };
-            unsafe { optional_name(access, out, object)?; }
+            unsafe {
+                optional_name(access, out, object)?;
+            }
         }
         "Core.StrProperty" => {
             require_width(width, size_of::<TArrayRaw>())?;
             let array = unsafe { array_header(value)? };
-            if (array.num as usize).checked_mul(size_of::<u32>()).is_none_or(|size| size > isize::MAX as usize) {
+            if (array.num as usize)
+                .checked_mul(size_of::<u32>())
+                .is_none_or(|size| size > isize::MAX as usize)
+            {
                 return Err(RuntimeError::new("FString extent overflow"));
             }
             json_write!(out, "{{\"units\":[");
             for index in 0..array.num as usize {
-                if index != 0 { json_write!(out, ","); }
+                if index != 0 {
+                    json_write!(out, ",");
+                }
                 // SAFETY: FString owns num initialized TCHAR units.
                 let unit = unsafe { ptr::read_unaligned(array.data.cast::<u32>().add(index)) };
                 json_write!(out, "{unit}");
@@ -542,36 +609,57 @@ unsafe fn default_value(
             let (inner, data, count) = if kind == "Core.ArrayProperty" {
                 require_width(width, size_of::<TArrayRaw>())?;
                 let array = unsafe { array_header(value)? };
-                (unsafe { (*property.cast::<UArrayProperty>()).inner.cast::<Property>() },
-                    array.data.cast::<u8>() as *const u8, array.num as usize)
+                (
+                    unsafe { (*property.cast::<UArrayProperty>()).inner.cast::<Property>() },
+                    array.data.cast::<u8>() as *const u8,
+                    array.num as usize,
+                )
             } else {
                 let fixed = property.cast::<UFixedArrayProperty>();
                 let count = unsafe { (*fixed).count };
-                if count < 0 { return Err(RuntimeError::new("negative fixed array count")); }
+                if count < 0 {
+                    return Err(RuntimeError::new("negative fixed array count"));
+                }
                 (unsafe { (*fixed).inner.cast::<Property>() }, value, count as usize)
             };
-            if !access.contains_object(inner) { return Err(RuntimeError::new("array inner property is unresolved")); }
+            if !access.contains_object(inner) {
+                return Err(RuntimeError::new("array inner property is unresolved"));
+            }
             let element = unsafe { (*inner).element_size };
-            let stride = usize::try_from(element).map_err(|_| RuntimeError::new("negative array element size"))?;
-            if stride == 0 { return Err(RuntimeError::new("zero array element size")); }
-            let extent = count.checked_mul(stride).ok_or_else(|| RuntimeError::new("array extent overflow"))?;
-            if extent > isize::MAX as usize { return Err(RuntimeError::new("array extent exceeds pointer range")); }
+            let stride =
+                usize::try_from(element).map_err(|_| RuntimeError::new("negative array element size"))?;
+            if stride == 0 {
+                return Err(RuntimeError::new("zero array element size"));
+            }
+            let extent =
+                count.checked_mul(stride).ok_or_else(|| RuntimeError::new("array extent overflow"))?;
+            if extent > isize::MAX as usize {
+                return Err(RuntimeError::new("array extent exceeds pointer range"));
+            }
             if kind == "Core.FixedArrayProperty" && extent > width {
                 return Err(RuntimeError::new("fixed array exceeds property storage"));
             }
             json_write!(out, "[");
             for index in 0..count {
-                if index != 0 { json_write!(out, ","); }
+                if index != 0 {
+                    json_write!(out, ",");
+                }
                 // SAFETY: extent is checked and the reflected array owns its elements.
-                unsafe { default_value(access, out, inner, data.add(index * stride), stride, depth + 1)?; }
+                unsafe {
+                    default_value(access, out, inner, data.add(index * stride), stride, depth + 1)?;
+                }
             }
             json_write!(out, "]");
         }
         "Core.StructProperty" => {
             let structure = unsafe { (*property.cast::<UStructProperty>()).r#struct.cast::<Structure>() };
-            if !access.contains_object(structure) { return Err(RuntimeError::new("struct type is unresolved")); }
+            if !access.contains_object(structure) {
+                return Err(RuntimeError::new("struct type is unresolved"));
+            }
             let size = unsafe { (*structure).properties_size };
-            if size < 0 || size as usize > width { return Err(RuntimeError::new("struct exceeds property storage")); }
+            if size < 0 || size as usize > width {
+                return Err(RuntimeError::new("struct exceeds property storage"));
+            }
             json_write!(out, "[");
             let mut first = true;
             let mut current = structure;
@@ -585,15 +673,21 @@ unsafe fn default_value(
                     return Err(RuntimeError::new("inherited struct exceeds derived storage"));
                 }
                 for field in unsafe { declared_fields(access, current)? } {
-                    if !unsafe { is_kind(access, field, "Core.Property")? } { continue; }
+                    if !unsafe { is_kind(access, field, "Core.Property")? } {
+                        continue;
+                    }
                     let descriptor = field.cast::<Property>();
                     let layout = unsafe { property_layout(access, descriptor, owner_size)? };
-                    if !first { json_write!(out, ","); }
+                    if !first {
+                        json_write!(out, ",");
+                    }
                     first = false;
                     json_write!(out, "{{\"identity\":");
                     write_name_json(out, &layout.identity)?;
                     json_write!(out, ",\"value\":");
-                    unsafe { property_default(access, out, descriptor, &layout, value, depth + 1)?; }
+                    unsafe {
+                        property_default(access, out, descriptor, &layout, value, depth + 1)?;
+                    }
                     json_write!(out, "}}");
                 }
                 // SAFETY: the checked struct has a UField prefix.
@@ -601,27 +695,44 @@ unsafe fn default_value(
             }
             json_write!(out, "]");
         }
-        "Core.MapProperty" => return Err(RuntimeError::new("map default traversal is unavailable")
-            .with_utf32_context(unsafe { object_name(access, property.cast())? })),
-        _ => return Err(RuntimeError::new("unsupported property default kind")
-            .with_context(&kind).with_utf32_context(unsafe { object_name(access, property.cast())? })),
+        "Core.MapProperty" => {
+            return Err(RuntimeError::new("map default traversal is unavailable")
+                .with_utf32_context(unsafe { object_name(access, property.cast())? }));
+        }
+        _ => {
+            return Err(RuntimeError::new("unsupported property default kind")
+                .with_context(&kind)
+                .with_utf32_context(unsafe { object_name(access, property.cast())? }));
+        }
     }
     Ok(())
 }
 
 unsafe fn property_default(
-    access: Access<'_>, out: &mut impl io::Write, property: *mut Property,
-    layout: &PropertyLayout, base: *const u8, depth: usize,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    property: *mut Property,
+    layout: &PropertyLayout,
+    base: *const u8,
+    depth: usize,
 ) -> RuntimeResult<()> {
     let dim = layout.array_dim as usize;
-    if dim != 1 { json_write!(out, "["); }
+    if dim != 1 {
+        json_write!(out, "[");
+    }
     for index in 0..dim {
-        if index != 0 { json_write!(out, ","); }
+        if index != 0 {
+            json_write!(out, ",");
+        }
         let offset = layout.offset as usize + index * layout.element_size as usize;
         // SAFETY: property_layout validated the complete fixed-array extent.
-        unsafe { default_value(access, out, property, base.add(offset), layout.element_size as usize, depth)?; }
+        unsafe {
+            default_value(access, out, property, base.add(offset), layout.element_size as usize, depth)?;
+        }
     }
-    if dim != 1 { json_write!(out, "]"); }
+    if dim != 1 {
+        json_write!(out, "]");
+    }
     Ok(())
 }
 unsafe fn write_export_index(out: &mut impl io::Write, object: *mut Object) -> RuntimeResult<()> {
@@ -637,17 +748,23 @@ unsafe fn write_export_index(out: &mut impl io::Write, object: *mut Object) -> R
     Ok(())
 }
 
-
 unsafe fn write_property(
-    access: Access<'_>, out: &mut impl io::Write, property: *mut Property,
-    size: i32, defaults: Option<*const u8>,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    property: *mut Property,
+    size: i32,
+    defaults: Option<*const u8>,
 ) -> RuntimeResult<()> {
     unsafe { write_property_depth(access, out, property, size, defaults, 0) }
 }
 
 unsafe fn write_property_depth(
-    access: Access<'_>, out: &mut impl io::Write, property: *mut Property,
-    size: i32, defaults: Option<*const u8>, depth: usize,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    property: *mut Property,
+    size: i32,
+    defaults: Option<*const u8>,
+    depth: usize,
 ) -> RuntimeResult<()> {
     use hp2_abi::engine::generated::{UArrayProperty, UFixedArrayProperty};
     if depth > 64 {
@@ -657,11 +774,20 @@ unsafe fn write_property_depth(
     json_write!(out, "{{\"identity\":");
     write_name_json(out, &layout.identity)?;
     json_write!(out, ",\"export_index\":");
-    unsafe { write_export_index(out, property.cast())?; }
+    unsafe {
+        write_export_index(out, property.cast())?;
+    }
     json_write!(out, ",\"kind\":");
     write_name_json(out, &layout.kind)?;
-    json_write!(out, ",\"offset\":{},\"element_size\":{},\"array_dim\":{},\"property_flags\":{},\"bit_mask\":{},\"type_identity\":",
-        layout.offset, layout.element_size, layout.array_dim, layout.property_flags, layout.bit_mask);
+    json_write!(
+        out,
+        ",\"offset\":{},\"element_size\":{},\"array_dim\":{},\"property_flags\":{},\"bit_mask\":{},\"type_identity\":",
+        layout.offset,
+        layout.element_size,
+        layout.array_dim,
+        layout.property_flags,
+        layout.bit_mask
+    );
     if let Some(identity) = &layout.type_identity {
         write_name_json(out, identity)?;
     } else {
@@ -679,30 +805,44 @@ unsafe fn write_property_depth(
     let kind = unsafe { kind_name(access, property)? };
     let inner = match kind.as_str() {
         "Core.ArrayProperty" => unsafe { (*property.cast::<UArrayProperty>()).inner.cast::<Property>() },
-        "Core.FixedArrayProperty" => unsafe { (*property.cast::<UFixedArrayProperty>()).inner.cast::<Property>() },
+        "Core.FixedArrayProperty" => unsafe {
+            (*property.cast::<UFixedArrayProperty>()).inner.cast::<Property>()
+        },
         _ => std::ptr::null_mut(),
     };
     if matches!(kind.as_str(), "Core.ArrayProperty" | "Core.FixedArrayProperty") {
         if !access.contains_object(inner) {
-            return Err(RuntimeError::new("array inner property is unresolved").with_utf32_context(layout.identity));
+            return Err(
+                RuntimeError::new("array inner property is unresolved").with_utf32_context(layout.identity)
+            );
         }
         // SAFETY: the checked inner descriptor is a live canonical UProperty.
-        let inner_size = unsafe { (*inner).element_size.checked_mul((*inner).array_dim)
-            .and_then(|extent| (*inner).offset.checked_add(extent)) }
-            .ok_or_else(|| RuntimeError::new("array inner layout overflow"))?;
-        unsafe { write_property_depth(access, out, inner, inner_size, None, depth + 1)?; }
+        let inner_size = unsafe {
+            (*inner)
+                .element_size
+                .checked_mul((*inner).array_dim)
+                .and_then(|extent| (*inner).offset.checked_add(extent))
+        }
+        .ok_or_else(|| RuntimeError::new("array inner layout overflow"))?;
+        unsafe {
+            write_property_depth(access, out, inner, inner_size, None, depth + 1)?;
+        }
     } else {
         json_write!(out, "null");
     }
     if kind == "Core.FixedArrayProperty" {
         // SAFETY: the canonical kind selects the fixed-array descriptor.
         let count = unsafe { (*property.cast::<UFixedArrayProperty>()).count };
-        if count < 0 { return Err(RuntimeError::new("negative fixed array count")); }
+        if count < 0 {
+            return Err(RuntimeError::new("negative fixed array count"));
+        }
         json_write!(out, ",\"fixed_count\":{count}");
     }
     json_write!(out, ",\"default\":");
     if let Some(base) = defaults {
-        unsafe { property_default(access, out, property, &layout, base, 0)?; }
+        unsafe {
+            property_default(access, out, property, &layout, base, 0)?;
+        }
     } else {
         json_write!(out, "null");
     }
@@ -718,74 +858,112 @@ unsafe fn script_storage(structure: *mut Structure) -> RuntimeResult<hp2_abi::en
     Ok(script)
 }
 
-
 unsafe fn write_function(
-    access: Access<'_>, out: &mut impl io::Write,
+    access: Access<'_>,
+    out: &mut impl io::Write,
     function: *mut hp2_abi::engine::generated::UFunction,
 ) -> RuntimeResult<()> {
     let identity = unsafe { object_name(access, function.cast())? };
     // SAFETY: the caller has identified a canonical UFunction.
     let (size, align, parms_size, num_parms, return_offset, flags, native) = unsafe {
-        ((*function.cast::<Structure>()).properties_size, (*function.cast::<Structure>()).properties_align,
-         (*function).parms_size, (*function).num_parms, (*function).return_value_offset,
-         (*function).function_flags, (*function).i_native)
+        (
+            (*function.cast::<Structure>()).properties_size,
+            (*function.cast::<Structure>()).properties_align,
+            (*function).parms_size,
+            (*function).num_parms,
+            (*function).return_value_offset,
+            (*function).function_flags,
+            (*function).i_native,
+        )
     };
     let script_size = unsafe { script_storage(function.cast())? }.num;
     if size < 0 || i32::from(parms_size) > size {
-        return Err(RuntimeError::new("function parameter storage is unresolved").with_utf32_context(identity));
+        return Err(
+            RuntimeError::new("function parameter storage is unresolved").with_utf32_context(identity)
+        );
     }
     json_write!(out, "{{\"identity\":");
     write_name_json(out, &identity)?;
     json_write!(out, ",\"export_index\":");
-    unsafe { write_export_index(out, function.cast())?; }
-    json_write!(out, ",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"parms_size\":{parms_size},\"num_parms\":{num_parms},\"return_value_offset\":{return_offset},\"function_flags\":{flags},\"native_index\":{native},\"fields\":[");
+    unsafe {
+        write_export_index(out, function.cast())?;
+    }
+    json_write!(
+        out,
+        ",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"parms_size\":{parms_size},\"num_parms\":{num_parms},\"return_value_offset\":{return_offset},\"function_flags\":{flags},\"native_index\":{native},\"fields\":["
+    );
     let mut first = true;
     for field in unsafe { declared_fields(access, function.cast())? } {
-        if !unsafe { is_kind(access, field, "Core.Property")? } { continue; }
-        if !first { json_write!(out, ","); }
+        if !unsafe { is_kind(access, field, "Core.Property")? } {
+            continue;
+        }
+        if !first {
+            json_write!(out, ",");
+        }
         first = false;
-        unsafe { write_property(access, out, field.cast(), size, None)?; }
+        unsafe {
+            write_property(access, out, field.cast(), size, None)?;
+        }
     }
     json_write!(out, "]}}");
     Ok(())
 }
 
 unsafe fn write_state(
-    access: Access<'_>, out: &mut impl io::Write,
+    access: Access<'_>,
+    out: &mut impl io::Write,
     state: *mut hp2_abi::engine::generated::UState,
 ) -> RuntimeResult<()> {
     let identity = unsafe { object_name(access, state.cast())? };
     // SAFETY: the caller has identified a canonical UState.
     let (super_state, flags, probe, ignore, labels) = unsafe {
-        ((*state.cast::<Field>()).super_field.cast::<Object>(), (*state).state_flags,
-         (*state).probe_mask, (*state).ignore_mask, (*state).label_table_offset)
+        (
+            (*state.cast::<Field>()).super_field.cast::<Object>(),
+            (*state).state_flags,
+            (*state).probe_mask,
+            (*state).ignore_mask,
+            (*state).label_table_offset,
+        )
     };
     json_write!(out, "{{\"identity\":");
     write_name_json(out, &identity)?;
     json_write!(out, ",\"export_index\":");
-    unsafe { write_export_index(out, state.cast())?; }
+    unsafe {
+        write_export_index(out, state.cast())?;
+    }
     json_write!(out, ",\"super\":");
-    unsafe { optional_name(access, out, super_state)?; }
+    unsafe {
+        optional_name(access, out, super_state)?;
+    }
     let script = unsafe { script_storage(state.cast())? };
-    json_write!(out, ",\"script_size\":{},\"state_flags\":{flags},\"probe_mask\":{probe},\"ignore_mask\":{ignore},\"label_table_offset\":{labels},\"labels\":[", script.num);
+    json_write!(
+        out,
+        ",\"script_size\":{},\"state_flags\":{flags},\"probe_mask\":{probe},\"ignore_mask\":{ignore},\"label_table_offset\":{labels},\"labels\":[",
+        script.num
+    );
     if labels != hp2_core::vm_state::NO_LABEL_TABLE {
         let mut offset = usize::from(labels);
         let mut first = true;
         loop {
             if offset.checked_add(8).is_none_or(|end| end > script.num as usize) {
-                return Err(RuntimeError::new("state label table exceeds script storage").with_utf32_context(identity));
+                return Err(RuntimeError::new("state label table exceeds script storage")
+                    .with_utf32_context(identity));
             }
             // SAFETY: both unaligned i32 values are within the checked script array.
             let (name, code) = unsafe {
                 let entry = script.data.cast::<u8>().add(offset);
                 (entry.cast::<i32>().read_unaligned(), entry.add(4).cast::<i32>().read_unaligned())
             };
-            if name == hp2_core::vm_state::NAME_NONE { break; }
+            if name == hp2_core::vm_state::NAME_NONE {
+                break;
+            }
             if code < 0 || code >= script.num {
                 return Err(RuntimeError::new("state label code offset is outside script storage")
                     .with_utf32_context(identity));
             }
-            if !first { json_write!(out, ","); }
+            if !first {
+                json_write!(out, ",");
+            }
             first = false;
             json_write!(out, "{{\"name\":");
             write_name_json(out, &access.name_text(name)?)?;
@@ -798,7 +976,9 @@ unsafe fn write_state(
 }
 
 unsafe fn write_class(
-    access: Access<'_>, out: &mut impl io::Write, item: &ClassExport,
+    access: Access<'_>,
+    out: &mut impl io::Write,
+    item: &ClassExport,
     class: *mut hp2_abi::engine::generated::UClass,
 ) -> RuntimeResult<()> {
     let identity = unsafe { object_name(access, class.cast())? };
@@ -809,9 +989,16 @@ unsafe fn write_class(
     // SAFETY: the loaded class is rooted and remains live during this report.
     let state = class.cast::<hp2_abi::engine::generated::UState>();
     let (size, parent, align, flags, state_flags, probe, ignore, labels) = unsafe {
-        ((*class).properties_size, (*class).super_field.cast::<Object>(),
-         (*class.cast::<Structure>()).properties_align, (*class).class_flags,
-         (*state).state_flags, (*state).probe_mask, (*state).ignore_mask, (*state).label_table_offset)
+        (
+            (*class).properties_size,
+            (*class).super_field.cast::<Object>(),
+            (*class.cast::<Structure>()).properties_align,
+            (*class).class_flags,
+            (*state).state_flags,
+            (*state).probe_mask,
+            (*state).ignore_mask,
+            (*state).label_table_offset,
+        )
     };
     let script_size = unsafe { script_storage(class.cast())? }.num;
     let defaults = unsafe { access.default_object(class)? }.cast::<u8>();
@@ -825,7 +1012,8 @@ unsafe fn write_class(
         } else if unsafe { is_kind(access, field, "Core.Function")? } {
             functions.push(field);
         } else if unsafe { is_kind(access, field, "Core.State")? }
-            && !unsafe { is_kind(access, field, "Core.Class")? } {
+            && !unsafe { is_kind(access, field, "Core.Class")? }
+        {
             states.push(field);
         }
     }
@@ -836,28 +1024,50 @@ unsafe fn write_class(
             }
         }
     }
-    let package_path = item.package_path.to_str()
-        .ok_or_else(|| RuntimeError::new("package path is not valid Unicode"))?;
+    let package_path =
+        item.package_path.to_str().ok_or_else(|| RuntimeError::new("package path is not valid Unicode"))?;
     json_write!(out, "{{\"identity\":");
     write_name_json(out, &identity)?;
     json_write!(out, ",\"package_path\":");
     write_name_json(out, &package_path.chars().map(u32::from).collect::<Vec<_>>())?;
-    json_write!(out, ",\"package_sha256\":\"{}\",\"export_index\":{},\"super\":", item.package_sha256, item.export_index);
-    unsafe { optional_name(access, out, parent)?; }
-    json_write!(out, ",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"class_flags\":{flags},\"state_flags\":{state_flags},\"probe_mask\":{probe},\"ignore_mask\":{ignore},\"label_table_offset\":{labels},\"fields\":[");
+    json_write!(
+        out,
+        ",\"package_sha256\":\"{}\",\"export_index\":{},\"super\":",
+        item.package_sha256,
+        item.export_index
+    );
+    unsafe {
+        optional_name(access, out, parent)?;
+    }
+    json_write!(
+        out,
+        ",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"class_flags\":{flags},\"state_flags\":{state_flags},\"probe_mask\":{probe},\"ignore_mask\":{ignore},\"label_table_offset\":{labels},\"fields\":["
+    );
     for (index, field) in properties.into_iter().enumerate() {
-        if index != 0 { json_write!(out, ","); }
-        unsafe { write_property(access, out, field.cast(), size, Some(defaults))?; }
+        if index != 0 {
+            json_write!(out, ",");
+        }
+        unsafe {
+            write_property(access, out, field.cast(), size, Some(defaults))?;
+        }
     }
     json_write!(out, "],\"functions\":[");
     for (index, field) in functions.into_iter().enumerate() {
-        if index != 0 { json_write!(out, ","); }
-        unsafe { write_function(access, out, field.cast())?; }
+        if index != 0 {
+            json_write!(out, ",");
+        }
+        unsafe {
+            write_function(access, out, field.cast())?;
+        }
     }
     json_write!(out, "],\"states\":[");
     for (index, field) in states.into_iter().enumerate() {
-        if index != 0 { json_write!(out, ","); }
-        unsafe { write_state(access, out, field.cast())?; }
+        if index != 0 {
+            json_write!(out, ",");
+        }
+        unsafe {
+            write_state(access, out, field.cast())?;
+        }
     }
     json_write!(out, "],\"inherited_defaults\":[");
     let mut current = parent.cast::<Structure>();
@@ -868,14 +1078,20 @@ unsafe fn write_class(
             return Err(RuntimeError::new("invalid class default inheritance chain"));
         }
         for field in unsafe { declared_fields(access, current)? } {
-            if !unsafe { is_kind(access, field, "Core.Property")? } { continue; }
+            if !unsafe { is_kind(access, field, "Core.Property")? } {
+                continue;
+            }
             let layout = unsafe { property_layout(access, field.cast(), size)? };
-            if !first { json_write!(out, ","); }
+            if !first {
+                json_write!(out, ",");
+            }
             first = false;
             json_write!(out, "{{\"field\":");
             write_name_json(out, &layout.identity)?;
             json_write!(out, ",\"value\":");
-            unsafe { property_default(access, out, field.cast(), &layout, defaults, 0)?; }
+            unsafe {
+                property_default(access, out, field.cast(), &layout, defaults, 0)?;
+            }
             json_write!(out, "}}");
         }
         // SAFETY: the checked class owns a canonical metadata superclass link.
@@ -894,40 +1110,53 @@ unsafe fn write_types(access: Access<'_>, out: &mut impl io::Write) -> RuntimeRe
     let mut types = Vec::new();
     for index in 0..access.object_count() {
         let object = access.object_at(index);
-        if object.is_null() { continue; }
+        if object.is_null() {
+            continue;
+        }
         // SAFETY: object_at returns a live owner object; all class pointers
         // were resolved in the same owner before taking this snapshot.
         let (is_enum, is_struct, is_state, is_function) = unsafe {
-            (hp2_core::object_model::is_a(object.cast(), enum_class.cast()),
-             hp2_core::object_model::is_a(object.cast(), struct_class.cast()),
-             hp2_core::object_model::is_a(object.cast(), state_class.cast()),
-             hp2_core::object_model::is_a(object.cast(), function_class.cast()))
+            (
+                hp2_core::object_model::is_a(object.cast(), enum_class.cast()),
+                hp2_core::object_model::is_a(object.cast(), struct_class.cast()),
+                hp2_core::object_model::is_a(object.cast(), state_class.cast()),
+                hp2_core::object_model::is_a(object.cast(), function_class.cast()),
+            )
         };
         if is_enum || (is_struct && !is_state && !is_function) {
             // SAFETY: prevent this metadata from being collected across callbacks.
-            unsafe { access.add_root(object); }
+            unsafe {
+                access.add_root(object);
+            }
             types.push((object, is_enum));
         }
     }
     json_write!(out, "[");
     for (index, (object, is_enum)) in types.into_iter().enumerate() {
-        if index != 0 { json_write!(out, ","); }
+        if index != 0 {
+            json_write!(out, ",");
+        }
         let identity = unsafe { object_name(access, object)? };
         json_write!(out, "{{\"identity\":");
         write_name_json(out, &identity)?;
         json_write!(out, ",\"export_index\":");
-        unsafe { write_export_index(out, object)?; }
+        unsafe {
+            write_export_index(out, object)?;
+        }
         if is_enum {
             // SAFETY: is-a Core.Enum establishes the UEnum allocation.
             let names = unsafe { array_header(std::ptr::addr_of!((*object.cast::<UEnum>()).names).cast())? };
-            if (names.num as usize).checked_mul(std::mem::size_of::<FName>())
+            if (names.num as usize)
+                .checked_mul(std::mem::size_of::<FName>())
                 .is_none_or(|bytes| bytes > isize::MAX as usize)
             {
                 return Err(RuntimeError::new("enum names exceed pointer range").with_utf32_context(identity));
             }
             json_write!(out, ",\"kind\":\"enum\",\"names\":[");
             for index in 0..names.num as usize {
-                if index != 0 { json_write!(out, ","); }
+                if index != 0 {
+                    json_write!(out, ",");
+                }
                 // SAFETY: names is the initialized canonical FName array.
                 let name = unsafe { names.data.cast::<FName>().add(index).read_unaligned() };
                 write_name_json(out, &access.name_text(name.index)?)?;
@@ -937,20 +1166,36 @@ unsafe fn write_types(access: Access<'_>, out: &mut impl io::Write) -> RuntimeRe
             let structure = object.cast::<Structure>();
             // SAFETY: is-a Core.Struct, excluding states/functions, establishes UStruct.
             let (size, align, parent) = unsafe {
-                ((*structure).properties_size, (*structure).properties_align,
-                 (*structure.cast::<Field>()).super_field.cast::<Object>())
+                (
+                    (*structure).properties_size,
+                    (*structure).properties_align,
+                    (*structure.cast::<Field>()).super_field.cast::<Object>(),
+                )
             };
-            if size < 0 { return Err(RuntimeError::new("struct size is unresolved").with_utf32_context(identity)); }
+            if size < 0 {
+                return Err(RuntimeError::new("struct size is unresolved").with_utf32_context(identity));
+            }
             let script_size = unsafe { script_storage(structure)? }.num;
-            json_write!(out, ",\"kind\":\"struct\",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"super\":");
-            unsafe { optional_name(access, out, parent)?; }
+            json_write!(
+                out,
+                ",\"kind\":\"struct\",\"properties_size\":{size},\"properties_align\":{align},\"script_size\":{script_size},\"super\":"
+            );
+            unsafe {
+                optional_name(access, out, parent)?;
+            }
             json_write!(out, ",\"fields\":[");
             let mut first = true;
             for field in unsafe { declared_fields(access, structure)? } {
-                if !unsafe { is_kind(access, field, "Core.Property")? } { continue; }
-                if !first { json_write!(out, ","); }
+                if !unsafe { is_kind(access, field, "Core.Property")? } {
+                    continue;
+                }
+                if !first {
+                    json_write!(out, ",");
+                }
                 first = false;
-                unsafe { write_property(access, out, field.cast(), size, None)?; }
+                unsafe {
+                    write_property(access, out, field.cast(), size, None)?;
+                }
             }
             json_write!(out, "]}}");
         }
@@ -958,7 +1203,6 @@ unsafe fn write_types(access: Access<'_>, out: &mut impl io::Write) -> RuntimeRe
     json_write!(out, "]");
     Ok(())
 }
-
 
 /// Loads canonical metadata and writes a complete script-layout report.
 ///
@@ -971,9 +1215,10 @@ pub fn run(root: &Path, output: &Path) -> RuntimeResult<()> {
     })?;
     let root_text = root.to_str().ok_or_else(|| RuntimeError::new("data root is not valid Unicode"))?;
     let classes = discover_classes(&root)?;
-    let file = fs::OpenOptions::new().write(true).create_new(true).open(output)
-        .map_err(|error| RuntimeError::new("cannot create layout output")
-            .with_context(&format!("{}: {error}", output.display())))?;
+    let file = fs::OpenOptions::new().write(true).create_new(true).open(output).map_err(|error| {
+        RuntimeError::new("cannot create layout output")
+            .with_context(&format!("{}: {error}", output.display()))
+    })?;
     let mut writer = io::BufWriter::new(file);
     let result = (|| {
         // Canonical config loading may persist values during owner teardown.
@@ -996,7 +1241,9 @@ pub fn run(root: &Path, output: &Path) -> RuntimeResult<()> {
         visit_loaded_classes(&root, &classes, &config, |access, item| {
             match item {
                 LayoutVisit::Class(item, class) => {
-                    if !first { json_write!(&mut writer, ","); }
+                    if !first {
+                        json_write!(&mut writer, ",");
+                    }
                     first = false;
                     // SAFETY: the visitor roots this canonical class.
                     unsafe { write_class(access, &mut writer, item, class) }
@@ -1014,10 +1261,12 @@ pub fn run(root: &Path, output: &Path) -> RuntimeResult<()> {
     })();
     drop(writer);
     if result.is_err()
-        && let Err(error) = fs::remove_file(output) {
-            return Err(result.expect_err("result is an error")
-                .with_context(&format!("cannot remove incomplete output {}: {error}", output.display())));
-        }
+        && let Err(error) = fs::remove_file(output)
+    {
+        return Err(result
+            .expect_err("result is an error")
+            .with_context(&format!("cannot remove incomplete output {}: {error}", output.display())));
+    }
     result
 }
 

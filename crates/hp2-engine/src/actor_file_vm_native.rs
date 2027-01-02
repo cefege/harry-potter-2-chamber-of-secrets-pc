@@ -11,15 +11,69 @@ use hp2_core::{
 };
 
 pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 9] = [
-    FrameFreeNativeSpec { class_name: "Engine.GameInfo", function_name: "GetNetworkNumber", native_index: None, handler: network_number, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "CreateTextureFromScreenShot", native_index: Some(322), handler: screen_shot, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "CreateTextureFromBMP", native_index: Some(321), handler: from_bmp, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SaveObjectAsFile", native_index: Some(323), handler: save_object, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "LoadObjectAsFile", native_index: Some(324), handler: load_object, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "SaveGameSaveInfo", native_index: Some(325), handler: save_info, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "LoadGameSaveInfo", native_index: Some(326), handler: load_info, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "IsOSVer2kOrXP", native_index: Some(327), handler: is_windows_version, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "IsSoftwareRendering", native_index: Some(329), handler: is_software_rendering, default_for: None },
+    FrameFreeNativeSpec {
+        class_name: "Engine.GameInfo",
+        function_name: "GetNetworkNumber",
+        native_index: None,
+        handler: network_number,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "CreateTextureFromScreenShot",
+        native_index: Some(322),
+        handler: screen_shot,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "CreateTextureFromBMP",
+        native_index: Some(321),
+        handler: from_bmp,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "SaveObjectAsFile",
+        native_index: Some(323),
+        handler: save_object,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "LoadObjectAsFile",
+        native_index: Some(324),
+        handler: load_object,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "SaveGameSaveInfo",
+        native_index: Some(325),
+        handler: save_info,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "LoadGameSaveInfo",
+        native_index: Some(326),
+        handler: load_info,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "IsOSVer2kOrXP",
+        native_index: Some(327),
+        handler: is_windows_version,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "IsSoftwareRendering",
+        native_index: Some(329),
+        handler: is_software_rendering,
+        default_for: None,
+    },
 ];
 
 /// The call's FString argument slot (a canonical `TArrayRaw` owned by the call).
@@ -51,10 +105,7 @@ unsafe fn network_number(
         if level.is_null() {
             return Err(RuntimeError::new("GetNetworkNumber GameInfo has no Level"));
         }
-        let driver = (*level)
-            .base
-            .net_driver
-            .cast::<hp2_abi::engine::generated::UNetDriver>();
+        let driver = (*level).base.net_driver.cast::<hp2_abi::engine::generated::UNetDriver>();
         let text = if driver.is_null() {
             &[][..]
         } else {
@@ -80,18 +131,14 @@ unsafe fn is_software_rendering(
     object: *mut UObject,
     call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
-    let value = access.config_get_units(
-        hp2_core::lit!("Engine.Engine"),
-        hp2_core::lit!("GameRenderDevice"),
-    )?;
+    let value =
+        access.config_get_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("GameRenderDevice"))?;
     let software = if let Some(mut value) = value {
         value.push(0);
         unsafe {
             hp2_core::ansi::stricmp(
                 value.as_ptr().cast(),
-                hp2_core::lit!("SoftDrv.SoftwareRenderDevice")
-                    .as_ptr()
-                    .cast(),
+                hp2_core::lit!("SoftDrv.SoftwareRenderDevice").as_ptr().cast(),
             ) == 0
         }
     } else {
@@ -128,17 +175,10 @@ unsafe fn screen_shot(
         call.set_object(CallValue::Return, 0, texture)
     }
 }
-unsafe fn from_bmp(
-    access: CoreAccess<'_>,
-    _: *mut UObject,
-    call: &mut NativeCall<'_>,
-) -> RuntimeResult<()> {
+unsafe fn from_bmp(access: CoreAccess<'_>, _: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe {
-        let texture = crate::texture_owner::image::from_bmp(
-            access,
-            string_slot(call, 0)?,
-            string_slot(call, 1)?,
-        )?;
+        let texture =
+            crate::texture_owner::image::from_bmp(access, string_slot(call, 0)?, string_slot(call, 1)?)?;
         call.set_object(CallValue::Return, 0, texture)
     }
 }

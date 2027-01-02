@@ -53,17 +53,10 @@ pub enum Hp2ActorAudioInteger {
 #[repr(C)]
 pub struct Hp2ActorAudioServices {
     pub context: *mut c_void,
-    pub object: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        Hp2ActorAudioObject,
-        *mut *mut c_void,
-    ) -> i32,
-    pub integer:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, Hp2ActorAudioInteger, *mut i32) -> i32,
+    pub object: unsafe extern "C" fn(*mut c_void, *mut c_void, Hp2ActorAudioObject, *mut *mut c_void) -> i32,
+    pub integer: unsafe extern "C" fn(*mut c_void, *mut c_void, Hp2ActorAudioInteger, *mut i32) -> i32,
     pub location: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Hp2ActorAudioVector) -> i32,
-    pub viewport_actor:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, i32, *mut *mut c_void) -> i32,
+    pub viewport_actor: unsafe extern "C" fn(*mut c_void, *mut c_void, i32, *mut *mut c_void) -> i32,
     pub line_check: unsafe extern "C" fn(
         *mut c_void,
         *mut c_void,
@@ -83,8 +76,7 @@ pub struct Hp2ActorAudioServices {
         i32,
     ) -> i32,
     pub demo: unsafe extern "C" fn(*mut c_void, *mut c_void, *const Hp2ActorAudioSound) -> i32,
-    pub play_music:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, f32, *mut i32) -> i32,
+    pub play_music: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, f32, *mut i32) -> i32,
     pub stop_music: unsafe extern "C" fn(*mut c_void, *mut c_void, i32, f32) -> i32,
     pub stop_all_music: unsafe extern "C" fn(*mut c_void, *mut c_void, f32) -> i32,
     pub modify_sound: unsafe extern "C" fn(
@@ -97,8 +89,7 @@ pub struct Hp2ActorAudioServices {
         f32,
         *mut i32,
     ) -> i32,
-    pub stop_sound:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32, *mut c_void, f32) -> i32,
+    pub stop_sound: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32, *mut c_void, f32) -> i32,
 }
 use Hp2ActorAudioInteger::*;
 use Hp2ActorAudioObject::*;
@@ -107,11 +98,7 @@ fn status(code: i32) -> Result<(), i32> {
     if code == 0 { Ok(()) } else { Err(code) }
 }
 impl Hp2ActorAudioServices {
-    unsafe fn object(
-        &self,
-        object: *mut c_void,
-        field: Hp2ActorAudioObject,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn object(&self, object: *mut c_void, field: Hp2ActorAudioObject) -> Result<*mut c_void, i32> {
         let mut out = null_mut();
         status(unsafe { (self.object)(self.context, object, field, &mut out) })?;
         Ok(out)
@@ -129,10 +116,7 @@ impl Hp2ActorAudioServices {
 }
 
 pub fn sound_id(index: i32, slot: u8, no_override: i32) -> i32 {
-    index
-        .wrapping_mul(16)
-        .wrapping_add(i32::from(slot) * 2)
-        .wrapping_add(no_override)
+    index.wrapping_mul(16).wrapping_add(i32::from(slot) * 2).wrapping_add(no_override)
 }
 
 /// # Safety
@@ -164,23 +148,13 @@ pub unsafe fn check_hear_sound(
         // `(HearSource-Location).SizeSquared()`, via the shared helper that documents
         // and owns clang's `fma(Z, Z, fma(X, X, Y*Y))` contraction for this exact
         // expression (`crate::vec::size_squared`, matching `hp2_core::math::dot3`).
-        let distance = crate::vec::size_squared(hp2_abi::FVector {
-            x: dx,
-            y: dy,
-            z: dz,
-        });
+        let distance = crate::vec::size_squared(hp2_abi::FVector { x: dx, y: dy, z: dz });
         let mut radius = radius_squared / 1.3_f32;
         // Deliberately strict (also rejects NaN), unlike the occluded cutoff.
         if distance < radius {
             let level = s.object(actor, AudioLevel)?;
             let mut visible = 0;
-            status((s.line_check)(
-                s.context,
-                level,
-                &hear_source,
-                &location,
-                &mut visible,
-            ))?;
+            status((s.line_check)(s.context, level, &hear_source, &location, &mut visible))?;
             if visible == 0 {
                 if s.object(actor, AudioInstigator)? != hearer {
                     radius *= 0.6_f32;
@@ -235,21 +209,10 @@ pub unsafe fn play_sound(
             }
         }
         // Demo event may mutate actor/level state; all propagation reads follow it.
-        let id = sound_id(
-            s.integer(actor, AudioActorIndex)?,
-            args.slot,
-            args.no_override,
-        );
-        let radius = if args.radius != 0.0 {
-            args.radius
-        } else {
-            1600.0
-        };
-        let parameters = Hp2ActorAudioVector {
-            x: 100.0 * args.volume,
-            y: args.radius,
-            z: 100.0 * args.pitch,
-        };
+        let id = sound_id(s.integer(actor, AudioActorIndex)?, args.slot, args.no_override);
+        let radius = if args.radius != 0.0 { args.radius } else { 1600.0 };
+        let parameters =
+            Hp2ActorAudioVector { x: 100.0 * args.volume, y: args.radius, z: 100.0 * args.pitch };
         let simulated = kind == 1 && s.integer(caller, AudioCallerSimulated)? != 0;
         let level = s.object(actor, AudioLevel)?;
         let local = kind == 0 || s.integer(level, AudioNetMode)? == 3 || simulated;
@@ -260,9 +223,7 @@ pub unsafe fn play_sound(
                 while i < s.integer(client, AudioViewportCount)? {
                     let mut hearer = null_mut();
                     status((s.viewport_actor)(s.context, client, i, &mut hearer))?;
-                    if !hearer.is_null()
-                        && s.object(hearer, AudioLevel)? == s.object(actor, AudioLevel)?
-                    {
+                    if !hearer.is_null() && s.object(hearer, AudioLevel)? == s.object(actor, AudioLevel)? {
                         check_hear_sound(
                             actor,
                             hearer,
@@ -336,11 +297,7 @@ pub unsafe fn audio_command(
 ) -> Result<(), i32> {
     unsafe {
         // StopSound computes its ID even when there is no audio subsystem.
-        let stop_id = if command == 4 {
-            sound_id(s.integer(actor, AudioActorIndex)?, slot, 0)
-        } else {
-            0
-        };
+        let stop_id = if command == 4 { sound_id(s.integer(actor, AudioActorIndex)?, slot, 0) } else { 0 };
         let level = s.object(actor, AudioLevel)?;
         let audio = s.object(level, AudioSubsystem)?;
         match command {
@@ -358,14 +315,10 @@ pub unsafe fn audio_command(
                     *out = 0;
                 } else {
                     let id = sound_id(s.integer(actor, AudioActorIndex)?, slot, 0);
-                    status((s.modify_sound)(
-                        s.context, audio, actor, id, object, parameter, value, out,
-                    ))?;
+                    status((s.modify_sound)(s.context, audio, actor, id, object, parameter, value, out))?;
                 }
             }
-            4 if !audio.is_null() => status((s.stop_sound)(
-                s.context, audio, actor, stop_id, object, value,
-            ))?,
+            4 if !audio.is_null() => status((s.stop_sound)(s.context, audio, actor, stop_id, object, value))?,
             _ => {}
         }
         Ok(())
@@ -426,17 +379,9 @@ mod check_hear_sound_tests {
         0
     }
 
-    unsafe extern "C" fn location(
-        ctx: *mut c_void,
-        obj: *mut c_void,
-        out: *mut Hp2ActorAudioVector,
-    ) -> i32 {
+    unsafe extern "C" fn location(ctx: *mut c_void, obj: *mut c_void, out: *mut Hp2ActorAudioVector) -> i32 {
         let c = unsafe { &*ctx.cast::<Context>() };
-        let v = if obj == HEARER {
-            c.hearer_loc
-        } else {
-            c.actor_loc
-        };
+        let v = if obj == HEARER { c.hearer_loc } else { c.actor_loc };
         unsafe { out.write(v) };
         0
     }
@@ -559,16 +504,8 @@ mod check_hear_sound_tests {
             "test inputs must actually separate the fused and plain formulas"
         );
         let mut context = Context {
-            hearer_loc: Hp2ActorAudioVector {
-                x: dx,
-                y: dy,
-                z: dz,
-            },
-            actor_loc: Hp2ActorAudioVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            hearer_loc: Hp2ActorAudioVector { x: dx, y: dy, z: dz },
+            actor_loc: Hp2ActorAudioVector { x: 0.0, y: 0.0, z: 0.0 },
             line_check_called: false,
             hear_called: false,
         };
@@ -588,10 +525,7 @@ mod check_hear_sound_tests {
             )
         };
         assert_eq!(result, Ok(()));
-        assert!(
-            context.line_check_called,
-            "fused distance must clear the radius check"
-        );
+        assert!(context.line_check_called, "fused distance must clear the radius check");
         assert!(context.hear_called);
     }
 }

@@ -7,7 +7,7 @@ mod object_detail_command_tests;
 #[path = "object_detail_menu_vm_tests.rs"]
 mod object_detail_menu_vm_tests;
 
-use hp2_abi::engine::generated::{FURL, TArrayRaw, UEngine, UFunction, UObject, URender, UALAudioSubsystem};
+use hp2_abi::engine::generated::{FURL, TArrayRaw, UALAudioSubsystem, UEngine, UFunction, UObject, URender};
 use hp2_core::{
     cache_owner::CacheOwner,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
@@ -18,7 +18,9 @@ use std::{cell::RefCell, ffi::c_void, ptr};
 /// Genuine optional Rust counterpart of the process's FExec hook.
 /// The engine retains no native object or output-device pointer.
 pub type ExecHook = for<'owner, 'borrow, 'output> unsafe fn(
-    CoreAccess<'owner>, *const u32, &'borrow mut crate::exec_output::ExecOutput<'output>,
+    CoreAccess<'owner>,
+    *const u32,
+    &'borrow mut crate::exec_output::ExecOutput<'output>,
 ) -> RuntimeResult<bool>;
 
 /// Runs UObject::ScriptConsoleExec with the selected canonical ProcessEvent override.
@@ -27,8 +29,11 @@ pub type ExecHook = for<'owner, 'borrow, 'output> unsafe fn(
 /// Subject, executor when present, and command belong to this live canonical graph.
 /// The output may reenter the owner; no owner-state borrow spans dispatch.
 pub unsafe fn process_console_exec(
-    access: CoreAccess<'_>, object: *mut UObject, executor: *mut UObject,
-    command: *const u32, output: &mut crate::exec_output::ExecOutput<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    executor: *mut UObject,
+    command: *const u32,
+    output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
     if object.is_null() || command.is_null() {
         return Err(RuntimeError::new("Invalid canonical ScriptConsoleExec arguments"));
@@ -36,7 +41,15 @@ pub unsafe fn process_console_exec(
     let actor = access.native_class("Engine.Actor")?;
     let mut process = |subject: *mut UObject, function: *mut UFunction, parameters: *mut c_void| {
         if unsafe { object_model::is_a(subject.cast(), actor.cast()) } {
-            unsafe { crate::actor_owner::process_event(access, subject.cast(), function, parameters, ptr::null_mut()) }
+            unsafe {
+                crate::actor_owner::process_event(
+                    access,
+                    subject.cast(),
+                    function,
+                    parameters,
+                    ptr::null_mut(),
+                )
+            }
         } else {
             unsafe { access.execute_event(subject, function, parameters, ptr::null_mut()) }
         }
@@ -51,9 +64,11 @@ struct CacheLease<'a> {
 
 impl<'a> CacheLease<'a> {
     fn acquire(slot: &'a RefCell<Option<CacheOwner>>) -> RuntimeResult<Self> {
-        let cache = slot.try_borrow_mut()
+        let cache = slot
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("Engine cache command reentered"))?
-            .take().ok_or_else(|| RuntimeError::new("Engine cache is already in use"))?;
+            .take()
+            .ok_or_else(|| RuntimeError::new("Engine cache is already in use"))?;
         Ok(Self { slot, cache: Some(cache) })
     }
 }
@@ -70,15 +85,20 @@ impl Drop for CacheLease<'_> {
 /// # Safety
 /// Command is NUL terminated and output stays live through synchronous reentry.
 pub(crate) unsafe fn execute_cache_command_actual(
-    access: CoreAccess<'_>, command: *const u32,
+    access: CoreAccess<'_>,
+    command: *const u32,
     output: &mut dyn FnMut(&[u32]) -> RuntimeResult<()>,
 ) -> RuntimeResult<bool> {
-    let state = access.owner_context::<crate::core_owner::EngineState>()
+    let state = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Cache command has no canonical Engine owner"))?;
     let mut lease = CacheLease::acquire(&state.cache)?;
     unsafe {
-        lease.cache.as_mut().expect("A live lease owns the cache")
-            .exec_with_output(access, command.cast(), output)
+        lease.cache.as_mut().expect("A live lease owns the cache").exec_with_output(
+            access,
+            command.cast(),
+            output,
+        )
     }
 }
 
@@ -102,9 +122,12 @@ impl crate::uengine::EngineExecOps for CoreEngineExecOps<'_, '_, '_> {
         unsafe { self.access.execute_cache_command(*command, self.output) }
     }
     unsafe fn global_exec(&mut self, command: &mut Self::Command) -> RuntimeResult<bool> {
-        let hook = self.access.owner_context::<crate::core_owner::EngineState>()
+        let hook = self
+            .access
+            .owner_context::<crate::core_owner::EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine command has no canonical owner"))?
-            .exec_hook.get();
+            .exec_hook
+            .get();
         match hook {
             Some(hook) => unsafe { hook(self.access, *command, self.output) },
             None => Ok(false),
@@ -112,24 +135,38 @@ impl crate::uengine::EngineExecOps for CoreEngineExecOps<'_, '_, '_> {
     }
     unsafe fn client(&mut self, engine: *mut c_void, command: &mut Self::Command) -> RuntimeResult<bool> {
         let client = unsafe { (*engine.cast::<UEngine>()).client };
-        if client.is_null() { return Ok(false); }
+        if client.is_null() {
+            return Ok(false);
+        }
         unsafe { crate::platform_owner::exec(self.access, client.cast(), *command, self.output) }
     }
     unsafe fn render(&mut self, engine: *mut c_void, command: &mut Self::Command) -> RuntimeResult<bool> {
         let render = unsafe { (*engine.cast::<UEngine>()).render };
-        if render.is_null() { return Ok(false); }
+        if render.is_null() {
+            return Ok(false);
+        }
         // RenderBase inherits Subsystem's false Exec. Only Render's native
         // implementation owns the renderer tail consumed by the typed adapter.
         let class = self.access.native_class("Render.Render")?;
-        if !unsafe { object_model::is_a(render.cast(), class.cast()) } { return Ok(false); }
-        unsafe { crate::render_owner::exec(self.access, render.cast::<URender>(), *command, &mut *self.output) }
+        if !unsafe { object_model::is_a(render.cast(), class.cast()) } {
+            return Ok(false);
+        }
+        unsafe {
+            crate::render_owner::exec(self.access, render.cast::<URender>(), *command, &mut *self.output)
+        }
     }
     unsafe fn audio(&mut self, engine: *mut c_void, command: &mut Self::Command) -> RuntimeResult<bool> {
         let audio = unsafe { (*engine.cast::<UEngine>()).audio };
-        if audio.is_null() { return Ok(false); }
+        if audio.is_null() {
+            return Ok(false);
+        }
         let class = self.access.native_class("ALAudio.ALAudioSubsystem")?;
-        if !unsafe { object_model::is_a(audio.cast(), class.cast()) } { return Ok(false); }
-        unsafe { crate::audio_owner::exec(self.access, audio.cast::<UALAudioSubsystem>(), *command, self.output) }
+        if !unsafe { object_model::is_a(audio.cast(), class.cast()) } {
+            return Ok(false);
+        }
+        unsafe {
+            crate::audio_owner::exec(self.access, audio.cast::<UALAudioSubsystem>(), *command, self.output)
+        }
     }
     unsafe fn flush(&mut self, engine: *mut c_void) -> RuntimeResult<()> {
         unsafe { crate::engine_owner::flush(self.access, engine.cast(), true) }
@@ -141,28 +178,34 @@ impl crate::uengine::EngineExecOps for CoreEngineExecOps<'_, '_, '_> {
         let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
         // Empty owned headers are valid destruction targets. parse_update
         // constructs the source defaults once before replacing this empty URL.
-        let mut scope = CrackUrlScope {
-            access: self.access, url: unsafe { std::mem::zeroed() }, live: true,
-        };
+        let mut scope = CrackUrlScope { access: self.access, url: unsafe { std::mem::zeroed() }, live: true };
         unsafe {
             crate::url_owner::UrlOwner::parse_update(
-                self.access, &defaults, &mut scope.url, ptr::null_mut(), *command,
+                self.access,
+                &defaults,
+                &mut scope.url,
+                ptr::null_mut(),
+                *command,
                 0, // Source TRAVEL_Absolute.
             )?;
         }
-        let result = unsafe { crate::uengine::crack_url_with(&mut CoreCrackUrlOps {
-            access: self.access, url: &scope.url, defaults: &defaults,
-            output: self.output, scratch: Vec::new(),
-        }) };
+        let result = unsafe {
+            crate::uengine::crack_url_with(&mut CoreCrackUrlOps {
+                access: self.access,
+                url: &scope.url,
+                defaults: &defaults,
+                output: self.output,
+                scratch: Vec::new(),
+            })
+        };
         let cleanup = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut scope.url) };
         scope.live = false;
         result.and(cleanup)
     }
     unsafe fn parse_command(&mut self, command: &mut Self::Command, keyword: &[u32]) -> RuntimeResult<bool> {
         Ok(unsafe {
-            hp2_core::command::parse_command(
-                (command as *mut *const u32).cast(), keyword.as_ptr().cast(),
-            ) != 0
+            hp2_core::command::parse_command((command as *mut *const u32).cast(), keyword.as_ptr().cast())
+                != 0
         })
     }
 }
@@ -172,7 +215,9 @@ impl crate::uengine::EngineExecOps for CoreEngineExecOps<'_, '_, '_> {
 /// # Safety
 /// Engine, command and output satisfy `exec`'s canonical graph contract.
 pub(crate) unsafe fn exec_virtual(
-    access: CoreAccess<'_>, engine: *mut UEngine, command: *const u32,
+    access: CoreAccess<'_>,
+    engine: *mut UEngine,
+    command: *const u32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
     let game = access.native_class("Engine.GameEngine")?;
@@ -189,16 +234,18 @@ pub(crate) unsafe fn exec_virtual(
 /// Engine belongs to this live Core graph; command is NUL terminated and the
 /// output is live for synchronous reentry. No native virtual tables are used.
 pub(crate) unsafe fn exec(
-    access: CoreAccess<'_>, engine: *mut UEngine, command: *const u32,
+    access: CoreAccess<'_>,
+    engine: *mut UEngine,
+    command: *const u32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
     if engine.is_null() || command.is_null() {
         return Err(RuntimeError::new("Invalid canonical UEngine Exec arguments"));
     }
     let mut command = command;
-    unsafe { crate::uengine::exec_with_ops(
-        &mut CoreEngineExecOps { access, output }, engine.cast(), &mut command,
-    ) }
+    unsafe {
+        crate::uengine::exec_with_ops(&mut CoreEngineExecOps { access, output }, engine.cast(), &mut command)
+    }
 }
 
 struct CrackUrlScope<'a> {
@@ -208,7 +255,9 @@ struct CrackUrlScope<'a> {
 }
 impl Drop for CrackUrlScope<'_> {
     fn drop(&mut self) {
-        if self.live { let _ = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.url) }; }
+        if self.live {
+            let _ = unsafe { crate::url_owner::UrlOwner::destroy(self.access, &mut self.url) };
+        }
     }
 }
 
@@ -229,15 +278,21 @@ unsafe fn string_units(raw: &TArrayRaw) -> RuntimeResult<&[u32]> {
     if raw.num < 0 || raw.max < raw.num || (raw.num > 0 && raw.data.is_null()) {
         return Err(RuntimeError::new("Invalid canonical URL string storage"));
     }
-    if raw.num == 0 { return Ok(&[]); }
+    if raw.num == 0 {
+        return Ok(&[]);
+    }
     let units = unsafe { std::slice::from_raw_parts(raw.data.cast::<u32>(), raw.num as usize) };
     Ok(units.strip_suffix(&[0]).unwrap_or(units))
 }
 
 impl crate::uengine::CrackUrlOps for CoreCrackUrlOps<'_, '_, '_, '_> {
     type Error = RuntimeError;
-    unsafe fn valid(&mut self) -> RuntimeResult<bool> { Ok(self.url.valid != 0) }
-    unsafe fn option_count(&mut self) -> RuntimeResult<i32> { Ok(self.url.op.num) }
+    unsafe fn valid(&mut self) -> RuntimeResult<bool> {
+        Ok(self.url.valid != 0)
+    }
+    unsafe fn option_count(&mut self) -> RuntimeResult<i32> {
+        Ok(self.url.op.num)
+    }
     unsafe fn emit(&mut self, field: crate::uengine::CrackUrlField, index: i32) -> RuntimeResult<()> {
         use crate::uengine::CrackUrlField;
         let (label, text, number) = match field {
@@ -265,7 +320,10 @@ impl crate::uengine::CrackUrlOps for CoreCrackUrlOps<'_, '_, '_, '_> {
                 };
                 // Keep owned FString lifetime across formatting and the output
                 // callback, including unwind. Normal cleanup errors propagate.
-                struct StringScope<'a> { access: CoreAccess<'a>, value: Option<TArrayRaw> }
+                struct StringScope<'a> {
+                    access: CoreAccess<'a>,
+                    value: Option<TArrayRaw>,
+                }
                 impl Drop for StringScope<'_> {
                     fn drop(&mut self) {
                         if let Some(mut value) = self.value.take() {
@@ -287,8 +345,12 @@ impl crate::uengine::CrackUrlOps for CoreCrackUrlOps<'_, '_, '_, '_> {
         };
         self.scratch.clear();
         self.scratch.extend_from_slice(label);
-        if let Some(text) = text { self.scratch.extend_from_slice(unsafe { string_units(text)? }); }
-        if let Some(number) = number { append_decimal(&mut self.scratch, number); }
+        if let Some(text) = text {
+            self.scratch.extend_from_slice(unsafe { string_units(text)? });
+        }
+        if let Some(number) = number {
+            append_decimal(&mut self.scratch, number);
+        }
         (self.output)(&self.scratch)
     }
 }

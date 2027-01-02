@@ -104,9 +104,10 @@ unsafe extern "C" fn destroy(_: *mut c_void, a: *mut c_void) -> i32 {
             }
         }
         if a != w.scout
-            && let Some(added) = w.append_on_destroy.take() {
-                w.actors.push(added);
-            }
+            && let Some(added) = w.append_on_destroy.take()
+        {
+            w.actors.push(added);
+        }
         0
     })
 }
@@ -234,12 +235,7 @@ unsafe extern "C" fn unused_far(
 ) -> i32 {
     1
 }
-unsafe extern "C" fn unused_move(
-    _: *mut c_void,
-    _: *mut c_void,
-    _: *const c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn unused_move(_: *mut c_void, _: *mut c_void, _: *const c_void, _: *mut c_void) -> i32 {
     1
 }
 unsafe extern "C" fn unused_reach(_: *mut c_void, _: *const c_void, _: *mut i32) -> i32 {
@@ -255,12 +251,7 @@ unsafe extern "C" fn unused_trace(
 ) -> i32 {
     1
 }
-unsafe extern "C" fn unused_line(
-    _: *mut c_void,
-    _: *const c_void,
-    _: *const c_void,
-    _: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unused_line(_: *mut c_void, _: *const c_void, _: *const c_void, _: *mut i32) -> i32 {
     1
 }
 unsafe extern "C" fn unused_vector(_: *mut c_void, _: *mut c_void) -> i32 {
@@ -339,10 +330,7 @@ fn definition() -> Hp2PathDefinitionServices {
     }
 }
 fn build() -> Hp2PathBuildServices {
-    Hp2PathBuildServices {
-        seconds,
-        log_elapsed: elapsed,
-    }
+    Hp2PathBuildServices { seconds, log_elapsed: elapsed }
 }
 struct Fixture {
     level: Box<ULevel>,
@@ -367,10 +355,7 @@ impl Fixture {
         f
     }
     fn reset(&mut self) {
-        let n = self
-            .nodes
-            .each_mut()
-            .map(|n| ptr::from_mut(&mut **n).cast::<c_void>());
+        let n = self.nodes.each_mut().map(|n| ptr::from_mut(&mut **n).cast::<c_void>());
         let level_ptr: *mut c_void = ptr::from_mut(&mut *self.level).cast();
         for node in &mut self.nodes {
             node.base.set_b_delete_me(false);
@@ -426,10 +411,7 @@ fn build_clears_old_automatic_nodes_preserves_manual_nodes_and_configures_scout(
             .events
             .iter()
             .filter(|e| {
-                matches!(
-                    e,
-                    Event::ClearSpecs | Event::ClearList | Event::Destroy(_) | Event::Elapsed(_)
-                )
+                matches!(e, Event::ClearSpecs | Event::ClearList | Event::Destroy(_) | Event::Elapsed(_))
             })
             .cloned()
             .collect();
@@ -457,13 +439,7 @@ fn initial_removal_observes_appended_auto_built_slots() {
     assert!(f.nodes[2].base.b_delete_me());
     let events = with(|w| w.events.clone());
     let clear = events.iter().position(|e| *e == Event::ClearSpecs).unwrap();
-    assert_eq!(
-        events[..clear]
-            .iter()
-            .filter(|e| matches!(e, Event::Destroy(_)))
-            .count(),
-        2
-    );
+    assert_eq!(events[..clear].iter().filter(|e| matches!(e, Event::Destroy(_))).count(), 2);
 }
 #[test]
 fn every_throwing_phase_stops_without_later_cleanup_or_final_logging() {
@@ -474,11 +450,7 @@ fn every_throwing_phase_stops_without_later_cleanup_or_final_logging() {
         f.reset();
         with(|w| w.fail_at = Some(index));
         assert_eq!(f.run(), Err(PathScoutThrown(1)), "failure at {index}");
-        assert_eq!(
-            with(|w| w.events.clone()),
-            baseline[..=index],
-            "later work after {index}"
-        );
+        assert_eq!(with(|w| w.events.clone()), baseline[..=index], "later work after {index}");
     }
 }
 #[test]
@@ -488,28 +460,14 @@ fn graph_allocation_failure_keeps_only_previously_published_specs() {
         w.automatic.clear();
         w.events.clear();
     });
-    assert_eq!(
-        unsafe { path::define_paths(&definition(), &mut *f.level) },
-        Ok(())
-    );
-    let fail_at = with(|w| {
-        w.events
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| **e == Event::Add)
-            .nth(1)
-            .unwrap()
-            .0
-    });
+    assert_eq!(unsafe { path::define_paths(&definition(), &mut *f.level) }, Ok(()));
+    let fail_at = with(|w| w.events.iter().enumerate().filter(|(_, e)| **e == Event::Add).nth(1).unwrap().0);
     f.reset();
     with(|w| {
         w.automatic.clear();
         w.fail_at = Some(fail_at);
     });
-    assert_eq!(
-        unsafe { path::define_paths(&definition(), &mut *f.level) },
-        Err(PathScoutThrown(1))
-    );
+    assert_eq!(unsafe { path::define_paths(&definition(), &mut *f.level) }, Err(PathScoutThrown(1)));
     with(|w| {
         assert_eq!(w.specs.len(), 1);
         assert_eq!(w.events.last(), Some(&Event::Add));

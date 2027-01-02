@@ -4,8 +4,7 @@ use crate::animation_owner::{destroy_array, serialize_array};
 use crate::mesh_owner;
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    self, FBox, FMeshBone, FMeshExtWedge, TArrayRaw, UObject, USkeletalMesh, VBoneInfIndex,
-    VBoneInfluence,
+    self, FBox, FMeshBone, FMeshExtWedge, TArrayRaw, UObject, USkeletalMesh, VBoneInfIndex, VBoneInfluence,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
@@ -42,10 +41,7 @@ pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
 
 /// # Safety
 /// Core must select a live canonical SkeletalMesh allocation with the probed layout.
-unsafe fn construct_skeletal_mesh(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+unsafe fn construct_skeletal_mesh(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     // SAFETY: the selected object contains the entire canonical LodMesh prefix.
     unsafe {
         mesh_owner::construct_lod_mesh(access, object)?;
@@ -65,11 +61,7 @@ unsafe fn construct_skeletal_mesh(
             ptr::addr_of_mut!((*mesh).debug_parents),
             ptr::addr_of_mut!((*mesh).debug_verts),
         ] {
-            array.write_unaligned(TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            });
+            array.write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
         }
         ptr::addr_of_mut!((*mesh).weapon_adjust).write_unaligned(math::unit_coords());
     }
@@ -112,10 +104,7 @@ unsafe fn serialize_skeletal_mesh(
         mesh_owner::serialize_lod_mesh(access, object, archive)?;
     }
     let mesh = object.cast::<USkeletalMesh>();
-    if matches!(
-        archive.mode(),
-        ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports
-    ) {
+    if matches!(archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) {
         // SAFETY: traversal archives need references, not array wire counts or cursors.
         return unsafe { visit_fields(mesh, archive) };
     }
@@ -208,15 +197,10 @@ unsafe fn serialize_bone(archive: &ObjectArchive<'_>, value: *mut c_void) -> Run
         archive.serialize_u32(&mut *ptr::addr_of_mut!((*bone).flags))?;
         for component in 0..4 {
             archive.serialize_f32(
-                &mut *ptr::addr_of_mut!((*bone).bone_pos.place.quat)
-                    .cast::<f32>()
-                    .add(component),
+                &mut *ptr::addr_of_mut!((*bone).bone_pos.place.quat).cast::<f32>().add(component),
             )?;
         }
-        serialize_vector(
-            archive,
-            ptr::addr_of_mut!((*bone).bone_pos.place.pos).cast(),
-        )?;
+        serialize_vector(archive, ptr::addr_of_mut!((*bone).bone_pos.place.pos).cast())?;
         archive.serialize_f32(&mut *ptr::addr_of_mut!((*bone).bone_pos.length))?;
         // UnSkeletalMesh.h's VJointPos operator deliberately serializes XSize twice,
         // omits YSize, and then writes ZSize. Depth is likewise not a wire field.
@@ -230,10 +214,7 @@ unsafe fn serialize_bone(archive: &ObjectArchive<'_>, value: *mut c_void) -> Run
 
 /// # Safety
 /// `value` must point to one initialized VBoneInfIndex in canonical array storage.
-unsafe fn serialize_influence_index(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_influence_index(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let index = value.cast::<VBoneInfIndex>();
     // SAFETY: four WORD members occupy the compiler-probed record.
     unsafe {
@@ -246,10 +227,7 @@ unsafe fn serialize_influence_index(
 
 /// # Safety
 /// `value` must point to one initialized VBoneInfluence in canonical array storage.
-unsafe fn serialize_influence(
-    archive: &ObjectArchive<'_>,
-    value: *mut c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_influence(archive: &ObjectArchive<'_>, value: *mut c_void) -> RuntimeResult<()> {
     let influence = value.cast::<VBoneInfluence>();
     // SAFETY: the canonical element contains both aligned WORD fields.
     unsafe {
@@ -282,11 +260,7 @@ unsafe fn average_bounds(mesh: *mut USkeletalMesh) -> RuntimeResult<()> {
     unsafe {
         ptr::addr_of_mut!((*mesh).bounding_box_sum).write_bytes(0, 1);
     }
-    let mut min = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let mut min = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let mut max = min;
     for index in 0..count {
         // SAFETY: the checked header and compiler-probed stride bound the element.
@@ -296,10 +270,8 @@ unsafe fn average_bounds(mesh: *mut USkeletalMesh) -> RuntimeResult<()> {
     }
     // SAFETY: only these native members change; IsValid remains the native zero value.
     unsafe {
-        ptr::addr_of_mut!((*mesh).bounding_box_sum.min)
-            .write_unaligned(math::vector_div(min, count as f32));
-        ptr::addr_of_mut!((*mesh).bounding_box_sum.max)
-            .write_unaligned(math::vector_div(max, count as f32));
+        ptr::addr_of_mut!((*mesh).bounding_box_sum.min).write_unaligned(math::vector_div(min, count as f32));
+        ptr::addr_of_mut!((*mesh).bounding_box_sum.max).write_unaligned(math::vector_div(max, count as f32));
     }
     Ok(())
 }
@@ -309,8 +281,7 @@ unsafe fn average_bounds(mesh: *mut USkeletalMesh) -> RuntimeResult<()> {
 unsafe fn array_parts<T>(raw: *const TArrayRaw) -> RuntimeResult<(*mut T, usize)> {
     // SAFETY: the caller supplies the selected member header, possibly packed.
     let raw = unsafe { raw.read_unaligned() };
-    let count =
-        usize::try_from(raw.num).map_err(|_| RuntimeError::new("Negative skeletal array count"))?;
+    let count = usize::try_from(raw.num).map_err(|_| RuntimeError::new("Negative skeletal array count"))?;
     if count > 0 && raw.data.is_null() {
         return Err(RuntimeError::new("Nonempty skeletal array has no storage"));
     }

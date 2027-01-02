@@ -73,9 +73,7 @@ pub unsafe fn serialize(
                         checked(io.index(&mut serialized_count))?;
                         let decals = (*surf).decals.data.cast::<FDecal>();
                         for index in 0..count {
-                            checked(io.object(std::ptr::addr_of_mut!(
-                                (*decals.add(index as usize)).actor
-                            )))?;
+                            checked(io.object(std::ptr::addr_of_mut!((*decals.add(index as usize)).actor)))?;
                         }
                     }
                 }
@@ -84,7 +82,9 @@ pub unsafe fn serialize(
                     checked(io.index(std::ptr::addr_of_mut!((*poly).num_vertices)))?;
                     // A package count must not escape the fixed native vertex array.
                     let vertices: *const [hp2_abi::FVector] = std::ptr::addr_of!((*poly).vertex);
-                    if (*poly).num_vertices > vertices.len() as i32 { return Err(1); }
+                    if (*poly).num_vertices > vertices.len() as i32 {
+                        return Err(1);
+                    }
                     for vector in [
                         std::ptr::addr_of_mut!((*poly).base),
                         std::ptr::addr_of_mut!((*poly).normal),
@@ -101,7 +101,9 @@ pub unsafe fn serialize(
                     }
                     let mut index = 0;
                     while index < (*poly).num_vertices {
-                        let vertex = std::ptr::addr_of_mut!((*poly).vertex).cast::<hp2_abi::FVector>().add(index as usize);
+                        let vertex = std::ptr::addr_of_mut!((*poly).vertex)
+                            .cast::<hp2_abi::FVector>()
+                            .add(index as usize);
                         for component in [
                             std::ptr::addr_of_mut!((*vertex).x),
                             std::ptr::addr_of_mut!((*vertex).y),
@@ -163,4 +165,3 @@ pub unsafe fn serialize(
         result.err().unwrap_or(0)
     }
 }
-

@@ -12,17 +12,10 @@ pub(crate) trait MoveActorOps {
     unsafe fn mark_push(&mut self) -> Result<Self::Mark, Self::Error>;
     unsafe fn mark_pop(&mut self, mark: &Self::Mark) -> Result<(), Self::Error>;
     unsafe fn app_cycles(&mut self) -> Result<u32, Self::Error>;
-    unsafe fn actor_collision_box(
-        &mut self,
-        actor: *mut AActor,
-    ) -> Result<(FVector, FVector), Self::Error>;
+    unsafe fn actor_collision_box(&mut self, actor: *mut AActor) -> Result<(FVector, FVector), Self::Error>;
     unsafe fn is_moving_brush(&mut self, actor: *mut AActor) -> Result<bool, Self::Error>;
     unsafe fn has_hash(&mut self, level: *mut ULevel) -> Result<bool, Self::Error>;
-    unsafe fn is_kind(
-        &mut self,
-        actor: *mut AActor,
-        kind: MoveActorKind,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn is_kind(&mut self, actor: *mut AActor, kind: MoveActorKind) -> Result<bool, Self::Error>;
     unsafe fn multi_line_check(
         &mut self,
         level: *mut ULevel,
@@ -33,17 +26,9 @@ pub(crate) trait MoveActorOps {
         check_actors: bool,
         level_info: *mut AActor,
     ) -> Result<*mut FCheckResult, Self::Error>;
-    unsafe fn is_blocked_by(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error>;
     unsafe fn actor_count(&mut self, level: *mut ULevel) -> Result<i32, Self::Error>;
-    unsafe fn actor_at(
-        &mut self,
-        level: *mut ULevel,
-        index: i32,
-    ) -> Result<*mut AActor, Self::Error>;
+    unsafe fn actor_at(&mut self, level: *mut ULevel, index: i32) -> Result<*mut AActor, Self::Error>;
     unsafe fn sin_cos(&mut self, angle: i32) -> Result<(f32, f32), Self::Error>;
     unsafe fn move_actor_recursive(
         &mut self,
@@ -64,36 +49,13 @@ pub(crate) trait MoveActorOps {
         location: FVector,
         rotation: FRotator,
     ) -> Result<bool, Self::Error>;
-    unsafe fn hash_remove(
-        &mut self,
-        level: *mut ULevel,
-        actor: *mut AActor,
-    ) -> Result<(), Self::Error>;
-    unsafe fn hash_add(
-        &mut self,
-        level: *mut ULevel,
-        actor: *mut AActor,
-    ) -> Result<(), Self::Error>;
-    unsafe fn bump_observer(
-        &mut self,
-        recipient: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<(), Self::Error>;
-    unsafe fn event_bump(
-        &mut self,
-        recipient: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<(), Self::Error>;
-    unsafe fn begin_touch(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<(), Self::Error>;
-    unsafe fn is_overlapping(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn hash_remove(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
+    unsafe fn hash_add(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
+    unsafe fn bump_observer(&mut self, recipient: *mut AActor, other: *mut AActor)
+    -> Result<(), Self::Error>;
+    unsafe fn event_bump(&mut self, recipient: *mut AActor, other: *mut AActor) -> Result<(), Self::Error>;
+    unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<(), Self::Error>;
+    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error>;
     unsafe fn end_touch(
         &mut self,
         actor: *mut AActor,
@@ -106,11 +68,7 @@ pub(crate) trait MoveActorOps {
         actor: *mut AActor,
         test: bool,
     ) -> Result<(), Self::Error>;
-    unsafe fn tracker_update(
-        &mut self,
-        level: *mut ULevel,
-        actor: *mut AActor,
-    ) -> Result<(), Self::Error>;
+    unsafe fn tracker_update(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
 }
 
 pub(crate) trait FarMoveActorOps {
@@ -118,17 +76,33 @@ pub(crate) trait FarMoveActorOps {
     unsafe fn is_editor(&mut self) -> Result<bool, Self::Error>;
     unsafe fn has_hash(&mut self, level: *mut ULevel) -> Result<bool, Self::Error>;
     unsafe fn actor_collision_extent(&mut self, actor: *mut AActor) -> Result<FVector, Self::Error>;
-    unsafe fn find_spot(&mut self, level: *mut ULevel, extent: FVector, location: *mut FVector) -> Result<bool, Self::Error>;
+    unsafe fn find_spot(
+        &mut self,
+        level: *mut ULevel,
+        extent: FVector,
+        location: *mut FVector,
+    ) -> Result<bool, Self::Error>;
     unsafe fn level_info(&mut self, level: *mut ULevel) -> Result<*mut AActor, Self::Error>;
     unsafe fn net_mode(&mut self, level_info: *mut AActor) -> Result<i32, Self::Error>;
-    unsafe fn check_encroachment(&mut self, level: *mut ULevel, actor: *mut AActor, location: FVector, rotation: FRotator) -> Result<bool, Self::Error>;
+    unsafe fn check_encroachment(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        location: FVector,
+        rotation: FRotator,
+    ) -> Result<bool, Self::Error>;
     unsafe fn actor_count(&mut self, level: *mut ULevel) -> Result<i32, Self::Error>;
     unsafe fn actor_at(&mut self, level: *mut ULevel, index: i32) -> Result<*mut AActor, Self::Error>;
     unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> Result<(), Self::Error>;
     unsafe fn hash_remove(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
     unsafe fn hash_add(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
     unsafe fn tracker_update(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), Self::Error>;
-    unsafe fn set_actor_zone(&mut self, level: *mut ULevel, actor: *mut AActor, test: bool) -> Result<(), Self::Error>;
+    unsafe fn set_actor_zone(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        test: bool,
+    ) -> Result<(), Self::Error>;
 }
 
 /// Runs the FarMoveActor state transition against backend-provided Engine operations.
@@ -148,15 +122,16 @@ pub(crate) unsafe fn far_move_actor_with_ops<O: FarMoveActorOps>(
         return Ok(false);
     }
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_remove(level, actor)?; }
+        unsafe {
+            ops.hash_remove(level, actor)?;
+        }
     }
     let level_info = unsafe { ops.level_info(level)? };
     let mut location = destination;
     let mut result = true;
     if !no_check
         && (unsafe { (*actor).b_collide_world() }
-            || (unsafe { (*actor).b_collide_when_placing() }
-                && unsafe { ops.net_mode(level_info)? } != 3))
+            || (unsafe { (*actor).b_collide_when_placing() } && unsafe { ops.net_mode(level_info)? } != 3))
     {
         let extent = unsafe { ops.actor_collision_extent(actor)? };
         result = unsafe { ops.find_spot(level, extent, &mut location)? };
@@ -174,12 +149,16 @@ pub(crate) unsafe fn far_move_actor_with_ops<O: FarMoveActorOps>(
                     if !other.is_null()
                         && unsafe { ptr::addr_of!((*other).base).read_unaligned() == actor.cast() }
                     {
-                        unsafe { ops.set_base(other, ptr::null_mut())?; }
+                        unsafe {
+                            ops.set_base(other, ptr::null_mut())?;
+                        }
                     }
                     index += 1;
                 }
             }
-            unsafe { (*actor).set_b_just_teleported(true); }
+            unsafe {
+                (*actor).set_b_just_teleported(true);
+            }
         }
         unsafe {
             ptr::addr_of_mut!((*actor).location).write_unaligned(location);
@@ -187,11 +166,17 @@ pub(crate) unsafe fn far_move_actor_with_ops<O: FarMoveActorOps>(
         }
     }
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_add(level, actor)?; }
+        unsafe {
+            ops.hash_add(level, actor)?;
+        }
     }
-    unsafe { ops.tracker_update(level, actor)?; }
+    unsafe {
+        ops.tracker_update(level, actor)?;
+    }
     if result {
-        unsafe { ops.set_actor_zone(level, actor, test)?; }
+        unsafe {
+            ops.set_actor_zone(level, actor, test)?;
+        }
     }
     Ok(result)
 }
@@ -211,7 +196,16 @@ pub unsafe fn far_move_actor(
     if level.is_null() || actor.is_null() {
         return Err(RuntimeError::new("Invalid canonical FarMoveActor arguments"));
     }
-    unsafe { far_move_actor_with_ops(&mut CanonicalFarMoveOps { access }, level, actor, destination, test, no_check) }
+    unsafe {
+        far_move_actor_with_ops(
+            &mut CanonicalFarMoveOps { access },
+            level,
+            actor,
+            destination,
+            test,
+            no_check,
+        )
+    }
 }
 
 struct CanonicalFarMoveOps<'a> {
@@ -230,7 +224,12 @@ impl FarMoveActorOps for CanonicalFarMoveOps<'_> {
     unsafe fn actor_collision_extent(&mut self, actor: *mut AActor) -> RuntimeResult<FVector> {
         unsafe { crate::collision_owner::actor_cylinder_extent(self.access, actor) }
     }
-    unsafe fn find_spot(&mut self, level: *mut ULevel, extent: FVector, location: *mut FVector) -> RuntimeResult<bool> {
+    unsafe fn find_spot(
+        &mut self,
+        level: *mut ULevel,
+        extent: FVector,
+        location: *mut FVector,
+    ) -> RuntimeResult<bool> {
         unsafe { crate::level_zone_owner::find_spot(self.access, level, extent, location, false, false) }
     }
     unsafe fn level_info(&mut self, level: *mut ULevel) -> RuntimeResult<*mut AActor> {
@@ -250,10 +249,21 @@ impl FarMoveActorOps for CanonicalFarMoveOps<'_> {
         }
         Ok(unsafe { (*level_info.cast::<hp2_abi::engine::generated::ALevelInfo>()).net_mode as i32 })
     }
-    unsafe fn check_encroachment(&mut self, level: *mut ULevel, actor: *mut AActor, location: FVector, rotation: FRotator) -> RuntimeResult<bool> {
+    unsafe fn check_encroachment(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        location: FVector,
+        rotation: FRotator,
+    ) -> RuntimeResult<bool> {
         let encroached = unsafe {
             crate::level_encroachment_owner::check_encroachment(
-                self.access, level, actor, location, rotation, true,
+                self.access,
+                level,
+                actor,
+                location,
+                rotation,
+                true,
             )?
         };
         Ok(!encroached)
@@ -276,7 +286,12 @@ impl FarMoveActorOps for CanonicalFarMoveOps<'_> {
     unsafe fn tracker_update(&mut self, level: *mut ULevel, actor: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::dynbsp_owner::update_moving_brush_tracker(self.access, level, actor) }
     }
-    unsafe fn set_actor_zone(&mut self, level: *mut ULevel, actor: *mut AActor, test: bool) -> RuntimeResult<()> {
+    unsafe fn set_actor_zone(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        test: bool,
+    ) -> RuntimeResult<()> {
         unsafe { crate::level_zone_owner::set_actor_zone(self.access, level, actor, test, false) }
     }
 }
@@ -344,36 +359,20 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
     let mark = unsafe { ops.mark_push()? };
     let mut completed = false;
     let result = (|| -> Result<bool, O::Error> {
-        let delta_size = if nearly_zero(delta) {
-            0.0
-        } else {
-            crate::vec::size(delta)
-        };
-        let delta_dir = if nearly_zero(delta) {
-            delta
-        } else {
-            crate::vec::div(delta, delta_size)
-        };
+        let delta_size = if nearly_zero(delta) { 0.0 } else { crate::vec::size(delta) };
+        let delta_dir = if nearly_zero(delta) { delta } else { crate::vec::div(delta, delta_size) };
         let test_adjust = if moving_brush { 0.0 } else { 2.0 };
         let test_delta = crate::vec::add(delta, crate::vec::scale(delta_dir, test_adjust));
         let mut maybe_touched = false;
         let mut first_hit = std::ptr::null_mut();
         let collide_actors = method!(b_collide_actors());
         let collide_world = method!(b_collide_world());
-        if (collide_actors || collide_world) && (delta.x != 0.0 || delta.y != 0.0 || delta.z != 0.0)
-        {
+        if (collide_actors || collide_world) && (delta.x != 0.0 || delta.y != 0.0 || delta.z != 0.0) {
             let (min, max) = unsafe { ops.actor_collision_box(actor)? };
             let trace_location = crate::vec::scale(crate::vec::add(min, max), 0.5);
             let mut extent = crate::vec::scale(crate::vec::sub(max, min), 0.5);
             if moving_brush {
-                extent = crate::vec::sub(
-                    extent,
-                    FVector {
-                        x: 0.51,
-                        y: 0.51,
-                        z: 0.51,
-                    },
-                );
+                extent = crate::vec::sub(extent, FVector { x: 0.51, y: 0.51, z: 0.51 });
             }
             let is_mover = unsafe { ops.is_kind(actor, MoveActorKind::Mover)? };
             let encroach_type = if is_mover {
@@ -453,11 +452,7 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
                 }
                 let rotation = field!(rotation);
                 let yaw_delta = new_rotation.yaw.wrapping_sub(rotation.yaw);
-                let delta_rot = FRotator {
-                    pitch: 0,
-                    yaw: yaw_delta,
-                    roll: 0,
-                };
+                let delta_rot = FRotator { pitch: 0, yaw: yaw_delta, roll: 0 };
                 let mut rot_motion = crate::vec::zero();
                 if !rot_eq(new_rotation, rotation) {
                     let reduced = FRotator {
@@ -469,8 +464,7 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
                     let (sin, cos) = unsafe { ops.sin_cos(reduced.yaw)? };
                     rot_motion = crate::vec::sub(pointer, rotate_yaw(pointer, sin, cos));
                 }
-                let other_rotation =
-                    unsafe { std::ptr::addr_of!((*other).rotation).read_unaligned() };
+                let other_rotation = unsafe { std::ptr::addr_of!((*other).rotation).read_unaligned() };
                 let mut local_hit = crate::levact::check_result(1.0);
                 let move_delta = crate::vec::add(final_delta, rot_motion);
                 let move_rotation = FRotator {
@@ -493,8 +487,7 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
                 };
                 if unsafe { ops.is_kind(other, MoveActorKind::Pawn)? } {
                     let pawn = other.cast::<hp2_abi::engine::generated::APawn>();
-                    let view =
-                        unsafe { std::ptr::addr_of!((*pawn).view_rotation).read_unaligned() };
+                    let view = unsafe { std::ptr::addr_of!((*pawn).view_rotation).read_unaligned() };
                     unsafe {
                         std::ptr::addr_of_mut!((*pawn).view_rotation).write_unaligned(FRotator {
                             pitch: view.pitch,
@@ -518,9 +511,7 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
         {
             let now = unsafe { ops.app_cycles()? };
             unsafe {
-                (*level).move_cycles = (*level)
-                    .move_cycles
-                    .wrapping_add(now.wrapping_sub(34) as i32);
+                (*level).move_cycles = (*level).move_cycles.wrapping_add(now.wrapping_sub(34) as i32);
             }
             if collide_actors && unsafe { ops.has_hash(level)? } {
                 unsafe {
@@ -598,9 +589,7 @@ pub(crate) unsafe fn move_actor_with_ops<O: MoveActorOps>(
     if completed {
         let now = unsafe { ops.app_cycles()? };
         unsafe {
-            (*level).move_cycles = (*level)
-                .move_cycles
-                .wrapping_add(now.wrapping_sub(34) as i32);
+            (*level).move_cycles = (*level).move_cycles.wrapping_add(now.wrapping_sub(34) as i32);
         }
     }
     Ok(moved)
@@ -678,10 +667,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
     unsafe fn has_hash(&mut self, level: *mut ULevel) -> RuntimeResult<bool> {
         Ok(unsafe { !(*level).hash.is_null() })
     }
-    unsafe fn actor_collision_box(
-        &mut self,
-        actor: *mut AActor,
-    ) -> RuntimeResult<(FVector, FVector)> {
+    unsafe fn actor_collision_box(&mut self, actor: *mut AActor) -> RuntimeResult<(FVector, FVector)> {
         let bx = unsafe { crate::collision_owner::actor_collision_box(self.access, actor)? };
         Ok((bx.min, bx.max))
     }
@@ -717,11 +703,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
             )
         }
     }
-    unsafe fn is_blocked_by(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> RuntimeResult<bool> {
+    unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
         unsafe {
             crate::actor::is_blocked_by_with(actor, other, |obj, id| {
                 let name = match id {
@@ -743,10 +725,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
     }
     unsafe fn sin_cos(&mut self, angle: i32) -> RuntimeResult<(f32, f32)> {
         let table = hp2_core::math::trig_table();
-        Ok((
-            hp2_core::math::sin_tab_inline(angle, table),
-            hp2_core::math::cos_tab_inline(angle, table),
-        ))
+        Ok((hp2_core::math::sin_tab_inline(angle, table), hp2_core::math::cos_tab_inline(angle, table)))
     }
     unsafe fn move_actor_recursive(
         &mut self,
@@ -799,11 +778,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
     unsafe fn hash_add(&mut self, level: *mut ULevel, actor: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::level_owner::hash_add(self.access, level, actor) }
     }
-    unsafe fn bump_observer(
-        &mut self,
-        recipient: *mut AActor,
-        other: *mut AActor,
-    ) -> RuntimeResult<()> {
+    unsafe fn bump_observer(&mut self, recipient: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         crate::core_owner::observe_actor_movement(
             self.access,
             crate::core_owner::ActorMovementEvent::Bump,
@@ -811,21 +786,13 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
             other,
         )
     }
-    unsafe fn event_bump(
-        &mut self,
-        recipient: *mut AActor,
-        other: *mut AActor,
-    ) -> RuntimeResult<()> {
+    unsafe fn event_bump(&mut self, recipient: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         execute_actor_pair(self.access, recipient, "Bump", other)
     }
     unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::level_encroachment_owner::begin_touch(self.access, actor, other) }
     }
-    unsafe fn is_overlapping(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> RuntimeResult<bool> {
+    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
         Ok(unsafe {
             crate::actor::is_overlapping_with(actor, other, |obj| {
                 self.access
@@ -840,9 +807,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
         other: *mut AActor,
         no_notify: bool,
     ) -> RuntimeResult<()> {
-        let mut relation = CanonicalMoveRelationOps {
-            access: self.access,
-        };
+        let mut relation = CanonicalMoveRelationOps { access: self.access };
         unsafe { crate::actor::end_touch_with_ops(&mut relation, actor, other, no_notify as i32) }
     }
     unsafe fn set_actor_zone(
@@ -853,11 +818,7 @@ impl MoveActorOps for CanonicalMoveActorOps<'_> {
     ) -> RuntimeResult<()> {
         unsafe { crate::level_zone_owner::set_actor_zone(self.access, level, actor, test, false) }
     }
-    unsafe fn tracker_update(
-        &mut self,
-        level: *mut ULevel,
-        actor: *mut AActor,
-    ) -> RuntimeResult<()> {
+    unsafe fn tracker_update(&mut self, level: *mut ULevel, actor: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::dynbsp_owner::update_moving_brush_tracker(self.access, level, actor) }
     }
 }
@@ -874,9 +835,14 @@ impl crate::actor::ActorRelationOps for CanonicalMoveRelationOps<'_> {
         other: *mut c_void,
     ) -> RuntimeResult<()> {
         let (kind, name) = match event {
-            crate::actor::ActorRelationEvent::UnTouch =>
-                (crate::core_owner::ActorMovementEvent::UnTouch, "UnTouch"),
-            _ => return Err(RuntimeError::new("Unexpected actor relation event during MoveActor touch update")),
+            crate::actor::ActorRelationEvent::UnTouch => {
+                (crate::core_owner::ActorMovementEvent::UnTouch, "UnTouch")
+            }
+            _ => {
+                return Err(RuntimeError::new(
+                    "Unexpected actor relation event during MoveActor touch update",
+                ));
+            }
         };
         crate::core_owner::observe_actor_movement(self.access, kind, receiver.cast(), other.cast())?;
         execute_actor_pair(self.access, receiver.cast(), name, other.cast())
@@ -900,19 +866,13 @@ fn execute_actor_pair(
         || parameter_size > std::mem::size_of_val(&parameters)
     {
         return Err(
-            RuntimeError::new("Actor event parameter layout exceeds its fixed frame")
-                .with_context(event),
+            RuntimeError::new("Actor event parameter layout exceeds its fixed frame").with_context(event)
         );
     }
     let parameter_bytes = parameters.as_mut_ptr().cast::<u8>();
     unsafe {
         parameter_bytes.cast::<*mut AActor>().write_unaligned(other);
-        access.execute_event(
-            actor.cast(),
-            function,
-            parameter_bytes.cast(),
-            std::ptr::null_mut(),
-        )
+        access.execute_event(actor.cast(), function, parameter_bytes.cast(), std::ptr::null_mut())
     }
 }
 
@@ -923,11 +883,7 @@ fn rot_eq(a: FRotator, b: FRotator) -> bool {
     a.pitch == b.pitch && a.yaw == b.yaw && a.roll == b.roll
 }
 fn rotate_yaw(v: FVector, sin: f32, cos: f32) -> FVector {
-    FVector {
-        x: v.x * cos - v.y * sin,
-        y: v.x * sin + v.y * cos,
-        z: v.z,
-    }
+    FVector { x: v.x * cos - v.y * sin, y: v.x * sin + v.y * cos, z: v.z }
 }
 unsafe fn first_level_info<O: MoveActorOps>(
     ops: &mut O,
@@ -948,8 +904,10 @@ mod render_host_contracts {
     fn moving_brush_checks_actor_class_not_model_class() {
         let owner = crate::render_owner::render_test_support::owner("moving-brush-class");
         let access = owner.access();
-        let mover = crate::render_owner::render_test_support::construct(access, "Engine.Mover").cast::<AActor>();
-        let actor = crate::render_owner::render_test_support::construct(access, "Engine.Light").cast::<AActor>();
+        let mover =
+            crate::render_owner::render_test_support::construct(access, "Engine.Mover").cast::<AActor>();
+        let actor =
+            crate::render_owner::render_test_support::construct(access, "Engine.Light").cast::<AActor>();
         let model = crate::render_owner::render_test_support::construct(access, "Engine.Model");
         let mut ops = CanonicalMoveActorOps { access };
         unsafe {

@@ -1,8 +1,8 @@
 //! Canonical Core operations for `ULevel::CheckEncroachment`.
 
 use crate::levact::{self, CheckEncroachmentOps};
-use hp2_abi::engine::generated::{AActor, APawn, FCheckResult, FRotator, UFunction, UObject, ULevel};
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::{AActor, APawn, FCheckResult, FRotator, UFunction, ULevel, UObject};
 use hp2_abi::render_span::FMemMark;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
@@ -33,30 +33,43 @@ impl CanonicalCheckEncroachmentOps<'_> {
         unsafe { self.access.find_object_function_by_name(receiver.cast(), event_name, false) }
     }
 
-    unsafe fn event_with_actor(&self, receiver: *mut AActor, name: &str, other: *mut AActor) -> RuntimeResult<()> {
+    unsafe fn event_with_actor(
+        &self,
+        receiver: *mut AActor,
+        name: &str,
+        other: *mut AActor,
+    ) -> RuntimeResult<()> {
         let function = unsafe { self.event_function(receiver, name)? };
-        if function.is_null() { return Err(RuntimeError::new("Required Actor event is missing").with_context(name)); }
+        if function.is_null() {
+            return Err(RuntimeError::new("Required Actor event is missing").with_context(name));
+        }
         let parameter_size = unsafe { usize::from((*function).parms_size) };
-        if parameter_size < std::mem::size_of::<*mut AActor>() || parameter_size > 8 * std::mem::size_of::<u64>() {
+        if parameter_size < std::mem::size_of::<*mut AActor>()
+            || parameter_size > 8 * std::mem::size_of::<u64>()
+        {
             return Err(RuntimeError::new("Actor event parameter layout exceeds its fixed frame"));
         }
         let mut parameters = [0u64; 8];
         let parameter_bytes = parameters.as_mut_ptr().cast::<u8>();
-        unsafe { parameter_bytes.cast::<*mut AActor>().write_unaligned(other); }
         unsafe {
-            self.access.execute_event(
-                receiver.cast(),
-                function,
-                parameter_bytes.cast(),
-                ptr::null_mut(),
-            )?;
+            parameter_bytes.cast::<*mut AActor>().write_unaligned(other);
+        }
+        unsafe {
+            self.access.execute_event(receiver.cast(), function, parameter_bytes.cast(), ptr::null_mut())?;
         }
         Ok(())
     }
 
-    unsafe fn event_with_actor_result(&self, receiver: *mut AActor, name: &str, other: *mut AActor) -> RuntimeResult<bool> {
+    unsafe fn event_with_actor_result(
+        &self,
+        receiver: *mut AActor,
+        name: &str,
+        other: *mut AActor,
+    ) -> RuntimeResult<bool> {
         let function = unsafe { self.event_function(receiver, name)? };
-        if function.is_null() { return Err(RuntimeError::new("Required Actor event is missing").with_context(name)); }
+        if function.is_null() {
+            return Err(RuntimeError::new("Required Actor event is missing").with_context(name));
+        }
         let parameter_size = unsafe { usize::from((*function).parms_size) };
         let return_offset = unsafe { usize::from((*function).return_value_offset) };
         let frame_size = 8 * std::mem::size_of::<u64>();
@@ -71,21 +84,20 @@ impl CanonicalCheckEncroachmentOps<'_> {
         let parameter_bytes = parameters.as_mut_ptr().cast::<u8>();
         unsafe {
             parameter_bytes.cast::<*mut AActor>().write_unaligned(other);
-            self.access.execute_event(
-                receiver.cast(),
-                function,
-                parameter_bytes.cast(),
-                ptr::null_mut(),
-            )?;
+            self.access.execute_event(receiver.cast(), function, parameter_bytes.cast(), ptr::null_mut())?;
         }
         Ok(unsafe { parameter_bytes.add(return_offset).cast::<i32>().read_unaligned() != 0 })
     }
 
-    unsafe fn end_touch(&self, actor: *mut AActor, other: *mut AActor, no_notify_self: bool) -> RuntimeResult<()> {
+    unsafe fn end_touch(
+        &self,
+        actor: *mut AActor,
+        other: *mut AActor,
+        no_notify_self: bool,
+    ) -> RuntimeResult<()> {
         let mut ops = CanonicalActorRelationOps { access: self.access, level: self.level };
         unsafe { crate::actor::end_touch_with_ops(&mut ops, actor, other, i32::from(no_notify_self)) }
     }
-
 
     unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::actor::begin_touch_with_ops(self, actor, other) }
@@ -117,9 +129,9 @@ impl crate::actor::ActorTouchOps for CanonicalCheckEncroachmentOps<'_> {
     unsafe fn is_player(&mut self, actor: *mut AActor) -> RuntimeResult<bool> {
         Ok(unsafe { (*actor.cast::<APawn>()).b_is_player() })
     }
-    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> { unsafe {
-        CanonicalCheckEncroachmentOps::end_touch(self, actor, other, false)
-    }}
+    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
+        unsafe { CanonicalCheckEncroachmentOps::end_touch(self, actor, other, false) }
+    }
     unsafe fn event_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         crate::core_owner::observe_actor_movement(
             self.access,
@@ -144,7 +156,6 @@ pub(crate) unsafe fn begin_touch(
     unsafe { helper.begin_touch(actor, other) }
 }
 
-
 struct CanonicalActorRelationOps<'a> {
     access: CoreAccess<'a>,
     level: *mut ULevel,
@@ -165,15 +176,21 @@ impl crate::actor::ActorRelationOps for CanonicalActorRelationOps<'_> {
             crate::actor::ActorRelationEvent::Detach => ("Detach", None),
             crate::actor::ActorRelationEvent::Attach => ("Attach", None),
             crate::actor::ActorRelationEvent::BaseChange => {
-                unsafe { self.access.execute_named_event(receiver.cast(), "BaseChange")?; }
+                unsafe {
+                    self.access.execute_named_event(receiver.cast(), "BaseChange")?;
+                }
                 return Ok(());
             }
-            crate::actor::ActorRelationEvent::UnTouch =>
-                ("UnTouch", Some(crate::core_owner::ActorMovementEvent::UnTouch)),
+            crate::actor::ActorRelationEvent::UnTouch => {
+                ("UnTouch", Some(crate::core_owner::ActorMovementEvent::UnTouch))
+            }
         };
         if let Some(movement_event) = movement_event {
             crate::core_owner::observe_actor_movement(
-                self.access, movement_event, receiver.cast(), related.cast(),
+                self.access,
+                movement_event,
+                receiver.cast(),
+                related.cast(),
             )?;
         }
         let helper = CanonicalCheckEncroachmentOps { access: self.access, level: self.level };
@@ -189,7 +206,9 @@ impl CheckEncroachmentOps for CanonicalCheckEncroachmentOps<'_> {
         unsafe { self.access.scratch_memory().mark() }
     }
     unsafe fn pop(&mut self, mark: Self::Mark) {
-        unsafe { self.access.scratch_memory().pop(&mark); }
+        unsafe {
+            self.access.scratch_memory().pop(&mark);
+        }
     }
     unsafe fn has_hash(&mut self) -> bool {
         !unsafe { (*self.level).hash }.is_null()
@@ -207,7 +226,9 @@ impl CheckEncroachmentOps for CanonicalCheckEncroachmentOps<'_> {
         location: FVector,
         rotation: FRotator,
     ) -> RuntimeResult<*mut FCheckResult> {
-        unsafe { crate::level_owner::hash_encroachment_check(self.access, self.level, actor, location, rotation) }
+        unsafe {
+            crate::level_owner::hash_encroachment_check(self.access, self.level, actor, location, rotation)
+        }
     }
     unsafe fn is_moving_brush(&mut self, actor: *mut AActor) -> RuntimeResult<bool> {
         if unsafe { (*actor).brush.is_null() } {
@@ -216,12 +237,12 @@ impl CheckEncroachmentOps for CanonicalCheckEncroachmentOps<'_> {
         Ok({ self.is_a(actor, crate::actor::class::ABRUSH)? } && !unsafe { (*actor).b_static() })
     }
     unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
-        unsafe {
-            crate::actor::is_blocked_by_with(actor, other, |value, kind| self.is_a(value.cast(), kind))
-        }
+        unsafe { crate::actor::is_blocked_by_with(actor, other, |value, kind| self.is_a(value.cast(), kind)) }
     }
     unsafe fn move_smooth(&mut self, actor: *mut AActor, delta: FVector) -> RuntimeResult<()> {
-        unsafe { crate::actor_physics_owner::move_smooth(self.access, actor, delta)?; }
+        unsafe {
+            crate::actor_physics_owner::move_smooth(self.access, actor, delta)?;
+        }
         Ok(())
     }
     unsafe fn encroaching_on(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
@@ -239,8 +260,19 @@ impl CheckEncroachmentOps for CanonicalCheckEncroachmentOps<'_> {
         }
         .map(|overlaps| overlaps != 0)
     }
-    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor, no_notify_self: bool) -> RuntimeResult<()> {
-        unsafe { CanonicalCheckEncroachmentOps { access: self.access, level: self.level }.end_touch(actor, other, no_notify_self) }
+    unsafe fn end_touch(
+        &mut self,
+        actor: *mut AActor,
+        other: *mut AActor,
+        no_notify_self: bool,
+    ) -> RuntimeResult<()> {
+        unsafe {
+            CanonicalCheckEncroachmentOps { access: self.access, level: self.level }.end_touch(
+                actor,
+                other,
+                no_notify_self,
+            )
+        }
     }
     unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> RuntimeResult<()> {
         unsafe { CanonicalCheckEncroachmentOps::begin_touch(self, actor, other) }
@@ -266,13 +298,5 @@ pub unsafe fn check_encroachment(
         return Err(RuntimeError::new("CheckEncroachment received a null Level or Actor"));
     }
     let mut ops = CanonicalCheckEncroachmentOps { access, level };
-    unsafe {
-        levact::check_encroachment_policy(
-            &mut ops,
-            actor,
-            test_location,
-            test_rotation,
-            touch_notify,
-        )
-    }
+    unsafe { levact::check_encroachment_policy(&mut ops, actor, test_location, test_rotation, touch_notify) }
 }

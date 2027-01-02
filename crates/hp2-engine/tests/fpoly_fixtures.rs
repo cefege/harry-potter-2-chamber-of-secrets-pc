@@ -44,19 +44,10 @@ impl<'a> Toks<'a> {
         f32::from_bits(u32::from_str_radix(self.word(), 16).expect("hex float bits"))
     }
     fn vec(&mut self) -> FVector {
-        FVector {
-            x: self.hex(),
-            y: self.hex(),
-            z: self.hex(),
-        }
+        FVector { x: self.hex(), y: self.hex(), z: self.hex() }
     }
     fn coords(&mut self) -> FCoords {
-        FCoords {
-            origin: self.vec(),
-            x_axis: self.vec(),
-            y_axis: self.vec(),
-            z_axis: self.vec(),
-        }
+        FCoords { origin: self.vec(), x_axis: self.vec(), y_axis: self.vec(), z_axis: self.vec() }
     }
     /// `fp(p)` input layout: N, PolyFlags, Base, Normal, TU, TV, then N vertices.
     fn poly(&mut self) -> FPoly {
@@ -181,13 +172,9 @@ fn run(op: &str, t: &mut Toks<'_>) -> String {
             let p = t.poly();
             let mut front = blank();
             let mut back = blank();
-            let out = if null_out {
-                None
-            } else {
-                Some((&mut front, &mut back))
-            };
-            let r = fpoly::split_with_plane(&p, base, normal, out, very_precise, &mut log)
-                .expect("splitplane");
+            let out = if null_out { None } else { Some((&mut front, &mut back)) };
+            let r =
+                fpoly::split_with_plane(&p, base, normal, out, very_precise, &mut log).expect("splitplane");
             format!("{r}{}{}{}", fp(&front), fp(&back), msgs(&log))
         }
         "splitfast" => {
@@ -198,12 +185,8 @@ fn run(op: &str, t: &mut Toks<'_>) -> String {
             let p = t.poly();
             let mut front = blank();
             let mut back = blank();
-            let r = fpoly::split_with_plane_fast(
-                &p,
-                FPlane { x, y, z, w },
-                Some((&mut front, &mut back)),
-            )
-            .expect("splitfast");
+            let r = fpoly::split_with_plane_fast(&p, FPlane { x, y, z, w }, Some((&mut front, &mut back)))
+                .expect("splitfast");
             format!("{r}{}{}{}", fp(&front), fp(&back), msgs(&log))
         }
         "splitinhalf" => {
@@ -300,32 +283,14 @@ fn split_with_plane_reports_front_overflow() {
     p.num_vertices = 16;
     for (i, v) in p.vertex.iter_mut().enumerate() {
         let a = i as f64 * std::f64::consts::TAU / 16.0;
-        *v = FVector {
-            x: (100.0 * a.cos()) as f32,
-            y: (100.0 * a.sin()) as f32,
-            z: 0.0,
-        };
+        *v = FVector { x: (100.0 * a.cos()) as f32, y: (100.0 * a.sin()) as f32, z: 0.0 };
     }
     let mut front: FPoly = unsafe { std::mem::zeroed() };
     let mut back: FPoly = unsafe { std::mem::zeroed() };
-    let base = FVector {
-        x: -99.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    let normal = FVector {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    let err = fpoly::split_with_plane(
-        &p,
-        base,
-        normal,
-        Some((&mut front, &mut back)),
-        false,
-        &mut fpoly::NoLog,
-    )
-    .expect_err("17 front vertices must overflow");
+    let base = FVector { x: -99.0, y: 0.0, z: 0.0 };
+    let normal = FVector { x: 1.0, y: 0.0, z: 0.0 };
+    let err =
+        fpoly::split_with_plane(&p, base, normal, Some((&mut front, &mut back)), false, &mut fpoly::NoLog)
+            .expect_err("17 front vertices must overflow");
     assert_eq!(err, "FPoly::SplitWithPlane: Vertex overflow");
 }

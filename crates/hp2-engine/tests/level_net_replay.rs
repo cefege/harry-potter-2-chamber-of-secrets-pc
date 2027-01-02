@@ -41,9 +41,7 @@ static PORT_BUSY: [u32; 10] = [
     'P' as u32, 'o' as u32, 'r' as u32, 't' as u32, ' ' as u32, 'b' as u32, 'u' as u32, 's' as u32,
     'y' as u32, 0,
 ];
-static LEVEL_NAME: [u32; 6] = [
-    'L' as u32, 'e' as u32, 'v' as u32, 'e' as u32, 'l' as u32, 0,
-];
+static LEVEL_NAME: [u32; 6] = ['L' as u32, 'e' as u32, 'v' as u32, 'e' as u32, 'l' as u32, 0];
 static TIMESTAMP: [u32; 21] = [
     '2' as u32, '0' as u32, '0' as u32, '4' as u32, '.' as u32, '0' as u32, '5' as u32, '.' as u32,
     '0' as u32, '6' as u32, '-' as u32, '1' as u32, '4' as u32, '.' as u32, '3' as u32, '1' as u32,
@@ -97,9 +95,8 @@ thread_local! {
     static ACTOR_MEM: RefCell<Box<AActor>> = RefCell::new(Box::new(unsafe { std::mem::zeroed() }));
 }
 
-const _: () = assert!(
-    std::mem::size_of::<Hp2LevelNetServices>() == SERVICE_COUNT * std::mem::size_of::<usize>()
-);
+const _: () =
+    assert!(std::mem::size_of::<Hp2LevelNetServices>() == SERVICE_COUNT * std::mem::size_of::<usize>());
 
 unsafe extern "C" fn unused() {
     panic!("level_net replay: unexpected service call");
@@ -131,26 +128,18 @@ unsafe extern "C" fn debugf_dev_net(text: *const u32) -> i32 {
     0
 }
 
-
 fn wide(text: &str) -> Vec<u32> {
     text.encode_utf16().map(u32::from).chain([0]).collect()
 }
 unsafe extern "C" fn output_device_log(_ar: *mut c_void, text: *const u32) -> i32 {
     {
         // SAFETY: level_net forwards a NUL-terminated TCHAR string.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("debugf\tlog\t{}", unsafe { decode(text) })));
     };
     0
 }
 
-unsafe extern "C" fn parse_command(
-    stream: *mut *const u32,
-    keyword: *const u32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn parse_command(stream: *mut *const u32, keyword: *const u32, result: *mut i32) -> i32 {
     unsafe {
         *result = (|| -> i32 {
             let command = EXEC_COMMAND.with(|c| c.borrow().clone());
@@ -196,11 +185,8 @@ fn net_driver_ptr() -> *mut c_void {
 fn sync_net_driver() {
     NET_DRIVER_MEM.with(|m| {
         let mut d = m.borrow_mut();
-        d.server_connection = if SERVER_CONNECTION.with(Cell::get) {
-            fake_handle()
-        } else {
-            std::ptr::null_mut()
-        };
+        d.server_connection =
+            if SERVER_CONNECTION.with(Cell::get) { fake_handle() } else { std::ptr::null_mut() };
         d.server_travel_pause = TRAVEL_PAUSE.with(Cell::get);
         d.max_client_rate = 5000;
         d.master_map = fake_handle();
@@ -240,11 +226,8 @@ fn game_engine_ptr() -> *mut c_void {
 /// Syncs the shared mock `UGameEngine`'s `Client` field from `CLIENT_PRESENT`.
 fn sync_game_engine() {
     GAME_ENGINE_MEM.with(|m| {
-        m.borrow_mut().client = if CLIENT_PRESENT.with(Cell::get) {
-            fake_handle()
-        } else {
-            std::ptr::null_mut()
-        };
+        m.borrow_mut().client =
+            if CLIENT_PRESENT.with(Cell::get) { fake_handle() } else { std::ptr::null_mut() };
     });
 }
 
@@ -295,16 +278,15 @@ unsafe fn set_level_linker_present(level: &mut ULevel) {
     unsafe { (*obj)._linker = fake_handle() };
 }
 
-
 unsafe extern "C" fn fstring_ne_text(h: *mut c_void, text: *const u32, result: *mut i32) -> i32 {
     unsafe {
         *result = if DEMO_FILE.with(Cell::get) {
-                0
-            } else if h == level_info_next_url_ptr() {
-                NEXT_URL_NONEMPTY.with(Cell::get) as i32
-            } else {
-                (decode(h.cast()) != decode(text)) as i32
-            };
+            0
+        } else if h == level_info_next_url_ptr() {
+            NEXT_URL_NONEMPTY.with(Cell::get) as i32
+        } else {
+            (decode(h.cast()) != decode(text)) as i32
+        };
     }
     0
 }
@@ -317,10 +299,7 @@ unsafe extern "C" fn fstring_append_text(_h: *mut c_void, _text: *const u32) -> 
 unsafe extern "C" fn debugf_log(text: *const u32) -> i32 {
     {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("debugf\tlog\t{}", unsafe { decode(text) })));
     };
     0
 }
@@ -328,26 +307,16 @@ unsafe extern "C" fn debugf_log(text: *const u32) -> i32 {
 unsafe extern "C" fn output_device_logf(_ar: *mut c_void, text: *const u32) -> i32 {
     {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("debugf\tlog\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("debugf\tlog\t{}", unsafe { decode(text) })));
     };
     0
 }
 
-unsafe extern "C" fn static_load_class(
-    _base: i32,
-    name: *const u32,
-    result: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn static_load_class(_base: i32, name: *const u32, result: *mut *mut c_void) -> i32 {
     unsafe {
         *result = {
             // SAFETY: the class name is a NUL-terminated TCHAR string.
-            DEBUGF.with(|d| {
-                d.borrow_mut()
-                    .push(format!("load_class\t{}", decode(name)))
-            });
+            DEBUGF.with(|d| d.borrow_mut().push(format!("load_class\t{}", decode(name))));
             0x90 as *mut c_void
         };
     }
@@ -383,32 +352,18 @@ unsafe extern "C" fn netdriver_init_listen(
                 }
             }
             let name = if DEMO_FILE.with(Cell::get) {
-                if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) {
-                    "demo1.dem"
-                } else {
-                    "demo2.dem"
-                }
+                if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) { "demo1.dem" } else { "demo2.dem" }
             } else {
                 "Entry"
             };
-            let driver = if DEMO_FILE.with(Cell::get) {
-                "demo"
-            } else {
-                "net"
-            };
-            DEBUGF.with(|d| {
-                d.borrow_mut()
-                    .push(format!("init_listen\t{driver}\t{name}\t{result}"))
-            });
+            let driver = if DEMO_FILE.with(Cell::get) { "demo" } else { "net" };
+            DEBUGF.with(|d| d.borrow_mut().push(format!("init_listen\t{driver}\t{name}\t{result}")));
             result
         };
     }
     0
 }
-unsafe extern "C" fn static_construct_net_driver(
-    _cls: *mut c_void,
-    result: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn static_construct_net_driver(_cls: *mut c_void, result: *mut *mut c_void) -> i32 {
     unsafe {
         *result = {
             DEBUGF.with(|d| d.borrow_mut().push("construct_object\tnet".to_string()));
@@ -417,7 +372,6 @@ unsafe extern "C" fn static_construct_net_driver(
     }
     0
 }
-
 
 unsafe extern "C" fn cast_game_engine(_engine: *mut c_void, result: *mut *mut c_void) -> i32 {
     unsafe {
@@ -475,10 +429,6 @@ unsafe extern "C" fn engine_set_client_travel(
     0
 }
 
-
-
-
-
 unsafe extern "C" fn engine_challenge_response(
     _engine: *mut c_void,
     challenge: u32,
@@ -488,9 +438,7 @@ unsafe extern "C" fn engine_challenge_response(
         *result = {
             let response = CHALLENGE_RESPONSE.with(Cell::get);
             DEBUGF.with(|records| {
-                records
-                    .borrow_mut()
-                    .push(format!("challenge_response\t{challenge}\t{response}"))
+                records.borrow_mut().push(format!("challenge_response\t{challenge}\t{response}"))
             });
             response
         };
@@ -498,12 +446,7 @@ unsafe extern "C" fn engine_challenge_response(
     0
 }
 
-unsafe extern "C" fn parse_guid(
-    _text: *const u32,
-    _key: *const u32,
-    out: *mut u32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn parse_guid(_text: *const u32, _key: *const u32, out: *mut u32, result: *mut i32) -> i32 {
     unsafe {
         *result = {
             for index in 0..4 {
@@ -531,8 +474,6 @@ unsafe extern "C" fn level_get_level_info(_level: *mut c_void, result: *mut *mut
     }
     0
 }
-
-
 
 unsafe extern "C" fn game_engine_server_actor_text(
     _ge: *mut c_void,
@@ -562,16 +503,11 @@ unsafe extern "C" fn parse_token_buf(
             });
             let token: &[u32] = match (mode, call) {
                 (1, 0) | (2..=5, 0) => &[
-                    'E' as u32, 'n' as u32, 'g' as u32, 'i' as u32, 'n' as u32, 'e' as u32,
-                    '.' as u32, 'H' as u32, 'e' as u32, 'l' as u32, 'p' as u32, 'e' as u32,
-                    'r' as u32, 0,
+                    'E' as u32, 'n' as u32, 'g' as u32, 'i' as u32, 'n' as u32, 'e' as u32, '.' as u32,
+                    'H' as u32, 'e' as u32, 'l' as u32, 'p' as u32, 'e' as u32, 'r' as u32, 0,
                 ],
-                (2, 1) | (3..=5, 2) => &[
-                    'a' as u32, 'c' as u32, 't' as u32, 'o' as u32, 'r' as u32, 0,
-                ],
-                (3..=5, 1) => &[
-                    'F' as u32, 'l' as u32, 'a' as u32, 'g' as u32, '=' as u32, '5' as u32, 0,
-                ],
+                (2, 1) | (3..=5, 2) => &['a' as u32, 'c' as u32, 't' as u32, 'o' as u32, 'r' as u32, 0],
+                (3..=5, 1) => &['F' as u32, 'l' as u32, 'a' as u32, 'g' as u32, '=' as u32, '5' as u32, 0],
                 _ => return 0,
             };
             for (i, ch) in token.iter().enumerate() {
@@ -590,12 +526,12 @@ unsafe extern "C" fn level_spawn_actor_construct(
 ) -> i32 {
     unsafe {
         *out = if ACTOR_MODE.with(Cell::get) == 1 {
-                DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tnull".to_string()));
-                0
-            } else {
-                DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tactor".to_string()));
-                actor_ptr() as usize
-            };
+            DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tnull".to_string()));
+            0
+        } else {
+            DEBUGF.with(|d| d.borrow_mut().push("spawn_helper\tactor".to_string()));
+            actor_ptr() as usize
+        };
     }
     0
 }
@@ -616,7 +552,6 @@ unsafe extern "C" fn app_strchr(text: *const u32, ch: u32, result: *mut *const u
     0
 }
 
-
 unsafe extern "C" fn tfield_iter_valid(_it: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
         *result = FIELD_ITER_VALID.with(Cell::get) as i32;
@@ -631,20 +566,12 @@ unsafe extern "C" fn tfield_iter_next(_it: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn uproperty_name_stricmp(
-    _it: *mut c_void,
-    name: *const u32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn uproperty_name_stricmp(_it: *mut c_void, name: *const u32, result: *mut i32) -> i32 {
     unsafe {
         *result = {
             let name = decode(name);
             let expected_match = ACTOR_MODE.with(Cell::get) != 5;
-            if expected_match && name == "Flag" {
-                0
-            } else {
-                1
-            }
+            if expected_match && name == "Flag" { 0 } else { 1 }
         };
     }
     0
@@ -657,17 +584,10 @@ unsafe extern "C" fn uproperty_is_config(_it: *mut c_void, result: *mut i32) -> 
     0
 }
 
-unsafe extern "C" fn uproperty_import_text(
-    _it: *mut c_void,
-    text: *const u32,
-    _obj: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn uproperty_import_text(_it: *mut c_void, text: *const u32, _obj: *mut c_void) -> i32 {
     {
         // SAFETY: imported text is a NUL-terminated TCHAR string.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("import_text\tFlag\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("import_text\tFlag\t{}", unsafe { decode(text) })));
     };
     0
 }
@@ -675,14 +595,8 @@ unsafe extern "C" fn uproperty_import_text(
 unsafe extern "C" fn netdriver_delete(_drv: *mut c_void) -> i32 {
     {
         DEBUGF.with(|d| {
-            d.borrow_mut().push(format!(
-                "delete_driver\t{}",
-                if DEMO_FILE.with(Cell::get) {
-                    "demo"
-                } else {
-                    "net"
-                }
-            ))
+            d.borrow_mut()
+                .push(format!("delete_driver\t{}", if DEMO_FILE.with(Cell::get) { "demo" } else { "net" }))
         });
     };
     0
@@ -696,10 +610,7 @@ unsafe extern "C" fn level_exec_net(
     unsafe {
         *result = {
             // SAFETY: command is a NUL-terminated TCHAR string.
-            DEBUGF.with(|d| {
-                d.borrow_mut()
-                    .push(format!("net_exec\tnet\t{}", decode(cmd)))
-            });
+            DEBUGF.with(|d| d.borrow_mut().push(format!("net_exec\tnet\t{}", decode(cmd))));
             EXEC_NET_RESULT.with(Cell::get)
         };
     }
@@ -715,10 +626,7 @@ unsafe extern "C" fn level_exec_demo(
     unsafe {
         *result = {
             // SAFETY: command is a NUL-terminated TCHAR string.
-            DEBUGF.with(|d| {
-                d.borrow_mut()
-                    .push(format!("net_exec\tdemo\t{}", decode(cmd)))
-            });
+            DEBUGF.with(|d| d.borrow_mut().push(format!("net_exec\tdemo\t{}", decode(cmd))));
             EXEC_DEMO_RESULT.with(Cell::get)
         };
     }
@@ -745,14 +653,13 @@ unsafe extern "C" fn localize_error_assign(
 unsafe extern "C" fn uobject_get_name(obj: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
         *result = if obj == fake_handle() || LEVEL_NAMED.with(Cell::get) {
-                LEVEL_NAME.as_ptr()
-            } else {
-                EMPTY_TEXT.as_ptr()
-            };
+            LEVEL_NAME.as_ptr()
+        } else {
+            EMPTY_TEXT.as_ptr()
+        };
     }
     0
 }
-
 
 unsafe extern "C" fn app_timestamp(result: *mut *const u32) -> i32 {
     unsafe {
@@ -764,15 +671,10 @@ unsafe extern "C" fn app_timestamp(result: *mut *const u32) -> i32 {
 unsafe extern "C" fn debugf_net_come_go(text: *const u32) -> i32 {
     {
         // SAFETY: level_net forwards a NUL-terminated TCHAR string.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("debugf\tnet_come_go\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("debugf\tnet_come_go\t{}", unsafe { decode(text) })));
     };
     0
 }
-
-
 
 unsafe extern "C" fn package_map_copy(_pm: *mut c_void, _master: *mut c_void) -> i32 {
     {
@@ -788,15 +690,10 @@ unsafe extern "C" fn connection_send_package_map(_conn: *mut c_void) -> i32 {
     0
 }
 
-
-
 unsafe extern "C" fn connection_log(_conn: *mut c_void, text: *const u32) -> i32 {
     {
         // SAFETY: forwarded TCHAR string is NUL-terminated.
-        DEBUGF.with(|d| {
-            d.borrow_mut()
-                .push(format!("conn_log\t{}", unsafe { decode(text) }))
-        });
+        DEBUGF.with(|d| d.borrow_mut().push(format!("conn_log\t{}", unsafe { decode(text) })));
     };
     0
 }
@@ -818,7 +715,6 @@ unsafe extern "C" fn app_atoi(text: *const u32, result: *mut i32) -> i32 {
     0
 }
 
-
 unsafe extern "C" fn check_failed(_expr: *const libc::c_char, _file: *const libc::c_char, _line: i32) -> i32 {
     0
 }
@@ -839,15 +735,7 @@ unsafe extern "C" fn connection_channel_close(_conn: *mut c_void, _i: i32) -> i3
     0
 }
 
-
-
-
-unsafe extern "C" fn parse_int(
-    _text: *const u32,
-    key: *const u32,
-    out: *mut i32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn parse_int(_text: *const u32, key: *const u32, out: *mut i32, result: *mut i32) -> i32 {
     unsafe {
         *result = (|| -> i32 {
             let key = decode(key);
@@ -888,10 +776,7 @@ unsafe extern "C" fn parse_text(
                 return 0;
             };
             let value = value.trim_start();
-            let chars = value
-                .encode_utf16()
-                .map(u32::from)
-                .take(max.saturating_sub(1) as usize);
+            let chars = value.encode_utf16().map(u32::from).take(max.saturating_sub(1) as usize);
             let mut index = 0;
             for ch in chars {
                 *out.add(index) = ch;
@@ -912,16 +797,12 @@ unsafe extern "C" fn connection_set_request_url(_conn: *mut c_void, text: *const
     0
 }
 
-unsafe extern "C" fn connection_request_url_text(
-    _conn: *mut c_void,
-    result: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn connection_request_url_text(_conn: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
         *result = REQUEST_URL.with(|url| url.borrow().as_ptr());
     }
     0
 }
-
 
 unsafe extern "C" fn game_pre_login(
     _game: *mut c_void,
@@ -933,11 +814,7 @@ unsafe extern "C" fn game_pre_login(
     {
         let options = unsafe { decode(options) };
         let address = unsafe { decode(REMOTE_ADDRESS.as_ptr()) };
-        DEBUGF.with(|records| {
-            records
-                .borrow_mut()
-                .push(format!("pre_login\t{options}\t{address}"))
-        });
+        DEBUGF.with(|records| records.borrow_mut().push(format!("pre_login\t{options}\t{address}")));
         if PRELOGIN_REJECT.with(Cell::get) {
             unsafe {
                 assign_wide(error.cast(), "Denied");
@@ -963,10 +840,6 @@ unsafe extern "C" fn level_welcome_player(level: *mut c_void, conn: *mut c_void)
     }
 }
 
-
-
-
-
 /// Borrows the static `"Engine.Level"` text buffer.
 unsafe extern "C" fn uobject_get_full_name(_obj: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
@@ -978,14 +851,10 @@ unsafe extern "C" fn uobject_get_full_name(_obj: *mut c_void, result: *mut *cons
 unsafe extern "C" fn fstring_text(h: *mut c_void, result: *mut *const u32) -> i32 {
     unsafe {
         *result = if h == url_map_ptr() {
-                if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) {
-                    DEMO1.as_ptr()
-                } else {
-                    DEMO2.as_ptr()
-                }
-            } else {
-                h as *const u32
-            };
+            if EXEC_COMMAND.with(|c| c.borrow().contains("demo1")) { DEMO1.as_ptr() } else { DEMO2.as_ptr() }
+        } else {
+            h as *const u32
+        };
     }
     0
 }
@@ -996,11 +865,8 @@ unsafe extern "C" fn string_scope(
     body: Hp2LevelNetContinuation,
 ) -> i32 {
     let mut storage = [0u32; 128];
-    let local = if source.is_null() {
-        storage.as_mut_ptr().cast()
-    } else {
-        REMOTE_ADDRESS.as_ptr() as *mut c_void
-    };
+    let local =
+        if source.is_null() { storage.as_mut_ptr().cast() } else { REMOTE_ADDRESS.as_ptr() as *mut c_void };
     unsafe { body(context, local) }
 }
 unsafe extern "C" fn url_scope(
@@ -1188,18 +1054,15 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             sync_connection_driver();
             let optional = wide("extra");
             // SAFETY: optional string and mocked services are live.
-            unsafe { level_net::welcome_player(&s, level_ptr, connection_ptr(), optional.as_ptr()) }
-                .unwrap();
+            unsafe { level_net::welcome_player(&s, level_ptr, connection_ptr(), optional.as_ptr()) }.unwrap();
             0
         }
         "net.notify_received_text_userflag" => {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "USERFLAG 7".to_string());
             let text = wide("USERFLAG 7");
             // SAFETY: message and connection remain live for the call.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             let flags = CONNECTION_MEM.with(|m| m.borrow().user_flags);
             DEBUGF.with(|d| d.borrow_mut().push(format!("user_flags\t{flags}")));
             0
@@ -1211,10 +1074,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "HELLO MINVER=219 VER=219".to_string());
             let text = wide("HELLO MINVER=219 VER=219");
             // SAFETY: message, connection, engine client, and version services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_client_failure" => {
@@ -1227,10 +1088,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "FAILURE rejected".to_string());
             let text = wide("FAILURE rejected");
             // SAFETY: all reached client-failure services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_netspeed_high" => {
@@ -1239,10 +1098,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "NETSPEED 7000".to_string());
             let text = wide("NETSPEED 7000");
             // SAFETY: all reached netspeed services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_netspeed_low" => {
@@ -1251,38 +1108,28 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "NETSPEED 1000".to_string());
             let text = wide("NETSPEED 1000");
             // SAFETY: all reached netspeed services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_have" => {
             sync_net_driver();
             level.base.net_driver = net_driver_ptr();
-            EXEC_COMMAND.with(|c| {
-                *c.borrow_mut() = "HAVE GUID=00000000000000000000000000000000".to_string()
-            });
+            EXEC_COMMAND.with(|c| *c.borrow_mut() = "HAVE GUID=00000000000000000000000000000000".to_string());
             let text = wide("HAVE GUID=00000000000000000000000000000000");
             // SAFETY: package-map and GUID parsing services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_skip" => {
             sync_net_driver();
             level.base.net_driver = net_driver_ptr();
-            EXEC_COMMAND.with(|c| {
-                *c.borrow_mut() = "SKIP GUID=00000000000000000000000000000000".to_string()
-            });
+            EXEC_COMMAND.with(|c| *c.borrow_mut() = "SKIP GUID=00000000000000000000000000000000".to_string());
             let text = wide("SKIP GUID=00000000000000000000000000000000");
             // SAFETY: package-map and GUID parsing services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_login_missing_response" => {
@@ -1293,10 +1140,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "LOGIN URL=?Name=Guest".to_string());
             let text = wide("LOGIN URL=?Name=Guest");
             // SAFETY: challenge and failure-response services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_login_precedence_false" => {
@@ -1308,10 +1153,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "LOGIN RESPONSE=0".to_string());
             let text = wide("LOGIN RESPONSE=0");
             // SAFETY: challenge and failure-response services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_login_success" => {
@@ -1324,10 +1167,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             REQUEST_URL.with(|url| url.borrow_mut().clear());
             let text = wide("LOGIN RESPONSE=1 URL=?Name=Guest");
             // SAFETY: challenge, request URL, PreLogin, and Welcome services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_text_login_prelogin_reject" => {
@@ -1341,10 +1182,8 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             REQUEST_URL.with(|url| url.borrow_mut().clear());
             let text = wide("LOGIN RESPONSE=1 URL=?Name=Guest");
             // SAFETY: challenge and PreLogin rejection services are mocked.
-            unsafe {
-                level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr())
-            }
-            .unwrap();
+            unsafe { level_net::notify_received_text(&s, level_ptr, connection_ptr(), text.as_ptr()) }
+                .unwrap();
             0
         }
         "net.notify_received_file" => {
@@ -1398,15 +1237,13 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             level.base.net_driver = 0x20 as *mut _;
             EXEC_NET_RESULT.with(|c| c.set(1));
             // SAFETY: the command is a live NUL-terminated TCHAR literal.
-            unsafe { level_net::exec(&s, level_ptr, wide("NETHANDLED").as_ptr(), 0x60 as _) }
-                .unwrap()
+            unsafe { level_net::exec(&s, level_ptr, wide("NETHANDLED").as_ptr(), 0x60 as _) }.unwrap()
         }
         "net.exec_demo_handled" => {
             level.base.demo_rec_driver = 0x30 as *mut _;
             EXEC_DEMO_RESULT.with(|c| c.set(1));
             // SAFETY: as above.
-            unsafe { level_net::exec(&s, level_ptr, wide("DEMOHANDLED").as_ptr(), 0x60 as _) }
-                .unwrap()
+            unsafe { level_net::exec(&s, level_ptr, wide("DEMOHANDLED").as_ptr(), 0x60 as _) }.unwrap()
         }
         "net.exec_unhandled" => {
             level.base.net_driver = 0x20 as *mut _;
@@ -1423,16 +1260,14 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
             DEMO_FILE.with(|c| c.set(true));
             DEMO_INIT_OK.with(|c| c.set(false));
             // SAFETY: scenario-owned inputs and mocked services remain live.
-            unsafe { level_net::exec(&s, level_ptr, wide("DEMOREC demo1").as_ptr(), 0x60 as _) }
-                .unwrap()
+            unsafe { level_net::exec(&s, level_ptr, wide("DEMOREC demo1").as_ptr(), 0x60 as _) }.unwrap()
         }
         "net.exec_demorec_started" => {
             EXEC_COMMAND.with(|c| *c.borrow_mut() = "DEMOREC demo2.dem".to_string());
             DEMO_FILE.with(|c| c.set(true));
             DEMO_INIT_OK.with(|c| c.set(true));
             // SAFETY: as above.
-            unsafe { level_net::exec(&s, level_ptr, wide("DEMOREC demo2.dem").as_ptr(), 0x60 as _) }
-                .unwrap()
+            unsafe { level_net::exec(&s, level_ptr, wide("DEMOREC demo2.dem").as_ptr(), 0x60 as _) }.unwrap()
         }
 
         "net.exec_demoplay_no_filename" => {
@@ -1584,9 +1419,7 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
         let travel = CLIENT_TRAVEL.with(|travel| travel.borrow().clone());
         lines.push(format!("client_travel\t{travel}"));
     }
-    if name == "net.notify_received_text_netspeed_high"
-        || name == "net.notify_received_text_netspeed_low"
-    {
+    if name == "net.notify_received_text_netspeed_high" || name == "net.notify_received_text_netspeed_low" {
         let speed = CONNECTION_MEM.with(|m| m.borrow().current_net_speed);
         NET_SPEED.with(|value| value.set(speed));
         NET_SPEED.with(|speed| lines.push(format!("net_speed\t{}", speed.get())));
@@ -1594,10 +1427,7 @@ fn run(name: &str) -> (Vec<String>, Option<i32>) {
     if name.starts_with("net.listen_") {
         let error = ERROR_TEXT.with(|value| value.borrow().clone());
         lines.push(format!("error_text\t{error}"));
-        lines.push(format!(
-            "net_driver\t{}",
-            u8::from(!level.base.net_driver.is_null())
-        ));
+        lines.push(format!("net_driver\t{}", u8::from(!level.base.net_driver.is_null())));
         if ret == 1 {
             LEVEL_INFO_MEM.with(|m| {
                 let li = m.borrow();
@@ -1670,18 +1500,9 @@ fn level_net_matches_oracle_fixture() {
         verify(&prev, &expect_records, expect_ret);
     }
 
-    let expected_net_scenarios = FIXTURE
-        .lines()
-        .filter(|line| line.starts_with("scenario\tnet."))
-        .count();
-    assert_eq!(
-        checked, expected_net_scenarios,
-        "all net scenarios were replayed"
-    );
-    assert_eq!(
-        expected_net_scenarios, 46,
-        "final fixture net scenario count"
-    );
+    let expected_net_scenarios = FIXTURE.lines().filter(|line| line.starts_with("scenario\tnet.")).count();
+    assert_eq!(checked, expected_net_scenarios, "all net scenarios were replayed");
+    assert_eq!(expected_net_scenarios, 46, "final fixture net scenario count");
 }
 
 unsafe extern "C" fn check_failed_with_pending_exception(
@@ -1699,9 +1520,7 @@ fn captured_check_failure_stops_network_body() {
     let mut level = unsafe { std::mem::zeroed::<ULevel>() };
     // SAFETY: the zeroed level fails its NetDriver check before any other service call.
     assert_eq!(
-        unsafe {
-            level_net::notify_accepting_connection(&s, (&mut level as *mut ULevel).cast::<c_void>())
-        },
+        unsafe { level_net::notify_accepting_connection(&s, (&mut level as *mut ULevel).cast::<c_void>()) },
         Err(ServiceFailure)
     );
 }

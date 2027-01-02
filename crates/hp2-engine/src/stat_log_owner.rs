@@ -5,8 +5,8 @@
 use crate::params::TChar;
 use hp2_abi::engine::generated::{
     AActor, AGameInfo, ALevelInfo, AMutator, APlayerPawn, APlayerReplicationInfo, AStatLog,
-    AStatLogEventSpecial2Params, AStatLogEventSpecialParams, AStatLogFile, TArrayRaw, UClass,
-    UFunction, ULevel, UObject,
+    AStatLogEventSpecial2Params, AStatLogEventSpecialParams, AStatLogFile, TArrayRaw, UClass, UFunction,
+    ULevel, UObject,
 };
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
@@ -47,55 +47,38 @@ const fn prop(
 }
 
 const fn bit_prop(name: &'static str, bit: usize, property_flags: u32) -> StartupProperty {
-    prop(
-        name,
-        StartupPropertyKind::Bool {
-            bit_mask: 1u32 << (bit % 32),
-        },
-        property_flags,
-        bit / 32 * 4,
-    )
+    prop(name, StartupPropertyKind::Bool { bit_mask: 1u32 << (bit % 32) }, property_flags, bit / 32 * 4)
 }
 
 const MUTATOR_PROPERTIES: &[StartupProperty] = &[
     prop(
         "NextMutator",
-        StartupPropertyKind::Object {
-            class: "Engine.Mutator",
-        },
+        StartupPropertyKind::Object { class: "Engine.Mutator" },
         0,
         std::mem::offset_of!(AMutator, next_mutator),
     ),
     prop(
         "NextDamageMutator",
-        StartupPropertyKind::Object {
-            class: "Engine.Mutator",
-        },
+        StartupPropertyKind::Object { class: "Engine.Mutator" },
         0,
         std::mem::offset_of!(AMutator, next_damage_mutator),
     ),
     prop(
         "NextMessageMutator",
-        StartupPropertyKind::Object {
-            class: "Engine.Mutator",
-        },
+        StartupPropertyKind::Object { class: "Engine.Mutator" },
         0,
         std::mem::offset_of!(AMutator, next_message_mutator),
     ),
     prop(
         "NextHUDMutator",
-        StartupPropertyKind::Object {
-            class: "Engine.Mutator",
-        },
+        StartupPropertyKind::Object { class: "Engine.Mutator" },
         0,
         std::mem::offset_of!(AMutator, next_hud_mutator),
     ),
     bit_prop("bHUDMutator", AMutator::B_HUD_MUTATOR_BIT, 0),
     prop(
         "DefaultWeapon",
-        StartupPropertyKind::Class {
-            meta_class: "Engine.Weapon",
-        },
+        StartupPropertyKind::Class { meta_class: "Engine.Weapon" },
         0,
         std::mem::offset_of!(AMutator, default_weapon),
     ),
@@ -103,19 +86,9 @@ const MUTATOR_PROPERTIES: &[StartupProperty] = &[
 
 const STAT_LOG_CONFIG: u32 = CPF_EDIT | CPF_CONFIG | CPF_GLOBAL_CONFIG;
 const STAT_LOG_PROPERTIES: &[StartupProperty] = &[
-    prop(
-        "Context",
-        StartupPropertyKind::Int,
-        0,
-        std::mem::offset_of!(AStatLog, context),
-    ),
+    prop("Context", StartupPropertyKind::Int, 0, std::mem::offset_of!(AStatLog, context)),
     bit_prop("bWorld", AStatLog::B_WORLD_BIT, 0),
-    prop(
-        "TimeStamp",
-        StartupPropertyKind::Float,
-        0,
-        std::mem::offset_of!(AStatLog, time_stamp),
-    ),
+    prop("TimeStamp", StartupPropertyKind::Float, 0, std::mem::offset_of!(AStatLog, time_stamp)),
     prop(
         "LocalStandard",
         StartupPropertyKind::String,
@@ -128,30 +101,10 @@ const STAT_LOG_PROPERTIES: &[StartupProperty] = &[
         CPF_EDIT,
         std::mem::offset_of!(AStatLog, world_standard),
     ),
-    prop(
-        "LogVersion",
-        StartupPropertyKind::String,
-        CPF_EDIT,
-        std::mem::offset_of!(AStatLog, log_version),
-    ),
-    prop(
-        "LogInfoURL",
-        StartupPropertyKind::String,
-        CPF_EDIT,
-        std::mem::offset_of!(AStatLog, log_info_url),
-    ),
-    prop(
-        "GameName",
-        StartupPropertyKind::String,
-        CPF_EDIT,
-        std::mem::offset_of!(AStatLog, game_name),
-    ),
-    prop(
-        "GameCreator",
-        StartupPropertyKind::String,
-        CPF_EDIT,
-        std::mem::offset_of!(AStatLog, game_creator),
-    ),
+    prop("LogVersion", StartupPropertyKind::String, CPF_EDIT, std::mem::offset_of!(AStatLog, log_version)),
+    prop("LogInfoURL", StartupPropertyKind::String, CPF_EDIT, std::mem::offset_of!(AStatLog, log_info_url)),
+    prop("GameName", StartupPropertyKind::String, CPF_EDIT, std::mem::offset_of!(AStatLog, game_name)),
+    prop("GameCreator", StartupPropertyKind::String, CPF_EDIT, std::mem::offset_of!(AStatLog, game_creator)),
     prop(
         "GameCreatorURL",
         StartupPropertyKind::String,
@@ -212,33 +165,14 @@ const STAT_LOG_PROPERTIES: &[StartupProperty] = &[
         STAT_LOG_CONFIG,
         std::mem::offset_of!(AStatLog, world_log_dir),
     ),
-    bit_prop(
-        "bWorldBatcherError",
-        AStatLog::B_WORLD_BATCHER_ERROR_BIT,
-        CPF_CONFIG | CPF_GLOBAL_CONFIG,
-    ),
+    bit_prop("bWorldBatcherError", AStatLog::B_WORLD_BATCHER_ERROR_BIT, CPF_CONFIG | CPF_GLOBAL_CONFIG),
 ];
 
 const STAT_LOG_FILE_PROPERTIES: &[StartupProperty] = &[
     bit_prop("bWatermark", AStatLogFile::B_WATERMARK_BIT, 0),
-    prop(
-        "LogAr",
-        StartupPropertyKind::Int,
-        0,
-        std::mem::offset_of!(AStatLogFile, log_ar),
-    ),
-    prop(
-        "StatLogFile",
-        StartupPropertyKind::String,
-        0,
-        std::mem::offset_of!(AStatLogFile, stat_log_file),
-    ),
-    prop(
-        "StatLogFinal",
-        StartupPropertyKind::String,
-        0,
-        std::mem::offset_of!(AStatLogFile, stat_log_final),
-    ),
+    prop("LogAr", StartupPropertyKind::Int, 0, std::mem::offset_of!(AStatLogFile, log_ar)),
+    prop("StatLogFile", StartupPropertyKind::String, 0, std::mem::offset_of!(AStatLogFile, stat_log_file)),
+    prop("StatLogFinal", StartupPropertyKind::String, 0, std::mem::offset_of!(AStatLogFile, stat_log_final)),
 ];
 
 static SIGCHLD_INSTALL: Once = Once::new();
@@ -255,10 +189,7 @@ impl Drop for Scope {
     }
 }
 
-fn with_context<T>(
-    access: CoreAccess<'_>,
-    body: impl FnOnce() -> Result<T, i32>,
-) -> RuntimeResult<T> {
+fn with_context<T>(access: CoreAccess<'_>, body: impl FnOnce() -> Result<T, i32>) -> RuntimeResult<T> {
     let mut context = Context {
         access: unsafe { std::mem::transmute::<CoreAccess<'_>, CoreAccess<'static>>(access) },
         error: RefCell::new(None),
@@ -310,29 +241,19 @@ unsafe extern "C" fn actor_level(actor: *mut c_void) -> *mut c_void {
     if actor.is_null() {
         return ptr::null_mut();
     }
-    unsafe {
-        ptr::addr_of_mut!((*actor.cast::<AActor>()).level)
-            .read_unaligned()
-            .cast()
-    }
+    unsafe { ptr::addr_of_mut!((*actor.cast::<AActor>()).level).read_unaligned().cast() }
 }
 unsafe extern "C" fn level_game(level: *mut c_void) -> *mut c_void {
     if level.is_null() {
         return ptr::null_mut();
     }
-    unsafe {
-        ptr::addr_of_mut!((*level.cast::<ALevelInfo>()).game)
-            .read_unaligned()
-            .cast()
-    }
+    unsafe { ptr::addr_of_mut!((*level.cast::<ALevelInfo>()).game).read_unaligned().cast() }
 }
 unsafe extern "C" fn level_not_dedicated(level: *mut c_void) -> i32 {
     if level.is_null() {
         return 0;
     }
-    i32::from(unsafe {
-        ptr::addr_of!((*level.cast::<ALevelInfo>()).net_mode).read_unaligned() != 1
-    })
+    i32::from(unsafe { ptr::addr_of!((*level.cast::<ALevelInfo>()).net_mode).read_unaligned() != 1 })
 }
 unsafe extern "C" fn game_external_batcher(game: *mut c_void) -> i32 {
     if game.is_null() {
@@ -356,12 +277,7 @@ unsafe extern "C" fn fstr_len(value: *mut c_void) -> i32 {
     if value.is_null() {
         return 0;
     }
-    unsafe {
-        ptr::addr_of!((*value.cast::<TArrayRaw>()).num)
-            .read_unaligned()
-            .saturating_sub(1)
-            .max(0)
-    }
+    unsafe { ptr::addr_of!((*value.cast::<TArrayRaw>()).num).read_unaligned().saturating_sub(1).max(0) }
 }
 unsafe extern "C" fn fstr_assign(value: *mut c_void, text: *const TChar) {
     boundary((), |access| {
@@ -418,11 +334,8 @@ unsafe extern "C" fn class_default(this: *mut c_void) -> *mut c_void {
         if this.is_null() {
             return Err(RuntimeError::new("Null StatLog class instance"));
         }
-        let class = unsafe {
-            ptr::addr_of!((*this.cast::<UObject>()).class)
-                .read_unaligned()
-                .cast::<UClass>()
-        };
+        let class =
+            unsafe { ptr::addr_of!((*this.cast::<UObject>()).class).read_unaligned().cast::<UClass>() };
         unsafe { access.default_object(class) }.map(|p| p.cast())
     })
 }
@@ -433,11 +346,7 @@ unsafe extern "C" fn static_default() -> *mut c_void {
     })
 }
 unsafe extern "C" fn get_world_error(this: *mut c_void) -> i32 {
-    if this.is_null() {
-        0
-    } else {
-        i32::from(unsafe { (*this.cast::<AStatLog>()).b_world_batcher_error() })
-    }
+    if this.is_null() { 0 } else { i32::from(unsafe { (*this.cast::<AStatLog>()).b_world_batcher_error() }) }
 }
 unsafe extern "C" fn set_world_error(this: *mut c_void, value: i32) {
     if !this.is_null() {
@@ -453,11 +362,7 @@ unsafe extern "C" fn save_config(this: *mut c_void) {
     });
 }
 unsafe extern "C" fn get_world(this: *mut c_void) -> i32 {
-    if this.is_null() {
-        0
-    } else {
-        i32::from(unsafe { (*this.cast::<AStatLog>()).b_world() })
-    }
+    if this.is_null() { 0 } else { i32::from(unsafe { (*this.cast::<AStatLog>()).b_world() }) }
 }
 unsafe extern "C" fn file_name(this: *mut c_void) -> *mut c_void {
     if this.is_null() {
@@ -477,9 +382,8 @@ unsafe extern "C" fn player_name(pawn: *mut c_void) -> *mut c_void {
     if pawn.is_null() {
         return ptr::null_mut();
     }
-    let pri = unsafe {
-        ptr::addr_of!((*pawn.cast::<APlayerPawn>()).base.player_replication_info).read_unaligned()
-    };
+    let pri =
+        unsafe { ptr::addr_of!((*pawn.cast::<APlayerPawn>()).base.player_replication_info).read_unaligned() };
     if pri.is_null() {
         ptr::null_mut()
     } else {
@@ -494,19 +398,11 @@ unsafe extern "C" fn player_secret(pawn: *mut c_void) -> *mut c_void {
     }
 }
 
-fn find_function(
-    access: CoreAccess<'_>,
-    object: *mut c_void,
-    name: &str,
-) -> RuntimeResult<*mut UFunction> {
+fn find_function(access: CoreAccess<'_>, object: *mut c_void, name: &str) -> RuntimeResult<*mut UFunction> {
     if object.is_null() {
         return Err(RuntimeError::new("Null StatLog event target"));
     }
-    let klass = unsafe {
-        ptr::addr_of!((*object.cast::<UObject>()).class)
-            .read_unaligned()
-            .cast::<UClass>()
-    };
+    let klass = unsafe { ptr::addr_of!((*object.cast::<UObject>()).class).read_unaligned().cast::<UClass>() };
     let name = access.intern_str(name, FindName::Find)?;
     let kind = access.native_class("Core.Function")?;
     let result = unsafe { access.find_field(klass.cast(), name, kind) };
@@ -521,30 +417,18 @@ unsafe extern "C" fn event_special_class(this: *mut c_void, id: *const TChar, ta
         if this.is_null() || id.is_null() || target.is_null() {
             return Err(RuntimeError::new("Invalid StatLog special event"));
         }
-        let target_class =
-            unsafe { ptr::addr_of!((*target.cast::<UObject>()).class).read_unaligned() };
+        let target_class = unsafe { ptr::addr_of!((*target.cast::<UObject>()).class).read_unaligned() };
         let mut target_name = unsafe { access.object_full_name(target_class.cast())? };
         if target_name.last() != Some(&0) {
             target_name.push(0)
         }
         let mut params = AStatLogEventSpecialParams {
-            special_id: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
-            special_param: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
+            special_id: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
+            special_param: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
         };
         let result = (|| {
             let id_text = unsafe {
-                std::slice::from_raw_parts(
-                    id.cast::<u32>(),
-                    hp2_core::unix_text::tchar_length(id.cast()) + 1,
-                )
+                std::slice::from_raw_parts(id.cast::<u32>(), hp2_core::unix_text::tchar_length(id.cast()) + 1)
             };
             unsafe {
                 access.assign_fstring(&mut params.special_id, id_text)?;
@@ -565,32 +449,15 @@ unsafe extern "C" fn event_special_class(this: *mut c_void, id: *const TChar, ta
         result.and(first).and(second)
     });
 }
-unsafe extern "C" fn event_special2(
-    this: *mut c_void,
-    id: *const TChar,
-    p1: *const TChar,
-    p2: *const TChar,
-) {
+unsafe extern "C" fn event_special2(this: *mut c_void, id: *const TChar, p1: *const TChar, p2: *const TChar) {
     boundary((), |access| {
         if this.is_null() || id.is_null() || p1.is_null() || p2.is_null() {
             return Err(RuntimeError::new("Invalid StatLog special event"));
         }
         let mut params = AStatLogEventSpecial2Params {
-            special_id: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
-            special_param: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
-            special_param2: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
+            special_id: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
+            special_param: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
+            special_param2: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
         };
         let result = (|| {
             for (destination, source) in [
@@ -631,14 +498,12 @@ unsafe extern "C" fn iterate_packages(
         let package_class = access.native_class("Core.Package")?;
         for index in 0..access.object_count() {
             let object = access.object_at(index);
-            if object.is_null()
-                || !unsafe { hp2_core::object_model::is_a(object.cast(), class_class.cast()) }
+            if object.is_null() || !unsafe { hp2_core::object_model::is_a(object.cast(), class_class.cast()) }
             {
                 continue;
             }
             let outer = unsafe { ptr::addr_of!((*object).outer).read_unaligned() };
-            if outer.is_null()
-                || !unsafe { hp2_core::object_model::is_a(outer.cast(), package_class.cast()) }
+            if outer.is_null() || !unsafe { hp2_core::object_model::is_a(outer.cast(), package_class.cast()) }
             {
                 return Err(RuntimeError::new("StatLog class outer is not a package"));
             }
@@ -669,11 +534,7 @@ unsafe extern "C" fn package_full_name(package: *mut c_void) -> *const TChar {
 static DLL_EXT_MACOS: [TChar; 7] = [46, 100, 121, 108, 105, 98, 0];
 static DLL_EXT_OTHER: [TChar; 4] = [46, 115, 111, 0];
 unsafe extern "C" fn dll_ext() -> *const TChar {
-    if cfg!(target_os = "macos") {
-        DLL_EXT_MACOS.as_ptr()
-    } else {
-        DLL_EXT_OTHER.as_ptr()
-    }
+    if cfg!(target_os = "macos") { DLL_EXT_MACOS.as_ptr() } else { DLL_EXT_OTHER.as_ptr() }
 }
 fn emit_logf(access: CoreAccess<'_>, text: &[u32]) -> RuntimeResult<()> {
     let category = access.intern_str("Log", FindName::Find)?;
@@ -701,16 +562,9 @@ fn emit_stat_log_text(text: *const TChar) {
 unsafe extern "C" fn requesting_exit() {
     hp2_core::unix_signal::set_exit_requested(true)
 }
-unsafe extern "C" fn proc_create(
-    url: *const TChar,
-    params: *const TChar,
-    _show: i32,
-) -> *mut c_void {
+unsafe extern "C" fn proc_create(url: *const TChar, params: *const TChar, _show: i32) -> *mut c_void {
     boundary(ptr::null_mut(), |access| {
-        let mut message = b"Create Proc: "
-            .iter()
-            .map(|byte| u32::from(*byte))
-            .collect::<Vec<_>>();
+        let mut message = b"Create Proc: ".iter().map(|byte| u32::from(*byte)).collect::<Vec<_>>();
         for (index, text) in [url, params].into_iter().enumerate() {
             if index != 0 {
                 message.push(32);
@@ -726,21 +580,16 @@ unsafe extern "C" fn proc_create(
             allocate: unix_allocate,
             fatal: unix_fatal,
         };
-        let command = unsafe {
-            hp2_core::unix_process::build_proc_command(&services, url.cast(), params.cast())
-        }
-        .map_err(|status| {
-            RuntimeError::new("StatLog process command failed").with_context(&status.to_string())
-        })?;
+        let command =
+            unsafe { hp2_core::unix_process::build_proc_command(&services, url.cast(), params.cast()) }
+                .map_err(|status| {
+                    RuntimeError::new("StatLog process command failed").with_context(&status.to_string())
+                })?;
         // Canonical Core has no separate appPlatformInit callback; install the same
         // process reaper exactly once at the first platform process-launch seam.
         SIGCHLD_INSTALL.call_once(hp2_core::unix_process::install_sigchld_handler);
         let pid = unsafe { hp2_core::unix_process::create_proc(command) };
-        Ok(if pid < 0 {
-            ptr::null_mut()
-        } else {
-            pid as usize as *mut c_void
-        })
+        Ok(if pid < 0 { ptr::null_mut() } else { pid as usize as *mut c_void })
     })
 }
 unsafe extern "C" fn proc_return_code(handle: *mut c_void, rc: *mut i32) -> i32 {
@@ -748,8 +597,7 @@ unsafe extern "C" fn proc_return_code(handle: *mut c_void, rc: *mut i32) -> i32 
         if rc.is_null() {
             return Err(RuntimeError::new("Null StatLog process return code"));
         }
-        let Some(code) = hp2_core::unix_process::get_proc_return_code(handle as usize as u64)
-        else {
+        let Some(code) = hp2_core::unix_process::get_proc_return_code(handle as usize as u64) else {
             return Ok(0);
         };
         unsafe { rc.write(code) };
@@ -802,11 +650,7 @@ unsafe extern "C" fn raise(status: i32, expr: *const c_void, line: i32) -> i32 {
     }
     remember(ctx, error)
 }
-unsafe extern "C" fn unix_allocate(
-    _opaque: *mut c_void,
-    size: usize,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn unix_allocate(_opaque: *mut c_void, size: usize, out: *mut *mut c_void) -> i32 {
     if out.is_null() {
         return 1;
     }
@@ -879,9 +723,7 @@ static SERVICES: crate::stat_log::StatLogServices = crate::stat_log::StatLogServ
 fn policy_error(error: crate::stat_log::StatLogError) -> RuntimeError {
     match error {
         crate::stat_log::StatLogError::CheckFailed(expr) => RuntimeError::new(expr),
-        crate::stat_log::StatLogError::FileMissing => {
-            RuntimeError::new("Could not open StatLog file")
-        }
+        crate::stat_log::StatLogError::FileMissing => RuntimeError::new("Could not open StatLog file"),
         crate::stat_log::StatLogError::Md5Overflow => {
             RuntimeError::new("UTF-16LE text exceeds the 32-bit MD5 contract")
         }
@@ -969,13 +811,7 @@ pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[
     },
 ];
 unsafe fn init_string(array: *mut TArrayRaw) {
-    unsafe {
-        array.write_unaligned(TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        })
-    }
+    unsafe { array.write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }) }
 }
 unsafe fn destroy_string(access: CoreAccess<'_>, array: *mut TArrayRaw) -> RuntimeResult<()> {
     let a = unsafe { array.read_unaligned() };
@@ -1012,10 +848,7 @@ unsafe fn construct_stat_log(access: CoreAccess<'_>, object: *mut UObject) -> Ru
     }
     Ok(())
 }
-unsafe fn construct_stat_log_file(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+unsafe fn construct_stat_log_file(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe { construct_stat_log(access, object)? };
     let file = object.cast::<AStatLogFile>();
     unsafe {
@@ -1056,9 +889,10 @@ unsafe fn finalize_stat_log(access: CoreAccess<'_>, object: *mut UObject) -> Run
     let mut fields_result = Ok(());
     for field in fields {
         if let Err(error) = unsafe { destroy_string(access, field) }
-            && fields_result.is_ok() {
-                fields_result = Err(error);
-            }
+            && fields_result.is_ok()
+        {
+            fields_result = Err(error);
+        }
     }
     runtime.and(fields_result)
 }

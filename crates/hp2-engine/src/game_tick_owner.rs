@@ -9,12 +9,12 @@ pub(crate) fn static_tick(access: CoreAccess<'_>) -> RuntimeResult<()> {
 
 /// Advances the one cache owner installed in the canonical EngineState.
 pub(crate) fn cache_tick(access: CoreAccess<'_>) -> RuntimeResult<()> {
-    let state = access.owner_context::<crate::core_owner::EngineState>()
+    let state = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("UGameEngine Tick has no canonical Engine owner"))?;
-    let mut cache = state.cache.try_borrow_mut()
-        .map_err(|_| RuntimeError::new("Engine cache tick reentered"))?;
-    let cache = cache.as_mut()
-        .ok_or_else(|| RuntimeError::new("Engine cache is unavailable during Tick"))?;
+    let mut cache =
+        state.cache.try_borrow_mut().map_err(|_| RuntimeError::new("Engine cache tick reentered"))?;
+    let cache = cache.as_mut().ok_or_else(|| RuntimeError::new("Engine cache is unavailable during Tick"))?;
     cache.tick(access);
     Ok(())
 }
@@ -54,7 +54,9 @@ pub(crate) fn log_all_windows_closed(access: CoreAccess<'_>) -> RuntimeResult<()
     access.emit_log(category, hp2_core::lit!("All Windows Closed"))
 }
 
-pub(crate) unsafe fn string_nonempty(value: *mut hp2_abi::engine::generated::TArrayRaw) -> RuntimeResult<i32> {
+pub(crate) unsafe fn string_nonempty(
+    value: *mut hp2_abi::engine::generated::TArrayRaw,
+) -> RuntimeResult<i32> {
     if value.is_null() {
         return Err(RuntimeError::new("Null canonical FString"));
     }
@@ -207,7 +209,8 @@ pub(crate) unsafe fn viewport_travel_is_restart(
 // ---------------------------------------------------------------------------
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, TArrayRaw, TMapStringString, UEngine, UField, UGameEngine, ULevel, UPendingLevel, UProperty, UStruct, UViewport,
+    AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, TArrayRaw, TMapStringString, UEngine, UField,
+    UGameEngine, ULevel, UPendingLevel, UProperty, UStruct, UViewport,
 };
 use std::ffi::CStr;
 use std::ptr;
@@ -258,15 +261,21 @@ impl<'a> CoreGameTickOps<'a> {
     }
 }
 
-
 /// Source `Object->IsA(Class)` for a canonical class path.
-unsafe fn is_kind(access: CoreAccess<'_>, object: *mut std::ffi::c_void, class_name: &str) -> RuntimeResult<bool> {
+unsafe fn is_kind(
+    access: CoreAccess<'_>,
+    object: *mut std::ffi::c_void,
+    class_name: &str,
+) -> RuntimeResult<bool> {
     let class = access.native_class(class_name)?;
     Ok(unsafe { hp2_core::object_model::is_a(object, class.cast()) })
 }
 
 /// Source `ExportTravel(FOutputDevice& Out, AActor* Actor)` into Core text.
-unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine::generated::AActor) -> RuntimeResult<Vec<u32>> {
+unsafe fn export_travel_text(
+    access: CoreAccess<'_>,
+    actor: *mut hp2_abi::engine::generated::AActor,
+) -> RuntimeResult<Vec<u32>> {
     use hp2_abi::engine::generated::UObject;
     let mut text: Vec<u32> = Vec::new();
     if actor.is_null() {
@@ -291,30 +300,31 @@ unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine
         // PlayerPawn.CurrentGameState) must export too.
         let mut scope = class.cast::<UStruct>();
         while !scope.is_null() {
-        let mut link = unsafe {
-            ptr::addr_of!((*scope).children).read_unaligned()
-        }.cast::<UField>();
-        while !link.is_null() {
-            let property = link.cast::<UProperty>();
-            let flags = unsafe { ptr::addr_of!((*property).property_flags).read_unaligned() };
-            if flags & CPF_TRAVEL != 0 {
-                let dimension = unsafe { ptr::addr_of!((*property).array_dim).read_unaligned() };
-                let mut index = 0;
-                while index < dimension {
-                    // `UProperty::ExportText(Index, ...)`: empty text skips the property.
-                    let value = unsafe {
-                        access.property_export_text_indexed(
-                            property,
-                            actor.cast(),
-                            defaults.cast(),
-                            index,
-                            CPF_TRAVEL,
-                        )
-                    };
-                    if let Ok(value) = value
-                        && value.iter().any(|unit| *unit != 0) {
+            let mut link = unsafe { ptr::addr_of!((*scope).children).read_unaligned() }.cast::<UField>();
+            while !link.is_null() {
+                let property = link.cast::<UProperty>();
+                let flags = unsafe { ptr::addr_of!((*property).property_flags).read_unaligned() };
+                if flags & CPF_TRAVEL != 0 {
+                    let dimension = unsafe { ptr::addr_of!((*property).array_dim).read_unaligned() };
+                    let mut index = 0;
+                    while index < dimension {
+                        // `UProperty::ExportText(Index, ...)`: empty text skips the property.
+                        let value = unsafe {
+                            access.property_export_text_indexed(
+                                property,
+                                actor.cast(),
+                                defaults.cast(),
+                                index,
+                                CPF_TRAVEL,
+                            )
+                        };
+                        if let Ok(value) = value
+                            && value.iter().any(|unit| *unit != 0)
+                        {
                             let name = unsafe {
-                                access.name_text(i32::from_ne_bytes(ptr::addr_of!((*link.cast::<UObject>()).name).read_unaligned()))?
+                                access.name_text(i32::from_ne_bytes(
+                                    ptr::addr_of!((*link.cast::<UObject>()).name).read_unaligned(),
+                                ))?
                             };
                             text.extend(name.iter().copied().take_while(|unit| *unit != 0));
                             if dimension != 1 {
@@ -334,29 +344,29 @@ unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine
                             };
                             let mut wrote_reference = false;
                             if is_object_ref {
-                                let object_property_ptr = property.cast::<hp2_abi::engine::generated::UObjectProperty>();
+                                let object_property_ptr =
+                                    property.cast::<hp2_abi::engine::generated::UObjectProperty>();
                                 let value_class = unsafe {
                                     ptr::addr_of!((*object_property_ptr).property_class).read_unaligned()
                                 };
                                 if !value_class.is_null()
                                     && unsafe {
-                                        hp2_core::object_model::is_child_of(
-                                            value_class,
-                                            actor_class.cast(),
-                                        )
+                                        hp2_core::object_model::is_child_of(value_class, actor_class.cast())
                                     }
                                 {
-                                    let offset = unsafe { ptr::addr_of!((*property).offset).read_unaligned() };
-                                    let stride = unsafe { ptr::addr_of!((*property).element_size).read_unaligned() };
+                                    let offset =
+                                        unsafe { ptr::addr_of!((*property).offset).read_unaligned() };
+                                    let stride =
+                                        unsafe { ptr::addr_of!((*property).element_size).read_unaligned() };
                                     let address = unsafe {
                                         actor.cast::<u8>().add(
-                                            usize::try_from(offset).map_err(|_| RuntimeError::new("Invalid export offset"))?
+                                            usize::try_from(offset)
+                                                .map_err(|_| RuntimeError::new("Invalid export offset"))?
                                                 + usize::try_from(index.saturating_mul(stride)).unwrap_or(0),
                                         )
                                     };
-                                    let referenced = unsafe {
-                                        ptr::read_unaligned(address.cast::<*mut UObject>())
-                                    };
+                                    let referenced =
+                                        unsafe { ptr::read_unaligned(address.cast::<*mut UObject>()) };
                                     if referenced.is_null() {
                                         text.extend("None".chars().map(u32::from));
                                     } else {
@@ -373,12 +383,16 @@ unsafe fn export_travel_text(access: CoreAccess<'_>, actor: *mut hp2_abi::engine
                             }
                             text.extend("\r\n".chars().map(u32::from));
                         }
-                    index += 1;
+                        index += 1;
+                    }
                 }
+                link = unsafe { ptr::addr_of!((*link).next).read_unaligned() }.cast::<UField>();
             }
-            link = unsafe { ptr::addr_of!((*link).next).read_unaligned() }.cast::<UField>();
-        }
-        scope = unsafe { ptr::addr_of!((*scope.cast::<hp2_abi::engine::generated::UField>()).super_field).read_unaligned() }.cast::<UStruct>();
+            scope = unsafe {
+                ptr::addr_of!((*scope.cast::<hp2_abi::engine::generated::UField>()).super_field)
+                    .read_unaligned()
+            }
+            .cast::<UStruct>();
         }
     }
     text.extend("}\r\n".chars().map(u32::from));
@@ -394,12 +408,7 @@ struct CorePendingTickOps<'a> {
 
 impl crate::net_pending::PendingTickOps for CorePendingTickOps<'_> {
     type Error = RuntimeError;
-    fn check(
-        &mut self,
-        valid: bool,
-        expression: &CStr,
-        line: i32,
-    ) -> RuntimeResult<()> {
+    fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> RuntimeResult<()> {
         if valid {
             Ok(())
         } else {
@@ -411,24 +420,14 @@ impl crate::net_pending::PendingTickOps for CorePendingTickOps<'_> {
         let key = key.to_string_lossy();
         let mut units: Vec<u32> = key.chars().map(u32::from).collect();
         units.push(0);
-        let mut text = self.access.localize_text(
-            hp2_core::lit!("Errors"),
-            &units,
-            None,
-            None,
-            false,
-        )?;
+        let mut text = self.access.localize_text(hp2_core::lit!("Errors"), &units, None, None, false)?;
         if text.last().copied() != Some(0) {
             text.push(0);
         }
         self.retained.push(text);
         Ok(self.retained.last().expect("retained text was just appended").as_ptr())
     }
-    fn assign_fstring(
-        &mut self,
-        destination: *mut TArrayRaw,
-        text: *const u32,
-    ) -> RuntimeResult<()> {
+    fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> RuntimeResult<()> {
         if text.is_null() {
             return Err(RuntimeError::new("Null pending-level localized text"));
         }
@@ -436,12 +435,7 @@ impl crate::net_pending::PendingTickOps for CorePendingTickOps<'_> {
         while unsafe { *text.add(length) } != 0 {
             length += 1;
         }
-        unsafe {
-            self.access.assign_fstring(
-                destination,
-                std::slice::from_raw_parts(text, length + 1),
-            )
-        }
+        unsafe { self.access.assign_fstring(destination, std::slice::from_raw_parts(text, length + 1)) }
     }
     fn driver_tick(&mut self, driver: *mut std::ffi::c_void, delta: f32) -> RuntimeResult<()> {
         unsafe { crate::network_owner::tick_dispatch(self.access, driver.cast(), delta) }
@@ -449,11 +443,7 @@ impl crate::net_pending::PendingTickOps for CorePendingTickOps<'_> {
     fn driver_flush(&mut self, driver: *mut std::ffi::c_void) -> RuntimeResult<()> {
         unsafe { crate::network_owner::tick_flush(self.access, driver.cast()) }
     }
-    fn log_connection(
-        &mut self,
-        connection: *mut std::ffi::c_void,
-        text: *const u32,
-    ) -> RuntimeResult<()> {
+    fn log_connection(&mut self, connection: *mut std::ffi::c_void, text: *const u32) -> RuntimeResult<()> {
         if connection.is_null() {
             return Err(RuntimeError::new("Pending tick has no server connection"));
         }
@@ -502,9 +492,7 @@ unsafe fn pending_load_scope(access: CoreAccess<'_>, engine: *mut UGameEngine) -
     let mut continuation = Ok(());
     if allowed {
         if error.num > 1 && !error.data.is_null() {
-            let message = unsafe {
-                std::slice::from_raw_parts(error.data.cast::<u32>(), error.num as usize)
-            };
+            let message = unsafe { std::slice::from_raw_parts(error.data.cast::<u32>(), error.num as usize) };
             let mut localized = access.localize_text(
                 hp2_core::lit!("Errors"),
                 hp2_core::lit!("ConnectionFailed"),
@@ -528,18 +516,23 @@ unsafe fn pending_load_scope(access: CoreAccess<'_>, engine: *mut UGameEngine) -
             for target in [level, entry] {
                 if !target.is_null() {
                     let info = unsafe { crate::package_map_level_owner::level_info(target)? };
-                    unsafe { (*info).level_action = LEVACT_LOADING as u8; }
+                    unsafe {
+                        (*info).level_action = LEVACT_LOADING as u8;
+                    }
                 }
             }
             let client = unsafe { ptr::addr_of!((*engine).client).read_unaligned() };
             if !client.is_null() {
-                continuation = unsafe { crate::platform_owner::client_tick(access, client.cast::<hp2_abi::engine::generated::USDLClient>()) };
+                continuation = unsafe {
+                    crate::platform_owner::client_tick(
+                        access,
+                        client.cast::<hp2_abi::engine::generated::USDLClient>(),
+                    )
+                };
             }
             if continuation.is_ok() {
                 let mut ops = CorePendingTickOps { access, retained: Vec::new() };
-                continuation = unsafe {
-                    crate::net_pending::send_join_with(&mut ops, pending.cast())
-                };
+                continuation = unsafe { crate::net_pending::send_join_with(&mut ops, pending.cast()) };
             }
             if continuation.is_ok() {
                 unsafe {
@@ -567,15 +560,17 @@ unsafe fn build_travel_info(
     // `TravelInfo = E->GLevel->TravelInfo;` (modes 0 and 1).
     if mode == 0 || mode == 1 {
         let source = unsafe { ptr::addr_of!((*level).travel_info) };
-        unsafe { crate::level_owner::assign_travel_map(access, &mut map, source)?; }
+        unsafe {
+            crate::level_owner::assign_travel_map(access, &mut map, source)?;
+        }
     }
     if mode == 1 {
         for (_, actor) in players()? {
             let text = unsafe { export_travel_text(access, actor)? };
             let info = unsafe {
-                ptr::addr_of!((*actor.cast::<APlayerPawn>()).base.player_replication_info)
-                    .read_unaligned()
-            }.cast::<APlayerReplicationInfo>();
+                ptr::addr_of!((*actor.cast::<APlayerPawn>()).base.player_replication_info).read_unaligned()
+            }
+            .cast::<APlayerReplicationInfo>();
             if info.is_null() {
                 continue;
             }
@@ -583,10 +578,10 @@ unsafe fn build_travel_info(
             if key.num <= 0 || key.data.is_null() {
                 return Err(RuntimeError::new("Travel player has no PlayerName"));
             }
-            let key_units = unsafe {
-                std::slice::from_raw_parts(key.data.cast::<u32>(), key.num as usize)
-            };
-            unsafe { crate::level_owner::insert_travel_map(access, &mut map, key_units, &text)?; }
+            let key_units = unsafe { std::slice::from_raw_parts(key.data.cast::<u32>(), key.num as usize) };
+            unsafe {
+                crate::level_owner::insert_travel_map(access, &mut map, key_units, &text)?;
+            }
         }
     }
     Ok(map)
@@ -609,7 +604,8 @@ unsafe fn server_switch_travel(
     }
     {
         let mut message: Vec<u32> = "Server switch level: ".chars().map(u32::from).collect();
-        let units = unsafe { std::slice::from_raw_parts(next_url.data.cast::<u32>(), next_url.num.max(0) as usize) };
+        let units =
+            unsafe { std::slice::from_raw_parts(next_url.data.cast::<u32>(), next_url.num.max(0) as usize) };
         message.extend(units.iter().copied().take_while(|unit| *unit != 0));
         let category = access.intern_str("Log", FindName::Add)?;
         access.emit_log(category, &message)?;
@@ -706,11 +702,13 @@ unsafe fn client_travel_browse(
         let mut message: Vec<u32> = "Export travel for: ".chars().map(u32::from).collect();
         let info = unsafe {
             ptr::addr_of!((*actor.cast::<APlayerPawn>()).base.player_replication_info).read_unaligned()
-        }.cast::<APlayerReplicationInfo>();
+        }
+        .cast::<APlayerReplicationInfo>();
         if !info.is_null() {
             let name = unsafe { ptr::addr_of!((*info).player_name).read_unaligned() };
             if !name.data.is_null() {
-                let units = unsafe { std::slice::from_raw_parts(name.data.cast::<u32>(), name.num.max(0) as usize) };
+                let units =
+                    unsafe { std::slice::from_raw_parts(name.data.cast::<u32>(), name.num.max(0) as usize) };
                 message.extend(units.iter().copied().take_while(|unit| *unit != 0));
             }
         }
@@ -718,11 +716,7 @@ unsafe fn client_travel_browse(
         access.emit_log(category, &message)?;
     }
     let players = || -> RuntimeResult<Vec<(usize, *mut hp2_abi::engine::generated::AActor)>> {
-        if mode == 1 && !actor.is_null() {
-            Ok(vec![(0, actor.cast::<AActor>())])
-        } else {
-            Ok(Vec::new())
-        }
+        if mode == 1 && !actor.is_null() { Ok(vec![(0, actor.cast::<AActor>())]) } else { Ok(Vec::new()) }
     };
     let mut map = unsafe { build_travel_info(access, engine, level, mode, players)? };
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
@@ -830,11 +824,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("cache_tick");
         cache_tick(self.access)
     }
-    unsafe fn level_tick_all(
-        &self,
-        level: *mut std::ffi::c_void,
-        delta: f32,
-    ) -> RuntimeResult<()> {
+    unsafe fn level_tick_all(&self, level: *mut std::ffi::c_void, delta: f32) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("level_tick");
         unsafe { crate::level_tick_owner::tick_all(self.access, level.cast::<ULevel>(), delta) }
     }
@@ -850,22 +840,14 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
     unsafe fn set_g_repair_save_slot(&self, value: i32) -> RuntimeResult<()> {
         set_repair_save_slot(self.access, value)
     }
-    unsafe fn engine_save_game(
-        &self,
-        engine: *mut std::ffi::c_void,
-        slot: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn engine_save_game(&self, engine: *mut std::ffi::c_void, slot: i32) -> RuntimeResult<()> {
         let engine = self.engine(engine)?;
         unsafe { crate::game_engine_owner::save_game(self.access, engine, slot) }
     }
     unsafe fn log_save_repair(&self, slot: i32) -> RuntimeResult<()> {
         self.log_line(&format!("Save repair completed: {slot}"))
     }
-    unsafe fn make_directory(
-        &self,
-        path: *const std::ffi::c_void,
-        tree: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn make_directory(&self, path: *const std::ffi::c_void, tree: i32) -> RuntimeResult<()> {
         // `GFileManager->MakeDirectory(Path, Tree)`: the source ignores the boolean.
         let path = unsafe { crate::game_save_owner::path_from_wide(path.cast())? };
         let result = if tree != 0 { std::fs::create_dir_all(&path) } else { std::fs::create_dir(&path) };
@@ -886,30 +868,21 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         let path = unsafe { crate::game_save_owner::path_from_wide(filename.cast::<u32>())? };
         self.log_line(&format!("Saving game...(before call) Filename: {}", path.display()))
     }
-    unsafe fn engine_exec_restart_sounds(
-        &self,
-        engine: *mut std::ffi::c_void,
-    ) -> RuntimeResult<()> {
+    unsafe fn engine_exec_restart_sounds(&self, engine: *mut std::ffi::c_void) -> RuntimeResult<()> {
         let engine = self.engine(engine)?;
         let mut output = |message: &[u32]| -> RuntimeResult<()> {
             let category = self.access.intern_str("Log", FindName::Add)?;
             self.access.emit_log(category, message)
         };
         let command = hp2_core::lit!("RestartSounds");
-        let _ = unsafe {
-            crate::game_exec_owner::exec(self.access, engine, command.as_ptr(), &mut output)?
-        };
+        let _ = unsafe { crate::game_exec_owner::exec(self.access, engine, command.as_ptr(), &mut output)? };
         Ok(())
     }
     unsafe fn engine_flush(&self, engine: *mut std::ffi::c_void) -> RuntimeResult<()> {
         let engine = self.engine(engine)?;
         unsafe { crate::engine_owner::flush(self.access, engine.cast::<UEngine>(), true) }
     }
-    unsafe fn server_switch_travel(
-        &self,
-        engine: *mut std::ffi::c_void,
-        mode: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn server_switch_travel(&self, engine: *mut std::ffi::c_void, mode: i32) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("server_travel");
         let engine = self.engine(engine)?;
         unsafe { server_switch_travel(self.access, engine, mode) }
@@ -924,23 +897,13 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         let engine = self.engine(engine)?;
         unsafe { client_travel_browse(self.access, engine, viewport.cast::<UViewport>(), mode) }
     }
-    unsafe fn level_info_next_url_is_restart(
-        &self,
-        info: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> { unsafe {
-        level_info_next_url_is_restart(info.cast::<ALevelInfo>())
-    }}
-    unsafe fn viewport_travel_is_restart(
-        &self,
-        viewport: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> { unsafe {
-        viewport_travel_is_restart(viewport.cast::<UViewport>())
-    }}
-    unsafe fn pending_tick(
-        &self,
-        pending: *mut std::ffi::c_void,
-        delta: f32,
-    ) -> RuntimeResult<()> {
+    unsafe fn level_info_next_url_is_restart(&self, info: *mut std::ffi::c_void) -> RuntimeResult<i32> {
+        unsafe { level_info_next_url_is_restart(info.cast::<ALevelInfo>()) }
+    }
+    unsafe fn viewport_travel_is_restart(&self, viewport: *mut std::ffi::c_void) -> RuntimeResult<i32> {
+        unsafe { viewport_travel_is_restart(viewport.cast::<UViewport>()) }
+    }
+    unsafe fn pending_tick(&self, pending: *mut std::ffi::c_void, delta: f32) -> RuntimeResult<()> {
         unsafe { pending_tick(self.access, pending, delta) }
     }
     unsafe fn pending_set_failure_progress(
@@ -970,21 +933,18 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         let error = unsafe { ptr::addr_of!((*pending).error).read_unaligned() };
         let defaults = crate::url_owner::UrlOwner::current_defaults(self.access)?;
         let url = unsafe {
-            crate::url_owner::UrlOwner::string(
-                self.access,
-                &defaults,
-                ptr::addr_of!((*pending).url),
-                true,
-            )?
+            crate::url_owner::UrlOwner::string(self.access, &defaults, ptr::addr_of!((*pending).url), true)?
         };
         let mut message: Vec<u32> = Vec::new();
         if !url.data.is_null() {
-            let units = unsafe { std::slice::from_raw_parts(url.data.cast::<u32>(), url.num.max(0) as usize) };
+            let units =
+                unsafe { std::slice::from_raw_parts(url.data.cast::<u32>(), url.num.max(0) as usize) };
             message.extend(units.iter().copied().take_while(|unit| *unit != 0));
         }
         message.push(u32::from(b' '));
         if !error.data.is_null() {
-            let units = unsafe { std::slice::from_raw_parts(error.data.cast::<u32>(), error.num.max(0) as usize) };
+            let units =
+                unsafe { std::slice::from_raw_parts(error.data.cast::<u32>(), error.num.max(0) as usize) };
             message.extend(units.iter().copied().take_while(|unit| *unit != 0));
         }
         let mut owned = url;
@@ -1035,7 +995,12 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
     }
     unsafe fn client_tick(&self, client: *mut std::ffi::c_void) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("client_tick_draw");
-        unsafe { crate::platform_owner::client_tick(self.access, client.cast::<hp2_abi::engine::generated::USDLClient>()) }
+        unsafe {
+            crate::platform_owner::client_tick(
+                self.access,
+                client.cast::<hp2_abi::engine::generated::USDLClient>(),
+            )
+        }
     }
     unsafe fn viewport_event_view_flash(
         &self,
@@ -1056,11 +1021,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         delta: &mut f32,
     ) -> RuntimeResult<i32> {
         let engine = self.engine(engine)?;
-        let mut event = hp2_abi::engine::generated::FReplayInputEvent {
-            i_key: 0,
-            state: 0,
-            delta: 0.0,
-        };
+        let mut event = hp2_abi::engine::generated::FReplayInputEvent { i_key: 0, state: 0, delta: 0.0 };
         let ok = unsafe {
             crate::replay_owner::serialize_frame_input(
                 self.access,
@@ -1082,9 +1043,7 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         key: i32,
     ) -> RuntimeResult<()> {
         let engine = self.engine(engine)?;
-        let handled = unsafe {
-            crate::uengine::key_core(self.access, viewport.cast::<UViewport>(), key)?
-        };
+        let handled = unsafe { crate::uengine::key_core(self.access, viewport.cast::<UViewport>(), key)? };
         if handled && unsafe { crate::replay_owner::recording(&(*engine).replay) } {
             let _ = unsafe {
                 crate::replay_owner::serialize_frame_input_write(
@@ -1105,93 +1064,76 @@ impl crate::game_tick::tick::TickOps for CoreGameTickOps<'_> {
         key: i32,
         state: i32,
         delta: f32,
-    ) -> RuntimeResult<()> { unsafe {
-        let engine = self.engine(engine)?;
-        let replay = ptr::addr_of_mut!((*engine).replay);
+    ) -> RuntimeResult<()> {
+        unsafe {
+            let engine = self.engine(engine)?;
+            let replay = ptr::addr_of_mut!((*engine).replay);
 
-        // Special pause toggle on the Delete key.
-        if state == IST_PRESS && key == IK_DELETE {
-            let level = { ptr::addr_of!((*engine).g_level).read_unaligned() }.cast::<ULevel>();
-            if level.is_null() {
-                return Err(RuntimeError::new("InputEvent special pause has no GLevel"));
+            // Special pause toggle on the Delete key.
+            if state == IST_PRESS && key == IK_DELETE {
+                let level = { ptr::addr_of!((*engine).g_level).read_unaligned() }.cast::<ULevel>();
+                if level.is_null() {
+                    return Err(RuntimeError::new("InputEvent special pause has no GLevel"));
+                }
+                // `Level->bInSpecialPauseMode = !Level->bInSpecialPauseMode;`
+                let paused = { ptr::addr_of!((*level).b_in_special_pause_mode).read_unaligned() };
+                {
+                    ptr::addr_of_mut!((*level).b_in_special_pause_mode)
+                        .write_unaligned(i32::from(paused == 0));
+                }
             }
-            // `Level->bInSpecialPauseMode = !Level->bInSpecialPauseMode;`
-            let paused = {
-                ptr::addr_of!((*level).b_in_special_pause_mode).read_unaligned()
-            };
+
+            if { crate::replay_owner::replaying(replay) } && !{ crate::replay_owner::in_replay(replay) } {
+                // Ignore real input, except for replay control keys.
+                if state == IST_PRESS && key == IK_ESCAPE {
+                    let _ = { crate::replay_owner::stop(self.access, replay)? };
+                } else if state == IST_PRESS && key == IK_PAUSE {
+                    let paused = { crate::replay_owner::paused(replay) };
+                    crate::replay_owner::pause(replay, !paused, 0);
+                } else if state == IST_PRESS && key == IK_SCROLL_LOCK && {
+                    crate::replay_owner::paused(replay)
+                } {
+                    crate::replay_owner::pause(replay, true, 1);
+                }
+                return Ok(());
+            } else if { crate::replay_owner::recording(replay) } && state == IST_PRESS && key == IK_BACKSLASH
             {
-                ptr::addr_of_mut!((*level).b_in_special_pause_mode)
-                    .write_unaligned(i32::from(paused == 0));
-            }
-        }
-
-        if { crate::replay_owner::replaying(replay) }
-            && !{ crate::replay_owner::in_replay(replay) }
-        {
-            // Ignore real input, except for replay control keys.
-            if state == IST_PRESS && key == IK_ESCAPE {
                 let _ = { crate::replay_owner::stop(self.access, replay)? };
-            } else if state == IST_PRESS && key == IK_PAUSE {
-                let paused = { crate::replay_owner::paused(replay) };
-                crate::replay_owner::pause(replay, !paused, 0);
-            } else if state == IST_PRESS
-                && key == IK_SCROLL_LOCK
-                && { crate::replay_owner::paused(replay) }
-            {
-                crate::replay_owner::pause(replay, true, 1);
+                return Ok(());
             }
-            return Ok(());
-        } else if { crate::replay_owner::recording(replay) }
-            && state == IST_PRESS
-            && key == IK_BACKSLASH
-        {
-            let _ = { crate::replay_owner::stop(self.access, replay)? };
-            return Ok(());
-        }
 
-        let _ = {
-            crate::uengine::input_event_core(self.access, viewport.cast::<UViewport>(), key, state, delta)?
-        };
-        Ok(())
-    }}
+            let _ = {
+                crate::uengine::input_event_core(
+                    self.access,
+                    viewport.cast::<UViewport>(),
+                    key,
+                    state,
+                    delta,
+                )?
+            };
+            Ok(())
+        }
+    }
     unsafe fn g_ticks_increment(&self) -> RuntimeResult<()> {
         increment_ticks();
         Ok(())
     }
-    unsafe fn level_info_pauser_nonempty(
-        &self,
-        info: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn level_info_pauser_nonempty(&self, info: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { level_info_pauser_nonempty(info.cast::<ALevelInfo>()) }
     }
-    unsafe fn pending_error_nonempty(
-        &self,
-        pending: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn pending_error_nonempty(&self, pending: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { pending_error_nonempty(pending.cast::<UPendingLevel>()) }
     }
-    unsafe fn pending_fail_code_nonempty(
-        &self,
-        pending: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn pending_fail_code_nonempty(&self, pending: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { pending_fail_code_nonempty(pending.cast::<UPendingLevel>()) }
     }
-    unsafe fn level_info_next_url_nonempty(
-        &self,
-        info: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn level_info_next_url_nonempty(&self, info: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { level_info_next_url_nonempty(info.cast::<ALevelInfo>()) }
     }
-    unsafe fn viewport_travel_url_nonempty(
-        &self,
-        viewport: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn viewport_travel_url_nonempty(&self, viewport: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { viewport_travel_url_nonempty(viewport.cast::<UViewport>()) }
     }
-    unsafe fn level_info(
-        &self,
-        level: *mut std::ffi::c_void,
-    ) -> RuntimeResult<*mut std::ffi::c_void> {
+    unsafe fn level_info(&self, level: *mut std::ffi::c_void) -> RuntimeResult<*mut std::ffi::c_void> {
         Ok(unsafe { level_info(level.cast::<ULevel>())? }.cast())
     }
 }

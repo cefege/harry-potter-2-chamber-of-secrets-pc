@@ -87,10 +87,7 @@ unsafe extern "C" fn m_init_execution(_console: *mut c_void) {
     emit("init_exec".into());
 }
 
-unsafe extern "C" fn m_localize_general(
-    key: *const c_char,
-    package: *const c_void,
-) -> *const c_void {
+unsafe extern "C" fn m_localize_general(key: *const c_char, package: *const c_void) -> *const c_void {
     assert_eq!(unsafe { wstr(package) }, "Core");
     match unsafe { CStr::from_ptr(key) }.to_bytes() {
         b"Engine" => ENGINE_TEXT.as_ptr().cast(),
@@ -142,11 +139,7 @@ unsafe extern "C" fn m_viewport_create_native_font(
         if set { "set" } else { "null" },
     ));
     unsafe {
-        *out = if set {
-            (&FONT_OBJECT as *const u64).cast_mut().cast()
-        } else {
-            std::ptr::null_mut()
-        };
+        *out = if set { (&FONT_OBJECT as *const u64).cast_mut().cast() } else { std::ptr::null_mut() };
     }
     0
 }
@@ -156,20 +149,13 @@ unsafe extern "C" fn m_viewport_time_delta(_viewport: *mut c_void) -> f32 {
 }
 
 unsafe extern "C" fn m_save_string_to_file(string: *const c_void, filename: *const c_void) -> i32 {
-    emit(format!(
-        "save filename={} string={}",
-        unsafe { wstr(filename) },
-        unsafe { wstr(string) },
-    ));
+    emit(format!("save filename={} string={}", unsafe { wstr(filename) }, unsafe { wstr(string) },));
     0
 }
 
 unsafe extern "C" fn m_frame_compute_render_size(frame: *mut c_void) {
     let f = unsafe { &*frame.cast::<FSceneNode>() };
-    emit(format!(
-        "compute x={} y={} xb={} yb={}",
-        f.x, f.y, f.xb, f.yb
-    ));
+    emit(format!("compute x={} y={} xb={} yb={}", f.x, f.y, f.xb, f.yb));
 }
 
 static SVC: Hp2ConsoleServices = Hp2ConsoleServices {
@@ -196,12 +182,8 @@ unsafe fn run_exec(cp: *mut UConsole, cmd: &[u32], ret: i32) {
 /// `execCreateNativeFont` through the port.
 unsafe fn run_font(cp: *mut UConsole, name: &[u32], height: i32, set: bool) {
     FONT_SET.set(set);
-    let out =
-        unsafe { console::create_native_font(&SVC, cp, name.as_ptr().cast(), height) }.unwrap();
-    emit(format!(
-        "font_result={}",
-        if out.is_null() { "null" } else { "set" }
-    ));
+    let out = unsafe { console::create_native_font(&SVC, cp, name.as_ptr().cast(), height) }.unwrap();
+    emit(format!("font_result={}", if out.is_null() { "null" } else { "set" }));
 }
 
 #[test]
@@ -259,10 +241,7 @@ fn console_uncon_replays_original_fixture() {
         // GetDrawWorld.
         for nd in 0..=1 {
             (*cp).set_b_no_draw_world(nd == 1);
-            emit(format!(
-                "draw_world nd={nd} ret={}",
-                console::get_draw_world(cp)
-            ));
+            emit(format!("draw_world nd={nd} ret={}", console::get_draw_world(cp)));
         }
 
         // PreRender / PostRender grid.
@@ -312,13 +291,6 @@ fn console_uncon_replays_original_fixture() {
 
     let out = OUT.with_borrow(Clone::clone);
     assert_eq!(out.lines().count(), EXPECTED_RECORDS, "record count");
-    assert_eq!(
-        EXPECTED.lines().count(),
-        EXPECTED_RECORDS,
-        "fixture record count"
-    );
-    assert_eq!(
-        out, EXPECTED,
-        "console replay diverges from original fixture"
-    );
+    assert_eq!(EXPECTED.lines().count(), EXPECTED_RECORDS, "fixture record count");
+    assert_eq!(out, EXPECTED, "console replay diverges from original fixture");
 }

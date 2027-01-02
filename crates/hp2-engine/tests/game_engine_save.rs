@@ -26,13 +26,7 @@ fn case(pos: i32, pkg: i32, hub: i32, exist: i32, brush: bool, mover: bool) {
         i32::from(brush),
         i32::from(mover)
     );
-    wire(Wiring {
-        pkg_ret: pkg,
-        exist,
-        hub,
-        brush,
-        mover,
-    });
+    wire(Wiring { pkg_ret: pkg, exist, hub, brush, mover });
     begin_family("save", &label);
     let s = services();
     // SAFETY: `engine()` is the live mock engine. SaveGame reaches the engine only through
@@ -68,8 +62,6 @@ fn game_save_replay_matches_oracle() {
             .find(|(_, (a, b))| a != b)
             .map(|(i, (a, b))| (i + 1, a, b))
             .unwrap_or((0, "<length mismatch>", "<length mismatch>"));
-        panic!(
-            "save replay diverges from oracle at record {n}:\n  rust:   {got}\n  oracle: {want}"
-        );
+        panic!("save replay diverges from oracle at record {n}:\n  rust:   {got}\n  oracle: {want}");
     }
 }

@@ -11,8 +11,8 @@
 
 use crate::net_driver_abi::Hp2NetDriverServices;
 use hp2_abi::engine::generated::{
-    AActor, FArchive, UActorChannel, UArrayProperty, UChannel, UNetConnection, UNetDriver,
-    UObject, UPackageMapLevel,
+    AActor, FArchive, UActorChannel, UArrayProperty, UChannel, UNetConnection, UNetDriver, UObject,
+    UPackageMapLevel,
 };
 use std::ffi::c_void;
 use std::mem::offset_of;
@@ -33,10 +33,7 @@ const DEFAULT_MAX_CLIENT_RATE: i32 = 25000;
 /// length plus one, which is checked at compile time.
 const fn wide<const N: usize>(text: &str) -> [u32; N] {
     let bytes = text.as_bytes();
-    assert!(
-        bytes.len() + 1 == N,
-        "wide: array length must be text length plus NUL"
-    );
+    assert!(bytes.len() + 1 == N, "wide: array length must be text length plus NUL");
     let mut out = [0_u32; N];
     let mut i = 0;
     while i < bytes.len() {
@@ -123,18 +120,14 @@ pub unsafe fn serialize_object(
             let mut dynamic = 0_u8;
             check((svc.drv_ar_serialize_bits)(archive, &mut dynamic, 1))?;
             if dynamic != 0 {
-                check((svc.drv_ar_serialize_int)(
-                    archive,
-                    &mut index,
-                    MAX_CHANNELS,
-                ))?;
+                check((svc.drv_ar_serialize_int)(archive, &mut index, MAX_CHANNELS))?;
                 if index != 0 && (*archive.cast::<FArchive>()).ar_is_error == 0 && index < MAX_CHANNELS as u32
                 {
                     let channel = (*connection.cast::<UNetConnection>()).channels[index as usize];
                     if !channel.is_null() {
                         let ch = channel.cast::<UChannel>();
                         if (*ch).ch_type == CHANNEL_TYPE_ACTOR && (*ch).closing == 0 {
-                        *object = (*channel.cast::<UActorChannel>()).actor;
+                            *object = (*channel.cast::<UActorChannel>()).actor;
                         }
                     }
                 }
@@ -143,12 +136,7 @@ pub unsafe fn serialize_object(
                 check((svc.drv_ar_serialize_int)(archive, &mut index, max_index))?;
                 if (*archive.cast::<FArchive>()).ar_is_error == 0 {
                     let mut mapped = null_mut();
-                    check((svc.drv_index_to_object)(
-                        map_ptr,
-                        index as i32,
-                        1,
-                        &mut mapped,
-                    ))?;
+                    check((svc.drv_index_to_object)(map_ptr, index as i32, 1, &mut mapped))?;
                     *object = mapped;
                 }
             }
@@ -175,11 +163,7 @@ pub unsafe fn serialize_object(
                 index = (*ch).ch_index as u32;
                 mapped = (*ch).open_acked != 0;
             }
-            check((svc.drv_ar_serialize_int)(
-                archive,
-                &mut index,
-                MAX_CHANNELS,
-            ))?;
+            check((svc.drv_ar_serialize_int)(archive, &mut index, MAX_CHANNELS))?;
             return Ok(mapped);
         }
 
@@ -192,11 +176,7 @@ pub unsafe fn serialize_object(
         if (*object).is_null() || index == INDEX_NONE {
             let mut dynamic = 1_u8;
             check((svc.drv_ar_serialize_bits)(archive, &mut dynamic, 1))?;
-            check((svc.drv_ar_serialize_int)(
-                archive,
-                &mut index,
-                MAX_CHANNELS,
-            ))?;
+            check((svc.drv_ar_serialize_int)(archive, &mut index, MAX_CHANNELS))?;
         } else {
             let mut dynamic = 0_u8;
             check((svc.drv_ar_serialize_bits)(archive, &mut dynamic, 1))?;
@@ -225,12 +205,16 @@ impl DriverLifetimeOps for NativeDriverOps<'_> {
     fn find_actor_property(&mut self, remote: bool) -> Result<*mut c_void, Thrown> {
         let mut property = null_mut();
         let name = if remote { REMOTE_ROLE.as_ptr() } else { ROLE.as_ptr() };
-        unsafe { check((self.0.drv_find_actor_property)(name, &mut property))?; }
+        unsafe {
+            check((self.0.drv_find_actor_property)(name, &mut property))?;
+        }
         Ok(property)
     }
     fn new_package_map(&mut self) -> Result<*mut c_void, Thrown> {
         let mut map = null_mut();
-        unsafe { check((self.0.drv_new_package_map)(&mut map))?; }
+        unsafe {
+            check((self.0.drv_new_package_map)(&mut map))?;
+        }
         Ok(map)
     }
     fn profile_stats(&mut self) -> i32 {
@@ -251,7 +235,8 @@ impl DriverLifetimeOps for NativeDriverOps<'_> {
 }
 
 pub(crate) unsafe fn construct_with_ops<O: DriverLifetimeOps>(
-    driver: *mut UNetDriver, ops: &mut O,
+    driver: *mut UNetDriver,
+    ops: &mut O,
 ) -> Result<(), O::Error> {
     unsafe {
         (*driver).role_property = ops.find_actor_property(false)?;
@@ -263,14 +248,19 @@ pub(crate) unsafe fn construct_with_ops<O: DriverLifetimeOps>(
 }
 
 pub(crate) unsafe fn destroy_with_ops<O: DriverLifetimeOps>(
-    driver: *mut UNetDriver, ops: &mut O,
+    driver: *mut UNetDriver,
+    ops: &mut O,
 ) -> Result<(), O::Error> {
     unsafe {
         let server = (*driver).server_connection;
-        if !server.is_null() { ops.delete_connection(server)?; }
+        if !server.is_null() {
+            ops.delete_connection(server)?;
+        }
         // Deleting a connection removes it from the driver's list.
         loop {
-            if (*driver).client_connections.num == 0 { break; }
+            if (*driver).client_connections.num == 0 {
+                break;
+            }
             let connection = (*driver).client_connections.data.cast::<*mut c_void>().read_unaligned();
             ops.delete_connection(connection)?;
         }
@@ -295,10 +285,7 @@ pub unsafe fn construct(svc: &Hp2NetDriverServices, driver: *mut UNetDriver) -> 
 ///
 /// # Safety
 /// `driver` must be the live class default object of `UNetDriver`.
-pub unsafe fn static_constructor(
-    svc: &Hp2NetDriverServices,
-    driver: *mut UNetDriver,
-) -> Result<(), Thrown> {
+pub unsafe fn static_constructor(svc: &Hp2NetDriverServices, driver: *mut UNetDriver) -> Result<(), Thrown> {
     unsafe {
         let outer = (*driver.cast::<UObject>()).class;
         let mut prop: *mut c_void = null_mut();
@@ -318,30 +305,14 @@ pub unsafe fn static_constructor(
         }
 
         prop!(drv_static_float, CONNECTION_TIMEOUT, connection_timeout);
-        prop!(
-            drv_static_float,
-            INITIAL_CONNECT_TIMEOUT,
-            initial_connect_timeout
-        );
+        prop!(drv_static_float, INITIAL_CONNECT_TIMEOUT, initial_connect_timeout);
         prop!(drv_static_float, KEEP_ALIVE_TIME, keep_alive_time);
         prop!(drv_static_float, RELEVANT_TIMEOUT, relevant_timeout);
-        prop!(
-            drv_static_float,
-            SPAWN_PRIORITY_SECONDS,
-            spawn_priority_seconds
-        );
+        prop!(drv_static_float, SPAWN_PRIORITY_SECONDS, spawn_priority_seconds);
         prop!(drv_static_float, SERVER_TRAVEL_PAUSE, server_travel_pause);
         prop!(drv_static_int, MAX_CLIENT_RATE, max_client_rate);
-        prop!(
-            drv_static_int,
-            NET_SERVER_MAX_TICK_RATE,
-            net_server_max_tick_rate
-        );
-        prop!(
-            drv_static_int,
-            LAN_SERVER_MAX_TICK_RATE,
-            lan_server_max_tick_rate
-        );
+        prop!(drv_static_int, NET_SERVER_MAX_TICK_RATE, net_server_max_tick_rate);
+        prop!(drv_static_int, LAN_SERVER_MAX_TICK_RATE, lan_server_max_tick_rate);
         prop!(drv_static_bool, ALLOW_DOWNLOADS, allow_downloads);
         prop!(drv_static_int, MAX_DOWNLOAD_SIZE, max_download_size);
 
@@ -356,12 +327,7 @@ pub unsafe fn static_constructor(
             &mut array,
         ))?;
         let mut inner: *mut c_void = null_mut();
-        check((svc.drv_static_str)(
-            array,
-            STR_PROPERTY0.as_ptr(),
-            RF_PUBLIC,
-            &mut inner,
-        ))?;
+        check((svc.drv_static_str)(array, STR_PROPERTY0.as_ptr(), RF_PUBLIC, &mut inner))?;
         (*array.cast::<UArrayProperty>()).inner = inner;
 
         (*driver).max_client_rate = DEFAULT_MAX_CLIENT_RATE;
@@ -374,15 +340,8 @@ pub unsafe fn static_constructor(
 ///
 /// # Safety
 /// `driver` and its connection pointers must be live engine objects.
-pub unsafe fn tick_flush(
-    svc: &Hp2NetDriverServices,
-    driver: *mut UNetDriver,
-) -> Result<(), Thrown> {
-    unsafe {
-        tick_flush_with(driver, |connection| {
-            check((svc.drv_conn_tick)(connection))
-        })
-    }
+pub unsafe fn tick_flush(svc: &Hp2NetDriverServices, driver: *mut UNetDriver) -> Result<(), Thrown> {
+    unsafe { tick_flush_with(driver, |connection| check((svc.drv_conn_tick)(connection))) }
 }
 
 /// Shared connection iteration for native and canonical driver TickFlush paths.
@@ -503,7 +462,11 @@ pub(crate) trait SocketExecOps {
     type Error;
     unsafe fn matches(&mut self, command: *const u32) -> Result<bool, Self::Error>;
     fn log_heading(&mut self) -> Result<(), Self::Error>;
-    unsafe fn log_connection(&mut self, connection: *mut UNetConnection, server: bool) -> Result<(), Self::Error>;
+    unsafe fn log_connection(
+        &mut self,
+        connection: *mut UNetConnection,
+        server: bool,
+    ) -> Result<(), Self::Error>;
     unsafe fn log_channel(&mut self, channel: *mut UChannel) -> Result<(), Self::Error>;
 }
 
@@ -522,8 +485,11 @@ impl SocketExecOps for NativeSocketExecOps<'_> {
     }
     unsafe fn log_connection(&mut self, connection: *mut UNetConnection, server: bool) -> Result<(), Thrown> {
         unsafe {
-            if server { check((self.services.drv_exec_log_server)(self.output, connection.cast())) }
-            else { check((self.services.drv_exec_log_client)(self.output, connection.cast())) }
+            if server {
+                check((self.services.drv_exec_log_server)(self.output, connection.cast()))
+            } else {
+                check((self.services.drv_exec_log_client)(self.output, connection.cast()))
+            }
         }
     }
     unsafe fn log_channel(&mut self, channel: *mut UChannel) -> Result<(), Thrown> {
@@ -532,7 +498,8 @@ impl SocketExecOps for NativeSocketExecOps<'_> {
 }
 
 unsafe fn log_channels_with<O: SocketExecOps>(
-    ops: &mut O, connection: *mut UNetConnection,
+    ops: &mut O,
+    connection: *mut UNetConnection,
 ) -> Result<(), O::Error> {
     unsafe {
         let mut index = 0_i32;
@@ -550,10 +517,14 @@ unsafe fn log_channels_with<O: SocketExecOps>(
 /// # Safety
 /// Driver, command, and every reached connection/channel remain live.
 pub(crate) unsafe fn exec_sockets_with<O: SocketExecOps>(
-    ops: &mut O, driver: *mut UNetDriver, command: *const u32,
+    ops: &mut O,
+    driver: *mut UNetDriver,
+    command: *const u32,
 ) -> Result<bool, O::Error> {
     unsafe {
-        if !ops.matches(command)? { return Ok(false); }
+        if !ops.matches(command)? {
+            return Ok(false);
+        }
         ops.log_heading()?;
         let server = (*driver).server_connection.cast::<UNetConnection>();
         if !server.is_null() {
@@ -575,16 +546,26 @@ pub(crate) unsafe fn exec_sockets_with<O: SocketExecOps>(
 /// # Safety
 /// The driver and its graph, native output device, command and services are live.
 pub unsafe fn exec_sockets(
-    svc: &Hp2NetDriverServices, driver: *mut UNetDriver,
-    command: *const u32, output: *mut c_void,
+    svc: &Hp2NetDriverServices,
+    driver: *mut UNetDriver,
+    command: *const u32,
+    output: *mut c_void,
 ) -> Result<bool, Thrown> {
     unsafe { exec_sockets_with(&mut NativeSocketExecOps { services: svc, output }, driver, command) }
 }
 
 pub(crate) trait DriverActorOps {
     type Error;
-    fn remove_sent_temporary(&mut self, connection: *mut c_void, actor: *mut c_void) -> Result<(), Self::Error>;
-    fn actor_channel(&mut self, connection: *mut c_void, actor: *mut c_void) -> Result<*mut c_void, Self::Error>;
+    fn remove_sent_temporary(
+        &mut self,
+        connection: *mut c_void,
+        actor: *mut c_void,
+    ) -> Result<(), Self::Error>;
+    fn actor_channel(
+        &mut self,
+        connection: *mut c_void,
+        actor: *mut c_void,
+    ) -> Result<*mut c_void, Self::Error>;
     fn close_locally_opened_channel(&mut self, channel: *mut c_void) -> Result<(), Self::Error>;
 }
 
@@ -602,18 +583,22 @@ impl DriverActorOps for NativeDriverOps<'_> {
 }
 
 pub(crate) unsafe fn notify_actor_destroyed_with_ops<O: DriverActorOps>(
-    driver: *mut UNetDriver, actor: *mut c_void, ops: &mut O,
+    driver: *mut UNetDriver,
+    actor: *mut c_void,
+    ops: &mut O,
 ) -> Result<(), O::Error> {
     unsafe {
         let mut index = (*driver).client_connections.num - 1;
         while index >= 0 {
-            let connection = (*driver).client_connections.data.cast::<*mut c_void>()
-                .add(index as usize).read_unaligned();
+            let connection =
+                (*driver).client_connections.data.cast::<*mut c_void>().add(index as usize).read_unaligned();
             if (*actor.cast::<AActor>()).b_net_temporary() {
                 ops.remove_sent_temporary(connection, actor)?;
             }
             let channel = ops.actor_channel(connection, actor)?;
-            if !channel.is_null() { ops.close_locally_opened_channel(channel)?; }
+            if !channel.is_null() {
+                ops.close_locally_opened_channel(channel)?;
+            }
             index -= 1;
         }
     }

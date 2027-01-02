@@ -65,18 +65,12 @@ pub struct Hp2GameServices {
     /// `Viewport->Actor`, as `APlayerPawn*`.
     pub viewport_actor: unsafe extern "C" fn(viewport: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `Viewport->bShowWindowsMouse`. Returns `UBOOL`.
-    pub viewport_show_windows_mouse:
-        unsafe extern "C" fn(viewport: *mut c_void, out: *mut i32) -> i32,
+    pub viewport_show_windows_mouse: unsafe extern "C" fn(viewport: *mut c_void, out: *mut i32) -> i32,
     /// `Viewport->SetMouseCapture(capture, exclusive, foreground)`.
-    pub viewport_set_mouse_capture: unsafe extern "C" fn(
-        viewport: *mut c_void,
-        capture: i32,
-        exclusive: i32,
-        foreground: i32,
-    ) -> i32,
+    pub viewport_set_mouse_capture:
+        unsafe extern "C" fn(viewport: *mut c_void, capture: i32, exclusive: i32, foreground: i32) -> i32,
     /// `Viewport->WindowsMouseX = x`, `WindowsMouseY = y`.
-    pub viewport_set_windows_mouse:
-        unsafe extern "C" fn(viewport: *mut c_void, x: f32, y: f32) -> i32,
+    pub viewport_set_windows_mouse: unsafe extern "C" fn(viewport: *mut c_void, x: f32, y: f32) -> i32,
 
     // --- ULevel and ULevelInfo ---
     /// `ULevel::NetDriver`. Dereferences `level` unguarded, as the C++ does.
@@ -97,8 +91,7 @@ pub struct Hp2GameServices {
     /// `Actor->eventShowUpgradeMenu()`.
     pub pawn_show_upgrade_menu: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     /// `Actor->ProgressMessage[slot] = text` and `ProgressColor[slot] = (255,255,255)`.
-    pub pawn_set_progress:
-        unsafe extern "C" fn(actor: *mut c_void, slot: i32, text: *const u32) -> i32,
+    pub pawn_set_progress: unsafe extern "C" fn(actor: *mut c_void, slot: i32, text: *const u32) -> i32,
     /// `Actor->ProgressTimeOut = Actor->Level->TimeSeconds + seconds`.
     pub pawn_set_progress_timeout: unsafe extern "C" fn(actor: *mut c_void, seconds: f32) -> i32,
 
@@ -106,11 +99,9 @@ pub struct Hp2GameServices {
     /// `delete driver` (virtual destructor) on a `UNetDriver`.
     pub net_driver_delete: unsafe extern "C" fn(driver: *mut c_void) -> i32,
     /// `UPendingLevel::NetDriver`.
-    pub pending_net_driver:
-        unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub pending_net_driver: unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UNetDriver::ServerConnection`.
-    pub net_driver_server_connection:
-        unsafe extern "C" fn(driver: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub net_driver_server_connection: unsafe extern "C" fn(driver: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UNetConnection::Channels[0]`.
     pub connection_channel0: unsafe extern "C" fn(conn: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UChannel::Close()`.
@@ -126,12 +117,8 @@ pub struct Hp2GameServices {
     /// `UEngine::Destroy()`, qualified base call (`Super::Destroy()`).
     pub engine_destroy_base: unsafe extern "C" fn(engine: *mut c_void) -> i32,
     /// `UEngine::Key(Viewport, Key)`, qualified base call. Returns `UBOOL`.
-    pub engine_key_base: unsafe extern "C" fn(
-        engine: *mut c_void,
-        viewport: *mut c_void,
-        key: i32,
-        out: *mut i32,
-    ) -> i32,
+    pub engine_key_base:
+        unsafe extern "C" fn(engine: *mut c_void, viewport: *mut c_void, key: i32, out: *mut i32) -> i32,
     /// `UEngine::InputEvent(Viewport, iKey, State, Delta)`, qualified base call.
     /// Returns `UBOOL`.
     pub engine_input_event_base: unsafe extern "C" fn(
@@ -185,8 +172,7 @@ pub struct Hp2GameServices {
         b_items: i32,
     ) -> i32,
     /// `GPendingLevel->DemoRecDriver`, as `UNetDriver*`.
-    pub pending_demo_rec_driver:
-        unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub pending_demo_rec_driver: unsafe extern "C" fn(pending: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `Actor->ProgressTimeOut < Actor->Level->TimeSeconds`. Returns `UBOOL`.
     pub pawn_progress_expired: unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
     /// `appSprintf(Msg1,TEXT("")); appSprintf(Msg2,*GPendingLevel->URL.Map);` into
@@ -236,10 +222,7 @@ pub(crate) trait GameExitOps {
 ///
 /// # Safety
 /// `engine` and every object returned by `ops` remain live for this operation.
-pub(crate) unsafe fn exit_with_ops<O: GameExitOps>(
-    ops: &mut O,
-    engine: *mut c_void,
-) -> Result<(), O::Error> {
+pub(crate) unsafe fn exit_with_ops<O: GameExitOps>(ops: &mut O, engine: *mut c_void) -> Result<(), O::Error> {
     ops.engine_exit_base(engine)?;
     let level = ops.level(engine)?;
     let driver = ops.level_net_driver(level)?;
@@ -254,7 +237,9 @@ struct NativeGameExitOps<'a>(&'a Hp2GameServices);
 impl GameExitOps for NativeGameExitOps<'_> {
     type Error = i32;
     fn engine_exit_base(&mut self, engine: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.engine_exit_base, engine); }
+        unsafe {
+            call!(self.0.engine_exit_base, engine);
+        }
         Ok(())
     }
     fn level(&mut self, engine: *mut c_void) -> Result<*mut c_void, i32> {
@@ -264,11 +249,15 @@ impl GameExitOps for NativeGameExitOps<'_> {
         unsafe { Ok(value!(self.0.level_net_driver, level)) }
     }
     fn delete_net_driver(&mut self, driver: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.net_driver_delete, driver); }
+        unsafe {
+            call!(self.0.net_driver_delete, driver);
+        }
         Ok(())
     }
     fn clear_level_net_driver(&mut self, level: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.level_set_net_driver, level, std::ptr::null_mut()); }
+        unsafe {
+            call!(self.0.level_set_net_driver, level, std::ptr::null_mut());
+        }
         Ok(())
     }
 }
@@ -309,28 +298,39 @@ impl CancelPendingOps for NativeCancelPendingOps<'_> {
         Ok(unsafe { value!(self.0.connection_channel0, connection) })
     }
     fn close_channel(&mut self, channel: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.channel_close, channel); }
+        unsafe {
+            call!(self.0.channel_close, channel);
+        }
         Ok(())
     }
     fn flush_connection(&mut self, connection: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.connection_flush_net, connection); }
+        unsafe {
+            call!(self.0.connection_flush_net, connection);
+        }
         Ok(())
     }
     fn delete_pending(&mut self, pending: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.delete_pending, pending); }
+        unsafe {
+            call!(self.0.delete_pending, pending);
+        }
         Ok(())
     }
     fn set_pending(&mut self, engine: *mut c_void, pending: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.set_pending, engine, pending); }
+        unsafe {
+            call!(self.0.set_pending, engine, pending);
+        }
         Ok(())
     }
 }
 
 pub(crate) fn cancel_pending_with_ops<O: CancelPendingOps>(
-    engine: *mut c_void, ops: &mut O,
+    engine: *mut c_void,
+    ops: &mut O,
 ) -> Result<(), O::Error> {
     let pending = ops.pending(engine)?;
-    if pending.is_null() { return Ok(()); }
+    if pending.is_null() {
+        return Ok(());
+    }
     let driver = ops.driver(pending)?;
     if !driver.is_null() {
         let connection = ops.server_connection(driver)?;
@@ -372,26 +372,34 @@ impl GameDestroyOps for NativeCancelPendingOps<'_> {
         Ok(unsafe { !value!(self.0.pending, engine).is_null() })
     }
     fn cancel_pending(&mut self, engine: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.engine_cancel_pending, engine); }
+        unsafe {
+            call!(self.0.engine_cancel_pending, engine);
+        }
         Ok(())
     }
     fn clear_level(&mut self, engine: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.set_level, engine, std::ptr::null_mut()); }
+        unsafe {
+            call!(self.0.set_level, engine, std::ptr::null_mut());
+        }
         Ok(())
     }
     fn log_shutdown(&mut self) -> Result<(), i32> {
-        unsafe { call!(self.0.log_game_shut_down); }
+        unsafe {
+            call!(self.0.log_game_shut_down);
+        }
         Ok(())
     }
     fn destroy_base(&mut self, engine: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.engine_destroy_base, engine); }
+        unsafe {
+            call!(self.0.engine_destroy_base, engine);
+        }
         Ok(())
     }
 }
-pub(crate) fn destroy_with_ops<O: GameDestroyOps>(
-    engine: *mut c_void, ops: &mut O,
-) -> Result<(), O::Error> {
-    if ops.has_pending(engine)? { ops.cancel_pending(engine)?; }
+pub(crate) fn destroy_with_ops<O: GameDestroyOps>(engine: *mut c_void, ops: &mut O) -> Result<(), O::Error> {
+    if ops.has_pending(engine)? {
+        ops.cancel_pending(engine)?;
+    }
     ops.clear_level(engine)?;
     ops.log_shutdown()?;
     ops.destroy_base(engine)
@@ -442,9 +450,7 @@ pub unsafe fn mouse_delta(
             && value!(s.viewport_show_windows_mouse, viewport) == 0
         {
             call!(s.viewport_set_mouse_capture, viewport, 1, 1, 1);
-        } else if click_flags & MOUSE_LAST_RELEASE != 0
-            && value!(s.client_capture_mouse, client) == 0
-        {
+        } else if click_flags & MOUSE_LAST_RELEASE != 0 && value!(s.client_capture_mouse, client) == 0 {
             call!(s.viewport_set_mouse_capture, viewport, 0, 0, 0);
         }
     }
@@ -521,18 +527,12 @@ pub unsafe fn input_event(
             } else if state == IST_PRESS && key == IK_PAUSE {
                 let paused = value!(s.replay_paused, engine) != 0;
                 call!(s.replay_pause, engine, i32::from(!paused));
-            } else if state == IST_PRESS
-                && key == IK_SCROLL_LOCK
-                && value!(s.replay_paused, engine) != 0
-            {
+            } else if state == IST_PRESS && key == IK_SCROLL_LOCK && value!(s.replay_paused, engine) != 0 {
                 // Single step.
                 call!(s.replay_pause_step, engine);
             }
             return Ok(1);
-        } else if value!(s.replay_recording, engine) != 0
-            && state == IST_PRESS
-            && key == IK_BACKSLASH
-        {
+        } else if value!(s.replay_recording, engine) != 0 && state == IST_PRESS && key == IK_BACKSLASH {
             call!(s.replay_stop, engine);
             return Ok(1);
         }
@@ -541,14 +541,7 @@ pub unsafe fn input_event(
         if value!(s.replay_recording, engine) != 0 {
             call!(s.replay_serialize_input, engine, key, state, delta);
         }
-        Ok(value!(
-            s.engine_input_event_base,
-            engine,
-            viewport,
-            key,
-            state,
-            delta
-        ))
+        Ok(value!(s.engine_input_event_base, engine, viewport, key, state, delta))
     }
 }
 
@@ -557,14 +550,20 @@ pub(crate) trait PaintProgressOps {
     unsafe fn engine_is_drawing(&mut self, engine: *mut c_void) -> std::result::Result<bool, Self::Error>;
     unsafe fn client(&mut self, engine: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
     unsafe fn viewport0(&mut self, client: *mut c_void) -> std::result::Result<*mut c_void, Self::Error>;
-    unsafe fn draw_with_load_fog(&mut self, engine: *mut c_void, viewport: *mut c_void) -> std::result::Result<(), Self::Error>;
+    unsafe fn draw_with_load_fog(
+        &mut self,
+        engine: *mut c_void,
+        viewport: *mut c_void,
+    ) -> std::result::Result<(), Self::Error>;
 }
 
 pub(crate) unsafe fn paint_progress_with<O: PaintProgressOps>(
     ops: &mut O,
     engine: *mut c_void,
 ) -> std::result::Result<(), O::Error> {
-    if unsafe { ops.engine_is_drawing(engine)? } { return Ok(()); }
+    if unsafe { ops.engine_is_drawing(engine)? } {
+        return Ok(());
+    }
     let client = unsafe { ops.client(engine)? };
     let viewport = unsafe { ops.viewport0(client)? };
     unsafe { ops.draw_with_load_fog(engine, viewport) }
@@ -584,7 +583,9 @@ impl PaintProgressOps for NativePaintProgressOps<'_> {
         unsafe { Ok(value!(self.0.client_viewport0, client)) }
     }
     unsafe fn draw_with_load_fog(&mut self, engine: *mut c_void, viewport: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.draw_with_load_fog, engine, viewport); }
+        unsafe {
+            call!(self.0.draw_with_load_fog, engine, viewport);
+        }
         Ok(())
     }
 }
@@ -620,12 +621,18 @@ pub unsafe fn set_client_travel(
     b_items: i32,
     travel_type: i32,
 ) -> Result<(), i32> {
-    unsafe { set_client_travel_with(player, next_url, b_items, travel_type,
-        |valid| check(s, valid, c"Player", 1805),
-        |player, url, travel, items| {
-            call!(s.viewport_cast_set_travel, player, url, travel, items);
-            Ok(())
-        })
+    unsafe {
+        set_client_travel_with(
+            player,
+            next_url,
+            b_items,
+            travel_type,
+            |valid| check(s, valid, c"Player", 1805),
+            |player, url, travel, items| {
+                call!(s.viewport_cast_set_travel, player, url, travel, items);
+                Ok(())
+            },
+        )
     }
 }
 
@@ -634,7 +641,10 @@ pub unsafe fn set_client_travel(
 /// # Safety
 /// Player and URL remain live through providers; the store performs CastChecked<UViewport>.
 pub(crate) unsafe fn set_client_travel_with<E>(
-    player: *mut c_void, next_url: *const u32, items: i32, travel: i32,
+    player: *mut c_void,
+    next_url: *const u32,
+    items: i32,
+    travel: i32,
     check_player: impl FnOnce(bool) -> Result<(), E>,
     store: impl FnOnce(*mut c_void, *const u32, i32, i32) -> Result<(), E>,
 ) -> Result<(), E> {
@@ -653,13 +663,23 @@ pub(crate) trait ConnectingMessageOps {
     unsafe fn progress_expired(&mut self, actor: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn pending_is_demo(&mut self, pending: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn format_demo(
-        &mut self, pending: *mut c_void, msg1: *mut u32, msg2: *mut u32,
+        &mut self,
+        pending: *mut c_void,
+        msg1: *mut u32,
+        msg2: *mut u32,
     ) -> Result<(), Self::Error>;
     unsafe fn format_connecting(
-        &mut self, pending: *mut c_void, msg1: *mut u32, msg2: *mut u32,
+        &mut self,
+        pending: *mut c_void,
+        msg1: *mut u32,
+        msg2: *mut u32,
     ) -> Result<(), Self::Error>;
     unsafe fn set_progress(
-        &mut self, engine: *mut c_void, msg1: *const u32, msg2: *const u32, seconds: f32,
+        &mut self,
+        engine: *mut c_void,
+        msg1: *const u32,
+        msg2: *const u32,
+        seconds: f32,
     ) -> Result<(), Self::Error>;
 }
 
@@ -673,12 +693,18 @@ pub(crate) unsafe fn update_connecting_message_with<O: ConnectingMessageOps>(
 ) -> Result<(), O::Error> {
     unsafe {
         let pending = ops.pending(engine)?;
-        if pending.is_null() { return Ok(()); }
+        if pending.is_null() {
+            return Ok(());
+        }
         let client = ops.client(engine)?;
-        if client.is_null() || ops.viewport_count(client)? == 0 { return Ok(()); }
+        if client.is_null() || ops.viewport_count(client)? == 0 {
+            return Ok(());
+        }
         let viewport = ops.viewport0(client)?;
         let actor = ops.actor(viewport)?;
-        if !ops.progress_expired(actor)? { return Ok(()); }
+        if !ops.progress_expired(actor)? {
+            return Ok(());
+        }
         let mut msg1 = [0u32; 256];
         let mut msg2 = [0u32; 256];
         if ops.pending_is_demo(pending)? {
@@ -715,16 +741,34 @@ impl ConnectingMessageOps for NativeConnectingMessageOps<'_> {
     unsafe fn pending_is_demo(&mut self, pending: *mut c_void) -> Result<bool, i32> {
         unsafe { Ok(!value!(self.0.pending_demo_rec_driver, pending).is_null()) }
     }
-    unsafe fn format_demo(&mut self, pending: *mut c_void, msg1: *mut u32, msg2: *mut u32) -> Result<(), i32> {
-        unsafe { call!(self.0.pending_format_demo_message, pending, msg1, msg2); }
+    unsafe fn format_demo(
+        &mut self,
+        pending: *mut c_void,
+        msg1: *mut u32,
+        msg2: *mut u32,
+    ) -> Result<(), i32> {
+        unsafe {
+            call!(self.0.pending_format_demo_message, pending, msg1, msg2);
+        }
         Ok(())
     }
-    unsafe fn format_connecting(&mut self, pending: *mut c_void, msg1: *mut u32, msg2: *mut u32) -> Result<(), i32> {
-        unsafe { call!(self.0.pending_format_connecting_message, pending, msg1, msg2); }
+    unsafe fn format_connecting(
+        &mut self,
+        pending: *mut c_void,
+        msg1: *mut u32,
+        msg2: *mut u32,
+    ) -> Result<(), i32> {
+        unsafe {
+            call!(self.0.pending_format_connecting_message, pending, msg1, msg2);
+        }
         Ok(())
     }
     unsafe fn set_progress(
-        &mut self, engine: *mut c_void, msg1: *const u32, msg2: *const u32, seconds: f32,
+        &mut self,
+        engine: *mut c_void,
+        msg1: *const u32,
+        msg2: *const u32,
+        seconds: f32,
     ) -> Result<(), i32> {
         unsafe { super::game_engine::set_progress(self.0, engine, msg1, msg2, seconds) }
     }
@@ -734,10 +778,7 @@ impl ConnectingMessageOps for NativeConnectingMessageOps<'_> {
 ///
 /// # Safety
 /// `engine` must be a live `UGameEngine`. `s` must be valid.
-pub unsafe fn update_connecting_message(
-    s: &Hp2GameServices,
-    engine: *mut c_void,
-) -> Result<(), i32> {
+pub unsafe fn update_connecting_message(s: &Hp2GameServices, engine: *mut c_void) -> Result<(), i32> {
     unsafe { update_connecting_message_with(&mut NativeConnectingMessageOps(s), engine) }
 }
 
@@ -748,7 +789,12 @@ pub(crate) trait ProgressOps {
     unsafe fn viewport0(&mut self, client: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor(&mut self, viewport: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn show_upgrade_menu(&mut self, actor: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn set_message(&mut self, actor: *mut c_void, slot: i32, text: *const u32) -> Result<(), Self::Error>;
+    unsafe fn set_message(
+        &mut self,
+        actor: *mut c_void,
+        slot: i32,
+        text: *const u32,
+    ) -> Result<(), Self::Error>;
     unsafe fn set_timeout(&mut self, actor: *mut c_void, seconds: f32) -> Result<(), Self::Error>;
 }
 
@@ -766,10 +812,14 @@ pub(crate) unsafe fn set_progress_with<O: ProgressOps>(
     // SAFETY: backend operations receive only live caller-owned records.
     unsafe {
         let client = ops.client(engine)?;
-        if client.is_null() || ops.viewport_count(client)? == 0 { return Ok(()); }
+        if client.is_null() || ops.viewport_count(client)? == 0 {
+            return Ok(());
+        }
         let viewport = ops.viewport0(client)?;
         let actor = ops.actor(viewport)?;
-        if seconds == -1.0 { ops.show_upgrade_menu(actor)?; }
+        if seconds == -1.0 {
+            ops.show_upgrade_menu(actor)?;
+        }
         ops.set_message(actor, 0, str1)?;
         ops.set_message(actor, 1, str2)?;
         ops.set_timeout(actor, seconds)
@@ -793,15 +843,21 @@ impl ProgressOps for NativeProgressOps<'_> {
         unsafe { Ok(value!(self.0.viewport_actor, viewport)) }
     }
     unsafe fn show_upgrade_menu(&mut self, actor: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.pawn_show_upgrade_menu, actor); }
+        unsafe {
+            call!(self.0.pawn_show_upgrade_menu, actor);
+        }
         Ok(())
     }
     unsafe fn set_message(&mut self, actor: *mut c_void, slot: i32, text: *const u32) -> Result<(), i32> {
-        unsafe { call!(self.0.pawn_set_progress, actor, slot, text); }
+        unsafe {
+            call!(self.0.pawn_set_progress, actor, slot, text);
+        }
         Ok(())
     }
     unsafe fn set_timeout(&mut self, actor: *mut c_void, seconds: f32) -> Result<(), i32> {
-        unsafe { call!(self.0.pawn_set_progress_timeout, actor, seconds); }
+        unsafe {
+            call!(self.0.pawn_set_progress_timeout, actor, seconds);
+        }
         Ok(())
     }
 }

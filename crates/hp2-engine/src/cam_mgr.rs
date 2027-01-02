@@ -38,8 +38,7 @@ pub struct CamMgrServices {
     /// `Viewports(0)->Actor->eventClientMessage(FString::Printf("Brightness level %i/10", level), NAME_None, 0)`.
     pub client_brightness_message: unsafe extern "C" fn(client: *mut c_void, level: i32),
     /// `Viewports(index)->RenDev` (URenderDevice*, may be null).
-    pub client_viewport_render_dev:
-        unsafe extern "C" fn(client: *mut c_void, index: i32) -> *mut c_void,
+    pub client_viewport_render_dev: unsafe extern "C" fn(client: *mut c_void, index: i32) -> *mut c_void,
     /// `URenderDevice::Flush(allow)` (virtual).
     pub render_dev_flush: unsafe extern "C" fn(render_dev: *mut c_void, allow: i32),
     /// `UBitmap::__Client = client`.
@@ -47,8 +46,7 @@ pub struct CamMgrServices {
     /// `UBitmap::__Client = NULL`.
     pub client_clear_bitmap_client: unsafe extern "C" fn() -> i32,
     /// Assign `UClient::MaintainVerticalFOV`.
-    pub client_set_maintain_vertical_fov:
-        unsafe extern "C" fn(client: *mut c_void, value: i32) -> i32,
+    pub client_set_maintain_vertical_fov: unsafe extern "C" fn(client: *mut c_void, value: i32) -> i32,
     /// Assign `UClient::NativeText`.
     pub client_set_native_text: unsafe extern "C" fn(client: *mut c_void, value: i32) -> i32,
     /// Assign `UClient::ShowFPS`.
@@ -56,17 +54,11 @@ pub struct CamMgrServices {
     /// Assign `UClient::Engine`.
     pub client_set_engine: unsafe extern "C" fn(client: *mut c_void, engine: *mut c_void) -> i32,
     /// Serialize `UClient::Viewports` through the native typed archive operator.
-    pub client_serialize_viewports:
-        unsafe extern "C" fn(client: *mut c_void, archive: *mut c_void) -> i32,
+    pub client_serialize_viewports: unsafe extern "C" fn(client: *mut c_void, archive: *mut c_void) -> i32,
 }
 
 /// `UClient::GetEffectiveFovAngle` (UnCamMgr.cpp:37-45).
-pub fn get_effective_fov_angle(
-    authored_hfov: f32,
-    vx: i32,
-    vy: i32,
-    maintain_vertical: i32,
-) -> f32 {
+pub fn get_effective_fov_angle(authored_hfov: f32, vx: i32, vy: i32, maintain_vertical: i32) -> f32 {
     if maintain_vertical == 0 || vx <= 0 || vy <= 0 || 3.0 * f64::from(vx) <= 4.0 * f64::from(vy) {
         return authored_hfov;
     }
@@ -75,11 +67,7 @@ pub fn get_effective_fov_angle(
     let half = f64::from(authored_hfov * PI_F32) / 360.0;
     let effective = (2.0 * (half.tan() * aspect_scale).atan() * 180.0 / f64::from(PI_F32)) as f32;
     // Unreal `Min(A, B)` = `(A <= B) ? A : B`.
-    if effective <= 169.999_f32 {
-        effective
-    } else {
-        169.999_f32
-    }
+    if effective <= 169.999_f32 { effective } else { 169.999_f32 }
 }
 
 /// `Clamp(X, Min, Max)` (UnTemplate.h): `X < Min ? Min : X < Max ? X : Max`.
@@ -123,11 +111,20 @@ pub unsafe fn exec(
             brightness,
             cmd,
             |command| Ok((svc.parse_brightness_command)(command) != 0),
-            |client, allow| { (svc.client_engine_flush)(client, allow); Ok(()) },
-            |client| { (svc.client_save_config)(client); Ok(()) },
+            |client, allow| {
+                (svc.client_engine_flush)(client, allow);
+                Ok(())
+            },
+            |client| {
+                (svc.client_save_config)(client);
+                Ok(())
+            },
             |client| Ok((svc.client_viewports_num)(client)),
             |client| Ok((svc.client_viewport0_actor)(client)),
-            |client, level| { (svc.client_brightness_message)(client, level); Ok(()) },
+            |client, level| {
+                (svc.client_brightness_message)(client, level);
+                Ok(())
+            },
         )
     } {
         Ok(result) => result,
@@ -152,9 +149,13 @@ pub(crate) unsafe fn exec_with<E>(
     mut brightness_message: impl FnMut(*mut c_void, i32) -> Result<(), E>,
 ) -> Result<i32, E> {
     unsafe {
-        if !parse_brightness(command)? { return Ok(0); }
+        if !parse_brightness(command)? {
+            return Ok(0);
+        }
         *brightness += 0.1_f32;
-        if *brightness >= 1.0_f32 { *brightness = 0.0_f32; }
+        if *brightness >= 1.0_f32 {
+            *brightness = 0.0_f32;
+        }
         engine_flush(client, 1)?;
         save_config(client)?;
         if viewport_count(client)? != 0 && !viewport0_actor(client)?.is_null() {
@@ -176,7 +177,10 @@ pub unsafe fn flush(svc: &CamMgrServices, client: *mut c_void, allow_precache: i
             allow_precache,
             |client| Ok((svc.client_viewports_num)(client)),
             |client, index| Ok((svc.client_viewport_render_dev)(client, index)),
-            |render_dev, allow| { (svc.render_dev_flush)(render_dev, allow); Ok(()) },
+            |render_dev, allow| {
+                (svc.render_dev_flush)(render_dev, allow);
+                Ok(())
+            },
         )
     } {
         Ok(()) => (),
@@ -195,7 +199,9 @@ pub(crate) unsafe fn flush_with<E>(
     let mut index = 0;
     while index < viewport_count(client)? {
         let render_device = viewport_render_device(client, index)?;
-        if !render_device.is_null() { render_flush(render_device, allow_precache)?; }
+        if !render_device.is_null() {
+            render_flush(render_device, allow_precache)?;
+        }
         index += 1;
     }
     Ok(())

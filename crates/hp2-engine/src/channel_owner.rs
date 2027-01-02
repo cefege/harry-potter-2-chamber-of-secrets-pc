@@ -1,6 +1,8 @@
 //! Canonical metadata for Engine's abstract base network channel.
 
-use hp2_abi::engine::generated::{FInBunch, FOutBunch, TArrayRaw, UChannel, UControlChannel, UNetConnection, UObject};
+use hp2_abi::engine::generated::{
+    FInBunch, FOutBunch, TArrayRaw, UChannel, UControlChannel, UNetConnection, UObject,
+};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
@@ -26,16 +28,34 @@ const CLASS_TRANSIENT: u32 = 0x0000_0008;
 
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[
     NativeClassSpec {
-        short_name: "Channel", package: "Engine", super_name: Some("Object"), within: "Object",
-        flags: CLASS_ABSTRACT | CLASS_TRANSIENT, object_flags: OBJECT_FLAGS, config: "System",
-        guid: [0; 4], kind: NativeRecordKind::Object, layout: Some(Layout::new::<UChannel>()),
-        operations: Some(CHANNEL_OPERATIONS), properties: &[], defaults: &[],
+        short_name: "Channel",
+        package: "Engine",
+        super_name: Some("Object"),
+        within: "Object",
+        flags: CLASS_ABSTRACT | CLASS_TRANSIENT,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UChannel>()),
+        operations: Some(CHANNEL_OPERATIONS),
+        properties: &[],
+        defaults: &[],
     },
     NativeClassSpec {
-        short_name: "ControlChannel", package: "Engine", super_name: Some("Channel"), within: "Object",
-        flags: CLASS_TRANSIENT, object_flags: OBJECT_FLAGS, config: "System",
-        guid: [0; 4], kind: NativeRecordKind::Object, layout: Some(Layout::new::<UControlChannel>()),
-        operations: Some(CONTROL_OPERATIONS), properties: &[], defaults: &[],
+        short_name: "ControlChannel",
+        package: "Engine",
+        super_name: Some("Channel"),
+        within: "Object",
+        flags: CLASS_TRANSIENT,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UControlChannel>()),
+        operations: Some(CONTROL_OPERATIONS),
+        properties: &[],
+        defaults: &[],
     },
 ];
 
@@ -56,7 +76,9 @@ const CONTROL_OPERATIONS: ClassOps = {
 /// # Safety
 /// `channel` must be a live canonical channel whose connection and indexed slot are valid.
 pub unsafe fn close(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeResult<()> {
-    if channel.is_null() { return Err(RuntimeError::new("Null canonical UChannel")); }
+    if channel.is_null() {
+        return Err(RuntimeError::new("Null canonical UChannel"));
+    }
     unsafe { close_with_ops(&CoreCloseOps { access }, channel) }
 }
 
@@ -73,7 +95,9 @@ pub unsafe fn init_channel(
     if channel.is_null() || connection.is_null() {
         return Err(RuntimeError::new("Invalid canonical channel initialization"));
     }
-    unsafe { crate::net_chan::channel_init(channel, connection, index, opened_locally); }
+    unsafe {
+        crate::net_chan::channel_init(channel, connection, index, opened_locally);
+    }
     Ok(())
 }
 
@@ -82,7 +106,9 @@ pub unsafe fn init_channel(
 /// # Safety
 /// `channel` is a live registered canonical channel.
 pub unsafe fn delete_channel(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeResult<()> {
-    if channel.is_null() { return Err(RuntimeError::new("Null canonical UChannel")); }
+    if channel.is_null() {
+        return Err(RuntimeError::new("Null canonical UChannel"));
+    }
     unsafe {
         access.conditional_destroy(channel.cast())?;
         access.delete_object(channel.cast())
@@ -104,15 +130,9 @@ pub unsafe fn create_control_channel(
         return Err(RuntimeError::new("Channels[ChIndex]==NULL"));
     }
     let class = access.native_class("Engine.ControlChannel")?;
-    let channel = unsafe {
-        access.construct_object(
-            class,
-            access.transient_package(),
-            0,
-            0,
-            ptr::null_mut(),
-        )?
-    }.cast::<UControlChannel>();
+    let channel =
+        unsafe { access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())? }
+            .cast::<UControlChannel>();
     unsafe {
         (*channel.cast::<UChannel>()).ch_type = crate::level_net::CHTYPE_CONTROL;
         crate::net_chan::channel_init(channel.cast(), connection, 0, 1);
@@ -131,10 +151,10 @@ pub unsafe fn create_control_channel(
             ptr::null(),
             array_storage::system_allocator(),
         )
-    }.map_err(|_| RuntimeError::new("Core OpenChannels allocation failed"))?;
+    }
+    .map_err(|_| RuntimeError::new("Core OpenChannels allocation failed"))?;
     unsafe {
-        (*connection).open_channels.data.cast::<*mut c_void>()
-            .add(index as usize).write(channel.cast());
+        (*connection).open_channels.data.cast::<*mut c_void>().add(index as usize).write(channel.cast());
     }
     Ok(channel)
 }
@@ -179,22 +199,21 @@ struct CoreControlSendOps<'a> {
 impl crate::net_chan::ControlSendOps for CoreControlSendOps<'_> {
     type Error = RuntimeError;
 
-    unsafe fn serialize_text(
-        &self,
-        bunch: *mut FOutBunch,
-        text: *const u32,
-    ) -> RuntimeResult<()> {
+    unsafe fn serialize_text(&self, bunch: *mut FOutBunch, text: *const u32) -> RuntimeResult<()> {
         if text.is_null() {
             return Err(RuntimeError::new("Invalid control-channel text"));
         }
         let mut length = 0usize;
         while unsafe { *text.add(length) } != 0 {
-            length = length.checked_add(1)
+            length = length
+                .checked_add(1)
                 .ok_or_else(|| RuntimeError::new("Control-channel text length overflow"))?;
         }
         let text = unsafe { std::slice::from_raw_parts(text, length + 1) };
         let mut string = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
-        unsafe { self.access.assign_fstring(&mut string, text)?; }
+        unsafe {
+            self.access.assign_fstring(&mut string, text)?;
+        }
         let services = core_control_string_services();
         let status = unsafe {
             hp2_core::fstring_archive::serialize(
@@ -219,21 +238,20 @@ impl crate::net_chan::ControlSendOps for CoreControlSendOps<'_> {
         let category = self.access.intern_str("DevNet", hp2_core::name_owner::FindName::Add)?;
         self.access.emit_log(
             category,
-            &[67, 111, 110, 116, 114, 111, 108, 32, 99, 104, 97, 110, 110, 101, 108, 32,
-                98, 117, 110, 99, 104, 32, 111, 118, 101, 114, 102, 108, 111, 119, 101, 100],
+            &[
+                67, 111, 110, 116, 114, 111, 108, 32, 99, 104, 97, 110, 110, 101, 108, 32, 98, 117, 110, 99,
+                104, 32, 111, 118, 101, 114, 102, 108, 111, 119, 101, 100,
+            ],
         )
     }
 
-    unsafe fn send(
-        &self,
-        channel: *mut UChannel,
-        bunch: *mut FOutBunch,
-    ) -> RuntimeResult<()> {
-        unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 1)?; }
+    unsafe fn send(&self, channel: *mut UChannel, bunch: *mut FOutBunch) -> RuntimeResult<()> {
+        unsafe {
+            crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 1)?;
+        }
         Ok(())
     }
 }
-
 
 fn core_control_string_services() -> hp2_core::fstring_archive::Hp2FStringArchiveServices {
     use hp2_core::fstring_archive::Hp2FStringArchiveServices;
@@ -257,31 +275,51 @@ fn core_control_string_services() -> hp2_core::fstring_archive::Hp2FStringArchiv
     }
 }
 
-unsafe extern "C" fn control_archive_saving(_: *mut c_void) -> i32 { 1 }
-unsafe extern "C" fn control_archive_loading(_: *mut c_void) -> i32 { 0 }
-unsafe extern "C" fn control_archive_count_string(_: *mut c_void, _: *mut c_void) -> i32 { 0 }
+unsafe extern "C" fn control_archive_saving(_: *mut c_void) -> i32 {
+    1
+}
+unsafe extern "C" fn control_archive_loading(_: *mut c_void) -> i32 {
+    0
+}
+unsafe extern "C" fn control_archive_count_string(_: *mut c_void, _: *mut c_void) -> i32 {
+    0
+}
 unsafe extern "C" fn control_archive_serialize_index(ar: *mut c_void, value: *mut i32) -> i32 {
-    if value.is_null() { return 1; }
+    if value.is_null() {
+        return 1;
+    }
     let value_in = unsafe { *value };
     match hp2_core::compact_index::encode(value_in, |byte| {
-        unsafe { hp2_core::bits::writer_serialize_bits(ar.cast(), &byte, 8); }
+        unsafe {
+            hp2_core::bits::writer_serialize_bits(ar.cast(), &byte, 8);
+        }
         Ok::<u8, ()>(byte)
     }) {
         Ok(encoded) => {
-            unsafe { *value = encoded; }
+            unsafe {
+                *value = encoded;
+            }
             0
         }
         Err(()) => 1,
     }
 }
 unsafe extern "C" fn control_archive_serialize_byte(ar: *mut c_void, value: *mut u8) -> i32 {
-    if value.is_null() { return 1; }
-    unsafe { hp2_core::bits::writer_serialize_bits(ar.cast(), value, 8); }
+    if value.is_null() {
+        return 1;
+    }
+    unsafe {
+        hp2_core::bits::writer_serialize_bits(ar.cast(), value, 8);
+    }
     0
 }
 unsafe extern "C" fn control_archive_serialize_unicode(ar: *mut c_void, value: *mut u16) -> i32 {
-    if value.is_null() { return 1; }
-    unsafe { hp2_core::bits::writer_serialize_bits(ar.cast(), value.cast(), 16); }
+    if value.is_null() {
+        return 1;
+    }
+    unsafe {
+        hp2_core::bits::writer_serialize_bits(ar.cast(), value.cast(), 16);
+    }
     0
 }
 unsafe extern "C" fn control_string_num(string: *const c_void) -> i32 {
@@ -290,19 +328,25 @@ unsafe extern "C" fn control_string_num(string: *const c_void) -> i32 {
 unsafe extern "C" fn control_string_data(string: *mut c_void) -> *mut c_void {
     unsafe { (*string.cast::<TArrayRaw>()).data }
 }
-unsafe extern "C" fn control_string_resize(_: *mut c_void, _: i32) -> i32 { 1 }
+unsafe extern "C" fn control_string_resize(_: *mut c_void, _: i32) -> i32 {
+    1
+}
 unsafe extern "C" fn control_string_set_num(_: *mut c_void, _: i32) {}
-unsafe extern "C" fn control_string_empty(_: *mut c_void) -> i32 { 0 }
-unsafe extern "C" fn control_string_wire_allocate(
-    _: *mut c_void,
-    _: i32,
-    _: *mut *mut u16,
-) -> i32 { 1 }
+unsafe extern "C" fn control_string_empty(_: *mut c_void) -> i32 {
+    0
+}
+unsafe extern "C" fn control_string_wire_allocate(_: *mut c_void, _: i32, _: *mut *mut u16) -> i32 {
+    1
+}
 unsafe extern "C" fn control_tchar_to_ansi(value: i32) -> u8 {
     if (0..=255).contains(&value) { value as u8 } else { b'?' }
 }
-unsafe extern "C" fn control_ansi_to_tchar(value: u8) -> i32 { i32::from(value) }
-unsafe extern "C" fn control_string_overflow() -> i32 { 1 }
+unsafe extern "C" fn control_ansi_to_tchar(value: u8) -> i32 {
+    i32::from(value)
+}
+unsafe extern "C" fn control_string_overflow() -> i32 {
+    1
+}
 
 struct CoreCloseOps<'a> {
     access: CoreAccess<'a>,
@@ -314,7 +358,8 @@ impl CloseOps for CoreCloseOps<'_> {
     unsafe fn channel_is_registered(&self, channel: *mut UChannel) -> Result<bool, Self::Error> {
         let connection = unsafe { (*channel).connection.cast::<UNetConnection>() };
         let index = unsafe { (*channel).ch_index };
-        Ok(!connection.is_null() && (0..1023).contains(&index)
+        Ok(!connection.is_null()
+            && (0..1023).contains(&index)
             && unsafe { (*connection).channels[index as usize] == channel.cast() })
     }
 
@@ -340,7 +385,9 @@ impl CloseOps for CoreCloseOps<'_> {
                 })
             })
         };
-        result.map_err(|_| operation_error.unwrap_or_else(|| RuntimeError::new("Core close bunch construction failed")))
+        result.map_err(|_| {
+            operation_error.unwrap_or_else(|| RuntimeError::new("Core close bunch construction failed"))
+        })
     }
 
     unsafe fn bunch_is_error(&self, bunch: *mut FOutBunch) -> Result<bool, Self::Error> {
@@ -352,7 +399,9 @@ impl CloseOps for CoreCloseOps<'_> {
     }
 
     unsafe fn set_reliable(&self, bunch: *mut FOutBunch) {
-        unsafe { (*bunch).b_reliable = 1; }
+        unsafe {
+            (*bunch).b_reliable = 1;
+        }
     }
 
     unsafe fn send_close_bunch(
@@ -360,8 +409,7 @@ impl CloseOps for CoreCloseOps<'_> {
         channel: *mut UChannel,
         bunch: *mut FOutBunch,
     ) -> Result<(), Self::Error> {
-        unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 0) }
-            .map(|_| ())
+        unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 0) }.map(|_| ())
     }
 
     fn invalid_channel_slot(&self) -> Result<(), Self::Error> {
@@ -379,11 +427,9 @@ impl CloseOps for CoreCloseOps<'_> {
 
 use crate::net_bunch;
 
-
 unsafe fn destroy_channel(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe { destroy_channel_body(access, object.cast()) }
 }
-
 
 /// Operations used by the source-faithful close-bunch policy.
 ///
@@ -433,10 +479,7 @@ pub(crate) trait CloseOps {
     ///
     /// # Safety
     /// `bunch` must be a live constructed bunch.
-    unsafe fn bunch_is_close(
-        &self,
-        bunch: *mut hp2_abi::engine::generated::FOutBunch,
-    ) -> bool;
+    unsafe fn bunch_is_close(&self, bunch: *mut hp2_abi::engine::generated::FOutBunch) -> bool;
 
     /// Marks the bunch reliable.
     ///
@@ -467,13 +510,17 @@ pub(crate) trait CloseOps {
 ///
 /// # Safety
 /// `channel` is a live canonical channel still registered in its live connection.
-pub(crate) unsafe fn destroy_channel_body(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeResult<()> {
+pub(crate) unsafe fn destroy_channel_body(
+    access: CoreAccess<'_>,
+    channel: *mut UChannel,
+) -> RuntimeResult<()> {
     if channel.is_null() {
         return Err(RuntimeError::new("Null canonical UChannel"));
     }
     let connection = unsafe { (*channel).connection.cast::<UNetConnection>() };
     let index = unsafe { (*channel).ch_index };
-    if connection.is_null() || !(0..1023).contains(&index)
+    if connection.is_null()
+        || !(0..1023).contains(&index)
         || unsafe { (*connection).channels[index as usize] != channel.cast() }
     {
         return Err(RuntimeError::new("Connection->Channels[ChIndex]==this"));
@@ -511,9 +558,7 @@ pub(crate) unsafe fn destroy_channel_body(access: CoreAccess<'_>, channel: *mut 
     let mut removed = 0;
     while position < unsafe { (*connection).open_channels.num } {
         let array = unsafe { (*connection).open_channels };
-        let entry = unsafe {
-            array.data.cast::<*mut c_void>().add(position as usize).read_unaligned()
-        };
+        let entry = unsafe { array.data.cast::<*mut c_void>().add(position as usize).read_unaligned() };
         if entry == channel.cast() {
             unsafe {
                 array_storage::remove(
@@ -524,7 +569,8 @@ pub(crate) unsafe fn destroy_channel_body(access: CoreAccess<'_>, channel: *mut 
                     ptr::null(),
                     array_storage::system_allocator(),
                 )
-            }.map_err(|_| RuntimeError::new("Core OpenChannels removal failed"))?;
+            }
+            .map_err(|_| RuntimeError::new("Core OpenChannels removal failed"))?;
             removed += 1;
         } else {
             position += 1;
@@ -553,9 +599,8 @@ pub(crate) unsafe fn construct_channel(
     match channel_type {
         crate::level_net::CHTYPE_CONTROL => {
             let class = access.native_class("Engine.ControlChannel")?;
-            Ok(unsafe {
-                access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())?
-            }.cast())
+            Ok(unsafe { access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())? }
+                .cast())
         }
         crate::level_net::CHTYPE_ACTOR => unsafe {
             crate::actor_channel_owner::construct(access).map(|channel| channel.cast())
@@ -582,28 +627,18 @@ pub(crate) unsafe fn initialize_channel(
     if channel.is_null() {
         return Err(RuntimeError::new("Null canonical UChannel"));
     }
-    unsafe { (*channel).ch_type = channel_type; }
+    unsafe {
+        (*channel).ch_type = channel_type;
+    }
     match channel_type {
         crate::level_net::CHTYPE_CONTROL => unsafe {
             init_channel(channel, connection, index, opened_locally)
         },
         crate::level_net::CHTYPE_ACTOR => unsafe {
-            crate::actor_channel_owner::initialize(
-                access,
-                channel.cast(),
-                connection,
-                index,
-                opened_locally,
-            )
+            crate::actor_channel_owner::initialize(access, channel.cast(), connection, index, opened_locally)
         },
         crate::level_net::CHTYPE_FILE => unsafe {
-            crate::file_channel_owner::initialize(
-                access,
-                channel.cast(),
-                connection,
-                index,
-                opened_locally,
-            )
+            crate::file_channel_owner::initialize(access, channel.cast(), connection, index, opened_locally)
         },
         _ => Err(RuntimeError::new("Unknown canonical channel type")),
     }
@@ -629,9 +664,7 @@ pub(crate) unsafe fn add_open_channel(
     }
     .map_err(|_| RuntimeError::new("Core OpenChannels allocation failed"))?;
     unsafe {
-        (*connection).open_channels.data.cast::<*mut c_void>()
-            .add(index as usize)
-            .write(channel.cast());
+        (*connection).open_channels.data.cast::<*mut c_void>().add(index as usize).write(channel.cast());
     }
     Ok(())
 }
@@ -643,11 +676,7 @@ struct CoreChannelReceiveOps<'a> {
 impl crate::net_chan::ChannelReceiveOps for CoreChannelReceiveOps<'_> {
     type Error = RuntimeError;
 
-    unsafe fn check_fail(
-        &self,
-        expression: &'static std::ffi::CStr,
-        _line: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn check_fail(&self, expression: &'static std::ffi::CStr, _line: i32) -> RuntimeResult<()> {
         Err(RuntimeError::new(expression.to_str().unwrap_or("Native channel assertion failed")))
     }
     unsafe fn copy_in(&self, bunch: *const FInBunch) -> RuntimeResult<*mut FInBunch> {
@@ -681,8 +710,7 @@ impl crate::net_chan::ChannelReceiveOps for CoreChannelReceiveOps<'_> {
     }
     unsafe fn send_raw_bunch(&self, channel: *mut UChannel, bunch: *mut FOutBunch) -> RuntimeResult<()> {
         let connection = unsafe { (*channel).connection.cast::<UNetConnection>() };
-        unsafe { crate::connection_owner::send_raw_bunch(self.access, connection, bunch, false) }
-            .map(|_| ())
+        unsafe { crate::connection_owner::send_raw_bunch(self.access, connection, bunch, false) }.map(|_| ())
     }
 }
 
@@ -702,11 +730,7 @@ pub unsafe fn tick(access: CoreAccess<'_>, channel: *mut UChannel) -> RuntimeRes
             crate::net_chan::channel_tick_core(access, channel)
         },
         crate::level_net::CHTYPE_FILE => unsafe {
-            crate::file_channel_owner::tick(
-                access,
-                channel.cast(),
-                cached_lan_play(access),
-            )
+            crate::file_channel_owner::tick(access, channel.cast(), cached_lan_play(access))
         },
         _ => Err(RuntimeError::new("Unknown canonical channel type")),
     }
@@ -749,11 +773,7 @@ pub unsafe fn received_nak(
     packet_id: i32,
 ) -> RuntimeResult<()> {
     unsafe {
-        crate::net_chan::channel_received_nak_with(
-            &CoreChannelReceiveOps { access },
-            channel,
-            packet_id,
-        )
+        crate::net_chan::channel_received_nak_with(&CoreChannelReceiveOps { access }, channel, packet_id)
     }
 }
 
@@ -761,10 +781,7 @@ pub unsafe fn received_nak(
 ///
 /// # Safety
 /// `channel` is live and its connection/channel-slot invariants hold.
-pub(crate) unsafe fn close_with_ops<O: CloseOps>(
-    ops: &O,
-    channel: *mut UChannel,
-) -> Result<(), O::Error> {
+pub(crate) unsafe fn close_with_ops<O: CloseOps>(ops: &O, channel: *mut UChannel) -> Result<(), O::Error> {
     if !unsafe { ops.channel_is_registered(channel)? } {
         ops.invalid_channel_slot()?;
     }

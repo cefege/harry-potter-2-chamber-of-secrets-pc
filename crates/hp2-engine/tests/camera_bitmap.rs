@@ -64,9 +64,7 @@ fn next_u32() -> u32 {
 }
 
 fn seed(family: u32, idx: usize) {
-    let value = 0x2545_F491u32
-        .wrapping_add(1000u32.wrapping_mul(family))
-        .wrapping_add(idx as u32);
+    let value = 0x2545_F491u32.wrapping_add(1000u32.wrapping_mul(family)).wrapping_add(idx as u32);
     WORLD.with(|w| w.borrow_mut().lcg = value);
 }
 
@@ -75,9 +73,7 @@ fn units(s: &str) -> Vec<u32> {
 }
 
 fn units_str(u: &[u32]) -> String {
-    u.iter()
-        .map(|&c| char::from_u32(c).unwrap_or('?'))
-        .collect()
+    u.iter().map(|&c| char::from_u32(c).unwrap_or('?')).collect()
 }
 
 /// Harness `esc`: `\r` and `\n` as escapes, `"` as `'`, other non-printables as `?`.
@@ -112,10 +108,7 @@ unsafe fn read_units(p: *const c_void) -> Vec<u32> {
 }
 
 fn tchars(s: &str) -> Vec<TChar> {
-    s.chars()
-        .map(|c| c as u32 as TChar)
-        .chain(std::iter::once(0))
-        .collect()
+    s.chars().map(|c| c as u32 as TChar).chain(std::iter::once(0)).collect()
 }
 
 fn is_blank(c: u32) -> bool {
@@ -127,11 +120,7 @@ fn is_alnum(c: u32) -> bool {
 }
 
 fn fold_case(c: u32) -> u32 {
-    if (0x41..=0x5a).contains(&c) {
-        c + 0x20
-    } else {
-        c
-    }
+    if (0x41..=0x5a).contains(&c) { c + 0x20 } else { c }
 }
 
 /// Harness `ParseCommand`: a case-insensitive keyword at a word boundary; advances the cursor on match.
@@ -145,10 +134,7 @@ unsafe fn match_command(slot: *mut *const TChar, token: *const c_void) -> i32 {
         while is_blank(*p as u32) {
             p = p.add(1);
         }
-        let matched = want
-            .iter()
-            .enumerate()
-            .all(|(i, &w)| fold_case(*p.add(i) as u32) == fold_case(w));
+        let matched = want.iter().enumerate().all(|(i, &w)| fold_case(*p.add(i) as u32) == fold_case(w));
         let end = p.add(want.len());
         if matched && !is_alnum(*end as u32) {
             let mut q = end;
@@ -214,11 +200,7 @@ unsafe extern "C" fn parse_token(cursor: *mut c_void, buf: *mut c_void, len: i32
 }
 
 /// Delegates to the Rust port, as the production C++ -> Rust wiring does.
-unsafe extern "C" fn render_dev_exec_fake(
-    rd: *mut c_void,
-    cmd: *const c_void,
-    ar: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn render_dev_exec_fake(rd: *mut c_void, cmd: *const c_void, ar: *mut c_void) -> i32 {
     let svc = SERVICES.with(|c| c.get());
     assert!(!svc.is_null(), "services pointer is set before replay");
     unsafe { render_dev_exec(&*svc, rd, cmd, ar).expect("checked replay callback") }
@@ -253,10 +235,7 @@ struct Archive {
 fn create_archive(path: &str) -> *mut c_void {
     let p = esc(&units(path));
     emit(format!("  CREATE \"{p}\""));
-    Box::into_raw(Box::new(Archive {
-        path: p,
-        bytes: Vec::new(),
-    })) as *mut c_void
+    Box::into_raw(Box::new(Archive { path: p, bytes: Vec::new() })) as *mut c_void
 }
 
 /// `CreateFileWriter(SaveSlotPath * file)`: the harness sets `SaveSlotPath` to `Slot\`.
@@ -279,11 +258,7 @@ unsafe extern "C" fn archive_serialize(ar: *mut c_void, data: *const c_void, cou
 unsafe extern "C" fn archive_delete(ar: *mut c_void) {
     let arc = unsafe { Box::from_raw(ar as *mut Archive) };
     let hex: String = arc.bytes.iter().map(|b| format!("{b:02x}")).collect();
-    emit(format!(
-        "  FILE \"{}\" n={} {hex}",
-        arc.path,
-        arc.bytes.len()
-    ));
+    emit(format!("  FILE \"{}\" n={} {hex}", arc.path, arc.bytes.len()));
 }
 
 fn services() -> CameraServices {
@@ -313,13 +288,7 @@ fn state_line(vp: &UViewport, pawn: &APlayerPawn) -> String {
     let (show, rend, hidden) = if vp.actor.is_null() {
         (0u32, -1, 0usize)
     } else {
-        let hidden = WORLD.with(|w| {
-            w.borrow()
-                .level
-                .iter()
-                .filter(|a| **a == Some(true))
-                .count()
-        });
+        let hidden = WORLD.with(|w| w.borrow().level.iter().filter(|a| **a == Some(true)).count());
         (pawn.show_flags as u32, pawn.rend_map, hidden)
     };
     let (rd, detail) = WORLD.with(|w| {
@@ -330,13 +299,10 @@ fn state_line(vp: &UViewport, pawn: &APlayerPawn) -> String {
     let n = vp.snap_buff.num;
     let fnv = if n > 0 {
         // SAFETY: the snap buffer holds `num` FColor entries.
-        let px =
-            unsafe { std::slice::from_raw_parts(vp.snap_buff.data as *const FColor, n as usize) };
+        let px = unsafe { std::slice::from_raw_parts(vp.snap_buff.data as *const FColor, n as usize) };
         px.iter()
             .flat_map(|c| [c.r, c.g, c.b, c.a])
-            .fold(0x811c_9dc5u32, |h, b| {
-                (h ^ b as u32).wrapping_mul(16_777_619)
-            })
+            .fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(16_777_619))
     } else {
         0x811c_9dc5
     };
@@ -363,47 +329,26 @@ struct Case {
 
 impl Case {
     fn num(&self, key: &str) -> i64 {
-        let v = self
-            .kv
-            .get(key)
-            .unwrap_or_else(|| panic!("bitmap case {} lacks {key}=", self.idx));
-        v.parse()
-            .unwrap_or_else(|_| panic!("bitmap case {} {key}={v} is not decimal", self.idx))
+        let v = self.kv.get(key).unwrap_or_else(|| panic!("bitmap case {} lacks {key}=", self.idx));
+        v.parse().unwrap_or_else(|_| panic!("bitmap case {} {key}={v} is not decimal", self.idx))
     }
 }
 
 fn parse_header(rest: &str) -> Case {
-    let (head, cmds) = rest
-        .split_once(" cmds=")
-        .expect("bitmap case header carries cmds=");
+    let (head, cmds) = rest.split_once(" cmds=").expect("bitmap case header carries cmds=");
     let mut fields = head.split_whitespace();
     let family = fields.next().expect("bitmap case family");
-    assert_eq!(
-        family, "bitmap",
-        "camera_bitmap.txt holds only bitmap records"
-    );
-    let idx = fields
-        .next()
-        .expect("bitmap case index")
-        .parse::<usize>()
-        .expect("bitmap case index is numeric");
+    assert_eq!(family, "bitmap", "camera_bitmap.txt holds only bitmap records");
+    let idx =
+        fields.next().expect("bitmap case index").parse::<usize>().expect("bitmap case index is numeric");
     let kv = fields
         .map(|f| {
             let (k, v) = f.split_once('=').expect("bitmap knob is key=value");
             (k.to_string(), v.to_string())
         })
         .collect();
-    let cmds = if cmds == "-" {
-        Vec::new()
-    } else {
-        cmds.split('|').map(str::to_string).collect()
-    };
-    Case {
-        idx,
-        kv,
-        cmds,
-        expect: Vec::new(),
-    }
+    let cmds = if cmds == "-" { Vec::new() } else { cmds.split('|').map(str::to_string).collect() };
+    Case { idx, kv, cmds, expect: Vec::new() }
 }
 
 fn parse_fixture() -> Vec<Case> {
@@ -434,11 +379,7 @@ fn replay(case: &Case) -> Vec<String> {
             size_y,
             rd,
             detail: case.num("detail") as i32,
-            level: if actor {
-                vec![Some(true), None, Some(true)]
-            } else {
-                Vec::new()
-            },
+            level: if actor { vec![Some(true), None, Some(true)] } else { Vec::new() },
             ..World::default()
         };
     });
@@ -465,15 +406,8 @@ fn replay(case: &Case) -> Vec<String> {
     for cmd in &case.cmds {
         emit(format!("  CMD \"{cmd}\""));
         let buf = tchars(cmd);
-        let r = unsafe {
-            exec(
-                &svc,
-                &mut vp,
-                buf.as_ptr() as *const c_void,
-                sentinel(AR_OFF),
-            )
-        }
-        .expect("bitmap exec returned a fault");
+        let r = unsafe { exec(&svc, &mut vp, buf.as_ptr() as *const c_void, sentinel(AR_OFF)) }
+            .expect("bitmap exec returned a fault");
         emit(format!("  RET {r}"));
     }
     emit(state_line(&vp, &pawn));
@@ -483,19 +417,11 @@ fn replay(case: &Case) -> Vec<String> {
 #[test]
 fn camera_bitmap_fixture_replays_bit_exact() {
     let cases = parse_fixture();
-    assert_eq!(
-        cases.len(),
-        BITMAP_CASES,
-        "camera_bitmap.txt holds {BITMAP_CASES} bitmap records"
-    );
+    assert_eq!(cases.len(), BITMAP_CASES, "camera_bitmap.txt holds {BITMAP_CASES} bitmap records");
     let mut matched = 0usize;
     for case in &cases {
         let got = replay(case);
-        assert_eq!(
-            got, case.expect,
-            "bitmap case {} diverged from the C++ fixture",
-            case.idx
-        );
+        assert_eq!(got, case.expect, "bitmap case {} diverged from the C++ fixture", case.idx);
         matched += 1;
     }
     assert_eq!(matched, BITMAP_CASES, "every bitmap record matched");
@@ -549,11 +475,7 @@ unsafe extern "C" fn checked_create_slot_file_writer(
     }
     0
 }
-unsafe extern "C" fn checked_archive_serialize(
-    ar: *mut c_void,
-    data: *const c_void,
-    count: i32,
-) -> i32 {
+unsafe extern "C" fn checked_archive_serialize(ar: *mut c_void, data: *const c_void, count: i32) -> i32 {
     unsafe {
         archive_serialize(ar, data, count);
     }
@@ -605,9 +527,7 @@ unsafe extern "C" fn replay_shot_path(
     context: *mut c_void,
     run: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
 ) -> i32 {
-    let path = tchars(&format!("Slot\\/{}", unsafe {
-        units_str(&read_units(file))
-    }));
+    let path = tchars(&format!("Slot\\/{}", unsafe { units_str(&read_units(file)) }));
     unsafe { run(context, path.as_ptr().cast()) }
 }
 unsafe extern "C" fn replay_create_writer(file: *const c_void, out: *mut *mut c_void) -> i32 {

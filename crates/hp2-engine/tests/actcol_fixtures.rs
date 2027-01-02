@@ -54,10 +54,7 @@ fn zeroed<T>() -> T {
 }
 
 fn side(key: usize) -> Side {
-    SIDES.lock().unwrap().get(&key).copied().unwrap_or(Side {
-        cyl: zeroed(),
-        bbox: zeroed(),
-    })
+    SIDES.lock().unwrap().get(&key).copied().unwrap_or(Side { cyl: zeroed(), bbox: zeroed() })
 }
 
 fn axes(v: FVector) -> [f32; 3] {
@@ -65,11 +62,7 @@ fn axes(v: FVector) -> [f32; 3] {
 }
 
 fn from_axes(a: [f32; 3]) -> FVector {
-    FVector {
-        x: a[0],
-        y: a[1],
-        z: a[2],
-    }
+    FVector { x: a[0], y: a[1], z: a[2] }
 }
 
 fn hexf(tok: &str) -> f32 {
@@ -92,10 +85,7 @@ fn vec_of(toks: &[&str]) -> FVector {
 // ---- Service callbacks (mirror of the harness stubs) ----------------------------
 
 unsafe extern "C" fn t_app_rand(out: *mut i32) -> i32 {
-    let s = RAND_STATE
-        .load(Ordering::Relaxed)
-        .wrapping_mul(1_103_515_245)
-        .wrapping_add(12345);
+    let s = RAND_STATE.load(Ordering::Relaxed).wrapping_mul(1_103_515_245).wrapping_add(12345);
     RAND_STATE.store(s, Ordering::Relaxed);
     unsafe {
         *out = ((s >> 16) & 0x7fff) as i32;
@@ -112,7 +102,11 @@ unsafe extern "C" fn t_collision_box(actor: *mut c_void, out: *mut c_void) -> i3
 
 /// `Hp2ActorServices::mesh_collision_extent`: GetCylinderExtent's shape branch,
 /// replaying the harness's per-actor `cyl` value recorded by `ACTOR`/`SET`.
-unsafe extern "C" fn t_mesh_collision_extent(_mesh: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32 {
+unsafe extern "C" fn t_mesh_collision_extent(
+    _mesh: *mut c_void,
+    actor: *mut c_void,
+    out: *mut c_void,
+) -> i32 {
     let cyl = side(actor as usize).cyl;
     // SAFETY: `out` is a valid `FVector*` supplied by `actor::get_cylinder_extent`.
     unsafe { *(out as *mut FVector) = cyl };
@@ -132,11 +126,7 @@ unsafe fn write_hit(res: *mut FCheckResult, owner: *mut c_void, location: FVecto
     unsafe {
         (*res).actor = owner;
         (*res).location = location;
-        (*res).normal = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        };
+        (*res).normal = FVector { x: 0.0, y: 0.0, z: 1.0 };
         (*res).time = time;
         (*res).primitive = ptr::null_mut();
         (*res).item = INDEX_NONE;
@@ -186,13 +176,8 @@ unsafe extern "C" fn t_line_check(
     out: *mut i32,
 ) -> i32 {
     // SAFETY: `end`/`start`/`size` are valid `FVector*` for the call.
-    let (e_v, s_v, z_v) = unsafe {
-        (
-            *(end as *const FVector),
-            *(start as *const FVector),
-            *(size as *const FVector),
-        )
-    };
+    let (e_v, s_v, z_v) =
+        unsafe { (*(end as *const FVector), *(start as *const FVector), *(size as *const FVector)) };
     let bbox = side(owner as usize).bbox;
     let (lo_b, hi_b) = (axes(bbox.min), axes(bbox.max));
     let (e, s, z) = (axes(e_v), axes(s_v), axes(z_v));
@@ -279,10 +264,7 @@ impl Scenario {
     }
 
     fn find(&self, id: i32) -> *mut AActor {
-        *self
-            .ptr_by_id
-            .get(&id)
-            .unwrap_or_else(|| panic!("unknown actor {id}"))
+        *self.ptr_by_id.get(&id).unwrap_or_else(|| panic!("unknown actor {id}"))
     }
 
     fn id_str(&self, actor: *const AActor) -> String {
@@ -348,13 +330,7 @@ impl Scenario {
                     (*p).collide_type = CT_SHAPE;
                     (*p).mesh = p.cast();
                 }
-                SIDES.lock().unwrap().insert(
-                    p as usize,
-                    Side {
-                        cyl,
-                        bbox: zeroed(),
-                    },
-                );
+                SIDES.lock().unwrap().insert(p as usize, Side { cyl, bbox: zeroed() });
                 self.ptr_by_id.insert(id, p);
                 self.id_by_ptr.insert(p as usize, id);
             }
@@ -366,10 +342,7 @@ impl Scenario {
                 // SAFETY: `p` is a live actor allocated by `ACTOR`.
                 unsafe { (*p).location = loc };
                 let mut sides = SIDES.lock().unwrap();
-                let entry = sides.entry(p as usize).or_insert(Side {
-                    cyl: zeroed(),
-                    bbox: zeroed(),
-                });
+                let entry = sides.entry(p as usize).or_insert(Side { cyl: zeroed(), bbox: zeroed() });
                 entry.bbox.min = min;
                 entry.bbox.max = max;
                 entry.bbox.is_valid = 1;
@@ -383,9 +356,7 @@ impl Scenario {
                 let p = self.find(args[0].parse().unwrap());
                 let thorough = args[1].parse::<i32>().unwrap() != 0;
                 // SAFETY: `p` is a live actor.
-                unsafe {
-                    CollisionHash::remove_actor(&raw mut self.hash, &self.svc, p, thorough).unwrap()
-                };
+                unsafe { CollisionHash::remove_actor(&raw mut self.hash, &self.svc, p, thorough).unwrap() };
                 if thorough && !unsafe { (*p).b_delete_me() } {
                     assert!(
                         !unsafe { CollisionHash::actor_is_referenced(&raw const self.hash, p) },
@@ -399,8 +370,7 @@ impl Scenario {
                 let ext = vec_of(&args[3..6]);
                 // SAFETY: the hash only touches actors registered by `ACTOR`.
                 let head = unsafe {
-                    CollisionHash::actor_point_check(&raw mut self.hash, &self.svc, loc, ext)
-                        .unwrap()
+                    CollisionHash::actor_point_check(&raw mut self.hash, &self.svc, loc, ext).unwrap()
                 };
                 self.begin_query("PT");
                 self.print_results(head, true);
@@ -410,8 +380,7 @@ impl Scenario {
                 let radius = hexf(args[3]);
                 // SAFETY: as above.
                 let head = unsafe {
-                    CollisionHash::actor_radius_check(&raw mut self.hash, &self.svc, loc, radius)
-                        .unwrap()
+                    CollisionHash::actor_radius_check(&raw mut self.hash, &self.svc, loc, radius).unwrap()
                 };
                 self.begin_query("RAD");
                 self.print_results(head, false);
@@ -426,14 +395,8 @@ impl Scenario {
                 };
                 // SAFETY: `p` is a live actor.
                 let head = unsafe {
-                    CollisionHash::actor_encroachment_check(
-                        &raw mut self.hash,
-                        &self.svc,
-                        p,
-                        loc,
-                        rot,
-                    )
-                    .unwrap()
+                    CollisionHash::actor_encroachment_check(&raw mut self.hash, &self.svc, p, loc, rot)
+                        .unwrap()
                 };
                 self.begin_query("ENC");
                 self.print_results(head, true);
@@ -474,11 +437,7 @@ fn check(name: &str, got: &str, want: &str) {
     for (i, (g, w)) in got.lines().zip(want.lines()).enumerate() {
         assert_eq!(g, w, "{name}: output line {}", i + 1);
     }
-    assert_eq!(
-        got.lines().count(),
-        want.lines().count(),
-        "{name}: output line count"
-    );
+    assert_eq!(got.lines().count(), want.lines().count(), "{name}: output line count");
 }
 
 fn replay(name: &str, text: &str, want: Counts) {
@@ -504,40 +463,16 @@ fn actcol_fixtures_replay_bit_exact() {
     actor_services_mock::publish_with_mesh_collision_extent(t_mesh_collision_extent);
     // Run serially in one test: the shared hash tables and the LCG must follow
     // the same first-hash order as the single-hash C++ oracle process.
-    replay(
-        "basic",
-        include_str!("fixtures/actcol_basic.txt"),
-        Counts {
-            ops: 39,
-            queries: 18,
-            results: 13,
-        },
-    );
-    replay(
-        "stale",
-        include_str!("fixtures/actcol_stale.txt"),
-        Counts {
-            ops: 21,
-            queries: 8,
-            results: 2,
-        },
-    );
+    replay("basic", include_str!("fixtures/actcol_basic.txt"), Counts { ops: 39, queries: 18, results: 13 });
+    replay("stale", include_str!("fixtures/actcol_stale.txt"), Counts { ops: 21, queries: 8, results: 2 });
     replay(
         "random_a",
         include_str!("fixtures/actcol_random_a.txt"),
-        Counts {
-            ops: 707,
-            queries: 228,
-            results: 298,
-        },
+        Counts { ops: 707, queries: 228, results: 298 },
     );
     replay(
         "random_b",
         include_str!("fixtures/actcol_random_b.txt"),
-        Counts {
-            ops: 696,
-            queries: 214,
-            results: 183,
-        },
+        Counts { ops: 696, queries: 214, results: 183 },
     );
 }

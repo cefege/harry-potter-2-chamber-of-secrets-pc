@@ -1,18 +1,14 @@
 //! Canonical Core providers for actor mesh and source software-geometry drawing.
-#[path = "render_actor_mesh_provider.rs"]
-mod render_actor_mesh_provider;
 #[path = "render_actor_lod_provider.rs"]
 mod render_actor_lod_provider;
+#[path = "render_actor_mesh_provider.rs"]
+mod render_actor_mesh_provider;
 #[cfg(feature = "renderer-wgpu")]
 pub(crate) use render_actor_lod_provider::set_high_detail_models;
 
-pub(crate) use render_actor_lod_provider::{
-    skeletal_adjust_root_movement, skeletal_root_movement,
-};
+pub(crate) use render_actor_lod_provider::{skeletal_adjust_root_movement, skeletal_root_movement};
 
-use hp2_abi::engine::generated::{
-    self as generated, AActor, FSceneNode, URenderDevice, UViewport,
-};
+use hp2_abi::engine::generated::{self as generated, AActor, FSceneNode, URenderDevice, UViewport};
 use hp2_abi::{FCoords, FPlane, FVector};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_render::softln_draw::SoftlnDrawOps;
@@ -64,8 +60,16 @@ pub(super) unsafe fn ordinary_views(
     }
     let m = unsafe { &*mesh };
     let verts = unsafe { raw_slice::<u32>(m.verts.data, m.verts.array_num, "Invalid UMesh Verts")? };
-    let anim_seqs = unsafe { raw_slice::<crate::mesh::AnimSeqRaw>(m.anim_seqs.data, m.anim_seqs.num, "Invalid UMesh AnimSeqs")? };
-    let boxes = unsafe { raw_slice::<crate::mesh::FBoxRaw>(m.bounding_boxes.data, m.bounding_boxes.num, "Invalid UMesh BoundingBoxes")? };
+    let anim_seqs = unsafe {
+        raw_slice::<crate::mesh::AnimSeqRaw>(m.anim_seqs.data, m.anim_seqs.num, "Invalid UMesh AnimSeqs")?
+    };
+    let boxes = unsafe {
+        raw_slice::<crate::mesh::FBoxRaw>(
+            m.bounding_boxes.data,
+            m.bounding_boxes.num,
+            "Invalid UMesh BoundingBoxes",
+        )?
+    };
     if m.frame_verts < 0 || verts.len() < m.frame_verts as usize {
         return Err(RuntimeError::new("UMesh vertex storage is shorter than FrameVerts"));
     }
@@ -101,9 +105,22 @@ pub(super) unsafe fn lod_views(
         return Err(RuntimeError::new("Canonical LOD mesh view requires live mesh and actor"));
     }
     let m = unsafe { &*mesh };
-    let verts = unsafe { raw_slice::<u32>(m.base.verts.data, m.base.verts.array_num, "Invalid ULodMesh Verts")? };
-    let anim_seqs = unsafe { raw_slice::<crate::mesh::AnimSeqRaw>(m.base.anim_seqs.data, m.base.anim_seqs.num, "Invalid ULodMesh AnimSeqs")? };
-    let boxes = unsafe { raw_slice::<crate::mesh::FBoxRaw>(m.base.bounding_boxes.data, m.base.bounding_boxes.num, "Invalid ULodMesh BoundingBoxes")? };
+    let verts =
+        unsafe { raw_slice::<u32>(m.base.verts.data, m.base.verts.array_num, "Invalid ULodMesh Verts")? };
+    let anim_seqs = unsafe {
+        raw_slice::<crate::mesh::AnimSeqRaw>(
+            m.base.anim_seqs.data,
+            m.base.anim_seqs.num,
+            "Invalid ULodMesh AnimSeqs",
+        )?
+    };
+    let boxes = unsafe {
+        raw_slice::<crate::mesh::FBoxRaw>(
+            m.base.bounding_boxes.data,
+            m.base.bounding_boxes.num,
+            "Invalid ULodMesh BoundingBoxes",
+        )?
+    };
     if m.base.frame_verts < 0 || verts.len() < m.base.frame_verts as usize {
         return Err(RuntimeError::new("ULodMesh vertex storage is shorter than FrameVerts"));
     }
@@ -242,21 +259,31 @@ pub(crate) unsafe fn particle_mesh_triangle(
     let mesh = unsafe { actor_mesh(actor)? };
     if mesh_is_lod(access, mesh)? {
         let lod = unsafe { &*mesh.cast::<generated::ULodMesh>() };
-        let faces = unsafe { raw_slice::<generated::FMeshFace>(lod.faces.data, lod.faces.num, "Invalid ULodMesh Faces")? };
-        let wedges = unsafe { raw_slice::<generated::FMeshWedge>(lod.wedges.data, lod.wedges.num, "Invalid ULodMesh Wedges")? };
-        let face = faces.get(index.max(0) as usize).filter(|_| index >= 0)
+        let faces = unsafe {
+            raw_slice::<generated::FMeshFace>(lod.faces.data, lod.faces.num, "Invalid ULodMesh Faces")?
+        };
+        let wedges = unsafe {
+            raw_slice::<generated::FMeshWedge>(lod.wedges.data, lod.wedges.num, "Invalid ULodMesh Wedges")?
+        };
+        let face = faces
+            .get(index.max(0) as usize)
+            .filter(|_| index >= 0)
             .ok_or_else(|| RuntimeError::new("Particle mesh face index is out of range"))?;
         let mut result = [0i32; 3];
         for (out, wedge) in result.iter_mut().zip(face.i_wedge) {
-            let wedge = wedges.get(wedge as usize)
+            let wedge = wedges
+                .get(wedge as usize)
                 .ok_or_else(|| RuntimeError::new("Particle mesh wedge index is out of range"))?;
             *out = i32::from(wedge.i_vertex);
         }
         Ok(result)
     } else {
         let tris = unsafe { (*mesh.cast::<generated::UMesh>()).tris };
-        let tris = unsafe { raw_slice::<generated::FMeshTri>(tris.data, tris.array_num, "Invalid UMesh Tris")? };
-        let tri = tris.get(index.max(0) as usize).filter(|_| index >= 0)
+        let tris =
+            unsafe { raw_slice::<generated::FMeshTri>(tris.data, tris.array_num, "Invalid UMesh Tris")? };
+        let tri = tris
+            .get(index.max(0) as usize)
+            .filter(|_| index >= 0)
             .ok_or_else(|| RuntimeError::new("Particle mesh triangle index is out of range"))?;
         Ok([i32::from(tri.i_vertex[0]), i32::from(tri.i_vertex[1]), i32::from(tri.i_vertex[2])])
     }
@@ -285,7 +312,9 @@ pub(crate) unsafe fn particle_mesh_frame<T>(
     let mut points = vec![FVector { x: 0.0, y: 0.0, z: 0.0 }; count as usize];
     let coords = hp2_core::math::unit_coords();
     if skeletal {
-        unsafe { render_actor_lod_provider::skeletal_frame(access, mesh.cast(), actor, coords, &mut points)? };
+        unsafe {
+            render_actor_lod_provider::skeletal_frame(access, mesh.cast(), actor, coords, &mut points)?
+        };
     } else {
         let (view, owner) = if lod {
             unsafe { lod_views(mesh.cast::<generated::ULodMesh>(), actor)? }
@@ -294,12 +323,14 @@ pub(crate) unsafe fn particle_mesh_frame<T>(
         };
         let (sin, cos) = sync_trig();
         let trig = crate::coords::Trig { sin: &sin, cos: &cos };
-        let engine = access.owner_context::<crate::core_owner::EngineState>()
+        let engine = access
+            .owner_context::<crate::core_owner::EngineState>()
             .ok_or_else(|| RuntimeError::new("Particle mesh frame has no Engine owner"))?;
-        let mut cache = engine.cache.try_borrow_mut()
+        let mut cache = engine
+            .cache
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("Canonical mesh cache is already borrowed"))?;
-        let cache = cache.as_mut()
-            .ok_or_else(|| RuntimeError::new("Canonical mesh cache is unavailable"))?;
+        let cache = cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical mesh cache is unavailable"))?;
         let index = unsafe { (*actor).index };
         if lod {
             let mut frame_cache = render_actor_lod_provider::CoreFrameCache::new(access, cache);
@@ -312,11 +343,25 @@ pub(crate) unsafe fn particle_mesh_frame<T>(
                 id: hp2_core::cache_id::object(0x30, index as u32, 0),
                 mesh: mesh as usize as u64,
             };
-            let result = crate::lodmesh::get_frame(&view, &owner, coords, &trig, &mut frame_cache, key, &mut |i, p| {
-                if let Some(slot) = points.get_mut(i) { *slot = p; }
-            });
-            if let Some(error) = frame_cache.take_error() { return Err(error); }
-            if result < 0 { return Err(RuntimeError::new("ULodMesh::GetFrame failed")); }
+            let result = crate::lodmesh::get_frame(
+                &view,
+                &owner,
+                coords,
+                &trig,
+                &mut frame_cache,
+                key,
+                &mut |i, p| {
+                    if let Some(slot) = points.get_mut(i) {
+                        *slot = p;
+                    }
+                },
+            );
+            if let Some(error) = frame_cache.take_error() {
+                return Err(error);
+            }
+            if result < 0 {
+                return Err(RuntimeError::new("ULodMesh::GetFrame failed"));
+            }
         } else {
             let mut frame_cache = render_actor_mesh_provider::CoreFrameCache::new(access, cache);
             let key = crate::mesh::CacheKey {
@@ -324,9 +369,13 @@ pub(crate) unsafe fn particle_mesh_frame<T>(
                 mesh: mesh as usize as u64,
             };
             crate::mesh::get_frame(&view, &owner, coords, &trig, &mut frame_cache, key, &mut |i, p| {
-                if let Some(slot) = points.get_mut(i) { *slot = p; }
+                if let Some(slot) = points.get_mut(i) {
+                    *slot = p;
+                }
             });
-            if let Some(error) = frame_cache.take_error() { return Err(error); }
+            if let Some(error) = frame_cache.take_error() {
+                return Err(error);
+            }
         }
     }
     body(&points)
@@ -370,7 +419,13 @@ impl<'a> CoreSoftlnOps<'a> {
     unsafe fn line(&mut self, flags: u32, start: FVector, end: FVector) -> RuntimeResult<()> {
         unsafe {
             crate::render_device_owner::draw_3d_line(
-                self.access, self.device, self.frame, self.color, flags, start, end,
+                self.access,
+                self.device,
+                self.frame,
+                self.color,
+                flags,
+                start,
+                end,
             )
         }
     }
@@ -382,9 +437,15 @@ impl SoftlnDrawOps for CoreSoftlnOps<'_> {
     fn rend_map(&mut self) -> RuntimeResult<i32> {
         unsafe {
             let viewport = ptr::addr_of!((*self.frame).viewport).read_unaligned().cast::<UViewport>();
-            if viewport.is_null() { return Err(RuntimeError::new("Canonical actor geometry frame has no viewport")); }
-            let actor = ptr::addr_of!((*viewport).actor).read_unaligned().cast::<hp2_abi::engine::generated::APlayerPawn>();
-            if actor.is_null() { return Err(RuntimeError::new("Canonical actor geometry viewport has no actor")); }
+            if viewport.is_null() {
+                return Err(RuntimeError::new("Canonical actor geometry frame has no viewport"));
+            }
+            let actor = ptr::addr_of!((*viewport).actor)
+                .read_unaligned()
+                .cast::<hp2_abi::engine::generated::APlayerPawn>();
+            if actor.is_null() {
+                return Err(RuntimeError::new("Canonical actor geometry viewport has no actor"));
+            }
             Ok(ptr::addr_of!((*actor).rend_map).read_unaligned())
         }
     }
@@ -417,9 +478,15 @@ impl SoftlnDrawOps for CoreSoftlnOps<'_> {
     fn ortho_zoom(&mut self) -> RuntimeResult<f32> {
         unsafe {
             let viewport = ptr::addr_of!((*self.frame).viewport).read_unaligned().cast::<UViewport>();
-            if viewport.is_null() { return Err(RuntimeError::new("Canonical actor geometry frame has no viewport")); }
-            let actor = ptr::addr_of!((*viewport).actor).read_unaligned().cast::<hp2_abi::engine::generated::APlayerPawn>();
-            if actor.is_null() { return Err(RuntimeError::new("Canonical actor geometry viewport has no actor")); }
+            if viewport.is_null() {
+                return Err(RuntimeError::new("Canonical actor geometry frame has no viewport"));
+            }
+            let actor = ptr::addr_of!((*viewport).actor)
+                .read_unaligned()
+                .cast::<hp2_abi::engine::generated::APlayerPawn>();
+            if actor.is_null() {
+                return Err(RuntimeError::new("Canonical actor geometry viewport has no actor"));
+            }
             Ok(ptr::addr_of!((*actor).base.ortho_zoom).read_unaligned())
         }
     }
@@ -538,11 +605,7 @@ pub(super) unsafe fn draw_collision_bounds(
     };
     if class_is("Engine.Box")? {
         let bounds = unsafe { crate::collision_owner::actor_collision_box_local(access, actor)? };
-        let bounds = hp2_core::math::FBox {
-            min: bounds.min,
-            max: bounds.max,
-            is_valid: bounds.is_valid,
-        };
+        let bounds = hp2_core::math::FBox { min: bounds.min, max: bounds.max, is_valid: bounds.is_valid };
         let mut ops = unsafe { CoreSoftlnOps::new(access, render, frame, color)? };
         return hp2_render::softln_draw::draw_box_oriented(
             &mut ops,
@@ -551,14 +614,8 @@ pub(super) unsafe fn draw_collision_bounds(
             2,
         );
     }
-    let oriented = {
-        class_is("Engine.OrientedCylinder")?
-            || class_is("Engine.OrientedOvalCylinder")?
-    };
-    let oval = {
-        class_is("Engine.AlignedOvalCylinder")?
-            || class_is("Engine.OrientedOvalCylinder")?
-    };
+    let oriented = { class_is("Engine.OrientedCylinder")? || class_is("Engine.OrientedOvalCylinder")? };
+    let oval = { class_is("Engine.AlignedOvalCylinder")? || class_is("Engine.OrientedOvalCylinder")? };
     let place = if oriented {
         unsafe { crate::actor::to_local(actor) }
     } else {
@@ -573,11 +630,7 @@ pub(super) unsafe fn draw_collision_bounds(
     };
     let radius = unsafe { ptr::addr_of!((*actor).collision_radius).read_unaligned() };
     let height = unsafe { ptr::addr_of!((*actor).collision_height).read_unaligned() };
-    let width = if oval {
-        unsafe { ptr::addr_of!((*actor).collision_width).read_unaligned() }
-    } else {
-        -1.0
-    };
+    let width = if oval { unsafe { ptr::addr_of!((*actor).collision_width).read_unaligned() } } else { -1.0 };
     unsafe { draw_cylinder(access, render, frame, color, place, radius, height, width) }
 }
 
@@ -603,17 +656,13 @@ pub(super) unsafe fn draw_actor_mesh(
     let skeletal_class = access.native_class("Engine.SkeletalMesh")?;
     if unsafe { hp2_core::object_model::is_a(mesh.cast(), skeletal_class.cast()) } {
         return unsafe {
-            render_actor_lod_provider::draw_skeletal_mesh(
-                access, render, frame, sprite, actor, coords, flags,
-            )
+            render_actor_lod_provider::draw_skeletal_mesh(access, render, frame, sprite, actor, coords, flags)
         };
     }
     let lod_class = access.native_class("Engine.LodMesh")?;
     if unsafe { hp2_core::object_model::is_a(mesh.cast(), lod_class.cast()) } {
         unsafe {
-            render_actor_lod_provider::draw_lod_mesh(
-                access, render, frame, sprite, actor, coords, flags,
-            )
+            render_actor_lod_provider::draw_lod_mesh(access, render, frame, sprite, actor, coords, flags)
         }
     } else {
         unsafe {

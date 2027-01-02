@@ -64,28 +64,21 @@ pub type Hp2LodArchiveLeaf =
 unsafe fn gather(s: &Hp2LodArchiveState) -> Result<(), (Hp2LodArchiveAction, i32)> {
     use Hp2LodArchiveAction::*;
     for frame in 0..s.anim_frames {
-        let source_start = frame
-            .checked_mul(s.old_frame_verts)
-            .ok_or((InvalidDimensions, 0))?;
+        let source_start = frame.checked_mul(s.old_frame_verts).ok_or((InvalidDimensions, 0))?;
         let destination_start = frame * s.frame_verts;
         for vertex in 0..s.frame_verts {
             if vertex >= s.remap_count {
                 return Err((InvalidRemapIndex, vertex));
             }
             let index = unsafe { *s.remap.add(vertex as usize) } as i32;
-            let source = source_start
-                .checked_add(index)
-                .ok_or((InvalidDimensions, 0))?;
+            let source = source_start.checked_add(index).ok_or((InvalidDimensions, 0))?;
             if source < 0 || source >= s.vertex_count {
                 return Err((InvalidVertexIndex, source));
             }
             // Byte alignment is sufficient even on a differently packed SDK.
             let packed = unsafe { s.vertices.cast::<[u8; 4]>().add(source as usize).read() };
             unsafe {
-                s.destination
-                    .cast::<[u8; 4]>()
-                    .add((destination_start + vertex) as usize)
-                    .write(packed);
+                s.destination.cast::<[u8; 4]>().add((destination_start + vertex) as usize).write(packed);
             }
         }
     }
@@ -211,23 +204,13 @@ mod tests {
 
     #[test]
     fn duplicate_discard_and_stride_preserve_packed_bits() {
-        let source = [
-            [0xff; 4],
-            [0; 4],
-            [0, 0xf8, 0x3f, 0x80],
-            [1; 4],
-            [2; 4],
-            [3; 4],
-        ];
+        let source = [[0xff; 4], [0; 4], [0, 0xf8, 0x3f, 0x80], [1; 4], [2; 4], [3; 4]];
         let mut output = [[0; 4]; 8];
         let s = state(&source, &[2, 0, 2, 0], &mut output, 2, 3);
         assert!(unsafe { gather(&s) }.is_ok());
         assert_eq!(
             output,
-            [
-                source[2], source[0], source[2], source[0], source[5], source[3], source[5],
-                source[3]
-            ]
+            [source[2], source[0], source[2], source[0], source[5], source[3], source[5], source[3]]
         );
     }
 
@@ -242,10 +225,7 @@ mod tests {
     fn invalid_source_stops_before_writing_that_vertex() {
         let mut output = [[0xaa; 4]; 2];
         let s = state(&[[0xff; 4]], &[0, 1], &mut output, 1, 1);
-        assert!(matches!(
-            unsafe { gather(&s) },
-            Err((Hp2LodArchiveAction::InvalidVertexIndex, 1))
-        ));
+        assert!(matches!(unsafe { gather(&s) }, Err((Hp2LodArchiveAction::InvalidVertexIndex, 1))));
         assert_eq!(output, [[0xff; 4], [0xaa; 4]]);
     }
 }

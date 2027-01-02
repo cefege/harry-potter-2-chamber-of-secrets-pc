@@ -26,11 +26,7 @@ fn hexf(tok: &str) -> f32 {
 }
 
 fn vec_at(toks: &[&str], i: usize) -> FVector {
-    FVector {
-        x: hexf(toks[i]),
-        y: hexf(toks[i + 1]),
-        z: hexf(toks[i + 2]),
-    }
+    FVector { x: hexf(toks[i]), y: hexf(toks[i + 1]), z: hexf(toks[i + 2]) }
 }
 
 fn assert_vec(got: FVector, want: FVector, line: &str) {
@@ -117,12 +113,7 @@ fn model_fixtures_bit_exact() {
         // toks[3] == "|"
         let (nodes, hulls, root_outside) = &owned[variant];
         let mv = ModelView {
-            bsp: BspArrays {
-                nodes,
-                points: &[],
-                verts: &[],
-                surfs: &[],
-            },
+            bsp: BspArrays { nodes, points: &[], verts: &[], surfs: &[] },
             leaf_hulls: hulls,
             bounding_box: Aabb::empty(),
             root_outside: *root_outside,
@@ -209,12 +200,7 @@ fn box_fixtures_bit_exact() {
                     let end = vec_at(params, 0);
                     let start = vec_at(params, 3);
                     let ext = vec_at(params, 6);
-                    let check = FCheck {
-                        end,
-                        start,
-                        extent: ext,
-                        owner: owner_none,
-                    };
+                    let check = FCheck { end, start, extent: ext, owner: owner_none };
                     prim::box_line_check(&mut hit, &check, bb)
                 };
                 assert_eq!(got as i32, ret, "ret: {line}");
@@ -295,23 +281,14 @@ fn full_oracle_replay_bit_exact() {
                     verts: Vec::new(),
                     surfs: Vec::new(),
                     hulls: Vec::new(),
-                    bbox: Aabb {
-                        min: vec_at(&toks, 4),
-                        max: vec_at(&toks, 7),
-                        valid: true,
-                    },
+                    bbox: Aabb { min: vec_at(&toks, 4), max: vec_at(&toks, 7), valid: true },
                     root_outside: tok_i32(toks[2]) != 0,
                 });
             }
             "N" => {
                 let m = &mut models[tok_i32(toks[1]) as usize];
                 let mut n: FBspNode = unsafe { std::mem::zeroed() };
-                n.plane = FPlane {
-                    x: hexf(toks[3]),
-                    y: hexf(toks[4]),
-                    z: hexf(toks[5]),
-                    w: hexf(toks[6]),
-                };
+                n.plane = FPlane { x: hexf(toks[3]), y: hexf(toks[4]), z: hexf(toks[5]), w: hexf(toks[6]) };
                 n.i_vert_pool = tok_i32(toks[7]);
                 n.i_surf = tok_i32(toks[8]);
                 n.i_back = tok_i32(toks[9]);
@@ -332,10 +309,7 @@ fn full_oracle_replay_bit_exact() {
             }
             "V" => {
                 let m = &mut models[tok_i32(toks[1]) as usize];
-                m.verts.push(FVert {
-                    p_vertex: tok_i32(toks[3]),
-                    i_side: tok_i32(toks[4]),
-                });
+                m.verts.push(FVert { p_vertex: tok_i32(toks[3]), i_side: tok_i32(toks[4]) });
             }
             "S" => {
                 let m = &mut models[tok_i32(toks[1]) as usize];
@@ -355,12 +329,8 @@ fn full_oracle_replay_bit_exact() {
             }
             "O" => {
                 // O id loc(3) rad wid hei | tl(12) | tw(12) | ext(3) ext0(3)
-                let bars: Vec<usize> = toks
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, t)| **t == "|")
-                    .map(|(i, _)| i)
-                    .collect();
+                let bars: Vec<usize> =
+                    toks.iter().enumerate().filter(|(_, t)| **t == "|").map(|(i, _)| i).collect();
                 owners.push(Owner {
                     actor: ptr::null_mut(),
                     location: vec_at(&toks, 2),
@@ -377,12 +347,7 @@ fn full_oracle_replay_bit_exact() {
                 let mi = tok_i32(toks[1]) as usize;
                 let m = &models[mi];
                 let mv = ModelView {
-                    bsp: BspArrays {
-                        nodes: &m.nodes,
-                        points: &m.points,
-                        verts: &m.verts,
-                        surfs: &m.surfs,
-                    },
+                    bsp: BspArrays { nodes: &m.nodes, points: &m.points, verts: &m.verts, surfs: &m.surfs },
                     leaf_hulls: &m.hulls,
                     bounding_box: m.bbox,
                     root_outside: m.root_outside,
@@ -426,11 +391,7 @@ fn full_oracle_replay_bit_exact() {
                         assert_eq!(got as i32, tok_i32(toks[arrow + 1]), "CF: {line}");
                     }
                     "CN" => {
-                        let mut dest = FVector {
-                            x: 0.0,
-                            y: 0.0,
-                            z: 0.0,
-                        };
+                        let mut dest = FVector { x: 0.0, y: 0.0, z: 0.0 };
                         let mut pv: i32 = INDEX_NONE;
                         let dist = trace::find_nearest_vertex(
                             &mv,
@@ -439,22 +400,14 @@ fn full_oracle_replay_bit_exact() {
                             hexf(params[3]),
                             &mut pv,
                         );
-                        assert_eq!(
-                            dist.to_bits(),
-                            hexf(toks[arrow + 1]).to_bits(),
-                            "CN dist: {line}"
-                        );
+                        assert_eq!(dist.to_bits(), hexf(toks[arrow + 1]).to_bits(), "CN dist: {line}");
                         assert_vec(dest, vec_at(&toks, arrow + 2), line);
                         assert_eq!(pv, tok_i32(toks[arrow + 5]), "CN pv: {line}");
                     }
                     "CR" => {
                         let r = trace::point_region(&mv, vec_at(params, 0));
                         assert_eq!(r.i_leaf, tok_i32(toks[arrow + 1]), "CR leaf: {line}");
-                        assert_eq!(
-                            r.zone_number as i32,
-                            tok_i32(toks[arrow + 2]),
-                            "CR zone: {line}"
-                        );
+                        assert_eq!(r.zone_number as i32, tok_i32(toks[arrow + 2]), "CR zone: {line}");
                     }
                     "CS" => {
                         let mut nodes = m.nodes.clone();
@@ -466,11 +419,7 @@ fn full_oracle_replay_bit_exact() {
                         };
                         trace::precompute_sphere_filter(&mut nodes, sphere);
                         for (i, want) in toks[arrow + 1..].iter().enumerate() {
-                            assert_eq!(
-                                nodes[i].node_flags as i32,
-                                tok_i32(want),
-                                "CS flags[{i}]: {line}"
-                            );
+                            assert_eq!(nodes[i].node_flags as i32, tok_i32(want), "CS flags[{i}]: {line}");
                         }
                     }
                     _ => unreachable!(),

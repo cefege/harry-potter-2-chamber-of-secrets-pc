@@ -23,9 +23,8 @@ use hp2_abi::engine::generated::{
 };
 use hp2_engine::pawn::Hp2PawnServices;
 use hp2_engine::pawn_reach::{
-    Hp2PawnReachServices, actor_reachable, find_best_jump, find_jump_up, fly_reachable,
-    jump_landing, jump_reachable, point_reachable, reachable, suggest_jump_velocity,
-    swim_reachable, walk_reachable,
+    Hp2PawnReachServices, actor_reachable, find_best_jump, find_jump_up, fly_reachable, jump_landing,
+    jump_reachable, point_reachable, reachable, suggest_jump_velocity, swim_reachable, walk_reachable,
 };
 
 const _: () = assert!(std::mem::size_of::<APawn>() >= std::mem::size_of::<AWarpZoneMarker>());
@@ -92,11 +91,7 @@ fn take_f() -> f32 {
 }
 
 fn take_vec() -> FVector {
-    FVector {
-        x: take_f(),
-        y: take_f(),
-        z: take_f(),
-    }
+    FVector { x: take_f(), y: take_f(), z: take_f() }
 }
 
 fn bits(v: FVector) -> [u32; 3] {
@@ -178,11 +173,7 @@ unsafe extern "C" fn far_move_actor(
     0
 }
 
-unsafe extern "C" fn find_water_line(
-    pawn: *mut c_void,
-    start: *const c_void,
-    end: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_water_line(pawn: *mut c_void, start: *const c_void, end: *mut c_void) -> i32 {
     {
         expect_kind(2);
         let _ = pawn;
@@ -236,11 +227,7 @@ unsafe extern "C" fn single_line_check(
         expect_vec(start, "SingleLineCheck start");
         assert_eq!(take(), TRACE_VIS_BLOCKING, "SingleLineCheck trace flags");
         // Extent is the default zero vector; NodeFlags is 0.
-        assert_eq!(
-            [take(), take(), take()],
-            [0, 0, 0],
-            "SingleLineCheck extent"
-        );
+        assert_eq!([take(), take(), take()], [0, 0, 0], "SingleLineCheck extent");
         assert_eq!(take(), 0, "SingleLineCheck nodeFlags");
         // The original ignores the return value (`GetLevel()->SingleLineCheck(...)` is a statement).
         let _ret = take();
@@ -347,12 +334,7 @@ unsafe extern "C" fn with_hit(context: *mut c_void, body: hp2_engine::pawn::Pawn
 
 fn services() -> Hp2PawnReachServices {
     Hp2PawnReachServices {
-        pawn: Hp2PawnServices {
-            move_actor,
-            far_move_actor,
-            find_water_line,
-            with_hit,
-        },
+        pawn: Hp2PawnServices { move_actor, far_move_actor, find_water_line, with_hit },
         far_move_actor_flags,
         single_line_check,
         point_region,
@@ -367,11 +349,7 @@ fn hex(tok: &str) -> u32 {
 }
 
 fn fvec(t: &[&str]) -> FVector {
-    FVector {
-        x: f32::from_bits(hex(t[0])),
-        y: f32::from_bits(hex(t[1])),
-        z: f32::from_bits(hex(t[2])),
-    }
+    FVector { x: f32::from_bits(hex(t[0])), y: f32::from_bits(hex(t[1])), z: f32::from_bits(hex(t[2])) }
 }
 
 /// Sequential reader over the scene words, in the generator's `run_case` order.
@@ -393,11 +371,7 @@ impl Scene {
         f32::from_bits(self.u())
     }
     fn v(&mut self) -> FVector {
-        FVector {
-            x: self.f(),
-            y: self.f(),
-            z: self.f(),
-        }
+        FVector { x: self.f(), y: self.f(), z: self.f() }
     }
 }
 
@@ -410,10 +384,7 @@ fn pawn_reach_fixture_replay_bit_exact() {
     for line in FIXTURE.lines().filter(|l| !l.trim().is_empty()) {
         let toks: Vec<&str> = line.split_whitespace().filter(|t| *t != "|").collect();
         let f = hex(toks[0]) as usize;
-        let mut scene = Scene {
-            w: toks[1..=SCENE_WORDS].iter().map(|t| hex(t)).collect(),
-            pos: 0,
-        };
+        let mut scene = Scene { w: toks[1..=SCENE_WORDS].iter().map(|t| hex(t)).collect(), pos: 0 };
         let n = hex(toks[1 + SCENE_WORDS]) as usize;
         let log_at = 2 + SCENE_WORDS;
         let log: Vec<u32> = toks[log_at..log_at + n].iter().map(|t| hex(t)).collect();
@@ -427,11 +398,7 @@ fn pawn_reach_fixture_replay_bit_exact() {
         // Scene: pawn.
         let p_loc = scene.v();
         let p_vel = scene.v();
-        let p_rot = FRotator {
-            pitch: scene.i(),
-            yaw: scene.i(),
-            roll: scene.i(),
-        };
+        let p_rot = FRotator { pitch: scene.i(), yaw: scene.i(), roll: scene.i() };
         let p_cr = scene.f();
         let p_ch = scene.f();
         let p_phys = scene.u() as u8;
@@ -489,8 +456,7 @@ fn pawn_reach_fixture_replay_bit_exact() {
             z.set_b_pain_zone(pain);
             z.zone_fluid_friction = friction;
         }
-        let zone_ptrs: [*mut c_void; 3] =
-            std::array::from_fn(|i| (&mut zones[i] as *mut AZoneInfo).cast());
+        let zone_ptrs: [*mut c_void; 3] = std::array::from_fn(|i| (&mut zones[i] as *mut AZoneInfo).cast());
 
         // Pawn.
         let mut pawn: APawn = unsafe { std::mem::zeroed() };
@@ -531,11 +497,7 @@ fn pawn_reach_fixture_replay_bit_exact() {
         goal_obj.base.set_b_block_actors(g_block);
         goal_obj.base.region.zone = zone_ptrs[g_zone];
         goal_obj.foot_region.zone = zone_ptrs[g_zone];
-        let marked = if mw < 0 {
-            null_mut()
-        } else {
-            zone_ptrs[mw as usize]
-        };
+        let marked = if mw < 0 { null_mut() } else { zone_ptrs[mw as usize] };
         unsafe {
             (*(&mut goal_obj as *mut APawn).cast::<AWarpZoneMarker>()).marked_warp_zone = marked;
         }
@@ -582,21 +544,9 @@ fn pawn_reach_fixture_replay_bit_exact() {
         let consumed = CASE.with(|c| c.borrow().pos);
         assert_eq!(consumed, n, "call count mismatch in case {total} (fn {f})");
         assert_eq!(ret, ret_want, "return value in case {total} (fn {f})");
-        assert_eq!(
-            bits(pawn.base.location),
-            bits(loc_want),
-            "final location in case {total} (fn {f})"
-        );
-        assert_eq!(
-            bits(pawn.base.velocity),
-            bits(vel_want),
-            "final velocity in case {total} (fn {f})"
-        );
-        assert_eq!(
-            bits(out),
-            bits(out_want),
-            "output vector in case {total} (fn {f})"
-        );
+        assert_eq!(bits(pawn.base.location), bits(loc_want), "final location in case {total} (fn {f})");
+        assert_eq!(bits(pawn.base.velocity), bits(vel_want), "final velocity in case {total} (fn {f})");
+        assert_eq!(bits(out), bits(out_want), "output vector in case {total} (fn {f})");
         per_fn[f] += 1;
         *seen.entry((f, ret)).or_default() += 1;
         total += 1;

@@ -83,12 +83,7 @@ pub struct Hp2Plane {
 }
 
 impl Hp2Plane {
-    pub const ZERO: Hp2Plane = Hp2Plane {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-        w: 0.0,
-    };
+    pub const ZERO: Hp2Plane = Hp2Plane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
 }
 
 /// `FFontCharacter` fields read by the text paths.
@@ -292,11 +287,7 @@ pub fn text_scale_from(cv: &Hp2CanvasView, ui_scale: f32) -> f32 {
     if let Some(scale) = CONSOLE_TEXT_SCALE.with(|slot| slot.get()) {
         return scale;
     }
-    let width = if cv.has_frame != 0 {
-        cv.frame_fx
-    } else {
-        cv.x as f32
-    };
+    let width = if cv.has_frame != 0 { cv.frame_fx } else { cv.x as f32 };
     let mut ui = ui_scale;
     if ui.is_nan() {
         ui = 1.0;
@@ -318,7 +309,9 @@ thread_local! {
 pub(crate) fn with_hud_text_scale<T>(scale: f32, draw: impl FnOnce() -> T) -> T {
     struct Restore(f32);
     impl Drop for Restore {
-        fn drop(&mut self) { HUD_TEXT_SCALE.with(|slot| slot.set(self.0)); }
+        fn drop(&mut self) {
+            HUD_TEXT_SCALE.with(|slot| slot.set(self.0));
+        }
     }
     let _restore = Restore(HUD_TEXT_SCALE.with(|slot| slot.replace(scale)));
     draw()
@@ -334,7 +327,9 @@ pub(crate) fn with_extra_hud_text_scale<T>(factor: f32, draw: impl FnOnce() -> T
 pub(crate) fn with_console_text_scale<T>(scale: f32, draw: impl FnOnce() -> T) -> T {
     struct Restore(Option<f32>);
     impl Drop for Restore {
-        fn drop(&mut self) { CONSOLE_TEXT_SCALE.with(|slot| slot.set(self.0)); }
+        fn drop(&mut self) {
+            CONSOLE_TEXT_SCALE.with(|slot| slot.set(self.0));
+        }
     }
     let old = CONSOLE_TEXT_SCALE.with(|slot| slot.replace(Some(scale)));
     let _restore = Restore(old);
@@ -393,11 +388,7 @@ pub fn has_safe_request_floats(cv: &Hp2CanvasView, text_scale: f32) -> bool {
 
 /// `ScaleFontMetric(Value, Scale)`.
 pub fn scale_font_metric(value: i32, scale: f32) -> i32 {
-    if value > 0 {
-        c_max(1, app_round(value as f32 * scale))
-    } else {
-        0
-    }
+    if value > 0 { c_max(1, app_round(value as f32 * scale)) } else { 0 }
 }
 
 /// `GetCharSize(Font, InCh, TextScale, Width, Height)`.
@@ -419,10 +410,7 @@ pub fn get_char_size<H: CanvasTextHost + ?Sized>(
     let index = ch - page * cpp;
     if page < h.font_page_count(font) && index < h.font_page_char_count(font, page) {
         let c = h.font_page_char(font, page, index);
-        (
-            scale_font_metric(c.u_size, text_scale),
-            scale_font_metric(c.v_size, text_scale),
-        )
+        (scale_font_metric(c.u_size, text_scale), scale_font_metric(c.v_size, text_scale))
     } else {
         (0, 0)
     }
@@ -497,18 +485,8 @@ pub fn draw_char<H: CanvasTextHost + ?Sized>(
     }
     let fx = cv.frame_x;
     let fy = cv.frame_y;
-    let CharRect {
-        mut x,
-        mut y,
-        mut xl,
-        mut yl,
-        mut u,
-        mut v,
-        mut ul,
-        mut vl,
-    } = rect;
-    if flags & PF_INVISIBLE == 0 && x + xl > 0 && y + yl > 0 && x < fx && y < fy && xl > 0 && yl > 0
-    {
+    let CharRect { mut x, mut y, mut xl, mut yl, mut u, mut v, mut ul, mut vl } = rect;
+    if flags & PF_INVISIBLE == 0 && x + xl > 0 && y + yl > 0 && x < fx && y < fy && xl > 0 && yl > 0 {
         if x < 0 {
             let c = x.wrapping_mul(ul) / xl;
             u = u.wrapping_sub(c);
@@ -649,11 +627,7 @@ pub fn draw_string<H: CanvasTextHost + ?Sized>(
                 continue 'try_char;
             }
 
-            let mut char_width = if draw_underline {
-                c_min(underline_width, c.u_size)
-            } else {
-                c.u_size
-            };
+            let mut char_width = if draw_underline { c_min(underline_width, c.u_size) } else { c.u_size };
             let mut draw_width = scale_font_metric(char_width, ts);
             let mut draw_height = scale_font_metric(c.v_size, ts);
             let mut x = line_x.wrapping_add(a.x);
@@ -672,10 +646,8 @@ pub fn draw_string<H: CanvasTextHost + ?Sized>(
                 if a.clip && draw_width > 0 && draw_height > 0 {
                     if x < 0 {
                         let clip = c_min(-x, draw_width);
-                        let source_clip = c_min(
-                            cu_size,
-                            app_round(clip as f32 * cu_size as f32 / draw_width as f32),
-                        );
+                        let source_clip =
+                            c_min(cu_size, app_round(clip as f32 * cu_size as f32 / draw_width as f32));
                         x += clip;
                         draw_width -= clip;
                         cu += source_clip;
@@ -683,10 +655,8 @@ pub fn draw_string<H: CanvasTextHost + ?Sized>(
                     }
                     if y < 0 {
                         let clip = c_min(-y, draw_height);
-                        let source_clip = c_min(
-                            cv_size,
-                            app_round(clip as f32 * cv_size as f32 / draw_height as f32),
-                        );
+                        let source_clip =
+                            c_min(cv_size, app_round(clip as f32 * cv_size as f32 / draw_height as f32));
                         y += clip;
                         draw_height -= clip;
                         cvv += source_clip;
@@ -694,18 +664,13 @@ pub fn draw_string<H: CanvasTextHost + ?Sized>(
                     }
                     if (x.wrapping_add(draw_width) as f32) > cv.clip_x && draw_width > 0 {
                         let keep = c_max(0, (cv.clip_x - x as f32) as i32);
-                        cu_size = c_min(
-                            cu_size,
-                            app_round(keep as f32 * cu_size as f32 / draw_width as f32),
-                        );
+                        cu_size = c_min(cu_size, app_round(keep as f32 * cu_size as f32 / draw_width as f32));
                         draw_width = keep;
                     }
                     if (y.wrapping_add(draw_height) as f32) > cv.clip_y && draw_height > 0 {
                         let keep = c_max(0, (cv.clip_y - y as f32) as i32);
-                        cv_size = c_min(
-                            cv_size,
-                            app_round(keep as f32 * cv_size as f32 / draw_height as f32),
-                        );
+                        cv_size =
+                            c_min(cv_size, app_round(keep as f32 * cv_size as f32 / draw_height as f32));
                         draw_height = keep;
                     }
                 }
@@ -734,8 +699,7 @@ pub fn draw_string<H: CanvasTextHost + ?Sized>(
                 char_width = underline_width;
             }
             if !underline_next {
-                line_x = line_x
-                    .wrapping_add(scale_font_metric(char_width, ts).wrapping_add(scaled_space_x));
+                line_x = line_x.wrapping_add(scale_font_metric(char_width, ts).wrapping_add(scaled_space_x));
             } else {
                 underline_width = c.u_size;
             }
@@ -858,11 +822,7 @@ pub fn wrapped_print<H: CanvasTextHost + ?Sized>(
         {
             let mut word: Vec<u16> = t[..clean_word_end as usize].to_vec();
             word.push(0);
-            let line_x0 = if center {
-                (cv.cur_x - (clean_xl / 2) as f32) as i32
-            } else {
-                cv.cur_x as i32
-            };
+            let line_x0 = if center { (cv.cur_x - (clean_xl / 2) as f32) as i32 } else { cv.cur_x as i32 };
             let advance = draw_string(
                 h,
                 cv,
@@ -1019,11 +979,7 @@ pub fn native_draw_tile<H: CanvasTextHost + ?Sized>(
     if cv.style != STY_NONE {
         let draw = Hp2CanvasTileDraw {
             tex,
-            rect: Hp2CanvasTileRect {
-                x: cv.org_x + cv.cur_x,
-                y: cv.org_y + cv.cur_y,
-                ..rect
-            },
+            rect: Hp2CanvasTileRect { x: cv.org_x + cv.cur_x, y: cv.org_y + cv.cur_y, ..rect },
             span: std::ptr::null_mut(),
             z: cv.z,
             color: cv.color,
@@ -1046,15 +1002,7 @@ pub fn native_draw_tile_clipped<H: CanvasTextHost + ?Sized>(
     tex: *mut c_void,
     rect: Hp2CanvasTileRect,
 ) {
-    let Hp2CanvasTileRect {
-        mut xl,
-        mut yl,
-        mut u,
-        mut v,
-        mut ul,
-        mut vl,
-        ..
-    } = rect;
+    let Hp2CanvasTileRect { mut xl, mut yl, mut u, mut v, mut ul, mut vl, .. } = rect;
     if xl > 0.0 && yl > 0.0 {
         if cv.cur_x < 0.0 {
             let c = cv.cur_x * ul / xl;
@@ -1118,11 +1066,7 @@ fn tile_style_flags(style: i32) -> u32 {
 }
 
 /// `UCanvas::DrawPattern`: `DrawTile(Texture, X, Y, XL, YL, (X-OrgX)*Scale + USize, (Y-OrgY)*Scale + VSize, XL*Scale, YL*Scale, ...)`.
-pub fn draw_pattern<H: CanvasTextHost + ?Sized>(
-    h: &mut H,
-    cv: &Hp2CanvasView,
-    a: &Hp2CanvasPatternArgs,
-) {
+pub fn draw_pattern<H: CanvasTextHost + ?Sized>(h: &mut H, cv: &Hp2CanvasView, a: &Hp2CanvasPatternArgs) {
     let size = h.texture_size(Texture(a.tex));
     let draw = Hp2CanvasTileDraw {
         tex: a.tex,
@@ -1208,8 +1152,7 @@ pub struct Hp2CanvasServices {
     pub font_has_name: unsafe extern "C" fn(font: Font) -> u8,
     pub slot_reset: unsafe extern "C" fn(slots: *mut c_void),
     pub slot_texture: unsafe extern "C" fn(slots: *mut c_void, slot: i32) -> Texture,
-    pub slot_lock:
-        unsafe extern "C" fn(canvas: *mut c_void, slots: *mut c_void, slot: i32, tex: Texture),
+    pub slot_lock: unsafe extern "C" fn(canvas: *mut c_void, slots: *mut c_void, slot: i32, tex: Texture),
     pub slot_unlock: unsafe extern "C" fn(slots: *mut c_void, slot: i32),
     pub draw_tile_slot: unsafe extern "C" fn(
         canvas: *mut c_void,
@@ -1219,8 +1162,7 @@ pub struct Hp2CanvasServices {
         color: Hp2Plane,
         flags: u32,
     ),
-    pub draw_tile_texture:
-        unsafe extern "C" fn(canvas: *mut c_void, draw: *const Hp2CanvasTileDraw),
+    pub draw_tile_texture: unsafe extern "C" fn(canvas: *mut c_void, draw: *const Hp2CanvasTileDraw),
     pub texture_size: unsafe extern "C" fn(tex: Texture) -> Hp2CanvasSize,
     pub log: unsafe extern "C" fn(stack: *mut c_void, code: u32),
     /// `FillCanvasTextView(Canvas, Font, View)` (`UnCanvas.cpp`): copies
@@ -1247,16 +1189,14 @@ pub struct Hp2CanvasServices {
     /// `Canvas->Frame`.
     pub canvas_frame: unsafe extern "C" fn(canvas: *mut c_void) -> *mut c_void,
     /// `RenDev->ClearZ(Frame)` on an instance `URenderDevice*` (`Viewport->RenDev`).
-    pub render_device_clear_z:
-        unsafe extern "C" fn(ren_dev: *mut c_void, frame: *mut c_void) -> i32,
+    pub render_device_clear_z: unsafe extern "C" fn(ren_dev: *mut c_void, frame: *mut c_void) -> i32,
     /// `GRenderDevice->ClearZ(Frame)` (the global, `execDrawPortal` only).
     pub grenderdevice_clear_z: unsafe extern "C" fn(frame: *mut c_void) -> i32,
     /// `Render->DrawActor(Frame, Actor)`.
     pub render_draw_actor:
         unsafe extern "C" fn(render: *mut c_void, frame: *mut c_void, actor: *mut c_void) -> i32,
     /// `Frame->ComputeRenderCoords(V, R)`.
-    pub frame_compute_render_coords:
-        unsafe extern "C" fn(frame: *mut c_void, v: FVector, r: FRotator) -> i32,
+    pub frame_compute_render_coords: unsafe extern "C" fn(frame: *mut c_void, v: FVector, r: FRotator) -> i32,
     /// `Frame->ComputeRenderSize()`.
     pub frame_compute_render_size: unsafe extern "C" fn(frame: *mut c_void) -> i32,
     /// `Render->CreateMasterFrame(Viewport, CamLocation, CamRotation, &Bounds)`,
@@ -1346,17 +1286,7 @@ impl CanvasTextHost for ServiceHost {
         let f = self.svc().try_native_text;
         let mut out = Hp2CanvasSize::default();
         // SAFETY: all pointers are live for the call; the C++ side syncs `cv` into the canvas first.
-        let ok = unsafe {
-            f(
-                self.ctx.canvas,
-                cv,
-                req,
-                font,
-                text.as_ptr(),
-                color,
-                &mut out,
-            )
-        };
+        let ok = unsafe { f(self.ctx.canvas, cv, req, font, text.as_ptr(), color, &mut out) };
         (ok != 0).then_some((out.w, out.h))
     }
 
@@ -1436,16 +1366,7 @@ impl CanvasTextHost for ServiceHost {
     ) {
         let f = self.svc().draw_tile_slot;
         // SAFETY: rect is a live stack value.
-        unsafe {
-            f(
-                self.ctx.canvas,
-                self.ctx.slots,
-                slot as i32,
-                rect,
-                color,
-                flags,
-            )
-        }
+        unsafe { f(self.ctx.canvas, self.ctx.slots, slot as i32, rect, color, flags) }
     }
 
     fn draw_tile_texture(&mut self, _cv: &Hp2CanvasView, draw: &Hp2CanvasTileDraw) {

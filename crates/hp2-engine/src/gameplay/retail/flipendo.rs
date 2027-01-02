@@ -1,12 +1,15 @@
 //! Frozen HChar ABI and exact native-call/reentry ordering for authored Flipendo.
 
-use hp2_abi::{FVector, engine::generated::{UFunction, UObject}};
+use crate::gameplay::flipendo::{self, FlipendoTuning};
+use hp2_abi::{
+    FVector,
+    engine::generated::{UFunction, UObject},
+};
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     script_aot::{Args, Frame, FunctionScope, rd, rd_bool, wr},
     script_call::NativeCall,
 };
-use crate::gameplay::flipendo::{self, FlipendoTuning};
 
 // These offsets and native IDs belong to the generated descriptor's validated
 // retail schema, not to the authored policy. Call storage remains Frame-owned.
@@ -31,10 +34,16 @@ impl<'a, 'c> Target<'a, 'c> {
     /// Only the common call owner's validated binding entry may construct this
     /// target. Receiver, parameter/local storage and reflected fields must match
     /// the generated frozen descriptor for HChar.HandleSpellFlipendo.
-    unsafe fn new(access: CoreAccess<'a>, object: *mut UObject, function: *mut UFunction,
-                  call: &'a mut NativeCall<'c>) -> RuntimeResult<Self> {
-        let tuning = access.owner_context::<crate::core_owner::EngineState>()
-            .ok_or_else(|| RuntimeError::new("Flipendo requires its Engine owner"))?.flipendo_tuning;
+    unsafe fn new(
+        access: CoreAccess<'a>,
+        object: *mut UObject,
+        function: *mut UFunction,
+        call: &'a mut NativeCall<'c>,
+    ) -> RuntimeResult<Self> {
+        let tuning = access
+            .owner_context::<crate::core_owner::EngineState>()
+            .ok_or_else(|| RuntimeError::new("Flipendo requires its Engine owner"))?
+            .flipendo_tuning;
         // SAFETY: the validated entry supplies the original call owner's storage.
         Ok(Self { frame: unsafe { Frame::enter(access, object, function, call) }, tuning })
     }
@@ -47,15 +56,24 @@ impl<'a, 'c> Target<'a, 'c> {
         unsafe {
             (|| {
                 let callee = f.resolve_exact(f.object, "HGame.HPawn.HandleSpellFlipendo")?;
-                let _ = f.invoke::<_, 24, 4>(callee, f.object, 5, 16, None, |a| {
-                    f.note("spell");
-                    a.object(rd::<*mut UObject>(f.local(0)))?;
-                    f.note("vHitLocation");
-                    a.vector(rd::<FVector>(f.local(8)))?;
-                    Ok(())
-                }, |r, _| rd::<u32>(r) & 1 != 0)?;
+                let _ = f.invoke::<_, 24, 4>(
+                    callee,
+                    f.object,
+                    5,
+                    16,
+                    None,
+                    |a| {
+                        f.note("spell");
+                        a.object(rd::<*mut UObject>(f.local(0)))?;
+                        f.note("vHitLocation");
+                        a.vector(rd::<FVector>(f.local(8)))?;
+                        Ok(())
+                    },
+                    |r, _| rd::<u32>(r) & 1 != 0,
+                )?;
                 Ok(())
-            })().map_err(|error| f.operand_error(28, error).with_context("stepping Core VM bytecode"))
+            })()
+            .map_err(|error| f.operand_error(28, error).with_context("stepping Core VM bytecode"))
         }
     }
 
@@ -74,9 +92,9 @@ impl<'a, 'c> Target<'a, 'c> {
         unsafe {
             (|| {
                 let callee = f.resolve_native(SET_PHYSICS)?;
-                f.invoke::<_, 1, 0>(callee, f.object, 30, 33, None,
-                    |a| a.byte(2), |_, _| ())
-            })().map_err(|error| error.with_context("stepping Core VM bytecode"))
+                f.invoke::<_, 1, 0>(callee, f.object, 30, 33, None, |a| a.byte(2), |_, _| ())
+            })()
+            .map_err(|error| error.with_context("stepping Core VM bytecode"))
         }
     }
 
@@ -89,32 +107,52 @@ impl<'a, 'c> Target<'a, 'c> {
         // fields are read only after the preceding synchronous call returns.
         unsafe {
             let normal = f.resolve_native(NORMAL_VECTOR)?;
-            let direction = f.invoke::<_, 24, 12>(normal, f.object, 41, 63, None, |a| {
-                let subtract = f.resolve_native(SUBTRACT_VECTOR)?;
-                let delta = f.invoke::<_, 36, 12>(subtract, f.object, 42, 62, None, |a| {
-                    f.note("Location");
-                    a.vector(rd::<FVector>(f.field_of(f.object, LOCATION)))?;
-                    let harry_location = (|| {
-                        f.note("PlayerHarry");
-                        let harry = rd::<*mut UObject>(f.field_of(f.object, PLAYER_HARRY));
-                        if harry.is_null() {
-                            f.none_context(53)?;
-                            f.note("");
-                            Ok(FVector { x: 0.0, y: 0.0, z: 0.0 })
-                        } else {
+            let direction = f.invoke::<_, 24, 12>(
+                normal,
+                f.object,
+                41,
+                63,
+                None,
+                |a| {
+                    let subtract = f.resolve_native(SUBTRACT_VECTOR)?;
+                    let delta = f.invoke::<_, 36, 12>(
+                        subtract,
+                        f.object,
+                        42,
+                        62,
+                        None,
+                        |a| {
                             f.note("Location");
-                            Ok(rd::<FVector>(f.field_of(harry, LOCATION)))
-                        }
-                    })().map_err(|error| f.operand_error(25, error))?;
-                    a.vector(harry_location)
-                }, |r, _| rd::<FVector>(r))?;
-                a.vector(delta)
-            }, |r, _| rd::<FVector>(r))?;
+                            a.vector(rd::<FVector>(f.field_of(f.object, LOCATION)))?;
+                            let harry_location = (|| {
+                                f.note("PlayerHarry");
+                                let harry = rd::<*mut UObject>(f.field_of(f.object, PLAYER_HARRY));
+                                if harry.is_null() {
+                                    f.none_context(53)?;
+                                    f.note("");
+                                    Ok(FVector { x: 0.0, y: 0.0, z: 0.0 })
+                                } else {
+                                    f.note("Location");
+                                    Ok(rd::<FVector>(f.field_of(harry, LOCATION)))
+                                }
+                            })()
+                            .map_err(|error| f.operand_error(25, error))?;
+                            a.vector(harry_location)
+                        },
+                        |r, _| rd::<FVector>(r),
+                    )?;
+                    a.vector(delta)
+                },
+                |r, _| rd::<FVector>(r),
+            )?;
             args.vector(direction)?;
             f.note("fFlipPushForceXY");
             let force = rd::<f32>(f.field_of(f.object, HORIZONTAL_FORCE));
-            args.float(if self.tuning.horizontal_scale == 1.0 { force }
-                       else { force * self.tuning.horizontal_scale })
+            args.float(if self.tuning.horizontal_scale == 1.0 {
+                force
+            } else {
+                force * self.tuning.horizontal_scale
+            })
         }
     }
 
@@ -127,10 +165,20 @@ impl<'a, 'c> Target<'a, 'c> {
             (|| {
                 let velocity = f.lv(f.field_of(f.object, VELOCITY), "Velocity", 0);
                 let multiply = f.resolve_native(MULTIPLY_VECTOR)?;
-                f.invoke_into::<28, 12>(multiply, f.object, 40, 69, None,
-                    velocity.addr, 12, "Core.StructProperty", Some("Core.Object.Vector"),
-                    |args| self.push_arguments(args))
-            })().map_err(|error| f.operand_error(15, error).with_context("stepping Core VM bytecode"))
+                f.invoke_into::<28, 12>(
+                    multiply,
+                    f.object,
+                    40,
+                    69,
+                    None,
+                    velocity.addr,
+                    12,
+                    "Core.StructProperty",
+                    Some("Core.Object.Vector"),
+                    |args| self.push_arguments(args),
+                )
+            })()
+            .map_err(|error| f.operand_error(15, error).with_context("stepping Core VM bytecode"))
         }
     }
 
@@ -143,24 +191,31 @@ impl<'a, 'c> Target<'a, 'c> {
         // SAFETY: validated receiver fields; read occurs after multiply returns.
         unsafe {
             let force = rd::<f32>(f.field_of(f.object, VERTICAL_FORCE));
-            wr(z.addr, if self.tuning.vertical_scale == 1.0 { force }
-                       else { force * self.tuning.vertical_scale });
+            wr(
+                z.addr,
+                if self.tuning.vertical_scale == 1.0 { force } else { force * self.tuning.vertical_scale },
+            );
         }
         Ok(())
     }
 
     fn finish(&mut self, result: bool) -> RuntimeResult<()> {
         self.frame.step()?;
-        self.frame.ret_bool(result).map_err(|error|
-            self.frame.operand_error(39, error).with_context("stepping Core VM bytecode"))
+        self.frame
+            .ret_bool(result)
+            .map_err(|error| self.frame.operand_error(39, error).with_context("stepping Core VM bytecode"))
     }
 }
 
 /// # Safety
 /// Entry is installed only with the generated frozen metadata descriptor; the
 /// common call owner must validate receiver/layout and retain call roots.
-pub(crate) unsafe fn entry(access: CoreAccess<'_>, object: *mut UObject,
-                          function: *mut UFunction, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+pub(crate) unsafe fn entry(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    function: *mut UFunction,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     // SAFETY: forwarded common binding-entry contract, confined to this adapter.
     let mut target = unsafe { Target::new(access, object, function, call)? };
     let result = flipendo::handle(&mut target)?;

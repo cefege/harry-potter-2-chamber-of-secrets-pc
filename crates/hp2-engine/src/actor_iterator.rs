@@ -7,23 +7,23 @@ use hp2_abi::engine::generated::AActor;
 use crate::actor;
 use hp2_abi::engine::generated::FCheckResult;
 
-pub use crate::actor_iterator_vm_native::{ActorCursor, AllActorsCursor, TraceActorsCursor, VisibleCollidingCursor};
+pub use crate::actor_iterator_vm_native::{
+    ActorCursor, AllActorsCursor, TraceActorsCursor, VisibleCollidingCursor,
+};
 
 const TOUCHING_SLOT_COUNT: i32 = 4;
 
 #[repr(C)]
 pub struct Hp2ActorIteratorServices {
     pub context: *mut c_void,
-    pub actor_count:
-        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
+    pub actor_count: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
     pub actor_at: unsafe extern "C" fn(
         context: *mut c_void,
         actor: *mut c_void,
         index: i32,
         out: *mut *mut c_void,
     ) -> i32,
-    pub default_actor_class:
-        unsafe extern "C" fn(context: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub default_actor_class: unsafe extern "C" fn(context: *mut c_void, out: *mut *mut c_void) -> i32,
     pub actor_is_a: unsafe extern "C" fn(
         context: *mut c_void,
         candidate: *mut c_void,
@@ -39,8 +39,7 @@ pub struct Hp2ActorIteratorServices {
         trace_location: *const c_void,
         out: *mut i32,
     ) -> i32,
-    pub tag_is_none:
-        unsafe extern "C" fn(context: *mut c_void, tag: *const c_void, out: *mut i32) -> i32,
+    pub tag_is_none: unsafe extern "C" fn(context: *mut c_void, tag: *const c_void, out: *mut i32) -> i32,
     pub actor_tag_matches: unsafe extern "C" fn(
         context: *mut c_void,
         candidate: *mut c_void,
@@ -115,9 +114,8 @@ unsafe fn next_matching(
         }
         let candidate_index = index;
         let mut candidate = std::ptr::null_mut();
-        let status = unsafe {
-            (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate)
-        };
+        let status =
+            unsafe { (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate) };
         if status != 0 {
             return Err(status);
         }
@@ -127,9 +125,8 @@ unsafe fn next_matching(
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -138,9 +135,8 @@ unsafe fn next_matching(
         }
         if let Some(tag) = tag {
             let mut matches_tag = 0;
-            let status = unsafe {
-                (services.actor_tag_matches)(services.context, candidate, tag, &mut matches_tag)
-            };
+            let status =
+                unsafe { (services.actor_tag_matches)(services.context, candidate, tag, &mut matches_tag) };
             if status != 0 {
                 return Err(status);
             }
@@ -177,17 +173,7 @@ pub unsafe fn all_actors_next(
     services: &Hp2ActorIteratorServices,
 ) -> Result<(), i32> {
     unsafe {
-        next_matching(
-            actor_ptr,
-            base_class,
-            Some(tag),
-            false,
-            false,
-            cursor,
-            out_actor,
-            out_index,
-            services,
-        )
+        next_matching(actor_ptr, base_class, Some(tag), false, false, cursor, out_actor, out_index, services)
     }
 }
 
@@ -203,11 +189,7 @@ pub unsafe fn child_actors_next(
     out_index: *mut i32,
     services: &Hp2ActorIteratorServices,
 ) -> Result<(), i32> {
-    unsafe {
-        next_matching(
-            actor_ptr, base_class, None, true, false, cursor, out_actor, out_index, services,
-        )
-    }
+    unsafe { next_matching(actor_ptr, base_class, None, true, false, cursor, out_actor, out_index, services) }
 }
 
 /// Selects the next `BasedActors` result and updates its actor-array cursor.
@@ -222,11 +204,7 @@ pub unsafe fn based_actors_next(
     out_index: *mut i32,
     services: &Hp2ActorIteratorServices,
 ) -> Result<(), i32> {
-    unsafe {
-        next_matching(
-            actor_ptr, base_class, None, false, true, cursor, out_actor, out_index, services,
-        )
-    }
+    unsafe { next_matching(actor_ptr, base_class, None, false, true, cursor, out_actor, out_index, services) }
 }
 
 /// Selects the next non-null `Touching` slot matching `BaseClass`.
@@ -250,18 +228,14 @@ pub unsafe fn touching_actors_next(
         let index = unsafe { *cursor } as usize;
         unsafe { *cursor += 1 };
         let candidate = unsafe {
-            std::ptr::addr_of!((*actor).touching)
-                .cast::<*mut c_void>()
-                .add(index)
-                .read_unaligned()
+            std::ptr::addr_of!((*actor).touching).cast::<*mut c_void>().add(index).read_unaligned()
         };
         if candidate.is_null() {
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -292,9 +266,7 @@ unsafe fn inside_actor_radius(
 ) -> bool {
     let location = unsafe { actor_location(candidate) };
     let collision_radius = if include_collision_radius {
-        unsafe {
-            std::ptr::addr_of!((*candidate.cast::<AActor>()).collision_radius).read_unaligned()
-        }
+        unsafe { std::ptr::addr_of!((*candidate.cast::<AActor>()).collision_radius).read_unaligned() }
     } else {
         0.0
     };
@@ -342,9 +314,8 @@ pub unsafe fn radius_actors_next(
         }
         let candidate_index = index;
         let mut candidate = std::ptr::null_mut();
-        let status = unsafe {
-            (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate)
-        };
+        let status =
+            unsafe { (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate) };
         if status != 0 {
             return Err(status);
         }
@@ -354,9 +325,8 @@ pub unsafe fn radius_actors_next(
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -412,9 +382,8 @@ pub unsafe fn visible_actors_next(
         }
         let candidate_index = index;
         let mut candidate = std::ptr::null_mut();
-        let status = unsafe {
-            (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate)
-        };
+        let status =
+            unsafe { (services.actor_at)(services.context, actor_ptr, candidate_index, &mut candidate) };
         if status != 0 {
             return Err(status);
         }
@@ -424,8 +393,7 @@ pub unsafe fn visible_actors_next(
             continue;
         }
         let mut is_hidden = 0;
-        let status =
-            unsafe { (services.actor_is_hidden)(services.context, candidate, &mut is_hidden) };
+        let status = unsafe { (services.actor_is_hidden)(services.context, candidate, &mut is_hidden) };
         if status != 0 {
             return Err(status);
         }
@@ -433,9 +401,8 @@ pub unsafe fn visible_actors_next(
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -534,9 +501,8 @@ pub unsafe fn visible_colliding_actors_next(
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -545,8 +511,7 @@ pub unsafe fn visible_colliding_actors_next(
         }
         if ignore_hidden != 0 {
             let mut is_hidden = 0;
-            let status =
-                unsafe { (services.actor_is_hidden)(services.context, candidate, &mut is_hidden) };
+            let status = unsafe { (services.actor_is_hidden)(services.context, candidate, &mut is_hidden) };
             if status != 0 {
                 return Err(status);
             }
@@ -611,9 +576,8 @@ pub unsafe fn zone_actors_next(
             continue;
         }
         let mut matches_class = 0;
-        let status = unsafe {
-            (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class)
-        };
+        let status =
+            unsafe { (services.actor_is_a)(services.context, candidate, base_class, &mut matches_class) };
         if status != 0 {
             return Err(status);
         }
@@ -621,9 +585,8 @@ pub unsafe fn zone_actors_next(
             continue;
         }
         let mut is_in_zone = 0;
-        let status = unsafe {
-            (services.actor_is_in_zone)(services.context, candidate, zone, &mut is_in_zone)
-        };
+        let status =
+            unsafe { (services.actor_is_in_zone)(services.context, candidate, zone, &mut is_in_zone) };
         if status != 0 {
             return Err(status);
         }

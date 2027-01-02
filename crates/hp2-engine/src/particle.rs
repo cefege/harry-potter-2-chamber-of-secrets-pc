@@ -33,8 +33,7 @@ pub struct Hp2ParticleServices {
     /// `GMath.CosTab(i)`.
     pub cos_tab: unsafe extern "C" fn(i: i32) -> f32,
     /// `*out = AWind::GetTotalWind(Level, *loc)`.
-    pub total_wind:
-        unsafe extern "C" fn(level: *mut c_void, loc: *const c_void, out: *mut c_void) -> i32,
+    pub total_wind: unsafe extern "C" fn(level: *mut c_void, loc: *const c_void, out: *mut c_void) -> i32,
     /// `Level->Model->FastLineCheck(*end, *start)`. Nonzero = the fast check
     /// reports the line clear.
     pub fast_line_check: unsafe extern "C" fn(
@@ -71,11 +70,7 @@ impl Hp2ParticleServices {
     pub(crate) unsafe fn app_frand(&self) -> Result<f32, i32> {
         let mut result = MaybeUninit::<f32>::uninit();
         let status = unsafe { (self.app_frand)(result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     #[inline]
     pub(crate) unsafe fn total_wind(
@@ -96,11 +91,7 @@ impl Hp2ParticleServices {
     ) -> Result<i32, i32> {
         let mut result = MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.fast_line_check)(level, end, start, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     #[inline]
     pub(crate) unsafe fn system_trace_level_hit(
@@ -115,11 +106,7 @@ impl Hp2ParticleServices {
         let status = unsafe {
             (self.system_trace_level_hit)(system, end, start, normal, location, result.as_mut_ptr())
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     #[inline]
     pub(crate) unsafe fn palette_plane(
@@ -130,8 +117,7 @@ impl Hp2ParticleServices {
         color_delay: f32,
         out: *mut c_void,
     ) -> Result<(), i32> {
-        let status =
-            unsafe { (self.palette_plane)(color_palette, age, lifetime, color_delay, out) };
+        let status = unsafe { (self.palette_plane)(color_palette, age, lifetime, color_delay, out) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
 }
@@ -198,7 +184,6 @@ pub trait ParticleUpdateOps {
     ) -> Result<(), Self::Error>;
 }
 
-
 /// Advances one particle using typed Engine operations.
 ///
 /// # Safety
@@ -254,19 +239,14 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
                 }
 
                 let k = (system_damping - 1.0) / (*sys).damping;
-                (*p).position = add(
-                    (*p).position,
-                    add(scale(vfw, timestep), scale(sub(vfw, (*p).velocity), k)),
-                );
+                (*p).position =
+                    add((*p).position, add(scale(vfw, timestep), scale(sub(vfw, (*p).velocity), k)));
                 (*p).velocity = add(vfw, scale(sub((*p).velocity, vfw), system_damping));
             } else {
                 // No wind response.
                 (*p).position = add(
                     (*p).position,
-                    scale(
-                        add((*p).velocity, scale(system_gravity, timestep * 0.5)),
-                        timestep,
-                    ),
+                    scale(add((*p).velocity, scale(system_gravity, timestep * 0.5)), timestep),
                 );
                 (*p).velocity = add((*p).velocity, scale(system_gravity, timestep));
             }
@@ -283,31 +263,23 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
                 coords::div_rot(&mut inv, (*sys).last_update_rotation, &trig);
                 let mut fwd = coords::unit_coords();
                 coords::mul_rot(&mut fwd, (*sys).base.rotation, &trig);
-                (*p).position = add(
-                    loc,
-                    transform_vector(transform_vector(sub((*p).position, loc), &inv), &fwd),
-                );
+                (*p).position =
+                    add(loc, transform_vector(transform_vector(sub((*p).position, loc), &inv), &fwd));
             }
 
             // System attraction.
             if !is_zero((*sys).attraction) {
                 let direction = sub((*sys).base.location, (*p).position);
                 // Fused per axis: Velocity.X += Attraction.X*Timestep*Direction.X.
-                (*p).velocity.x =
-                    ((*sys).attraction.x * timestep).mul_add(direction.x, (*p).velocity.x);
-                (*p).velocity.y =
-                    ((*sys).attraction.y * timestep).mul_add(direction.y, (*p).velocity.y);
-                (*p).velocity.z =
-                    ((*sys).attraction.z * timestep).mul_add(direction.z, (*p).velocity.z);
+                (*p).velocity.x = ((*sys).attraction.x * timestep).mul_add(direction.x, (*p).velocity.x);
+                (*p).velocity.y = ((*sys).attraction.y * timestep).mul_add(direction.y, (*p).velocity.y);
+                (*p).velocity.z = ((*sys).attraction.z * timestep).mul_add(direction.z, (*p).velocity.z);
             }
 
             // Decrement ChaosDelay (truthiness test, as in C++).
             if (*p).chaos_delay != 0.0 {
-                (*p).chaos_delay = if (*p).chaos_delay > timestep {
-                    (*p).chaos_delay - timestep
-                } else {
-                    0.0
-                };
+                (*p).chaos_delay =
+                    if (*p).chaos_delay > timestep { (*p).chaos_delay - timestep } else { 0.0 };
             }
 
             // Perturb velocity by Chaos in a random direction once the delay lapses.
@@ -319,11 +291,8 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
                 let rz = svc.app_frand()?;
                 // `-1.0f + 2.0f * appFrand()` is contracted by clang (fmla/fmadd in the
                 // pinned build), so each component is fma(2, r, -1).
-                let mut chaos_adjust = v3(
-                    2.0_f32.mul_add(rx, -1.0),
-                    2.0_f32.mul_add(ry, -1.0),
-                    2.0_f32.mul_add(rz, -1.0),
-                );
+                let mut chaos_adjust =
+                    v3(2.0_f32.mul_add(rx, -1.0), 2.0_f32.mul_add(ry, -1.0), 2.0_f32.mul_add(rz, -1.0));
                 normalize(&mut chaos_adjust);
                 (*p).velocity = add((*p).velocity, scale(chaos_adjust, (*sys).chaos));
                 (*p).chaos_delay = (*sys).chaos_delay;
@@ -334,8 +303,7 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
         if (*sys).b_update() {
             if (*p).age < (*sys).alpha_grow_period * (*p).lifetime {
                 // Still fading in. Not fused: the division sits between the add and the multiply.
-                (*p).alpha +=
-                    (*p).alpha_full * timestep / ((*sys).alpha_grow_period * (*p).lifetime);
+                (*p).alpha += (*p).alpha_full * timestep / ((*sys).alpha_grow_period * (*p).lifetime);
                 (*p).alpha = c_min((*p).alpha, (*p).alpha_full);
             } else if (*p).age > (*sys).alpha_delay {
                 // Fused: Alpha += AlphaDelta*Timestep.
@@ -356,11 +324,7 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
                     (*sys).color_delay,
                     &mut (*p).color,
                 )?;
-            } else if size(v3(
-                (*p).color_delta.x,
-                (*p).color_delta.y,
-                (*p).color_delta.z,
-            )) > 0.0
+            } else if size(v3((*p).color_delta.x, (*p).color_delta.y, (*p).color_delta.z)) > 0.0
                 && (*p).age > (*sys).color_delay
             {
                 // Fused per channel: Color.X += ColorDelta.X*Timestep (W untouched).
@@ -375,10 +339,7 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
                     let step = timestep / ((*sys).size_grow_period * (*p).lifetime);
                     // Fused: Width = Min(Width + WidthFull*Step, WidthFull).
                     (*p).width = c_min((*p).width_full.mul_add(step, (*p).width), (*p).width_full);
-                    (*p).length = c_min(
-                        (*p).length_full.mul_add(step, (*p).length),
-                        (*p).length_full,
-                    );
+                    (*p).length = c_min((*p).length_full.mul_add(step, (*p).length), (*p).length_full);
                 } else if (*p).age > (*sys).size_delay {
                     // Fused: Width += WidthDelta*Timestep.
                     (*p).width = (*p).width_delta.mul_add(timestep, (*p).width);
@@ -388,9 +349,7 @@ pub unsafe fn update_with_ops<O: ParticleUpdateOps>(
         }
 
         // Bounce off level geometry.
-        if (*sys).elasticity > 0.0
-            && svc.fast_line_check(level, (*p).last_position, (*p).position)? == 0
-        {
+        if (*sys).elasticity > 0.0 && svc.fast_line_check(level, (*p).last_position, (*p).position)? == 0 {
             let mut normal = vec_zero();
             let mut location = vec_zero();
             let hit = svc.system_trace_level_hit(
@@ -443,16 +402,7 @@ pub unsafe fn update(
 ) -> Result<bool, i32> {
     let mut ops = LegacyParticleUpdateOps { services: svc };
     unsafe {
-        update_with_ops(
-            p,
-            system_gravity,
-            system_damping,
-            system_wind,
-            level,
-            timestep,
-            system,
-            &mut ops,
-        )
+        update_with_ops(p, system_gravity, system_damping, system_wind, level, timestep, system, &mut ops)
     }
 }
 
@@ -477,13 +427,7 @@ impl ParticleUpdateOps for LegacyParticleUpdateOps<'_> {
         location: FVector,
         out: &mut FVector,
     ) -> Result<(), Self::Error> {
-        unsafe {
-            self.services.total_wind(
-                level,
-                (&raw const location).cast(),
-                (out as *mut FVector).cast(),
-            )
-        }
+        unsafe { self.services.total_wind(level, (&raw const location).cast(), (out as *mut FVector).cast()) }
     }
     fn fast_line_check(
         &mut self,
@@ -491,13 +435,7 @@ impl ParticleUpdateOps for LegacyParticleUpdateOps<'_> {
         end: FVector,
         start: FVector,
     ) -> Result<i32, Self::Error> {
-        unsafe {
-            self.services.fast_line_check(
-                level,
-                (&raw const end).cast(),
-                (&raw const start).cast(),
-            )
-        }
+        unsafe { self.services.fast_line_check(level, (&raw const end).cast(), (&raw const start).cast()) }
     }
     fn system_trace_level_hit(
         &mut self,
@@ -553,20 +491,12 @@ pub struct ParticleList {
 impl ParticleList {
     /// Constructor state: `itParticles = begin()`, `bAdvance = true`.
     pub fn new() -> Self {
-        Self {
-            particles: Vec::new(),
-            cursor: None,
-            b_advance: true,
-        }
+        Self { particles: Vec::new(), cursor: None, b_advance: true }
     }
 
     /// `StartParticle`: rewinds the cursor and returns the first particle.
     pub fn start(&mut self) -> *mut UParticle {
-        self.cursor = if self.particles.is_empty() {
-            None
-        } else {
-            Some(0)
-        };
+        self.cursor = if self.particles.is_empty() { None } else { Some(0) };
         self.current()
     }
 
@@ -624,11 +554,7 @@ impl ParticleList {
             self.b_advance = false;
             return;
         }
-        if let Some(i) = self
-            .particles
-            .iter()
-            .position(|q| ptr::eq(q.as_ptr(), particle))
-        {
+        if let Some(i) = self.particles.iter().position(|q| ptr::eq(q.as_ptr(), particle)) {
             self.particles.remove(i);
             // Erasing before the cursor shifts its index; the cursor node itself is untouched.
             if let Some(c) = self.cursor
@@ -709,16 +635,8 @@ impl ParticleList {
 /// `FBox::operator+=(const FVector&)` (`UnMath.h:1413`).
 fn box_add(b: &mut FBox, v: FVector) {
     if b.is_valid != 0 {
-        b.min = v3(
-            c_min(b.min.x, v.x),
-            c_min(b.min.y, v.y),
-            c_min(b.min.z, v.z),
-        );
-        b.max = v3(
-            c_max(b.max.x, v.x),
-            c_max(b.max.y, v.y),
-            c_max(b.max.z, v.z),
-        );
+        b.min = v3(c_min(b.min.x, v.x), c_min(b.min.y, v.y), c_min(b.min.z, v.z));
+        b.max = v3(c_max(b.max.x, v.x), c_max(b.max.y, v.y), c_max(b.max.z, v.z));
     } else {
         b.min = v;
         b.max = v;

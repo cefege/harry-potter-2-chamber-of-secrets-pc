@@ -72,11 +72,7 @@ pub(crate) fn draw_health<A: HealthAdapter>(adapter: &mut A, scale: f32) -> Resu
     let mut x = (5.0 * scale) as i32;
     let potential = adapter.read(Field::Potential)?;
     let units = adapter.read(Field::UnitsPerIcon)?;
-    let mut icons = if units == 0 {
-        0
-    } else {
-        potential.wrapping_div(units)
-    };
+    let mut icons = if units == 0 { 0 } else { potential.wrapping_div(units) };
     let potential = adapter.read(Field::Potential)? as f32;
     let units = adapter.read(Field::UnitsPerIcon)? as f32;
     // UnrealScript's `%` invokes FloatFloat with a double-precision fmod.
@@ -90,10 +86,7 @@ pub(crate) fn draw_health<A: HealthAdapter>(adapter: &mut A, scale: f32) -> Resu
         let y = if i < 3 {
             (5.0 * scale) as i32
         } else {
-            (5_i32
-                .wrapping_add(adapter.read(Field::ActualIconHeight)?)
-                .wrapping_add(4) as f32
-                * scale) as i32
+            (5_i32.wrapping_add(adapter.read(Field::ActualIconHeight)?).wrapping_add(4) as f32 * scale) as i32
         };
         if i == 3 {
             x = (5.0 * scale) as i32;
@@ -116,8 +109,7 @@ pub(crate) fn draw_health<A: HealthAdapter>(adapter: &mut A, scale: f32) -> Resu
         adapter.apply(Op::SetPos(x as f32, y as f32))?;
         adapter.apply(Op::DrawIcon(Texture::Border, scale))?;
         if !adapter.normal_display()? {
-            let after =
-                adapter.read(Field::Count)? as f32 / adapter.read(Field::UnitsPerIcon)? as f32;
+            let after = adapter.read(Field::Count)? as f32 / adapter.read(Field::UnitsPerIcon)? as f32;
             if after >= i as f32 && after <= i.wrapping_add(1) as f32 {
                 adapter.apply(Op::HealthDrawColor)?;
             }
@@ -195,26 +187,13 @@ mod tests {
             }
         }
         fn ops(&self) -> Vec<Op> {
-            self.events
-                .iter()
-                .filter_map(|e| {
-                    if let Event::Op(op) = e {
-                        Some(*op)
-                    } else {
-                        None
-                    }
-                })
-                .collect()
+            self.events.iter().filter_map(|e| if let Event::Op(op) = e { Some(*op) } else { None }).collect()
         }
         fn tiles(&self) -> Vec<(f32, f32, f32)> {
             self.ops()
                 .iter()
                 .filter_map(|op| {
-                    if let Op::DrawTile { width, v, vl, .. } = *op {
-                        Some((width, v, vl))
-                    } else {
-                        None
-                    }
+                    if let Op::DrawTile { width, v, vl, .. } = *op { Some((width, v, vl)) } else { None }
                 })
                 .collect()
         }
@@ -257,9 +236,7 @@ mod tests {
                 }
                 Op::ResolveTileTexture(_) => self.resolved_texture = self.texture,
                 Op::DrawIcon(texture, _) => self.events.push(Event::Draw(texture, self.texture)),
-                Op::DrawTile { texture, .. } => self
-                    .events
-                    .push(Event::Draw(texture, self.resolved_texture)),
+                Op::DrawTile { texture, .. } => self.events.push(Event::Draw(texture, self.resolved_texture)),
                 _ => {}
             }
             Ok(())
@@ -272,17 +249,11 @@ mod tests {
     }
     #[test]
     fn empty_and_partial_full_geometry() {
-        assert_eq!(
-            run(0, 0).ops(),
-            [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]
-        );
+        assert_eq!(run(0, 0).ops(), [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]);
         assert!(run(0, 100).tiles().is_empty());
         assert_eq!(run(50, 100).tiles(), [(128., 59.5, 68.5)]);
         assert_eq!(run(100, 100).tiles(), [(128., 2., 126.)]);
-        assert_eq!(
-            run(125, 201).tiles(),
-            [(128., 2., 126.), (128., 88.25, 39.75)]
-        );
+        assert_eq!(run(125, 201).tiles(), [(128., 2., 126.), (128., 88.25, 39.75)]);
     }
     #[test]
     fn canvas_order_and_cursor_are_not_restored() {
@@ -319,19 +290,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(
-            p,
-            [
-                (3., 3.),
-                (3., 3.),
-                (18., 3.),
-                (18., 3.),
-                (33., 3.),
-                (33., 3.),
-                (3., 50.),
-                (3., 50.)
-            ]
-        );
+        assert_eq!(p, [(3., 3.), (3., 3.), (18., 3.), (18., 3.), (33., 3.), (33., 3.), (3., 50.), (3., 50.)]);
     }
     #[test]
     fn inclusive_boundaries_query_both_icons() {
@@ -344,24 +303,13 @@ mod tests {
     }
     #[test]
     fn damage_heal_and_fade_colors_are_not_computed_by_policy() {
-        for color in [
-            [255, 0, 0, 0],
-            [0, 255, 0, 0],
-            [255, 127, 127, 0],
-            [127, 255, 127, 0],
-        ] {
+        for color in [[255, 0, 0, 0], [0, 255, 0, 0], [255, 127, 127, 0], [127, 255, 127, 0]] {
             let mut m = Mock::new(100, 200);
             m.normal = false;
             m.color = color;
             draw_health(&mut m, 1.).unwrap();
             assert_eq!(m.callbacks, 2);
-            assert_eq!(
-                m.events
-                    .iter()
-                    .filter(|event| **event == Event::Color(color))
-                    .count(),
-                2
-            );
+            assert_eq!(m.events.iter().filter(|event| **event == Event::Color(color)).count(), 2);
         }
     }
     #[test]
@@ -372,11 +320,7 @@ mod tests {
         draw_health(&mut m, 1.).unwrap();
         assert_eq!(m.callbacks, 1); // The callback switched to NormalDisplay.
         assert_eq!(m.tiles(), [(64., 2., 62.)]); // New HUD texture size; fill was already local.
-        let color = m
-            .events
-            .iter()
-            .position(|e| *e == Event::Op(Op::HealthDrawColor))
-            .unwrap();
+        let color = m.events.iter().position(|e| *e == Event::Op(Op::HealthDrawColor)).unwrap();
         assert_eq!(
             &m.events[color + 1..color + 7],
             &[
@@ -390,13 +334,7 @@ mod tests {
         );
         assert!(m.events[color + 1..].contains(&Event::Draw(Texture::Orange, 2)));
         // The remaining count was computed before the callback; new units apply on later icons.
-        assert_eq!(
-            m.events
-                .iter()
-                .filter(|e| **e == Event::Read(Field::UnitsPerIcon))
-                .count(),
-            11
-        );
+        assert_eq!(m.events.iter().filter(|e| **e == Event::Read(Field::UnitsPerIcon)).count(), 11);
     }
     #[test]
     fn callback_count_and_units_change_are_observed_on_next_icon() {
@@ -440,22 +378,9 @@ mod tests {
         let mut zero = Mock::new(10, 100);
         zero.units = 0;
         draw_health(&mut zero, 1.).unwrap();
-        assert_eq!(
-            zero.ops(),
-            [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]
-        );
-        assert_eq!(
-            run(100, -50).ops(),
-            [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]
-        );
-        assert_eq!(
-            run(0, 101)
-                .ops()
-                .iter()
-                .filter(|op| **op == Op::StyleBlack)
-                .count(),
-            2
-        );
+        assert_eq!(zero.ops(), [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]);
+        assert_eq!(run(100, -50).ops(), [Op::SaveStyle, Op::SaveDrawColor, Op::RestoreDrawColor]);
+        assert_eq!(run(0, 101).ops().iter().filter(|op| **op == Op::StyleBlack).count(), 2);
     }
     #[test]
     fn failed_callback_does_not_restore_or_draw_segment() {

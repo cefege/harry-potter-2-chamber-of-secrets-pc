@@ -16,6 +16,10 @@ fn retail_dialog_textures_resolve_through_nonexistent_group() {
         assert_eq!(i32::from_ne_bytes(unsafe { (*object).name }), actual);
         let outer = unsafe { (*object).outer.cast::<hp2_abi::engine::generated::UObject>() };
         let icons = access.intern_str("Icons", FindName::Find).unwrap();
-        assert_eq!(i32::from_ne_bytes(unsafe { (*outer).name }), icons, "return the genuine texture in its genuine group");
+        assert_eq!(
+            i32::from_ne_bytes(unsafe { (*outer).name }),
+            icons,
+            "return the genuine texture in its genuine group"
+        );
     }
 }

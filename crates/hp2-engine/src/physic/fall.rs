@@ -10,9 +10,9 @@ use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AActor, ADecoration, APawn, AZoneInfo};
 
 use super::{
-    CLASS_DECORATION, CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_NONE,
-    TRACE_VIS_BLOCKING, ZERO, abs_f, add, app_sqrt, blank_hit, div, dot, is_a, max_f, max_i,
-    safe_normal, scale, size_sq, sub, two_wall_adjust, v3,
+    CLASS_DECORATION, CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_NONE, TRACE_VIS_BLOCKING, ZERO,
+    abs_f, add, app_sqrt, blank_hit, div, dot, is_a, max_f, max_i, safe_normal, scale, size_sq, sub,
+    two_wall_adjust, v3,
 };
 
 /// `AInventory` class id for `Hp2PhysicServices::is_a` (`HP2_PHYSIC_CLASS_INVENTORY`).
@@ -62,12 +62,7 @@ unsafe fn move_this(
 ) -> crate::physic::PhysicsResult<()> {
     let _: () = {
         unsafe {
-            svc.move_actor(
-                this as *mut c_void,
-                &delta,
-                &raw const (*this).rotation,
-                hit,
-            )?;
+            svc.move_actor(this as *mut c_void, &delta, &raw const (*this).rotation, hit)?;
         }
     };
     Ok(())
@@ -94,8 +89,7 @@ unsafe fn tick_velocity(
             let zone = region_zone(this);
             let acc = (*this).acceleration;
             if !(*zone).b_water_zone() {
-                if is_a(svc, this_v, CLASS_DECORATION)? && (*(this as *mut ADecoration)).b_bobbing()
-                {
+                if is_a(svc, this_v, CLASS_DECORATION)? && (*(this as *mut ADecoration)).b_bobbing() {
                     // OldVelocity + 0.5 * (Acceleration + 0.5 * ZoneGravity) * timeTick
                     let inner = add(acc, scale((*zone).zone_gravity, 0.5));
                     add(old_velocity, scale(scale(inner, 0.5), time_tick))
@@ -119,10 +113,7 @@ unsafe fn tick_velocity(
                 let k = (-(2.0 * f)).mul_add(time_tick, 1.0);
                 let buoy_ratio = (*this).buoyancy / max_f(1.0, (*this).mass);
                 let g = scale((*zone).zone_gravity, 1.0 - buoy_ratio);
-                add(
-                    scale(old_velocity, k),
-                    scale(scale(add(acc, g), 0.5), time_tick),
-                )
+                add(scale(old_velocity, k), scale(scale(add(acc, g), 0.5), time_tick))
             }
         }
     })
@@ -143,11 +134,8 @@ pub unsafe fn phys_falling(
         unsafe {
             let this_v = this as *mut c_void;
             // APawn *ThisPawn = IsA(APawn) ? (APawn*)this : NULL;
-            let this_pawn: *mut APawn = if is_a(svc, this_v, CLASS_PAWN)? {
-                this as *mut APawn
-            } else {
-                null_mut()
-            };
+            let this_pawn: *mut APawn =
+                if is_a(svc, this_v, CLASS_PAWN)? { this as *mut APawn } else { null_mut() };
 
             // Outside every zone: fell out of the world.
             if (*this).region.zone_number == 0 {
@@ -173,10 +161,7 @@ pub unsafe fn phys_falling(
                     // TestWalk = (AirControl * AccelRate * Acceleration.SafeNormal() + Velocity) * deltaTime
                     let mut test_walk = scale(
                         add(
-                            scale(
-                                safe_normal((*this).acceleration),
-                                air_control * (*pawn).accel_rate,
-                            ),
+                            scale(safe_normal((*this).acceleration), air_control * (*pawn).accel_rate),
                             (*this).velocity,
                         ),
                         delta_time,
@@ -185,19 +170,9 @@ pub unsafe fn phys_falling(
                     let mut hit = blank_hit(1.0);
                     let start = (*this).location;
                     let end = add(start, test_walk);
-                    let extent = v3(
-                        (*this).collision_radius,
-                        (*this).collision_radius,
-                        (*this).collision_height,
-                    );
-                    svc.single_line_check(
-                        this_v,
-                        &mut hit,
-                        &end,
-                        &start,
-                        TRACE_VIS_BLOCKING,
-                        &extent,
-                    )?;
+                    let extent =
+                        v3((*this).collision_radius, (*this).collision_radius, (*this).collision_height);
+                    svc.single_line_check(this_v, &mut hit, &end, &start, TRACE_VIS_BLOCKING, &extent)?;
                     if !hit.actor.is_null() {
                         air_control = 0.05;
                     }
@@ -231,11 +206,8 @@ pub unsafe fn phys_falling(
 
             while remaining_time > 0.0 && iterations < 8 {
                 iterations += 1;
-                time_tick = if remaining_time > 0.1 {
-                    min_f(0.1, remaining_time * 0.5)
-                } else {
-                    remaining_time
-                };
+                time_tick =
+                    if remaining_time > 0.1 { min_f(0.1, remaining_time * 0.5) } else { remaining_time };
                 remaining_time -= time_tick;
                 (*this).old_location = (*this).location;
                 (*this).set_b_just_teleported(false);
@@ -250,8 +222,7 @@ pub unsafe fn phys_falling(
                     && abs_f((*this).velocity.z) > 5.0;
                 if apex {
                     adjust_apex = true;
-                    let part =
-                        abs_f(old_velocity.z) / (abs_f(old_velocity.z) + abs_f((*this).velocity.z));
+                    let part = abs_f(old_velocity.z) / (abs_f(old_velocity.z) + abs_f((*this).velocity.z));
                     // Fused in the original apex-split remainder update.
                     if part * time_tick > 0.015 && (1.0 - part) * time_tick > 0.015 {
                         remaining_time = time_tick.mul_add(1.0 - part, remaining_time);
@@ -288,18 +259,10 @@ pub unsafe fn phys_falling(
                     return Ok(());
                 } else if !this_pawn.is_null() && (*this).physics == PHYS_SWIMMING {
                     remaining_time = time_tick.mul_add(1.0 - hit.time, remaining_time);
-                    svc.call_start_swimming(
-                        this_pawn,
-                        old_velocity,
-                        time_tick,
-                        remaining_time,
-                        iterations,
-                    )?;
+                    svc.call_start_swimming(this_pawn, old_velocity, time_tick, remaining_time, iterations)?;
                     return Ok(());
                 } else if hit.time < 1.0 {
-                    if is_a(svc, hit.actor, CLASS_PLAYER_PAWN)?
-                        && is_a(svc, this_v, CLASS_DECORATION)?
-                    {
+                    if is_a(svc, hit.actor, CLASS_PLAYER_PAWN)? && is_a(svc, this_v, CLASS_DECORATION)? {
                         // Hit.Actor is dereferenced unchecked, as in the C++ (undefined if null).
                         let dec = this as *mut ADecoration;
                         (*dec).num_landings = max_i(0, (*dec).num_landings - 1);
@@ -314,22 +277,11 @@ pub unsafe fn phys_falling(
                         num_bounces += 1;
                     } else if hit.normal.z as f64 > 0.7 {
                         remaining_time = time_tick.mul_add(1.0 - hit.time, remaining_time);
-                        if !(*this).b_just_teleported()
-                            && hit.time > 0.1
-                            && hit.time * time_tick > 0.003
-                        {
-                            (*this).velocity = div(
-                                sub((*this).location, (*this).old_location),
-                                time_tick * hit.time,
-                            );
+                        if !(*this).b_just_teleported() && hit.time > 0.1 && hit.time * time_tick > 0.003 {
+                            (*this).velocity =
+                                div(sub((*this).location, (*this).old_location), time_tick * hit.time);
                         }
-                        svc.call_process_landed(
-                            this,
-                            hit.normal,
-                            hit.actor,
-                            remaining_time,
-                            iterations,
-                        )?;
+                        svc.call_process_landed(this, hit.normal, hit.actor, remaining_time, iterations)?;
                         return Ok(());
                     } else {
                         if !this_pawn.is_null() {
@@ -391,10 +343,8 @@ pub unsafe fn phys_falling(
 
                 // Velocity refinement from the realised move, minus the zone current.
                 if !(*this).b_bounce() && !(*this).b_just_teleported() {
-                    (*this).velocity = sub(
-                        div(sub((*this).location, (*this).old_location), time_tick),
-                        zone_vel,
-                    );
+                    (*this).velocity =
+                        sub(div(sub((*this).location, (*this).old_location), time_tick), zone_vel);
                     if (*this).velocity.z < old_velocity.z || old_velocity.z >= 0.0 {
                         (*this).velocity = sub(scale((*this).velocity, 2.0), old_velocity);
                     }

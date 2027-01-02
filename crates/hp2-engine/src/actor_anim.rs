@@ -7,13 +7,9 @@ use std::ffi::c_void;
 #[repr(C)]
 pub struct Hp2ActorAnimServices {
     pub context: *mut c_void,
-    pub mesh_is_skeletal:
-        unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
-    pub actor_skeletal_animation: unsafe extern "C" fn(
-        context: *mut c_void,
-        actor: *mut c_void,
-        out: *mut *mut c_void,
-    ) -> i32,
+    pub mesh_is_skeletal: unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
+    pub actor_skeletal_animation:
+        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut *mut c_void) -> i32,
     pub mesh_default_animation:
         unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut *mut c_void) -> i32,
     pub find_sequence: unsafe extern "C" fn(
@@ -55,13 +51,7 @@ pub unsafe fn get_anim(
             return status;
         }
         if skeletal == 0 {
-            return (services.find_sequence)(
-                services.context,
-                mesh,
-                sequence_name,
-                OWNER_MESH,
-                out,
-            );
+            return (services.find_sequence)(services.context, mesh, sequence_name, OWNER_MESH, out);
         }
 
         let mut animation = std::ptr::null_mut();
@@ -75,13 +65,7 @@ pub unsafe fn get_anim(
                 return status;
             }
         }
-        (services.find_sequence)(
-            services.context,
-            animation,
-            sequence_name,
-            OWNER_SKELETAL_ANIMATION,
-            out,
-        )
+        (services.find_sequence)(services.context, animation, sequence_name, OWNER_SKELETAL_ANIMATION, out)
     }
 }
 
@@ -141,20 +125,11 @@ pub unsafe fn get_anim_group(
         *out_found = 0;
     }
     let mut sequence = std::ptr::null_mut();
-    let status = unsafe {
-        get_anim(
-            actor,
-            mesh,
-            sequence_name,
-            &mut sequence,
-            animation_services,
-        )
-    };
+    let status = unsafe { get_anim(actor, mesh, sequence_name, &mut sequence, animation_services) };
     if status != 0 || sequence.is_null() {
         return status;
     }
-    let status =
-        unsafe { (group_services.sequence_group)(group_services.context, sequence, out_group) };
+    let status = unsafe { (group_services.sequence_group)(group_services.context, sequence, out_group) };
     if status == 0 {
         unsafe { *out_found = 1 };
     }
@@ -166,20 +141,11 @@ pub unsafe fn get_anim_group(
 #[repr(C)]
 pub struct Hp2ActorAnimChannelServices {
     pub context: *mut c_void,
-    pub auxiliary_count:
-        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
-    pub auxiliary_bone: unsafe extern "C" fn(
-        context: *mut c_void,
-        actor: *mut c_void,
-        index: i32,
-        out: *mut i32,
-    ) -> i32,
-    pub auxiliary_is_animating: unsafe extern "C" fn(
-        context: *mut c_void,
-        actor: *mut c_void,
-        index: i32,
-        out: *mut i32,
-    ) -> i32,
+    pub auxiliary_count: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
+    pub auxiliary_bone:
+        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, index: i32, out: *mut i32) -> i32,
+    pub auxiliary_is_animating:
+        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, index: i32, out: *mut i32) -> i32,
 }
 
 /// Selects a bone animation channel or the actor's base animation.
@@ -200,9 +166,8 @@ pub unsafe fn is_animating_channel(
     }
     unsafe {
         if bone_is_none != 0 {
-            *out = i32::from(crate::actor::is_animating(
-                &*actor.cast::<hp2_abi::engine::generated::AActor>(),
-            ));
+            *out =
+                i32::from(crate::actor::is_animating(&*actor.cast::<hp2_abi::engine::generated::AActor>()));
             return 0;
         }
         *out = 0;
@@ -217,19 +182,14 @@ pub unsafe fn is_animating_channel(
         }
         for index in 0..count {
             let mut channel_bone = 0;
-            let status =
-                (services.auxiliary_bone)(services.context, actor, index, &mut channel_bone);
+            let status = (services.auxiliary_bone)(services.context, actor, index, &mut channel_bone);
             if status != 0 {
                 return status;
             }
             if channel_bone == bone_index {
                 let mut animating = 0;
-                let status = (services.auxiliary_is_animating)(
-                    services.context,
-                    actor,
-                    index,
-                    &mut animating,
-                );
+                let status =
+                    (services.auxiliary_is_animating)(services.context, actor, index, &mut animating);
                 if status != 0 {
                     return status;
                 }
@@ -258,7 +218,9 @@ pub struct Hp2ScriptAnimLogServices {
 /// # Safety
 /// Actor/name/output and providers' graph records remain live synchronously.
 pub unsafe fn exec_is_animating(
-    actor: *mut c_void, bone: *mut c_void, out: *mut i32,
+    actor: *mut c_void,
+    bone: *mut c_void,
+    out: *mut i32,
     bone_services: impl FnOnce() -> Result<Hp2ActorBoneNumberServices, i32>,
     channel_services: impl FnOnce() -> Result<Hp2ActorAnimChannelServices, i32>,
 ) -> i32 {
@@ -269,16 +231,26 @@ pub unsafe fn exec_is_animating(
         if none == 0 {
             let mesh = (*actor.cast::<hp2_abi::engine::generated::AActor>()).mesh;
             if !mesh.is_null() {
-                let services = match bone_services() { Ok(value) => value, Err(status) => return status };
+                let services = match bone_services() {
+                    Ok(value) => value,
+                    Err(status) => return status,
+                };
                 let status = (services.mesh_is_skeletal)(services.context, mesh, &mut skeletal);
-                if status != 0 { return status; }
+                if status != 0 {
+                    return status;
+                }
                 if skeletal != 0 {
                     let status = (services.bone_index)(services.context, mesh, bone, &mut index);
-                    if status != 0 { return status; }
+                    if status != 0 {
+                        return status;
+                    }
                 }
             }
         }
-        let services = match channel_services() { Ok(value) => value, Err(status) => return status };
+        let services = match channel_services() {
+            Ok(value) => value,
+            Err(status) => return status,
+        };
         is_animating_channel(actor, none, skeletal, index, out, &services)
     }
 }
@@ -288,7 +260,10 @@ pub unsafe fn exec_is_animating(
 /// Actor/name/output and synchronous provider records remain live; `diagnostics` is only
 /// handed back to the logging services.
 pub unsafe fn exec_get_anim_group(
-    actor: *mut c_void, name: *mut c_void, diagnostics: *mut c_void, out: *mut c_void,
+    actor: *mut c_void,
+    name: *mut c_void,
+    diagnostics: *mut c_void,
+    out: *mut c_void,
     animation: impl FnOnce() -> Result<Hp2ActorAnimServices, i32>,
     group: impl FnOnce() -> Result<Hp2ActorAnimGroupServices, i32>,
     logging: impl FnOnce() -> Result<Hp2ScriptAnimLogServices, i32>,
@@ -297,16 +272,30 @@ pub unsafe fn exec_get_anim_group(
         let mesh = (*actor.cast::<hp2_abi::engine::generated::AActor>()).mesh;
         if mesh.is_null() {
             out.cast::<u32>().write_unaligned(0);
-            let log = match logging() { Ok(value) => value, Err(status) => return status };
+            let log = match logging() {
+                Ok(value) => value,
+                Err(status) => return status,
+            };
             return (log.no_mesh)(log.context, diagnostics, 0);
         }
-        let animation = match animation() { Ok(value) => value, Err(status) => return status };
-        let group = match group() { Ok(value) => value, Err(status) => return status };
+        let animation = match animation() {
+            Ok(value) => value,
+            Err(status) => return status,
+        };
+        let group = match group() {
+            Ok(value) => value,
+            Err(status) => return status,
+        };
         let mut found = 0;
         let status = get_anim_group(actor, mesh, name, out, &mut found, &animation, &group);
-        if status != 0 { return status; }
+        if status != 0 {
+            return status;
+        }
         if found == 0 {
-            let log = match logging() { Ok(value) => value, Err(status) => return status };
+            let log = match logging() {
+                Ok(value) => value,
+                Err(status) => return status,
+            };
             return (log.sequence_not_found)(log.context, diagnostics, mesh, name.cast_const());
         }
         0
@@ -318,20 +307,31 @@ pub unsafe fn exec_get_anim_group(
 /// Actor/name/output and synchronous provider records remain live; `diagnostics` is only
 /// handed back to the logging services.
 pub unsafe fn exec_has_anim(
-    actor: *mut c_void, name: *mut c_void, diagnostics: *mut c_void, out: *mut c_void,
+    actor: *mut c_void,
+    name: *mut c_void,
+    diagnostics: *mut c_void,
+    out: *mut c_void,
     animation: impl FnOnce() -> Result<Hp2ActorAnimServices, i32>,
     logging: impl FnOnce() -> Result<Hp2ScriptAnimLogServices, i32>,
 ) -> i32 {
     unsafe {
         let mesh = (*actor.cast::<hp2_abi::engine::generated::AActor>()).mesh;
         if mesh.is_null() {
-            let log = match logging() { Ok(value) => value, Err(status) => return status };
+            let log = match logging() {
+                Ok(value) => value,
+                Err(status) => return status,
+            };
             return (log.no_mesh)(log.context, diagnostics, 1);
         }
-        let animation = match animation() { Ok(value) => value, Err(status) => return status };
+        let animation = match animation() {
+            Ok(value) => value,
+            Err(status) => return status,
+        };
         let mut found = 0;
         let status = has_anim(actor, mesh, name, &mut found, &animation);
-        if status != 0 { return status; }
+        if status != 0 {
+            return status;
+        }
         out.cast::<u32>().write_unaligned(found as u32);
         0
     }
@@ -341,8 +341,7 @@ pub unsafe fn exec_has_anim(
 #[repr(C)]
 pub struct Hp2ActorBoneNumberServices {
     pub context: *mut c_void,
-    pub mesh_is_skeletal:
-        unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
+    pub mesh_is_skeletal: unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
     pub bone_index: unsafe extern "C" fn(
         context: *mut c_void,
         mesh: *mut c_void,
@@ -387,8 +386,7 @@ pub unsafe fn bone_number(
 #[repr(C)]
 pub struct Hp2ActorBoneNameServices {
     pub context: *mut c_void,
-    pub mesh_is_skeletal:
-        unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
+    pub mesh_is_skeletal: unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
     pub bone_name: unsafe extern "C" fn(
         context: *mut c_void,
         mesh: *mut c_void,
@@ -433,8 +431,7 @@ pub unsafe fn bone_name(
 #[repr(C)]
 pub struct Hp2ActorBoneTransformServices {
     pub context: *mut c_void,
-    pub mesh_is_skeletal:
-        unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
+    pub mesh_is_skeletal: unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
     pub bone_index: unsafe extern "C" fn(
         context: *mut c_void,
         mesh: *mut c_void,
@@ -519,8 +516,7 @@ pub unsafe fn bone_transform(
 /// # Safety
 /// `actor` must be null or point to a live `AActor`-layout object.
 pub unsafe fn link_skeletal_animation(actor: *mut c_void, animation: *mut c_void) -> i32 {
-    let Some(actor) = (unsafe { actor.cast::<hp2_abi::engine::generated::AActor>().as_mut() })
-    else {
+    let Some(actor) = (unsafe { actor.cast::<hp2_abi::engine::generated::AActor>().as_mut() }) else {
         return 1;
     };
     actor.skel_anim = animation;
@@ -553,8 +549,7 @@ pub unsafe fn exec_finish_anim(
                 return 0;
             }
             let mut skeletal = 0;
-            let status =
-                (bone_services.mesh_is_skeletal)(bone_services.context, mesh, &mut skeletal);
+            let status = (bone_services.mesh_is_skeletal)(bone_services.context, mesh, &mut skeletal);
             if status != 0 {
                 return status;
             }
@@ -562,8 +557,7 @@ pub unsafe fn exec_finish_anim(
                 return 0;
             }
             let mut bone_index = 0;
-            let status =
-                (bone_services.bone_index)(bone_services.context, mesh, bone_name, &mut bone_index);
+            let status = (bone_services.bone_index)(bone_services.context, mesh, bone_name, &mut bone_index);
             if status != 0 {
                 return status;
             }
@@ -590,11 +584,7 @@ pub unsafe fn exec_finish_anim(
             (*channel).set_b_anim_finished(false);
         }
         if crate::actor::is_animating(&*channel) && (*channel).anim_frame < (*channel).anim_last {
-            (latent_services.set_latent_action)(
-                latent_services.context,
-                channel.cast(),
-                finish_action,
-            )
+            (latent_services.set_latent_action)(latent_services.context, channel.cast(), finish_action)
         } else {
             0
         }
@@ -618,16 +608,8 @@ pub struct Hp2ActorPlayAnimServices {
     /// engine-owned storage shrinking. Destruction's UBOOL is ignored.
     pub destroy_channel: unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> i32,
     /// Recursive dispatch uses PlayAnim's default AT_Replace and NAME_None.
-    pub play_channel: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-        i32,
-        f32,
-        f32,
-        f32,
-        *mut i32,
-    ) -> i32,
+    pub play_channel:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32, f32, f32, f32, *mut i32) -> i32,
     /// `missing_mesh` selects the original no-mesh versus missing-sequence log.
     pub log: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32) -> i32,
 }
@@ -639,15 +621,8 @@ pub struct Hp2ActorCreateAnimChannelServices {
     pub bone_index: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut i32) -> i32,
     pub channel_not_replaceable: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut i32) -> i32,
     /// Spawns a channel and initializes its mesh, linked animation, bone, and flags.
-    pub spawn_channel: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-        i32,
-        i32,
-        i32,
-        *mut *mut c_void,
-    ) -> i32,
+    pub spawn_channel:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32, i32, i32, *mut *mut c_void) -> i32,
     /// Destroys the indexed channel and removes it from the owner's TArray.
     pub destroy_channel: unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> i32,
     pub insert_channel: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> i32,
@@ -666,10 +641,7 @@ pub struct Hp2ActorCreateAnimChannelServices {
 unsafe fn bone_is_subset(mesh: *mut c_void, bone1: i32, bone2: i32) -> bool {
     use hp2_abi::engine::generated::{FMeshBone, USkeletalMesh};
     unsafe {
-        let bones = (*mesh.cast::<USkeletalMesh>())
-            .ref_skeleton
-            .data
-            .cast::<FMeshBone>();
+        let bones = (*mesh.cast::<USkeletalMesh>()).ref_skeleton.data.cast::<FMeshBone>();
         let num_children = (*bones.add(bone2 as usize)).num_children;
         bone1 >= bone2 && bone1 < bone2 + num_children
     }
@@ -735,11 +707,7 @@ pub unsafe fn create_anim_channel(
                 continue;
             }
             let mut protected = 0;
-            let status = (services.channel_not_replaceable)(
-                services.context,
-                channel.cast(),
-                &mut protected,
-            );
+            let status = (services.channel_not_replaceable)(services.context, channel.cast(), &mut protected);
             if status != 0 {
                 return status;
             }
@@ -774,19 +742,12 @@ pub unsafe fn create_anim_channel(
         let mut index = aux.num - 1;
         while index >= 0 {
             aux = std::ptr::addr_of!((*actor).aux_anims).read_unaligned();
-            let existing = aux
-                .data
-                .cast::<*mut AActor>()
-                .add(index as usize)
-                .read_unaligned();
+            let existing = aux.data.cast::<*mut AActor>().add(index as usize).read_unaligned();
             let subset = { bone_is_subset(mesh, (*existing).anim_bone as i32, bone_start) };
             if subset {
                 let mut protected = 0;
-                let status = (services.channel_not_replaceable)(
-                    services.context,
-                    existing.cast(),
-                    &mut protected,
-                );
+                let status =
+                    (services.channel_not_replaceable)(services.context, existing.cast(), &mut protected);
                 if status != 0 {
                     return status;
                 }
@@ -864,22 +825,13 @@ mod create_anim_channel_tests {
         status
     }
 
-    unsafe extern "C" fn bone(
-        context: *mut c_void,
-        _: *mut c_void,
-        _: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn bone(context: *mut c_void, _: *mut c_void, _: *mut c_void, out: *mut i32) -> i32 {
         let (context, status) = unsafe { emit(context, "bone") };
         unsafe { out.write((*context).bone) };
         status
     }
 
-    unsafe extern "C" fn protected(
-        context: *mut c_void,
-        channel: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn protected(context: *mut c_void, channel: *mut c_void, out: *mut i32) -> i32 {
         let (context, status) = unsafe { emit(context, "protected") };
         let found = unsafe { (*context).protected.contains(&(channel as usize)) };
         unsafe { out.write(i32::from(found)) };
@@ -910,22 +862,14 @@ mod create_anim_channel_tests {
             let actor = actor.cast::<AActor>();
             let mut aux = ptr::addr_of!((*actor).aux_anims).read_unaligned();
             let data = aux.data.cast::<*mut AActor>();
-            ptr::copy(
-                data.add(index as usize + 1),
-                data.add(index as usize),
-                (aux.num - index - 1) as usize,
-            );
+            ptr::copy(data.add(index as usize + 1), data.add(index as usize), (aux.num - index - 1) as usize);
             aux.num -= 1;
             ptr::addr_of_mut!((*actor).aux_anims).write_unaligned(aux);
         }
         0
     }
 
-    unsafe extern "C" fn insert(
-        context: *mut c_void,
-        actor: *mut c_void,
-        channel: *mut c_void,
-    ) -> i32 {
+    unsafe extern "C" fn insert(context: *mut c_void, actor: *mut c_void, channel: *mut c_void) -> i32 {
         let (_, status) = unsafe { emit(context, "insert") };
         if status != 0 {
             return status;
@@ -942,11 +886,7 @@ mod create_anim_channel_tests {
         0
     }
 
-    unsafe extern "C" fn append(
-        context: *mut c_void,
-        actor: *mut c_void,
-        channel: *mut c_void,
-    ) -> i32 {
+    unsafe extern "C" fn append(context: *mut c_void, actor: *mut c_void, channel: *mut c_void) -> i32 {
         let (_, status) = unsafe { emit(context, "append") };
         if status != 0 {
             return status;
@@ -954,10 +894,7 @@ mod create_anim_channel_tests {
         unsafe {
             let actor = actor.cast::<AActor>();
             let mut aux = ptr::addr_of!((*actor).aux_anims).read_unaligned();
-            aux.data
-                .cast::<*mut AActor>()
-                .add(aux.num as usize)
-                .write(channel.cast());
+            aux.data.cast::<*mut AActor>().add(aux.num as usize).write(channel.cast());
             aux.num += 1;
             ptr::addr_of_mut!((*actor).aux_anims).write_unaligned(aux);
         }
@@ -967,7 +904,10 @@ mod create_anim_channel_tests {
     struct Case {
         actor: Box<AActor>,
         slots: Box<[*mut AActor; 8]>,
-        #[expect(clippy::vec_box, reason = "add_channel hands out channel pointers before the Vec grows; boxing keeps them stable")]
+        #[expect(
+            clippy::vec_box,
+            reason = "add_channel hands out channel pointers before the Vec grows; boxing keeps them stable"
+        )]
         channels: Vec<Box<AActor>>,
         spawned: Box<AActor>,
         _mesh: Box<USkeletalMesh>,
@@ -993,11 +933,7 @@ mod create_anim_channel_tests {
             let mut actor: Box<AActor> = Box::new(unsafe { std::mem::zeroed() });
             actor.mesh = (&mut *mesh as *mut USkeletalMesh).cast();
             let mut slots = Box::new([ptr::null_mut::<AActor>(); 8]);
-            actor.aux_anims = TArrayRaw {
-                data: slots.as_mut_ptr().cast(),
-                num: 0,
-                max: 8,
-            };
+            actor.aux_anims = TArrayRaw { data: slots.as_mut_ptr().cast(), num: 0, max: 8 };
             let mut spawned: Box<AActor> = Box::new(unsafe { std::mem::zeroed() });
             spawned.anim_bone = 99;
             Self {
@@ -1034,13 +970,7 @@ mod create_anim_channel_tests {
             pointer
         }
 
-        fn run(
-            &mut self,
-            kind: i32,
-            root: u32,
-            transient: i32,
-            protected: i32,
-        ) -> (i32, *mut c_void) {
+        fn run(&mut self, kind: i32, root: u32, transient: i32, protected: i32) -> (i32, *mut c_void) {
             let context = (&mut self.context as *mut Context).cast();
             let services = Hp2ActorCreateAnimChannelServices {
                 context,
@@ -1083,10 +1013,7 @@ mod create_anim_channel_tests {
         assert_eq!(case.run(0, 10, 1, 0), (0, matching.cast()));
         assert_eq!(case.actor.aux_anims.num, 3);
         assert!(!case.context.events.contains(&"spawn"));
-        assert_eq!(
-            case.context.events,
-            ["skeletal", "bone", "protected", "protected"]
-        );
+        assert_eq!(case.context.events, ["skeletal", "bone", "protected", "protected"]);
     }
 
     #[test]
@@ -1114,9 +1041,7 @@ mod create_anim_channel_tests {
         assert_eq!(case.context.destroyed, [0]);
         assert_eq!(case.actor.aux_anims.num, 4);
         assert_eq!(
-            (0..4)
-                .map(|index| case.channel_at(index))
-                .collect::<Vec<_>>(),
+            (0..4).map(|index| case.channel_at(index)).collect::<Vec<_>>(),
             [protected, upper, outside, spawned_actor],
         );
     }
@@ -1155,11 +1080,8 @@ unsafe fn clear_anim_channels(
         let mut i = (*actor).aux_anims.num - 1;
         while i >= 0 {
             let aux = std::ptr::addr_of!((*actor).aux_anims).read_unaligned();
-            let channel = aux
-                .data
-                .cast::<*mut hp2_abi::engine::generated::AActor>()
-                .add(i as usize)
-                .read_unaligned();
+            let channel =
+                aux.data.cast::<*mut hp2_abi::engine::generated::AActor>().add(i as usize).read_unaligned();
             if let Some(bone_start) = bone_start {
                 let subset = { bone_is_subset(mesh, (*channel).anim_bone as i32, bone_start) };
                 if !subset {
@@ -1168,11 +1090,7 @@ unsafe fn clear_anim_channels(
                 }
             }
             let mut protected = 0;
-            let status = (services.channel_not_replaceable)(
-                services.context,
-                channel.cast(),
-                &mut protected,
-            );
+            let status = (services.channel_not_replaceable)(services.context, channel.cast(), &mut protected);
             if status != 0 {
                 return status;
             }
@@ -1271,8 +1189,7 @@ pub unsafe fn play_anim(
                 // Failed channel creation falls through to whole-skeleton playback.
             } else {
                 let mut bone_start = 0;
-                let status =
-                    (services.bone_index)(services.context, mesh, root_bone, &mut bone_start);
+                let status = (services.bone_index)(services.context, mesh, root_bone, &mut bone_start);
                 if status != 0 {
                     return status;
                 }
@@ -1294,13 +1211,7 @@ pub unsafe fn play_anim(
             }
         }
         let mut seq = std::ptr::null_mut();
-        let status = get_anim(
-            actor.cast(),
-            (*actor).mesh,
-            sequence_name,
-            &mut seq,
-            animation,
-        );
+        let status = get_anim(actor.cast(), (*actor).mesh, sequence_name, &mut seq, animation);
         if status != 0 {
             return status;
         }
@@ -1318,11 +1229,7 @@ pub unsafe fn play_anim(
             {
                 (*actor).anim_rate = play_rate * seq.rate / frames;
                 (*actor).set_b_anim_finished(false);
-                (*actor).anim_min_rate = if min_rate != 0.0 {
-                    min_rate * (seq.rate / frames)
-                } else {
-                    0.0
-                };
+                (*actor).anim_min_rate = if min_rate != 0.0 { min_rate * (seq.rate / frames) } else { 0.0 };
                 let old = std::ptr::addr_of!((*actor).sim_anim).read_unaligned();
                 let mut sim = old;
                 sim.y = 5000.0 * (*actor).anim_rate;
@@ -1336,11 +1243,7 @@ pub unsafe fn play_anim(
             }
             (*actor).anim_rate = play_rate * seq.rate / frames;
             (*actor).anim_last = 1.0 - 1.0 / frames;
-            (*actor).anim_min_rate = if min_rate != 0.0 {
-                min_rate * (seq.rate / frames)
-            } else {
-                0.0
-            };
+            (*actor).anim_min_rate = if min_rate != 0.0 { min_rate * (seq.rate / frames) } else { 0.0 };
             (*actor).set_b_anim_notify(seq.notifys.num != 0);
             (*actor).set_b_anim_finished(false);
             (*actor).set_b_anim_loop(looping);
@@ -1420,17 +1323,10 @@ mod tests {
 
     unsafe fn status(context: &mut Context) -> i32 {
         let index = context.calls.len() - 1;
-        context
-            .failure
-            .filter(|(failed_at, _)| *failed_at == index)
-            .map_or(0, |(_, status)| status)
+        context.failure.filter(|(failed_at, _)| *failed_at == index).map_or(0, |(_, status)| status)
     }
 
-    unsafe extern "C" fn mesh_is_skeletal(
-        context_ptr: *mut c_void,
-        mesh: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn mesh_is_skeletal(context_ptr: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32 {
         let context = unsafe { context(context_ptr) };
         context.calls.push(Call::IsSkeletal(mesh as usize));
         unsafe { *out = i32::from(context.skeletal) };
@@ -1467,9 +1363,7 @@ mod tests {
         out: *mut *mut c_void,
     ) -> i32 {
         let context = unsafe { context(context_ptr) };
-        context
-            .calls
-            .push(Call::Find(owner as usize, name as usize, owner_kind));
+        context.calls.push(Call::Find(owner as usize, name as usize, owner_kind));
         unsafe {
             *out = if context.missing_sequence {
                 std::ptr::null_mut()
@@ -1525,26 +1419,15 @@ mod tests {
             0
         );
         assert_eq!(out, 0);
-        assert_eq!(
-            context.calls,
-            [
-                Call::IsSkeletal(MESH),
-                Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)
-            ]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)]);
     }
 
     #[test]
     fn group_query_copies_group_and_reports_missing_sequence() {
-        let mut context = Context {
-            group: 0x1234,
-            ..Context::default()
-        };
+        let mut context = Context { group: 0x1234, ..Context::default() };
         let animation_services = services(&mut context);
-        let group_services = Hp2ActorAnimGroupServices {
-            context: (&mut context as *mut Context).cast(),
-            sequence_group,
-        };
+        let group_services =
+            Hp2ActorAnimGroupServices { context: (&mut context as *mut Context).cast(), sequence_group };
         let mut group = -1i32;
         let mut found = -1;
         assert_eq!(
@@ -1592,13 +1475,7 @@ mod tests {
         );
         assert_eq!(group, 0);
         assert_eq!(found, 0);
-        assert_eq!(
-            context.calls,
-            [
-                Call::IsSkeletal(MESH),
-                Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)
-            ]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)]);
     }
 
     fn services(context: &mut Context) -> Hp2ActorAnimServices {
@@ -1631,26 +1508,14 @@ mod tests {
     fn classic_mesh_looks_up_its_own_sequence_without_reading_actor_animation() {
         let mut context = Context::default();
         assert_eq!(unsafe { get(&mut context) }, (MESH + 1) as *mut c_void);
-        assert_eq!(
-            context.calls,
-            [
-                Call::IsSkeletal(MESH),
-                Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)
-            ]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::Find(MESH, SEQUENCE_NAME, OWNER_MESH)]);
     }
 
     #[test]
     fn skeletal_mesh_prefers_actor_animation_over_default() {
-        let mut context = Context {
-            skeletal: true,
-            actor_animation: SKELETAL_ANIMATION,
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { get(&mut context) },
-            (SKELETAL_ANIMATION + 1) as *mut c_void
-        );
+        let mut context =
+            Context { skeletal: true, actor_animation: SKELETAL_ANIMATION, ..Context::default() };
+        assert_eq!(unsafe { get(&mut context) }, (SKELETAL_ANIMATION + 1) as *mut c_void);
         assert_eq!(
             context.calls,
             [
@@ -1663,15 +1528,9 @@ mod tests {
 
     #[test]
     fn skeletal_mesh_falls_back_to_default_animation_when_unlinked() {
-        let mut context = Context {
-            skeletal: true,
-            default_animation: DEFAULT_ANIMATION,
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { get(&mut context) },
-            (DEFAULT_ANIMATION + 1) as *mut c_void
-        );
+        let mut context =
+            Context { skeletal: true, default_animation: DEFAULT_ANIMATION, ..Context::default() };
+        assert_eq!(unsafe { get(&mut context) }, (DEFAULT_ANIMATION + 1) as *mut c_void);
         assert_eq!(
             context.calls,
             [
@@ -1685,11 +1544,7 @@ mod tests {
 
     #[test]
     fn callback_error_stops_sequence_lookup() {
-        let mut context = Context {
-            skeletal: true,
-            failure: Some((1, 23)),
-            ..Context::default()
-        };
+        let mut context = Context { skeletal: true, failure: Some((1, 23)), ..Context::default() };
         let services = services(&mut context);
         let mut out = std::ptr::null_mut();
         let status = unsafe {
@@ -1703,10 +1558,7 @@ mod tests {
         };
         assert_eq!(status, 23);
         assert!(out.is_null());
-        assert_eq!(
-            context.calls,
-            [Call::IsSkeletal(MESH), Call::ActorAnimation(ACTOR)]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::ActorAnimation(ACTOR)]);
     }
 }
 
@@ -1829,74 +1681,36 @@ mod channel_tests {
     #[test]
     fn nonskeletal_mesh_has_no_bone_animation_channel() {
         let mut context = Context::default();
-        assert_eq!(
-            unsafe { query(ACTOR as *mut c_void, false, false, 3, &mut context,) },
-            (0, 0)
-        );
+        assert_eq!(unsafe { query(ACTOR as *mut c_void, false, false, 3, &mut context,) }, (0, 0));
         assert!(context.calls.is_empty());
     }
 
     #[test]
     fn first_matching_channel_wins_even_when_a_later_duplicate_is_animating() {
-        let mut context = Context {
-            channels: vec![(2, false), (3, false), (3, true)],
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) },
-            (0, 0)
-        );
-        assert_eq!(
-            context.calls,
-            [
-                Call::Count,
-                Call::Bone(0),
-                Call::Bone(1),
-                Call::IsAnimating(1)
-            ]
-        );
+        let mut context = Context { channels: vec![(2, false), (3, false), (3, true)], ..Context::default() };
+        assert_eq!(unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) }, (0, 0));
+        assert_eq!(context.calls, [Call::Count, Call::Bone(0), Call::Bone(1), Call::IsAnimating(1)]);
     }
 
     #[test]
     fn matching_channel_returns_its_animation_state() {
-        let mut context = Context {
-            channels: vec![(3, true)],
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) },
-            (0, 1)
-        );
-        assert_eq!(
-            context.calls,
-            [Call::Count, Call::Bone(0), Call::IsAnimating(0)]
-        );
+        let mut context = Context { channels: vec![(3, true)], ..Context::default() };
+        assert_eq!(unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) }, (0, 1));
+        assert_eq!(context.calls, [Call::Count, Call::Bone(0), Call::IsAnimating(0)]);
     }
 
     #[test]
     fn missing_bone_channel_returns_false() {
-        let mut context = Context {
-            channels: vec![(2, true), (4, true)],
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) },
-            (0, 0)
-        );
+        let mut context = Context { channels: vec![(2, true), (4, true)], ..Context::default() };
+        assert_eq!(unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) }, (0, 0));
         assert_eq!(context.calls, [Call::Count, Call::Bone(0), Call::Bone(1)]);
     }
 
     #[test]
     fn propagates_auxiliary_lookup_failures() {
-        let mut context = Context {
-            channels: vec![(3, true)],
-            failure: Some(Call::Bone(0)),
-            ..Context::default()
-        };
-        assert_eq!(
-            unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) },
-            (-7, 0)
-        );
+        let mut context =
+            Context { channels: vec![(3, true)], failure: Some(Call::Bone(0)), ..Context::default() };
+        assert_eq!(unsafe { query(ACTOR as *mut c_void, false, true, 3, &mut context,) }, (-7, 0));
         assert_eq!(context.calls, [Call::Count, Call::Bone(0)]);
     }
 }
@@ -1926,17 +1740,10 @@ mod bone_number_tests {
     }
 
     unsafe fn status(context: &Context, call: Call) -> i32 {
-        context
-            .failure
-            .filter(|(failed_call, _)| *failed_call == call)
-            .map_or(0, |(_, status)| status)
+        context.failure.filter(|(failed_call, _)| *failed_call == call).map_or(0, |(_, status)| status)
     }
 
-    unsafe extern "C" fn mesh_is_skeletal(
-        context_ptr: *mut c_void,
-        mesh: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn mesh_is_skeletal(context_ptr: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32 {
         let context = unsafe { context(context_ptr) };
         let call = Call::IsSkeletal(mesh as usize);
         context.calls.push(call);
@@ -1958,11 +1765,7 @@ mod bone_number_tests {
     }
 
     fn services(context: &mut Context) -> Hp2ActorBoneNumberServices {
-        Hp2ActorBoneNumberServices {
-            context: (context as *mut Context).cast(),
-            mesh_is_skeletal,
-            bone_index,
-        }
+        Hp2ActorBoneNumberServices { context: (context as *mut Context).cast(), mesh_is_skeletal, bone_index }
     }
 
     unsafe fn query(mesh: *mut c_void, context: &mut Context) -> (i32, i32) {
@@ -1974,39 +1777,21 @@ mod bone_number_tests {
 
     #[test]
     fn nonskeletal_mesh_returns_zero_without_calling_bone_index() {
-        let mut context = Context {
-            skeletal: false,
-            bone_index: 8,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: false, bone_index: 8, calls: Vec::new(), failure: None };
         assert_eq!(unsafe { query(MESH as *mut c_void, &mut context) }, (0, 0));
         assert_eq!(context.calls, [Call::IsSkeletal(MESH)]);
     }
 
     #[test]
     fn skeletal_mesh_returns_the_virtual_bone_index() {
-        let mut context = Context {
-            skeletal: true,
-            bone_index: 8,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: true, bone_index: 8, calls: Vec::new(), failure: None };
         assert_eq!(unsafe { query(MESH as *mut c_void, &mut context) }, (0, 8));
-        assert_eq!(
-            context.calls,
-            [Call::IsSkeletal(MESH), Call::BoneIndex(MESH, BONE_NAME)]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::BoneIndex(MESH, BONE_NAME)]);
     }
 
     #[test]
     fn null_mesh_returns_zero_without_callbacks() {
-        let mut context = Context {
-            skeletal: true,
-            bone_index: 8,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: true, bone_index: 8, calls: Vec::new(), failure: None };
         assert_eq!(unsafe { query(std::ptr::null_mut(), &mut context) }, (0, 0));
         assert!(context.calls.is_empty());
     }
@@ -2014,12 +1799,8 @@ mod bone_number_tests {
     #[test]
     fn callback_errors_propagate_and_stop_the_lookup() {
         let fail_at = Call::IsSkeletal(MESH);
-        let mut context = Context {
-            skeletal: true,
-            bone_index: 8,
-            calls: Vec::new(),
-            failure: Some((fail_at, -5)),
-        };
+        let mut context =
+            Context { skeletal: true, bone_index: 8, calls: Vec::new(), failure: Some((fail_at, -5)) };
         assert_eq!(unsafe { query(MESH as *mut c_void, &mut context) }, (-5, 0));
         assert_eq!(context.calls, [fail_at]);
     }
@@ -2050,17 +1831,10 @@ mod bone_name_tests {
     }
 
     unsafe fn status(context: &Context, call: Call) -> i32 {
-        context
-            .failure
-            .filter(|(failed_call, _)| *failed_call == call)
-            .map_or(0, |(_, status)| status)
+        context.failure.filter(|(failed_call, _)| *failed_call == call).map_or(0, |(_, status)| status)
     }
 
-    unsafe extern "C" fn mesh_is_skeletal(
-        context_ptr: *mut c_void,
-        mesh: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn mesh_is_skeletal(context_ptr: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32 {
         let context = unsafe { context(context_ptr) };
         let call = Call::IsSkeletal(mesh as usize);
         context.calls.push(call);
@@ -2092,25 +1866,14 @@ mod bone_name_tests {
     unsafe fn query(mesh: *mut c_void, bone_number: i32, context: &mut Context) -> (i32, FName) {
         let services = services(context);
         let mut out = FName { index: -1 };
-        let status = unsafe {
-            super::bone_name(
-                mesh,
-                bone_number,
-                (&mut out as *mut FName).cast(),
-                &services,
-            )
-        };
+        let status =
+            unsafe { super::bone_name(mesh, bone_number, (&mut out as *mut FName).cast(), &services) };
         (status, out)
     }
 
     #[test]
     fn nonskeletal_mesh_returns_name_none_without_bone_lookup() {
-        let mut context = Context {
-            skeletal: false,
-            bone_name: 24,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: false, bone_name: 24, calls: Vec::new(), failure: None };
         let (status, out) = unsafe { query(MESH as *mut c_void, 3, &mut context) };
         assert_eq!(status, 0);
         assert_eq!(out.index, 0);
@@ -2119,29 +1882,16 @@ mod bone_name_tests {
 
     #[test]
     fn skeletal_mesh_returns_name_for_requested_bone_number() {
-        let mut context = Context {
-            skeletal: true,
-            bone_name: 24,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: true, bone_name: 24, calls: Vec::new(), failure: None };
         let (status, out) = unsafe { query(MESH as *mut c_void, 3, &mut context) };
         assert_eq!(status, 0);
         assert_eq!(out.index, 24);
-        assert_eq!(
-            context.calls,
-            [Call::IsSkeletal(MESH), Call::BoneName(MESH, 3)]
-        );
+        assert_eq!(context.calls, [Call::IsSkeletal(MESH), Call::BoneName(MESH, 3)]);
     }
 
     #[test]
     fn null_mesh_returns_name_none_without_callbacks() {
-        let mut context = Context {
-            skeletal: true,
-            bone_name: 24,
-            calls: Vec::new(),
-            failure: None,
-        };
+        let mut context = Context { skeletal: true, bone_name: 24, calls: Vec::new(), failure: None };
         let (status, out) = unsafe { query(std::ptr::null_mut(), 3, &mut context) };
         assert_eq!(status, 0);
         assert_eq!(out.index, 0);
@@ -2151,12 +1901,8 @@ mod bone_name_tests {
     #[test]
     fn mesh_classification_error_stops_lookup_and_preserves_none() {
         let failed = Call::IsSkeletal(MESH);
-        let mut context = Context {
-            skeletal: true,
-            bone_name: 24,
-            calls: Vec::new(),
-            failure: Some((failed, -9)),
-        };
+        let mut context =
+            Context { skeletal: true, bone_name: 24, calls: Vec::new(), failure: Some((failed, -9)) };
         let (status, out) = unsafe { query(MESH as *mut c_void, 3, &mut context) };
         assert_eq!(status, -9);
         assert_eq!(out.index, 0);
@@ -2195,10 +1941,7 @@ mod bone_transform_tests {
     }
 
     unsafe fn status(context: &Context, call: Call) -> i32 {
-        context
-            .failure
-            .filter(|(failed_call, _)| *failed_call == call)
-            .map_or(0, |(_, status)| status)
+        context.failure.filter(|(failed_call, _)| *failed_call == call).map_or(0, |(_, status)| status)
     }
 
     unsafe extern "C" fn mesh_is_skeletal(
@@ -2264,30 +2007,14 @@ mod bone_transform_tests {
 
     fn actor() -> AActor {
         let mut actor: AActor = unsafe { std::mem::zeroed() };
-        actor.location = FVector {
-            x: 1.0,
-            y: 2.0,
-            z: 3.0,
-        };
-        actor.rotation = FRotator {
-            pitch: 10,
-            yaw: 20,
-            roll: 30,
-        };
+        actor.location = FVector { x: 1.0, y: 2.0, z: 3.0 };
+        actor.rotation = FRotator { pitch: 10, yaw: 20, roll: 30 };
         actor
     }
 
-    unsafe fn query_position(
-        actor: &mut AActor,
-        mesh: *mut c_void,
-        context: &mut Context,
-    ) -> (i32, FVector) {
+    unsafe fn query_position(actor: &mut AActor, mesh: *mut c_void, context: &mut Context) -> (i32, FVector) {
         let services = services(context);
-        let mut out = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
         let status = unsafe {
             bone_transform(
                 (actor as *mut AActor).cast(),
@@ -2307,11 +2034,7 @@ mod bone_transform_tests {
         context: &mut Context,
     ) -> (i32, FRotator) {
         let services = services(context);
-        let mut out = FRotator {
-            pitch: -1,
-            yaw: -1,
-            roll: -1,
-        };
+        let mut out = FRotator { pitch: -1, yaw: -1, roll: -1 };
         let status = unsafe {
             bone_transform(
                 (actor as *mut AActor).cast(),
@@ -2331,16 +2054,8 @@ mod bone_transform_tests {
         let mut context = Context {
             skeletal: false,
             bone_index: 4,
-            position: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            rotation: FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            position: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
             calls: Vec::new(),
             failure: None,
         };
@@ -2348,16 +2063,11 @@ mod bone_transform_tests {
             unsafe { query_position(&mut actor, MESH as *mut c_void, &mut context) },
             (0, actor.location)
         );
-        let (status, actual) =
-            unsafe { query_rotation(&mut actor, MESH as *mut c_void, &mut context) };
+        let (status, actual) = unsafe { query_rotation(&mut actor, MESH as *mut c_void, &mut context) };
         assert_eq!(status, 0);
         assert_eq!(
             (actual.pitch, actual.yaw, actual.roll),
-            (
-                actor.rotation.pitch,
-                actor.rotation.yaw,
-                actor.rotation.roll
-            )
+            (actor.rotation.pitch, actor.rotation.yaw, actor.rotation.roll)
         );
         assert_eq!(context.calls, [Call::IsSkeletal, Call::IsSkeletal]);
     }
@@ -2365,64 +2075,35 @@ mod bone_transform_tests {
     #[test]
     fn skeletal_position_uses_the_selected_bone_transform() {
         let mut actor = actor();
-        let position = FVector {
-            x: -4.0,
-            y: 5.0,
-            z: 6.0,
-        };
+        let position = FVector { x: -4.0, y: 5.0, z: 6.0 };
         let mut context = Context {
             skeletal: true,
             bone_index: 7,
             position,
-            rotation: FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
             calls: Vec::new(),
             failure: None,
         };
-        assert_eq!(
-            unsafe { query_position(&mut actor, MESH as *mut c_void, &mut context) },
-            (0, position)
-        );
-        assert_eq!(
-            context.calls,
-            [Call::IsSkeletal, Call::BoneIndex, Call::Position(7)]
-        );
+        assert_eq!(unsafe { query_position(&mut actor, MESH as *mut c_void, &mut context) }, (0, position));
+        assert_eq!(context.calls, [Call::IsSkeletal, Call::BoneIndex, Call::Position(7)]);
     }
 
     #[test]
     fn skeletal_rotation_uses_the_selected_bone_transform() {
         let mut actor = actor();
-        let rotation = FRotator {
-            pitch: -120,
-            yaw: 400,
-            roll: 0,
-        };
+        let rotation = FRotator { pitch: -120, yaw: 400, roll: 0 };
         let mut context = Context {
             skeletal: true,
             bone_index: 7,
-            position: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            position: FVector { x: 0.0, y: 0.0, z: 0.0 },
             rotation,
             calls: Vec::new(),
             failure: None,
         };
-        let (status, actual) =
-            unsafe { query_rotation(&mut actor, MESH as *mut c_void, &mut context) };
+        let (status, actual) = unsafe { query_rotation(&mut actor, MESH as *mut c_void, &mut context) };
         assert_eq!(status, 0);
-        assert_eq!(
-            (actual.pitch, actual.yaw, actual.roll),
-            (rotation.pitch, rotation.yaw, rotation.roll)
-        );
-        assert_eq!(
-            context.calls,
-            [Call::IsSkeletal, Call::BoneIndex, Call::Rotation(7)]
-        );
+        assert_eq!((actual.pitch, actual.yaw, actual.roll), (rotation.pitch, rotation.yaw, rotation.roll));
+        assert_eq!(context.calls, [Call::IsSkeletal, Call::BoneIndex, Call::Rotation(7)]);
     }
 
     #[test]
@@ -2431,16 +2112,8 @@ mod bone_transform_tests {
         let mut context = Context {
             skeletal: true,
             bone_index: 7,
-            position: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            rotation: FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            position: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
             calls: Vec::new(),
             failure: None,
         };
@@ -2457,16 +2130,8 @@ mod bone_transform_tests {
         let mut context = Context {
             skeletal: true,
             bone_index: 7,
-            position: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            rotation: FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            position: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
             calls: Vec::new(),
             failure: Some((Call::BoneIndex, -3)),
         };
@@ -2486,17 +2151,12 @@ mod link_skeletal_animation_tests {
     fn assigns_and_clears_the_linked_animation() {
         let mut actor: AActor = unsafe { std::mem::zeroed() };
         let animation = 0xA000usize as *mut c_void;
-        assert_eq!(
-            unsafe { link_skeletal_animation((&mut actor as *mut AActor).cast(), animation) },
-            0
-        );
+        assert_eq!(unsafe { link_skeletal_animation((&mut actor as *mut AActor).cast(), animation) }, 0);
         let actual = actor.skel_anim;
         assert_eq!(actual, animation);
 
         assert_eq!(
-            unsafe {
-                link_skeletal_animation((&mut actor as *mut AActor).cast(), std::ptr::null_mut())
-            },
+            unsafe { link_skeletal_animation((&mut actor as *mut AActor).cast(), std::ptr::null_mut()) },
             0
         );
         let actual = actor.skel_anim;
@@ -2505,10 +2165,7 @@ mod link_skeletal_animation_tests {
 
     #[test]
     fn null_actor_is_rejected() {
-        assert_eq!(
-            unsafe { link_skeletal_animation(std::ptr::null_mut(), std::ptr::null_mut()) },
-            1
-        );
+        assert_eq!(unsafe { link_skeletal_animation(std::ptr::null_mut(), std::ptr::null_mut()) }, 1);
     }
 }
 
@@ -2635,7 +2292,6 @@ pub unsafe fn publish_create_anim_channel_services(value: Hp2ActorCreateAnimChan
 
 /// # Safety
 /// Call only after `publish_create_anim_channel_services` has run.
-pub unsafe fn published_create_anim_channel_services()
--> Result<Hp2ActorCreateAnimChannelServices, i32> {
+pub unsafe fn published_create_anim_channel_services() -> Result<Hp2ActorCreateAnimChannelServices, i32> {
     unsafe { (&raw const CREATE_ANIM_CHANNEL_SERVICES).read().ok_or(1) }
 }

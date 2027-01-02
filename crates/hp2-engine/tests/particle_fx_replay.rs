@@ -213,10 +213,8 @@ fn load_tables() -> Tables {
     assert_eq!(trig.len(), 16384, "trig fixture word count");
     assert_eq!(trig[0].to_bits(), 0, "TrigFLOAT[0] must be 0");
     assert_eq!(trig[4096], 1.0, "TrigFLOAT[PI/2] must be 1");
-    let sqrt: Vec<u32> = SQRT
-        .lines()
-        .map(|l| u32::from_str_radix(l.trim(), 16).expect("hex sqrt word"))
-        .collect();
+    let sqrt: Vec<u32> =
+        SQRT.lines().map(|l| u32::from_str_radix(l.trim(), 16).expect("hex sqrt word")).collect();
     Tables { trig, sqrt }
 }
 
@@ -231,10 +229,7 @@ struct Toks<'a> {
 
 impl<'a> Toks<'a> {
     fn new(line: &'a str) -> Self {
-        Self {
-            t: line.split_whitespace().collect(),
-            i: 0,
-        }
+        Self { t: line.split_whitespace().collect(), i: 0 }
     }
     fn s(&mut self) -> &'a str {
         let v = self.t[self.i];
@@ -380,13 +375,7 @@ unsafe fn put_sys_params(s: &mut String, f: &AParticleFX) {
 }
 
 /// `put_fx_state` of the harness, in the same field order.
-unsafe fn put_state(
-    s: &mut String,
-    fx: *const AParticleFX,
-    fx_flags: u32,
-    owner_flags: u32,
-    lod_bias: f32,
-) {
+unsafe fn put_state(s: &mut String, fx: *const AParticleFX, fx_flags: u32, owner_flags: u32, lod_bias: f32) {
     let f = &*fx;
     let _ = write!(s, " {:08x}", fx_flags);
     if f.base.owner.is_null() {
@@ -500,14 +489,7 @@ fn parse_knobs(t: &mut Toks) -> Knobs {
     let zone = t.fv();
     let hit_kind = t.int();
     let base_kind = t.int();
-    Knobs {
-        seed,
-        editor,
-        level_time,
-        zone,
-        hit_kind,
-        base_kind,
-    }
+    Knobs { seed, editor, level_time, zone, hit_kind, base_kind }
 }
 
 fn put_knobs(s: &mut String, k: &Knobs) {
@@ -548,10 +530,7 @@ fn build_mem(k: &Knobs) -> Mem {
 
 /// Parses the `put_fx_state` tokens into `m`, returning the non-ABI extras.
 unsafe fn parse_state(t: &mut Toks, m: &mut Mem, base_kind: i64) -> Extra {
-    let mut ex = Extra {
-        fx_flags: t.hex() as u32,
-        ..Default::default()
-    };
+    let mut ex = Extra { fx_flags: t.hex() as u32, ..Default::default() };
     if t.int() == 1 {
         ex.owner_flags = t.hex() as u32;
         let mut owner: Box<AActor> = Box::new(std::mem::zeroed::<AActor>());
@@ -586,14 +565,8 @@ unsafe fn parse_state(t: &mut Toks, m: &mut Mem, base_kind: i64) -> Extra {
     let cs_rand = t.col();
     let ce_base = t.col();
     let ce_rand = t.col();
-    (*fx).color_start = FColorParams {
-        base: cs_base,
-        rand: cs_rand,
-    };
-    (*fx).color_end = FColorParams {
-        base: ce_base,
-        rand: ce_rand,
-    };
+    (*fx).color_start = FColorParams { base: cs_base, rand: cs_rand };
+    (*fx).color_end = FColorParams { base: ce_base, rand: ce_rand };
     (*fx).gravity = t.fv();
     (*fx).damping = t.f();
     (*fx).wind_modifier = t.f();
@@ -671,13 +644,7 @@ unsafe fn parse_state(t: &mut Toks, m: &mut Mem, base_kind: i64) -> Extra {
     ex
 }
 
-unsafe fn case_head(
-    fam: &str,
-    name: &str,
-    k: &Knobs,
-    fx: *const AParticleFX,
-    ex: &Extra,
-) -> String {
+unsafe fn case_head(fam: &str, name: &str, k: &Knobs, fx: *const AParticleFX, ex: &Extra) -> String {
     let mut s = format!("case {fam} {name}");
     put_knobs(&mut s, k);
     put_state(&mut s, fx, ex.fx_flags, ex.owner_flags, ex.lod_bias);
@@ -685,13 +652,8 @@ unsafe fn case_head(
 }
 
 unsafe fn end_case(fam: &str, name: &str, fx: *const AParticleFX) {
-    let owner_flags = if (*fx).base.owner.is_null() {
-        0
-    } else {
-        env(|e| e.owner_flags.get())
-    };
-    let (destroys, editor, fx_flags) =
-        env(|e| (e.destroys.get(), e.editor.get(), e.fx_flags.get()));
+    let owner_flags = if (*fx).base.owner.is_null() { 0 } else { env(|e| e.owner_flags.get()) };
+    let (destroys, editor, fx_flags) = env(|e| (e.destroys.get(), e.editor.get(), e.fx_flags.get()));
     end_case_line(format!(
         "end {fam} {name} destroys={destroys} editor={} fx_flags={fx_flags:08x} owner_flags={owner_flags:08x}",
         i32::from(editor)
@@ -717,11 +679,7 @@ fn begin_case(k: &Knobs, ex: &Extra) {
 
 fn frame_node() -> FSceneNode {
     let mut f: FSceneNode = unsafe { std::mem::zeroed() };
-    f.proj = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 2.0,
-    };
+    f.proj = FVector { x: 0.0, y: 0.0, z: 2.0 };
     f.fx = 256.0;
     f.fy = 128.0;
     f
@@ -817,29 +775,17 @@ unsafe extern "C" fn m_palette_plane(
     if tex != tex_with() {
         return;
     }
-    let idx = if lifetime > 0.0 && age > color_delay {
-        ((age / lifetime) * 255.0_f32) as i32
-    } else {
-        0
-    };
+    let idx = if lifetime > 0.0 && age > color_delay { ((age / lifetime) * 255.0_f32) as i32 } else { 0 };
     assert!((0..256).contains(&idx), "palette index {idx} out of range");
     *(out as *mut FPlane) = palette_entry(idx as usize);
 }
 
 unsafe extern "C" fn m_total_wind(_level: *mut c_void, loc: *const c_void, out: *mut c_void) {
     let l = *(loc as *const FVector);
-    *(out as *mut FVector) = FVector {
-        x: l.y * 0.5,
-        y: -l.x * 0.25,
-        z: 3.0,
-    };
+    *(out as *mut FVector) = FVector { x: l.y * 0.5, y: -l.x * 0.25, z: 3.0 };
 }
 
-unsafe extern "C" fn m_fast_line_check(
-    _level: *mut c_void,
-    end: *const c_void,
-    start: *const c_void,
-) -> i32 {
+unsafe extern "C" fn m_fast_line_check(_level: *mut c_void, end: *const c_void, start: *const c_void) -> i32 {
     let e = *(end as *const FVector);
     let s = *(start as *const FVector);
     ((((e.x as i32) ^ (s.y as i32)) & 3) != 0) as i32
@@ -860,33 +806,13 @@ unsafe extern "C" fn m_system_trace_level_hit(
         return 0;
     }
     let n = match (e.x as i32) & 3 {
-        0 => FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
-        1 => FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        2 => FVector {
-            x: 0.0,
-            y: -1.0,
-            z: 0.0,
-        },
-        _ => FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -1.0,
-        },
+        0 => FVector { x: 0.0, y: 0.0, z: 1.0 },
+        1 => FVector { x: 1.0, y: 0.0, z: 0.0 },
+        2 => FVector { x: 0.0, y: -1.0, z: 0.0 },
+        _ => FVector { x: 0.0, y: 0.0, z: -1.0 },
     };
     *(normal as *mut FVector) = n;
-    *(location as *mut FVector) = FVector {
-        x: e.x * 0.5,
-        y: e.y * 0.5,
-        z: e.z * 0.5,
-    };
+    *(location as *mut FVector) = FVector { x: e.x * 0.5, y: e.y * 0.5, z: e.z * 0.5 };
     1
 }
 
@@ -911,44 +837,21 @@ unsafe extern "C" fn m_actor_to_local(actor: *mut c_void, out: *mut c_void) {
     let a = &*(actor as *const AActor);
     let rot = &a.rotation as *const FRotator as *const u8;
     let bytes = std::slice::from_raw_parts(rot, std::mem::size_of::<FRotator>());
-    assert!(
-        bytes.iter().all(|b| *b == 0),
-        "replay assumes zero actor rotation"
-    );
+    assert!(bytes.iter().all(|b| *b == 0), "replay assumes zero actor rotation");
     let c = &mut *(out as *mut FCoords);
     c.origin = a.location;
-    c.x_axis = FVector {
-        x: 1.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    c.y_axis = FVector {
-        x: 0.0,
-        y: 1.0,
-        z: 0.0,
-    };
-    c.z_axis = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-    };
+    c.x_axis = FVector { x: 1.0, y: 0.0, z: 0.0 };
+    c.y_axis = FVector { x: 0.0, y: 1.0, z: 0.0 };
+    c.z_axis = FVector { x: 0.0, y: 0.0, z: 1.0 };
 }
 
 unsafe extern "C" fn m_actor_zone_gravity(actor: *mut c_void, out: *mut c_void) {
     let a = &*(actor as *const AActor);
     let g = if a.region.zone.is_null() {
         let z = env(|e| e.level_zg.get());
-        FVector {
-            x: z[0],
-            y: z[1],
-            z: z[2],
-        }
+        FVector { x: z[0], y: z[1], z: z[2] }
     } else {
-        FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -50.0,
-        }
+        FVector { x: 0.0, y: 0.0, z: -50.0 }
     };
     *(out as *mut FVector) = g;
 }
@@ -980,26 +883,10 @@ unsafe extern "C" fn m_parent_defaults(_fx: *mut c_void) -> *mut c_void {
 
 unsafe extern "C" fn m_mesh_render_box(_mesh: *mut c_void, out: *mut c_void) {
     let c = &mut *(out as *mut FCoords);
-    c.origin = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    c.x_axis = FVector {
-        x: 30.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    c.y_axis = FVector {
-        x: 0.0,
-        y: 20.0,
-        z: 0.0,
-    };
-    c.z_axis = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 10.0,
-    };
+    c.origin = FVector { x: 0.0, y: 0.0, z: 0.0 };
+    c.x_axis = FVector { x: 30.0, y: 0.0, z: 0.0 };
+    c.y_axis = FVector { x: 0.0, y: 20.0, z: 0.0 };
+    c.z_axis = FVector { x: 0.0, y: 0.0, z: 10.0 };
 }
 
 unsafe extern "C" fn m_mesh_frame_verts(_mesh: *mut c_void) -> i32 {
@@ -1010,11 +897,7 @@ unsafe extern "C" fn m_mesh_get_frame(_mesh: *mut c_void, out: *mut c_void) {
     let v = out as *mut FVector;
     for k in 0..8 {
         let kf = k as f32;
-        *v.add(k) = FVector {
-            x: 1.5 * kf,
-            y: -0.5 * kf,
-            z: 2.0 * kf + 1.0,
-        };
+        *v.add(k) = FVector { x: 1.5 * kf, y: -0.5 * kf, z: 2.0 * kf + 1.0 };
     }
 }
 
@@ -1034,26 +917,10 @@ unsafe extern "C" fn m_pattern_num_points(_pattern: *mut c_void) -> i32 {
 
 unsafe extern "C" fn m_pattern_point(_pattern: *mut c_void, i: i32, out: *mut c_void) {
     let pts = [
-        FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        FVector {
-            x: 0.5,
-            y: 0.0,
-            z: 0.0,
-        },
-        FVector {
-            x: 0.5,
-            y: 1.0,
-            z: 0.0,
-        },
-        FVector {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
+        FVector { x: 0.0, y: 0.0, z: 0.0 },
+        FVector { x: 0.5, y: 0.0, z: 0.0 },
+        FVector { x: 0.5, y: 1.0, z: 0.0 },
+        FVector { x: 0.0, y: 1.0, z: 0.0 },
     ];
     *(out as *mut FVector) = pts[i as usize];
 }
@@ -1114,8 +981,7 @@ unsafe extern "C" fn m_emit_particles_shell(fx: *mut c_void, tick: f32) -> i32 {
 }
 
 unsafe extern "C" fn m_update_shell(fx: *mut c_void, step: f32) -> i32 {
-    particle_fx::update(fx as *mut AParticleFX, step, svc()).expect("successful fixture callback")
-        as i32
+    particle_fx::update(fx as *mut AParticleFX, step, svc()).expect("successful fixture callback") as i32
 }
 
 /// `appRand`-driven probe: 4 raw rand values, then the float helpers, then 1000 `appFrand` samples.
@@ -1208,13 +1074,7 @@ unsafe fn run_emit_case(t: &mut Toks, name: &str, k: &Knobs, m: &mut Mem, ex: &E
         pf(&mut s, (*fx).emission_residue);
         pi(&mut s, i64::from((*fx).particles_emitted));
         pv(&mut s, &(*fx).last_emit_location);
-        let _ = write!(
-            s,
-            " {} {} {}",
-            (*fx).current_priority_tag,
-            (*fx).particles_alive,
-            n
-        );
+        let _ = write!(s, " {} {} {}", (*fx).current_priority_tag, (*fx).particles_alive, n);
         rec(s);
     }
     end_case("emit", name, fx);
@@ -1233,8 +1093,7 @@ unsafe fn run_bbox_case(t: &mut Toks, name: &str, k: &Knobs, m: &mut Mem, ex: &E
     for exact in 0..2 {
         trace_set(true);
         let mut co: FCoords = std::mem::zeroed();
-        particle_fx::get_render_bounding_box(fx, &mut co, svc())
-            .expect("successful fixture callback");
+        particle_fx::get_render_bounding_box(fx, &mut co, svc()).expect("successful fixture callback");
         trace_set(false);
         let mut s = format!("bbox {name} {exact}");
         pv(&mut s, &co.origin);
@@ -1316,11 +1175,7 @@ unsafe fn run_update_case(t: &mut Toks, name: &str, k: &Knobs, m: &mut Mem, ex: 
 }
 
 unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, arg2: i64) {
-    let pos = FVector {
-        x: 1.0,
-        y: 2.0,
-        z: 3.0,
-    };
+    let pos = FVector { x: 1.0, y: 2.0, z: 3.0 };
     let frame = frame_node();
     let parent = env(|e| e.parent.get()) as *mut AParticleFX;
     trace_set(true);
@@ -1329,8 +1184,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
             // PM_SYS
             let mut buf: Box<AParticleFX> = Box::new(std::mem::zeroed::<AParticleFX>());
             let bufp: *mut AParticleFX = &mut *buf;
-            let r =
-                particle_fx::get_sys_params(fx, bufp, svc()).expect("successful fixture callback");
+            let r = particle_fx::get_sys_params(fx, bufp, svc()).expect("successful fixture callback");
             trace_set(false);
             let which = if r == fx {
                 0
@@ -1358,8 +1212,8 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
             // PM_ADD
             let mut p: FParams = std::mem::zeroed();
             particle_fx::get_params(fx, &mut p, svc()).expect("successful fixture callback");
-            let added = particle_fx::add_particle(fx, arg, &pos, &p, svc())
-                .expect("successful fixture callback");
+            let added =
+                particle_fx::add_particle(fx, arg, &pos, &p, svc()).expect("successful fixture callback");
             let list = (*fx).particle_list as *mut ParticleList;
             let size = (*list).size();
             trace_set(false);
@@ -1367,8 +1221,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
             put_found(&mut s, last_particle(list));
             rec(s);
             trace_set(true);
-            let rr =
-                particle_fx::recompute_deltas(fx, arg, svc()).expect("successful fixture callback");
+            let rr = particle_fx::recompute_deltas(fx, arg, svc()).expect("successful fixture callback");
             trace_set(false);
             let mut s = format!("params {name} RD {} {arg}", i32::from(rr));
             put_found(&mut s, (*list).get_particle(arg));
@@ -1394,8 +1247,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
                 assert!(!p1.is_null(), "RD mode needs particle 1");
                 (*p1).age = (*p1).lifetime + 1.0;
             }
-            let rr =
-                particle_fx::recompute_deltas(fx, arg, svc()).expect("successful fixture callback");
+            let rr = particle_fx::recompute_deltas(fx, arg, svc()).expect("successful fixture callback");
             trace_set(false);
             let mut s = format!("params {name} RD {} {arg}", i32::from(rr));
             put_found(&mut s, (*list).get_particle(arg));
@@ -1412,8 +1264,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
                 rec(s);
                 trace_set(true);
             }
-            let lp =
-                particle_fx::lod_particles(fx, 0.3, svc()).expect("successful fixture callback");
+            let lp = particle_fx::lod_particles(fx, 0.3, svc()).expect("successful fixture callback");
             trace_set(false);
             let mut s = format!("params {name} LODP");
             pf(&mut s, 0.3);
@@ -1430,8 +1281,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
                 pf(&mut s, r);
                 rec(s);
             }
-            let lp =
-                particle_fx::lod_particles(fx, 0.5, svc()).expect("successful fixture callback");
+            let lp = particle_fx::lod_particles(fx, 0.5, svc()).expect("successful fixture callback");
             let mut s = format!("params {name} LODP");
             pf(&mut s, 0.5);
             pf(&mut s, lp);
@@ -1446,8 +1296,7 @@ unsafe fn run_param_mode(name: &str, fx: *mut AParticleFX, mode: i64, arg: i32, 
             pf(&mut s, 0.5);
             pf(&mut s, r);
             rec(s);
-            let lp =
-                particle_fx::lod_particles(fx, 0.5, svc()).expect("successful fixture callback");
+            let lp = particle_fx::lod_particles(fx, 0.5, svc()).expect("successful fixture callback");
             let mut s = format!("params {name} LODP");
             pf(&mut s, 0.5);
             pf(&mut s, lp);
@@ -1516,10 +1365,7 @@ unsafe fn run_family(fam: &str, fixture: &str) -> Vec<String> {
         e.parent.set(pfx as usize);
     });
 
-    let defaults = fixture
-        .lines()
-        .find(|l| l.starts_with("defaults "))
-        .expect("defaults line");
+    let defaults = fixture.lines().find(|l| l.starts_with("defaults ")).expect("defaults line");
     let mut t = Toks::new(defaults);
     t.s();
     let pex = parse_state(&mut t, &mut parent, 0);
@@ -1535,13 +1381,8 @@ unsafe fn run_family(fam: &str, fixture: &str) -> Vec<String> {
         run_case(fam, line);
     }
 
-    let (cases, records, lines) = env(|e| {
-        (
-            e.cases.get(),
-            e.records.get(),
-            std::mem::take(&mut *e.lines.borrow_mut()),
-        )
-    });
+    let (cases, records, lines) =
+        env(|e| (e.cases.get(), e.records.get(), std::mem::take(&mut *e.lines.borrow_mut())));
     let mut out = vec![format!("header {fam} cases={cases} records={records}")];
     out.extend(lines);
     out
@@ -1677,11 +1518,7 @@ unsafe extern "C" fn checked_m_cos_float(a0: f32, result: *mut f32) -> i32 {
     }
     0
 }
-unsafe extern "C" fn checked_m_emit_particles_shell(
-    a0: *mut c_void,
-    a1: f32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_m_emit_particles_shell(a0: *mut c_void, a1: f32, result: *mut i32) -> i32 {
     unsafe {
         result.write(m_emit_particles_shell(a0, a1));
     }
@@ -1722,11 +1559,7 @@ unsafe extern "C" fn checked_m_list_add(a0: *mut c_void, a1: *const c_void) -> i
     }
     0
 }
-unsafe extern "C" fn checked_m_list_get_particle(
-    a0: *mut c_void,
-    a1: i32,
-    result: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_m_list_get_particle(a0: *mut c_void, a1: i32, result: *mut *mut c_void) -> i32 {
     unsafe {
         result.write(m_list_get_particle(a0, a1));
     }
@@ -1798,11 +1631,7 @@ unsafe extern "C" fn checked_m_mesh_tri_verts(a0: *mut c_void, a1: i32, a2: *mut
     }
     0
 }
-unsafe extern "C" fn checked_m_palette_color0(
-    a0: *mut c_void,
-    a1: *mut c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_m_palette_color0(a0: *mut c_void, a1: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(m_palette_color0(a0, a1));
     }
@@ -1887,11 +1716,7 @@ unsafe extern "C" fn checked_m_system_trace_level_hit(
     }
     0
 }
-unsafe extern "C" fn checked_m_total_wind(
-    a0: *mut c_void,
-    a1: *const c_void,
-    a2: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_m_total_wind(a0: *mut c_void, a1: *const c_void, a2: *mut c_void) -> i32 {
     unsafe {
         m_total_wind(a0, a1, a2);
     }
@@ -1928,24 +1753,13 @@ unsafe extern "C" fn fixture_with_mesh_vertices(
     unsafe {
         let owner = (*fx).base.owner.cast::<AActor>();
         if (*fx).distribution == 2 && !owner.is_null() && !(*owner).mesh.is_null() {
-            vertices.resize(
-                m_mesh_frame_verts(owner.cast()) as usize,
-                FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-            );
+            vertices.resize(m_mesh_frame_verts(owner.cast()) as usize, FVector { x: 0.0, y: 0.0, z: 0.0 });
             m_mesh_get_frame(owner.cast(), vertices.as_mut_ptr().cast());
         }
         body(context, (&mut vertices as *mut Vec<FVector>).cast())
     }
 }
-unsafe extern "C" fn fixture_mesh_vertex(
-    vertices: *mut c_void,
-    index: i32,
-    result: *mut FVector,
-) -> i32 {
+unsafe extern "C" fn fixture_mesh_vertex(vertices: *mut c_void, index: i32, result: *mut FVector) -> i32 {
     unsafe {
         result.write((&*vertices.cast::<Vec<FVector>>())[index as usize]);
     }
@@ -1983,8 +1797,7 @@ unsafe extern "C" fn fixture_add_particle_shell(
     params: *const c_void,
     result: *mut i32,
 ) -> i32 {
-    match unsafe { particle_fx::add_particle(fx.cast(), id, position.cast(), params.cast(), svc()) }
-    {
+    match unsafe { particle_fx::add_particle(fx.cast(), id, position.cast(), params.cast(), svc()) } {
         Ok(value) => {
             unsafe { result.write(i32::from(value)) };
             0

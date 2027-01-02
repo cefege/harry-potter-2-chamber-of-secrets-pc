@@ -37,15 +37,10 @@ pub struct PlayerServices {
     /// `AActor::Player = NULL`.
     pub actor_clear_player: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     /// `ULevel::DestroyActor(AActor*, UBOOL bNetForce)` (virtual). Return value unused.
-    pub level_destroy_actor:
-        unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void, force: i32) -> i32,
+    pub level_destroy_actor: unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void, force: i32) -> i32,
     /// `ULevel::Exec(const TCHAR*, FOutputDevice&)` (virtual).
-    pub level_exec: unsafe extern "C" fn(
-        level: *mut c_void,
-        cmd: *const TChar,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub level_exec:
+        unsafe extern "C" fn(level: *mut c_void, cmd: *const TChar, ar: *mut c_void, out: *mut i32) -> i32,
     /// `AActor::Level` (ALevelInfo*).
     pub actor_level: unsafe extern "C" fn(actor: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `ALevelInfo::Game` (AGameInfo*).
@@ -67,12 +62,8 @@ pub struct PlayerServices {
     /// `ULevel::Engine` (UEngine*).
     pub level_engine: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `UEngine::Exec(const TCHAR*, FOutputDevice&)` (virtual).
-    pub engine_exec: unsafe extern "C" fn(
-        engine: *mut c_void,
-        cmd: *const TChar,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub engine_exec:
+        unsafe extern "C" fn(engine: *mut c_void, cmd: *const TChar, ar: *mut c_void, out: *mut i32) -> i32,
 }
 
 // Status is checked before the out slot is read. No native state is borrowed.
@@ -107,7 +98,8 @@ pub(crate) trait PlayerDestroyOps {
 /// # Safety
 /// All identities reached by the operations remain live throughout callbacks.
 pub(crate) unsafe fn destroy_with_ops<O: PlayerDestroyOps>(
-    ops: &mut O, player: *mut c_void,
+    ops: &mut O,
+    player: *mut c_void,
 ) -> Result<(), O::Error> {
     if ops.is_running()? {
         let actor = unsafe { ops.actor(player)? };
@@ -136,15 +128,21 @@ impl PlayerDestroyOps for NativeDestroyOps<'_> {
         Ok(checked!(self.0.actor_get_level, actor))
     }
     unsafe fn clear_player(&mut self, actor: *mut c_void) -> Result<(), i32> {
-        { checked_void!(self.0.actor_clear_player, actor); }
+        {
+            checked_void!(self.0.actor_clear_player, actor);
+        }
         Ok(())
     }
     unsafe fn destroy_actor(&mut self, level: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
-        { checked_void!(self.0.level_destroy_actor, level, actor, 1); }
+        {
+            checked_void!(self.0.level_destroy_actor, level, actor, 1);
+        }
         Ok(())
     }
     unsafe fn clear_actor(&mut self, player: *mut c_void) -> Result<(), i32> {
-        { checked_void!(self.0.player_set_actor, player, std::ptr::null_mut()); }
+        {
+            checked_void!(self.0.player_set_actor, player, std::ptr::null_mut());
+        }
         Ok(())
     }
 }
@@ -165,16 +163,27 @@ pub(crate) trait PlayerExecOps {
     unsafe fn actor(&mut self, player: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_level(&mut self, actor: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_get_level(&mut self, actor: *mut c_void) -> Result<*mut c_void, Self::Error>;
-    unsafe fn level_exec(&mut self, level: *mut c_void, command: &mut Self::Command) -> Result<bool, Self::Error>;
+    unsafe fn level_exec(
+        &mut self,
+        level: *mut c_void,
+        command: &mut Self::Command,
+    ) -> Result<bool, Self::Error>;
     unsafe fn level_game(&mut self, level_info: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_hud(&mut self, actor: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_inventory(&mut self, actor: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn inventory_next(&mut self, inventory: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn engine(&mut self, level: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn script_console_exec(
-        &mut self, object: *mut c_void, command: &mut Self::Command, executor: *mut c_void,
+        &mut self,
+        object: *mut c_void,
+        command: &mut Self::Command,
+        executor: *mut c_void,
     ) -> Result<bool, Self::Error>;
-    unsafe fn engine_exec(&mut self, engine: *mut c_void, command: &mut Self::Command) -> Result<bool, Self::Error>;
+    unsafe fn engine_exec(
+        &mut self,
+        engine: *mut c_void,
+        command: &mut Self::Command,
+    ) -> Result<bool, Self::Error>;
 }
 
 /// Executes the shared, source-ordered `UPlayer::Exec` route chain.
@@ -182,7 +191,9 @@ pub(crate) trait PlayerExecOps {
 /// # Safety
 /// `player` and every identity returned by `ops` must remain live through each synchronous call.
 pub(crate) unsafe fn exec_with_ops<O: PlayerExecOps>(
-    ops: &mut O, player: *mut c_void, command: &mut O::Command,
+    ops: &mut O,
+    player: *mut c_void,
+    command: &mut O::Command,
 ) -> Result<bool, O::Error> {
     let actor = unsafe { ops.actor(player)? };
     if !actor.is_null() {
@@ -277,7 +288,10 @@ impl PlayerExecOps for NativePlayerExecOps<'_> {
         Ok(checked!(self.0.level_engine, level))
     }
     unsafe fn script_console_exec(
-        &mut self, object: *mut c_void, command: &mut Self::Command, executor: *mut c_void,
+        &mut self,
+        object: *mut c_void,
+        command: &mut Self::Command,
+        executor: *mut c_void,
     ) -> Result<bool, i32> {
         Ok({ checked!(self.0.object_script_console_exec, object, command.cmd, command.ar, executor) } != 0)
     }
@@ -292,10 +306,11 @@ impl PlayerExecOps for NativePlayerExecOps<'_> {
 /// `player` must be a live `UPlayer`. `cmd` must be NUL-terminated. `ar` must be a live
 /// `FOutputDevice`.
 pub unsafe fn exec(
-    svc: &PlayerServices, player: *mut c_void, cmd: *const TChar, ar: *mut c_void,
+    svc: &PlayerServices,
+    player: *mut c_void,
+    cmd: *const TChar,
+    ar: *mut c_void,
 ) -> Result<i32, i32> {
     let mut command = NativePlayerExecCommand { cmd, ar };
-    Ok(i32::from(unsafe {
-        exec_with_ops(&mut NativePlayerExecOps(svc), player, &mut command)?
-    }))
+    Ok(i32::from(unsafe { exec_with_ops(&mut NativePlayerExecOps(svc), player, &mut command)? }))
 }

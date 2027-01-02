@@ -43,34 +43,19 @@ fn free(address: usize) -> RuntimeResult<()> {
     unsafe { fractal_owner::delete_bytes(address as *mut u8) }
 }
 
-unsafe fn bytes_mut<'a>(
-    pointer: *mut u8,
-    length: usize,
-    what: &'static str,
-) -> RuntimeResult<&'a mut [u8]> {
+unsafe fn bytes_mut<'a>(pointer: *mut u8, length: usize, what: &'static str) -> RuntimeResult<&'a mut [u8]> {
     if length != 0 && pointer.is_null() {
         return Err(error(what));
     }
-    let pointer = if pointer.is_null() {
-        ptr::NonNull::<u8>::dangling().as_ptr()
-    } else {
-        pointer
-    };
+    let pointer = if pointer.is_null() { ptr::NonNull::<u8>::dangling().as_ptr() } else { pointer };
     Ok(unsafe { std::slice::from_raw_parts_mut(pointer, length) })
 }
-unsafe fn bytes<'a>(
-    pointer: *const u8,
-    length: usize,
-    what: &'static str,
-) -> RuntimeResult<&'a [u8]> {
+unsafe fn bytes<'a>(pointer: *const u8, length: usize, what: &'static str) -> RuntimeResult<&'a [u8]> {
     if length != 0 && pointer.is_null() {
         return Err(error(what));
     }
-    let pointer = if pointer.is_null() {
-        ptr::NonNull::<u8>::dangling().as_ptr()
-    } else {
-        pointer as *mut u8
-    };
+    let pointer =
+        if pointer.is_null() { ptr::NonNull::<u8>::dangling().as_ptr() } else { pointer as *mut u8 };
     Ok(unsafe { std::slice::from_raw_parts(pointer, length) })
 }
 
@@ -152,12 +137,7 @@ fn refresh_water(raw: *mut c_void, push_state: bool) -> bool {
     }
     true
 }
-extern "C" fn water_init_tables(
-    raw: *mut c_void,
-    before: u64,
-    after: u64,
-    fingerprint: u64,
-) -> i32 {
+extern "C" fn water_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
     if !refresh_water(raw, true) {
         return 1;
     }
@@ -225,20 +205,11 @@ unsafe fn run_water_kernel<T>(
         return Err(error("Null Water texture"));
     }
     let mut state = unsafe { hp2_fire::water::water_state_from_texture(object.cast()) };
-    let mut drops = FireArena {
-        data: unsafe { array_at(object, DROPS_OFFSET) },
-        len: 256,
-    };
-    let mut water = FireArena {
-        data: ptr::null_mut(),
-        len: 0,
-    };
+    let mut drops = FireArena { data: unsafe { array_at(object, DROPS_OFFSET) }, len: 256 };
+    let mut water = FireArena { data: ptr::null_mut(), len: 0 };
     if with_water {
         let (field, length) = water_field(access, object)?;
-        water = FireArena {
-            data: field,
-            len: length,
-        };
+        water = FireArena { data: field, len: length };
     }
     let mut trace = TraceContext::new(access);
     let base = trace.hooks();
@@ -247,11 +218,7 @@ unsafe fn run_water_kernel<T>(
         object,
         state: &mut state,
         drops: &mut drops,
-        water: if with_water {
-            &mut water
-        } else {
-            ptr::null_mut()
-        },
+        water: if with_water { &mut water } else { ptr::null_mut() },
         base,
     };
     let hooks = FireTraceHooks {
@@ -265,9 +232,7 @@ unsafe fn run_water_kernel<T>(
     } else {
         (ptr::null_mut(), 0)
     };
-    let result = body(
-        hooks, &mut state, &mut drops, &mut water, bitmap, bitmap_len,
-    );
+    let result = body(hooks, &mut state, &mut drops, &mut water, bitmap, bitmap_len);
     unsafe {
         hp2_fire::water::store_water_state_to_texture(object.cast(), &state);
     }
@@ -291,84 +256,59 @@ pub(super) unsafe fn try_leaf(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<Option<i64>> { unsafe {
-    use FractalLeaf::*;
-    let answer = match leaf {
-        WaveTablePointer => Some(array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64),
-        AllocateBytes => Some(allocate(a)? as i64),
-        DeleteBytes => {
-            free(a as usize)?;
-            Some(0)
-        }
-        WaterPaint => {
-            run_water_kernel(
-                    access,
-                    object,
-                    false,
-                    false,
-                    |hooks, state, drops, _, _, _| {
-                        hp2_fire::water::water_paint(
-                            hooks, state, drops, a as i32, b as i32, c as u32,
-                        )
+) -> RuntimeResult<Option<i64>> {
+    unsafe {
+        use FractalLeaf::*;
+        let answer = match leaf {
+            WaveTablePointer => Some(array_at::<u8>(object, WAVE_TABLE_OFFSET) as i64),
+            AllocateBytes => Some(allocate(a)? as i64),
+            DeleteBytes => {
+                free(a as usize)?;
+                Some(0)
+            }
+            WaterPaint => {
+                run_water_kernel(access, object, false, false, |hooks, state, drops, _, _, _| {
+                    hp2_fire::water::water_paint(hooks, state, drops, a as i32, b as i32, c as u32)
                         .map_err(|e| fire_error(e, "WaterPaint kernel failed"))?;
-                        Ok(0)
-                    },
-                )?;
-            Some(0)
-        }
-        AddDrop => {
-            run_water_kernel(
-                    access,
-                    object,
-                    false,
-                    false,
-                    |hooks, state, drops, _, _, _| {
-                        hp2_fire::water::add_drop(hooks, state, drops, a as i32, b as i32)
-                            .map_err(|e| fire_error(e, "AddDrop kernel failed"))?;
-                        Ok(0)
-                    },
-                )?;
-            Some(0)
-        }
-        DeleteDrops => {
-            run_water_kernel(
-                    access,
-                    object,
-                    false,
-                    false,
-                    |hooks, state, drops, _, _, _| {
-                        if (*drops).data.is_null() {
-                            return Err(error("Water drops array is null"));
-                        }
-                        hp2_fire::water::delete_drops(
-                            hooks,
-                            &mut *state,
-                            std::slice::from_raw_parts_mut((*drops).data, (*drops).len),
-                            a as i32,
-                            b as i32,
-                            c as i32,
-                        );
-                        Ok(0)
-                    },
-                )?;
-            Some(0)
-        }
-        WaterRedrawDrops => {
-            run_water_kernel(
-                    access,
-                    object,
-                    true,
-                    false,
-                    |hooks, state, drops, water, _, _| {
-                        hp2_fire::water::water_redraw_drops(hooks, state, drops, water)
-                            .map_err(|e| fire_error(e, "WaterRedrawDrops kernel failed"))?;
-                        Ok(0)
-                    },
-                )?;
-            Some(0)
-        }
-        CalculateWater => {
-            run_water_kernel(
+                    Ok(0)
+                })?;
+                Some(0)
+            }
+            AddDrop => {
+                run_water_kernel(access, object, false, false, |hooks, state, drops, _, _, _| {
+                    hp2_fire::water::add_drop(hooks, state, drops, a as i32, b as i32)
+                        .map_err(|e| fire_error(e, "AddDrop kernel failed"))?;
+                    Ok(0)
+                })?;
+                Some(0)
+            }
+            DeleteDrops => {
+                run_water_kernel(access, object, false, false, |hooks, state, drops, _, _, _| {
+                    if (*drops).data.is_null() {
+                        return Err(error("Water drops array is null"));
+                    }
+                    hp2_fire::water::delete_drops(
+                        hooks,
+                        &mut *state,
+                        std::slice::from_raw_parts_mut((*drops).data, (*drops).len),
+                        a as i32,
+                        b as i32,
+                        c as i32,
+                    );
+                    Ok(0)
+                })?;
+                Some(0)
+            }
+            WaterRedrawDrops => {
+                run_water_kernel(access, object, true, false, |hooks, state, drops, water, _, _| {
+                    hp2_fire::water::water_redraw_drops(hooks, state, drops, water)
+                        .map_err(|e| fire_error(e, "WaterRedrawDrops kernel failed"))?;
+                    Ok(0)
+                })?;
+                Some(0)
+            }
+            CalculateWater => {
+                run_water_kernel(
                     access,
                     object,
                     true,
@@ -387,287 +327,244 @@ pub(super) unsafe fn try_leaf(
                         Ok(0)
                     },
                 )?;
-            Some(0)
-        }
-        SetWaveLight => {
-            let params = { hp2_fire::wave::wave_light_from_texture(object.cast()) };
-            let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
-            let mut trace = TraceContext::new(access);
-            hp2_fire::wave::set_wave_light(trace.hooks(), &params, {
-                bytes_mut(table, 1028, "Wave render table is null")?
-            });
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        SetRefractionTable => {
-            let amp = { hp2_fire::wet::wave_amp_from_texture(object.cast()) };
-            let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
-            let mut trace = TraceContext::new(access);
-            hp2_fire::wet::set_refraction_table(trace.hooks(), amp, {
-                bytes_mut(table, 1028, "Wet render table is null")?
-            });
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        WetResample => {
-            let (dst_len, _) = dimensions(object)?;
-            let source = {
-                (*object.cast::<UWetTexture>())
-                    .source_texture
-                    .cast::<UTexture>()
-            };
-            if source.is_null() {
-                return Err(error("Wet source texture is null"));
+                Some(0)
             }
-            let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
-            let params = {
-                hp2_fire::wet::wet_resample_params_from_texture(object.cast(), b as i32, c as i32)
-            };
-            let mut trace = TraceContext::new(access);
-            {
-                hp2_fire::wet::resample_wet_source(
+            SetWaveLight => {
+                let params = { hp2_fire::wave::wave_light_from_texture(object.cast()) };
+                let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
+                let mut trace = TraceContext::new(access);
+                hp2_fire::wave::set_wave_light(trace.hooks(), &params, {
+                    bytes_mut(table, 1028, "Wave render table is null")?
+                });
+                trace_result(&mut trace, Ok(()))?;
+                Some(0)
+            }
+            SetRefractionTable => {
+                let amp = { hp2_fire::wet::wave_amp_from_texture(object.cast()) };
+                let table = { array_at::<u8>(object, RENDER_TABLE_OFFSET) };
+                let mut trace = TraceContext::new(access);
+                hp2_fire::wet::set_refraction_table(trace.hooks(), amp, {
+                    bytes_mut(table, 1028, "Wet render table is null")?
+                });
+                trace_result(&mut trace, Ok(()))?;
+                Some(0)
+            }
+            WetResample => {
+                let (dst_len, _) = dimensions(object)?;
+                let source = { (*object.cast::<UWetTexture>()).source_texture.cast::<UTexture>() };
+                if source.is_null() {
+                    return Err(error("Wet source texture is null"));
+                }
+                let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
+                let params =
+                    { hp2_fire::wet::wet_resample_params_from_texture(object.cast(), b as i32, c as i32) };
+                let mut trace = TraceContext::new(access);
+                {
+                    hp2_fire::wet::resample_wet_source(
+                        trace.hooks(),
+                        FireArena { data: a as usize as *mut u8, len: dst_len },
+                        FireArena { data: src, len: src_len },
+                        &params,
+                    );
+                }
+                trace_result(&mut trace, Ok(()))?;
+                Some(0)
+            }
+            IceResample => {
+                let local = { (*object.cast::<UIceTexture>()).local_source_bitmap.cast::<u8>() };
+                let len = { fractal_owner::mip_zero(access, object.cast())?.1 };
+                let source = { (*object.cast::<UIceTexture>()).source_texture.cast::<UTexture>() };
+                if source.is_null() {
+                    return Err(error("Ice source texture is null"));
+                }
+                let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
+                let params =
+                    { hp2_fire::ice::ice_resample_params_from_texture(object.cast(), a as i32, b as i32) };
+                let mut trace = TraceContext::new(access);
+                // SAFETY: mip storage must remain valid and either be disjoint or be
+                // the same complete mip; partial overlap remains unverified.
+                {
+                    ice_resample(
+                        trace.hooks(),
+                        &params,
+                        FireArena { data: local, len },
+                        FireArena { data: src, len: src_len },
+                    )?;
+                }
+                trace_result(&mut trace, Ok(()))?;
+                Some(0)
+            }
+            ApplyWet => {
+                let source = a as usize as *const u8;
+                let source_len = b as usize;
+                let (bitmap, bitmap_len) = { fractal_owner::mip_zero(access, object.cast())? };
+                let layout = { hp2_fire::wet::wet_layout_from_texture(object.cast()) };
+                let mut trace = TraceContext::new(access);
+                hp2_fire::wet::apply_wet_texture(
                     trace.hooks(),
-                    FireArena {
-                        data: a as usize as *mut u8,
-                        len: dst_len,
-                    },
-                    FireArena {
-                        data: src,
-                        len: src_len,
-                    },
-                    &params,
+                    FireArena { data: bitmap, len: bitmap_len },
+                    FireArena { data: source.cast_mut(), len: source_len },
+                    &layout,
                 );
+                trace_result(&mut trace, Ok(()))?;
+                Some(0)
             }
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        IceResample => {
-            let local = {
-                (*object.cast::<UIceTexture>())
-                    .local_source_bitmap
-                    .cast::<u8>()
-            };
-            let len = { fractal_owner::mip_zero(access, object.cast())?.1 };
-            let source = {
-                (*object.cast::<UIceTexture>())
-                    .source_texture
-                    .cast::<UTexture>()
-            };
-            if source.is_null() {
-                return Err(error("Ice source texture is null"));
-            }
-            let (src, src_len) = { fractal_owner::mip_zero(access, source)? };
-            let params = {
-                hp2_fire::ice::ice_resample_params_from_texture(object.cast(), a as i32, b as i32)
-            };
-            let mut trace = TraceContext::new(access);
-            // SAFETY: mip storage must remain valid and either be disjoint or be
-            // the same complete mip; partial overlap remains unverified.
-            {
-                ice_resample(
-                    trace.hooks(),
-                    &params,
-                    FireArena { data: local, len },
-                    FireArena { data: src, len: src_len },
-                )?;
-            }
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        ApplyWet => {
-            let source = a as usize as *const u8;
-            let source_len = b as usize;
-            let (bitmap, bitmap_len) = { fractal_owner::mip_zero(access, object.cast())? };
-            let layout = { hp2_fire::wet::wet_layout_from_texture(object.cast()) };
-            let mut trace = TraceContext::new(access);
-            hp2_fire::wet::apply_wet_texture(
-                trace.hooks(),
-                FireArena {
-                    data: bitmap,
-                    len: bitmap_len,
-                },
-                FireArena {
-                    data: source.cast_mut(),
-                    len: source_len,
-                },
-                &layout,
-            );
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        MoveIcePosition => {
-            let mut state = { ice_state(object) };
-            let mut trace = TraceContext::new(access);
-            hp2_fire::ice::move_ice_position(trace.hooks(), &mut state, f32::from_bits(a as u32));
-            {
-                hp2_fire::ice::store_ice_state_to_texture(object.cast(), &state);
-            }
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        BlitIceTex | BlitTexIce => {
-            let state = { ice_state(object) };
-            let (destination, length) = { fractal_owner::mip_zero(access, object.cast())? };
-            let dest = { bytes_mut(destination, length, "Ice destination mip is null")? };
-            let empty = [];
-            if state.local_source_bitmap != 0 {
+            MoveIcePosition => {
+                let mut state = { ice_state(object) };
                 let mut trace = TraceContext::new(access);
-                if matches!(leaf, BlitIceTex) {
-                    hp2_fire::ice::blit_ice_tex(
-                        trace.hooks(),
-                        &state,
-                        dest,
-                        IceRead::Separate(&empty),
-                        IceRead::Separate(&empty),
-                    );
-                } else {
-                    hp2_fire::ice::blit_tex_ice(
-                        trace.hooks(),
-                        &state,
-                        dest,
-                        IceRead::Separate(&empty),
-                        IceRead::Separate(&empty),
-                    );
+                hp2_fire::ice::move_ice_position(trace.hooks(), &mut state, f32::from_bits(a as u32));
+                {
+                    hp2_fire::ice::store_ice_state_to_texture(object.cast(), &state);
                 }
                 trace_result(&mut trace, Ok(()))?;
-            } else {
-                let source = {
-                    (*object.cast::<UIceTexture>())
-                        .source_texture
-                        .cast::<UTexture>()
-                };
-                let glass = {
-                    (*object.cast::<UIceTexture>())
-                        .glass_texture
-                        .cast::<UTexture>()
-                };
-                if source.is_null() || glass.is_null() {
-                    return Err(error("Ice blit source or glass texture is null"));
+                Some(0)
+            }
+            BlitIceTex | BlitTexIce => {
+                let state = { ice_state(object) };
+                let (destination, length) = { fractal_owner::mip_zero(access, object.cast())? };
+                let dest = { bytes_mut(destination, length, "Ice destination mip is null")? };
+                let empty = [];
+                if state.local_source_bitmap != 0 {
+                    let mut trace = TraceContext::new(access);
+                    if matches!(leaf, BlitIceTex) {
+                        hp2_fire::ice::blit_ice_tex(
+                            trace.hooks(),
+                            &state,
+                            dest,
+                            IceRead::Separate(&empty),
+                            IceRead::Separate(&empty),
+                        );
+                    } else {
+                        hp2_fire::ice::blit_tex_ice(
+                            trace.hooks(),
+                            &state,
+                            dest,
+                            IceRead::Separate(&empty),
+                            IceRead::Separate(&empty),
+                        );
+                    }
+                    trace_result(&mut trace, Ok(()))?;
+                } else {
+                    let source = { (*object.cast::<UIceTexture>()).source_texture.cast::<UTexture>() };
+                    let glass = { (*object.cast::<UIceTexture>()).glass_texture.cast::<UTexture>() };
+                    if source.is_null() || glass.is_null() {
+                        return Err(error("Ice blit source or glass texture is null"));
+                    }
+                    let (source_bytes, source_len) = { fractal_owner::mip_zero(access, source)? };
+                    let (glass_bytes, glass_len) = { fractal_owner::mip_zero(access, glass)? };
+                    let tex_read = if source.cast::<UObject>() == object {
+                        IceRead::Dest
+                    } else {
+                        IceRead::Separate(bytes(source_bytes, source_len, "Ice source mip is null")?)
+                    };
+                    let glass_read = if glass.cast::<UObject>() == object {
+                        IceRead::Dest
+                    } else {
+                        IceRead::Separate(bytes(glass_bytes, glass_len, "Ice glass mip is null")?)
+                    };
+                    let mut trace = TraceContext::new(access);
+                    if matches!(leaf, BlitIceTex) {
+                        hp2_fire::ice::blit_ice_tex(trace.hooks(), &state, dest, tex_read, glass_read);
+                    } else {
+                        hp2_fire::ice::blit_tex_ice(trace.hooks(), &state, dest, tex_read, glass_read);
+                    }
+                    trace_result(&mut trace, Ok(()))?;
                 }
-                let (source_bytes, source_len) =
-                    { fractal_owner::mip_zero(access, source)? };
-                let (glass_bytes, glass_len) = { fractal_owner::mip_zero(access, glass)? };
-                let tex_read = if source.cast::<UObject>() == object {
+                Some(0)
+            }
+            WaterInitBase => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::WaterInit, a, b, 0)?;
+                }
+                Some(0)
+            }
+            WaterPostLoadBase => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::WaterPostLoad, 0, 0, 0)?;
+                }
+                Some(0)
+            }
+            WaterClearBase => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::WaterClear, a, 0, 0)?;
+                }
+                Some(0)
+            }
+            WaterDestroyBase => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::WaterDestroy, 0, 0, 0)?;
+                }
+                Some(0)
+            }
+            ApplyWetTexture => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::WetApply, 0, 0, 0)?;
+                }
+                Some(0)
+            }
+            RenderIce => {
+                {
+                    fractal_owner::run_entry(access, object, FractalEntry::IceRender, a, b, c)?;
+                }
+                Some(0)
+            }
+            SetIceDestination => {
+                let (pointer, length) = { fractal_owner::mip_zero(access, object.cast())? };
+                ice.destination = pointer;
+                ice.destination_len = length;
+                Some(0)
+            }
+            SetIceRead => {
+                let index = usize::try_from(a).map_err(|_| error("Invalid ice source slot"))?;
+                if index >= ice.reads.len() {
+                    return Err(error("Invalid ice source slot"));
+                }
+                let length = usize::try_from(c).map_err(|_| error("Invalid ice source length"))?;
+                if length != 0 && b == 0 {
+                    return Err(error("Null nonempty ice source span"));
+                }
+                ice.reads[index] = (b as usize as *const u8, length);
+                Some(0)
+            }
+            IceBlitTexKernel | IceBlitIceKernel => {
+                let state = { ice_state(object) };
+                let [r0, r1] = ice.reads;
+                if state.local_source_bitmap == 0
+                    && (ice.destination.is_null() || r0.0.is_null() || r1.0.is_null())
+                {
+                    return Err(error("Ice blit destination or source span was not set"));
+                }
+                let empty = [];
+                let first = if state.local_source_bitmap != 0 {
+                    IceRead::Separate(&empty)
+                } else if r0.0 == ice.destination {
                     IceRead::Dest
                 } else {
-                    IceRead::Separate({
-                        bytes(source_bytes, source_len, "Ice source mip is null")?
-                    })
+                    IceRead::Separate(bytes(r0.0, r0.1, "Invalid ice read span")?)
                 };
-                let glass_read = if glass.cast::<UObject>() == object {
+                let second = if state.local_source_bitmap != 0 {
+                    IceRead::Separate(&empty)
+                } else if r1.0 == ice.destination {
                     IceRead::Dest
                 } else {
-                    IceRead::Separate({
-                        bytes(glass_bytes, glass_len, "Ice glass mip is null")?
-                    })
+                    IceRead::Separate(bytes(r1.0, r1.1, "Invalid ice read span")?)
                 };
+                let destination =
+                    { bytes_mut(ice.destination, ice.destination_len, "Invalid ice destination span")? };
                 let mut trace = TraceContext::new(access);
-                if matches!(leaf, BlitIceTex) {
-                    hp2_fire::ice::blit_ice_tex(trace.hooks(), &state, dest, tex_read, glass_read);
+                if matches!(leaf, IceBlitTexKernel) {
+                    hp2_fire::ice::blit_tex_ice(trace.hooks(), &state, destination, first, second);
                 } else {
-                    hp2_fire::ice::blit_tex_ice(trace.hooks(), &state, dest, tex_read, glass_read);
+                    hp2_fire::ice::blit_ice_tex(trace.hooks(), &state, destination, first, second);
                 }
                 trace_result(&mut trace, Ok(()))?;
+                Some(0)
             }
-            Some(0)
-        }
-        WaterInitBase => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::WaterInit, a, b, 0)?;
-            }
-            Some(0)
-        }
-        WaterPostLoadBase => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::WaterPostLoad, 0, 0, 0)?;
-            }
-            Some(0)
-        }
-        WaterClearBase => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::WaterClear, a, 0, 0)?;
-            }
-            Some(0)
-        }
-        WaterDestroyBase => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::WaterDestroy, 0, 0, 0)?;
-            }
-            Some(0)
-        }
-        ApplyWetTexture => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::WetApply, 0, 0, 0)?;
-            }
-            Some(0)
-        }
-        RenderIce => {
-            {
-                fractal_owner::run_entry(access, object, FractalEntry::IceRender, a, b, c)?;
-            }
-            Some(0)
-        }
-        SetIceDestination => {
-            let (pointer, length) = { fractal_owner::mip_zero(access, object.cast())? };
-            ice.destination = pointer;
-            ice.destination_len = length;
-            Some(0)
-        }
-        SetIceRead => {
-            let index = usize::try_from(a).map_err(|_| error("Invalid ice source slot"))?;
-            if index >= ice.reads.len() {
-                return Err(error("Invalid ice source slot"));
-            }
-            let length = usize::try_from(c).map_err(|_| error("Invalid ice source length"))?;
-            if length != 0 && b == 0 {
-                return Err(error("Null nonempty ice source span"));
-            }
-            ice.reads[index] = (b as usize as *const u8, length);
-            Some(0)
-        }
-        IceBlitTexKernel | IceBlitIceKernel => {
-            let state = { ice_state(object) };
-            let [r0, r1] = ice.reads;
-            if state.local_source_bitmap == 0
-                && (ice.destination.is_null() || r0.0.is_null() || r1.0.is_null())
-            {
-                return Err(error("Ice blit destination or source span was not set"));
-            }
-            let empty = [];
-            let first = if state.local_source_bitmap != 0 {
-                IceRead::Separate(&empty)
-            } else if r0.0 == ice.destination {
-                IceRead::Dest
-            } else {
-                IceRead::Separate(bytes(r0.0, r0.1, "Invalid ice read span")?)
-            };
-            let second = if state.local_source_bitmap != 0 {
-                IceRead::Separate(&empty)
-            } else if r1.0 == ice.destination {
-                IceRead::Dest
-            } else {
-                IceRead::Separate(bytes(r1.0, r1.1, "Invalid ice read span")?)
-            };
-            let destination = {
-                bytes_mut(
-                    ice.destination,
-                    ice.destination_len,
-                    "Invalid ice destination span",
-                )?
-            };
-            let mut trace = TraceContext::new(access);
-            if matches!(leaf, IceBlitTexKernel) {
-                hp2_fire::ice::blit_tex_ice(trace.hooks(), &state, destination, first, second);
-            } else {
-                hp2_fire::ice::blit_ice_tex(trace.hooks(), &state, destination, first, second);
-            }
-            trace_result(&mut trace, Ok(()))?;
-            Some(0)
-        }
-        _ => None,
-    };
-    Ok(answer)
-}}
+            _ => None,
+        };
+        Ok(answer)
+    }
+}
 
 #[cfg(test)]
 mod ice_resample_tests {
@@ -678,13 +575,7 @@ mod ice_resample_tests {
     struct Aligned([u8; 6]);
 
     fn params() -> FireIceResample {
-        FireIceResample {
-            u_size: 4,
-            v_size: 1,
-            u_scaler: 1,
-            v_scaler: 0,
-            src_u_bits: 1,
-        }
+        FireIceResample { u_size: 4, v_size: 1, u_scaler: 1, v_scaler: 0, src_u_bits: 1 }
     }
 
     #[test]
@@ -698,7 +589,8 @@ mod ice_resample_tests {
                 &params(),
                 FireArena { data: destination.0.as_mut_ptr().add(1), len: 4 },
                 FireArena { data: source.0.as_ptr().add(1).cast_mut(), len: 4 },
-            ).unwrap();
+            )
+            .unwrap();
         }
         assert_eq!(destination.0, [0xb1, 1, 1, 2, 2, 0xb2]);
         assert_eq!(source.0, [0xa1, 1, 2, 3, 4, 0xa2]);
@@ -716,7 +608,8 @@ mod ice_resample_tests {
                 &params(),
                 FireArena { data, len: 4 },
                 FireArena { data, len: 4 },
-            ).unwrap();
+            )
+            .unwrap();
         }
         // The write to index 1 is read when index 2 is computed.
         assert_eq!(mip.0, [0xa1, 1, 1, 1, 1, 0xa2]);

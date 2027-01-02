@@ -38,7 +38,10 @@ fn run_session(
             crate::script_layout::run(&root, &output).map_err(|error| error.to_string())
         }) {
             Ok(()) => 0,
-            Err(error) => { eprintln!("script-layout: {error}"); 1 }
+            Err(error) => {
+                eprintln!("script-layout: {error}");
+                1
+            }
         };
     }
     run_with_owner(args, owner)
@@ -56,15 +59,19 @@ fn parse_layout_args(args: &[OsString]) -> Result<(PathBuf, PathBuf), String> {
         } else {
             return Err(format!("unexpected argument {arg:?}"));
         };
-        if slot.is_some() { return Err(format!("duplicate argument {arg:?}")); }
+        if slot.is_some() {
+            return Err(format!("duplicate argument {arg:?}"));
+        }
         let value = iter.next().ok_or_else(|| format!("missing value for {arg:?}"))?;
         if value.is_empty() || value == OsStr::new("--data-root") || value == OsStr::new("--output") {
             return Err(format!("missing value for {arg:?}"));
         }
         *slot = Some(PathBuf::from(value));
     }
-    Ok((root.ok_or_else(|| "missing --data-root".to_owned())?,
-        output.ok_or_else(|| "missing --output".to_owned())?))
+    Ok((
+        root.ok_or_else(|| "missing --data-root".to_owned())?,
+        output.ok_or_else(|| "missing --output".to_owned())?,
+    ))
 }
 
 #[cfg(test)]
@@ -101,8 +108,12 @@ mod tests {
         let path = OsString::from_vec(vec![b'a', 0xff]);
         #[cfg(windows)]
         let path = OsString::from_wide(&[u16::from(b'a'), 0xd800]);
-        let args = vec![OsString::from("--data-root"), path.clone(),
-            OsString::from("--output"), OsString::from("out.json")];
+        let args = vec![
+            OsString::from("--data-root"),
+            path.clone(),
+            OsString::from("--output"),
+            OsString::from("out.json"),
+        ];
         assert_eq!(parse_layout_args(&args).map(|pair| pair.0), Ok(PathBuf::from(path)));
     }
 }

@@ -24,10 +24,7 @@ impl<'s> NativeModelArchive<'s> {
     /// # Safety
     /// `archive` and all callbacks in `services` must remain valid for every
     /// operation performed through the returned view.
-    pub(crate) unsafe fn new(
-        archive: *mut c_void,
-        services: &'s Hp2ModelArchiveIoServices,
-    ) -> Self {
+    pub(crate) unsafe fn new(archive: *mut c_void, services: &'s Hp2ModelArchiveIoServices) -> Self {
         Self { archive, services }
     }
 

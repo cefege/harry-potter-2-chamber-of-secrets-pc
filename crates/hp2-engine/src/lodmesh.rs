@@ -14,9 +14,8 @@ use hp2_abi::{FCoords, FVector};
 
 use crate::coords::Trig;
 use crate::mesh::{
-    self, CacheKey, FrameCache, MeshView, NAME_NONE, OwnerView, VEC_LEN, anim_seq_index,
-    block_bytes, interp_offsets, pose_coords, rd_f32, rd_i32, rd_vec, wr_f32, wr_i32, wr_u64,
-    wr_vec,
+    self, CacheKey, FrameCache, MeshView, NAME_NONE, OwnerView, VEC_LEN, anim_seq_index, block_bytes,
+    interp_offsets, pose_coords, rd_f32, rd_i32, rd_vec, wr_f32, wr_i32, wr_u64, wr_vec,
 };
 use crate::prim;
 

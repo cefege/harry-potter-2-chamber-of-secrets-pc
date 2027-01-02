@@ -43,18 +43,12 @@ unsafe extern "C" fn test_unpopulated_box() {
     panic!("unpopulated box reached on a fixture input");
 }
 
-static SERVICES: PaletteServices = PaletteServices {
-    malloc: test_malloc,
-    free: test_free,
-    unpopulated_box: test_unpopulated_box,
-};
+static SERVICES: PaletteServices =
+    PaletteServices { malloc: test_malloc, free: test_free, unpopulated_box: test_unpopulated_box };
 
 fn hex_bytes(s: &str) -> Vec<u8> {
     assert!(s.len().is_multiple_of(2));
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-        .collect()
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
 fn field<'a>(tokens: &[&'a str], key: &str) -> &'a str {
@@ -90,11 +84,8 @@ fn palette_quantize_matches_original_cpp() {
 
         let bpp = [4usize, 4, 3, 2, 2, 2][fmt as usize];
         assert_eq!(src_bytes.len(), (w as usize) * (h as usize) * bpp);
-        let expected_dst = if mips {
-            (w as usize) * (h as usize) * 22 / 16 + 512
-        } else {
-            (w as usize) * (h as usize)
-        };
+        let expected_dst =
+            if mips { (w as usize) * (h as usize) * 22 / 16 + 512 } else { (w as usize) * (h as usize) };
         assert_eq!(dst_in.len(), expected_dst);
         assert_eq!(want_dst.len(), expected_dst);
         assert_eq!(pal_hex.len(), 1024);

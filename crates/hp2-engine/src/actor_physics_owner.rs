@@ -1,11 +1,11 @@
 //! Canonical Rust owner for actor physics transitions.
 
-use hp2_abi::engine::generated::{AActor, FCheckResult, ULevel};
+use crate::physic::{Hp2PhysicServices, PhysicsError, PhysicsResult};
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::{AActor, FCheckResult, ULevel};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
-use crate::physic::{Hp2PhysicServices, PhysicsError, PhysicsResult};
 const TRACE_ALL_BLOCKING: u32 = crate::levact::TRACE_ALL_BLOCKING;
 
 /// Backend operations used by the single FindBase policy.
@@ -22,11 +22,7 @@ pub(crate) trait FindBaseOps {
         trace: u32,
         extent: FVector,
     ) -> Result<(), Self::Error>;
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
-    ) -> Result<(), Self::Error>;
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> Result<(), Self::Error>;
 }
 
 /// Runs the native FindBase order and geometry without backend-specific policy.
@@ -43,9 +39,13 @@ pub(crate) unsafe fn find_base_with_ops<O: FindBaseOps>(
     let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
     hit.time = 1.0;
     hit.item = -1;
-    unsafe { ops.single_line_check(actor, &mut hit, end, location, TRACE_ALL_BLOCKING, extent)?; }
+    unsafe {
+        ops.single_line_check(actor, &mut hit, end, location, TRACE_ALL_BLOCKING, extent)?;
+    }
     if unsafe { (*actor).base } != hit.actor {
-        unsafe { ops.set_base(actor, hit.actor.cast())?; }
+        unsafe {
+            ops.set_base(actor, hit.actor.cast())?;
+        }
     }
     Ok(())
 }
@@ -101,11 +101,7 @@ impl FindBaseOps for CanonicalFindBaseOps<'_> {
         };
         Ok(())
     }
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
-    ) -> RuntimeResult<()> {
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::level_lifecycle_owner::set_base(self.access, actor, new_base, true) }
     }
 }
@@ -147,13 +143,19 @@ pub(crate) unsafe fn move_smooth_with_ops<O: MoveSmoothOps>(
         if dot(delta, adjusted) >= 0.0 {
             let old_hit_normal = hit.normal;
             let desired_dir = safe_normal(delta);
-            unsafe { ops.event_hit_wall(actor, hit.normal, hit.actor)?; }
+            unsafe {
+                ops.event_hit_wall(actor, hit.normal, hit.actor)?;
+            }
             let rotation = unsafe { (*actor).rotation };
-            unsafe { ops.move_actor(actor, adjusted, rotation, &mut hit)?; }
+            unsafe {
+                ops.move_actor(actor, adjusted, rotation, &mut hit)?;
+            }
             if hit.time < 1.0 {
                 two_wall_adjust(desired_dir, &mut adjusted, hit.normal, old_hit_normal, hit.time);
                 let rotation = unsafe { (*actor).rotation };
-                unsafe { ops.move_actor(actor, adjusted, rotation, &mut hit)?; }
+                unsafe {
+                    ops.move_actor(actor, adjusted, rotation, &mut hit)?;
+                }
             }
         }
     }
@@ -164,11 +166,7 @@ pub(crate) unsafe fn move_smooth_with_ops<O: MoveSmoothOps>(
 ///
 /// # Safety
 /// `actor` must be a live canonical Actor owned by `access`.
-pub unsafe fn move_smooth(
-    access: CoreAccess<'_>,
-    actor: *mut AActor,
-    delta: FVector,
-) -> RuntimeResult<bool> {
+pub unsafe fn move_smooth(access: CoreAccess<'_>, actor: *mut AActor, delta: FVector) -> RuntimeResult<bool> {
     if actor.is_null() {
         return Err(RuntimeError::new("Null canonical Actor in MoveSmooth"));
     }
@@ -207,7 +205,16 @@ impl MoveSmoothOps for CanonicalMoveSmoothOps<'_> {
         }
         unsafe {
             crate::level_move_owner::move_actor(
-                self.access, level, actor, delta, rotation, hit, false, false, false, false,
+                self.access,
+                level,
+                actor,
+                delta,
+                rotation,
+                hit,
+                false,
+                false,
+                false,
+                false,
             )
         }
     }
@@ -297,9 +304,7 @@ pub(crate) unsafe fn is_a_named(
     let mut class = unsafe { (*object.cast::<hp2_abi::engine::generated::UObject>()).class }
         .cast::<hp2_abi::engine::generated::UClass>();
     while !class.is_null() {
-        let name = unsafe {
-            (*class.cast::<hp2_abi::engine::generated::UObject>()).name
-        };
+        let name = unsafe { (*class.cast::<hp2_abi::engine::generated::UObject>()).name };
         if name == wanted {
             return Ok(true);
         }
@@ -315,10 +320,7 @@ struct CanonicalPhysicContext {
 }
 
 impl CanonicalPhysicContext {
-    fn run<T>(
-        &self,
-        body: impl FnOnce(CoreAccess<'_>) -> RuntimeResult<T>,
-    ) -> PhysicsResult<T> {
+    fn run<T>(&self, body: impl FnOnce(CoreAccess<'_>) -> RuntimeResult<T>) -> PhysicsResult<T> {
         match body(self.access) {
             Ok(value) => Ok(value),
             Err(error) => {
@@ -387,9 +389,7 @@ pub(crate) unsafe fn perform_physics(
         return Err(RuntimeError::new("Null canonical Actor in performPhysics"));
     }
     let pawn = unsafe { is_a_named(access, actor.cast(), "Pawn")? };
-    let interpolation_manager = !pawn && unsafe {
-        is_a_named(access, actor.cast(), "InterpolationManager")?
-    };
+    let interpolation_manager = !pawn && unsafe { is_a_named(access, actor.cast(), "InterpolationManager")? };
     with_physic_context(access, |services| unsafe {
         if pawn {
             crate::physic::dispatch::perform_physics_pawn(actor.cast(), services, delta)
@@ -402,7 +402,8 @@ pub(crate) unsafe fn perform_physics(
 }
 
 fn with_physic_context<T>(
-    access: CoreAccess<'_>, body: impl FnOnce(&Hp2PhysicServices) -> PhysicsResult<T>,
+    access: CoreAccess<'_>,
+    body: impl FnOnce(&Hp2PhysicServices) -> PhysicsResult<T>,
 ) -> RuntimeResult<T> {
     let mut context = CanonicalPhysicContext {
         // The synchronous scope is popped before the borrowed Core access can expire.
@@ -414,10 +415,9 @@ fn with_physic_context<T>(
     match (result, context.error.into_inner()) {
         (Ok(value), _) => Ok(value),
         (Err(_), Some(error)) => Err(error),
-        (Err(error), None) => Err(RuntimeError::new(&format!(
-            "Canonical physics policy failed ({})",
-            error.0
-        ))),
+        (Err(error), None) => {
+            Err(RuntimeError::new(&format!("Canonical physics policy failed ({})", error.0)))
+        }
     }
 }
 
@@ -426,8 +426,10 @@ fn with_physic_context<T>(
 /// # Safety
 /// Pawn/world/regions and writable endpoint remain live through the synchronous query.
 pub(crate) unsafe fn find_water_line(
-    access: CoreAccess<'_>, pawn: *mut hp2_abi::engine::generated::APawn,
-    start: FVector, end: *mut FVector,
+    access: CoreAccess<'_>,
+    pawn: *mut hp2_abi::engine::generated::APawn,
+    start: FVector,
+    end: *mut FVector,
 ) -> RuntimeResult<()> {
     with_physic_context(access, |services| unsafe {
         crate::physic::swim::find_water_line(pawn, services, start, end)
@@ -441,11 +443,7 @@ struct CanonicalSetPhysicsOps {
 impl crate::physic::dispatch::SetPhysicsOps for CanonicalSetPhysicsOps {
     type Error = RuntimeError;
 
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
-    ) -> RuntimeResult<()> {
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> RuntimeResult<()> {
         unsafe { crate::level_lifecycle_owner::set_base(self.access, actor, new_base, true) }
     }
 
@@ -464,9 +462,7 @@ pub(crate) unsafe fn set_physics(
     let mut ops = CanonicalSetPhysicsOps {
         access: unsafe { std::mem::transmute::<CoreAccess<'_>, CoreAccess<'static>>(access) },
     };
-    unsafe {
-        crate::physic::dispatch::set_physics_with_ops(&mut ops, actor, new_physics, new_floor)
-    }
+    unsafe { crate::physic::dispatch::set_physics_with_ops(&mut ops, actor, new_physics, new_floor) }
 }
 
 /// Canonical route used by the shared `Hp2PhysicServices::call_set_physics`.
@@ -492,7 +488,9 @@ pub(crate) unsafe fn canonical_cylinder_extent_if_active(
             .run(|access| unsafe {
                 let extent = crate::collision_owner::actor_cylinder_extent(access, actor)?;
                 if !out.is_null() {
-                    { out.write(extent); }
+                    {
+                        out.write(extent);
+                    }
                 }
                 Ok(())
             })
@@ -509,9 +507,7 @@ pub(crate) unsafe fn canonical_set_base_if_active(
     let context = unsafe { &*context };
     Some(
         context
-            .run(|access| unsafe {
-                crate::level_lifecycle_owner::set_base(access, actor, base, true)
-            })
+            .run(|access| unsafe { crate::level_lifecycle_owner::set_base(access, actor, base, true) })
             .map_err(|_| RuntimeError::new("Canonical SetBase failed")),
     )
 }
@@ -567,11 +563,7 @@ unsafe fn canonical_single_line_check(
     }
 }
 
-unsafe fn canonical_debugf(
-    access: CoreAccess<'_>,
-    actor: *mut AActor,
-    text: &str,
-) -> RuntimeResult<()> {
+unsafe fn canonical_debugf(access: CoreAccess<'_>, actor: *mut AActor, text: &str) -> RuntimeResult<()> {
     let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
     let mut message: Vec<u32> = text.chars().map(u32::from).collect();
     if !actor.is_null() {
@@ -632,7 +624,9 @@ unsafe extern "C" fn phys_is_a(obj: *mut c_void, class: i32, out: *mut i32) -> i
     match context.run(|access| unsafe { is_a_named(access, obj, name) }) {
         Ok(value) => {
             if !out.is_null() {
-                unsafe { *out = i32::from(value); }
+                unsafe {
+                    *out = i32::from(value);
+                }
             }
             0
         }
@@ -648,7 +642,11 @@ unsafe extern "C" fn phys_is_probing_hit_wall(actor: *mut c_void, out: *mut i32)
         unsafe { access.is_probing(actor.cast(), name) }.map(i32::from)
     }) {
         Ok(value) => {
-            if !out.is_null() { unsafe { *out = value; } }
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
             0
         }
         Err(error) => error.0,
@@ -659,16 +657,19 @@ unsafe extern "C" fn phys_app_frand(out: *mut f32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
     match context.run(|access| Ok(access.rand_range_float(0.0, 1.0))) {
-        Ok(value) => { if !out.is_null() { unsafe { *out = value; } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
 
-unsafe extern "C" fn phys_bsp_surf_special(
-    hit: *const FCheckResult,
-    radius: f32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn phys_bsp_surf_special(hit: *const FCheckResult, radius: f32, out: *mut i32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
     match context.run(|access| unsafe {
@@ -698,25 +699,24 @@ unsafe extern "C" fn phys_bsp_surf_special(
             .and_then(|index| view.bsp.surfs.get(index))
             .is_some_and(|surface| surface.poly_flags & hp2_abi::poly_flags::SPECIAL_POLY != 0))
     }) {
-        Ok(value) => { if !out.is_null() { unsafe { *out = i32::from(value); } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = i32::from(value);
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
 
 fn core_rotator(rotation: hp2_abi::engine::generated::FRotator) -> hp2_core::math::FRotator {
-    hp2_core::math::FRotator {
-        pitch: rotation.pitch,
-        yaw: rotation.yaw,
-        roll: rotation.roll,
-    }
+    hp2_core::math::FRotator { pitch: rotation.pitch, yaw: rotation.yaw, roll: rotation.roll }
 }
 
 fn abi_rotator(rotation: hp2_core::math::FRotator) -> hp2_abi::engine::generated::FRotator {
-    hp2_abi::engine::generated::FRotator {
-        pitch: rotation.pitch,
-        yaw: rotation.yaw,
-        roll: rotation.roll,
-    }
+    hp2_abi::engine::generated::FRotator { pitch: rotation.pitch, yaw: rotation.yaw, roll: rotation.roll }
 }
 
 unsafe extern "C" fn phys_rotation_vector(
@@ -755,7 +755,14 @@ unsafe extern "C" fn phys_move_actor(
             access, level, actor, *delta, *rotation, hit, false, false, false, false,
         )
     }) {
-        Ok(value) => { if !result.is_null() { unsafe { *result = i32::from(value); } } 0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = i32::from(value);
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
@@ -768,9 +775,9 @@ unsafe extern "C" fn phys_single_line_check(
     trace: i32,
     extent: *const FVector,
     result: *mut i32,
-) -> i32 { unsafe {
-    phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, true)
-}}
+) -> i32 {
+    unsafe { phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, true) }
+}
 
 unsafe extern "C" fn phys_single_line_check_no_source(
     actor: *mut c_void,
@@ -780,9 +787,9 @@ unsafe extern "C" fn phys_single_line_check_no_source(
     trace: i32,
     extent: *const FVector,
     result: *mut i32,
-) -> i32 { unsafe {
-    phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, false)
-}}
+) -> i32 {
+    unsafe { phys_single_line_check_impl(actor, hit, end, start, trace, extent, result, false) }
+}
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn phys_single_line_check_impl(
@@ -810,7 +817,14 @@ unsafe fn phys_single_line_check_impl(
         let source = if with_source { actor } else { std::ptr::null_mut() };
         canonical_single_line_check(access, level.cast(), source, hit, *end, *start, trace, *extent)
     }) {
-        Ok(value) => { if !result.is_null() { unsafe { *result = i32::from(value); } } 0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = i32::from(value);
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
@@ -818,10 +832,19 @@ unsafe fn phys_single_line_check_impl(
 unsafe extern "C" fn phys_event_mount(actor: *mut c_void, dir: *const FVector) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if dir.is_null() { context.ensure_error("Canonical Mount event has a null direction"); return 1; }
+    if dir.is_null() {
+        context.ensure_error("Canonical Mount event has a null direction");
+        return 1;
+    }
     let mut parameter = unsafe { *dir };
     match context.run(|access| unsafe {
-        execute_actor_event(access, actor, "Mount", (&mut parameter as *mut FVector).cast(), std::mem::size_of::<FVector>())
+        execute_actor_event(
+            access,
+            actor,
+            "Mount",
+            (&mut parameter as *mut FVector).cast(),
+            std::mem::size_of::<FVector>(),
+        )
     }) {
         Ok(()) => 0,
         Err(error) => error.0,
@@ -835,10 +858,19 @@ unsafe extern "C" fn phys_event_hit_wall(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if normal.is_null() { context.ensure_error("Canonical HitWall event has a null normal"); return 1; }
+    if normal.is_null() {
+        context.ensure_error("Canonical HitWall event has a null normal");
+        return 1;
+    }
     let mut parameter = HitWallParams { normal: unsafe { *normal }, hit_actor };
     match context.run(|access| unsafe {
-        execute_actor_event(access, actor, "HitWall", (&mut parameter as *mut HitWallParams).cast(), std::mem::size_of::<HitWallParams>())
+        execute_actor_event(
+            access,
+            actor,
+            "HitWall",
+            (&mut parameter as *mut HitWallParams).cast(),
+            std::mem::size_of::<HitWallParams>(),
+        )
     }) {
         Ok(()) => 0,
         Err(error) => error.0,
@@ -848,10 +880,19 @@ unsafe extern "C" fn phys_event_hit_wall(
 unsafe extern "C" fn phys_event_landed(actor: *mut c_void, normal: *const FVector) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if normal.is_null() { context.ensure_error("Canonical Landed event has a null normal"); return 1; }
+    if normal.is_null() {
+        context.ensure_error("Canonical Landed event has a null normal");
+        return 1;
+    }
     let mut parameter = unsafe { *normal };
     match context.run(|access| unsafe {
-        execute_actor_event(access, actor, "Landed", (&mut parameter as *mut FVector).cast(), std::mem::size_of::<FVector>())
+        execute_actor_event(
+            access,
+            actor,
+            "Landed",
+            (&mut parameter as *mut FVector).cast(),
+            std::mem::size_of::<FVector>(),
+        )
     }) {
         Ok(()) => 0,
         Err(error) => error.0,
@@ -865,28 +906,43 @@ unsafe extern "C" fn phys_point_region_zone(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if location.is_null() { context.ensure_error("Canonical PointRegion has a null location"); return 1; }
+    if location.is_null() {
+        context.ensure_error("Canonical PointRegion has a null location");
+        return 1;
+    }
     let actor = actor.cast::<AActor>();
     match context.run(|_access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
-        if level.is_null() { return Err(RuntimeError::new("Canonical PointRegion has no Level")); }
+        if level.is_null() {
+            return Err(RuntimeError::new("Canonical PointRegion has no Level"));
+        }
         let model = (*level).model.cast::<hp2_abi::engine::generated::UModel>();
-        if model.is_null() { return Err(RuntimeError::new("Canonical PointRegion has no Model")); }
-        let region = crate::collision_owner::CollisionOwner::model_point_region(model, (*actor).level, *location)?;
+        if model.is_null() {
+            return Err(RuntimeError::new("Canonical PointRegion has no Model"));
+        }
+        let region =
+            crate::collision_owner::CollisionOwner::model_point_region(model, (*actor).level, *location)?;
         Ok(region.zone)
     }) {
-        Ok(zone) => { if !out.is_null() { unsafe { *out = zone; } } 0 }
+        Ok(zone) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = zone;
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
 
-unsafe extern "C" fn phys_debugf_flew_out(actor: *mut c_void) -> i32 { unsafe {
-    phys_debugf(actor, "flew out of the world!")
-}}
+unsafe extern "C" fn phys_debugf_flew_out(actor: *mut c_void) -> i32 {
+    unsafe { phys_debugf(actor, "flew out of the world!") }
+}
 
-unsafe extern "C" fn phys_debugf_fell_out(actor: *mut c_void) -> i32 { unsafe {
-    phys_debugf(actor, "fell out of the world!")
-}}
+unsafe extern "C" fn phys_debugf_fell_out(actor: *mut c_void) -> i32 {
+    unsafe { phys_debugf(actor, "fell out of the world!") }
+}
 
 unsafe fn phys_debugf(actor: *mut c_void, text: &str) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -903,7 +959,9 @@ unsafe extern "C" fn phys_destroy_actor(actor: *mut c_void) -> i32 {
     let actor = actor.cast::<AActor>();
     match context.run(|access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
-        if level.is_null() { return Err(RuntimeError::new("Canonical DestroyActor has no Level")); }
+        if level.is_null() {
+            return Err(RuntimeError::new("Canonical DestroyActor has no Level"));
+        }
         crate::level_lifecycle_owner::destroy_actor(access, level, actor, false).map(|_| ())
     }) {
         Ok(()) => 0,
@@ -911,17 +969,17 @@ unsafe extern "C" fn phys_destroy_actor(actor: *mut c_void) -> i32 {
     }
 }
 
-unsafe extern "C" fn phys_event_falling(actor: *mut c_void) -> i32 { unsafe {
-    phys_simple_event(actor, "Falling", 0)
-}}
+unsafe extern "C" fn phys_event_falling(actor: *mut c_void) -> i32 {
+    unsafe { phys_simple_event(actor, "Falling", 0) }
+}
 
-unsafe extern "C" fn phys_log_fell_out_of_world(actor: *mut c_void) -> i32 { unsafe {
-    phys_debugf(actor, "fell out of the world!")
-}}
+unsafe extern "C" fn phys_log_fell_out_of_world(actor: *mut c_void) -> i32 {
+    unsafe { phys_debugf(actor, "fell out of the world!") }
+}
 
-unsafe extern "C" fn phys_event_fell_out_of_world(actor: *mut c_void) -> i32 { unsafe {
-    phys_simple_event(actor, "FellOutOfWorld", 0)
-}}
+unsafe extern "C" fn phys_event_fell_out_of_world(actor: *mut c_void) -> i32 {
+    unsafe { phys_simple_event(actor, "FellOutOfWorld", 0) }
+}
 
 unsafe fn phys_simple_event(actor: *mut c_void, event: &str, parameter_size: usize) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -938,8 +996,12 @@ unsafe extern "C" fn phys_rotation_from_vector(
     vector: *const FVector,
     out: *mut hp2_abi::engine::generated::FRotator,
 ) -> i32 {
-    if vector.is_null() || out.is_null() { return 1; }
-    unsafe { out.write(abi_rotator(hp2_core::math::vector_rotation(*vector))); }
+    if vector.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        out.write(abi_rotator(hp2_core::math::vector_rotation(*vector)));
+    }
     0
 }
 
@@ -950,11 +1012,16 @@ unsafe extern "C" fn phys_find_view_target(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if tag.is_null() { context.ensure_error("Canonical FindViewTarget has a null tag"); return 1; }
+    if tag.is_null() {
+        context.ensure_error("Canonical FindViewTarget has a null tag");
+        return 1;
+    }
     let actor = actor.cast::<AActor>();
     match context.run(|_access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
-        if level.is_null() { return Err(RuntimeError::new("Canonical FindViewTarget has no Level")); }
+        if level.is_null() {
+            return Err(RuntimeError::new("Canonical FindViewTarget has no Level"));
+        }
         let count = crate::level_owner::actor_count(level)?;
         for index in 0..count {
             let candidate = crate::level_owner::actor_at(level, index);
@@ -964,7 +1031,14 @@ unsafe extern "C" fn phys_find_view_target(
         }
         Ok(std::ptr::null_mut())
     }) {
-        Ok(found) => { if !out.is_null() { unsafe { *out = found; } } 0 }
+        Ok(found) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = found;
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
@@ -974,7 +1048,13 @@ unsafe extern "C" fn phys_event_update_camera(manager: *mut c_void, old_alpha: f
     let context = unsafe { &*context };
     let mut parameter = old_alpha;
     match context.run(|access| unsafe {
-        execute_actor_event(access, manager, "UpdateCamera", (&mut parameter as *mut f32).cast(), std::mem::size_of::<f32>())
+        execute_actor_event(
+            access,
+            manager,
+            "UpdateCamera",
+            (&mut parameter as *mut f32).cast(),
+            std::mem::size_of::<f32>(),
+        )
     }) {
         Ok(()) => 0,
         Err(error) => error.0,
@@ -1021,9 +1101,9 @@ unsafe extern "C" fn phys_event_finished_interpolation(manager: *mut c_void) -> 
     }
 }
 
-unsafe extern "C" fn phys_event_key_frame_reached(actor: *mut c_void) -> i32 { unsafe {
-    phys_simple_event(actor, "KeyFrameReached", 0)
-}}
+unsafe extern "C" fn phys_event_key_frame_reached(actor: *mut c_void) -> i32 {
+    unsafe { phys_simple_event(actor, "KeyFrameReached", 0) }
+}
 
 unsafe extern "C" fn phys_mover_freeze_log(
     actor: *mut c_void,
@@ -1034,9 +1114,7 @@ unsafe extern "C" fn phys_mover_freeze_log(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    let mut text = format!(
-        "MoverFreeze: alpha={phys_alpha} key {prev_key_num}->{key_num} hit"
-    );
+    let mut text = format!("MoverFreeze: alpha={phys_alpha} key {prev_key_num}->{key_num} hit");
     if hit_actor.is_null() {
         text.push_str(" world");
     } else {
@@ -1066,13 +1144,13 @@ unsafe extern "C" fn phys_event_post_touch(touched: *mut c_void, toucher: *mut c
     }
 }
 
-unsafe extern "C" fn phys_is_probing_ended_rotation(actor: *mut c_void, out: *mut i32) -> i32 { unsafe {
-    phys_is_probing_named(actor, "EndedRotation", out)
-}}
+unsafe extern "C" fn phys_is_probing_ended_rotation(actor: *mut c_void, out: *mut i32) -> i32 {
+    unsafe { phys_is_probing_named(actor, "EndedRotation", out) }
+}
 
-unsafe extern "C" fn phys_is_probing_may_fall(actor: *mut c_void, out: *mut i32) -> i32 { unsafe {
-    phys_is_probing_named(actor, "MayFall", out)
-}}
+unsafe extern "C" fn phys_is_probing_may_fall(actor: *mut c_void, out: *mut i32) -> i32 {
+    unsafe { phys_is_probing_named(actor, "MayFall", out) }
+}
 
 unsafe fn phys_is_probing_named(actor: *mut c_void, name: &str, out: *mut i32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
@@ -1081,14 +1159,21 @@ unsafe fn phys_is_probing_named(actor: *mut c_void, name: &str, out: *mut i32) -
         let name = access.intern_str(name, hp2_core::name_owner::FindName::Find)?;
         unsafe { access.is_probing(actor.cast(), name) }.map(i32::from)
     }) {
-        Ok(value) => { if !out.is_null() { unsafe { *out = value; } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
 
-unsafe extern "C" fn phys_event_ended_rotation(actor: *mut c_void) -> i32 { unsafe {
-    phys_simple_event(actor, "EndedRotation", 0)
-}}
+unsafe extern "C" fn phys_event_ended_rotation(actor: *mut c_void) -> i32 {
+    unsafe { phys_simple_event(actor, "EndedRotation", 0) }
+}
 
 unsafe extern "C" fn phys_sin_tab(index: i32) -> f32 {
     hp2_core::math::sin_tab_inline(index, hp2_core::math::trig_table())
@@ -1098,38 +1183,49 @@ unsafe extern "C" fn phys_cos_tab(index: i32) -> f32 {
     hp2_core::math::cos_tab_inline(index, hp2_core::math::trig_table())
 }
 
-unsafe extern "C" fn phys_event_may_fall(actor: *mut c_void) -> i32 { unsafe {
-    phys_simple_event(actor, "MayFall", 0)
-}}
+unsafe extern "C" fn phys_event_may_fall(actor: *mut c_void) -> i32 {
+    unsafe { phys_simple_event(actor, "MayFall", 0) }
+}
 
 unsafe extern "C" fn phys_event_do_jump(actor: *mut c_void, value: f32) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
     let mut parameter = value;
     match context.run(|access| unsafe {
-        execute_actor_event(access, actor, "DoJump", (&mut parameter as *mut f32).cast(), std::mem::size_of::<f32>())
+        execute_actor_event(
+            access,
+            actor,
+            "DoJump",
+            (&mut parameter as *mut f32).cast(),
+            std::mem::size_of::<f32>(),
+        )
     }) {
         Ok(()) => 0,
         Err(error) => error.0,
     }
 }
 
-unsafe extern "C" fn phys_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 { unsafe {
-    phys_far_move_impl(actor, location, false)
-}}
+unsafe extern "C" fn phys_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 {
+    unsafe { phys_far_move_impl(actor, location, false) }
+}
 
-unsafe extern "C" fn phys_trailer_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 { unsafe {
-    phys_far_move_impl(actor, location, true)
-}}
+unsafe extern "C" fn phys_trailer_far_move_actor(actor: *mut c_void, location: *const FVector) -> i32 {
+    unsafe { phys_far_move_impl(actor, location, true) }
+}
 
 unsafe extern "C" fn phys_far_move_impl(actor: *mut c_void, location: *const FVector, no_check: bool) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if location.is_null() { context.ensure_error("Canonical FarMoveActor has a null location"); return 1; }
+    if location.is_null() {
+        context.ensure_error("Canonical FarMoveActor has a null location");
+        return 1;
+    }
     let actor = actor.cast::<AActor>();
     match context.run(|access| unsafe {
         let level = (*actor).x_level.cast::<ULevel>();
-        if level.is_null() { return Err(RuntimeError::new("Canonical FarMoveActor has no Level")); }
+        if level.is_null() {
+            return Err(RuntimeError::new("Canonical FarMoveActor has no Level"));
+        }
         crate::level_move_owner::far_move_actor(access, level, actor, *location, false, no_check).map(|_| ())
     }) {
         Ok(()) => 0,
@@ -1145,26 +1241,25 @@ unsafe extern "C" fn phys_mesh_bone_coords(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let context = unsafe { &*context };
-    if out.is_null() { context.ensure_error("Canonical GetBoneCoords has a null output"); return 1; }
-    match context.run(|access| unsafe {
-        crate::render_owner::bone_coords(
-            access,
-            mesh,
-            owner.cast::<AActor>(),
-            bone,
-        )
-    }) {
-        Ok(coords) => { unsafe { out.cast::<hp2_abi::FCoords>().write(coords); } 0 }
+    if out.is_null() {
+        context.ensure_error("Canonical GetBoneCoords has a null output");
+        return 1;
+    }
+    match context
+        .run(|access| unsafe { crate::render_owner::bone_coords(access, mesh, owner.cast::<AActor>(), bone) })
+    {
+        Ok(coords) => {
+            unsafe {
+                out.cast::<hp2_abi::FCoords>().write(coords);
+            }
+            0
+        }
         Err(error) => error.0,
     }
 }
 
 unsafe fn shared_services(services: *const Hp2PhysicServices) -> &'static Hp2PhysicServices {
-    if services.is_null() {
-        &CANONICAL_PHYSIC_SERVICES
-    } else {
-        unsafe { &*services }
-    }
+    if services.is_null() { &CANONICAL_PHYSIC_SERVICES } else { unsafe { &*services } }
 }
 
 macro_rules! phys_status_route {
@@ -1192,10 +1287,14 @@ unsafe extern "C" fn phys_call_calc_velocity(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if accel_dir.is_null() { return 1; }
+    if accel_dir.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe {
-        crate::physic::calc_velocity(pawn, svc, *accel_dir, delta_time, max_speed, friction, b_fluid, b_brake, b_buoyant)
+        crate::physic::calc_velocity(
+            pawn, svc, *accel_dir, delta_time, max_speed, friction, b_fluid, b_brake, b_buoyant,
+        )
     })
 }
 
@@ -1207,11 +1306,23 @@ unsafe extern "C" fn phys_call_mount(
     result: *mut i32,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if mount_dir.is_null() || hit.is_null() { return 1; }
+    if mount_dir.is_null() || hit.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe { crate::physic::mount(pawn, svc, *mount_dir, hit) } {
-        Ok(value) => { if !result.is_null() { unsafe { *result = i32::from(value); } } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical Mount route failed"); error.0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = i32::from(value);
+                }
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical Mount route failed");
+            error.0
+        }
     }
 }
 
@@ -1224,7 +1335,9 @@ unsafe extern "C" fn phys_call_step_up(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if grav_dir.is_null() || desired_dir.is_null() || delta.is_null() || hit.is_null() { return 1; }
+    if grav_dir.is_null() || desired_dir.is_null() || delta.is_null() || hit.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe {
         crate::physic::step_up(pawn, svc, *grav_dir, *desired_dir, *delta, hit)
@@ -1238,11 +1351,11 @@ unsafe extern "C" fn phys_call_process_hit_wall(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if hit_normal.is_null() { return 1; }
+    if hit_normal.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe {
-        crate::physic::process_hit_wall(this, svc, *hit_normal, hit_actor)
-    })
+    phys_status_route!(context, unsafe { crate::physic::process_hit_wall(this, svc, *hit_normal, hit_actor) })
 }
 
 unsafe extern "C" fn phys_call_process_landed(
@@ -1254,7 +1367,9 @@ unsafe extern "C" fn phys_call_process_landed(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if hit_normal.is_null() { return 1; }
+    if hit_normal.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe {
         crate::physic::process_landed(this, svc, *hit_normal, hit_actor, remaining_time, iterations)
@@ -1296,7 +1411,9 @@ unsafe extern "C" fn phys_call_physics_rotation_actor(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::dispatch::physics_rotation_actor(this, svc, delta_time) })
+    phys_status_route!(context, unsafe {
+        crate::physic::dispatch::physics_rotation_actor(this, svc, delta_time)
+    })
 }
 
 unsafe extern "C" fn phys_call_physics_rotation_pawn(
@@ -1306,7 +1423,9 @@ unsafe extern "C" fn phys_call_physics_rotation_pawn(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if old_velocity.is_null() { return 1; }
+    if old_velocity.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe {
         crate::physic::dispatch::physics_rotation_pawn(this, svc, delta_time, *old_velocity)
@@ -1321,13 +1440,22 @@ unsafe extern "C" fn phys_call_get_desired_rotation_at_pause(
     result: *mut hp2_abi::engine::generated::FRotator,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if new_location.is_null() || result.is_null() { return 1; }
+    if new_location.is_null() || result.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
-    match unsafe {
-        crate::physic::interp::get_desired_rotation_at_pause(this, svc, pause_num, *new_location)
-    } {
-        Ok(value) => { unsafe { result.write(value); } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical interpolation route failed"); error.0 }
+    match unsafe { crate::physic::interp::get_desired_rotation_at_pause(this, svc, pause_num, *new_location) }
+    {
+        Ok(value) => {
+            unsafe {
+                result.write(value);
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical interpolation route failed");
+            error.0
+        }
     }
 }
 
@@ -1340,13 +1468,29 @@ unsafe extern "C" fn phys_call_get_desired_rotation_at_position(
     result: *mut hp2_abi::engine::generated::FRotator,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if new_location.is_null() || result.is_null() { return 1; }
+    if new_location.is_null() || result.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe {
-        crate::physic::interp::get_desired_rotation_at_position(this, svc, pos_offset, pause_num, *new_location)
+        crate::physic::interp::get_desired_rotation_at_position(
+            this,
+            svc,
+            pos_offset,
+            pause_num,
+            *new_location,
+        )
     } {
-        Ok(value) => { unsafe { result.write(value); } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical interpolation route failed"); error.0 }
+        Ok(value) => {
+            unsafe {
+                result.write(value);
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical interpolation route failed");
+            error.0
+        }
     }
 }
 
@@ -1360,13 +1504,30 @@ unsafe extern "C" fn phys_call_get_interpolated_position(
     result: *mut hp2_abi::FCoords,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if old_coords.is_null() || start_control.is_null() || result.is_null() { return 1; }
+    if old_coords.is_null() || start_control.is_null() || result.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe {
-        crate::physic::interp::get_interpolated_position(this, svc, *old_coords, *start_control, phys_alpha, pause_num)
+        crate::physic::interp::get_interpolated_position(
+            this,
+            svc,
+            *old_coords,
+            *start_control,
+            phys_alpha,
+            pause_num,
+        )
     } {
-        Ok(value) => { unsafe { result.write(value); } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical interpolation route failed"); error.0 }
+        Ok(value) => {
+            unsafe {
+                result.write(value);
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical interpolation route failed");
+            error.0
+        }
     }
 }
 
@@ -1379,7 +1540,9 @@ unsafe extern "C" fn phys_call_start_swimming(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if old_velocity.is_null() { return 1; }
+    if old_velocity.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe {
         crate::physic::swim::start_swimming(this, svc, *old_velocity, time_tick, remaining_time, iterations)
@@ -1394,7 +1557,9 @@ unsafe extern "C" fn phys_call_phys_flying(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::swim::phys_flying(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::swim::phys_flying(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_swim(
@@ -1405,11 +1570,23 @@ unsafe extern "C" fn phys_call_swim(
     result: *mut f32,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if delta.is_null() || hit.is_null() { return 1; }
+    if delta.is_null() || hit.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe { crate::physic::swim::swim(this, svc, *delta, hit) } {
-        Ok(value) => { if !result.is_null() { unsafe { *result = value; } } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical Swim route failed"); error.0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = value;
+                }
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical Swim route failed");
+            error.0
+        }
     }
 }
 
@@ -1420,7 +1597,9 @@ unsafe extern "C" fn phys_call_find_water_line(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if start.is_null() || end.is_null() { return 1; }
+    if start.is_null() || end.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     phys_status_route!(context, unsafe { crate::physic::swim::find_water_line(this, svc, *start, end) })
 }
@@ -1433,7 +1612,9 @@ unsafe extern "C" fn phys_call_phys_swimming(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::swim::phys_swimming(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::swim::phys_swimming(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_phys_falling(
@@ -1444,7 +1625,9 @@ unsafe extern "C" fn phys_call_phys_falling(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::fall::phys_falling(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::fall::phys_falling(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_phys_projectile(
@@ -1455,7 +1638,9 @@ unsafe extern "C" fn phys_call_phys_projectile(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::motion::phys_projectile(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::motion::phys_projectile(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_phys_rolling(
@@ -1466,7 +1651,9 @@ unsafe extern "C" fn phys_call_phys_rolling(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::motion::phys_rolling(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::motion::phys_rolling(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_check_floor(
@@ -1477,11 +1664,23 @@ unsafe extern "C" fn phys_call_check_floor(
     result: *mut i32,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if dir.is_null() || hit.is_null() { return 1; }
+    if dir.is_null() || hit.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe { crate::physic::motion::check_floor(this, svc, *dir, hit) } {
-        Ok(value) => { if !result.is_null() { unsafe { *result = value; } } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical CheckFloor route failed"); error.0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = value;
+                }
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical CheckFloor route failed");
+            error.0
+        }
     }
 }
 
@@ -1495,13 +1694,32 @@ unsafe extern "C" fn phys_call_find_new_floor(
     result: *mut i32,
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
-    if old_location.is_null() { return 1; }
+    if old_location.is_null() {
+        return 1;
+    }
     let svc = unsafe { shared_services(services) };
     match unsafe {
-        crate::physic::motion::find_new_floor(this, svc, *old_location, delta_time, remaining_time, iterations)
+        crate::physic::motion::find_new_floor(
+            this,
+            svc,
+            *old_location,
+            delta_time,
+            remaining_time,
+            iterations,
+        )
     } {
-        Ok(value) => { if !result.is_null() { unsafe { *result = value; } } 0 }
-        Err(error) => { unsafe { &*context }.ensure_error("Canonical FindNewFloor route failed"); error.0 }
+        Ok(value) => {
+            if !result.is_null() {
+                unsafe {
+                    *result = value;
+                }
+            }
+            0
+        }
+        Err(error) => {
+            unsafe { &*context }.ensure_error("Canonical FindNewFloor route failed");
+            error.0
+        }
     }
 }
 
@@ -1513,7 +1731,9 @@ unsafe extern "C" fn phys_call_phys_spider(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::motion::phys_spider(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::motion::phys_spider(this, svc, delta_time, iterations)
+    })
 }
 
 unsafe extern "C" fn phys_call_phys_walking(
@@ -1524,7 +1744,9 @@ unsafe extern "C" fn phys_call_phys_walking(
 ) -> i32 {
     let Some(context) = current_physic_context() else { return 1 };
     let svc = unsafe { shared_services(services) };
-    phys_status_route!(context, unsafe { crate::physic::walk::phys_walking(this, svc, delta_time, iterations) })
+    phys_status_route!(context, unsafe {
+        crate::physic::walk::phys_walking(this, svc, delta_time, iterations)
+    })
 }
 
 static CANONICAL_PHYSIC_SERVICES: Hp2PhysicServices = Hp2PhysicServices {
@@ -1590,7 +1812,6 @@ static CANONICAL_PHYSIC_SERVICES: Hp2PhysicServices = Hp2PhysicServices {
     call_phys_spider: phys_call_phys_spider,
     call_phys_walking: phys_call_phys_walking,
 };
-
 
 #[cfg(all(test, feature = "compiled-script-catalog"))]
 mod tests;

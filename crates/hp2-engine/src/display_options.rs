@@ -29,31 +29,52 @@ pub(crate) const HUD_SCALE_DEFAULT_PERCENT: f32 = 100.0;
 /// `Borderless` the desktop-sized borderless window, `NativeSpaces` the macOS green-button
 /// Space (SDL reads that choice once at video init, so it needs a restart).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum FullscreenMode { Exclusive, Borderless, NativeSpaces }
+pub(crate) enum FullscreenMode {
+    Exclusive,
+    Borderless,
+    NativeSpaces,
+}
 
 impl FullscreenMode {
     pub(crate) const ALL: [Self; 3] = [Self::Exclusive, Self::Borderless, Self::NativeSpaces];
     pub(crate) const fn name(self) -> &'static str {
-        match self { Self::Exclusive => "Exclusive", Self::Borderless => "Borderless", Self::NativeSpaces => "NativeSpaces" }
+        match self {
+            Self::Exclusive => "Exclusive",
+            Self::Borderless => "Borderless",
+            Self::NativeSpaces => "NativeSpaces",
+        }
     }
     /// Combo caption for the option.
     pub(crate) const fn caption(self) -> &'static str {
-        match self { Self::Exclusive => "Exclusive", Self::Borderless => "Borderless", Self::NativeSpaces => "macOS Spaces" }
+        match self {
+            Self::Exclusive => "Exclusive",
+            Self::Borderless => "Borderless",
+            Self::NativeSpaces => "macOS Spaces",
+        }
     }
     pub(crate) fn parse(text: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|mode| text.trim().eq_ignore_ascii_case(mode.name()))
     }
-    pub(crate) fn index(self) -> usize { Self::ALL.iter().position(|mode| *mode == self).unwrap_or(1) }
-    pub(crate) fn from_index(index: usize) -> Self { Self::ALL.get(index).copied().unwrap_or(Self::Borderless) }
+    pub(crate) fn index(self) -> usize {
+        Self::ALL.iter().position(|mode| *mode == self).unwrap_or(1)
+    }
+    pub(crate) fn from_index(index: usize) -> Self {
+        Self::ALL.get(index).copied().unwrap_or(Self::Borderless)
+    }
     /// The SDL window state this flavour enters; `NativeSpaces` is borderless-desktop SDL
     /// state with the Spaces hint selected at launch.
     #[cfg(feature = "native-window")]
     pub(crate) fn display_mode(self) -> DisplayMode {
-        match self { Self::Exclusive => DisplayMode::ExclusiveFullscreen, Self::Borderless | Self::NativeSpaces => DisplayMode::BorderlessFullscreen }
+        match self {
+            Self::Exclusive => DisplayMode::ExclusiveFullscreen,
+            Self::Borderless | Self::NativeSpaces => DisplayMode::BorderlessFullscreen,
+        }
     }
 }
 
-fn units(text: &str) -> Vec<u32> { text.chars().map(u32::from).collect() }
+fn units(text: &str) -> Vec<u32> {
+    text.chars().map(u32::from).collect()
+}
 
 fn read_text(access: CoreAccess<'_>, key: &str) -> Option<String> {
     let value = access.config_get_units_from(None, &units(SECTION), &units(key)).ok().flatten()?;
@@ -72,21 +93,32 @@ fn parse_cinematic_black_bars(value: Option<&str>) -> bool {
 
 /// Whether the cinematic letterbox is drawn; missing or invalid values default to on.
 pub(crate) fn cinematic_black_bars(access: CoreAccess<'_>) -> bool {
-    let value = access.config_get_units_from(None, &units(DISPLAY_SECTION), &units(KEY_CINEMATIC_BARS))
-        .ok().flatten().map(|value| value.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect::<String>());
+    let value = access
+        .config_get_units_from(None, &units(DISPLAY_SECTION), &units(KEY_CINEMATIC_BARS))
+        .ok()
+        .flatten()
+        .map(|value| {
+            value.into_iter().take_while(|&c| c != 0).filter_map(char::from_u32).collect::<String>()
+        });
     parse_cinematic_black_bars(value.as_deref())
 }
 
 /// Persists the cinematic letterbox preference for the next draw.
 pub(crate) fn set_cinematic_black_bars(access: CoreAccess<'_>, enabled: bool) -> RuntimeResult<()> {
-    access.config_update_system_staged(&[(units(DISPLAY_SECTION), units(KEY_CINEMATIC_BARS), units(if enabled { "True" } else { "False" }))])
+    access.config_update_system_staged(&[(
+        units(DISPLAY_SECTION),
+        units(KEY_CINEMATIC_BARS),
+        units(if enabled { "True" } else { "False" }),
+    )])
 }
 
 // ---- FullscreenMode ---------------------------------------------------------------------
 
 /// Persisted fullscreen flavour; an absent or invalid value is the original `Borderless`.
 pub(crate) fn fullscreen_mode(access: CoreAccess<'_>) -> FullscreenMode {
-    read_text(access, KEY_FULLSCREEN_MODE).and_then(|text| FullscreenMode::parse(&text)).unwrap_or(FullscreenMode::Borderless)
+    read_text(access, KEY_FULLSCREEN_MODE)
+        .and_then(|text| FullscreenMode::parse(&text))
+        .unwrap_or(FullscreenMode::Borderless)
 }
 
 /// `FullscreenMode` string `ViewportBackend::persist` must store after entering `mode`
@@ -97,7 +129,9 @@ pub(crate) fn persisted_flavour(access: CoreAccess<'_>, mode: DisplayMode) -> Op
     let value = match mode {
         DisplayMode::Windowed => return None,
         DisplayMode::ExclusiveFullscreen => FullscreenMode::Exclusive,
-        DisplayMode::BorderlessFullscreen if fullscreen_mode(access) == FullscreenMode::NativeSpaces => FullscreenMode::NativeSpaces,
+        DisplayMode::BorderlessFullscreen if fullscreen_mode(access) == FullscreenMode::NativeSpaces => {
+            FullscreenMode::NativeSpaces
+        }
         DisplayMode::BorderlessFullscreen => FullscreenMode::Borderless,
     };
     Some((KEY_FULLSCREEN_MODE, value.name().to_owned()))
@@ -106,7 +140,9 @@ pub(crate) fn persisted_flavour(access: CoreAccess<'_>, mode: DisplayMode) -> Op
 /// Publishes the launch-time Spaces choice. Call after config load and before `SDL_Init`.
 pub fn publish_boot_preferences(access: CoreAccess<'_>) {
     #[cfg(feature = "native-window")]
-    hp2_platform::native_runtime::request_native_spaces(fullscreen_mode(access) == FullscreenMode::NativeSpaces);
+    hp2_platform::native_runtime::request_native_spaces(
+        fullscreen_mode(access) == FullscreenMode::NativeSpaces,
+    );
     #[cfg(not(feature = "native-window"))]
     let _ = access;
 }
@@ -147,9 +183,13 @@ fn live_viewport(access: CoreAccess<'_>) -> Option<*mut hp2_abi::engine::generat
 /// Connected monitors (1 without SDL video).
 pub(crate) fn display_count() -> i32 {
     #[cfg(feature = "native-window")]
-    { hp2_platform::window_lifecycle::display_count() }
+    {
+        hp2_platform::window_lifecycle::display_count()
+    }
     #[cfg(not(feature = "native-window"))]
-    { 1 }
+    {
+        1
+    }
 }
 
 /// Persisted monitor index, clamped to the monitors connected now (an unplugged monitor falls
@@ -184,17 +224,25 @@ static HUD_SCALE: AtomicU32 = AtomicU32::new(0);
 
 /// Clamps a requested HUD size to 50..=200 percent; non-finite input is the default.
 pub(crate) fn clamp_hud_percent(percent: f32) -> f32 {
-    if percent.is_finite() { percent.clamp(HUD_SCALE_MIN_PERCENT, HUD_SCALE_MAX_PERCENT) } else { HUD_SCALE_DEFAULT_PERCENT }
+    if percent.is_finite() {
+        percent.clamp(HUD_SCALE_MIN_PERCENT, HUD_SCALE_MAX_PERCENT)
+    } else {
+        HUD_SCALE_DEFAULT_PERCENT
+    }
 }
 
 /// Persisted HUD size in percent (50..=200), default 100.
 pub(crate) fn hud_scale_percent(access: CoreAccess<'_>) -> f32 {
-    read_text(access, KEY_HUD_SCALE).and_then(|text| text.parse::<f32>().ok()).map_or(HUD_SCALE_DEFAULT_PERCENT, clamp_hud_percent)
+    read_text(access, KEY_HUD_SCALE)
+        .and_then(|text| text.parse::<f32>().ok())
+        .map_or(HUD_SCALE_DEFAULT_PERCENT, clamp_hud_percent)
 }
 
 /// Saves the HUD size (clamped to 50..=200 %) and applies it to the next frame.
 pub(crate) fn set_hud_scale_percent(access: CoreAccess<'_>, percent: f32) -> RuntimeResult<()> {
-    if !percent.is_finite() { return Err(RuntimeError::new("HudScale must be a finite percentage")); }
+    if !percent.is_finite() {
+        return Err(RuntimeError::new("HudScale must be a finite percentage"));
+    }
     let percent = clamp_hud_percent(percent);
     write_texts(access, &[(KEY_HUD_SCALE, format_percent(percent))])?;
     HUD_SCALE.store((percent / 100.0).to_bits(), Ordering::Relaxed);
@@ -208,9 +256,13 @@ fn format_percent(percent: f32) -> String {
 /// Multiplier (percent / 100) applied by the Rust HUD components to their size; exactly
 /// `1.0` by default, or when the stock HUD is forced (`HP2_STOCK_HUD` present).
 pub(crate) fn hud_scale(access: CoreAccess<'_>) -> f32 {
-    if std::env::var_os("HP2_STOCK_HUD").is_some() { return 1.0; }
+    if std::env::var_os("HP2_STOCK_HUD").is_some() {
+        return 1.0;
+    }
     let bits = HUD_SCALE.load(Ordering::Relaxed);
-    if bits != 0 { return f32::from_bits(bits); }
+    if bits != 0 {
+        return f32::from_bits(bits);
+    }
     let scale = hud_scale_percent(access) / 100.0;
     HUD_SCALE.store(scale.to_bits(), Ordering::Relaxed);
     scale
@@ -258,12 +310,26 @@ mod tests {
 
     #[test]
     fn options_persist_in_game_ini_and_defaults_are_original() {
-        fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
-        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR")).join(format!("display-options-{}", std::process::id()));
+        fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
+            Ok(())
+        }
+        let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR"))
+            .join(format!("display-options-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         let ini = root.join("Game.ini");
         fs::write(&ini, b"[SDLDrv.SDLClient]\nOther=unchanged\n").unwrap();
-        let open = || CoreOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: ini.clone(), user_ini: root.join("User.ini"), command_line: vec![], output, log_file: None }).unwrap();
+        let open = || {
+            CoreOwner::new(CoreOptions {
+                content_profile: None,
+                data_root: root.clone(),
+                system_ini: ini.clone(),
+                user_ini: root.join("User.ini"),
+                command_line: vec![],
+                output,
+                log_file: None,
+            })
+            .unwrap()
+        };
         let first = open();
         let access = first.access();
         assert_eq!(fullscreen_mode(access), FullscreenMode::Borderless);

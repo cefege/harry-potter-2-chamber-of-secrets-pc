@@ -13,9 +13,9 @@ use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, AMover, APlayerPawn, APlayerReplicationInfo, FArchive, FBox, FBspSurf,
-    FDecal, FRotator, UClass, UDemoRecDriver, UGameEngine, ULevel, UModel, UNetConnection,
-    UNetDriver, UObject, UPlayer, USkeletalMesh, UTexture,
+    AActor, ALevelInfo, AMover, APlayerPawn, APlayerReplicationInfo, FArchive, FBox, FBspSurf, FDecal,
+    FRotator, UClass, UDemoRecDriver, UGameEngine, ULevel, UModel, UNetConnection, UNetDriver, UObject,
+    UPlayer, USkeletalMesh, UTexture,
 };
 use hp2_abi::{FCoords, FPlane, FVector};
 use hp2_engine::actor::{self, Hp2ActorServices, class};
@@ -107,13 +107,7 @@ fn nm(p: usize) -> String {
     if p == 0 {
         return "null".to_owned();
     }
-    with_st(|s| {
-        s.ents
-            .iter()
-            .find(|e| e.0 == p)
-            .map_or("?", |e| e.1)
-            .to_owned()
-    })
+    with_st(|s| s.ents.iter().find(|e| e.0 == p).map_or("?", |e| e.1).to_owned())
 }
 
 /// Harness `isa_of`: substring check of ` cls ` inside ` isa `.
@@ -139,11 +133,7 @@ fn arr(v: &FVector) -> [f32; 3] {
 }
 
 fn fv3(a: [f32; 3]) -> FVector {
-    FVector {
-        x: a[0],
-        y: a[1],
-        z: a[2],
-    }
+    FVector { x: a[0], y: a[1], z: a[2] }
 }
 
 fn zvec() -> FVector {
@@ -151,12 +141,7 @@ fn zvec() -> FVector {
 }
 
 fn zcoords() -> FCoords {
-    FCoords {
-        origin: zvec(),
-        x_axis: zvec(),
-        y_axis: zvec(),
-        z_axis: zvec(),
-    }
+    FCoords { origin: zvec(), x_axis: zvec(), y_axis: zvec(), z_axis: zvec() }
 }
 
 fn case(fam: &str, idx: usize, knobs: &str) {
@@ -190,11 +175,7 @@ fn prim_index(slot: u8) -> usize {
 // ---- Services stubs: print hook lines in harness format. -------------------
 
 fn event(obj: *mut c_void, name: &str, arg: *mut c_void) {
-    emit(format!(
-        "hook event {} {name} {}",
-        nm(obj as usize),
-        nm(arg as usize)
-    ));
+    emit(format!("hook event {} {name} {}", nm(obj as usize), nm(arg as usize)));
 }
 
 unsafe extern "C" fn s_level_hash_add_actor(_level: *mut c_void, actor: *mut c_void) -> i32 {
@@ -286,11 +267,7 @@ unsafe extern "C" fn s_actor_move_smooth(
     unsafe {
         out_value.write({
             let d = { ptr::read(delta.cast::<FVector>()) };
-            emit(format!(
-                "hook move_smooth {}{}",
-                nm(actor as usize),
-                vec3("delta", arr(&d))
-            ));
+            emit(format!("hook move_smooth {}{}", nm(actor as usize), vec3("delta", arr(&d))));
             if !with_st(|s| s.smooth_noop) {
                 let a = { &mut *actor.cast::<AActor>() };
                 a.location = fv3([a.location.x + d.x, a.location.y + d.y, a.location.z + d.z]);
@@ -355,10 +332,7 @@ unsafe extern "C" fn s_actor_event_gained_child(owner: *mut c_void, actor: *mut 
     0
 }
 
-unsafe extern "C" fn s_level_viewport0_actor_pri(
-    _level: *mut c_void,
-    out_value: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn s_level_viewport0_actor_pri(_level: *mut c_void, out_value: *mut *mut c_void) -> i32 {
     unsafe {
         out_value.write(with_st(|s| s.viewport_pri) as *mut c_void);
     }
@@ -367,9 +341,7 @@ unsafe extern "C" fn s_level_viewport0_actor_pri(
 
 unsafe extern "C" fn s_check_failed(expr: *const c_char, line: i32) -> i32 {
     {
-        let e = unsafe { CStr::from_ptr(expr) }
-            .to_string_lossy()
-            .into_owned();
+        let e = unsafe { CStr::from_ptr(expr) }.to_string_lossy().into_owned();
         emit(format!("hook check_failed {e} {line}"));
     };
     0
@@ -405,11 +377,7 @@ unsafe extern "C" fn s_gcache_flush() -> i32 {
 
 unsafe extern "C" fn s_primitive_validate_actor(prim: *mut c_void, actor: *mut c_void) -> i32 {
     {
-        emit(format!(
-            "hook validate {} {}",
-            nm(prim as usize),
-            nm(actor as usize)
-        ));
+        emit(format!("hook validate {} {}", nm(prim as usize), nm(actor as usize)));
     };
     0
 }
@@ -481,17 +449,9 @@ unsafe extern "C" fn s_actor_log_possessed(pawn: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn s_mesh_collision_extent(
-    mesh: *mut c_void,
-    actor: *mut c_void,
-    out: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn s_mesh_collision_extent(mesh: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32 {
     {
-        emit(format!(
-            "hook collision_extent {} {}",
-            nm(mesh as usize),
-            nm(actor as usize)
-        ));
+        emit(format!("hook collision_extent {} {}", nm(mesh as usize), nm(actor as usize)));
         unsafe { ptr::write(out.cast::<FVector>(), fv3([16.0, 24.0, 32.0])) };
     };
     0
@@ -503,11 +463,7 @@ unsafe extern "C" fn s_brush_collision_extent(
     out: *mut c_void,
 ) -> i32 {
     {
-        emit(format!(
-            "hook collision_extent {} {}",
-            nm(brush as usize),
-            nm(actor as usize)
-        ));
+        emit(format!("hook collision_extent {} {}", nm(brush as usize), nm(actor as usize)));
         unsafe { ptr::write(out.cast::<FVector>(), fv3([16.0, 24.0, 32.0])) };
     };
     0
@@ -520,11 +476,7 @@ unsafe extern "C" fn s_mesh_render_bounding_box(
     out: *mut c_void,
 ) -> i32 {
     {
-        emit(format!(
-            "hook mesh_render_box {} {} exact={exact}",
-            nm(mesh as usize),
-            nm(actor as usize)
-        ));
+        emit(format!("hook mesh_render_box {} {} exact={exact}", nm(mesh as usize), nm(actor as usize)));
         unsafe { ptr::write(out.cast::<FCoords>(), zcoords()) };
     };
     0
@@ -537,11 +489,7 @@ unsafe extern "C" fn s_brush_render_bounding_box_coords(
     out: *mut c_void,
 ) -> i32 {
     {
-        emit(format!(
-            "hook brush_render_box {} {} exact={exact}",
-            nm(brush as usize),
-            nm(actor as usize)
-        ));
+        emit(format!("hook brush_render_box {} {} exact={exact}", nm(brush as usize), nm(actor as usize)));
         unsafe { ptr::write(out.cast::<FCoords>(), zcoords()) };
     };
     0
@@ -559,27 +507,15 @@ unsafe extern "C" fn s_class_is_uclass_static(cls: *mut c_void, out_value: *mut 
 
 unsafe extern "C" fn s_archive_preload(ar: *mut c_void, obj: *mut c_void) -> i32 {
     {
-        emit(format!(
-            "hook preload {} {}",
-            nm(ar as usize),
-            nm(obj as usize)
-        ));
+        emit(format!("hook preload {} {}", nm(ar as usize), nm(obj as usize)));
     };
     0
 }
 
-unsafe extern "C" fn s_object_serialize_tagged_persistent(
-    obj: *mut c_void,
-    ar: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn s_object_serialize_tagged_persistent(obj: *mut c_void, ar: *mut c_void) -> i32 {
     {
         let cls = with_st(|s| s.class_ptr);
-        emit(format!(
-            "hook serialize_tagged {} {} {}",
-            nm(cls),
-            nm(ar as usize),
-            nm(obj as usize)
-        ));
+        emit(format!("hook serialize_tagged {} {} {}", nm(cls), nm(ar as usize), nm(obj as usize)));
     };
     0
 }
@@ -587,12 +523,7 @@ unsafe extern "C" fn s_object_serialize_tagged_persistent(
 unsafe extern "C" fn s_object_serialize_bin(obj: *mut c_void, ar: *mut c_void) -> i32 {
     {
         let cls = with_st(|s| s.class_ptr);
-        emit(format!(
-            "hook serialize_bin {} {} {}",
-            nm(cls),
-            nm(ar as usize),
-            nm(obj as usize)
-        ));
+        emit(format!("hook serialize_bin {} {} {}", nm(cls), nm(ar as usize), nm(obj as usize)));
     };
     0
 }
@@ -614,19 +545,11 @@ unsafe extern "C" fn s_trace_line_texture_hit(
     unsafe {
         out_value.write({
             let lvl = { (*actor.cast::<AActor>()).x_level } as usize;
-            emit(format!(
-                "hook single_line_check {} {} flags=4",
-                nm(lvl),
-                nm(actor as usize)
-            ));
+            emit(format!("hook single_line_check {} {} flags=4", nm(lvl), nm(actor as usize)));
             let (kind, hit, surf) = with_st(|s| (s.trace_kind, s.hit_loc, s.surf));
             ptr::write(out_location.cast::<FVector>(), fv3(hit));
             emit(format!("hook bsp_surf kind={kind}"));
-            if kind != 0 {
-                surf as *mut c_void
-            } else {
-                ptr::null_mut()
-            }
+            if kind != 0 { surf as *mut c_void } else { ptr::null_mut() }
         });
     }
     0
@@ -639,29 +562,17 @@ unsafe extern "C" fn s_bsp_surf_decal_count(_surf: *mut c_void, out_value: *mut 
     0
 }
 
-unsafe extern "C" fn s_model_vector(
-    _model: *mut c_void,
-    _index: i32,
-    out_value: *mut *const c_void,
-) -> i32 {
+unsafe extern "C" fn s_model_vector(_model: *mut c_void, _index: i32, out_value: *mut *const c_void) -> i32 {
     unsafe { out_value.write(with_st(|s| s.model_vec.as_ptr().cast())) };
     0
 }
 
-unsafe extern "C" fn s_model_point(
-    _model: *mut c_void,
-    _index: i32,
-    out_value: *mut *const c_void,
-) -> i32 {
+unsafe extern "C" fn s_model_point(_model: *mut c_void, _index: i32, out_value: *mut *const c_void) -> i32 {
     unsafe { out_value.write(with_st(|s| s.model_pt.as_ptr().cast())) };
     0
 }
 
-unsafe extern "C" fn s_bsp_surf_decal(
-    _surf: *mut c_void,
-    _index: i32,
-    out_value: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn s_bsp_surf_decal(_surf: *mut c_void, _index: i32, out_value: *mut *mut c_void) -> i32 {
     unsafe {
         out_value.write(with_st(|s| s.decal_ptr) as *mut c_void);
     }
@@ -843,9 +754,7 @@ fn fresh(rig: &mut Rig, hash: bool) -> W {
         (*ge).r#box = w.prims[2] as _;
         (*ge).oval_cylinder = w.prims[3] as _;
         (*ge).o_oval_cylinder = w.prims[4] as _;
-        for a in [
-            w.self_, w.other, w.owner, w.base, w.touch, w.zone, w.carcass, w.pawn,
-        ] {
+        for a in [w.self_, w.other, w.owner, w.base, w.touch, w.zone, w.carcass, w.pawn] {
             let ac = a as *mut AActor;
             (*ac).x_level = w.level as _;
             (*ac).level = w.li as _;
@@ -876,11 +785,7 @@ fn drive_get_skin() {
                     }
                     (*a).multi_skins = skins;
                 }
-                case(
-                    "get_skin",
-                    fill * 8 + index,
-                    &format!("fill={fill} index={index}"),
-                );
+                case("get_skin", fill * 8 + index, &format!("fill={fill} index={index}"));
                 let r = actor::get_skin(a, index as i32);
                 emit(format!("res skin={}", nm(r as usize)));
             }
@@ -926,11 +831,7 @@ fn drive_set_collision(svc: &Hp2ActorServices) {
                 unsafe {
                     (*a).set_b_collide_actors(old == 1);
                     (*a).set_b_block_actors(old == 1);
-                    case(
-                        "set_collision",
-                        idx,
-                        &format!("old_collide={old} hash={hash} new={nc}"),
-                    );
+                    case("set_collision", idx, &format!("old_collide={old} hash={hash} new={nc}"));
                     actor::set_collision(svc, a, bs[0] == b'1', bs[1] == b'1', bs[2] == b'1')
                         .expect("checked actor call");
                     emit(format!(
@@ -961,8 +862,7 @@ fn drive_set_collision_size(svc: &Hp2ActorServices) {
                         idx,
                         &format!("old_collide={old} hash={hash} radius={r} height={h}"),
                     );
-                    actor::set_collision_size(svc, a, r as f32, h as f32)
-                        .expect("checked actor call");
+                    actor::set_collision_size(svc, a, r as f32, h as f32).expect("checked actor call");
                     emit(format!(
                         "{}{} collide={}",
                         bits("res_radius", (*a).collision_radius),
@@ -984,16 +884,8 @@ fn drive_set_owner(svc: &Hp2ActorServices) {
             let w = fresh(&mut rig, false);
             let a = w.self_ as *mut AActor;
             unsafe {
-                (*a).owner = if old == 1 {
-                    w.owner as _
-                } else {
-                    ptr::null_mut()
-                };
-                case(
-                    "set_owner",
-                    idx,
-                    &format!("old_owner={old} new_owner={new}"),
-                );
+                (*a).owner = if old == 1 { w.owner as _ } else { ptr::null_mut() };
+                case("set_owner", idx, &format!("old_owner={old} new_owner={new}"));
                 let target = if new == 1 { w.owner } else { 0 };
                 actor::set_owner(svc, a, target as _).expect("checked actor call");
                 emit(format!("res owner={}", nm((*a).owner as usize)));
@@ -1012,16 +904,8 @@ fn drive_set_base(svc: &Hp2ActorServices) {
                 let w = fresh(&mut rig, false);
                 let a = w.self_ as *mut AActor;
                 unsafe {
-                    (*a).base = if old == 1 {
-                        w.base as _
-                    } else {
-                        ptr::null_mut()
-                    };
-                    case(
-                        "set_base",
-                        idx,
-                        &format!("old_base={old} new_base={nw} notify={notify}"),
-                    );
+                    (*a).base = if old == 1 { w.base as _ } else { ptr::null_mut() };
+                    case("set_base", idx, &format!("old_base={old} new_base={nw} notify={notify}"));
                     let target = match nw {
                         0 => 0,
                         1 => w.base,
@@ -1137,11 +1021,7 @@ fn drive_is_overlapping(svc: &Hp2ActorServices) {
                 (*a).collision_height = 10.0;
                 (*o).collision_radius = 10.0;
                 (*o).collision_height = 10.0;
-                case(
-                    "is_overlapping",
-                    idx,
-                    &format!("self_brush={sb} other={other_name}"),
-                );
+                case("is_overlapping", idx, &format!("self_brush={sb} other={other_name}"));
                 let r = actor::is_overlapping(svc, a, o).expect("checked actor call");
                 emit(format!("res overlapping={r}"));
             }
@@ -1161,11 +1041,7 @@ fn drive_get_visibility_box() {
             (*a).visibility_height = h as f32;
             case("get_visibility_box", i, &format!("radius={r} height={h}"));
             let b = actor::get_visibility_box(a);
-            emit(format!(
-                "{}{}",
-                vec3("res_min", arr(&b.min)),
-                vec3(" max", arr(&b.max))
-            ));
+            emit(format!("{}{}", vec3("res_min", arr(&b.min)), vec3(" max", arr(&b.max))));
         }
     }
 }
@@ -1205,11 +1081,7 @@ fn drive_get_hit_actor() {
         let w = fresh(&mut rig, false);
         let a = w.self_ as *mut AActor;
         unsafe {
-            (*a).hit_actor = if h == 1 {
-                w.other as _
-            } else {
-                ptr::null_mut()
-            };
+            (*a).hit_actor = if h == 1 { w.other as _ } else { ptr::null_mut() };
             case("get_hit_actor", h as usize, &format!("hit_actor={h}"));
             let r = actor::get_hit_actor(a);
             emit(format!("res hit={}", nm(r as usize)));
@@ -1228,10 +1100,7 @@ fn drive_post_edit_change(svc: &Hp2ActorServices) {
         emit("hook uobject_post_edit_change self");
         unsafe {
             actor::actor_post_edit_change(svc, a).expect("checked actor call");
-            emit(format!(
-                "res light_changed={}",
-                (*a).b_light_changed() as i32
-            ));
+            emit(format!("res light_changed={}", (*a).b_light_changed() as i32));
         }
     }
 }
@@ -1241,11 +1110,7 @@ fn drive_zone_info_post_edit_change(svc: &Hp2ActorServices) {
         let mut rig = Rig::default();
         let _w = fresh(&mut rig, false);
         with_st(|s| s.editor = e);
-        case(
-            "zone_info_post_edit_change",
-            e as usize,
-            &format!("editor={e}"),
-        );
+        case("zone_info_post_edit_change", e as usize, &format!("editor={e}"));
         emit("hook uobject_post_edit_change zone");
         unsafe { actor::zone_info_post_edit_change(svc).expect("checked actor call") };
         emit("res done=1");
@@ -1291,11 +1156,7 @@ fn drive_spawned(svc: &Hp2ActorServices) {
                     if brush == 1 {
                         (*a).brush = w.brush as _;
                     }
-                    case(
-                        "spawned",
-                        idx,
-                        &format!("collide_type={ct} mesh={mesh} brush={brush}"),
-                    );
+                    case("spawned", idx, &format!("collide_type={ct} mesh={mesh} brush={brush}"));
                     actor::spawned(svc, a).expect("checked actor call");
                 }
                 emit("res done=1");
@@ -1315,11 +1176,7 @@ fn drive_process_event(svc: &Hp2ActorServices) {
             unsafe {
                 (*(w.li as *mut ALevelInfo)).set_b_begun_play(begun != 0);
             }
-            case(
-                "process_event",
-                idx,
-                &format!("begun={begun} function={fnf}"),
-            );
+            case("process_event", idx, &format!("begun={begun} function={fnf}"));
             let func = if fnf == 1 { w.func } else { 0 };
             unsafe {
                 actor::process_event(svc, a, func as _, w.parms as _, ptr::null_mut())
@@ -1342,10 +1199,7 @@ fn drive_destroy(svc: &Hp2ActorServices) {
             }
             case("destroy", ri as usize, &format!("render_iface={ri}"));
             actor::destroy(svc, a).expect("checked actor call");
-            emit(format!(
-                "res render_iface={}",
-                nm((*a).render_interface as usize)
-            ));
+            emit(format!("res render_iface={}", nm((*a).render_interface as usize)));
         }
     }
 }
@@ -1361,8 +1215,7 @@ fn drive_post_load(svc: &Hp2ActorServices) {
                     let a = w.self_ as *mut AActor;
                     let poly_ptr = if brush == 1 && polys == 1 { w.polys } else { 0 };
                     unsafe {
-                        (*(w.class as *mut UClass)).class_flags =
-                            if loc == 1 { CLASS_LOCALIZED } else { 0 };
+                        (*(w.class as *mut UClass)).class_flags = if loc == 1 { CLASS_LOCALIZED } else { 0 };
                         (*a).collide_type = ct;
                         if brush == 1 {
                             (*a).brush = w.brush as _;
@@ -1371,9 +1224,7 @@ fn drive_post_load(svc: &Hp2ActorServices) {
                         case(
                             "post_load",
                             idx,
-                            &format!(
-                                "localized={loc} brush={brush} polys={polys} collide_type={ct}"
-                            ),
+                            &format!("localized={loc} brush={brush} polys={polys} collide_type={ct}"),
                         );
                         let before = LOG.with(|l| l.borrow().len());
                         actor::post_load(svc, a).expect("checked actor call");
@@ -1387,8 +1238,7 @@ fn drive_post_load(svc: &Hp2ActorServices) {
                         if (*(w.brush as *mut UObject)).object_flags & RF_TRANSACTIONAL != 0 {
                             inject.push(format!("hook set_flags {} 1", nm(w.brush)));
                         }
-                        if poly_ptr != 0
-                            && (*(poly_ptr as *mut UObject)).object_flags & RF_TRANSACTIONAL != 0
+                        if poly_ptr != 0 && (*(poly_ptr as *mut UObject)).object_flags & RF_TRANSACTIONAL != 0
                         {
                             inject.push(format!("hook set_flags {} 1", nm(poly_ptr)));
                         }
@@ -1419,21 +1269,13 @@ fn drive_set_player(svc: &Hp2ActorServices) {
             let w = fresh(&mut rig, false);
             let p = w.pawn as *mut APlayerPawn;
             unsafe {
-                (*(w.player as *mut UPlayer)).actor = if prev == 1 {
-                    w.other as _
-                } else {
-                    ptr::null_mut()
-                };
+                (*(w.player as *mut UPlayer)).actor = if prev == 1 { w.other as _ } else { ptr::null_mut() };
             }
             unsafe {
                 if pp == 1 {
                     (*p).player = w.player as _;
                 }
-                case(
-                    "set_player",
-                    idx,
-                    &format!("prev_actor={prev} pawn_player={pp}"),
-                );
+                case("set_player", idx, &format!("prev_actor={prev} pawn_player={pp}"));
                 actor::set_player(svc, p, w.player as _).expect("checked actor call");
                 emit(format!("res pawn_player={}", nm((*p).player as usize)));
             }
@@ -1455,11 +1297,7 @@ fn drive_get_cylinder_extent(svc: &Hp2ActorServices) {
                 (*a).collision_radius = 12.0;
                 (*a).collision_height = 24.0;
                 let width = if wd == 1 { 7 } else { 0 };
-                case(
-                    "get_cylinder_extent",
-                    idx,
-                    &format!("collide_type={ct} width={width}"),
-                );
+                case("get_cylinder_extent", idx, &format!("collide_type={ct} width={width}"));
                 let mut out = zvec();
                 actor::get_cylinder_extent(svc, a, &mut out).expect("checked actor call");
                 emit(vec3("res", arr(&out)));
@@ -1506,14 +1344,9 @@ fn drive_get_render_bounding_box(svc: &Hp2ActorServices) {
                     if brush == 1 {
                         (*a).brush = w.brush as _;
                     }
-                    case(
-                        "get_render_bounding_box",
-                        idx,
-                        &format!("exact={exact} mesh={mesh} brush={brush}"),
-                    );
+                    case("get_render_bounding_box", idx, &format!("exact={exact} mesh={mesh} brush={brush}"));
                     let mut out = zcoords();
-                    actor::get_render_bounding_box(svc, a, exact, &mut out)
-                        .expect("checked actor call");
+                    actor::get_render_bounding_box(svc, a, exact, &mut out).expect("checked actor call");
                     emit(vec3("res_origin", arr(&out.origin)));
                 }
                 idx += 1;
@@ -1523,14 +1356,7 @@ fn drive_get_render_bounding_box(svc: &Hp2ActorServices) {
 }
 
 fn drive_serialize_persistence(svc: &Hp2ActorServices) {
-    const COMBOS: [(i32, i32, i32); 6] = [
-        (0, 0, 0),
-        (0, 0, 1),
-        (1, 0, 0),
-        (1, 0, 1),
-        (0, 1, 0),
-        (0, 1, 1),
-    ];
+    const COMBOS: [(i32, i32, i32); 6] = [(0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1), (0, 1, 0), (0, 1, 1)];
     for (idx, (loading, saving, trans)) in COMBOS.into_iter().enumerate() {
         let mut rig = Rig::default();
         let w = fresh(&mut rig, false);
@@ -1540,11 +1366,7 @@ fn drive_serialize_persistence(svc: &Hp2ActorServices) {
             (*(w.ar as *mut FArchive)).ar_is_saving = saving;
             (*(w.ar as *mut FArchive)).ar_is_trans = trans;
             (*(w.class as *mut UClass)).properties_size = 96;
-            case(
-                "serialize_persistence",
-                idx,
-                &format!("loading={loading} saving={saving} trans={trans}"),
-            );
+            case("serialize_persistence", idx, &format!("loading={loading} saving={saving} trans={trans}"));
             let before = LOG.with(|l| l.borrow().len());
             actor::serialize_persistence(svc, a, w.ar as _).expect("checked actor call");
             // `object_set_debug_serialize`, `archive_is_loading/is_saving/is_trans` and
@@ -1618,20 +1440,11 @@ fn drive_trace_texture(svc: &Hp2ActorServices) {
             let end = fv3([0.0, 0.0, -100.0]);
             let start = fv3([0.0, 0.0, 100.0]);
             let mut flags: i32 = 0;
-            case(
-                "trace_texture",
-                idx,
-                &format!("surf={kind} trace_decals={dec}"),
-            );
+            case("trace_texture", idx, &format!("surf={kind} trace_decals={dec}"));
             let out = unsafe {
-                actor::trace_texture(svc, a, &end, &start, &mut flags, dec == 1)
-                    .expect("checked actor call")
+                actor::trace_texture(svc, a, &end, &start, &mut flags, dec == 1).expect("checked actor call")
             };
-            emit(format!(
-                "res texture={} flags={}",
-                nm(out as usize),
-                flags as u32
-            ));
+            emit(format!("res texture={} flags={}", nm(out as usize), flags as u32));
             idx += 1;
         }
     }
@@ -1645,9 +1458,7 @@ fn decal_flip_inputs() -> Vec<(usize, [u32; 18])> {
         .filter_map(|l| l.strip_prefix("case trace_decal_flip "))
         .map(|rest| {
             let (idx, knobs) = rest.split_once(' ').expect("case index");
-            let hex = knobs
-                .strip_prefix("decal_flip bits=")
-                .expect("decal_flip knob");
+            let hex = knobs.strip_prefix("decal_flip bits=").expect("decal_flip knob");
             let parts: Vec<&str> = hex.split(',').collect();
             assert_eq!(parts.len(), 18, "decal_flip word count");
             let mut words = [0u32; 18];
@@ -1663,11 +1474,7 @@ fn drive_trace_decal_flip(svc: &Hp2ActorServices) {
     for (idx, words) in decal_flip_inputs() {
         let knobs = format!(
             "decal_flip bits={}",
-            words
-                .iter()
-                .map(|w| format!("{w:08x}"))
-                .collect::<Vec<_>>()
-                .join(",")
+            words.iter().map(|w| format!("{w:08x}")).collect::<Vec<_>>().join(",")
         );
         let mut rig = Rig::default();
         let w = fresh(&mut rig, false);
@@ -1679,8 +1486,7 @@ fn drive_trace_decal_flip(svc: &Hp2ActorServices) {
         unsafe {
             (*(decal_owner as *mut AActor)).texture = w.tex[1] as _;
             (*(decal as *mut FDecal)).actor = decal_owner as _;
-            (*(decal as *mut FDecal)).vertices =
-                [fv3(vert(0)), fv3(vert(1)), fv3(vert(2)), fv3(vert(3))];
+            (*(decal as *mut FDecal)).vertices = [fv3(vert(0)), fv3(vert(1)), fv3(vert(2)), fv3(vert(3))];
         }
         with_st(|s| {
             s.decal_count = 1;
@@ -1695,14 +1501,9 @@ fn drive_trace_decal_flip(svc: &Hp2ActorServices) {
         let mut flags: i32 = 0;
         case("trace_decal_flip", idx, &knobs);
         let out = unsafe {
-            actor::trace_texture(svc, a, &end, &start, &mut flags, true)
-                .expect("checked actor call")
+            actor::trace_texture(svc, a, &end, &start, &mut flags, true).expect("checked actor call")
         };
-        emit(format!(
-            "res texture={} flags={}",
-            nm(out as usize),
-            flags as u32
-        ));
+        emit(format!("res texture={} flags={}", nm(out as usize), flags as u32));
     }
 }
 
@@ -1774,12 +1575,7 @@ fn drive_net_receive(svc: &Hp2ActorServices) {
             match c {
                 0 => {
                     (*a).location = fv3([10.0, 0.0, 0.0]);
-                    (*a).sim_anim = FPlane {
-                        x: 1000.0,
-                        y: 2000.0,
-                        z: 3000.0,
-                        w: -4000.0,
-                    };
+                    (*a).sim_anim = FPlane { x: 1000.0, y: 2000.0, z: 3000.0, w: -4000.0 };
                 }
                 1 => (*a).location = fv3([50.0, 0.0, 0.0]),
                 2 => (*(a as *mut AMover)).sim_interpolate = fv3([4.0, 5.0, 513.5]),
@@ -1793,11 +1589,7 @@ fn drive_net_receive(svc: &Hp2ActorServices) {
                 4 => {
                     (*a).set_b_collide_actors(false);
                     (*a).base = w.base as _;
-                    (*a).rotation = FRotator {
-                        pitch: 123,
-                        yaw: -456,
-                        roll: 789,
-                    };
+                    (*a).rotation = FRotator { pitch: 123, yaw: -456, roll: 789 };
                     (*a).collision_radius = 3.0;
                     (*a).collision_height = 4.0;
                     (*a).set_b_block_actors(true);
@@ -1809,12 +1601,7 @@ fn drive_net_receive(svc: &Hp2ActorServices) {
                 }
                 6 => {
                     (*a).location = fv3([100.0, 0.0, 0.0]);
-                    (*a).sim_anim = FPlane {
-                        x: 1000.0,
-                        y: 2000.0,
-                        z: 3000.0,
-                        w: 4000.0,
-                    };
+                    (*a).sim_anim = FPlane { x: 1000.0, y: 2000.0, z: 3000.0, w: 4000.0 };
                 }
                 8 => (*a).location = fv3([101.0, 0.0, 0.0]),
                 _ => {}
@@ -1912,12 +1699,7 @@ fn unactor_records_match_oracle_fixture() {
     let want: Vec<&str> = FIXTURE.lines().collect();
 
     for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-        assert_eq!(
-            g,
-            w,
-            "record line {} differs from the oracle fixture",
-            i + 1
-        );
+        assert_eq!(g, w, "record line {} differs from the oracle fixture", i + 1);
     }
     assert_eq!(got.len(), want.len(), "record line count differs");
 
@@ -1957,18 +1739,11 @@ fn unactor_records_match_oracle_fixture() {
         ("net_receive", 11),
     ];
     for (fam, n) in expected {
-        assert_eq!(
-            counts.get(fam).copied().unwrap_or(0),
-            n,
-            "case count for {fam}"
-        );
+        assert_eq!(counts.get(fam).copied().unwrap_or(0), n, "case count for {fam}");
     }
     assert_eq!(counts.len(), expected.len(), "family count");
     assert_eq!(counts.values().sum::<usize>(), 220, "total case count");
-    assert!(
-        !got.iter().any(|l| l.contains("STUB")),
-        "stub hit in replay"
-    );
+    assert!(!got.iter().any(|l| l.contains("STUB")), "stub hit in replay");
 }
 
 #[test]
@@ -1984,11 +1759,7 @@ fn exec_set_collision_size_sets_width_and_success_result() {
         },
         0
     );
-    let (radius, height, width) = (
-        actor.collision_radius,
-        actor.collision_height,
-        actor.collision_width,
-    );
+    let (radius, height, width) = (actor.collision_radius, actor.collision_height, actor.collision_width);
     assert_eq!((radius, height, width, result), (12.0, 24.0, 7.0, 1));
 }
 
@@ -2012,26 +1783,14 @@ unsafe extern "C" fn collision_box(
     context.actor = actor as usize;
     context.world = world;
     let mut bounds: FBox = unsafe { std::mem::zeroed() };
-    bounds.min = FVector {
-        x: -1.0,
-        y: -2.0,
-        z: -3.0,
-    };
-    bounds.max = FVector {
-        x: 1.0,
-        y: 2.0,
-        z: 3.0,
-    };
+    bounds.min = FVector { x: -1.0, y: -2.0, z: -3.0 };
+    bounds.max = FVector { x: 1.0, y: 2.0, z: 3.0 };
     bounds.is_valid = 1;
     unsafe { out.cast::<FBox>().write_unaligned(bounds) };
     0
 }
 
-unsafe extern "C" fn mesh_is_skeletal(
-    context: *mut c_void,
-    _mesh: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn mesh_is_skeletal(context: *mut c_void, _mesh: *mut c_void, out: *mut i32) -> i32 {
     let context = unsafe { &mut *context.cast::<CollisionBoxContext>() };
     unsafe { *out = i32::from(context.skeletal) };
     0
@@ -2057,14 +1816,8 @@ fn world_collision_box_selects_visual_overrides_or_actor_primitive() {
 
     assert_eq!(
         unsafe {
-            actor::get_world_collision_box(
-                &svc,
-                actor,
-                1,
-                (&mut bounds as *mut FBox).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_world_collision_box(&svc, actor, 1, (&mut bounds as *mut FBox).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
@@ -2075,14 +1828,8 @@ fn world_collision_box_selects_visual_overrides_or_actor_primitive() {
     unsafe { (*actor).mesh = ptr::null_mut() };
     assert_eq!(
         unsafe {
-            actor::get_world_collision_box(
-                &svc,
-                actor,
-                1,
-                (&mut bounds as *mut FBox).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_world_collision_box(&svc, actor, 1, (&mut bounds as *mut FBox).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
@@ -2094,14 +1841,8 @@ fn world_collision_box_selects_visual_overrides_or_actor_primitive() {
     }
     assert_eq!(
         unsafe {
-            actor::get_world_collision_box(
-                &svc,
-                actor,
-                0,
-                (&mut bounds as *mut FBox).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_world_collision_box(&svc, actor, 0, (&mut bounds as *mut FBox).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
@@ -2126,13 +1867,8 @@ fn render_extent_uses_skeletal_sum_or_local_primitive_bounds() {
     unsafe { (*actor).mesh = world.mesh as _ };
     assert_eq!(
         unsafe {
-            actor::get_render_extent(
-                &svc,
-                actor,
-                (&mut extent as *mut FVector).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_render_extent(&svc, actor, (&mut extent as *mut FVector).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
@@ -2146,41 +1882,23 @@ fn render_extent_uses_skeletal_sum_or_local_primitive_bounds() {
     }
     assert_eq!(
         unsafe {
-            actor::get_render_extent(
-                &svc,
-                actor,
-                (&mut extent as *mut FVector).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_render_extent(&svc, actor, (&mut extent as *mut FVector).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
     assert_eq!(context.primitive, world.brush);
 
     let mut skeletal: USkeletalMesh = unsafe { std::mem::zeroed() };
-    skeletal.bounding_box_sum.min = FVector {
-        x: -2.0,
-        y: -3.0,
-        z: -4.0,
-    };
-    skeletal.bounding_box_sum.max = FVector {
-        x: 2.0,
-        y: 3.0,
-        z: 4.0,
-    };
+    skeletal.bounding_box_sum.min = FVector { x: -2.0, y: -3.0, z: -4.0 };
+    skeletal.bounding_box_sum.max = FVector { x: 2.0, y: 3.0, z: 4.0 };
     assert!(!context.skeletal);
     context.skeletal = true;
     unsafe { (*actor).mesh = (&mut skeletal as *mut USkeletalMesh).cast() };
     assert_eq!(
         unsafe {
-            actor::get_render_extent(
-                &svc,
-                actor,
-                (&mut extent as *mut FVector).cast(),
-                &box_services,
-            )
-            .expect("checked actor call")
+            actor::get_render_extent(&svc, actor, (&mut extent as *mut FVector).cast(), &box_services)
+                .expect("checked actor call")
         },
         0
     );
@@ -2194,15 +1912,11 @@ fn script_set_base_default_notifies_actor() {
     let world = fresh(&mut rig, false);
     let svc = services();
     let actor = world.self_ as *mut AActor;
-    unsafe {
-        actor::set_base(&svc, actor, world.base as *mut AActor, true).expect("checked actor call")
-    };
+    unsafe { actor::set_base(&svc, actor, world.base as *mut AActor, true).expect("checked actor call") };
 
     let events = LOG.with(|log| log.borrow().clone());
     assert!(
-        events
-            .iter()
-            .any(|line| line == "hook event self BaseChange null"),
+        events.iter().any(|line| line == "hook event self BaseChange null"),
         "default script SetBase must notify the actor: {events:?}"
     );
 }
@@ -2241,26 +1955,12 @@ fn fast_trace_forwards_end_and_start_and_preserves_blocked_result() {
         context: (&mut context as *mut FastTraceContext).cast(),
         fast_line_check: script_fast_line_check,
     };
-    let trace_end = FVector {
-        x: 23.0,
-        y: -8.0,
-        z: 11.0,
-    };
-    let trace_start = FVector {
-        x: -4.0,
-        y: 6.0,
-        z: 9.0,
-    };
+    let trace_end = FVector { x: 23.0, y: -8.0, z: 11.0 };
+    let trace_start = FVector { x: -4.0, y: 6.0, z: 9.0 };
     let mut result = 1u32;
     assert_eq!(
         unsafe {
-            actor::exec_fast_trace(
-                actor,
-                trace_end,
-                trace_start,
-                (&mut result as *mut u32).cast(),
-                &services,
-            )
+            actor::exec_fast_trace(actor, trace_end, trace_start, (&mut result as *mut u32).cast(), &services)
         },
         0
     );
@@ -2291,10 +1991,7 @@ unsafe extern "C" fn script_get_sound_duration(
 
 #[test]
 fn sound_duration_is_zero_without_sound_and_queried_with_sound() {
-    let mut context = SoundDurationContext {
-        duration: 7.75,
-        ..SoundDurationContext::default()
-    };
+    let mut context = SoundDurationContext { duration: 7.75, ..SoundDurationContext::default() };
     let services = actor::Hp2ActorSoundDurationServices {
         context: (&mut context as *mut SoundDurationContext).cast(),
         get_duration: script_get_sound_duration,
@@ -2302,11 +1999,7 @@ fn sound_duration_is_zero_without_sound_and_queried_with_sound() {
     let mut result = -1.0f32;
     assert_eq!(
         unsafe {
-            actor::exec_get_sound_duration(
-                std::ptr::null_mut(),
-                (&mut result as *mut f32).cast(),
-                &services,
-            )
+            actor::exec_get_sound_duration(std::ptr::null_mut(), (&mut result as *mut f32).cast(), &services)
         },
         0
     );
@@ -2315,9 +2008,7 @@ fn sound_duration_is_zero_without_sound_and_queried_with_sound() {
 
     let sound = 0x1000usize as *mut c_void;
     assert_eq!(
-        unsafe {
-            actor::exec_get_sound_duration(sound, (&mut result as *mut f32).cast(), &services)
-        },
+        unsafe { actor::exec_get_sound_duration(sound, (&mut result as *mut f32).cast(), &services) },
         0
     );
     assert_eq!(result, 7.75);
@@ -2373,11 +2064,7 @@ struct LatentContext {
     calls: usize,
 }
 
-unsafe extern "C" fn set_latent_action(
-    context: *mut c_void,
-    actor: *mut c_void,
-    action: i32,
-) -> i32 {
+unsafe extern "C" fn set_latent_action(context: *mut c_void, actor: *mut c_void, action: i32) -> i32 {
     let context = unsafe { &mut *context.cast::<LatentContext>() };
     context.actor = actor as usize;
     context.action = action;
@@ -2399,10 +2086,7 @@ fn sleep_sets_latent_state_and_poll_awakens_only_below_half_a_tick() {
     unsafe {
         assert_eq!(actor::exec_sleep(actor_ptr, 1.25, 17, &services), 0);
         assert_eq!((*actor_ptr).latent_float, 1.25);
-        assert_eq!(
-            (context.actor, context.action, context.calls),
-            (actor_ptr as usize, 17, 1)
-        );
+        assert_eq!((context.actor, context.action, context.calls), (actor_ptr as usize, 17, 1));
 
         (*actor_ptr).latent_float = 0.75;
         assert_eq!(actor::poll_sleep(actor_ptr, 0.5, &services), 0);
@@ -2411,10 +2095,7 @@ fn sleep_sets_latent_state_and_poll_awakens_only_below_half_a_tick() {
 
         assert_eq!(actor::poll_sleep(actor_ptr, 0.2, &services), 0);
         assert!(((*actor_ptr).latent_float - 0.05).abs() < f32::EPSILON);
-        assert_eq!(
-            (context.actor, context.action, context.calls),
-            (actor_ptr as usize, 0, 2)
-        );
+        assert_eq!((context.actor, context.action, context.calls), (actor_ptr as usize, 0, 2));
     }
 }
 
@@ -2430,14 +2111,8 @@ fn finish_interpolation_sets_and_clears_latent_state_on_completion() {
     };
 
     unsafe {
-        assert_eq!(
-            actor::exec_finish_interpolation(actor_ptr, 29, &services),
-            0
-        );
-        assert_eq!(
-            (context.actor, context.action, context.calls),
-            (actor_ptr as usize, 29, 1)
-        );
+        assert_eq!(actor::exec_finish_interpolation(actor_ptr, 29, &services), 0);
+        assert_eq!((context.actor, context.action, context.calls), (actor_ptr as usize, 29, 1));
 
         (*actor_ptr).set_b_interpolating(true);
         assert_eq!(actor::poll_finish_interpolation(actor_ptr, &services), 0);
@@ -2445,10 +2120,7 @@ fn finish_interpolation_sets_and_clears_latent_state_on_completion() {
 
         (*actor_ptr).set_b_interpolating(false);
         assert_eq!(actor::poll_finish_interpolation(actor_ptr, &services), 0);
-        assert_eq!(
-            (context.actor, context.action, context.calls),
-            (actor_ptr as usize, 0, 2)
-        );
+        assert_eq!((context.actor, context.action, context.calls), (actor_ptr as usize, 0, 2));
     }
 }
 
@@ -2470,10 +2142,7 @@ fn poll_finish_anim_clears_latent_action_only_after_animation_is_finished() {
 
         (*actor_ptr).set_b_anim_finished(true);
         assert_eq!(actor::poll_finish_anim(actor_ptr, &services), 0);
-        assert_eq!(
-            (context.actor, context.action, context.calls),
-            (actor_ptr as usize, 0, 1)
-        );
+        assert_eq!((context.actor, context.action, context.calls), (actor_ptr as usize, 0, 1));
     }
 }
 
@@ -2512,10 +2181,7 @@ fn finish_anim_selects_matching_auxiliary_channel_and_schedules_completion() {
     let channel = rig.obj("channel", "AAnimChannel") as *mut AActor;
     let mut channels = [channel.cast::<c_void>()];
     let mut bone = 1u32;
-    let mut bone_context = FinishAnimContext {
-        bone_index: 4,
-        ..FinishAnimContext::default()
-    };
+    let mut bone_context = FinishAnimContext { bone_index: 4, ..FinishAnimContext::default() };
     let bone_services = hp2_engine::actor_anim::Hp2ActorBoneNumberServices {
         context: (&mut bone_context as *mut FinishAnimContext).cast(),
         mesh_is_skeletal: finish_mesh_is_skeletal,
@@ -2555,18 +2221,11 @@ fn finish_anim_selects_matching_auxiliary_channel_and_schedules_completion() {
         assert!(!(*channel).b_anim_loop());
         assert!(!(*channel).b_anim_finished());
         assert_eq!(
-            (
-                latent_context.actor,
-                latent_context.action,
-                latent_context.calls
-            ),
+            (latent_context.actor, latent_context.action, latent_context.calls),
             (channel as usize, 47, 1)
         );
 
-        let mut missing_bone_context = FinishAnimContext {
-            bone_index: 9,
-            ..FinishAnimContext::default()
-        };
+        let mut missing_bone_context = FinishAnimContext { bone_index: 9, ..FinishAnimContext::default() };
         let missing_bone_services = hp2_engine::actor_anim::Hp2ActorBoneNumberServices {
             context: (&mut missing_bone_context as *mut FinishAnimContext).cast(),
             mesh_is_skeletal: finish_mesh_is_skeletal,
@@ -2647,11 +2306,7 @@ mod levact_script {
 
     impl Default for Script {
         fn default() -> Self {
-            let zero = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            };
+            let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
             Script {
                 move_actor_calls: Vec::new(),
                 move_actor_result: 0,
@@ -2678,11 +2333,7 @@ mod levact_script {
     }
 
     pub fn with_script<R>(f: impl FnOnce(&mut Script) -> R) -> R {
-        SCRIPT.with(|s| {
-            f(s.borrow_mut()
-                .as_mut()
-                .expect("levact_script::begin() first"))
-        })
+        SCRIPT.with(|s| f(s.borrow_mut().as_mut().expect("levact_script::begin() first")))
     }
 
     unsafe extern "C" fn svc_move_actor(
@@ -2779,11 +2430,7 @@ mod levact_script {
         unsafe { *result = 0 };
         1
     }
-    unsafe extern "C" fn unused_pair_result(
-        _: *mut c_void,
-        _: *mut c_void,
-        result: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn unused_pair_result(_: *mut c_void, _: *mut c_void, result: *mut i32) -> i32 {
         unsafe { *result = 0 };
         1
     }
@@ -2871,18 +2518,10 @@ mod levact_script {
     unsafe extern "C" fn unused_end_touch(_: *mut c_void, _: *mut c_void, _: i32) -> i32 {
         1
     }
-    unsafe extern "C" fn unused_collision_box(
-        _: *mut c_void,
-        _: *mut FVector,
-        _: *mut FVector,
-    ) -> i32 {
+    unsafe extern "C" fn unused_collision_box(_: *mut c_void, _: *mut FVector, _: *mut FVector) -> i32 {
         1
     }
-    unsafe extern "C" fn unused_move_smooth(
-        _: *mut c_void,
-        _: *const FVector,
-        result: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn unused_move_smooth(_: *mut c_void, _: *const FVector, result: *mut i32) -> i32 {
         unsafe { *result = 0 };
         1
     }
@@ -2890,12 +2529,7 @@ mod levact_script {
         unsafe { *result = 0 };
         1
     }
-    unsafe extern "C" fn unused_set_actor_zone(
-        _: *mut c_void,
-        _: *mut c_void,
-        _: i32,
-        _: i32,
-    ) -> i32 {
+    unsafe extern "C" fn unused_set_actor_zone(_: *mut c_void, _: *mut c_void, _: i32, _: i32) -> i32 {
         1
     }
     unsafe extern "C" fn unused_multi_line_check(
@@ -3036,21 +2670,12 @@ fn script_move_uses_move_actor_defaults() {
 
     let mut actor: AActor = unsafe { std::mem::zeroed() };
     actor.x_level = 0x1000 as *mut c_void;
-    actor.rotation = FRotator {
-        pitch: 11,
-        yaw: 22,
-        roll: 33,
-    };
-    let delta = FVector {
-        x: 4.0,
-        y: -5.0,
-        z: 6.0,
-    };
+    actor.rotation = FRotator { pitch: 11, yaw: 22, roll: 33 };
+    let delta = FVector { x: 4.0, y: -5.0, z: 6.0 };
     levact_script::with_script(|s| s.move_actor_result = 1);
 
     let mut out_result: u32 = 0xffff_ffff;
-    let status =
-        unsafe { actor::exec_move(&mut actor, delta, (&mut out_result as *mut u32).cast()) };
+    let status = unsafe { actor::exec_move(&mut actor, delta, (&mut out_result as *mut u32).cast()) };
     assert_eq!(status, 0);
     assert_eq!(out_result, 1, "UBOOL result must mirror MoveActor's return");
 
@@ -3066,12 +2691,7 @@ fn script_move_uses_move_actor_defaults() {
             "execMove passes the actor's own Rotation, not a zero rotation"
         );
         assert_eq!(
-            (
-                call.test,
-                call.ignore_pawns,
-                call.ignore_bases,
-                call.no_fail
-            ),
+            (call.test, call.ignore_pawns, call.ignore_bases, call.no_fail),
             (0, 0, 0, 0),
             "MoveActor's declared defaults"
         );
@@ -3091,36 +2711,22 @@ fn script_set_location_uses_far_move_defaults() {
 
     let mut actor: AActor = unsafe { std::mem::zeroed() };
     actor.x_level = 0x2000 as *mut c_void;
-    let destination = FVector {
-        x: -1.0,
-        y: 2.0,
-        z: -3.0,
-    };
+    let destination = FVector { x: -1.0, y: 2.0, z: -3.0 };
     levact_script::with_script(|s| s.far_move_result = 1);
 
     let mut out_result: u32 = 0xffff_ffff;
     let status = unsafe { actor::exec_set_location(&mut actor, &destination, &mut out_result) }
         .expect("checked actor call");
     assert_eq!(status, 0);
-    assert_eq!(
-        out_result, 1,
-        "UBOOL result must mirror FarMoveActor's return"
-    );
+    assert_eq!(out_result, 1, "UBOOL result must mirror FarMoveActor's return");
 
     levact_script::with_script(|s| {
         assert_eq!(s.far_move_calls.len(), 1, "exactly one FarMoveActor call");
         let call = s.far_move_calls[0];
         assert_eq!(call.level, 0x2000);
         assert_eq!(call.actor, &actor as *const AActor as usize);
-        assert_eq!(
-            (call.destination.x, call.destination.y, call.destination.z),
-            (-1.0, 2.0, -3.0)
-        );
-        assert_eq!(
-            (call.test, call.no_check),
-            (0, 0),
-            "FarMoveActor's declared defaults"
-        );
+        assert_eq!((call.destination.x, call.destination.y, call.destination.z), (-1.0, 2.0, -3.0));
+        assert_eq!((call.test, call.no_check), (0, 0), "FarMoveActor's declared defaults");
     });
 }
 
@@ -3139,26 +2745,13 @@ fn script_set_rotation_preserves_move_actor_defaults() {
 
     let mut actor: AActor = unsafe { std::mem::zeroed() };
     actor.x_level = 0x3000 as *mut c_void;
-    actor.rotation = FRotator {
-        pitch: 99,
-        yaw: 98,
-        roll: 97,
-    };
-    let new_rotation = FRotator {
-        pitch: 1,
-        yaw: 2,
-        roll: 3,
-    };
+    actor.rotation = FRotator { pitch: 99, yaw: 98, roll: 97 };
+    let new_rotation = FRotator { pitch: 1, yaw: 2, roll: 3 };
     levact_script::with_script(|s| s.move_actor_result = 1);
 
     let mut out_result: u32 = 0xffff_ffff;
-    let status = unsafe {
-        actor::exec_set_rotation(
-            &mut actor,
-            new_rotation,
-            (&mut out_result as *mut u32).cast(),
-        )
-    };
+    let status =
+        unsafe { actor::exec_set_rotation(&mut actor, new_rotation, (&mut out_result as *mut u32).cast()) };
     assert_eq!(status, 0);
     assert_eq!(out_result, 1, "UBOOL result must mirror MoveActor's return");
 
@@ -3178,12 +2771,7 @@ fn script_set_rotation_preserves_move_actor_defaults() {
             "execSetRotation passes NewRotation, not the actor's current Rotation"
         );
         assert_eq!(
-            (
-                call.test,
-                call.ignore_pawns,
-                call.ignore_bases,
-                call.no_fail
-            ),
+            (call.test, call.ignore_pawns, call.ignore_bases, call.no_fail),
             (0, 0, 0, 0),
             "same MoveActor defaults as execMove"
         );
@@ -3214,32 +2802,12 @@ fn trace_selects_visibility_or_all_colliding_flags() {
 
     let mut actor: AActor = unsafe { std::mem::zeroed() };
     actor.x_level = 0x4000 as *mut c_void;
-    let trace_end = FVector {
-        x: 10.0,
-        y: 20.0,
-        z: 30.0,
-    };
-    let trace_start = FVector {
-        x: 1.0,
-        y: 2.0,
-        z: 3.0,
-    };
-    let trace_extent = FVector {
-        x: 0.5,
-        y: 0.5,
-        z: 0.5,
-    };
+    let trace_end = FVector { x: 10.0, y: 20.0, z: 30.0 };
+    let trace_start = FVector { x: 1.0, y: 2.0, z: 3.0 };
+    let trace_extent = FVector { x: 0.5, y: 0.5, z: 0.5 };
     let scripted_actor = 0x5000 as *mut c_void;
-    let scripted_location = FVector {
-        x: 7.0,
-        y: 8.0,
-        z: 9.0,
-    };
-    let scripted_normal = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 1.0,
-    };
+    let scripted_location = FVector { x: 7.0, y: 8.0, z: 9.0 };
+    let scripted_normal = FVector { x: 0.0, y: 0.0, z: 1.0 };
     levact_script::with_script(|s| {
         s.single_line_result = 0;
         s.single_line_actor = scripted_actor;
@@ -3264,10 +2832,7 @@ fn trace_selects_visibility_or_all_colliding_flags() {
         )
     };
     assert_eq!(status, 0);
-    assert_eq!(
-        out_actor, scripted_actor,
-        "Hit.Actor must be written to Result"
-    );
+    assert_eq!(out_actor, scripted_actor, "Hit.Actor must be written to Result");
     assert_eq!(
         (out_location.x, out_location.y, out_location.z),
         (7.0, 8.0, 9.0),
@@ -3313,14 +2878,8 @@ fn trace_selects_visibility_or_all_colliding_flags() {
             assert_eq!(call.source, &actor as *const AActor as usize);
             assert_eq!((call.end.x, call.end.y, call.end.z), (10.0, 20.0, 30.0));
             assert_eq!((call.start.x, call.start.y, call.start.z), (1.0, 2.0, 3.0));
-            assert_eq!(
-                (call.extent.x, call.extent.y, call.extent.z),
-                (0.5, 0.5, 0.5)
-            );
-            assert_eq!(
-                call.extra_node_flags, 0,
-                "execTrace never sets extra node flags"
-            );
+            assert_eq!((call.extent.x, call.extent.y, call.extent.z), (0.5, 0.5, 0.5));
+            assert_eq!(call.extra_node_flags, 0, "execTrace never sets extra node flags");
         }
     });
 }
@@ -3373,11 +2932,7 @@ mod play_anim_contracts {
         status
     }
 
-    unsafe extern "C" fn default_animation(
-        p: *mut c_void,
-        _: *mut c_void,
-        out: *mut *mut c_void,
-    ) -> i32 {
+    unsafe extern "C" fn default_animation(p: *mut c_void, _: *mut c_void, out: *mut *mut c_void) -> i32 {
         let (_, status) = unsafe { context(p, "default") };
         unsafe {
             out.write(0x4000usize as *mut c_void);
@@ -3411,12 +2966,7 @@ mod play_anim_contracts {
         status
     }
 
-    unsafe extern "C" fn bone(
-        p: *mut c_void,
-        _: *mut c_void,
-        _: *mut c_void,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn bone(p: *mut c_void, _: *mut c_void, _: *mut c_void, out: *mut i32) -> i32 {
         let (c, status) = unsafe { context(p, "bone") };
         unsafe {
             out.write(c.bone);
@@ -3461,11 +3011,7 @@ mod play_anim_contracts {
             let actor = actor.cast::<AActor>();
             let mut aux = ptr::addr_of!((*actor).aux_anims).read_unaligned();
             let data = aux.data.cast::<*mut AActor>();
-            ptr::copy(
-                data.add(index as usize + 1),
-                data.add(index as usize),
-                (aux.num - index - 1) as usize,
-            );
+            ptr::copy(data.add(index as usize + 1), data.add(index as usize), (aux.num - index - 1) as usize);
             aux.num -= 1;
             (*actor).aux_anims = aux;
         }
@@ -3484,14 +3030,8 @@ mod play_anim_contracts {
     ) -> i32 {
         let (c, status) = unsafe { context(p, "play") };
         unsafe {
-            c.played = Some((
-                channel as usize,
-                name.cast::<u32>().read_unaligned(),
-                looping,
-                rate,
-                tween,
-                min,
-            ));
+            c.played =
+                Some((channel as usize, name.cast::<u32>().read_unaligned(), looping, rate, tween, min));
             out.write(c.channel_result);
         }
         status
@@ -3504,11 +3044,7 @@ mod play_anim_contracts {
         missing_mesh: i32,
     ) -> i32 {
         let (c, status) = unsafe { context(p, "log") };
-        c.logs.push((
-            actor as usize,
-            unsafe { name.cast::<u32>().read_unaligned() },
-            missing_mesh,
-        ));
+        c.logs.push((actor as usize, unsafe { name.cast::<u32>().read_unaligned() }, missing_mesh));
         status
     }
 
@@ -3637,22 +3173,16 @@ mod play_anim_contracts {
 
     #[test]
     fn play_anim_defaults_tween_modes_and_replication_sentinel() {
-        for (tween, tween_rate, alpha) in [
-            (-1.0, 2.0, 0.0),
-            (0.25, 4.0, 0.0),
-            (0.0, 0.0, 1.0),
-            (f32::NAN, 0.0, 1.0),
-        ] {
+        for (tween, tween_rate, alpha) in
+            [(-1.0, 2.0, 0.0), (0.25, 4.0, 0.0), (0.0, 0.0, 1.0), (f32::NAN, 0.0, 1.0)]
+        {
             let mut c = Case::new();
             c.actor.set_b_anim_finished(true);
             c.actor.set_b_anim_by_owner(true);
             c.actor.anim_frame = 0.7;
             assert_eq!(c.run(SEQUENCE, 0, 1.0, tween, 0.0, 0, 0), (0, 1));
             assert_eq!(c.actor.anim_sequence, SEQUENCE.to_ne_bytes());
-            assert_eq!(
-                (c.actor.anim_rate, c.actor.anim_last, c.actor.anim_min_rate),
-                (2.0, 0.75, 0.0)
-            );
+            assert_eq!((c.actor.anim_rate, c.actor.anim_last, c.actor.anim_min_rate), (2.0, 0.75, 0.0));
             assert_eq!(
                 (c.actor.anim_frame, c.actor.tween_rate, c.actor.tween_alpha),
                 (0.0, tween_rate, alpha)
@@ -3661,15 +3191,7 @@ mod play_anim_contracts {
             assert!(!c.actor.b_anim_loop());
             assert!(!c.actor.b_anim_finished());
             assert!(c.actor.b_anim_by_owner());
-            assert_eq!(
-                c.sim(),
-                FPlane {
-                    x: 0.0,
-                    y: 10000.0,
-                    z: 1000.0 * tween_rate,
-                    w: -7500.0
-                }
-            );
+            assert_eq!(c.sim(), FPlane { x: 0.0, y: 10000.0, z: 1000.0 * tween_rate, w: -7500.0 });
             assert_eq!(c.run(SEQUENCE, 0, 1.0, tween, 0.0, 0, 0), (0, 1));
             assert_eq!(c.sim().w, -7499.0);
             assert_eq!(c.run(SEQUENCE, 0, 1.0, tween, 0.0, 0, 0), (0, 1));
@@ -3682,36 +3204,24 @@ mod play_anim_contracts {
         let mut c = Case::new();
         c.sequence.num_frames = 1;
         assert_eq!(c.run(SEQUENCE, 1, 3.0, 0.5, 0.2, 1, 0), (0, 1));
-        assert_eq!(
-            (c.actor.anim_last, c.actor.anim_rate, c.actor.anim_min_rate),
-            (0.0, 0.0, 0.0)
-        );
+        assert_eq!((c.actor.anim_last, c.actor.anim_rate, c.actor.anim_min_rate), (0.0, 0.0, 0.0));
         assert!(c.actor.b_anim_loop());
         assert!(!c.actor.b_anim_notify());
         assert_eq!((c.actor.tween_rate, c.actor.tween_alpha), (2.0, 0.0));
         // Even a one-frame loop takes the fast path while still tweening.
         assert_eq!(c.run(SEQUENCE, 1, 3.0, 9.0, 0.25, 1, 0), (0, 1));
-        assert_eq!(
-            (c.actor.anim_rate, c.actor.anim_min_rate, c.actor.tween_rate),
-            (24.0, 2.0, 2.0)
-        );
+        assert_eq!((c.actor.anim_rate, c.actor.anim_min_rate, c.actor.tween_rate), (24.0, 2.0, 2.0));
         c.actor.set_b_anim_notify(true);
         assert_eq!(c.run(0, 1, 7.0, 0.0, 3.0, 1, 0), (0, 1));
         assert_eq!(c.actor.anim_sequence, [0; 4]);
         assert!(!c.actor.b_anim_loop());
         assert!(!c.actor.b_anim_notify());
-        assert_eq!(
-            (c.actor.anim_rate, c.actor.tween_rate, c.actor.tween_alpha),
-            (0.0, 0.0, 1.0)
-        );
+        assert_eq!((c.actor.anim_rate, c.actor.tween_rate, c.actor.tween_alpha), (0.0, 0.0, 1.0));
         assert_eq!(c.run(0, 1, 7.0, 0.0, 3.0, 1, 0), (0, 1));
         assert_eq!(c.sim().w, 0.0); // Input bLoop, not the cleared bAnimLoop bit.
         c.sequence.num_frames = 4;
         assert_eq!(c.run(SEQUENCE, 0, 0.0, 0.5, 0.0, 0, 0), (0, 1));
-        assert_eq!(
-            (c.actor.anim_rate, c.actor.anim_last, c.actor.tween_rate),
-            (0.0, 0.75, 2.0)
-        );
+        assert_eq!((c.actor.anim_rate, c.actor.anim_last, c.actor.tween_rate), (0.0, 0.75, 2.0));
         assert!(c.actor.b_anim_notify());
     }
 
@@ -3725,42 +3235,21 @@ mod play_anim_contracts {
         c.actor.tween_alpha = 0.3;
         c.actor.set_b_anim_notify(false);
         c.actor.set_b_anim_finished(true);
-        c.actor.sim_anim = FPlane {
-            x: 9.0,
-            y: 100000.0,
-            z: 11.0,
-            w: -7500.0,
-        };
+        c.actor.sim_anim = FPlane { x: 9.0, y: 100000.0, z: 11.0, w: -7500.0 };
         assert_eq!(c.run(SEQUENCE, 1, 10.0, 9.0, 0.25, 0, 0), (0, 1));
         assert_eq!(
-            (
-                c.actor.anim_frame,
-                c.actor.anim_last,
-                c.actor.tween_rate,
-                c.actor.tween_alpha
-            ),
+            (c.actor.anim_frame, c.actor.anim_last, c.actor.tween_rate, c.actor.tween_alpha),
             (0.4, 0.6, 4.0, 0.3)
         );
         assert_eq!((c.actor.anim_rate, c.actor.anim_min_rate), (20.0, 0.5));
         assert!(!c.actor.b_anim_notify());
         assert!(!c.actor.b_anim_finished());
-        assert_eq!(
-            c.sim(),
-            FPlane {
-                x: 9.0,
-                y: 100000.0,
-                z: 11.0,
-                w: -7499.0
-            }
-        );
+        assert_eq!(c.sim(), FPlane { x: 9.0, y: 100000.0, z: 11.0, w: -7499.0 });
         // A stopped loop must restart, rather than take the fast path.
         c.actor.anim_rate = 0.0;
         c.actor.tween_rate = 0.0;
         assert_eq!(c.run(SEQUENCE, 1, 1.0, -1.0, 0.0, 1, 0), (0, 1));
-        assert_eq!(
-            (c.actor.anim_frame, c.actor.anim_last, c.actor.tween_alpha),
-            (0.0, 0.75, 0.0)
-        );
+        assert_eq!((c.actor.anim_frame, c.actor.anim_last, c.actor.tween_alpha), (0.0, 0.75, 0.0));
         assert!(c.actor.b_anim_notify());
         // Negative replication rates are not clamped from below.
         assert_eq!(c.run(SEQUENCE, 0, -10.0, 0.0, -0.5, 1, 0), (0, 1));
@@ -3774,17 +3263,7 @@ mod play_anim_contracts {
         assert_eq!(c.run(SEQUENCE, 0, 1.0, -1.0, 0.0, 1, MOVE), (0, 1));
         assert!(c.actor.b_anim_move());
         assert!(!c.context.events.contains(&"load"));
-        assert_eq!(
-            c.context.events,
-            [
-                "skeletal",
-                "move",
-                "skeletal",
-                "animation",
-                "default",
-                "find"
-            ]
-        );
+        assert_eq!(c.context.events, ["skeletal", "move", "skeletal", "animation", "default", "find"]);
         c.context.skeletal = false;
         assert_eq!(c.run(SEQUENCE, 0, 1.0, -1.0, 0.0, 1, BONE), (0, 1));
         assert!(!c.actor.b_anim_move());
@@ -3801,18 +3280,9 @@ mod play_anim_contracts {
             c.context.channel_result = result;
             c.actor.anim_frame = 0.6;
             assert_eq!(c.run(SEQUENCE, 1, 1.5, 0.25, 0.1, 1, BONE), (0, result));
-            assert_eq!(
-                c.context.created,
-                Some((&*c.actor as *const AActor as usize, 1, BONE))
-            );
-            assert_eq!(
-                c.context.played,
-                Some((0x2000, SEQUENCE, 1, 1.5, 0.25, 0.1))
-            );
-            assert_eq!(
-                c.context.events,
-                ["skeletal", "move", "load", "create", "play"]
-            );
+            assert_eq!(c.context.created, Some((&*c.actor as *const AActor as usize, 1, BONE)));
+            assert_eq!(c.context.played, Some((0x2000, SEQUENCE, 1, 1.5, 0.25, 0.1)));
+            assert_eq!(c.context.events, ["skeletal", "move", "load", "create", "play"]);
             assert_eq!({ c.actor.anim_frame }, 0.6);
         }
         let mut c = Case::new();
@@ -3822,16 +3292,8 @@ mod play_anim_contracts {
         assert_eq!(c.context.destroyed, [0]);
         assert_eq!(c.actor.anim_sequence, SEQUENCE.to_ne_bytes());
         assert!(
-            c.context
-                .events
-                .iter()
-                .position(|e| *e == "create")
-                .unwrap()
-                < c.context
-                    .events
-                    .iter()
-                    .position(|e| *e == "destroy")
-                    .unwrap()
+            c.context.events.iter().position(|e| *e == "create").unwrap()
+                < c.context.events.iter().position(|e| *e == "destroy").unwrap()
         );
     }
 
@@ -3881,10 +3343,7 @@ mod play_anim_contracts {
         assert_eq!(c.channels[2].anim_sequence, SEQUENCE.to_ne_bytes());
         assert_eq!(c.channels[3].anim_sequence, SEQUENCE.to_ne_bytes());
         assert_eq!({ c.actor.anim_frame }, 0.4);
-        assert_eq!(
-            c.context.logs,
-            [(&*c.actor as *const AActor as usize, SEQUENCE, 0)]
-        );
+        assert_eq!(c.context.logs, [(&*c.actor as *const AActor as usize, SEQUENCE, 0)]);
         c.context.events.clear();
         c.actor.mesh = ptr::null_mut();
         c.actor.set_b_anim_move(true);
@@ -3956,19 +3415,11 @@ mod play_anim_contracts {
     }
 }
 
-unsafe extern "C" fn checked_end_touch(
-    actor: *mut c_void,
-    other: *mut c_void,
-    no_notify: i32,
-) -> i32 {
+unsafe extern "C" fn checked_end_touch(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32 {
     unsafe { hp2_engine::actor::end_touch(&services(), actor.cast(), other.cast(), no_notify) }
         .map_or_else(|status| status, |()| 0)
 }
-unsafe extern "C" fn checked_touch_to(
-    actor: *mut c_void,
-    other: *mut c_void,
-    out_value: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_touch_to(actor: *mut c_void, other: *mut c_void, out_value: *mut i32) -> i32 {
     match unsafe { hp2_engine::actor::touch_to(&services(), actor.cast(), other.cast()) } {
         Ok(value) => {
             unsafe { out_value.write(value) };

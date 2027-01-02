@@ -38,9 +38,8 @@ use std::mem::zeroed;
 use std::ptr::{copy, null_mut};
 
 use hp2_abi::engine::generated::{
-    AActor, CFSkelHeader, FAnalogTrack, FBox, FMeshAnimSeq, FMeshBone, FMeshFace, FNamedBone,
-    FPlace, MotionChunk, TArrayRaw, TRefArrayRaw, UAnimation, USkeletalMesh, VBoneInfIndex,
-    VBoneInfluence,
+    AActor, CFSkelHeader, FAnalogTrack, FBox, FMeshAnimSeq, FMeshBone, FMeshFace, FNamedBone, FPlace,
+    MotionChunk, TArrayRaw, TRefArrayRaw, UAnimation, USkeletalMesh, VBoneInfIndex, VBoneInfluence,
 };
 use hp2_abi::{FCoords, FPlane, FVector};
 use hp2_engine::skeletal::{self, AnimVec, SkelError, SkelHost, SkelResult};
@@ -63,11 +62,7 @@ const TRIG_ENTRIES: usize = 16384;
 fn ulp_distance(a: f32, b: f32) -> u32 {
     // Map sign-magnitude bits onto a monotonic unsigned line.
     let ord = |x: u32| {
-        if x & 0x8000_0000 != 0 {
-            !x
-        } else {
-            x | 0x8000_0000
-        }
+        if x & 0x8000_0000 != 0 { !x } else { x | 0x8000_0000 }
     };
     ord(a.to_bits()).abs_diff(ord(b.to_bits()))
 }
@@ -119,27 +114,18 @@ struct Line<'a> {
 impl<'a> Line<'a> {
     fn new(text: &'a str) -> Self {
         let mut it = text.split_whitespace();
-        let case = it
-            .next()
-            .and_then(|w| w.parse().ok())
-            .unwrap_or_else(|| panic!("missing case index: {text}"));
-        Line {
-            it,
-            case,
-            misses: Vec::new(),
-        }
+        let case =
+            it.next().and_then(|w| w.parse().ok()).unwrap_or_else(|| panic!("missing case index: {text}"));
+        Line { it, case, misses: Vec::new() }
     }
 
     fn word(&mut self) -> &'a str {
-        self.it
-            .next()
-            .unwrap_or_else(|| panic!("case {}: fixture line ends early", self.case))
+        self.it.next().unwrap_or_else(|| panic!("case {}: fixture line ends early", self.case))
     }
 
     fn int(&mut self) -> i64 {
         let w = self.word();
-        w.parse()
-            .unwrap_or_else(|e| panic!("case {}: bad int {w}: {e}", self.case))
+        w.parse().unwrap_or_else(|e| panic!("case {}: bad int {w}: {e}", self.case))
     }
 
     fn bits(&mut self) -> f32 {
@@ -154,11 +140,7 @@ impl<'a> Line<'a> {
     }
 
     fn vec(&mut self) -> FVector {
-        FVector {
-            x: self.bits(),
-            y: self.bits(),
-            z: self.bits(),
-        }
+        FVector { x: self.bits(), y: self.bits(), z: self.bits() }
     }
 
     fn quat4(&mut self) -> [f32; 4] {
@@ -166,11 +148,7 @@ impl<'a> Line<'a> {
     }
 
     fn anim_vec(&mut self) -> AnimVec {
-        AnimVec {
-            x: self.int() as i16,
-            y: self.int() as i16,
-            z: self.int() as i16,
-        }
+        AnimVec { x: self.int() as i16, y: self.int() as i16, z: self.int() as i16 }
     }
 
     /// `pn`: an FName printed as its index; the mirror stores the index as LE bytes.
@@ -179,12 +157,7 @@ impl<'a> Line<'a> {
     }
 
     fn coords(&mut self) -> FCoords {
-        FCoords {
-            origin: self.vec(),
-            x_axis: self.vec(),
-            y_axis: self.vec(),
-            z_axis: self.vec(),
-        }
+        FCoords { origin: self.vec(), x_axis: self.vec(), y_axis: self.vec(), z_axis: self.vec() }
     }
 
     fn fbox(&mut self) -> FBox {
@@ -237,16 +210,9 @@ impl<'a> Line<'a> {
 
     /// Checks the line is fully consumed and returns this case's mismatches, prefixed with the case index.
     fn end(mut self) -> Vec<String> {
-        assert!(
-            self.it.next().is_none(),
-            "case {}: trailing tokens in fixture line",
-            self.case
-        );
+        assert!(self.it.next().is_none(), "case {}: trailing tokens in fixture line", self.case);
         let case = self.case;
-        self.misses
-            .into_iter()
-            .map(|m| format!("case {case}: {m}"))
-            .collect()
+        self.misses.into_iter().map(|m| format!("case {case}: {m}")).collect()
     }
 }
 
@@ -261,11 +227,7 @@ struct Host<'a> {
 
 impl<'a> Host<'a> {
     fn new(trig: &'a [f32]) -> Self {
-        Host {
-            trig,
-            blocks: RefCell::new(HashMap::new()),
-            destroyed: RefCell::new(Vec::new()),
-        }
+        Host { trig, blocks: RefCell::new(HashMap::new()), destroyed: RefCell::new(Vec::new()) }
     }
 
     fn keep<T: 'static>(&self, v: T) -> *mut T {
@@ -275,11 +237,7 @@ impl<'a> Host<'a> {
     fn array<T: 'static>(&self, v: Vec<T>) -> TArrayRaw {
         let mut v = std::mem::ManuallyDrop::new(v);
         let num = v.len() as i32;
-        TArrayRaw {
-            data: v.as_mut_ptr().cast::<c_void>(),
-            num,
-            max: num,
-        }
+        TArrayRaw { data: v.as_mut_ptr().cast::<c_void>(), num, max: num }
     }
 
     fn tref<T: 'static>(&self, v: Vec<T>) -> TRefArrayRaw {
@@ -348,23 +306,14 @@ impl SkelHost for Host<'_> {
             let base = arr.data.cast::<*mut AActor>();
             assert!(index < arr.num as usize, "remove_aux index out of range");
             self.destroyed.borrow_mut().push(channel as usize);
-            copy(
-                base.add(index + 1),
-                base.add(index),
-                arr.num as usize - index - 1,
-            );
+            copy(base.add(index + 1), base.add(index), arr.num as usize - index - 1);
             arr.num -= 1;
             std::ptr::write_unaligned(field, arr);
         }
         Ok(())
     }
 
-    fn debug_pivots(
-        &self,
-        mesh: *mut USkeletalMesh,
-        bases: *const FCoords,
-        num: usize,
-    ) -> SkelResult<()> {
+    fn debug_pivots(&self, mesh: *mut USkeletalMesh, bases: *const FCoords, num: usize) -> SkelResult<()> {
         let bases = unsafe { std::slice::from_raw_parts(bases, num) };
         // UnSkeletalMesh.cpp:791-798: DebugPivots/DebugParents sized to SpaceBases.Num().
         // SAFETY: `mesh` is a live USkeletalMesh with a RefSkeleton of at least `bases.len()`.
@@ -408,11 +357,7 @@ impl SkelHost for Host<'_> {
     fn with_linkup<R>(&self, body: impl FnOnce() -> SkelResult<R>) -> SkelResult<R> {
         body()
     }
-    fn with_bases<R>(
-        &self,
-        num: usize,
-        body: impl FnOnce(*mut FCoords) -> SkelResult<R>,
-    ) -> SkelResult<R> {
+    fn with_bases<R>(&self, num: usize, body: impl FnOnce(*mut FCoords) -> SkelResult<R>) -> SkelResult<R> {
         let mut data = Vec::<std::mem::MaybeUninit<FCoords>>::with_capacity(num);
         unsafe {
             data.set_len(num);
@@ -427,29 +372,16 @@ impl SkelHost for Host<'_> {
         let mut data = vec![zero::<FVector>(); num];
         body(data.as_mut_ptr())
     }
-    fn animation_sequence(
-        &self,
-        anim: *mut UAnimation,
-        name: [u8; 4],
-    ) -> SkelResult<*const FMeshAnimSeq> {
+    fn animation_sequence(&self, anim: *mut UAnimation, name: [u8; 4]) -> SkelResult<*const FMeshAnimSeq> {
         let seqs = unsafe { elems::<FMeshAnimSeq>((*anim).anim_seqs.data, (*anim).anim_seqs.num) };
-        Ok(seqs
-            .iter()
-            .find(|s| s.name == name)
-            .map_or(std::ptr::null(), std::ptr::from_ref))
+        Ok(seqs.iter().find(|s| s.name == name).map_or(std::ptr::null(), std::ptr::from_ref))
     }
-    fn animation_movement(
-        &self,
-        anim: *mut UAnimation,
-        name: [u8; 4],
-    ) -> SkelResult<*const MotionChunk> {
+    fn animation_movement(&self, anim: *mut UAnimation, name: [u8; 4]) -> SkelResult<*const MotionChunk> {
         let seqs = unsafe { elems::<FMeshAnimSeq>((*anim).anim_seqs.data, (*anim).anim_seqs.num) };
         Ok(seqs
             .iter()
             .position(|s| s.name == name)
-            .map_or(std::ptr::null(), |i| unsafe {
-                (*anim).moves.data.cast::<MotionChunk>().add(i)
-            }))
+            .map_or(std::ptr::null(), |i| unsafe { (*anim).moves.data.cast::<MotionChunk>().add(i) }))
     }
 }
 
@@ -463,12 +395,7 @@ fn read_mesh(l: &mut Line, host: &Host) -> (*mut USkeletalMesh, bool) {
     let rot_origin = (l.int(), l.int(), l.int());
     let scale = l.vec();
     let bounding_box = l.fbox();
-    let bounding_sphere = FPlane {
-        x: l.bits(),
-        y: l.bits(),
-        z: l.bits(),
-        w: l.bits(),
-    };
+    let bounding_sphere = FPlane { x: l.bits(), y: l.bits(), z: l.bits(), w: l.bits() };
     let weapon_adjust = l.coords();
     let classic_weapon_coords = l.coords();
     let display_bones = l.int();
@@ -663,10 +590,7 @@ fn read_actor(
     let rotation = (l.int(), l.int(), l.int());
     let has_owner = l.int() != 0;
     let has_mesh = l.int() != 0;
-    assert!(
-        !has_owner || !prev.is_null(),
-        "Owner flag without a preceding actor"
-    );
+    assert!(!has_owner || !prev.is_null(), "Owner flag without a preceding actor");
 
     // SAFETY: `a` was just allocated and is not aliased.
     unsafe {
@@ -775,14 +699,7 @@ fn replay_frame(text: &str, host: &Host) -> Vec<String> {
                 let at = off + 4 * k;
                 f32::from_bits(u32::from_le_bytes(buf[at..at + 4].try_into().unwrap()))
             };
-            l.expect_vec(
-                &format!("vert[{v}]"),
-                FVector {
-                    x: f(0),
-                    y: f(1),
-                    z: f(2),
-                },
-            );
+            l.expect_vec(&format!("vert[{v}]"), FVector { x: f(0), y: f(1), z: f(2) });
         }
 
         if (*m).display_bones != 0 || (*m).display_influences != 0 {
@@ -844,12 +761,7 @@ fn replay_bounds(text: &str, host: &Host) -> Vec<String> {
         let render = skeletal::get_render_bounding_box(host, m, o).unwrap();
         l.expect_coords("RenderBox", render);
         let collision = skeletal::get_collision_bounding_box(host, m, o, world);
-        l.expect_box(
-            "CollisionBox",
-            collision.min,
-            collision.max,
-            collision.valid,
-        );
+        l.expect_box("CollisionBox", collision.min, collision.max, collision.valid);
         let mesh_coords = skeletal::get_mesh_coords(host, o, m);
         l.expect_coords("MeshCoords", mesh_coords);
         let adjust = skeletal::mesh_adjust(o, m);
@@ -881,12 +793,7 @@ fn replay_bounds(text: &str, host: &Host) -> Vec<String> {
 /// Asserts the fixture line count, then that every replayed field matched.
 fn assert_replayed(family: &str, cases: usize, expected: usize, misses: &[String]) {
     assert_eq!(cases, expected, "skeletal_{family}.txt line count");
-    assert!(
-        misses.is_empty(),
-        "{family}: {} mismatching fields\n{}",
-        misses.len(),
-        misses.join("\n")
-    );
+    assert!(misses.is_empty(), "{family}: {} mismatching fields\n{}", misses.len(), misses.join("\n"));
 }
 
 #[test]

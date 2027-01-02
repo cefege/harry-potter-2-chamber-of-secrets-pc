@@ -36,8 +36,7 @@ use hp2_abi::{FCoords, FVector};
 use hp2_engine::coords::{self, Trig};
 use hp2_engine::lodmesh::{self, LodView};
 use hp2_engine::mesh::{
-    self, ActorPose, AnimSeqRaw, AnimState, CacheBlock, CacheKey, FBoxRaw, FrameCache, MeshView,
-    OwnerView,
+    self, ActorPose, AnimSeqRaw, AnimState, CacheBlock, CacheKey, FBoxRaw, FrameCache, MeshView, OwnerView,
 };
 
 const SEQ_FRAMES: i32 = 16;
@@ -158,22 +157,11 @@ fn fill_mesh(r: &mut Rng) -> MeshData {
         let start_frame = r.ri(0, 5);
         let num_frames = r.ri(1, 8);
         let rate = r.rq(1, 30);
-        seqs.push(AnimSeqRaw {
-            name: 200 + k,
-            group: 0,
-            start_frame,
-            num_frames,
-            rate,
-            notifys: [0, 0],
-        });
+        seqs.push(AnimSeqRaw { name: 200 + k, group: 0, start_frame, num_frames, rate, notifys: [0, 0] });
     }
     let bb_min = r.rv(-64, 0);
     let bb_max = r.rv(0, 64);
-    let bounding_box = FBoxRaw {
-        min: bb_min,
-        max: bb_max,
-        is_valid: 1,
-    };
+    let bounding_box = FBoxRaw { min: bb_min, max: bb_max, is_valid: 1 };
     let scale = r.rvnz();
     let origin = r.rv(-32, 32);
     let pitch = r.ri(-65536, 65535);
@@ -184,22 +172,9 @@ fn fill_mesh(r: &mut Rng) -> MeshData {
     for _ in 0..16 {
         let min = r.rv(-64, 0);
         let max = r.rv(0, 64);
-        bounding_boxes.push(FBoxRaw {
-            min,
-            max,
-            is_valid: 1,
-        });
+        bounding_boxes.push(FBoxRaw { min, max, is_valid: 1 });
     }
-    MeshData {
-        frame_verts,
-        verts,
-        seqs,
-        bounding_boxes,
-        bounding_box,
-        scale,
-        origin,
-        rot_origin,
-    }
+    MeshData { frame_verts, verts, seqs, bounding_boxes, bounding_box, scale, origin, rot_origin }
 }
 
 struct Actor {
@@ -217,12 +192,7 @@ fn make_actor(r: &mut Rng) -> Actor {
     let draw_scale = r.rq(1, 2);
     let frame = r.rq(-4, 20);
     Actor {
-        pose: ActorPose {
-            location,
-            pre_pivot,
-            rotation: FRotator { pitch, yaw, roll },
-            draw_scale,
-        },
+        pose: ActorPose { location, pre_pivot, rotation: FRotator { pitch, yaw, roll }, draw_scale },
         frame,
     }
 }
@@ -244,20 +214,12 @@ struct MockCache {
 impl FrameCache for MockCache {
     fn get(&mut self, id: u64, _len: usize) -> Option<CacheBlock> {
         let b = self.blocks.get_mut(&id)?;
-        Some(CacheBlock {
-            ptr: b.as_mut_ptr(),
-            len: b.len(),
-            item: std::ptr::null_mut(),
-        })
+        Some(CacheBlock { ptr: b.as_mut_ptr(), len: b.len(), item: std::ptr::null_mut() })
     }
 
     fn create(&mut self, id: u64, len: usize) -> CacheBlock {
         let mut b = vec![0xAAu8; len].into_boxed_slice();
-        let block = CacheBlock {
-            ptr: b.as_mut_ptr(),
-            len,
-            item: std::ptr::null_mut(),
-        };
+        let block = CacheBlock { ptr: b.as_mut_ptr(), len, item: std::ptr::null_mut() };
         self.blocks.insert(id, b);
         block
     }
@@ -297,21 +259,11 @@ fn mesh_trace(seed: u64, lod: bool, out: &mut String) {
     let owner_actor = make_actor(&mut r);
     let ncalls = r.ri(2, 4);
     let packed = m.verts.iter().fold(0u32, |a, &w| a.wrapping_add(w));
-    writeln!(
-        out,
-        "T {seed} frames={fv} special={special} seqs={} packed={packed:08x}",
-        m.seqs.len()
-    )
-    .unwrap();
+    writeln!(out, "T {seed} frames={fv} special={special} seqs={} packed={packed:08x}", m.seqs.len())
+        .unwrap();
 
-    let parent_anim = AnimState {
-        sequence: 200,
-        frame: parent.frame,
-    };
-    let key = CacheKey {
-        id: 1,
-        mesh: 0x1000,
-    };
+    let parent_anim = AnimState { sequence: 200, frame: parent.frame };
+    let key = CacheKey { id: 1, mesh: 0x1000 };
     let mut cache = MockCache::default();
     let sin = &sin_tab;
     let cos = &cos_tab;
@@ -335,10 +287,7 @@ fn mesh_trace(seed: u64, lod: bool, out: &mut String) {
         let coords = make_coords(&mut r);
         let owner = OwnerView {
             pose: owner_actor.pose,
-            anim: AnimState {
-                sequence: seq,
-                frame,
-            },
+            anim: AnimState { sequence: seq, frame },
             parent_anim: Some(parent_anim),
             anim_by_owner: by_owner,
         };
@@ -350,14 +299,8 @@ fn mesh_trace(seed: u64, lod: bool, out: &mut String) {
                 res[i] = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
             };
             if lod {
-                let lv = LodView {
-                    base: m.view(),
-                    special_verts: special,
-                    lod_request: req,
-                };
-                lod_ret = Some(lodmesh::get_frame(
-                    &lv, &owner, coords, &t, &mut cache, key, &mut emit,
-                ));
+                let lv = LodView { base: m.view(), special_verts: special, lod_request: req };
+                lod_ret = Some(lodmesh::get_frame(&lv, &owner, coords, &t, &mut cache, key, &mut emit));
             } else {
                 mesh::get_frame(&m.view(), &owner, coords, &t, &mut cache, key, &mut emit);
             }
@@ -382,10 +325,7 @@ fn bounds_trace(seed: u64, out: &mut String) {
     let a = make_actor(&mut r);
     let owner = OwnerView {
         pose: a.pose,
-        anim: AnimState {
-            sequence: 200,
-            frame: a.frame,
-        },
+        anim: AnimState { sequence: 200, frame: a.frame },
         parent_anim: None,
         anim_by_owner: false,
     };

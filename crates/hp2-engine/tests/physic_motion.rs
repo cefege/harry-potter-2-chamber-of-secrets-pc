@@ -27,11 +27,8 @@ fn run_motion(seed: u64, w: &[u32]) -> [u32; MOTION_OUTPUT_WORDS] {
     let mut pool = [vec![0u64; 1024], vec![0u64; 1024], vec![0u64; 1024]];
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
     let action = w[58];
     with(|s| {
         s.svc = seed;
@@ -58,11 +55,7 @@ fn run_motion(seed: u64, w: &[u32]) -> [u32; MOTION_OUTPUT_WORDS] {
         }
         let p = subj_p as *mut APawn;
         (*p).base.location = v3(&w[0..3]);
-        (*p).base.rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*p).base.rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*p).base.velocity = v3(&w[6..9]);
         (*p).base.acceleration = v3(&w[9..12]);
         (*p).base.physics = match action {
@@ -162,10 +155,7 @@ fn run_motion(seed: u64, w: &[u32]) -> [u32; MOTION_OUTPUT_WORDS] {
         put3(&mut out[32..35], (*z).zone_gravity);
         put3(&mut out[35..38], (*z).zone_velocity);
         out[38] = u32::from((*z).b_bounce_velocity());
-        put3(
-            &mut out[47..50],
-            *((subj_p as *const u8).add(FLOOR_OFFSET).cast::<FVector>()),
-        );
+        put3(&mut out[47..50], *((subj_p as *const u8).add(FLOOR_OFFSET).cast::<FVector>()));
     }
     out[39] = bits(hit.time);
     put3(&mut out[40..43], hit.normal);
@@ -194,26 +184,15 @@ fn physic_motion_matches_original() {
         let sep = toks.iter().position(|t| *t == "|").expect("separator");
         assert_eq!(toks[0], "phys_motion", "record {rec}");
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input"))
-            .collect();
-        let expected: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output"))
-            .collect();
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input")).collect();
+        let expected: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output")).collect();
         assert_eq!(input.len(), MOTION_INPUT_WORDS, "record {rec} input width");
-        assert_eq!(
-            expected.len(),
-            MOTION_OUTPUT_WORDS,
-            "record {rec} output width"
-        );
+        assert_eq!(expected.len(), MOTION_OUTPUT_WORDS, "record {rec} output width");
         let got = run_motion(seed, &input);
         if let Some(i) = (0..MOTION_OUTPUT_WORDS).find(|&i| got[i] != expected[i]) {
-            panic!(
-                "record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}",
-                expected[i], got[i]
-            );
+            panic!("record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}", expected[i], got[i]);
         }
         let action = input[58] as usize;
         seen[action] = true;
@@ -222,9 +201,5 @@ fn physic_motion_matches_original() {
     }
     assert_eq!(total, 1200);
     assert!(seen.into_iter().all(|x| x), "motion actions: {seen:?}");
-    assert_eq!(
-        branches & 0b11_1111,
-        0b11_1111,
-        "motion branch classes: {branches:06b}"
-    );
+    assert_eq!(branches & 0b11_1111, 0b11_1111, "motion branch classes: {branches:06b}");
 }

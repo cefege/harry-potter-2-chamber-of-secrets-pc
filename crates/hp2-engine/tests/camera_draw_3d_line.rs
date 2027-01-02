@@ -13,14 +13,8 @@ use hp2_engine::camera::{CameraLinePlan, CameraServices, compute_render_size, pl
 
 const FIXTURE: &str = include_str!("fixtures/camera_draw_3d_line.txt");
 const CASES: usize = 96;
-const BRANCHES: [&str; 6] = [
-    "ortho_line",
-    "ortho_dot",
-    "ortho_dot_hidden",
-    "persp_line",
-    "persp_near_p1",
-    "persp_discard",
-];
+const BRANCHES: [&str; 6] =
+    ["ortho_line", "ortho_dot", "ortho_dot_hidden", "persp_line", "persp_near_p1", "persp_discard"];
 
 unsafe extern "C" fn record_set_scene(_render_dev: *mut c_void, _frame: *mut c_void) {}
 
@@ -48,11 +42,7 @@ fn record_plan(plan: CameraLinePlan, color: FPlane) -> Vec<(u8, Vec<u32>)> {
             0
         }
         2 => {
-            words.extend([
-                plan.p2.x.to_bits(),
-                plan.p2.y.to_bits(),
-                plan.p1.z.to_bits(),
-            ]);
+            words.extend([plan.p2.x.to_bits(), plan.p2.y.to_bits(), plan.p1.z.to_bits()]);
             1
         }
         other => panic!("invalid native line plan kind {other}"),
@@ -79,9 +69,7 @@ fn hex_f32(s: &str) -> f32 {
 }
 
 fn hex_words(s: &str) -> Vec<u32> {
-    s.split(',')
-        .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
-        .collect()
+    s.split(',').map(|w| u32::from_str_radix(w, 16).expect("hex word")).collect()
 }
 
 struct Case {
@@ -115,22 +103,9 @@ fn parse_case(line: &str) -> Case {
         map: kv["map"].parse().expect("map"),
         fov: hex_f32(kv["fov"]),
         zoom: hex_f32(kv["zoom"]),
-        color: FPlane {
-            x: f(color[0]),
-            y: f(color[1]),
-            z: f(color[2]),
-            w: f(color[3]),
-        },
-        p1: FVector {
-            x: f(p1[0]),
-            y: f(p1[1]),
-            z: f(p1[2]),
-        },
-        p2: FVector {
-            x: f(p2[0]),
-            y: f(p2[1]),
-            z: f(p2[2]),
-        },
+        color: FPlane { x: f(color[0]), y: f(color[1]), z: f(color[2]), w: f(color[3]) },
+        p1: FVector { x: f(p1[0]), y: f(p1[1]), z: f(p1[2]) },
+        p2: FVector { x: f(p2[0]), y: f(p2[1]), z: f(p2[2]) },
     }
 }
 
@@ -147,26 +122,10 @@ fn run_case(svc: &CameraServices, c: &Case) -> Vec<(u8, Vec<u32>)> {
     let mut client: UClient = unsafe { std::mem::zeroed() };
     vp.outer = (&mut client as *mut UClient).cast();
     let identity = FCoords {
-        origin: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        x_axis: FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        y_axis: FVector {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-        },
-        z_axis: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
+        origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+        x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+        y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+        z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
     };
     let mut node: FSceneNode = unsafe { std::mem::zeroed() };
     node.viewport = (&mut vp as *mut UViewport).cast();
@@ -192,33 +151,18 @@ fn draw_3d_line_matches_original() {
     let mut cases = 0;
     while i < lines.len() {
         let c = parse_case(lines[i]);
-        assert!(
-            BRANCHES.contains(&c.branch.as_str()),
-            "case {}: branch {}",
-            c.idx,
-            c.branch
-        );
-        let n: usize = lines[i + 1]
-            .strip_prefix("calls ")
-            .expect("calls line")
-            .parse()
-            .expect("call count");
+        assert!(BRANCHES.contains(&c.branch.as_str()), "case {}: branch {}", c.idx, c.branch);
+        let n: usize = lines[i + 1].strip_prefix("calls ").expect("calls line").parse().expect("call count");
         let want: Vec<(u8, Vec<u32>)> = lines[i + 2..i + 2 + n]
             .iter()
             .map(|l| {
                 let (kind, rest) = if let Some(r) = l.strip_prefix("line ") {
                     (0u8, r)
                 } else {
-                    (
-                        1u8,
-                        l.strip_prefix("point ")
-                            .unwrap_or_else(|| panic!("call line: {l}")),
-                    )
+                    (1u8, l.strip_prefix("point ").unwrap_or_else(|| panic!("call line: {l}")))
                 };
-                let w: Vec<u32> = rest
-                    .split_whitespace()
-                    .map(|x| u32::from_str_radix(x, 16).expect("call word"))
-                    .collect();
+                let w: Vec<u32> =
+                    rest.split_whitespace().map(|x| u32::from_str_radix(x, 16).expect("call word")).collect();
                 (kind, w)
             })
             .collect();
@@ -229,13 +173,7 @@ fn draw_3d_line_matches_original() {
             _ => {}
         }
         let got = run_case(&svc, &c);
-        assert_eq!(
-            got.len(),
-            want.len(),
-            "case {} ({}) call count",
-            c.idx,
-            c.branch
-        );
+        assert_eq!(got.len(), want.len(), "case {} ({}) call count", c.idx, c.branch);
         for (k, ((gk, gw), (wk, ww))) in got.iter().zip(&want).enumerate() {
             assert_eq!(gk, wk, "case {} call {k} kind", c.idx);
             assert_eq!(gw, ww, "case {} call {k} words", c.idx);
@@ -250,10 +188,7 @@ fn draw_3d_line_matches_original() {
     }
 }
 
-unsafe extern "C" fn checked_render_dev_set_scene_node(
-    _render_dev: *mut c_void,
-    _frame: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_render_dev_set_scene_node(_render_dev: *mut c_void, _frame: *mut c_void) -> i32 {
     unsafe {
         record_set_scene(_render_dev, _frame);
     }

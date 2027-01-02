@@ -136,11 +136,7 @@ impl ScrTexHost for Fake {
     fn font_remap_char(&self, font: ObjPtr, ch: i32) -> i32 {
         let f = &self.fonts[idx(font)];
         let c = ch as u16;
-        let r = if f.remapped {
-            f.remap.get(&c).copied().unwrap_or(32)
-        } else {
-            c
-        };
+        let r = if f.remapped { f.remap.get(&c).copied().unwrap_or(32) } else { c };
         r as i32
     }
 
@@ -164,10 +160,7 @@ impl ScrTexHost for Fake {
     }
 
     fn text_char(&self, text: ObjPtr, index: i32) -> i32 {
-        self.texts[idx(text)]
-            .get(index as usize)
-            .copied()
-            .unwrap_or(0)
+        self.texts[idx(text)].get(index as usize).copied().unwrap_or(0)
     }
 
     fn tex_usize(&self, tex: ObjPtr) -> i32 {
@@ -271,10 +264,7 @@ impl ScrTexHost for Fake {
     }
 
     fn palette_map_lookup(&self, map: ObjPtr, _index: u8) -> u8 {
-        assert!(
-            map.0.is_null(),
-            "palette_map_lookup called with a non-null map"
-        );
+        assert!(map.0.is_null(), "palette_map_lookup called with a non-null map");
         panic!("palette_map_lookup: NULL PalMap dereference (use_color && !masked)")
     }
 
@@ -324,9 +314,8 @@ fn scr_tex_fixtures_replay() {
             "pal" => {
                 let id = int(&mut it) as usize;
                 assert_eq!(id, fake.pals.len(), "pal record order: {line}");
-                let colors: Vec<FColor> = (0..NUM_PAL_COLORS)
-                    .map(|_| color_from_int4(bits(&mut it)))
-                    .collect();
+                let colors: Vec<FColor> =
+                    (0..NUM_PAL_COLORS).map(|_| color_from_int4(bits(&mut it))).collect();
                 fake.pals.push(colors);
             }
             "tex" => {
@@ -337,24 +326,14 @@ fn scr_tex_fixtures_replay() {
                 let palette = int(&mut it) as usize;
                 let data = hex(tok(&mut it));
                 assert_eq!(data.len(), 1 << (ubits + vbits), "tex size: {line}");
-                fake.texs.push(Tex {
-                    ubits,
-                    vbits,
-                    palette,
-                    data: bytes(&data),
-                });
+                fake.texs.push(Tex { ubits, vbits, palette, data: bytes(&data) });
             }
             "font" => {
                 let fi = int(&mut it) as usize;
                 assert_eq!(fi, fake.fonts.len(), "font record order: {line}");
                 let cpp = int(&mut it) as i32;
                 let remapped = int(&mut it) != 0;
-                fake.fonts.push(Font {
-                    cpp,
-                    remapped,
-                    remap: HashMap::new(),
-                    pages: Vec::new(),
-                });
+                fake.fonts.push(Font { cpp, remapped, remap: HashMap::new(), pages: Vec::new() });
             }
             "remap" => {
                 let fi = int(&mut it) as usize;
@@ -376,10 +355,9 @@ fn scr_tex_fixtures_replay() {
                         v_size: int(&mut it) as i32,
                     })
                     .collect();
-                fake.fonts[fi].pages.push(Page {
-                    tex: if tid < 0 { None } else { Some(tid as usize) },
-                    chars,
-                });
+                fake.fonts[fi]
+                    .pages
+                    .push(Page { tex: if tid < 0 { None } else { Some(tid as usize) }, chars });
             }
             "chr" => {
                 let fi = int(&mut it) as usize;
@@ -468,19 +446,10 @@ fn scr_tex_fixtures_replay() {
         }
     }
 
-    for kind in [
-        "pal", "tex", "font", "remap", "page", "chr", "case", "tile", "str", "pl", "tk",
-    ] {
-        assert!(
-            counts.get(kind).copied().unwrap_or(0) > 0,
-            "fixture has no {kind} records"
-        );
+    for kind in ["pal", "tex", "font", "remap", "page", "chr", "case", "tile", "str", "pl", "tk"] {
+        assert!(counts.get(kind).copied().unwrap_or(0) > 0, "fixture has no {kind} records");
     }
-    assert!(
-        fake.logs.is_empty(),
-        "unexpected log codes: {:?}",
-        fake.logs
-    );
+    assert!(fake.logs.is_empty(), "unexpected log codes: {:?}", fake.logs);
 }
 
 /// `DrawTile(bUseColor=1, bMasked=0)` with a visible source pixel dereferences the
@@ -491,23 +460,9 @@ fn scr_tex_fixtures_replay() {
 fn draw_tile_color_unmasked_faults_on_null_palette_map() {
     let mut fake = Fake::new();
     fake.pals.push(vec![color_from_int4(0); NUM_PAL_COLORS]);
-    fake.texs.push(Tex {
-        ubits: 2,
-        vbits: 2,
-        palette: 0,
-        data: bytes(&[1; 16]),
-    });
+    fake.texs.push(Tex { ubits: 2, vbits: 2, palette: 0, data: bytes(&[1; 16]) });
     fake.start_self(2, 2, 0, &[0; 16]);
-    let rect = TileRect {
-        x: 0.0,
-        y: 0.0,
-        xl: 2.0,
-        yl: 2.0,
-        u: 0.0,
-        v: 0.0,
-        ul: 2.0,
-        vl: 2.0,
-    };
+    let rect = TileRect { x: 0.0, y: 0.0, xl: 2.0, yl: 2.0, u: 0.0, v: 0.0, ul: 2.0, vl: 2.0 };
     let tex = handle(0);
     fake.tex_lock_now(tex);
     draw_tile(&mut fake, rect, tex, false, true, 0);

@@ -35,8 +35,7 @@ pub struct Hp2PawnServices {
         *mut c_void,
         *mut i32,
     ) -> i32,
-    pub far_move_actor:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut i32) -> i32,
+    pub far_move_actor: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut i32) -> i32,
     pub find_water_line: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) -> i32,
     pub with_hit: unsafe extern "C" fn(*mut c_void, PawnHitBody) -> i32,
 }
@@ -69,10 +68,7 @@ where
             Err(_) => -1,
         }
     }
-    let mut scope = Scope {
-        body: Some(body),
-        value: None,
-    };
+    let mut scope = Scope { body: Some(body), value: None };
     checked(unsafe { (svc.with_hit)((&mut scope as *mut Scope<F, T>).cast(), run::<T, F>) })?;
     scope.value.ok_or(-1)
 }
@@ -142,11 +138,7 @@ pub unsafe fn walk_move(
     threshold: f32,
     adjust: i32,
 ) -> PawnResult<i32> {
-    unsafe {
-        guarded(c"APawn::walkMove", || {
-            walk_move_body(svc, pawn, delta, hit, goal, threshold, adjust)
-        })
-    }
+    unsafe { guarded(c"APawn::walkMove", || walk_move_body(svc, pawn, delta, hit, goal, threshold, adjust)) }
 }
 
 unsafe fn walk_move_body(
@@ -164,11 +156,7 @@ unsafe fn walk_move_body(
         delta.z = 0.0;
         // Perform the move
         let zone = (*pawn).base.region.zone.cast::<AZoneInfo>();
-        let mut grav_dir = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -1.0,
-        };
+        let mut grav_dir = FVector { x: 0.0, y: 0.0, z: -1.0 };
         if (*zone).zone_gravity.z > 0.0 {
             grav_dir.z = 1.0;
         }
@@ -241,9 +229,7 @@ pub unsafe fn fly_move(
     threshold: f32,
     adjust: i32,
 ) -> PawnResult<i32> {
-    unsafe {
-        guarded(c"APawn::flyMove", || fly_move_body(svc, pawn, delta, goal, threshold, adjust))
-    }
+    unsafe { guarded(c"APawn::flyMove", || fly_move_body(svc, pawn, delta, goal, threshold, adjust)) }
 }
 
 unsafe fn fly_move_body(
@@ -258,14 +244,7 @@ unsafe fn fly_move_body(
     unsafe {
         let mut result = 1;
         let start = m.location();
-        let down = vec::scale(
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: -1.0,
-            },
-            (*pawn).max_step_height,
-        );
+        let down = vec::scale(FVector { x: 0.0, y: 0.0, z: -1.0 }, (*pawn).max_step_height);
         let up = vec::scale(down, -1.0);
         with_hit(svc, |hit| {
             m.move_by(delta, hit)?;
@@ -307,9 +286,7 @@ pub unsafe fn swim_move(
     threshold: f32,
     adjust: i32,
 ) -> PawnResult<i32> {
-    unsafe {
-        guarded(c"APawn::swimMove", || swim_move_body(svc, pawn, delta, goal, threshold, adjust))
-    }
+    unsafe { guarded(c"APawn::swimMove", || swim_move_body(svc, pawn, delta, goal, threshold, adjust)) }
 }
 
 unsafe fn swim_move_body(
@@ -324,14 +301,7 @@ unsafe fn swim_move_body(
     unsafe {
         let mut result = 1;
         let start = m.location();
-        let down = vec::scale(
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: -1.0,
-            },
-            (*pawn).max_step_height,
-        );
+        let down = vec::scale(FVector { x: 0.0, y: 0.0, z: -1.0 }, (*pawn).max_step_height);
         let up = vec::scale(down, -1.0);
         with_hit(svc, |hit| {
             m.move_by(delta, hit)?;

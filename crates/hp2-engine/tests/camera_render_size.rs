@@ -75,10 +75,7 @@ fn parse_case(line: &str) -> Case {
     let mut it = line.split_whitespace();
     assert_eq!(it.next(), Some("case"));
     let family = it.next().expect("family");
-    assert!(
-        family == "render_size" || family == "render_size_persp",
-        "unexpected family {family}"
-    );
+    assert!(family == "render_size" || family == "render_size_persp", "unexpected family {family}");
     let idx: usize = it.next().expect("idx").parse().expect("idx parses");
     let kv: HashMap<&str, &str> = it.map(|t| t.split_once('=').expect("key=value")).collect();
     Case {
@@ -87,9 +84,7 @@ fn parse_case(line: &str) -> Case {
         x: kv["x"].parse().expect("x"),
         y: kv["y"].parse().expect("y"),
         map: kv["map"].parse().expect("map"),
-        maintain: kv
-            .get("maintain")
-            .map_or(0, |m| m.parse().expect("maintain")),
+        maintain: kv.get("maintain").map_or(0, |m| m.parse().expect("maintain")),
         fov: hex_f32(kv["fov"]),
         zoom: hex_f32(kv["zoom"]),
         coords: hex_floats(kv["coords"]),
@@ -99,26 +94,10 @@ fn parse_case(line: &str) -> Case {
 
 fn fcoords(v: &[f32; 12]) -> FCoords {
     FCoords {
-        origin: FVector {
-            x: v[0],
-            y: v[1],
-            z: v[2],
-        },
-        x_axis: FVector {
-            x: v[3],
-            y: v[4],
-            z: v[5],
-        },
-        y_axis: FVector {
-            x: v[6],
-            y: v[7],
-            z: v[8],
-        },
-        z_axis: FVector {
-            x: v[9],
-            y: v[10],
-            z: v[11],
-        },
+        origin: FVector { x: v[0], y: v[1], z: v[2] },
+        x_axis: FVector { x: v[3], y: v[4], z: v[5] },
+        y_axis: FVector { x: v[6], y: v[7], z: v[8] },
+        z_axis: FVector { x: v[9], y: v[10], z: v[11] },
     }
 }
 
@@ -145,30 +124,12 @@ fn run_case(svc: &CameraServices, c: &Case) -> Vec<u32> {
     let frame: *mut FSceneNode = &mut node;
     unsafe { compute_render_size(svc, frame).expect("checked replay callback") };
     assert_eq!(SET_SCENE_CALLS.load(Ordering::SeqCst), 1, "case {}", c.idx);
-    assert_eq!(
-        LAST_RENDER_DEV.load(Ordering::SeqCst),
-        vp.ren_dev as usize,
-        "case {}",
-        c.idx
-    );
-    assert_eq!(
-        LAST_FRAME.load(Ordering::SeqCst),
-        frame as usize,
-        "case {}",
-        c.idx
-    );
+    assert_eq!(LAST_RENDER_DEV.load(Ordering::SeqCst), vp.ren_dev as usize, "case {}", c.idx);
+    assert_eq!(LAST_FRAME.load(Ordering::SeqCst), frame as usize, "case {}", c.idx);
 
     let n = &node;
     let mut out: Vec<f32> = Vec::with_capacity(OUT_WORDS);
-    out.extend([
-        n.fx,
-        n.fy,
-        n.fx2,
-        n.fy2,
-        n.fx15,
-        n.fy15,
-        n.effective_fov_angle,
-    ]);
+    out.extend([n.fx, n.fy, n.fx2, n.fy2, n.fx15, n.fy15, n.effective_fov_angle]);
     out.extend([n.proj.x, n.proj.y, n.proj.z]);
     out.extend([n.r_proj.x, n.r_proj.y, n.r_proj.z]);
     out.extend([n.zoom, n.prj_xm, n.prj_xp, n.prj_ym, n.prj_yp]);
@@ -197,11 +158,7 @@ fn compute_render_size_matches_original() {
         assert_eq!(want.len(), OUT_WORDS, "case {}: out width", c.idx);
         let got = run_case(&svc, &c);
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-            assert_eq!(
-                g, w,
-                "case {} word {} got {:08x} want {:08x}",
-                c.idx, i, g, w
-            );
+            assert_eq!(g, w, "case {} word {} got {:08x} want {:08x}", c.idx, i, g, w);
         }
         if c.persp {
             persp += 1;
@@ -214,10 +171,7 @@ fn compute_render_size_matches_original() {
 }
 
 // Checked adapters for the unchanged replay oracle, not native exception proof.
-unsafe extern "C" fn checked_render_dev_set_scene_node(
-    render_dev: *mut c_void,
-    frame: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_render_dev_set_scene_node(render_dev: *mut c_void, frame: *mut c_void) -> i32 {
     unsafe {
         record_set_scene(render_dev, frame);
     }

@@ -1,7 +1,9 @@
 //! Canonical Core hosts for the complete renderer world and occlusion pipeline.
 
 use crate::render_owner::{self, CoreSceneStackOps, RenderGraphState};
-use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FSceneNode, UCanvas, UClient, UEngine, UObject, UViewport, URender};
+use hp2_abi::engine::generated::{
+    AActor, ALevelInfo, APlayerPawn, FSceneNode, UCanvas, UClient, UEngine, UObject, URender, UViewport,
+};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_render::scene_pipeline::helper_frames::{self, Hp2ScenePipelineHelperActor, WorldFrames, WorldOps};
@@ -52,17 +54,13 @@ unsafe fn draw_world_in_scope(
         show_actors: SHOW_ACTORS,
         dyn_light: REN_DYN_LIGHT,
     };
-    let mut ops = CoreWorldOps {
-        access,
-        graph,
-        render,
-        overlay_flag_previous: None,
-    };
+    let mut ops = CoreWorldOps { access, graph, render, overlay_flag_previous: None };
     let result = unsafe { helper_frames::world_with(&frames, &stacks, &mut ops, frame.cast()) };
     if let Some(error) = stacks.take_error()
-        && result.is_ok() {
-            return Err(error);
-        }
+        && result.is_ok()
+    {
+        return Err(error);
+    }
     result
 }
 
@@ -74,17 +72,19 @@ pub(super) unsafe fn occlude_frame(
     access: CoreAccess<'_>,
     render: *mut URender,
     frame: *mut FSceneNode,
-) -> RuntimeResult<()> { unsafe {
-    if render.is_null() || frame.is_null() {
-        return Err(RuntimeError::new("Null canonical OccludeFrame input"));
+) -> RuntimeResult<()> {
+    unsafe {
+        if render.is_null() || frame.is_null() {
+            return Err(RuntimeError::new("Null canonical OccludeFrame input"));
+        }
+        let graph = render_owner::state(access)?;
+        if graph.render()?.as_ptr() != render {
+            return Err(RuntimeError::new("OccludeFrame renderer is not the published canonical renderer"));
+        }
+        let stack_ops = CoreSceneStackOps::new(access)?;
+        occlude_frame_core(access, &graph, &stack_ops, render, frame)
     }
-    let graph = render_owner::state(access)?;
-    if graph.render()?.as_ptr() != render {
-        return Err(RuntimeError::new("OccludeFrame renderer is not the published canonical renderer"));
-    }
-    let stack_ops = CoreSceneStackOps::new(access)?;
-    occlude_frame_core(access, &graph, &stack_ops, render, frame)
-}}
+}
 
 unsafe fn occlude_frame_core(
     access: CoreAccess<'_>,
@@ -107,10 +107,7 @@ struct CoreWorldOps<'a> {
 impl WorldOps for CoreWorldOps<'_> {
     type Error = RuntimeError;
 
-    unsafe fn actor(
-        &mut self,
-        viewport: *mut c_void,
-    ) -> RuntimeResult<Hp2ScenePipelineHelperActor> {
+    unsafe fn actor(&mut self, viewport: *mut c_void) -> RuntimeResult<Hp2ScenePipelineHelperActor> {
         if viewport.is_null() {
             return Err(RuntimeError::new("DrawWorld viewport is null"));
         }
@@ -138,12 +135,7 @@ impl WorldOps for CoreWorldOps<'_> {
         })
     }
 
-    unsafe fn render_mode(
-        &mut self,
-        viewport: *mut c_void,
-        mode: i32,
-        lighting: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn render_mode(&mut self, viewport: *mut c_void, mode: i32, lighting: i32) -> RuntimeResult<()> {
         if viewport.is_null() {
             return Err(RuntimeError::new("DrawWorld render-mode viewport is null"));
         }
@@ -208,7 +200,9 @@ impl WorldOps for CoreWorldOps<'_> {
             return Err(RuntimeError::new("Canonical RenderOverlays event is missing"));
         }
         #[repr(C)]
-        struct Params { canvas: *mut UCanvas }
+        struct Params {
+            canvas: *mut UCanvas,
+        }
         let mut params = Params { canvas: canvas.cast() };
         unsafe {
             crate::actor_owner::process_event(
@@ -218,7 +212,7 @@ impl WorldOps for CoreWorldOps<'_> {
                 (&mut params as *mut Params).cast(),
                 ptr::null_mut(),
             )
-    }
+        }
     }
 
     unsafe fn overlays_begin(&mut self) -> RuntimeResult<()> {

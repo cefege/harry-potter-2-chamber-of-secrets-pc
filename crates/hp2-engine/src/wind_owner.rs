@@ -1,11 +1,18 @@
 //! Canonical Rust ownership for Engine's AWind registry and noise state.
 
 use crate::actor_owner;
-use hp2_abi::{FVector, engine::generated::{AActor, AWind, ULevel, UObject}};
+use hp2_abi::{
+    FVector,
+    engine::generated::{AActor, AWind, ULevel, UObject},
+};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
 use hp2_core::object_owner::ClassOps;
-use std::{alloc::Layout, cell::{RefCell, UnsafeCell}, ptr::NonNull};
+use std::{
+    alloc::Layout,
+    cell::{RefCell, UnsafeCell},
+    ptr::NonNull,
+};
 
 /// Engine-owned wind registry and process-local `FIntRandom` state.
 ///
@@ -46,7 +53,9 @@ const WIND_OPERATIONS: ClassOps = {
 
 /// Adds an already-constructed wind to native-order global sampling membership.
 unsafe fn construct_wind(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (actor_owner::ACTOR_OPERATIONS.construct)(access, object)?; }
+    unsafe {
+        (actor_owner::ACTOR_OPERATIONS.construct)(access, object)?;
+    }
     let state = wind_state(access)?;
     let wind = NonNull::new(object.cast::<AWind>())
         .ok_or_else(|| RuntimeError::new("Cannot construct null AWind"))?;
@@ -110,14 +119,16 @@ pub unsafe fn get_wind(
                     .ok_or_else(|| RuntimeError::new("Non-permeating Wind has no canonical level"))?;
                 line_check(level, start, end)
             },
-            |rotation| Ok(hp2_core::math::rotator_vector(
-                hp2_core::math::FRotator {
-                    pitch: rotation.pitch,
-                    yaw: rotation.yaw,
-                    roll: rotation.roll,
-                },
-                hp2_core::math::trig_table(),
-            )),
+            |rotation| {
+                Ok(hp2_core::math::rotator_vector(
+                    hp2_core::math::FRotator {
+                        pitch: rotation.pitch,
+                        yaw: rotation.yaw,
+                        roll: rotation.roll,
+                    },
+                    hp2_core::math::trig_table(),
+                ))
+            },
         )
     }
 }
@@ -160,4 +171,3 @@ pub unsafe fn tick(
     }
     Ok(true)
 }
-

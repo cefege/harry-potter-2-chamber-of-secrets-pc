@@ -1,13 +1,20 @@
 //! Canonical network-driver, package-map and pending-level ownership.
 
-use hp2_abi::engine::generated::{AActor, FActorChannelMapPair, FURL, TArrayRaw, UChannel,
-    UDemoPlayPendingLevel, UGameEngine, ULevelBase, UNetConnection, UNetDriver,
-    UNetPendingLevel, UObject, UPackageMapLevel, UPendingLevel};
-use hp2_core::{array_storage::{self, Hp2ArraySlots},
+use hp2_abi::engine::generated::{
+    AActor, FActorChannelMapPair, FURL, TArrayRaw, UChannel, UDemoPlayPendingLevel, UGameEngine, ULevelBase,
+    UNetConnection, UNetDriver, UNetPendingLevel, UObject, UPackageMapLevel, UPendingLevel,
+};
+use hp2_core::{
+    array_storage::{self, Hp2ArraySlots},
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
-    core_class_specs::{NativeClassSpec, NativeRecordKind, StartupDefault, StartupProperty, StartupPropertyKind},
-    name_owner::FindName, object_archive::{ArchiveMode, ObjectArchive}, object_model,
-    object_owner::ClassOps};
+    core_class_specs::{
+        NativeClassSpec, NativeRecordKind, StartupDefault, StartupProperty, StartupPropertyKind,
+    },
+    name_owner::FindName,
+    object_archive::{ArchiveMode, ObjectArchive},
+    object_model,
+    object_owner::ClassOps,
+};
 use std::{alloc::Layout, ffi::c_void, mem, ptr};
 
 /// Constructs the canonical pending client graph and performs NetPendingLevel's
@@ -25,23 +32,15 @@ pub unsafe fn new_pending(
         return Err(RuntimeError::new("Invalid NetPendingLevel constructor arguments"));
     }
     let class = access.native_class("Engine.NetPendingLevel")?;
-    let pending = unsafe {
-        access.construct_object(
-            class,
-            access.transient_package(),
-            0,
-            0,
-            ptr::null_mut(),
-        )?
-    }.cast::<UNetPendingLevel>();
+    let pending =
+        unsafe { access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())? }
+            .cast::<UNetPendingLevel>();
     let base = unsafe { ptr::addr_of_mut!((*pending).base) };
     unsafe {
         (*base).engine = engine.cast();
-        if let Err(error) = crate::url_owner::UrlOwner::copy_construct(
-            access,
-            ptr::addr_of_mut!((*base).url),
-            url,
-        ) {
+        if let Err(error) =
+            crate::url_owner::UrlOwner::copy_construct(access, ptr::addr_of_mut!((*base).url), url)
+        {
             let _ = access.delete_object(pending.cast());
             return Err(error);
         }
@@ -52,7 +51,9 @@ pub unsafe fn new_pending(
     let base_class = match access.native_class("Engine.NetDriver") {
         Ok(class) => class,
         Err(error) => {
-            unsafe { let _ = access.delete_object(pending.cast()); }
+            unsafe {
+                let _ = access.delete_object(pending.cast());
+            }
             return Err(error);
         }
     };
@@ -66,26 +67,26 @@ pub unsafe fn new_pending(
     } {
         Ok(class) => class,
         Err(error) => {
-            unsafe { let _ = access.delete_object(pending.cast()); }
+            unsafe {
+                let _ = access.delete_object(pending.cast());
+            }
             return Err(error);
         }
     };
     let driver = match unsafe {
-        access.construct_object(
-            driver_class,
-            access.transient_package(),
-            0,
-            0,
-            ptr::null_mut(),
-        )
+        access.construct_object(driver_class, access.transient_package(), 0, 0, ptr::null_mut())
     } {
         Ok(driver) => driver.cast::<UNetDriver>(),
         Err(error) => {
-            unsafe { access.delete_object(pending.cast())?; }
+            unsafe {
+                access.delete_object(pending.cast())?;
+            }
             return Err(error);
         }
     };
-    unsafe { (*base).net_driver = driver.cast(); }
+    unsafe {
+        (*base).net_driver = driver.cast();
+    }
     let base_class = access.native_class("Engine.NetDriver")?;
     if unsafe { (*driver.cast::<UObject>()).class == base_class.cast() } {
         unsafe {
@@ -93,18 +94,14 @@ pub unsafe fn new_pending(
             (*base).net_driver = ptr::null_mut();
             access.delete_object(pending.cast())?;
         }
-        return Err(RuntimeError::new(
-            "Configured Engine.NetDriver has no client InitConnect transport",
-        ));
+        return Err(RuntimeError::new("Configured Engine.NetDriver has no client InitConnect transport"));
     }
     unsafe {
         access.delete_object(driver.cast())?;
         (*base).net_driver = ptr::null_mut();
         access.delete_object(pending.cast())?;
     }
-    Err(RuntimeError::new(
-        "Configured NetworkDevice has no canonical Core InitConnect transport",
-    ))
+    Err(RuntimeError::new("Configured NetworkDevice has no canonical Core InitConnect transport"))
 }
 
 const OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
@@ -112,49 +109,137 @@ const OBJECT: ClassOps = NativeRecordKind::Object.operations();
 const SUBSYSTEM: ClassOps = NativeRecordKind::Subsystem.operations();
 
 const fn config(name: &'static str, kind: StartupPropertyKind, offset: usize) -> StartupProperty {
-    StartupProperty { name, kind, category: "Client", property_flags: 0x0000_4000,
-        object_flags: 4, inner_name: None, offset, array_dim: 1 }
+    StartupProperty {
+        name,
+        kind,
+        category: "Client",
+        property_flags: 0x0000_4000,
+        object_flags: 4,
+        inner_name: None,
+        offset,
+        array_dim: 1,
+    }
 }
 const DRIVER_PROPERTIES: &[StartupProperty] = &[
     config("ConnectionTimeout", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, connection_timeout)),
-    config("InitialConnectTimeout", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, initial_connect_timeout)),
+    config(
+        "InitialConnectTimeout",
+        StartupPropertyKind::Float,
+        mem::offset_of!(UNetDriver, initial_connect_timeout),
+    ),
     config("KeepAliveTime", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, keep_alive_time)),
     config("RelevantTimeout", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, relevant_timeout)),
-    config("SpawnPrioritySeconds", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, spawn_priority_seconds)),
+    config(
+        "SpawnPrioritySeconds",
+        StartupPropertyKind::Float,
+        mem::offset_of!(UNetDriver, spawn_priority_seconds),
+    ),
     config("ServerTravelPause", StartupPropertyKind::Float, mem::offset_of!(UNetDriver, server_travel_pause)),
     config("MaxClientRate", StartupPropertyKind::Int, mem::offset_of!(UNetDriver, max_client_rate)),
-    config("NetServerMaxTickRate", StartupPropertyKind::Int, mem::offset_of!(UNetDriver, net_server_max_tick_rate)),
-    config("LanServerMaxTickRate", StartupPropertyKind::Int, mem::offset_of!(UNetDriver, lan_server_max_tick_rate)),
-    config("AllowDownloads", StartupPropertyKind::Bool { bit_mask: 1 }, mem::offset_of!(UNetDriver, allow_downloads)),
+    config(
+        "NetServerMaxTickRate",
+        StartupPropertyKind::Int,
+        mem::offset_of!(UNetDriver, net_server_max_tick_rate),
+    ),
+    config(
+        "LanServerMaxTickRate",
+        StartupPropertyKind::Int,
+        mem::offset_of!(UNetDriver, lan_server_max_tick_rate),
+    ),
+    config(
+        "AllowDownloads",
+        StartupPropertyKind::Bool { bit_mask: 1 },
+        mem::offset_of!(UNetDriver, allow_downloads),
+    ),
     config("MaxDownloadSize", StartupPropertyKind::Int, mem::offset_of!(UNetDriver, max_download_size)),
-    StartupProperty { inner_name: Some("StrProperty0"),
-        ..config("DownloadManagers", StartupPropertyKind::ArrayOfString, mem::offset_of!(UNetDriver, download_managers)) },
+    StartupProperty {
+        inner_name: Some("StrProperty0"),
+        ..config(
+            "DownloadManagers",
+            StartupPropertyKind::ArrayOfString,
+            mem::offset_of!(UNetDriver, download_managers),
+        )
+    },
 ];
 
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[
-    NativeClassSpec { short_name: "PackageMapLevel", package: "Engine", super_name: Some("PackageMap"),
-        within: "Object", flags: 8, object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind: NativeRecordKind::PackageMap, layout: Some(Layout::new::<UPackageMapLevel>()),
-        operations: None, properties: &[], defaults: &[] },
-    NativeClassSpec { short_name: "NetDriver", package: "Engine", super_name: Some("Subsystem"),
-        within: "Object", flags: 1 | 4 | 8, object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind: NativeRecordKind::Object, layout: Some(Layout::new::<UNetDriver>()),
-        operations: Some(DRIVER_OPERATIONS), properties: DRIVER_PROPERTIES,
-        defaults: &[StartupDefault::SetInt { field: "MaxClientRate", value: 25000 }] },
+    NativeClassSpec {
+        short_name: "PackageMapLevel",
+        package: "Engine",
+        super_name: Some("PackageMap"),
+        within: "Object",
+        flags: 8,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::PackageMap,
+        layout: Some(Layout::new::<UPackageMapLevel>()),
+        operations: None,
+        properties: &[],
+        defaults: &[],
+    },
+    NativeClassSpec {
+        short_name: "NetDriver",
+        package: "Engine",
+        super_name: Some("Subsystem"),
+        within: "Object",
+        flags: 1 | 4 | 8,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UNetDriver>()),
+        operations: Some(DRIVER_OPERATIONS),
+        properties: DRIVER_PROPERTIES,
+        defaults: &[StartupDefault::SetInt { field: "MaxClientRate", value: 25000 }],
+    },
     // DECLARE_ABSTRACT_CLASS names UObject as the reflected superclass, although
     // the C++ physical base and inherited virtual lifecycle are ULevelBase.
-    NativeClassSpec { short_name: "PendingLevel", package: "Engine", super_name: Some("Object"),
-        within: "Object", flags: 1, object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind: NativeRecordKind::Object, layout: Some(Layout::new::<UPendingLevel>()),
-        operations: Some(PENDING_OPERATIONS), properties: &[], defaults: &[] },
-    NativeClassSpec { short_name: "NetPendingLevel", package: "Engine", super_name: Some("PendingLevel"),
-        within: "Object", flags: 8, object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind: NativeRecordKind::Object, layout: Some(Layout::new::<UNetPendingLevel>()),
-        operations: Some(PENDING_OPERATIONS), properties: &[], defaults: &[] },
-    NativeClassSpec { short_name: "DemoPlayPendingLevel", package: "Engine", super_name: Some("PendingLevel"),
-        within: "Object", flags: 8, object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind: NativeRecordKind::Object, layout: Some(Layout::new::<UDemoPlayPendingLevel>()),
-        operations: Some(PENDING_OPERATIONS), properties: &[], defaults: &[] },
+    NativeClassSpec {
+        short_name: "PendingLevel",
+        package: "Engine",
+        super_name: Some("Object"),
+        within: "Object",
+        flags: 1,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UPendingLevel>()),
+        operations: Some(PENDING_OPERATIONS),
+        properties: &[],
+        defaults: &[],
+    },
+    NativeClassSpec {
+        short_name: "NetPendingLevel",
+        package: "Engine",
+        super_name: Some("PendingLevel"),
+        within: "Object",
+        flags: 8,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UNetPendingLevel>()),
+        operations: Some(PENDING_OPERATIONS),
+        properties: &[],
+        defaults: &[],
+    },
+    NativeClassSpec {
+        short_name: "DemoPlayPendingLevel",
+        package: "Engine",
+        super_name: Some("PendingLevel"),
+        within: "Object",
+        flags: 8,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
+        layout: Some(Layout::new::<UDemoPlayPendingLevel>()),
+        operations: Some(PENDING_OPERATIONS),
+        properties: &[],
+        defaults: &[],
+    },
 ];
 
 pub(crate) const DRIVER_OPERATIONS: ClassOps = {
@@ -175,7 +260,9 @@ const PENDING_OPERATIONS: ClassOps = {
 };
 
 unsafe fn construct_pending(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (crate::level_owner::LEVEL_BASE_OPERATIONS.construct)(access, object)?; }
+    unsafe {
+        (crate::level_owner::LEVEL_BASE_OPERATIONS.construct)(access, object)?;
+    }
     let pending = object.cast::<UPendingLevel>();
     unsafe {
         ptr::write_bytes(
@@ -193,13 +280,20 @@ unsafe fn construct_pending(access: CoreAccess<'_>, object: *mut UObject) -> Run
     } {
         unsafe { access.assign_fstring(string, &[0]) }?;
     }
-    unsafe { (*pending).actors.owner = object.cast(); }
+    unsafe {
+        (*pending).actors.owner = object.cast();
+    }
     Ok(())
 }
 
 fn slots(array: *mut TArrayRaw) -> Hp2ArraySlots {
-    unsafe { Hp2ArraySlots { data: ptr::addr_of_mut!((*array).data),
-        num: ptr::addr_of_mut!((*array).num), max: ptr::addr_of_mut!((*array).max) } }
+    unsafe {
+        Hp2ArraySlots {
+            data: ptr::addr_of_mut!((*array).data),
+            num: ptr::addr_of_mut!((*array).num),
+            max: ptr::addr_of_mut!((*array).max),
+        }
+    }
 }
 fn array_error(code: i32) -> RuntimeError {
     RuntimeError::new("Canonical network array operation failed").with_context(&code.to_string())
@@ -217,12 +311,17 @@ impl crate::net_driver::DriverLifetimeOps for DriverOps<'_> {
     }
     fn new_package_map(&mut self) -> RuntimeResult<*mut c_void> {
         let class = self.0.native_class("Engine.PackageMapLevel")?;
-        Ok(unsafe { self.0.construct_object(class, self.0.transient_package(), 0, 0, ptr::null_mut())?.cast() })
+        Ok(unsafe {
+            self.0.construct_object(class, self.0.transient_package(), 0, 0, ptr::null_mut())?.cast()
+        })
     }
     fn profile_stats(&mut self) -> i32 {
-        const PARAM: [hp2_core::ansi::Tchar; 13] = [112,114,111,102,105,108,101,115,116,97,116,115,0];
+        const PARAM: [hp2_core::ansi::Tchar; 13] =
+            [112, 114, 111, 102, 105, 108, 101, 115, 116, 97, 116, 115, 0];
         // CoreOwner::empty terminates the owned appCmdLine buffer before publication.
-        i32::from(unsafe { hp2_core::search::parse_param(self.0.command_line().as_ptr().cast(), PARAM.as_ptr()) })
+        i32::from(unsafe {
+            hp2_core::search::parse_param(self.0.command_line().as_ptr().cast(), PARAM.as_ptr())
+        })
     }
     fn delete_connection(&mut self, connection: *mut c_void) -> RuntimeResult<()> {
         unsafe { self.0.delete_object(connection.cast()) }
@@ -235,7 +334,9 @@ impl crate::net_driver::DriverLifetimeOps for DriverOps<'_> {
         unsafe { crate::demo_owner::low_level_destroy(self.0, driver) }
     }
     fn delete_package_map(&mut self, map: *mut c_void) -> RuntimeResult<()> {
-        if map.is_null() { return Ok(()); }
+        if map.is_null() {
+            return Ok(());
+        }
         unsafe { self.0.delete_object(map.cast()) }
     }
     fn destroy_object(&mut self, driver: *mut UNetDriver) -> RuntimeResult<()> {
@@ -280,10 +381,7 @@ pub unsafe fn init_listen(
 ///
 /// # Safety
 /// The driver and each connection in its arrays must be live canonical records.
-pub unsafe fn tick_flush(
-    access: CoreAccess<'_>,
-    driver: *mut UNetDriver,
-) -> RuntimeResult<()> {
+pub unsafe fn tick_flush(access: CoreAccess<'_>, driver: *mut UNetDriver) -> RuntimeResult<()> {
     if driver.is_null() {
         return Err(RuntimeError::new("Null canonical UNetDriver"));
     }
@@ -327,11 +425,21 @@ unsafe fn destroy_driver(access: CoreAccess<'_>, object: *mut UObject) -> Runtim
     unsafe { crate::net_driver::destroy_with_ops(driver, &mut DriverOps(access)) }
 }
 
-pub(crate) unsafe fn finalize_driver_members(_access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    if object.is_null() { return Err(RuntimeError::new("Null canonical UNetDriver")); }
+pub(crate) unsafe fn finalize_driver_members(
+    _access: CoreAccess<'_>,
+    object: *mut UObject,
+) -> RuntimeResult<()> {
+    if object.is_null() {
+        return Err(RuntimeError::new("Null canonical UNetDriver"));
+    }
     let driver = object.cast::<UNetDriver>();
-    unsafe { array_storage::release(slots(ptr::addr_of_mut!((*driver).client_connections)),
-        array_storage::system_allocator()) }.map_err(array_error)
+    unsafe {
+        array_storage::release(
+            slots(ptr::addr_of_mut!((*driver).client_connections)),
+            array_storage::system_allocator(),
+        )
+    }
+    .map_err(array_error)
 }
 
 unsafe fn serialize_connections(archive: &ObjectArchive<'_>, array: *mut TArrayRaw) -> RuntimeResult<()> {
@@ -341,27 +449,43 @@ unsafe fn serialize_connections(archive: &ObjectArchive<'_>, array: *mut TArrayR
         archive.count_bytes(count as usize * width, unsafe { (*array).max } as usize * width)?;
         archive.serialize_compact_index(&mut count)?;
         if archive.is_loading() {
-            if count < 0 { return Err(RuntimeError::new("Invalid network connection array count")); }
+            if count < 0 {
+                return Err(RuntimeError::new("Invalid network connection array count"));
+            }
             let allocator = array_storage::system_allocator();
             unsafe {
-                array_storage::empty(slots(array), count, width as i32, ptr::null(), allocator).map_err(array_error)?;
-                array_storage::add_zeroed(slots(array), count, width as i32, ptr::null(), allocator).map_err(array_error)?;
+                array_storage::empty(slots(array), count, width as i32, ptr::null(), allocator)
+                    .map_err(array_error)?;
+                array_storage::add_zeroed(slots(array), count, width as i32, ptr::null(), allocator)
+                    .map_err(array_error)?;
             }
         }
     }
     for index in 0..count as usize {
         let slot = unsafe { (*array).data.cast::<*mut UObject>().add(index) };
-        unsafe { archive.serialize_object_slot(slot)?; }
+        unsafe {
+            archive.serialize_object_slot(slot)?;
+        }
     }
     Ok(())
 }
-unsafe fn serialize_driver(access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
-    unsafe { (OBJECT.serialize)(access, object, archive)?; }
+unsafe fn serialize_driver(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    archive: &ObjectArchive<'_>,
+) -> RuntimeResult<()> {
+    unsafe {
+        (OBJECT.serialize)(access, object, archive)?;
+    }
     let driver = object.cast::<UNetDriver>();
     unsafe {
         serialize_connections(archive, ptr::addr_of_mut!((*driver).client_connections))?;
-        for slot in [ptr::addr_of_mut!((*driver).server_connection), ptr::addr_of_mut!((*driver).master_map),
-            ptr::addr_of_mut!((*driver).role_property), ptr::addr_of_mut!((*driver).remote_role_property)] {
+        for slot in [
+            ptr::addr_of_mut!((*driver).server_connection),
+            ptr::addr_of_mut!((*driver).master_map),
+            ptr::addr_of_mut!((*driver).role_property),
+            ptr::addr_of_mut!((*driver).remote_role_property),
+        ] {
             archive.serialize_object_slot(slot.cast())?;
         }
     }
@@ -372,10 +496,18 @@ unsafe fn destroy_pending(access: CoreAccess<'_>, object: *mut UObject) -> Runti
 }
 
 unsafe fn finalize_pending(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    if object.is_null() { return Err(RuntimeError::new("Null canonical UPendingLevel")); }
+    if object.is_null() {
+        return Err(RuntimeError::new("Null canonical UPendingLevel"));
+    }
     let pending = object.cast::<UPendingLevel>();
     let mut result = Ok(());
-    for string in unsafe { [ptr::addr_of_mut!((*pending).fail_url), ptr::addr_of_mut!((*pending).fail_code), ptr::addr_of_mut!((*pending).error)] } {
+    for string in unsafe {
+        [
+            ptr::addr_of_mut!((*pending).fail_url),
+            ptr::addr_of_mut!((*pending).fail_code),
+            ptr::addr_of_mut!((*pending).error),
+        ]
+    } {
         let member = unsafe { access.destroy_owned_fstring(string) };
         result = result.and(member);
     }
@@ -386,21 +518,39 @@ unsafe fn finalize_pending(access: CoreAccess<'_>, object: *mut UObject) -> Runt
 ///
 /// # Safety
 /// Connection, Actor and the connection's canonical actor-channel map remain live.
-pub unsafe fn actor_channel(connection: *mut UNetConnection, actor: *mut AActor) -> RuntimeResult<*mut UChannel> {
+pub unsafe fn actor_channel(
+    connection: *mut UNetConnection,
+    actor: *mut AActor,
+) -> RuntimeResult<*mut UChannel> {
     let map = unsafe { ptr::addr_of!((*connection).actor_channels) };
     let bucket = unsafe { (*actor.cast::<UObject>()).index & ((*map).hash_count - 1) } as usize;
     let first = unsafe { (*map).hash.cast::<i32>().add(bucket).read_unaligned() };
-    let index = hp2_core::map_storage::find_index_with(first,
-        |index| Ok::<bool, RuntimeError>(unsafe {
-            ptr::addr_of!((*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).key)
-                .read_unaligned() == actor.cast()
-        }),
-        |index| Ok::<i32, RuntimeError>(unsafe {
-            ptr::addr_of!((*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).hash_next).read_unaligned()
-        }))?;
-    if index == -1 { return Ok(ptr::null_mut()); }
-    Ok(unsafe { ptr::addr_of!((*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).value)
-        .read_unaligned().cast() })
+    let index = hp2_core::map_storage::find_index_with(
+        first,
+        |index| {
+            Ok::<bool, RuntimeError>(unsafe {
+                ptr::addr_of!((*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).key)
+                    .read_unaligned()
+                    == actor.cast()
+            })
+        },
+        |index| {
+            Ok::<i32, RuntimeError>(unsafe {
+                ptr::addr_of!(
+                    (*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).hash_next
+                )
+                .read_unaligned()
+            })
+        },
+    )?;
+    if index == -1 {
+        return Ok(ptr::null_mut());
+    }
+    Ok(unsafe {
+        ptr::addr_of!((*(*map).pairs.data.cast::<FActorChannelMapPair>().add(index as usize)).value)
+            .read_unaligned()
+            .cast()
+    })
 }
 impl crate::net_driver::DriverActorOps for DriverOps<'_> {
     type Error = RuntimeError;
@@ -409,8 +559,17 @@ impl crate::net_driver::DriverActorOps for DriverOps<'_> {
         let mut index = unsafe { (*array).num } - 1;
         while index >= 0 {
             if unsafe { (*array).data.cast::<*mut c_void>().add(index as usize).read_unaligned() } == actor {
-                unsafe { array_storage::remove(slots(array), index, 1, mem::size_of::<*mut c_void>() as i32,
-                    ptr::null(), array_storage::system_allocator()) }.map_err(array_error)?;
+                unsafe {
+                    array_storage::remove(
+                        slots(array),
+                        index,
+                        1,
+                        mem::size_of::<*mut c_void>() as i32,
+                        ptr::null(),
+                        array_storage::system_allocator(),
+                    )
+                }
+                .map_err(array_error)?;
             }
             index -= 1;
         }
@@ -431,8 +590,14 @@ impl crate::net_driver::DriverActorOps for DriverOps<'_> {
 ///
 /// # Safety
 /// Driver, Actor and every reached canonical connection/channel remain live through callbacks.
-pub unsafe fn notify_actor_destroyed(access: CoreAccess<'_>, driver: *mut UNetDriver, actor: *mut AActor) -> RuntimeResult<()> {
-    unsafe { crate::net_driver::notify_actor_destroyed_with_ops(driver, actor.cast(), &mut DriverOps(access)) }
+pub unsafe fn notify_actor_destroyed(
+    access: CoreAccess<'_>,
+    driver: *mut UNetDriver,
+    actor: *mut AActor,
+) -> RuntimeResult<()> {
+    unsafe {
+        crate::net_driver::notify_actor_destroyed_with_ops(driver, actor.cast(), &mut DriverOps(access))
+    }
 }
 
 struct CancelOps<'a>(CoreAccess<'a>);
@@ -445,8 +610,12 @@ impl crate::game_engine::CancelPendingOps for CancelOps<'_> {
         let demo = self.0.native_class("Engine.DemoPlayPendingLevel")?;
         let net = self.0.native_class("Engine.NetPendingLevel")?;
         unsafe {
-            if object_model::is_a(pending, demo.cast()) { return Ok((*pending.cast::<UPendingLevel>()).demo_rec_driver); }
-            if object_model::is_a(pending, net.cast()) { return Ok((*pending.cast::<UPendingLevel>()).net_driver); }
+            if object_model::is_a(pending, demo.cast()) {
+                return Ok((*pending.cast::<UPendingLevel>()).demo_rec_driver);
+            }
+            if object_model::is_a(pending, net.cast()) {
+                return Ok((*pending.cast::<UPendingLevel>()).net_driver);
+            }
         }
         Err(RuntimeError::new("Pending level has no native GetDriver implementation"))
     }
@@ -463,11 +632,15 @@ impl crate::game_engine::CancelPendingOps for CancelOps<'_> {
         unsafe { crate::connection_owner::flush_net(self.0, connection.cast()) }
     }
     fn delete_pending(&mut self, pending: *mut c_void) -> RuntimeResult<()> {
-        if pending.is_null() { return Ok(()); }
+        if pending.is_null() {
+            return Ok(());
+        }
         unsafe { self.0.delete_object(pending.cast()) }
     }
     fn set_pending(&mut self, engine: *mut c_void, pending: *mut c_void) -> RuntimeResult<()> {
-        unsafe { (*engine.cast::<UGameEngine>()).g_pending_level = pending; }
+        unsafe {
+            (*engine.cast::<UGameEngine>()).g_pending_level = pending;
+        }
         Ok(())
     }
 }
@@ -485,7 +658,9 @@ pub unsafe fn cancel_game_pending(access: CoreAccess<'_>, game: *mut UGameEngine
 /// # Safety
 /// Driver, command and the reached connection/channel graph are canonical and live.
 pub unsafe fn exec(
-    access: CoreAccess<'_>, driver: *mut UNetDriver, command: *const u32,
+    access: CoreAccess<'_>,
+    driver: *mut UNetDriver,
+    command: *const u32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
     if driver.is_null() || command.is_null() {
@@ -526,7 +701,9 @@ impl crate::net_driver::SocketExecOps for CoreSocketOps<'_, '_, '_> {
         (self.output)(&text)
     }
     unsafe fn log_channel(&mut self, channel: *mut UChannel) -> RuntimeResult<()> {
-        if channel.is_null() { return Err(RuntimeError::new("Null channel in SOCKETS")); }
+        if channel.is_null() {
+            return Err(RuntimeError::new("Null channel in SOCKETS"));
+        }
         let mut text = Vec::with_capacity(96);
         text.extend(b"      Channel ".iter().copied().map(u32::from));
         crate::net_chan::append_description_number(&mut text, unsafe { (*channel).ch_index });
@@ -581,19 +758,34 @@ impl crate::net_chan::ChannelDescriptionOps for CoreChannelDescriptionOps<'_> {
         self.text.extend(b") ".iter().copied().map(u32::from));
         Ok(())
     }
-    unsafe fn package_file_size(&mut self, connection: *mut UNetConnection, index: i32) -> RuntimeResult<i32> {
+    unsafe fn package_file_size(
+        &mut self,
+        connection: *mut UNetConnection,
+        index: i32,
+    ) -> RuntimeResult<i32> {
         let info = unsafe { crate::file_channel_owner::package_info(connection, index)? };
         Ok(unsafe { (*info).file_size })
     }
-    unsafe fn set_file_prefix(&mut self, filename: *const u32, receiving: bool, transferred: i32, size: i32) -> RuntimeResult<()> {
+    unsafe fn set_file_prefix(
+        &mut self,
+        filename: *const u32,
+        receiving: bool,
+        transferred: i32,
+        size: i32,
+    ) -> RuntimeResult<()> {
         self.text.truncate(self.prefix);
-        unsafe { crate::net_chan::append_file_description(&mut self.text, filename, receiving, transferred, size); }
+        unsafe {
+            crate::net_chan::append_file_description(&mut self.text, filename, receiving, transferred, size);
+        }
         Ok(())
     }
 }
 
 /// `UDemoRecDriver` returns an empty network number; `UNetDriver` is pure virtual.
-pub(crate) unsafe fn low_level_network_number(access: CoreAccess<'_>, driver: *mut UNetDriver) -> RuntimeResult<&'static [u32]> {
+pub(crate) unsafe fn low_level_network_number(
+    access: CoreAccess<'_>,
+    driver: *mut UNetDriver,
+) -> RuntimeResult<&'static [u32]> {
     let demo = access.native_class("Engine.DemoRecDriver")?;
     if unsafe { object_model::is_a(driver.cast(), demo.cast()) } {
         Ok(&[])

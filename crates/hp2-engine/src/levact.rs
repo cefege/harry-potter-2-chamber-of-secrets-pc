@@ -56,59 +56,31 @@ fn rotate_plane(a: f32, b: f32, angle: f32, o1: f32, o2: f32) -> (f32, f32) {
 /// `FindDeltaFromRotationYaw(origin, point, angle)`: rotates `point` about
 /// the Z axis through `origin`.
 pub fn find_delta_from_rotation_yaw(origin: FVector, point: FVector, angle: i32) -> FVector {
-    let (x, y) = rotate_plane(
-        point.x - origin.x,
-        point.y - origin.y,
-        angle as f32,
-        origin.x,
-        origin.y,
-    );
+    let (x, y) = rotate_plane(point.x - origin.x, point.y - origin.y, angle as f32, origin.x, origin.y);
     FVector { x, y, z: point.z }
 }
 
 /// `FindDeltaFromRotationRoll(origin, point, angle)`: rotates `point` about
 /// the X axis through `origin`. The angle is negated (orientation).
 pub fn find_delta_from_rotation_roll(origin: FVector, point: FVector, angle: i32) -> FVector {
-    let (y, z) = rotate_plane(
-        point.y - origin.y,
-        point.z - origin.z,
-        -(angle as f32),
-        origin.y,
-        origin.z,
-    );
+    let (y, z) = rotate_plane(point.y - origin.y, point.z - origin.z, -(angle as f32), origin.y, origin.z);
     FVector { x: point.x, y, z }
 }
 
 /// `FindDeltaFromRotationPitch(origin, point, angle)`: rotates `point` about
 /// the Y axis through `origin`.
 pub fn find_delta_from_rotation_pitch(origin: FVector, point: FVector, angle: i32) -> FVector {
-    let (x, z) = rotate_plane(
-        point.x - origin.x,
-        point.z - origin.z,
-        angle as f32,
-        origin.x,
-        origin.z,
-    );
+    let (x, z) = rotate_plane(point.x - origin.x, point.z - origin.z, angle as f32, origin.x, origin.z);
     FVector { x, y: point.y, z }
 }
 
 /// `FindDeltaFromRotation`: roll, then pitch, then yaw; returns the
 /// displacement from `point`.
-pub fn find_delta_from_rotation(
-    origin: FVector,
-    point: FVector,
-    yaw: i32,
-    roll: i32,
-    pitch: i32,
-) -> FVector {
+pub fn find_delta_from_rotation(origin: FVector, point: FVector, yaw: i32, roll: i32, pitch: i32) -> FVector {
     let v1 = find_delta_from_rotation_roll(origin, point, roll);
     let v2 = find_delta_from_rotation_pitch(origin, v1, pitch);
     let v3 = find_delta_from_rotation_yaw(origin, v2, yaw);
-    FVector {
-        x: v3.x - point.x,
-        y: v3.y - point.y,
-        z: v3.z - point.z,
-    }
+    FVector { x: v3.x - point.x, y: v3.y - point.y, z: v3.z - point.z }
 }
 
 /// `DoMultiLineCheck(Actor)`. `is_mover` is `Actor->IsA(AMover::StaticClass())`
@@ -121,10 +93,7 @@ pub fn do_multi_line_check(is_mover: bool, encroach_type: u8) -> bool {
     }
     matches!(
         encroach_type,
-        ME_STOP_WHEN_ENCROACH
-            | ME_RETURN_WHEN_ENCROACH
-            | ME_CRUSH_WHEN_ENCROACH
-            | ME_IGNORE_WHEN_ENCROACH
+        ME_STOP_WHEN_ENCROACH | ME_RETURN_WHEN_ENCROACH | ME_CRUSH_WHEN_ENCROACH | ME_IGNORE_WHEN_ENCROACH
     )
 }
 
@@ -146,8 +115,6 @@ pub const TRACE_OTHERS: u32 = 0x10;
 pub const TRACE_ALL_COLLIDING: u32 = TRACE_BLOCK_ACTORS | TRACE_MOVERS | TRACE_LEVEL | TRACE_OTHERS;
 /// `TRACE_AllBlocking` (`TRACE_BlockActors | TRACE_Level | TRACE_Movers`).
 pub const TRACE_ALL_BLOCKING: u32 = TRACE_BLOCK_ACTORS | TRACE_LEVEL | TRACE_MOVERS;
-
-
 
 /// C++ services (`Hp2LevActServices` in `UnLevAct.cpp`), same field order.
 /// Actor and level handles are `void*`; the C++ thunks do the owner calls.
@@ -228,8 +195,7 @@ pub struct LevActServices {
     ) -> i32,
     pub tracker_update: unsafe extern "C" fn(tracker: *mut c_void, actor: *mut c_void) -> i32,
     pub actor_begin_touch: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void) -> i32,
-    pub actor_end_touch:
-        unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32,
+    pub actor_end_touch: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32,
     pub actor_is_overlapping:
         unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, result: *mut i32) -> i32,
     pub actor_collision_box:
@@ -241,14 +207,10 @@ pub struct LevActServices {
         unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, result: *mut i32) -> i32,
     pub event_encroached_by: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void) -> i32,
     pub event_zone_change: unsafe extern "C" fn(actor: *mut c_void, zone: *mut c_void) -> i32,
-    pub zone_event_actor_leaving:
-        unsafe extern "C" fn(zone: *mut c_void, actor: *mut c_void) -> i32,
-    pub zone_event_actor_entered:
-        unsafe extern "C" fn(zone: *mut c_void, actor: *mut c_void) -> i32,
-    pub pawn_event_foot_zone_change:
-        unsafe extern "C" fn(pawn: *mut c_void, zone: *mut c_void) -> i32,
-    pub pawn_event_head_zone_change:
-        unsafe extern "C" fn(pawn: *mut c_void, zone: *mut c_void) -> i32,
+    pub zone_event_actor_leaving: unsafe extern "C" fn(zone: *mut c_void, actor: *mut c_void) -> i32,
+    pub zone_event_actor_entered: unsafe extern "C" fn(zone: *mut c_void, actor: *mut c_void) -> i32,
+    pub pawn_event_foot_zone_change: unsafe extern "C" fn(pawn: *mut c_void, zone: *mut c_void) -> i32,
+    pub pawn_event_head_zone_change: unsafe extern "C" fn(pawn: *mut c_void, zone: *mut c_void) -> i32,
     pub pri_set_player_zone: unsafe extern "C" fn(pri: *mut c_void, zone: *mut c_void) -> i32,
     pub level_net_mode: unsafe extern "C" fn(level_info: *mut c_void, result: *mut u8) -> i32,
     /// Virtual-dispatch leaves: each does a real `((ULevel*)Level)->Method(...)`
@@ -256,12 +218,8 @@ pub struct LevActServices {
     /// honored, instead of a direct Rust-to-Rust hub call. Used only by the
     /// handful of call sites where the original C++ body itself called
     /// another virtual method through `this`/`GetLevel()`.
-    pub virtual_set_actor_zone: unsafe extern "C" fn(
-        level: *mut c_void,
-        actor: *mut c_void,
-        test: i32,
-        force_refresh: i32,
-    ) -> i32,
+    pub virtual_set_actor_zone:
+        unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void, test: i32, force_refresh: i32) -> i32,
     pub virtual_multi_line_check: unsafe extern "C" fn(
         level: *mut c_void,
         mem: *mut c_void,
@@ -350,18 +308,10 @@ pub struct LevActServices {
 }
 
 impl LevActServices {
-    unsafe fn alloc_check_results(
-        &self,
-        mem: *mut c_void,
-        count: i32,
-    ) -> Result<*mut FCheckResult, i32> {
+    unsafe fn alloc_check_results(&self, mem: *mut c_void, count: i32) -> Result<*mut FCheckResult, i32> {
         let mut result = std::mem::MaybeUninit::<*mut FCheckResult>::uninit();
         let status = unsafe { (self.alloc_check_results)(mem, count, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn model_point_check(
         &self,
@@ -371,13 +321,8 @@ impl LevActServices {
         extent: *const FVector,
     ) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
-        let status =
-            unsafe { (self.model_point_check)(level, hit, location, extent, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        let status = unsafe { (self.model_point_check)(level, hit, location, extent, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn model_line_check(
         &self,
@@ -389,14 +334,9 @@ impl LevActServices {
         flags: u32,
     ) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
-        let status = unsafe {
-            (self.model_line_check)(level, hit, end, start, extent, flags, result.as_mut_ptr())
-        };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        let status =
+            unsafe { (self.model_line_check)(level, hit, end, start, extent, flags, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn hash_actor_point_check(
         &self,
@@ -407,14 +347,9 @@ impl LevActServices {
         flags: u32,
     ) -> Result<*mut FCheckResult, i32> {
         let mut result = std::mem::MaybeUninit::<*mut FCheckResult>::uninit();
-        let status = unsafe {
-            (self.hash_actor_point_check)(hash, mem, location, extent, flags, result.as_mut_ptr())
-        };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        let status =
+            unsafe { (self.hash_actor_point_check)(hash, mem, location, extent, flags, result.as_mut_ptr()) };
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn hash_actor_line_check(
         &self,
@@ -429,46 +364,22 @@ impl LevActServices {
         let status = unsafe {
             (self.hash_actor_line_check)(hash, mem, end, start, extent, flags, result.as_mut_ptr())
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn actor_is_a(&self, actor: *const c_void, kind: i32) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.actor_is_a)(actor, kind, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
-    unsafe fn actor_is_owned_by(
-        &self,
-        actor: *const c_void,
-        other: *const c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn actor_is_owned_by(&self, actor: *const c_void, other: *const c_void) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.actor_is_owned_by)(actor, other, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
-    unsafe fn actor_is_blocked_by(
-        &self,
-        actor: *const c_void,
-        other: *const c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn actor_is_blocked_by(&self, actor: *const c_void, other: *const c_void) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.actor_is_blocked_by)(actor, other, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn check_failed(&self, expr: *const c_char, line: i32) -> Result<(), i32> {
         let status = unsafe { (self.check_failed)(expr, line) };
@@ -477,20 +388,12 @@ impl LevActServices {
     unsafe fn app_cycles(&self) -> Result<u32, i32> {
         let mut result = std::mem::MaybeUninit::<u32>::uninit();
         let status = unsafe { (self.app_cycles)(result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     pub(crate) unsafe fn is_editor(&self) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.is_editor)(result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn bump_observer(&self, recipient: *mut c_void, other: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.bump_observer)(recipient, other) };
@@ -535,11 +438,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn tracker_update(&self, tracker: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.tracker_update)(tracker, actor) };
@@ -558,18 +457,10 @@ impl LevActServices {
         let status = unsafe { (self.actor_end_touch)(actor, other, no_notify) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn actor_is_overlapping(
-        &self,
-        actor: *mut c_void,
-        other: *mut c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn actor_is_overlapping(&self, actor: *mut c_void, other: *mut c_void) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.actor_is_overlapping)(actor, other, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn actor_collision_box(
         &self,
@@ -580,41 +471,21 @@ impl LevActServices {
         let status = unsafe { (self.actor_collision_box)(actor, min, max) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn actor_move_smooth(
-        &self,
-        actor: *mut c_void,
-        delta: *const FVector,
-    ) -> Result<i32, i32> {
+    unsafe fn actor_move_smooth(&self, actor: *mut c_void, delta: *const FVector) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.actor_move_smooth)(actor, delta, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     unsafe fn event_bump(&self, recipient: *mut c_void, other: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.event_bump)(recipient, other) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn event_encroaching_on(
-        &self,
-        actor: *mut c_void,
-        other: *mut c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn event_encroaching_on(&self, actor: *mut c_void, other: *mut c_void) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe { (self.event_encroaching_on)(actor, other, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
-    unsafe fn event_encroached_by(
-        &self,
-        actor: *mut c_void,
-        other: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn event_encroached_by(&self, actor: *mut c_void, other: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.event_encroached_by)(actor, other) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -622,35 +493,19 @@ impl LevActServices {
         let status = unsafe { (self.event_zone_change)(actor, zone) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn zone_event_actor_leaving(
-        &self,
-        zone: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn zone_event_actor_leaving(&self, zone: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.zone_event_actor_leaving)(zone, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn zone_event_actor_entered(
-        &self,
-        zone: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn zone_event_actor_entered(&self, zone: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.zone_event_actor_entered)(zone, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn pawn_event_foot_zone_change(
-        &self,
-        pawn: *mut c_void,
-        zone: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn pawn_event_foot_zone_change(&self, pawn: *mut c_void, zone: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.pawn_event_foot_zone_change)(pawn, zone) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn pawn_event_head_zone_change(
-        &self,
-        pawn: *mut c_void,
-        zone: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn pawn_event_head_zone_change(&self, pawn: *mut c_void, zone: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.pawn_event_head_zone_change)(pawn, zone) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -661,11 +516,7 @@ impl LevActServices {
     unsafe fn level_net_mode(&self, level_info: *mut c_void) -> Result<u8, i32> {
         let mut result = std::mem::MaybeUninit::<u8>::uninit();
         let status = unsafe { (self.level_net_mode)(level_info, result.as_mut_ptr()) };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -706,11 +557,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -737,11 +584,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -770,11 +613,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -801,11 +640,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -828,11 +663,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -863,11 +694,7 @@ impl LevActServices {
                 result.as_mut_ptr(),
             )
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -881,20 +708,9 @@ impl LevActServices {
     ) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe {
-            (self.virtual_far_move_actor)(
-                level,
-                actor,
-                destination,
-                test,
-                no_check,
-                result.as_mut_ptr(),
-            )
+            (self.virtual_far_move_actor)(level, actor, destination, test, no_check, result.as_mut_ptr())
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -908,20 +724,9 @@ impl LevActServices {
     ) -> Result<i32, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe {
-            (self.virtual_find_spot)(
-                level,
-                extent,
-                location,
-                check_actors,
-                assume_fit,
-                result.as_mut_ptr(),
-            )
+            (self.virtual_find_spot)(level, extent, location, check_actors, assume_fit, result.as_mut_ptr())
         };
-        if status == 0 {
-            Ok(unsafe { result.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
     /// # Safety
     /// `level` and all pointer arguments must be live.
@@ -933,8 +738,7 @@ impl LevActServices {
         trace_len: f32,
         hit: *mut FCheckResult,
     ) -> Result<(), i32> {
-        let status =
-            unsafe { (self.virtual_adjust_spot)(level, adjusted, trace_dest, trace_len, hit) };
+        let status = unsafe { (self.virtual_adjust_spot)(level, adjusted, trace_dest, trace_len, hit) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
 }
@@ -1014,7 +818,6 @@ unsafe fn next_of(p: *const FCheckResult) -> *mut FCheckResult {
     unsafe { (*p).next.cast() }
 }
 
-
 /// `ULevel::MultiPointCheck(Mem, Location, Extent, ExtraNodeFlags, Level, bActors)`.
 /// Owns the guard. The level hit is allocated from `GMem` even when `mem`
 /// differs, as in C++ (`new(GMem)`); that is kept on purpose.
@@ -1032,15 +835,7 @@ pub unsafe fn multi_point_check(
 ) -> Result<*mut FCheckResult, i32> {
     unsafe {
         guarded(c"ULevel::MultiPointCheck", || {
-            multi_point_check_body(
-                ctx,
-                mem,
-                level,
-                location,
-                extent,
-                extra_node_flags,
-                check_actors,
-            )
+            multi_point_check_body(ctx, mem, level, location, extent, extra_node_flags, check_actors)
         })
     }
 }
@@ -1087,15 +882,8 @@ pub unsafe fn single_point_check(
             let mut mark = std::mem::MaybeUninit::<FMemMark>::uninit();
             mem::mark_init(mark.as_mut_ptr(), ctx.gmem.cast::<FMemStack>());
             let mark = mark.assume_init();
-            let no_hit = single_point_check_body(
-                ctx,
-                hit,
-                level,
-                location,
-                extent,
-                extra_node_flags,
-                check_actors,
-            )?;
+            let no_hit =
+                single_point_check_body(ctx, hit, level, location, extent, extra_node_flags, check_actors)?;
             mem::mark_pop(&mark);
             Ok(no_hit)
         })
@@ -1181,11 +969,15 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         location: FVector,
         extent: FVector,
         extra_flags: u32,
-    ) -> Result<*mut FCheckResult, i32> { unsafe {
-        let hash = { level_hash(self.0) };
-        if hash.is_null() { return Ok(ptr::null_mut()); }
-        self.0.svc.hash_actor_point_check(hash, memory, &location, &extent, extra_flags)
-    }}
+    ) -> Result<*mut FCheckResult, i32> {
+        unsafe {
+            let hash = { level_hash(self.0) };
+            if hash.is_null() {
+                return Ok(ptr::null_mut());
+            }
+            self.0.svc.hash_actor_point_check(hash, memory, &location, &extent, extra_flags)
+        }
+    }
 
     unsafe fn world_point_check(
         &mut self,
@@ -1195,7 +987,9 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         extent: FVector,
         _extra_flags: u32,
     ) -> Result<bool, i32> {
-        if level_info.is_null() { return Ok(true); }
+        if level_info.is_null() {
+            return Ok(true);
+        }
         Ok(unsafe { self.0.svc.model_point_check(level_info, hit, &location, &extent)? != 0 })
     }
 
@@ -1203,11 +997,15 @@ impl crate::level_trace_owner::MultiPointOps for NativeMultiPointOps<'_> {
         &mut self,
         _memory: *mut c_void,
         result: FCheckResult,
-    ) -> Result<*mut FCheckResult, i32> { unsafe {
-        let hit = self.0.svc.alloc_check_results(self.0.gmem, 1)?;
-        { hit.write(result); }
-        Ok(hit)
-    }}
+    ) -> Result<*mut FCheckResult, i32> {
+        unsafe {
+            let hit = self.0.svc.alloc_check_results(self.0.gmem, 1)?;
+            {
+                hit.write(result);
+            }
+            Ok(hit)
+        }
+    }
 }
 
 struct NativeMultiLineOps<'a>(LevelCtx<'a>);
@@ -1224,7 +1022,9 @@ impl crate::level_trace_owner::MultiLineOps for NativeMultiLineOps<'_> {
         extent: FVector,
         flags: u32,
     ) -> Result<bool, i32> {
-        if level_info.is_null() { return Ok(true); }
+        if level_info.is_null() {
+            return Ok(true);
+        }
         Ok(unsafe { self.0.svc.model_line_check(level_info, hit, &end, &start, &extent, flags)? != 0 })
     }
 
@@ -1235,19 +1035,23 @@ impl crate::level_trace_owner::MultiLineOps for NativeMultiLineOps<'_> {
         start: FVector,
         extent: FVector,
         flags: u32,
-    ) -> Result<*mut FCheckResult, i32> { unsafe {
-        let hash = { level_hash(self.0) };
-        if hash.is_null() { return Ok(ptr::null_mut()); }
-        self.0.svc.hash_actor_line_check(hash, memory, &end, &start, &extent, flags)
-    }}
+    ) -> Result<*mut FCheckResult, i32> {
+        unsafe {
+            let hash = { level_hash(self.0) };
+            if hash.is_null() {
+                return Ok(ptr::null_mut());
+            }
+            self.0.svc.hash_actor_line_check(hash, memory, &end, &start, &extent, flags)
+        }
+    }
 
     unsafe fn is_mover(&mut self, actor: *mut AActor) -> Result<bool, i32> {
         Ok(unsafe { self.0.svc.actor_is_a(actor.cast(), ACTOR_KIND_MOVER)? != 0 })
     }
 
-    unsafe fn alloc_results(&mut self, memory: *mut c_void, count: usize) -> Result<*mut FCheckResult, i32> { unsafe {
-        self.0.svc.alloc_check_results(memory, count as i32)
-    }}
+    unsafe fn alloc_results(&mut self, memory: *mut c_void, count: usize) -> Result<*mut FCheckResult, i32> {
+        unsafe { self.0.svc.alloc_check_results(memory, count as i32) }
+    }
 }
 
 /// `ULevel::SingleLineCheck(Hit, SourceActor, End, Start, TraceFlags, Extent,
@@ -1268,23 +1072,13 @@ pub unsafe fn single_line_check(
 ) -> Result<bool, i32> {
     unsafe {
         guarded(c"ULevel::Trace", || {
-            let level_info_arg = if trace_flags & TRACE_LEVEL != 0 {
-                level_info(ctx)
-            } else {
-                ptr::null_mut()
-            };
+            let level_info_arg =
+                if trace_flags & TRACE_LEVEL != 0 { level_info(ctx) } else { ptr::null_mut() };
             let mut mark = std::mem::MaybeUninit::<FMemMark>::uninit();
             mem::mark_init(mark.as_mut_ptr(), ctx.gmem.cast::<FMemStack>());
             let mark = mark.assume_init();
-            let no_hit = single_line_check_body(
-                ctx,
-                hit,
-                source,
-                level_info_arg,
-                seg,
-                trace_flags,
-                extra_node_flags,
-            )?;
+            let no_hit =
+                single_line_check_body(ctx, hit, source, level_info_arg, seg, trace_flags, extra_node_flags)?;
             mem::mark_pop(&mark);
             Ok(no_hit)
         })
@@ -1353,9 +1147,7 @@ impl crate::level_trace_owner::LineFilterOps for NativeLineFilterOps<'_> {
 /// `ctx.ulevel` must point to a live `ULevel` whose actor array follows its ABI layout.
 unsafe fn level_info(ctx: LevelCtx<'_>) -> *mut c_void {
     unsafe {
-        let array = ptr::addr_of!((*ctx.ulevel).base.actors)
-            .cast::<TArrayRaw>()
-            .read_unaligned();
+        let array = ptr::addr_of!((*ctx.ulevel).base.actors).cast::<TArrayRaw>().read_unaligned();
         array.data.cast::<*mut c_void>().read_unaligned()
     }
 }
@@ -1387,10 +1179,7 @@ pub unsafe fn adjust_spot(
         )?;
         if (*hit).time < 1.0 {
             // `Hit.Normal * (1.05f - Hit.Time) * TraceLen`: two vector scalings, unfused.
-            *adjusted = add(
-                *adjusted,
-                scale(scale((*hit).normal, 1.05 - (*hit).time), trace_len),
-            );
+            *adjusted = add(*adjusted, scale(scale((*hit).normal, 1.05 - (*hit).time), trace_len));
         }
         Ok(())
     }
@@ -1408,9 +1197,7 @@ pub unsafe fn find_spot(
     assume_fit: bool,
 ) -> Result<bool, i32> {
     unsafe {
-        guarded(c"ULevel::FindSpot", || {
-            find_spot_body(ctx, extent, location, check_actors, assume_fit)
-        })
+        guarded(c"ULevel::FindSpot", || find_spot_body(ctx, extent, location, check_actors, assume_fit))
     }
 }
 
@@ -1424,35 +1211,14 @@ unsafe fn find_spot_body(
     let info = unsafe { level_info(ctx) };
     let mut hit = check_result(1.0);
     let point_check = |at: FVector, hit: *mut FCheckResult| unsafe {
-        ctx.svc.virtual_single_point_check(
-            ctx.ulevel.cast(),
-            hit,
-            &at,
-            &extent,
-            0,
-            info,
-            check_actors as i32,
-        ).map(|r| r != 0)
+        ctx.svc
+            .virtual_single_point_check(ctx.ulevel.cast(), hit, &at, &extent, 0, info, check_actors as i32)
+            .map(|r| r != 0)
     };
     let adjust = |adjusted: &mut FVector, destination: FVector, trace_len: f32, hit: *mut FCheckResult| unsafe {
-        ctx.svc.virtual_adjust_spot(
-            ctx.ulevel.cast(),
-            adjusted,
-            &destination,
-            trace_len,
-            hit,
-        )
+        ctx.svc.virtual_adjust_spot(ctx.ulevel.cast(), adjusted, &destination, trace_len, hit)
     };
-    unsafe {
-        find_spot_policy(
-            extent,
-            location,
-            assume_fit,
-            &mut hit,
-            point_check,
-            adjust,
-        )
-    }
+    unsafe { find_spot_policy(extent, location, assume_fit, &mut hit, point_check, adjust) }
 }
 
 /// Shared `ULevel::FindSpot` adjustment policy for native and canonical adapters.
@@ -1492,11 +1258,8 @@ pub(crate) unsafe fn find_spot_policy<E>(
         for i in [-1.0_f32, 1.0] {
             for j in [-1.0_f32, 1.0] {
                 for k in [-1.0_f32, 1.0] {
-                    let destination = add(adjusted, FVector {
-                        x: i * extent.x,
-                        y: j * extent.y,
-                        z: k * extent.z,
-                    });
+                    let destination =
+                        add(adjusted, FVector { x: i * extent.x, y: j * extent.y, z: k * extent.z });
                     adjust(&mut adjusted, destination, trace_len, hit)?;
                 }
             }
@@ -1604,15 +1367,12 @@ unsafe fn set_actor_zone_body(
                     ptr::addr_of_mut!((*pawn).head_region).write_unaligned(fallback);
                 }
             }
-            let actors = ptr::addr_of!((*ctx.ulevel).base.actors)
-                .cast::<TArrayRaw>()
-                .read_unaligned();
+            let actors = ptr::addr_of!((*ctx.ulevel).base.actors).cast::<TArrayRaw>().read_unaligned();
             let zone = if actors.num != 0 { info } else { actor };
             let model = ptr::addr_of!((*ctx.ulevel).model).read_unaligned();
             let location = ptr::addr_of!((*a).location).read_unaligned();
             let mut new_region = fallback;
-            ctx.svc
-                .model_point_region(model, zone, &location, &mut new_region)?;
+            ctx.svc.model_point_region(model, zone, &location, &mut new_region)?;
             let old_region = ptr::addr_of!((*a).region).read_unaligned();
             zone_transition_policy(
                 actor,
@@ -1627,17 +1387,9 @@ unsafe fn set_actor_zone_body(
             if !pawn.is_null() {
                 let pawn_location = ptr::addr_of!((*a).location).read_unaligned();
                 let height = ptr::addr_of!((*a).collision_height).read_unaligned();
-                let foot = sub(
-                    pawn_location,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: height,
-                    },
-                );
+                let foot = sub(pawn_location, FVector { x: 0.0, y: 0.0, z: height });
                 let mut new_foot = fallback;
-                ctx.svc
-                    .model_point_region(model, info, &foot, &mut new_foot)?;
+                ctx.svc.model_point_region(model, info, &foot, &mut new_foot)?;
                 let old_foot = ptr::addr_of!((*pawn).foot_region).read_unaligned();
                 update_region_policy(
                     old_foot,
@@ -1648,17 +1400,9 @@ unsafe fn set_actor_zone_body(
                 )?;
                 let head_location = ptr::addr_of!((*a).location).read_unaligned();
                 let eye_height = ptr::addr_of!((*pawn).eye_height).read_unaligned();
-                let head = add(
-                    head_location,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: eye_height,
-                    },
-                );
+                let head = add(head_location, FVector { x: 0.0, y: 0.0, z: eye_height });
                 let mut new_head = fallback;
-                ctx.svc
-                    .model_point_region(model, info, &head, &mut new_head)?;
+                ctx.svc.model_point_region(model, info, &head, &mut new_head)?;
                 let old_head = ptr::addr_of!((*pawn).head_region).read_unaligned();
                 update_region_policy(
                     old_head,
@@ -1711,22 +1455,10 @@ pub(crate) trait CheckEncroachmentOps {
         rotation: FRotator,
     ) -> Result<*mut FCheckResult, Self::Error>;
     unsafe fn is_moving_brush(&mut self, actor: *mut AActor) -> Result<bool, Self::Error>;
-    unsafe fn is_blocked_by(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error>;
     unsafe fn move_smooth(&mut self, actor: *mut AActor, delta: FVector) -> Result<(), Self::Error>;
-    unsafe fn encroaching_on(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error>;
-    unsafe fn is_overlapping(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn encroaching_on(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error>;
+    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error>;
     unsafe fn end_touch(
         &mut self,
         actor: *mut AActor,
@@ -1784,10 +1516,7 @@ pub(crate) unsafe fn check_encroachment_policy<O: CheckEncroachmentOps>(
                             test_rotation.roll.wrapping_sub(actor_rotation.roll),
                             test_rotation.pitch.wrapping_sub(actor_rotation.pitch),
                         );
-                        let move_dir = add(
-                            sub(test_location, actor_location),
-                            scale(delta_rotation, 10.0),
-                        );
+                        let move_dir = add(sub(test_location, actor_location), scale(delta_rotation, 10.0));
                         ops.move_smooth(other, move_dir)?;
 
                         // Native source deliberately performs this recheck without a Hash-null guard.
@@ -1830,9 +1559,7 @@ pub(crate) unsafe fn check_encroachment_policy<O: CheckEncroachmentOps>(
             test = first;
             while !test.is_null() {
                 let other = (*test).actor.cast::<AActor>();
-                if other.cast::<c_void>() != actor.cast()
-                    && other.cast::<c_void>() != level_info.cast()
-                {
+                if other.cast::<c_void>() != actor.cast() && other.cast::<c_void>() != level_info.cast() {
                     if ops.is_blocked_by(actor, other)? {
                         ops.encroached_by(other, actor)?;
                     } else if touch_notify {
@@ -1862,7 +1589,9 @@ impl CheckEncroachmentOps for NativeCheckEncroachmentOps<'_> {
         }
     }
     unsafe fn pop(&mut self, mark: Self::Mark) {
-        unsafe { mem::mark_pop(&mark); }
+        unsafe {
+            mem::mark_pop(&mark);
+        }
     }
     unsafe fn has_hash(&mut self) -> bool {
         !unsafe { level_hash(self.0) }.is_null()
@@ -1878,42 +1607,25 @@ impl CheckEncroachmentOps for NativeCheckEncroachmentOps<'_> {
     ) -> Result<*mut FCheckResult, Self::Error> {
         let hash = unsafe { level_hash(self.0) };
         unsafe {
-            self.0.svc.hash_actor_encroachment_check(
-                hash,
-                self.0.gmem,
-                actor.cast(),
-                &location,
-                &rotation,
-                0,
-            )
+            self.0.svc.hash_actor_encroachment_check(hash, self.0.gmem, actor.cast(), &location, &rotation, 0)
         }
     }
     unsafe fn is_moving_brush(&mut self, actor: *mut AActor) -> Result<bool, Self::Error> {
         unsafe { is_moving_brush(self.0, actor) }
     }
-    unsafe fn is_blocked_by(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error> {
+    unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error> {
         Ok(unsafe { self.0.svc.actor_is_blocked_by(actor.cast(), other.cast())? != 0 })
     }
     unsafe fn move_smooth(&mut self, actor: *mut AActor, delta: FVector) -> Result<(), Self::Error> {
-        unsafe { self.0.svc.actor_move_smooth(actor.cast(), &delta)?; }
+        unsafe {
+            self.0.svc.actor_move_smooth(actor.cast(), &delta)?;
+        }
         Ok(())
     }
-    unsafe fn encroaching_on(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error> {
+    unsafe fn encroaching_on(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error> {
         Ok(unsafe { self.0.svc.event_encroaching_on(actor.cast(), other.cast())? != 0 })
     }
-    unsafe fn is_overlapping(
-        &mut self,
-        actor: *mut AActor,
-        other: *mut AActor,
-    ) -> Result<bool, Self::Error> {
+    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, Self::Error> {
         Ok(unsafe { self.0.svc.actor_is_overlapping(actor.cast(), other.cast())? != 0 })
     }
     unsafe fn end_touch(
@@ -1947,13 +1659,7 @@ pub unsafe fn check_encroachment(
         guarded(c"ULevel::CheckEncroachment", || {
             check(ctx.svc, !actor.is_null(), c"Actor", 1329)?;
             let mut ops = NativeCheckEncroachmentOps(ctx);
-            check_encroachment_policy(
-                &mut ops,
-                actor.cast(),
-                test_location,
-                test_rotation,
-                touch_notify,
-            )
+            check_encroachment_policy(&mut ops, actor.cast(), test_location, test_rotation, touch_notify)
         })
     }
 }
@@ -1964,9 +1670,7 @@ pub unsafe fn check_encroachment(
 /// The live level's actor array must contain `index`.
 pub(crate) unsafe fn actor_at(ctx: LevelCtx<'_>, index: usize) -> *mut c_void {
     unsafe {
-        let array = ptr::addr_of!((*ctx.ulevel).base.actors)
-            .cast::<TArrayRaw>()
-            .read_unaligned();
+        let array = ptr::addr_of!((*ctx.ulevel).base.actors).cast::<TArrayRaw>().read_unaligned();
         array.data.cast::<*mut c_void>().add(index).read_unaligned()
     }
 }
@@ -1976,12 +1680,7 @@ pub(crate) unsafe fn actor_at(ctx: LevelCtx<'_>, index: usize) -> *mut c_void {
 /// # Safety
 /// `ctx.ulevel` must be live.
 pub(crate) unsafe fn actor_count(ctx: LevelCtx<'_>) -> usize {
-    unsafe {
-        ptr::addr_of!((*ctx.ulevel).base.actors)
-            .cast::<TArrayRaw>()
-            .read_unaligned()
-            .num as usize
-    }
+    unsafe { ptr::addr_of!((*ctx.ulevel).base.actors).cast::<TArrayRaw>().read_unaligned().num as usize }
 }
 
 /// `ULevel::Actors(index) = value`: a plain element write to the live
@@ -1993,9 +1692,7 @@ pub(crate) unsafe fn actor_count(ctx: LevelCtx<'_>) -> usize {
 /// The live level's actor array must contain `index`.
 pub(crate) unsafe fn set_actor_at(ctx: LevelCtx<'_>, index: usize, value: *mut c_void) {
     unsafe {
-        let array = ptr::addr_of!((*ctx.ulevel).base.actors)
-            .cast::<TArrayRaw>()
-            .read_unaligned();
+        let array = ptr::addr_of!((*ctx.ulevel).base.actors).cast::<TArrayRaw>().read_unaligned();
         array.data.cast::<*mut c_void>().add(index).write_unaligned(value);
     }
 }
@@ -2030,7 +1727,12 @@ unsafe fn far_move_actor_body(
     let mut ops = NativeFarMoveActorOps(ctx);
     unsafe {
         crate::level_move_owner::far_move_actor_with_ops(
-            &mut ops, ctx.ulevel, actor.cast(), destination, test, no_check,
+            &mut ops,
+            ctx.ulevel,
+            actor.cast(),
+            destination,
+            test,
+            no_check,
         )
     }
 }
@@ -2062,9 +1764,7 @@ impl crate::level_move_owner::FarMoveActorOps for NativeFarMoveActorOps<'_> {
     ) -> Result<bool, i32> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe {
-            (self.0.svc.virtual_find_spot)(
-                level.cast(), &extent, location, 0, 0, result.as_mut_ptr(),
-            )
+            (self.0.svc.virtual_find_spot)(level.cast(), &extent, location, 0, 0, result.as_mut_ptr())
         };
         if status == 0 { Ok(unsafe { result.assume_init() } != 0) } else { Err(status) }
     }
@@ -2085,7 +1785,12 @@ impl crate::level_move_owner::FarMoveActorOps for NativeFarMoveActorOps<'_> {
         let mut result = std::mem::MaybeUninit::<i32>::uninit();
         let status = unsafe {
             (self.0.svc.virtual_check_encroachment)(
-                level.cast(), actor.cast(), &location, &rotation, 1, result.as_mut_ptr(),
+                level.cast(),
+                actor.cast(),
+                &location,
+                &rotation,
+                1,
+                result.as_mut_ptr(),
             )
         };
         if status == 0 { Ok(unsafe { result.assume_init() } == 0) } else { Err(status) }
@@ -2145,17 +1850,7 @@ pub unsafe fn move_actor(
     unsafe {
         guarded(c"ULevel::MoveActor", || {
             check(ctx.svc, !actor.is_null(), c"Actor!=NULL", 1305)?;
-            move_actor_body(
-                ctx,
-                actor,
-                delta,
-                new_rotation,
-                hit,
-                test,
-                ignore_pawns,
-                ignore_bases,
-                no_fail,
-            )
+            move_actor_body(ctx, actor, delta, new_rotation, hit, test, ignore_pawns, ignore_bases, no_fail)
         })
     }
 }
@@ -2198,25 +1893,44 @@ struct NativeMoveActorOps<'a>(LevelCtx<'a>);
 impl crate::level_move_owner::MoveActorOps for NativeMoveActorOps<'_> {
     type Error = i32;
     type Mark = FMemMark;
-    unsafe fn is_editor(&mut self) -> Result<bool, i32> { Ok(unsafe { self.0.svc.is_editor()? } != 0) }
+    unsafe fn is_editor(&mut self) -> Result<bool, i32> {
+        Ok(unsafe { self.0.svc.is_editor()? } != 0)
+    }
     unsafe fn mark_push(&mut self) -> Result<FMemMark, i32> {
         let mut mark = std::mem::MaybeUninit::<FMemMark>::uninit();
-        unsafe { mem::mark_init(mark.as_mut_ptr(), self.0.gmem.cast::<FMemStack>()); }
+        unsafe {
+            mem::mark_init(mark.as_mut_ptr(), self.0.gmem.cast::<FMemStack>());
+        }
         Ok(unsafe { mark.assume_init() })
     }
-    unsafe fn mark_pop(&mut self, mark: &FMemMark) -> Result<(), i32> { unsafe { mem::mark_pop(mark); } Ok(()) }
-    unsafe fn app_cycles(&mut self) -> Result<u32, i32> { unsafe { self.0.svc.app_cycles() } }
+    unsafe fn mark_pop(&mut self, mark: &FMemMark) -> Result<(), i32> {
+        unsafe {
+            mem::mark_pop(mark);
+        }
+        Ok(())
+    }
+    unsafe fn app_cycles(&mut self) -> Result<u32, i32> {
+        unsafe { self.0.svc.app_cycles() }
+    }
     unsafe fn actor_collision_box(&mut self, actor: *mut AActor) -> Result<(FVector, FVector), i32> {
         let mut min = zero();
         let mut max = zero();
-        unsafe { self.0.svc.actor_collision_box(actor.cast(), &mut min, &mut max)?; }
+        unsafe {
+            self.0.svc.actor_collision_box(actor.cast(), &mut min, &mut max)?;
+        }
         Ok((min, max))
     }
     unsafe fn is_moving_brush(&mut self, actor: *mut AActor) -> Result<bool, i32> {
         unsafe { is_moving_brush(self.0, actor) }
     }
-    unsafe fn has_hash(&mut self, level: *mut ULevel) -> Result<bool, i32> { Ok(!unsafe { (*level).hash }.is_null()) }
-    unsafe fn is_kind(&mut self, actor: *mut AActor, kind: crate::level_move_owner::MoveActorKind) -> Result<bool, i32> {
+    unsafe fn has_hash(&mut self, level: *mut ULevel) -> Result<bool, i32> {
+        Ok(!unsafe { (*level).hash }.is_null())
+    }
+    unsafe fn is_kind(
+        &mut self,
+        actor: *mut AActor,
+        kind: crate::level_move_owner::MoveActorKind,
+    ) -> Result<bool, i32> {
         let id = match kind {
             crate::level_move_owner::MoveActorKind::Mover => ACTOR_KIND_MOVER,
             crate::level_move_owner::MoveActorKind::Pawn => ACTOR_KIND_PAWN,
@@ -2224,20 +1938,79 @@ impl crate::level_move_owner::MoveActorOps for NativeMoveActorOps<'_> {
         };
         Ok(unsafe { self.0.svc.actor_is_a(actor.cast(), id)? != 0 })
     }
-    unsafe fn multi_line_check(&mut self, level: *mut ULevel, _actor: *mut AActor, end: FVector, start: FVector, extent: FVector, check_actors: bool, level_info: *mut AActor) -> Result<*mut FCheckResult, i32> {
-        unsafe { self.0.svc.virtual_multi_line_check(level.cast(), self.0.gmem, &end, &start, &extent, check_actors as i32, level_info.cast(), 0) }
+    unsafe fn multi_line_check(
+        &mut self,
+        level: *mut ULevel,
+        _actor: *mut AActor,
+        end: FVector,
+        start: FVector,
+        extent: FVector,
+        check_actors: bool,
+        level_info: *mut AActor,
+    ) -> Result<*mut FCheckResult, i32> {
+        unsafe {
+            self.0.svc.virtual_multi_line_check(
+                level.cast(),
+                self.0.gmem,
+                &end,
+                &start,
+                &extent,
+                check_actors as i32,
+                level_info.cast(),
+                0,
+            )
+        }
     }
     unsafe fn is_blocked_by(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, i32> {
         Ok(unsafe { self.0.svc.actor_is_blocked_by(actor.cast(), other.cast())? != 0 })
     }
-    unsafe fn actor_count(&mut self, level: *mut ULevel) -> Result<i32, i32> { let _ = level; Ok(unsafe { actor_count(self.0) } as i32) }
-    unsafe fn actor_at(&mut self, level: *mut ULevel, index: i32) -> Result<*mut AActor, i32> { let _ = level; Ok(unsafe { actor_at(self.0, index as usize) }.cast()) }
-    unsafe fn sin_cos(&mut self, angle: i32) -> Result<(f32, f32), i32> { unsafe { Ok(((self.0.svc.sin_tab)(angle), (self.0.svc.cos_tab)(angle))) }}
-    unsafe fn move_actor_recursive(&mut self, level: *mut ULevel, actor: *mut AActor, delta: FVector, rotation: FRotator, hit: *mut FCheckResult, test: bool, ignore_pawns: bool, ignore_bases: bool, no_fail: bool) -> Result<bool, i32> {
-        Ok(unsafe { self.0.svc.virtual_move_actor(level.cast(), actor.cast(), &delta, &rotation, hit, test as i32, ignore_pawns as i32, ignore_bases as i32, no_fail as i32)? != 0 })
+    unsafe fn actor_count(&mut self, level: *mut ULevel) -> Result<i32, i32> {
+        let _ = level;
+        Ok(unsafe { actor_count(self.0) } as i32)
     }
-    unsafe fn check_encroachment(&mut self, level: *mut ULevel, actor: *mut AActor, location: FVector, rotation: FRotator) -> Result<bool, i32> {
-        Ok(unsafe { self.0.svc.virtual_check_encroachment(level.cast(), actor.cast(), &location, &rotation, 0)? != 0 })
+    unsafe fn actor_at(&mut self, level: *mut ULevel, index: i32) -> Result<*mut AActor, i32> {
+        let _ = level;
+        Ok(unsafe { actor_at(self.0, index as usize) }.cast())
+    }
+    unsafe fn sin_cos(&mut self, angle: i32) -> Result<(f32, f32), i32> {
+        unsafe { Ok(((self.0.svc.sin_tab)(angle), (self.0.svc.cos_tab)(angle))) }
+    }
+    unsafe fn move_actor_recursive(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        delta: FVector,
+        rotation: FRotator,
+        hit: *mut FCheckResult,
+        test: bool,
+        ignore_pawns: bool,
+        ignore_bases: bool,
+        no_fail: bool,
+    ) -> Result<bool, i32> {
+        Ok(unsafe {
+            self.0.svc.virtual_move_actor(
+                level.cast(),
+                actor.cast(),
+                &delta,
+                &rotation,
+                hit,
+                test as i32,
+                ignore_pawns as i32,
+                ignore_bases as i32,
+                no_fail as i32,
+            )? != 0
+        })
+    }
+    unsafe fn check_encroachment(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        location: FVector,
+        rotation: FRotator,
+    ) -> Result<bool, i32> {
+        Ok(unsafe {
+            self.0.svc.virtual_check_encroachment(level.cast(), actor.cast(), &location, &rotation, 0)? != 0
+        })
     }
     unsafe fn hash_remove(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), i32> {
         let _ = level;
@@ -2247,12 +2020,34 @@ impl crate::level_move_owner::MoveActorOps for NativeMoveActorOps<'_> {
         let _ = level;
         unsafe { self.0.svc.hash_add_actor(level_hash(self.0), actor.cast()) }
     }
-    unsafe fn bump_observer(&mut self, recipient: *mut AActor, other: *mut AActor) -> Result<(), i32> { unsafe { self.0.svc.bump_observer(recipient.cast(), other.cast()) } }
-    unsafe fn event_bump(&mut self, recipient: *mut AActor, other: *mut AActor) -> Result<(), i32> { unsafe { self.0.svc.event_bump(recipient.cast(), other.cast()) } }
-    unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<(), i32> { unsafe { self.0.svc.actor_begin_touch(actor.cast(), other.cast()) } }
-    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, i32> { Ok(unsafe { self.0.svc.actor_is_overlapping(actor.cast(), other.cast())? != 0 }) }
-    unsafe fn end_touch(&mut self, actor: *mut AActor, other: *mut AActor, no_notify: bool) -> Result<(), i32> { unsafe { self.0.svc.actor_end_touch(actor.cast(), other.cast(), no_notify as i32) } }
-    unsafe fn set_actor_zone(&mut self, level: *mut ULevel, actor: *mut AActor, test: bool) -> Result<(), i32> { unsafe { self.0.svc.virtual_set_actor_zone(level.cast(), actor.cast(), test as i32, 0) } }
+    unsafe fn bump_observer(&mut self, recipient: *mut AActor, other: *mut AActor) -> Result<(), i32> {
+        unsafe { self.0.svc.bump_observer(recipient.cast(), other.cast()) }
+    }
+    unsafe fn event_bump(&mut self, recipient: *mut AActor, other: *mut AActor) -> Result<(), i32> {
+        unsafe { self.0.svc.event_bump(recipient.cast(), other.cast()) }
+    }
+    unsafe fn begin_touch(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<(), i32> {
+        unsafe { self.0.svc.actor_begin_touch(actor.cast(), other.cast()) }
+    }
+    unsafe fn is_overlapping(&mut self, actor: *mut AActor, other: *mut AActor) -> Result<bool, i32> {
+        Ok(unsafe { self.0.svc.actor_is_overlapping(actor.cast(), other.cast())? != 0 })
+    }
+    unsafe fn end_touch(
+        &mut self,
+        actor: *mut AActor,
+        other: *mut AActor,
+        no_notify: bool,
+    ) -> Result<(), i32> {
+        unsafe { self.0.svc.actor_end_touch(actor.cast(), other.cast(), no_notify as i32) }
+    }
+    unsafe fn set_actor_zone(
+        &mut self,
+        level: *mut ULevel,
+        actor: *mut AActor,
+        test: bool,
+    ) -> Result<(), i32> {
+        unsafe { self.0.svc.virtual_set_actor_zone(level.cast(), actor.cast(), test as i32, 0) }
+    }
     unsafe fn tracker_update(&mut self, level: *mut ULevel, actor: *mut AActor) -> Result<(), i32> {
         let tracker = unsafe { (*level).brush_tracker };
         unsafe { self.0.svc.tracker_update(tracker, actor.cast()) }

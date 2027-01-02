@@ -1,5 +1,5 @@
-use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FCheckResult, ULevel, USound, UViewport};
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::{AActor, ALevelInfo, APlayerPawn, FCheckResult, ULevel, USound, UViewport};
 use hp2_audio::host::{ActorInfo, HostFailed, HostResult, ViewportInfo};
 use hp2_audio::vec3::Vec3;
 use hp2_core::core_access::RuntimeError;
@@ -11,7 +11,9 @@ fn host_result<T>(host: &mut super::CoreHost<'_>, result: Result<T, RuntimeError
     match result {
         Ok(value) => Ok(value),
         Err(error) => {
-            if host.error.is_none() { host.error = Some(error); }
+            if host.error.is_none() {
+                host.error = Some(error);
+            }
             Err(HostFailed)
         }
     }
@@ -71,8 +73,15 @@ impl super::CoreHost<'_> {
                 // SAFETY: level and optional source actor are canonical; the trace owns its scratch links.
                 unsafe {
                     crate::level_trace_owner::single_line_check(
-                        self.access, level, &mut hit, actor as *mut AActor, end, start,
-                        TRACE_VIS_BLOCKING, FVector { x: 0.0, y: 0.0, z: 0.0 }, 0,
+                        self.access,
+                        level,
+                        &mut hit,
+                        actor as *mut AActor,
+                        end,
+                        start,
+                        TRACE_VIS_BLOCKING,
+                        FVector { x: 0.0, y: 0.0, z: 0.0 },
+                        0,
                     )
                 }
             }
@@ -85,7 +94,12 @@ impl super::CoreHost<'_> {
         host_result(self, result)
     }
 
-    pub(super) fn world_level_point_region_zone(&mut self, level: usize, actor_level: usize, location: Vec3) -> HostResult<i32> {
+    pub(super) fn world_level_point_region_zone(
+        &mut self,
+        level: usize,
+        actor_level: usize,
+        location: Vec3,
+    ) -> HostResult<i32> {
         if level == 0 {
             return host_result(self, Err(RuntimeError::new("Null canonical Level in audio host")));
         }
@@ -93,14 +107,20 @@ impl super::CoreHost<'_> {
         // SAFETY: level, its model, and its zone actors are live canonical records.
         let result = unsafe {
             crate::collision_owner::CollisionOwner::model_point_region(
-                (*level).model.cast(), actor_level as *mut _,
+                (*level).model.cast(),
+                actor_level as *mut _,
                 FVector { x: location[0], y: location[1], z: location[2] },
             )
         };
         host_result(self, result.map(|region| i32::from(region.zone_number)))
     }
 
-    pub(super) fn world_level_radius_multiplier(&mut self, level: usize, zone_a: i32, zone_b: i32) -> HostResult<f32> {
+    pub(super) fn world_level_radius_multiplier(
+        &mut self,
+        level: usize,
+        zone_a: i32,
+        zone_b: i32,
+    ) -> HostResult<f32> {
         if level == 0 {
             return host_result(self, Err(RuntimeError::new("Null canonical Level in audio host")));
         }
@@ -157,11 +177,16 @@ impl super::CoreHost<'_> {
         let count = unsafe { crate::level_owner::actor_count(level_ptr) };
         let count = match count {
             Ok(count) if count >= 0 => count as usize,
-            Ok(_) => return host_result(self, Err(RuntimeError::new("Negative canonical Level actor count"))),
+            Ok(_) => {
+                return host_result(self, Err(RuntimeError::new("Negative canonical Level actor count")));
+            }
             Err(error) => return host_result(self, Err(error)),
         };
         if count != out.len() {
-            return host_result(self, Err(RuntimeError::new("Audio host Level actor count changed since count")));
+            return host_result(
+                self,
+                Err(RuntimeError::new("Audio host Level actor count changed since count")),
+            );
         }
         // SAFETY: array storage is live and actor_at is used only for indices below its count.
         for (index, slot) in out.iter_mut().enumerate() {
@@ -170,7 +195,12 @@ impl super::CoreHost<'_> {
         Ok(())
     }
 
-    pub(super) fn world_lipsync_set_frame(&mut self, channel: usize, sound: usize, elapsed: f32) -> HostResult<()> {
+    pub(super) fn world_lipsync_set_frame(
+        &mut self,
+        channel: usize,
+        sound: usize,
+        elapsed: f32,
+    ) -> HostResult<()> {
         if channel == 0 || sound == 0 {
             return host_result(self, Err(RuntimeError::new("Null canonical lip-sync object")));
         }

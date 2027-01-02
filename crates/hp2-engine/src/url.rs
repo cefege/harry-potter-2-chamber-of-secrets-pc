@@ -9,8 +9,6 @@ pub struct UrlServices {
     pub scope: unsafe extern "C" fn(u32, *const UrlArgs, *mut usize) -> i32,
 }
 
-
-
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct UrlArgs {
@@ -90,14 +88,7 @@ pub trait UrlOps {
 }
 
 impl UrlOps for UrlServices {
-    unsafe fn call(
-        &self,
-        code: u32,
-        a: usize,
-        b: usize,
-        c: usize,
-        d: usize,
-    ) -> Result {
+    unsafe fn call(&self, code: u32, a: usize, b: usize, c: usize, d: usize) -> Result {
         let mut out = 0;
         let status = unsafe { (self.call)(code, a, b, c, d, &mut out) };
         if status == 0 { Ok(out) } else { Err(status) }
@@ -152,11 +143,7 @@ impl<O: UrlOps> Policy<'_, O> {
         self.two(Op::SetValid, u, 0)
     }
     fn same_default(&self, u: usize, field: usize, id: usize) -> std::result::Result<bool, i32> {
-        Ok(self.two(
-            Op::Icmp,
-            self.field(u, field)?,
-            self.one(Op::StaticText, id)?,
-        )? == 0)
+        Ok(self.two(Op::Icmp, self.field(u, field)?, self.one(Op::StaticText, id)?)? == 0)
     }
     fn ext_mismatch(&self, dot: usize, id: usize) -> std::result::Result<bool, i32> {
         let ext = self.one(Op::StaticText, id)?;
@@ -185,12 +172,7 @@ impl<O: UrlOps> Policy<'_, O> {
             while i < self.one(Op::Count, a.other)? {
                 let mut skip = false;
                 for word in 14..18 {
-                    if self.two(
-                        Op::Icmp,
-                        self.two(Op::Option, a.other, i)?,
-                        self.literal(word)?,
-                    )? == 0
-                    {
+                    if self.two(Op::Icmp, self.two(Op::Option, a.other, i)?, self.literal(word)?)? == 0 {
                         skip = true;
                         break;
                     }
@@ -238,9 +220,7 @@ impl<O: UrlOps> Policy<'_, O> {
         let rooted_filename = O::ROOTED_FILENAMES
             && (self.char(text)? == b'\\' as usize
                 || (self.char(text)? == b'/' as usize && self.char(next(text))? != b'/' as usize));
-        if rooted_filename
-            || (self.one(Op::Len, text)? > 2 && self.char(next(text))? == b':' as usize)
-        {
+        if rooted_filename || (self.one(Op::Len, text)? > 2 && self.char(next(text))? == b':' as usize) {
             self.call(Op::CopyStaticField, u, 0, 0, 0)?;
             self.call(Op::CopyStaticField, u, 1, 5, 0)?;
             self.set(u, 2, text)?;
@@ -296,22 +276,9 @@ impl<O: UrlOps> Policy<'_, O> {
             let mut i = 0;
             while i < self.one(Op::Count, a.other)? {
                 let mut inherit = false;
-                for (word, len) in [
-                    (18, 5),
-                    (19, 5),
-                    (20, 6),
-                    (21, 5),
-                    (22, 5),
-                    (23, 6),
-                    (24, 14),
-                ] {
-                    if self.call(
-                        Op::Nicmp,
-                        self.two(Op::Option, a.other, i)?,
-                        self.literal(word)?,
-                        len,
-                        0,
-                    )? == 0
+                for (word, len) in [(18, 5), (19, 5), (20, 6), (21, 5), (22, 5), (23, 6), (24, 14)] {
+                    if self.call(Op::Nicmp, self.two(Op::Option, a.other, i)?, self.literal(word)?, len, 0)?
+                        == 0
                     {
                         inherit = true;
                         break;
@@ -387,11 +354,8 @@ impl<O: UrlOps> Policy<'_, O> {
     }
     fn add_option(&self, a: &UrlArgs) -> Result {
         let sep = self.chr(a.text, b'=')?;
-        let len = if sep != 0 {
-            self.two(Op::MatchLength, sep, a.text)?
-        } else {
-            self.one(Op::Len, a.text)? + 1
-        };
+        let len =
+            if sep != 0 { self.two(Op::MatchLength, sep, a.text)? } else { self.one(Op::Len, a.text)? + 1 };
         let mut i = 0;
         while i < self.one(Op::Count, a.url)? {
             if self.call(Op::Nicmp, self.two(Op::Option, a.url, i)?, a.text, len, 0)? == 0 {
@@ -407,12 +371,7 @@ impl<O: UrlOps> Policy<'_, O> {
     }
     fn equal(&self, a: &UrlArgs) -> Result {
         for field in 0..3 {
-            if self.two(
-                Op::Icmp,
-                self.field(a.url, field)?,
-                self.field(a.other, field)?,
-            )? != 0
-            {
+            if self.two(Op::Icmp, self.field(a.url, field)?, self.field(a.other, field)?)? != 0 {
                 return Ok(0);
             }
         }
@@ -423,12 +382,7 @@ impl<O: UrlOps> Policy<'_, O> {
         }
         let mut i = 0;
         while i < self.one(Op::Count, a.url)? {
-            if self.two(
-                Op::Icmp,
-                self.two(Op::Option, a.url, i)?,
-                self.two(Op::Option, a.other, i)?,
-            )? != 0
-            {
+            if self.two(Op::Icmp, self.two(Op::Option, a.url, i)?, self.two(Op::Option, a.other, i)?)? != 0 {
                 return Ok(0);
             }
             i += 1;
@@ -462,10 +416,7 @@ pub unsafe fn run_with<O: UrlOps>(ops: &O, entry: u32, a: &UrlArgs) -> Result {
             for id in 0..9 {
                 p.two(Op::StaticSet, id, p.one(Op::ConfigGet, id)?)?;
             }
-            p.one(
-                Op::SetDefaultPort,
-                p.one(Op::Atoi, p.one(Op::ConfigGet, 9)?)?,
-            )
+            p.one(Op::SetDefaultPort, p.one(Op::Atoi, p.one(Op::ConfigGet, 9)?)?)
         }
         1 => {
             for id in 0..9 {
@@ -476,9 +427,7 @@ pub unsafe fn run_with<O: UrlOps>(ops: &O, entry: u32, a: &UrlArgs) -> Result {
         2 => p.scope(1, a),
         3 => p.string(a),
         4 => Ok(usize::from(p.same_default(a.url, 0, 0)?)),
-        5 => Ok(usize::from(
-            p.one(Op::Internal, a.url)? != 0 && p.two(Op::FieldLen, a.url, 1)? == 0,
-        )),
+        5 => Ok(usize::from(p.one(Op::Internal, a.url)? != 0 && p.two(Op::FieldLen, a.url, 1)? == 0)),
         6 => p.add_option(a),
         7 => p.scope(2, a),
         8 => {
@@ -502,10 +451,7 @@ pub unsafe fn run_with<O: UrlOps>(ops: &O, entry: u32, a: &UrlArgs) -> Result {
                     return if entry == 9 {
                         Ok(1)
                     } else {
-                        Ok(advance(
-                            p.two(Op::Option, a.url, i)?,
-                            p.one(Op::Len, a.text)?,
-                        ))
+                        Ok(advance(p.two(Op::Option, a.url, i)?, p.one(Op::Len, a.text)?))
                     };
                 }
                 i += 1;

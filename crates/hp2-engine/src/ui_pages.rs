@@ -3,17 +3,19 @@
 use std::{cell::RefCell, collections::HashMap, ffi::c_void, rc::Rc};
 
 use hp2_abi::engine::generated::{UFunction, UObject};
-use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
+use hp2_core::{
+    core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    name_owner::FindName,
+};
 use hp2_ui::{
-    Font, Key, PointerButton, Signal, Size, Store, Ui,
-    button, checkbox, col, label, row, select, slider,
+    Font, Key, PointerButton, Signal, Size, Store, Ui, button, checkbox, col, label, row, select, slider,
 };
 
 use crate::{
-    stock_graphics_menu::{boolean, field, live, object, prop, read_boolean, set_text, text, Weak},
-    ui_host::{class_name_of, find_class, name_of, read_string, HostMetrics, Surface},
+    stock_graphics_menu::{Weak, boolean, field, live, object, prop, read_boolean, set_text, text},
+    ui_host::{HostMetrics, Surface, class_name_of, find_class, name_of, read_string},
     ui_theme,
-    ui_vm::{invoke, V},
+    ui_vm::{V, invoke},
 };
 
 const PAGE_CLASS: &str = "FESoundVideoPage";
@@ -114,7 +116,9 @@ const GAMEPLAY_CONTROLS: [(&str, &str); 3] = [
 
 /// Additional settings and their existing configuration owners.
 fn extra_options() -> Vec<ExtraOption> {
-    use crate::{audio_owner as audio, display_options as display, input_options as input, ui_accessibility as access};
+    use crate::{
+        audio_owner as audio, display_options as display, input_options as input, ui_accessibility as access,
+    };
     vec![
         ExtraOption {
             caption: "Draw Distance",
@@ -166,20 +170,31 @@ fn extra_options() -> Vec<ExtraOption> {
         },
         ExtraOption {
             caption: "HUD size",
-            kind: ExtraKind::Range { min: display::HUD_SCALE_MIN_PERCENT, max: display::HUD_SCALE_MAX_PERCENT, step: 5., unit: "%" },
+            kind: ExtraKind::Range {
+                min: display::HUD_SCALE_MIN_PERCENT,
+                max: display::HUD_SCALE_MAX_PERCENT,
+                step: 5.,
+                unit: "%",
+            },
             get: display::hud_scale_percent,
             set: |a, v| display::set_hud_scale_percent(a, v),
         },
         ExtraOption {
             caption: "Fullscreen style",
-            kind: ExtraKind::Choice(display::FullscreenMode::ALL.iter().map(|m| m.caption().to_owned()).collect()),
+            kind: ExtraKind::Choice(
+                display::FullscreenMode::ALL.iter().map(|m| m.caption().to_owned()).collect(),
+            ),
             get: |a| display::fullscreen_mode(a).index() as f32,
             // Spaces changes apply at the next start (the returned flag); the choice is saved either way.
-            set: |a, v| display::set_fullscreen_mode(a, display::FullscreenMode::from_index(v as usize)).map(|_| ()),
+            set: |a, v| {
+                display::set_fullscreen_mode(a, display::FullscreenMode::from_index(v as usize)).map(|_| ())
+            },
         },
         ExtraOption {
             caption: "Monitor",
-            kind: ExtraKind::Choice((1..=display::display_count().max(1)).map(|n| format!("Display {n}")).collect()),
+            kind: ExtraKind::Choice(
+                (1..=display::display_count().max(1)).map(|n| format!("Display {n}")).collect(),
+            ),
             get: |a| display::display_index(a) as f32,
             set: |a, v| display::set_display_index(a, v as i32),
         },
@@ -222,7 +237,6 @@ fn extra_options() -> Vec<ExtraOption> {
     ]
 }
 
-
 struct AdvancedRow {
     caption: &'static str,
     options: Vec<String>,
@@ -260,7 +274,11 @@ impl Data {
     fn new(store: &Store) -> Rc<Self> {
         let advanced = crate::stock_graphics_menu::advanced_rows()
             .into_iter()
-            .map(|(caption, options)| AdvancedRow { caption, options: options.into_iter().map(str::to_owned).collect(), current: store.signal(String::new()) })
+            .map(|(caption, options)| AdvancedRow {
+                caption,
+                options: options.into_iter().map(str::to_owned).collect(),
+                current: store.signal(String::new()),
+            })
             .collect();
         Rc::new(Self {
             music: store.signal(0.),
@@ -290,27 +308,49 @@ impl Data {
     }
 }
 
-
 // Optional extensions exist only in builds with their features.
 #[cfg(feature = "native-window")]
-fn display_choices() -> Vec<String> { crate::stock_display_control::choice_labels().into_iter().map(str::to_owned).collect() }
+fn display_choices() -> Vec<String> {
+    crate::stock_display_control::choice_labels().into_iter().map(str::to_owned).collect()
+}
 #[cfg(not(feature = "native-window"))]
-fn display_choices() -> Vec<String> { Vec::new() }
+fn display_choices() -> Vec<String> {
+    Vec::new()
+}
 #[cfg(feature = "native-window")]
-fn display_combo(page: *mut UObject) -> Option<*mut UObject> { crate::stock_display_control::combo_of(page) }
+fn display_combo(page: *mut UObject) -> Option<*mut UObject> {
+    crate::stock_display_control::combo_of(page)
+}
 #[cfg(not(feature = "native-window"))]
-fn display_combo(_: *mut UObject) -> Option<*mut UObject> { None }
+fn display_combo(_: *mut UObject) -> Option<*mut UObject> {
+    None
+}
 #[cfg(feature = "renderer-wgpu")]
-fn scale_slider(page: *mut UObject) -> Option<*mut UObject> { crate::stock_render_scale_control::slider_of(page) }
+fn scale_slider(page: *mut UObject) -> Option<*mut UObject> {
+    crate::stock_render_scale_control::slider_of(page)
+}
 #[cfg(not(feature = "renderer-wgpu"))]
-fn scale_slider(_: *mut UObject) -> Option<*mut UObject> { None }
+fn scale_slider(_: *mut UObject) -> Option<*mut UObject> {
+    None
+}
 
 // ---- the view ----------------------------------------------------------------------------
 
 const CAPTION_W: f32 = 240.;
 /// Captions for `render_device_owner::QUALITY_KEYS`, in that order.
-const QUALITY_CAPTIONS: [&str; crate::render_device_owner::QUALITY_COUNT] =
-    ["Mipmaps", "Alpha-to-coverage", "Smooth lightmaps", "Bloom", "Ambient occlusion", "Color grading", "Sharpen", "FXAA", "High-detail models", "HDR", "Distance fog"];
+const QUALITY_CAPTIONS: [&str; crate::render_device_owner::QUALITY_COUNT] = [
+    "Mipmaps",
+    "Alpha-to-coverage",
+    "Smooth lightmaps",
+    "Bloom",
+    "Ambient occlusion",
+    "Color grading",
+    "Sharpen",
+    "FXAA",
+    "High-detail models",
+    "HDR",
+    "Distance fog",
+];
 const CONTROL_W: f32 = 148.;
 const ROW_H: f32 = 30.;
 
@@ -327,7 +367,13 @@ fn slider_node(d: &Rc<Data>, ctl: Ctl, min: f32, max: f32, signal: &Signal<f32>)
     .key(&key_of(ctl))
 }
 
-fn select_node(d: &Rc<Data>, ctl: Ctl, current: &Signal<String>, options: &[String], by_index: bool) -> hp2_ui::Node {
+fn select_node(
+    d: &Rc<Data>,
+    ctl: Ctl,
+    current: &Signal<String>,
+    options: &[String],
+    by_index: bool,
+) -> hp2_ui::Node {
     let now = current.get();
     let mut shown: Vec<String> = options.to_vec();
     // A value the stock page reports that is not one of the choices (for example "Custom") is shown, not hidden.
@@ -339,7 +385,11 @@ fn select_node(d: &Rc<Data>, ctl: Ctl, current: &Signal<String>, options: &[Stri
     select(&shown, selected, move |i| {
         let Some(choice) = choices.get(i) else { return };
         signal.set(choice.clone());
-        queue.borrow_mut().push(if by_index { Command::PickIndex(ctl, i) } else { Command::PickText(ctl, choice.clone()) });
+        queue.borrow_mut().push(if by_index {
+            Command::PickIndex(ctl, i)
+        } else {
+            Command::PickText(ctl, choice.clone())
+        });
     })
     .key(&key_of(ctl))
     .color(ui_theme::TEXT)
@@ -349,7 +399,9 @@ fn select_node(d: &Rc<Data>, ctl: Ctl, current: &Signal<String>, options: &[Stri
 
 /// Every settings row shares the same caption and control columns.
 fn setting_row(caption: &str, control: hp2_ui::Node) -> hp2_ui::Node {
-    row().width(Size::Px(ui_theme::CONTENT_W)).height(Size::Px(ROW_H))
+    row()
+        .width(Size::Px(ui_theme::CONTENT_W))
+        .height(Size::Px(ROW_H))
         .child(label(caption).class("caption").width(Size::Px(CAPTION_W)).height(Size::Px(24.)))
         .child(control.width(Size::Px(CONTROL_W)).height(Size::Px(24.)))
 }
@@ -377,7 +429,9 @@ fn extra_row(d: &Rc<Data>, i: usize) -> hp2_ui::Node {
             select(options, selected, move |choice| {
                 signal.set(choice as f32);
                 queue.borrow_mut().push(Command::Extra(i, choice as f32));
-            }).color(ui_theme::TEXT).font(Font::Bold)
+            })
+            .color(ui_theme::TEXT)
+            .font(Font::Bold)
         }
         ExtraKind::Range { min, max, step, .. } => slider(*min, *max, *step, value.get(), move |v| {
             signal.set(v);
@@ -394,9 +448,19 @@ fn extra_row(d: &Rc<Data>, i: usize) -> hp2_ui::Node {
 fn view(d: &Rc<Data>) -> hp2_ui::Node {
     let section = d.section.get();
     let mut frame = ui_theme::frame(section.caption());
-    for (index, target) in [SettingsSection::Display, SettingsSection::Graphics, SettingsSection::Audio, SettingsSection::Gameplay, SettingsSection::Input].into_iter().enumerate() {
+    for (index, target) in [
+        SettingsSection::Display,
+        SettingsSection::Graphics,
+        SettingsSection::Audio,
+        SettingsSection::Gameplay,
+        SettingsSection::Input,
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let (selected, more, queue) = (d.section.clone(), d.more.clone(), d.queue.clone());
-        let nav = ui_theme::navigation(target.caption()).key(&format!("Section{target:?}"))
+        let nav = ui_theme::navigation(target.caption())
+            .key(&format!("Section{target:?}"))
             .color(if target == section { ui_theme::ACCENT } else { ui_theme::TEXT })
             .on_click(move || {
                 queue.borrow_mut().clear();
@@ -408,9 +472,12 @@ fn view(d: &Rc<Data>) -> hp2_ui::Node {
         frame = frame.child(nav.at(ui_theme::NAV_X, ui_theme::NAV_Y + index as f32 * ui_theme::NAV_STEP));
     }
     let queue = d.queue.clone();
-    frame = frame.child(ui_theme::navigation("Back").key("Back")
-        .on_click(move || queue.borrow_mut().push(Command::Back))
-        .at(ui_theme::NAV_X, ui_theme::BACK_Y));
+    frame = frame.child(
+        ui_theme::navigation("Back")
+            .key("Back")
+            .on_click(move || queue.borrow_mut().push(Command::Back))
+            .at(ui_theme::NAV_X, ui_theme::BACK_Y),
+    );
     if matches!(section, SettingsSection::Display | SettingsSection::Graphics) {
         frame = frame.child(panel_switch(d).at(500., 62.).width(Size::Px(112.)).height(Size::Px(30.)));
     }
@@ -426,10 +493,14 @@ fn view(d: &Rc<Data>) -> hp2_ui::Node {
 
 fn input_view(d: &Rc<Data>) -> hp2_ui::Node {
     let queue = d.queue.clone();
-    let bindings = button("Key bindings").key("KeyBindings").class("caption")
-        .width(Size::Px(ui_theme::CONTENT_W)).height(Size::Px(ROW_H))
+    let bindings = button("Key bindings")
+        .key("KeyBindings")
+        .class("caption")
+        .width(Size::Px(ui_theme::CONTENT_W))
+        .height(Size::Px(ROW_H))
         .on_click(move || queue.borrow_mut().push(Command::OpenBindings));
-    col().children((3..=7).map(|i| extra_row(d, i)))
+    col()
+        .children((3..=7).map(|i| extra_row(d, i)))
         .child(extra_row(d, GAMEPAD_INVERT_Y_EXTRA))
         .child(bindings)
 }
@@ -437,20 +508,33 @@ fn input_view(d: &Rc<Data>) -> hp2_ui::Node {
 fn display_view(d: &Rc<Data>) -> hp2_ui::Node {
     let mut rows = Vec::new();
     if !d.more.get() {
-        rows.push(setting_row("Resolution", select_node(d, Ctl::Resolution, &d.resolution, &d.resolution_options.get(), true)));
+        rows.push(setting_row(
+            "Resolution",
+            select_node(d, Ctl::Resolution, &d.resolution, &d.resolution_options.get(), true),
+        ));
         if d.has_display.get() {
-            rows.push(setting_row("Window mode", select_node(d, Ctl::Display, &d.display, &d.display_options, false)));
+            rows.push(setting_row(
+                "Window mode",
+                select_node(d, Ctl::Display, &d.display, &d.display_options, false),
+            ));
         }
         rows.push(setting_row("Brightness", slider_node(d, Ctl::Brightness, 2., 10., &d.brightness)));
         if d.has_scale.get() {
-            rows.push(setting_row(&format!("Render scale: {}%", scale_percent(d.scale.get())), slider_node(d, Ctl::Scale, 0., 15., &d.scale)));
+            rows.push(setting_row(
+                &format!("Render scale: {}%", scale_percent(d.scale.get())),
+                slider_node(d, Ctl::Scale, 0., 15., &d.scale),
+            ));
         }
         let (queue, signal) = (d.queue.clone(), d.extras[CINEMATIC_BARS_EXTRA].1.clone());
-        rows.push(setting_row("Cinematic black bars", checkbox("", signal.get() >= 0.5, move |on| {
-            let value = if on { 1. } else { 0. };
-            signal.set(value);
-            queue.borrow_mut().push(Command::Extra(CINEMATIC_BARS_EXTRA, value));
-        }).key("CinematicBlackBars")));
+        rows.push(setting_row(
+            "Cinematic black bars",
+            checkbox("", signal.get() >= 0.5, move |on| {
+                let value = if on { 1. } else { 0. };
+                signal.set(value);
+                queue.borrow_mut().push(Command::Extra(CINEMATIC_BARS_EXTRA, value));
+            })
+            .key("CinematicBlackBars"),
+        ));
     }
     for (i, r) in d.advanced.iter().enumerate().filter(|(_, r)| {
         if d.more.get() {
@@ -466,7 +550,8 @@ fn display_view(d: &Rc<Data>) -> hp2_ui::Node {
                 let value = if on { "On" } else { "Off" }.to_owned();
                 signal.set(value.clone());
                 queue.borrow_mut().push(Command::PickText(Ctl::Advanced(i), value));
-            }).key(&key_of(Ctl::Advanced(i)))
+            })
+            .key(&key_of(Ctl::Advanced(i)))
         } else {
             select_node(d, Ctl::Advanced(i), &r.current, &r.options, false)
         };
@@ -476,10 +561,14 @@ fn display_view(d: &Rc<Data>) -> hp2_ui::Node {
         rows.extend((8..CINEMATIC_BARS_EXTRA).map(|i| extra_row(d, i)));
     } else if d.has_fps.get() {
         let (queue, signal) = (d.queue.clone(), d.show_fps.clone());
-        rows.push(setting_row("Show FPS", checkbox("", signal.get(), move |on| {
-            signal.set(on);
-            queue.borrow_mut().push(Command::Check(Ctl::ShowFps, on));
-        }).key(&key_of(Ctl::ShowFps))));
+        rows.push(setting_row(
+            "Show FPS",
+            checkbox("", signal.get(), move |on| {
+                signal.set(on);
+                queue.borrow_mut().push(Command::Check(Ctl::ShowFps, on));
+            })
+            .key(&key_of(Ctl::ShowFps)),
+        ));
     }
     col().children(rows)
 }
@@ -495,27 +584,42 @@ fn gameplay_view(d: &Rc<Data>) -> hp2_ui::Node {
         let control = checkbox("", signal.get(), move |on| {
             signal.set(on);
             queue.borrow_mut().push(Command::Check(Ctl::Gameplay(i), on));
-        }).key(&key_of(Ctl::Gameplay(i)));
+        })
+        .key(&key_of(Ctl::Gameplay(i)));
         rows.push(setting_row(caption, control));
     }
     col().children(rows)
 }
 
 fn audio_view(d: &Rc<Data>) -> hp2_ui::Node {
-    col().child(setting_row(&format!("Music volume {}", d.music.get() as i32), slider_node(d, Ctl::Music, 0., 100., &d.music)))
-        .child(setting_row(&format!("Sound volume {}", d.sound.get() as i32), slider_node(d, Ctl::Sound, 0., 100., &d.sound)))
-        .child(extra_row(d, 1)).child(extra_row(d, 2))
+    col()
+        .child(setting_row(
+            &format!("Music volume {}", d.music.get() as i32),
+            slider_node(d, Ctl::Music, 0., 100., &d.music),
+        ))
+        .child(setting_row(
+            &format!("Sound volume {}", d.sound.get() as i32),
+            slider_node(d, Ctl::Sound, 0., 100., &d.sound),
+        ))
+        .child(extra_row(d, 1))
+        .child(extra_row(d, 2))
 }
 
 fn graphics_view(d: &Rc<Data>) -> hp2_ui::Node {
     let mut rows = Vec::new();
     if !d.more.get() {
-        rows.push(setting_row("Textures", select_node(d, Ctl::Textures, &d.textures, &d.texture_options.get(), true)));
+        rows.push(setting_row(
+            "Textures",
+            select_node(d, Ctl::Textures, &d.textures, &d.texture_options.get(), true),
+        ));
         rows.push(setting_row("Object detail", slider_node(d, Ctl::ObjectDetail, 0., 4., &d.object_detail)));
-        for (i, r) in d.advanced.iter().enumerate()
-            .filter(|(_, r)| cfg!(feature = "renderer-wgpu") && matches!(r.caption, "Anti-alias" | "Anisotropy"))
-        {
-            rows.push(setting_row(r.caption, select_node(d, Ctl::Advanced(i), &r.current, &r.options, false)));
+        for (i, r) in d.advanced.iter().enumerate().filter(|(_, r)| {
+            cfg!(feature = "renderer-wgpu") && matches!(r.caption, "Anti-alias" | "Anisotropy")
+        }) {
+            rows.push(setting_row(
+                r.caption,
+                select_node(d, Ctl::Advanced(i), &r.current, &r.options, false),
+            ));
         }
     }
     for (i, caption) in QUALITY_CAPTIONS.iter().enumerate().filter(|(i, _)| (*i >= 3) == d.more.get()) {
@@ -523,7 +627,8 @@ fn graphics_view(d: &Rc<Data>) -> hp2_ui::Node {
         let control = checkbox("", signal.get(), move |on| {
             signal.set(on);
             queue.borrow_mut().push(Command::Quality(i, on));
-        }).key(&key_of(Ctl::Quality(i)));
+        })
+        .key(&key_of(Ctl::Quality(i)));
         rows.push(setting_row(caption, control));
         if i == 3 {
             rows.push(extra_row(d, BLOOM_STRENGTH_EXTRA));
@@ -560,7 +665,8 @@ thread_local! {
 
 fn warn(a: CoreAccess<'_>, error: &impl std::fmt::Display) {
     if let Ok(category) = a.intern_str("Warning", FindName::Add) {
-        let _ = a.emit_log(category, &format!("Rust menu: {error}").chars().map(u32::from).collect::<Vec<_>>());
+        let _ =
+            a.emit_log(category, &format!("Rust menu: {error}").chars().map(u32::from).collect::<Vec<_>>());
     }
 }
 
@@ -596,7 +702,9 @@ impl Handles {
             if live(a, input) {
                 for (slot, (name, _)) in gameplay.iter_mut().zip(GAMEPLAY_CONTROLS) {
                     let control = unsafe { object(a, input, name)? };
-                    if live(a, control) { *slot = Some(control); }
+                    if live(a, control) {
+                        *slot = Some(control);
+                    }
                 }
             }
         }
@@ -675,7 +783,15 @@ unsafe fn refresh(a: CoreAccess<'_>, data: &Data, h: &Handles) -> RuntimeResult<
     Ok(())
 }
 
-unsafe fn param(a: CoreAccess<'_>, f: *mut UFunction, params: *const u8, size: usize, name: &str, kind: &str, width: usize) -> Option<*const u8> {
+unsafe fn param(
+    a: CoreAccess<'_>,
+    f: *mut UFunction,
+    params: *const u8,
+    size: usize,
+    name: &str,
+    kind: &str,
+    width: usize,
+) -> Option<*const u8> {
     let expected = usize::from(unsafe { (*f).parms_size });
     if params.is_null() || size < expected {
         return None;
@@ -684,12 +800,26 @@ unsafe fn param(a: CoreAccess<'_>, f: *mut UFunction, params: *const u8, size: u
     Some(unsafe { params.add(offset) })
 }
 
-unsafe fn float_param(a: CoreAccess<'_>, f: *mut UFunction, params: *const u8, size: usize, name: &str) -> Option<f32> {
-    unsafe { param(a, f, params, size, name, "Core.FloatProperty", 4) }.map(|p| unsafe { p.cast::<f32>().read_unaligned() })
+unsafe fn float_param(
+    a: CoreAccess<'_>,
+    f: *mut UFunction,
+    params: *const u8,
+    size: usize,
+    name: &str,
+) -> Option<f32> {
+    unsafe { param(a, f, params, size, name, "Core.FloatProperty", 4) }
+        .map(|p| unsafe { p.cast::<f32>().read_unaligned() })
 }
 
-unsafe fn int_param(a: CoreAccess<'_>, f: *mut UFunction, params: *const u8, size: usize, name: &str) -> Option<i32> {
-    unsafe { param(a, f, params, size, name, "Core.IntProperty", 4) }.map(|p| unsafe { p.cast::<i32>().read_unaligned() })
+unsafe fn int_param(
+    a: CoreAccess<'_>,
+    f: *mut UFunction,
+    params: *const u8,
+    size: usize,
+    name: &str,
+) -> Option<i32> {
+    unsafe { param(a, f, params, size, name, "Core.IntProperty", 4) }
+        .map(|p| unsafe { p.cast::<i32>().read_unaligned() })
 }
 
 /// Builds the page's UI the first time it is painted (the stock controls exist by then).
@@ -698,7 +828,9 @@ unsafe fn create(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<PageUi>
     let data = Data::new(&store);
     let metrics = HostMetrics::default();
     let view_data = data.clone();
-    let mut ui = Ui::new(store, move || view(&view_data), metrics.clone()).with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+    let mut ui = Ui::new(store, move || view(&view_data), metrics.clone())
+        .with_stylesheet(ui_theme::stylesheet())
+        .with_skin(ui_theme::skin());
     ui.resize(640., 480.);
     let handles = unsafe { Handles::resolve(a, page)? };
     unsafe { refresh(a, &data, &handles)? };
@@ -730,9 +862,8 @@ pub(crate) unsafe fn hide_stock_controls(a: CoreAccess<'_>) -> RuntimeResult<()>
     let mut index = 0;
     loop {
         // Drop the registry borrow before HideWindow can synchronously reenter.
-        let page = PAGES.with(|pages| {
-            pages.try_borrow().ok().and_then(|pages| pages.get(index).map(|page| page.page))
-        });
+        let page = PAGES
+            .with(|pages| pages.try_borrow().ok().and_then(|pages| pages.get(index).map(|page| page.page)));
         let Some(page) = page else { break };
         if page.live(a) && unsafe { read_boolean(a, page.p, "bWindowVisible")? } {
             unsafe { hide_page_controls(a, page.p)? };
@@ -742,7 +873,13 @@ pub(crate) unsafe fn hide_stock_controls(a: CoreAccess<'_>) -> RuntimeResult<()>
     Ok(())
 }
 
-unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize) -> RuntimeResult<()> {
+unsafe fn paint_callback(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    function: *mut UFunction,
+    params: *const u8,
+    size: usize,
+) -> RuntimeResult<()> {
     if !is_page(a, receiver) || name_of(a, function.cast()) != "Paint" {
         return Ok(());
     }
@@ -753,8 +890,11 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         }
     }
     let result = (|| -> RuntimeResult<()> {
-        let canvas_slot = unsafe { param(a, function, params, size, "C", "Core.ObjectProperty", size_of::<*mut c_void>()) };
-        let Some(canvas) = canvas_slot.map(|p| unsafe { p.cast::<*mut UObject>().read_unaligned() }) else { return Ok(()) };
+        let canvas_slot =
+            unsafe { param(a, function, params, size, "C", "Core.ObjectProperty", size_of::<*mut c_void>()) };
+        let Some(canvas) = canvas_slot.map(|p| unsafe { p.cast::<*mut UObject>().read_unaligned() }) else {
+            return Ok(());
+        };
         let surface = unsafe { Surface::new(a, receiver, canvas, TEXTURES.with(Rc::clone))? };
         let mounted = PAGES.with(|pages| {
             let mut pages = pages.borrow_mut();
@@ -771,7 +911,10 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
             });
         }
         let state = PAGES.with(|pages| {
-            pages.borrow().iter().find(|page| page.page.p == receiver && page.page.live(a))
+            pages
+                .borrow()
+                .iter()
+                .find(|page| page.page.p == receiver && page.page.live(a))
                 .map(|page| (page.page, page.hidden, Rc::clone(&page.data), page.metrics.clone()))
         });
         let Some((page, hidden, data, metrics)) = state else { return Ok(()) };
@@ -780,12 +923,16 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         if !hidden {
             unsafe { hide_page_controls(a, receiver)? };
             PAGES.with(|pages| {
-                if let Some(entry) = pages.borrow_mut().iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a)) {
+                if let Some(entry) =
+                    pages.borrow_mut().iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a))
+                {
                     entry.hidden = true;
                 }
             });
         }
-        if !page.live(a) { return Ok(()) }
+        if !page.live(a) {
+            return Ok(());
+        }
         // While a command is waiting for the next tick, the stock controls are stale: do not overwrite the view.
         if data.queue.borrow().is_empty() {
             let handles = unsafe { Handles::resolve(a, receiver)? };
@@ -810,7 +957,9 @@ unsafe fn paint_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
         let commands = PAGES.with(|pages| {
             let mut pages = pages.borrow_mut();
             pages.iter_mut().find(|entry| entry.page.p == receiver && entry.page.live(a)).map(|entry| {
-                if learned { entry.ui.relayout(); }
+                if learned {
+                    entry.ui.relayout();
+                }
                 entry.ui.draw()
             })
         });
@@ -839,14 +988,24 @@ pub(crate) fn key_event(a: CoreAccess<'_>, page: *mut UObject, code: i32) -> boo
     let Some(key) = crate::ui_host::key_from_code(code) else { return false };
     let mut handled = false;
     with_page(a, page, |p| {
-        if key == Key::Escape && !p.ui.is_popup_open() && !p.ui.is_editing() { return; }
-        if !matches!(code, 236 | 237) || p.ui.is_popup_open() { p.ui.key(key); }
+        if key == Key::Escape && !p.ui.is_popup_open() && !p.ui.is_editing() {
+            return;
+        }
+        if !matches!(code, 236 | 237) || p.ui.is_popup_open() {
+            p.ui.key(key);
+        }
         handled = true;
     });
     handled
 }
 
-unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, params: *const u8, size: usize) -> RuntimeResult<hp2_core::ScriptPreCallDecision> {
+unsafe fn input_callback(
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    function: *mut UFunction,
+    params: *const u8,
+    size: usize,
+) -> RuntimeResult<hp2_core::ScriptPreCallDecision> {
     use hp2_core::ScriptPreCallDecision::{Consume, Continue};
     if !is_page(a, receiver) {
         return Ok(Continue);
@@ -857,17 +1016,25 @@ unsafe fn input_callback(a: CoreAccess<'_>, receiver: *mut UObject, function: *m
     if unsafe { a.find_object_function_by_name(receiver, name_id, false)? } != function {
         return Ok(Continue);
     }
-    let (x, y) = unsafe { (float_param(a, function, params, size, "X"), float_param(a, function, params, size, "Y")) };
+    let (x, y) =
+        unsafe { (float_param(a, function, params, size, "X"), float_param(a, function, params, size, "Y")) };
     if debug() && name != "MouseMove" {
         log(a, &format!("HP2_UI_INPUT {name} {x:?} {y:?}"));
     }
     match (name.as_str(), x, y) {
         ("MouseMove", Some(x), Some(y)) => with_page(a, receiver, |p| p.ui.pointer_move(x, y)),
-        ("LMouseDown", Some(x), Some(y)) => with_page(a, receiver, |p| p.ui.pointer_down(x, y, PointerButton::Left)),
-        ("LMouseUp", Some(x), Some(y)) => with_page(a, receiver, |p| p.ui.pointer_up(x, y, PointerButton::Left)),
+        ("LMouseDown", Some(x), Some(y)) => {
+            with_page(a, receiver, |p| p.ui.pointer_down(x, y, PointerButton::Left))
+        }
+        ("LMouseUp", Some(x), Some(y)) => {
+            with_page(a, receiver, |p| p.ui.pointer_up(x, y, PointerButton::Left))
+        }
         ("MouseLeave", _, _) => with_page(a, receiver, |p| p.ui.pointer_move(-1000., -1000.)),
         ("KeyType", _, _) => {
-            if let Some(ch) = unsafe { int_param(a, function, params, size, "Key") }.and_then(|k| u32::try_from(k).ok()).and_then(char::from_u32) {
+            if let Some(ch) = unsafe { int_param(a, function, params, size, "Key") }
+                .and_then(|k| u32::try_from(k).ok())
+                .and_then(char::from_u32)
+            {
                 with_page(a, receiver, |p| p.ui.text(&ch.to_string()));
             }
         }
@@ -884,7 +1051,10 @@ unsafe fn page_functions(a: CoreAccess<'_>, names: &[&str]) -> RuntimeResult<Opt
     let Some(page) = (unsafe { find_class(a, &format!("HGame.{PAGE_CLASS}"))? }) else { return Ok(None) };
     let mut out = Vec::new();
     for name in names {
-        let f = unsafe { a.find_field(page.cast(), a.intern_str(name, FindName::Find)?, a.native_class("Core.Function")?) }.cast::<UFunction>();
+        let f = unsafe {
+            a.find_field(page.cast(), a.intern_str(name, FindName::Find)?, a.native_class("Core.Function")?)
+        }
+        .cast::<UFunction>();
         if f.is_null() {
             return Ok(None);
         }
@@ -901,7 +1071,11 @@ pub(crate) unsafe fn install_paint(a: CoreAccess<'_>) -> RuntimeResult<Option<im
 
 /// Route native page input before the stock handler; nested post-observers are suppressed.
 pub(crate) unsafe fn install_input(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Drop + '_>> {
-    let Some(functions) = (unsafe { page_functions(a, &["MouseMove", "LMouseDown", "LMouseUp", "MouseLeave", "KeyType"])? }) else { return Ok(None) };
+    let Some(functions) =
+        (unsafe { page_functions(a, &["MouseMove", "LMouseDown", "LMouseUp", "MouseLeave", "KeyType"])? })
+    else {
+        return Ok(None);
+    };
     Ok(Some(unsafe { a.install_script_pre_observer("ui-pages-input", &functions, input_callback)? }))
 }
 
@@ -941,7 +1115,9 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
         Command::OpenBindings => unsafe { crate::retail_frontend::open_input_bindings(a, page)? },
         Command::Back => {
             let back = unsafe { object(a, page, "BackPageButton")? };
-            unsafe { invoke(a, back, "Click", &[("X", V::F(0.)), ("Y", V::F(0.))], &[], std::ptr::null_mut())? };
+            unsafe {
+                invoke(a, back, "Click", &[("X", V::F(0.)), ("Y", V::F(0.))], &[], std::ptr::null_mut())?
+            };
         }
         Command::Slider(ctl, value) => {
             let slider = match ctl {
@@ -953,12 +1129,23 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
                 _ => None,
             };
             if let Some(slider) = slider {
-                unsafe { invoke(a, slider, "SetValue", &[("NewValue", V::F(value))], &[], std::ptr::null_mut())? };
+                unsafe {
+                    invoke(a, slider, "SetValue", &[("NewValue", V::F(value))], &[], std::ptr::null_mut())?
+                };
             }
         }
         Command::PickIndex(ctl, index) => {
             let combo = if ctl == Ctl::Resolution { h.resolution } else { h.textures };
-            unsafe { invoke(a, combo, "SetSelectedIndex", &[("Index", V::I(i32::try_from(index).unwrap_or(0)))], &[], std::ptr::null_mut())? };
+            unsafe {
+                invoke(
+                    a,
+                    combo,
+                    "SetSelectedIndex",
+                    &[("Index", V::I(i32::try_from(index).unwrap_or(0)))],
+                    &[],
+                    std::ptr::null_mut(),
+                )?
+            };
         }
         Command::PickText(ctl, choice) => {
             let combo = match ctl {
@@ -973,16 +1160,30 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
         }
         Command::Quality(index, on) => {
             let units = |t: &str| t.chars().map(u32::from).collect::<Vec<_>>();
-            let key = crate::render_device_owner::QUALITY_KEYS.get(index).ok_or_else(|| RuntimeError::new("Unknown quality setting"))?;
-            a.config_update_system_staged(&[(units(crate::render_device_owner::QUALITY_SECTION), units(key), units(if on { "True" } else { "False" }))])?;
+            let key = crate::render_device_owner::QUALITY_KEYS
+                .get(index)
+                .ok_or_else(|| RuntimeError::new("Unknown quality setting"))?;
+            a.config_update_system_staged(&[(
+                units(crate::render_device_owner::QUALITY_SECTION),
+                units(key),
+                units(if on { "True" } else { "False" }),
+            )])?;
             let quality = crate::render_device_owner::quality_settings(a);
             #[cfg(feature = "renderer-wgpu")]
-            unsafe { crate::render_device_owner::set_global_quality(a, quality)? };
+            unsafe {
+                crate::render_device_owner::set_global_quality(a, quality)?
+            };
             #[cfg(not(feature = "renderer-wgpu"))]
             let _ = quality;
         }
         Command::Extra(index, value) => {
-            let set = PAGES.with(|pages| pages.borrow().iter().find(|p| p.page.p == page).and_then(|p| p.data.extras.get(index).map(|(o, _)| o.set)));
+            let set = PAGES.with(|pages| {
+                pages
+                    .borrow()
+                    .iter()
+                    .find(|p| p.page.p == page)
+                    .and_then(|p| p.data.extras.get(index).map(|(o, _)| o.set))
+            });
             let set = set.ok_or_else(|| RuntimeError::new("Unknown extra setting"))?;
             unsafe { set(a, value)? };
         }
@@ -991,7 +1192,8 @@ unsafe fn execute(a: CoreAccess<'_>, page: *mut UObject, h: &Handles, command: C
                 Ctl::ShowFps => h.fps,
                 Ctl::Gameplay(i) => h.gameplay.get(i).copied().flatten(),
                 _ => None,
-            }.ok_or_else(|| RuntimeError::new("Settings checkbox unavailable"))?;
+            }
+            .ok_or_else(|| RuntimeError::new("Settings checkbox unavailable"))?;
             unsafe { boolean(a, control, "bChecked", on)? };
             unsafe { notify(a, page, control)? };
         }
@@ -1005,7 +1207,11 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>) -> RuntimeResult<()> {
     let work: Vec<(*mut UObject, Vec<Command>)> = PAGES.with(|pages| {
         let Ok(mut pages) = pages.try_borrow_mut() else { return Vec::new() };
         pages.retain(|p| p.page.live(a));
-        pages.iter().map(|p| (p.page.p, std::mem::take(&mut *p.data.queue.borrow_mut()))).filter(|(_, c)| !c.is_empty()).collect()
+        pages
+            .iter()
+            .map(|p| (p.page.p, std::mem::take(&mut *p.data.queue.borrow_mut())))
+            .filter(|(_, c)| !c.is_empty())
+            .collect()
     });
     for (page, commands) in work {
         let handles = unsafe { Handles::resolve(a, page)? };
@@ -1040,7 +1246,8 @@ pub(crate) mod tests {
         data.extras[BLOOM_STRENGTH_EXTRA].1.set(100.);
         let view_data = data.clone();
         let mut ui = Ui::new(store, move || view(&view_data), HostMetrics::default())
-            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+            .with_stylesheet(ui_theme::stylesheet())
+            .with_skin(ui_theme::skin());
         ui.resize(640., 480.);
         let bloom = ui.rect_of(&key_of(Ctl::Quality(3))).unwrap();
         let rect = ui.rect_of(&format!("Extra{BLOOM_STRENGTH_EXTRA}")).unwrap();
@@ -1051,10 +1258,13 @@ pub(crate) mod tests {
         ui.pointer_down(x, y, PointerButton::Left);
         ui.pointer_up(x, y, PointerButton::Left);
         let commands = std::mem::take(&mut *data.queue.borrow_mut());
-        let value = commands.iter().find_map(|command| match command {
-            Command::Extra(BLOOM_STRENGTH_EXTRA, value) => Some(*value),
-            _ => None,
-        }).expect("slider must queue the bloom strength change");
+        let value = commands
+            .iter()
+            .find_map(|command| match command {
+                Command::Extra(BLOOM_STRENGTH_EXTRA, value) => Some(*value),
+                _ => None,
+            })
+            .expect("slider must queue the bloom strength change");
         assert!((0. ..100.).contains(&value) && value % 5. == 0.);
         value
     }
@@ -1066,16 +1276,29 @@ pub(crate) mod tests {
 
     #[test]
     fn gamepad_invert_widget_persistence_and_failed_write() {
-        use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
 
         // Startup publishes several process-wide SDL options. Keep this consumer
         // witness isolated from other library tests, including their controller state.
         if std::env::var_os("HP2_ISOLATED_INVERT_TEST").is_none() {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", "ui_pages::tests::gamepad_invert_widget_persistence_and_failed_write", "--nocapture"])
-                .env("HP2_ISOLATED_INVERT_TEST", "1").output().unwrap();
-            assert!(output.status.success(), "{}\n{}",
-                String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+                .args([
+                    "--exact",
+                    "ui_pages::tests::gamepad_invert_widget_persistence_and_failed_write",
+                    "--nocapture",
+                ])
+                .env("HP2_ISOLATED_INVERT_TEST", "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
             return;
         }
 
@@ -1095,23 +1318,29 @@ pub(crate) mod tests {
         fs::create_dir(&root).unwrap();
         let ini = root.join("Game.ini");
         fs::write(&ini, b"[SDLDrv.SDLClient]\nGamepadInvertY=False\n").unwrap();
-        let open = || CoreOwner::new(CoreOptions {
-            content_profile: None, data_root: root.clone(), system_ini: ini.clone(),
-            user_ini: root.join("User.ini"), command_line: vec![],
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+        let open = || {
+            CoreOwner::new(CoreOptions {
+                content_profile: None,
+                data_root: root.clone(),
+                system_ini: ini.clone(),
+                user_ini: root.join("User.ini"),
+                command_line: vec![],
+                output: |_, _, _| Ok(()),
+                log_file: None,
+            })
+            .unwrap()
+        };
         let owner = open();
         let access = owner.access();
         hp2_platform::input_options::set_gamepad_invert_y(false);
         let store = Store::new();
         let data = Data::new(&store);
         data.section.set(SettingsSection::Input);
-        data.extras[GAMEPAD_INVERT_Y_EXTRA].1.set(
-            (data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access),
-        );
+        data.extras[GAMEPAD_INVERT_Y_EXTRA].1.set((data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access));
         let view_data = data.clone();
         let mut ui = Ui::new(store, move || view(&view_data), HostMetrics::default())
-            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+            .with_stylesheet(ui_theme::stylesheet())
+            .with_skin(ui_theme::skin());
         ui.resize(640., 480.);
         let rect = ui.rect_of(&format!("Extra{GAMEPAD_INVERT_Y_EXTRA}")).unwrap();
         let (x, y) = (rect.x + rect.w / 2., rect.y + rect.h / 2.);
@@ -1138,14 +1367,15 @@ pub(crate) mod tests {
         assert!(hp2_platform::input_options::gamepad_invert_y(), "startup must publish the reopened setting");
         let reopened_store = Store::new();
         let reopened_data = Data::new(&reopened_store);
-        reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].1.set(
-            (reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access),
-        );
+        reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA]
+            .1
+            .set((reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].0.get)(access));
         assert_eq!(reopened_data.extras[GAMEPAD_INVERT_Y_EXTRA].1.get(), 1.);
         reopened_data.section.set(SettingsSection::Input);
         let reopened_view = reopened_data.clone();
         let reopened_ui = Ui::new(reopened_store, move || view(&reopened_view), HostMetrics::default())
-            .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+            .with_stylesheet(ui_theme::stylesheet())
+            .with_skin(ui_theme::skin());
         assert!(reopened_ui.rect_of(&format!("Extra{GAMEPAD_INVERT_Y_EXTRA}")).is_some());
         let displaced = root.with_extension("saved");
         fs::rename(&root, &displaced).unwrap();
@@ -1164,7 +1394,11 @@ pub(crate) mod tests {
     #[ignore = "requires retail data and HP2_ARTIFACT_DIR"]
     fn retail_input_routes_to_own_page_and_releases_navigation() {
         use hp2_core::core_access::{CoreOptions, CoreProcessMode};
-        use std::{fs, path::{Path, PathBuf}, ptr};
+        use std::{
+            fs,
+            path::{Path, PathBuf},
+            ptr,
+        };
         fn copy_tree(source: &Path, destination: &Path) {
             fs::create_dir_all(destination).unwrap();
             for entry in fs::read_dir(source).unwrap() {
@@ -1190,13 +1424,21 @@ pub(crate) mod tests {
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: vec![],
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: vec![],
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let a = owner.access();
         a.set_process_mode(CoreProcessMode {
-            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+            is_client: true,
+            is_server: true,
+            is_editor: true,
+            is_scriptable: true,
+            lazy_load: false,
         });
         let previous_section = SECTION.with(|current| current.replace(SettingsSection::Display));
         unsafe {
@@ -1205,7 +1447,9 @@ pub(crate) mod tests {
             }
             let make = |name: &str| {
                 let path: Vec<u32> = name.chars().map(u32::from).chain([0]).collect();
-                let class = a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2).unwrap();
+                let class = a
+                    .static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2)
+                    .unwrap();
                 assert!(!class.is_null(), "missing retail class {name}");
                 a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap()
             };
@@ -1213,8 +1457,10 @@ pub(crate) mod tests {
             let second = make("HGame.FESoundVideoPage");
             let root_window = make("UWindow.UWindowRootWindow");
             let set_object = |object, name, value| {
-                prop(a, object, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(value);
+                prop(a, object, name, "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(value);
             };
             set_object(root_window, "Root", root_window);
             for page in [first, second] {
@@ -1222,7 +1468,10 @@ pub(crate) mod tests {
                 set_object(page, "ParentWindow", root_window);
                 boolean(a, page, "bAlwaysBehind", true).unwrap();
                 for (name, value) in [("WinWidth", 640_f32), ("WinHeight", 480.)] {
-                    prop(a, page, name, "Core.FloatProperty", 4).unwrap().cast::<f32>().write_unaligned(value);
+                    prop(a, page, name, "Core.FloatProperty", 4)
+                        .unwrap()
+                        .cast::<f32>()
+                        .write_unaligned(value);
                 }
             }
             // Mount the actual view directly: stock-control creation and paint
@@ -1233,22 +1482,31 @@ pub(crate) mod tests {
                 let metrics = HostMetrics::default();
                 let view_data = data.clone();
                 let mut ui = Ui::new(store, move || view(&view_data), metrics.clone())
-                    .with_stylesheet(ui_theme::stylesheet()).with_skin(ui_theme::skin());
+                    .with_stylesheet(ui_theme::stylesheet())
+                    .with_skin(ui_theme::skin());
                 ui.resize(640., 480.);
-                PAGES.with(|pages| pages.borrow_mut().push(PageUi {
-                    page: Weak::new(page), ui, data: data.clone(), metrics, hidden: false,
-                }));
+                PAGES.with(|pages| {
+                    pages.borrow_mut().push(PageUi {
+                        page: Weak::new(page),
+                        ui,
+                        data: data.clone(),
+                        metrics,
+                        hidden: false,
+                    })
+                });
                 data
             };
             let first_data = mount(first);
             let second_data = mount(second);
             let guard = install_input(a).unwrap().expect("retail settings input observers");
-            let coordinates = |page, key| PAGES.with(|pages| {
-                let pages = pages.borrow();
-                let page = pages.iter().find(|entry| entry.page.p == page).unwrap();
-                let rect = page.ui.rect_of(key).unwrap();
-                (rect.x + rect.w / 2., rect.y + rect.h / 2.)
-            });
+            let coordinates = |page, key| {
+                PAGES.with(|pages| {
+                    let pages = pages.borrow();
+                    let page = pages.iter().find(|entry| entry.page.p == page).unwrap();
+                    let rect = page.ui.rect_of(key).unwrap();
+                    (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+                })
+            };
             let send = |page, name: &str, x, y| {
                 invoke(a, page, name, &[("Y", V::F(y)), ("X", V::F(x))], &[], ptr::null_mut()).unwrap();
             };
@@ -1262,14 +1520,22 @@ pub(crate) mod tests {
             assert_eq!(first_data.section.get(), SettingsSection::Display, "hover is not activation");
             click(second, "SectionAudio");
             assert_eq!(second_data.section.get(), SettingsSection::Audio);
-            assert_eq!(first_data.section.get(), SettingsSection::Display, "receiver identity must select its own cached view");
+            assert_eq!(
+                first_data.section.get(),
+                SettingsSection::Display,
+                "receiver identity must select its own cached view"
+            );
             click(first, "SectionInput");
             assert_eq!(first_data.section.get(), SettingsSection::Input);
             assert_eq!(second_data.section.get(), SettingsSection::Audio);
             assert_eq!(SECTION.with(|current| current.get()), SettingsSection::Input);
             drop(guard);
             click(first, "SectionGraphics");
-            assert_eq!(first_data.section.get(), SettingsSection::Input, "stock input alone must not mutate the Rust view");
+            assert_eq!(
+                first_data.section.get(),
+                SettingsSection::Input,
+                "stock input alone must not mutate the Rust view"
+            );
             PAGES.with(|pages| pages.borrow_mut().clear());
             SECTION_LOG.with(|log| log.borrow_mut().clear());
         }
@@ -1281,7 +1547,10 @@ pub(crate) mod tests {
 #[cfg(all(test, feature = "compiled-script-catalog"))]
 mod paint_reentry_witness {
     use super::*;
-    use hp2_core::{core_access::{CoreOptions, CoreProcessMode}, ScriptScopePhase};
+    use hp2_core::{
+        ScriptScopePhase,
+        core_access::{CoreOptions, CoreProcessMode},
+    };
     use std::{cell::Cell, fs, path::Path, ptr};
 
     #[derive(Clone, Copy)]
@@ -1302,11 +1571,19 @@ mod paint_reentry_witness {
     }
 
     unsafe fn scope(
-        a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction,
-        _: *const u8, _: usize, phase: ScriptScopePhase,
+        a: CoreAccess<'_>,
+        receiver: *mut UObject,
+        function: *mut UFunction,
+        _: *const u8,
+        _: usize,
+        phase: ScriptScopePhase,
     ) -> RuntimeResult<()> {
-        if phase != ScriptScopePhase::Enter { return Ok(()); }
-        let Some(mut witness) = WITNESS.with(Cell::get) else { return Ok(()); };
+        if phase != ScriptScopePhase::Enter {
+            return Ok(());
+        }
+        let Some(mut witness) = WITNESS.with(Cell::get) else {
+            return Ok(());
+        };
         if receiver == witness.slider && function == witness.set_value {
             witness.sets += 1;
             WITNESS.with(|slot| slot.set(Some(witness)));
@@ -1317,7 +1594,14 @@ mod paint_reentry_witness {
             // Observer-injected input at a genuine interpreted TextSize body boundary.
             unsafe {
                 for name in ["LMouseDown", "LMouseUp"] {
-                    invoke(a, witness.page, name, &[("X", V::F(witness.x)), ("Y", V::F(witness.y))], &[], ptr::null_mut())?;
+                    invoke(
+                        a,
+                        witness.page,
+                        name,
+                        &[("X", V::F(witness.x)), ("Y", V::F(witness.y))],
+                        &[],
+                        ptr::null_mut(),
+                    )?;
                 }
             }
         }
@@ -1354,13 +1638,21 @@ mod paint_reentry_witness {
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: vec![],
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: vec![],
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let a = owner.access();
         a.set_process_mode(CoreProcessMode {
-            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+            is_client: true,
+            is_server: true,
+            is_editor: true,
+            is_scriptable: true,
+            lazy_load: false,
         });
         let previous_section = SECTION.with(|section| section.replace(SettingsSection::Display));
         // SAFETY: all fixture objects and function records remain owned by the live engine.
@@ -1370,18 +1662,29 @@ mod paint_reentry_witness {
             }
             let make = |name: &str| {
                 let path: Vec<u32> = name.chars().map(u32::from).chain([0]).collect();
-                let class = a.static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2).unwrap();
+                let class = a
+                    .static_load_class(a.native_class("Core.Object").unwrap(), ptr::null_mut(), &path, 2)
+                    .unwrap();
                 assert!(!class.is_null(), "missing retail class {name}");
                 a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap()
             };
             let page = make("HGame.FESoundVideoPage");
             let root_window = make("UWindow.UWindowRootWindow");
             let canvas = make("Engine.Canvas");
-            let white = a.static_load_object(a.native_class("Engine.Texture").unwrap(), ptr::null_mut(), hp2_core::lit!("UWindow.WhiteTexture"), 0).unwrap();
+            let white = a
+                .static_load_object(
+                    a.native_class("Engine.Texture").unwrap(),
+                    ptr::null_mut(),
+                    hp2_core::lit!("UWindow.WhiteTexture"),
+                    0,
+                )
+                .unwrap();
             assert!(!white.is_null());
             let set_object = |o, name, value| {
-                prop(a, o, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(value);
+                prop(a, o, name, "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(value);
             };
             let set_float = |o, name, value: f32| {
                 prop(a, o, name, "Core.FloatProperty", 4).unwrap().cast::<f32>().write_unaligned(value);
@@ -1409,7 +1712,9 @@ mod paint_reentry_witness {
                 set_float(slider, "MinValue", 2.);
                 set_float(slider, "MaxValue", 10.);
                 set_float(slider, "Value", 2.);
-                if name == "BrightnessSlider" { brightness = slider; }
+                if name == "BrightnessSlider" {
+                    brightness = slider;
+                }
             }
             for name in ["ResolutionCombo", "TextureDetailCombo"] {
                 let combo = make("HGame.HPMenuOptionCombo");
@@ -1437,14 +1742,35 @@ mod paint_reentry_witness {
             };
             let text_size = function(page, "TextSize");
             let set_value = function(brightness, "SetValue");
-            WITNESS.with(|slot| slot.set(Some(Witness {
-                page, slider: brightness, text_size, set_value, x: 0., y: 0.,
-                armed: false, entries: 0, sets: 0,
-            })));
-            let _scope = a.install_script_scope_observer("pages-paint-reentry-witness", &[text_size, set_value], scope).unwrap();
+            WITNESS.with(|slot| {
+                slot.set(Some(Witness {
+                    page,
+                    slider: brightness,
+                    text_size,
+                    set_value,
+                    x: 0.,
+                    y: 0.,
+                    armed: false,
+                    entries: 0,
+                    sets: 0,
+                }))
+            });
+            let _scope = a
+                .install_script_scope_observer("pages-paint-reentry-witness", &[text_size, set_value], scope)
+                .unwrap();
             let _input = install_input(a).unwrap().expect("retail settings input observer");
             let _paint = install_paint(a).unwrap().expect("retail settings paint observer");
-            let paint = || invoke(a, page, "Paint", &[("C", V::Obj(canvas)), ("X", V::F(0.)), ("Y", V::F(0.))], &[], ptr::null_mut()).unwrap();
+            let paint = || {
+                invoke(
+                    a,
+                    page,
+                    "Paint",
+                    &[("C", V::Obj(canvas)), ("X", V::F(0.)), ("Y", V::F(0.))],
+                    &[],
+                    ptr::null_mut(),
+                )
+                .unwrap()
+            };
             paint();
             let (x, y) = PAGES.with(|pages| {
                 let pages = pages.borrow();
@@ -1476,7 +1802,11 @@ mod paint_reentry_witness {
             paint();
             assert_eq!(WITNESS.with(Cell::get).unwrap().entries, 1, "paint must enter retail TextSize");
             tick(a).unwrap();
-            assert_eq!(slider_value(a, brightness).unwrap(), expected, "reentrant action must reach the real slider");
+            assert_eq!(
+                slider_value(a, brightness).unwrap(),
+                expected,
+                "reentrant action must reach the real slider"
+            );
             assert_eq!(WITNESS.with(Cell::get).unwrap().sets, 1, "reentrant action executes SetValue once");
             WITNESS.with(|slot| slot.set(None));
             PAGES.with(|pages| pages.borrow_mut().clear());

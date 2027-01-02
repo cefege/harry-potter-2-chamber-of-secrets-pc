@@ -1,12 +1,14 @@
 //! The complete duelling selector as a toolkit view of script-owned state.
-use std::cell::RefCell;
 use hp2_abi::engine::generated::{UFunction, UObject};
 use hp2_core::{
     ScriptPreCallDecision,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     name_owner::FindName,
 };
-use hp2_ui::{BlendMode, Color, Fit, Font, Node, Rect, Signal, Size, Store, TextureRef, Ui, col, image, label};
+use hp2_ui::{
+    BlendMode, Color, Fit, Font, Node, Rect, Signal, Size, Store, TextureRef, Ui, col, image, label,
+};
+use std::cell::RefCell;
 
 use super::{CanvasState, CanvasTarget, find_function, int_of, param_object, player_fonts};
 use crate::{
@@ -67,21 +69,24 @@ fn hotkey_font(width: i32) -> Font {
 
 fn view(phase: &SelectorPhase) -> Node {
     let child = match *phase {
-        SelectorPhase::Icon { texture, size: (w, h), position: (x, y), scale, tint } =>
+        SelectorPhase::Icon { texture, size: (w, h), position: (x, y), scale, tint } => {
             image(TextureRef(format!("#{texture}")), Fit::Stretch)
                 .color(Color(tint[0], tint[1], tint[2], tint[3]))
                 .at(x as f32, y as f32)
                 .width(Size::Px(w as f32 * scale))
-                .height(Size::Px(h as f32 * scale)),
+                .height(Size::Px(h as f32 * scale))
+        }
         SelectorPhase::Hotkey { text, size: (w, h), position: (x, y), width, scale, tint } => {
             // Retail truncates the scaled anchor before subtracting half the
             // measured text, then truncates that subtraction separately.
             let dx = ((20. * scale) as i32 as f32 - w / 2.) as i32;
             let dy = ((50. * scale) as i32 as f32 - h / 2.) as i32;
-            label(text).font(hotkey_font(width))
+            label(text)
+                .font(hotkey_font(width))
                 .color(Color(tint[0], tint[1], tint[2], tint[3]))
                 .at(x.wrapping_add(dx) as f32, y.wrapping_add(dy) as f32)
-                .width(Size::Px(w)).height(Size::Px(h))
+                .width(Size::Px(w))
+                .height(Size::Px(h))
         }
     };
     col().children([child])
@@ -104,11 +109,8 @@ unsafe fn base_route(a: CoreAccess<'_>, receiver: *mut UObject) -> RuntimeResult
             ("HGame.SpellSelector", "DrawHotKeyText"),
         ] {
             let expected = find_function(a, owner, "Core.Class", name)?;
-            let resolved = a.find_object_function_by_name(
-                receiver,
-                a.intern_str(name, FindName::Find)?,
-                false,
-            )?;
+            let resolved =
+                a.find_object_function_by_name(receiver, a.intern_str(name, FindName::Find)?, false)?;
             if expected.is_null() || resolved != expected {
                 return Ok(false);
             }
@@ -180,9 +182,7 @@ impl DrawTarget for SelectorTarget {
     ) -> RuntimeResult<()> {
         // SAFETY: the current icon stays rooted across texture lock and its
         // synchronous script callbacks; no retained-view borrow is held.
-        unsafe {
-            self.canvas.segment(a, texture, dest, src, color, blend)
-        }
+        unsafe { self.canvas.segment(a, texture, dest, src, color, blend) }
     }
     unsafe fn text_at(
         &self,
@@ -206,62 +206,95 @@ impl DrawTarget for SelectorTarget {
 }
 
 unsafe fn paint_phase(
-    a: CoreAccess<'_>, receiver: *mut UObject, retained: &mut Option<SelectorUi>,
-    target: &SelectorTarget, phase: SelectorPhase,
-) -> RuntimeResult<()> { unsafe {
-    let retained = retained.get_or_insert_with(|| {
-        let store = Store::new();
-        let current = store.signal(phase.clone());
-        let observed = current.clone();
-        let metrics = HostMetrics::default();
-        SelectorUi {
-            receiver: Weak::new(receiver), model: current,
-            ui: Ui::new(store, move || view(&observed.get()), metrics.clone()), metrics,
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    retained: &mut Option<SelectorUi>,
+    target: &SelectorTarget,
+    phase: SelectorPhase,
+) -> RuntimeResult<()> {
+    unsafe {
+        let retained = retained.get_or_insert_with(|| {
+            let store = Store::new();
+            let current = store.signal(phase.clone());
+            let observed = current.clone();
+            let metrics = HostMetrics::default();
+            SelectorUi {
+                receiver: Weak::new(receiver),
+                model: current,
+                ui: Ui::new(store, move || view(&observed.get()), metrics.clone()),
+                metrics,
+            }
+        });
+        if let SelectorPhase::Hotkey { text, size, width, .. } = &phase {
+            retained.metrics.learn(text, hotkey_font(*width), *size);
         }
-    });
-    if let SelectorPhase::Hotkey { text, size, width, .. } = &phase {
-        retained.metrics.learn(text, hotkey_font(*width), *size);
+        retained.model.set(phase);
+        {
+            retained.ui.resize(
+                int_of(a, target.canvas.canvas, "SizeX")? as f32,
+                int_of(a, target.canvas.canvas, "SizeY")? as f32,
+            );
+        }
+        retained.ui.relayout();
+        // SAFETY: this phase owns its commands and holds no view-registry borrow
+        // across the target's synchronous native/script callbacks.
+        render_commands(target, a, &retained.ui.draw(), &retained.metrics)
     }
-    retained.model.set(phase);
-    {
-        retained.ui.resize(int_of(a, target.canvas.canvas, "SizeX")? as f32,
-            int_of(a, target.canvas.canvas, "SizeY")? as f32);
-    }
-    retained.ui.relayout();
-    // SAFETY: this phase owns its commands and holds no view-registry borrow
-    // across the target's synchronous native/script callbacks.
-    render_commands(target, a, &retained.ui.draw(), &retained.metrics)
-}}
+}
 
 unsafe fn selector_scale(
-    a: CoreAccess<'_>, receiver: *mut UObject, canvas: *mut UObject, function: *mut UFunction,
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    canvas: *mut UObject,
+    function: *mut UFunction,
 ) -> RuntimeResult<f32> {
     let mut scale = 0.;
     let result = &raw mut scale;
-    unsafe { crate::ui_vm::invoke_lowered::<8>(a, receiver, function,
-        &[("Canvas", crate::ui_vm::V::Obj(canvas))], result.cast(), || {
-            result.write(int_of(a, canvas, "SizeX")? as f32 / BASE_WIDTH
-                * crate::display_options::hud_scale(a));
-            Ok(())
-        })?; }
+    unsafe {
+        crate::ui_vm::invoke_lowered::<8>(
+            a,
+            receiver,
+            function,
+            &[("Canvas", crate::ui_vm::V::Obj(canvas))],
+            result.cast(),
+            || {
+                result.write(
+                    int_of(a, canvas, "SizeX")? as f32 / BASE_WIDTH * crate::display_options::hud_scale(a),
+                );
+                Ok(())
+            },
+        )?;
+    }
     Ok(scale)
 }
 
 unsafe fn hotkey_fonts(
-    a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, width: i32,
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    function: *mut UFunction,
+    width: i32,
 ) -> RuntimeResult<[*mut UObject; 4]> {
     unsafe {
-        let (end, font_name) = if width <= 512 { (0x00c8_u32, "LocalTinyFont") }
-            else if width <= 640 { (0x0120, "LocalSmallFont") } else { (0x0160, "LocalMedFont") };
+        let (end, font_name) = if width <= 512 {
+            (0x00c8_u32, "LocalTinyFont")
+        } else if width <= 640 {
+            (0x0120, "LocalSmallFont")
+        } else {
+            (0x0160, "LocalMedFont")
+        };
         let console_class = find_class(a, "HGame.baseConsole")?
             .ok_or_else(|| RuntimeError::new("Spell selector console class unavailable"))?;
         let mut current = receiver;
         for (index, field) in ["Level", "PlayerHarryActor", "Player", "Console"].into_iter().enumerate() {
-            let name = if current.is_null() { "Unknown" } else {
+            let name = if current.is_null() {
+                "Unknown"
+            } else {
                 current = object(a, current, field)?;
                 field
             };
-            if index == 3 && !is_a(a, current, console_class) { current = std::ptr::null_mut(); }
+            if index == 3 && !is_a(a, current, console_class) {
+                current = std::ptr::null_mut();
+            }
             if current.is_null() {
                 let message: Vec<_> = format!("Accessed None: {name}").chars().map(u32::from).collect();
                 a.log_script(receiver, function.cast(), end - 8 * (3 - index as u32), "Log", &message)?;
@@ -269,21 +302,25 @@ unsafe fn hotkey_fonts(
         }
         let mut fonts = [std::ptr::null_mut(); 4];
         let Font::Slot(slot) = hotkey_font(width) else { unreachable!() };
-        if !current.is_null() { fonts[usize::from(slot)] = object(a, current, font_name)?; }
+        if !current.is_null() {
+            fonts[usize::from(slot)] = object(a, current, font_name)?;
+        }
         Ok(fonts)
     }
 }
 
 unsafe fn paint(
-    a: CoreAccess<'_>, receiver: *mut UObject, function: *mut UFunction, canvas: *mut UObject,
+    a: CoreAccess<'_>,
+    receiver: *mut UObject,
+    function: *mut UFunction,
+    canvas: *mut UObject,
 ) -> RuntimeResult<()> {
     // Remove the retained view before any draw: no RefCell borrow crosses
     // synchronous texture lock, script reentry, or collection.
     let mut retained = VIEWS.with(|views| {
         let mut views = views.borrow_mut();
         views.retain(|view| view.receiver.live(a));
-        views.iter().position(|view| view.receiver.p == receiver)
-            .map(|index| views.swap_remove(index))
+        views.iter().position(|view| view.receiver.p == receiver).map(|index| views.swap_remove(index))
     });
     let result = unsafe {
         (|| {
@@ -297,83 +334,165 @@ unsafe fn paint(
             // through its hotkey and spacing read, until the next assignment.
             let mut icon = std::ptr::null_mut();
             let icon_slot = &raw mut icon;
-            a.with_script_roots(&[
-                hp2_core::script_runtime::ScriptRootRegion::Object { slot: icon_slot },
-            ], || {
-                for (i, (normal_name, selected_name)) in TEXTURES.into_iter().enumerate() {
-                    let selection = prop(a, receiver, "CurrSelection", "Core.ByteProperty", 1)?.read();
-                    icon = object(a, receiver,
-                        if usize::from(selection) == i { selected_name } else { normal_name })?;
-                    crate::ui_vm::invoke_lowered::<8>(a, receiver, icon_function, &[
-                        ("Canvas", crate::ui_vm::V::Obj(canvas)), ("fScaleFactor", crate::ui_vm::V::F(scale)),
-                        ("textureSpellIcon", crate::ui_vm::V::Obj(icon)), ("nIconX", crate::ui_vm::V::I(x)),
-                        ("nIconY", crate::ui_vm::V::I(y)), ("strHotKey", crate::ui_vm::V::S(HOTKEYS[i])),
-                    ], std::ptr::null_mut(), || {
-                        let bare = CanvasTarget { canvas, tile_style: None, fonts: [std::ptr::null_mut(); 4] };
-                        bare.set_pos(a, x as f32, y as f32)?;
-                        if !icon.is_null() {
-                            let phase = SelectorPhase::Icon {
-                                texture: (*icon).index,
-                                size: (int_of(a, icon, "USize")?, int_of(a, icon, "VSize")?),
-                                position: (x, y), scale,
-                                tint: prop(a, canvas, "DrawColor", "Core.StructProperty", 4)?
-                                    .cast::<[u8; 4]>().read_unaligned(),
+            a.with_script_roots(
+                &[hp2_core::script_runtime::ScriptRootRegion::Object { slot: icon_slot }],
+                || {
+                    for (i, (normal_name, selected_name)) in TEXTURES.into_iter().enumerate() {
+                        let selection = prop(a, receiver, "CurrSelection", "Core.ByteProperty", 1)?.read();
+                        icon = object(
+                            a,
+                            receiver,
+                            if usize::from(selection) == i { selected_name } else { normal_name },
+                        )?;
+                        crate::ui_vm::invoke_lowered::<8>(
+                            a,
+                            receiver,
+                            icon_function,
+                            &[
+                                ("Canvas", crate::ui_vm::V::Obj(canvas)),
+                                ("fScaleFactor", crate::ui_vm::V::F(scale)),
+                                ("textureSpellIcon", crate::ui_vm::V::Obj(icon)),
+                                ("nIconX", crate::ui_vm::V::I(x)),
+                                ("nIconY", crate::ui_vm::V::I(y)),
+                                ("strHotKey", crate::ui_vm::V::S(HOTKEYS[i])),
+                            ],
+                            std::ptr::null_mut(),
+                            || {
+                                let bare = CanvasTarget {
+                                    canvas,
+                                    tile_style: None,
+                                    fonts: [std::ptr::null_mut(); 4],
+                                };
+                                bare.set_pos(a, x as f32, y as f32)?;
+                                if !icon.is_null() {
+                                    let phase = SelectorPhase::Icon {
+                                        texture: (*icon).index,
+                                        size: (int_of(a, icon, "USize")?, int_of(a, icon, "VSize")?),
+                                        position: (x, y),
+                                        scale,
+                                        tint: prop(a, canvas, "DrawColor", "Core.StructProperty", 4)?
+                                            .cast::<[u8; 4]>()
+                                            .read_unaligned(),
+                                    };
+                                    paint_phase(
+                                        a,
+                                        receiver,
+                                        &mut retained,
+                                        &SelectorTarget { canvas: bare },
+                                        phase,
+                                    )?;
+                                }
+                                crate::ui_vm::invoke_lowered::<8>(
+                                    a,
+                                    receiver,
+                                    hotkey_function,
+                                    &[
+                                        ("Canvas", crate::ui_vm::V::Obj(canvas)),
+                                        ("nIconX", crate::ui_vm::V::I(x)),
+                                        ("nIconY", crate::ui_vm::V::I(y)),
+                                        ("strHotKey", crate::ui_vm::V::S(HOTKEYS[i])),
+                                    ],
+                                    std::ptr::null_mut(),
+                                    || {
+                                        // DrawHotKeyText saves Font only AFTER DrawIcon returns.
+                                        let text_scale = selector_scale(a, receiver, canvas, scale_function)?;
+                                        let width = int_of(a, canvas, "SizeX")?;
+                                        let mut saved = CanvasState::save(a, canvas)?;
+                                        let font_slot = &raw mut saved.font;
+                                        a.with_script_roots(
+                                            &[hp2_core::script_runtime::ScriptRootRegion::Object {
+                                                slot: font_slot,
+                                            }],
+                                            || {
+                                                let draw = (|| {
+                                                    let tint = [206, 200, 190, saved.color[3]];
+                                                    CanvasTarget {
+                                                        canvas,
+                                                        tile_style: None,
+                                                        fonts: [std::ptr::null_mut(); 4],
+                                                    }
+                                                    .set_color(a, tint)?;
+                                                    let fonts =
+                                                        hotkey_fonts(a, receiver, hotkey_function, width)?;
+                                                    let target = SelectorTarget {
+                                                        canvas: CanvasTarget {
+                                                            canvas,
+                                                            tile_style: None,
+                                                            fonts,
+                                                        },
+                                                    };
+                                                    let size = target.canvas.text_size(
+                                                        a,
+                                                        HOTKEYS[i],
+                                                        hotkey_font(width),
+                                                    )?;
+                                                    paint_phase(
+                                                        a,
+                                                        receiver,
+                                                        &mut retained,
+                                                        &target,
+                                                        SelectorPhase::Hotkey {
+                                                            text: HOTKEYS[i],
+                                                            size,
+                                                            position: (x, y),
+                                                            width,
+                                                            scale: text_scale,
+                                                            tint,
+                                                        },
+                                                    )
+                                                })(
+                                                );
+                                                // Preserve the modern error-unwind restoration policy;
+                                                // never replay the stock body after partial effects.
+                                                let restored = (|| {
+                                                    CanvasTarget {
+                                                        canvas,
+                                                        tile_style: None,
+                                                        fonts: [std::ptr::null_mut(); 4],
+                                                    }
+                                                    .set_color(a, saved.color)?;
+                                                    prop(
+                                                        a,
+                                                        canvas,
+                                                        "Font",
+                                                        "Core.ObjectProperty",
+                                                        size_of::<*mut UObject>(),
+                                                    )?
+                                                    .cast::<*mut UObject>()
+                                                    .write_unaligned(saved.font);
+                                                    Ok(())
+                                                })(
+                                                );
+                                                draw.and(restored)
+                                            },
+                                        )
+                                    },
+                                )?;
+                                Ok(())
+                            },
+                        )?;
+                        if i < 2 {
+                            let normal = object(a, receiver, normal_name)?;
+                            let height = if normal.is_null() {
+                                // Frozen retail cursors authenticated by the actual
+                                // stock late-second/third-icon differential.
+                                let offset = [0x008c, 0x00f7][i];
+                                let text: Vec<u32> = "Accessed None: "
+                                    .chars()
+                                    .chain(normal_name.chars())
+                                    .map(u32::from)
+                                    .collect();
+                                a.log_script(receiver, function.cast(), offset, "Log", &text)?;
+                                0
+                            } else {
+                                int_of(a, normal, "VSize")?
                             };
-                            paint_phase(a, receiver, &mut retained, &SelectorTarget { canvas: bare }, phase)?;
+                            y = y.wrapping_add((height.wrapping_add(4) as f32 * scale) as i32);
                         }
-                        crate::ui_vm::invoke_lowered::<8>(a, receiver, hotkey_function, &[
-                            ("Canvas", crate::ui_vm::V::Obj(canvas)), ("nIconX", crate::ui_vm::V::I(x)),
-                            ("nIconY", crate::ui_vm::V::I(y)), ("strHotKey", crate::ui_vm::V::S(HOTKEYS[i])),
-                        ], std::ptr::null_mut(), || {
-                            // DrawHotKeyText saves Font only AFTER DrawIcon returns.
-                            let text_scale = selector_scale(a, receiver, canvas, scale_function)?;
-                            let width = int_of(a, canvas, "SizeX")?;
-                            let mut saved = CanvasState::save(a, canvas)?;
-                            let font_slot = &raw mut saved.font;
-                            a.with_script_roots(&[
-                                hp2_core::script_runtime::ScriptRootRegion::Object { slot: font_slot },
-                            ], || {
-                                let draw = (|| {
-                                    let tint = [206, 200, 190, saved.color[3]];
-                                    CanvasTarget { canvas, tile_style: None, fonts: [std::ptr::null_mut(); 4] }
-                                        .set_color(a, tint)?;
-                                    let fonts = hotkey_fonts(a, receiver, hotkey_function, width)?;
-                                    let target = SelectorTarget { canvas: CanvasTarget { canvas, tile_style: None, fonts } };
-                                    let size = target.canvas.text_size(a, HOTKEYS[i], hotkey_font(width))?;
-                                    paint_phase(a, receiver, &mut retained, &target, SelectorPhase::Hotkey {
-                                        text: HOTKEYS[i], size, position: (x, y), width, scale: text_scale, tint,
-                                    })
-                                })();
-                                // Preserve the modern error-unwind restoration policy;
-                                // never replay the stock body after partial effects.
-                                let restored = (|| {
-                                    CanvasTarget { canvas, tile_style: None, fonts: [std::ptr::null_mut(); 4] }
-                                        .set_color(a, saved.color)?;
-                                    prop(a, canvas, "Font", "Core.ObjectProperty", size_of::<*mut UObject>())?
-                                        .cast::<*mut UObject>().write_unaligned(saved.font);
-                                    Ok(())
-                                })();
-                                draw.and(restored)
-                            })
-                        })?;
-                        Ok(())
-                    })?;
-                    if i < 2 {
-                        let normal = object(a, receiver, normal_name)?;
-                        let height = if normal.is_null() {
-                            // Frozen retail cursors authenticated by the actual
-                            // stock late-second/third-icon differential.
-                            let offset = [0x008c, 0x00f7][i];
-                            let text: Vec<u32> = "Accessed None: ".chars()
-                                .chain(normal_name.chars()).map(u32::from).collect();
-                            a.log_script(receiver, function.cast(), offset, "Log", &text)?;
-                            0
-                        } else { int_of(a, normal, "VSize")? };
-                        y = y.wrapping_add((height.wrapping_add(4) as f32 * scale) as i32);
                     }
-                }
-                Ok(())
-            })
+                    Ok(())
+                },
+            )
         })()
     };
     if let Some(retained) = retained.filter(|view| view.receiver.live(a)) {
@@ -421,20 +540,11 @@ pub(super) unsafe fn install(a: CoreAccess<'_>) -> RuntimeResult<Option<impl Dro
         if !super::enabled() {
             return Ok(None);
         }
-        let draw = find_function(
-            a,
-            "HGame.SpellSelector",
-            "Core.Class",
-            "RenderHudItemManager",
-        )?;
+        let draw = find_function(a, "HGame.SpellSelector", "Core.Class", "RenderHudItemManager")?;
         if draw.is_null() {
             return Ok(None);
         }
-        Ok(Some(a.install_script_pre_observer(
-            "ui-spell-selector",
-            &[draw],
-            callback,
-        )?))
+        Ok(Some(a.install_script_pre_observer("ui-spell-selector", &[draw], callback)?))
     }
 }
 
@@ -443,7 +553,11 @@ pub(super) fn assert_view() {
     use hp2_ui::DrawCmd;
     let metrics = HostMetrics::default();
     let initial = SelectorPhase::Icon {
-        texture: 0, size: (64, 80), position: (2, 218), scale: 1.25, tint: [17, 33, 65, 73],
+        texture: 0,
+        size: (64, 80),
+        position: (2, 218),
+        scale: 1.25,
+        tint: [17, 33, 65, 73],
     };
     let store = Store::new();
     let current = store.signal(initial);
@@ -453,8 +567,11 @@ pub(super) fn assert_view() {
     let ys = [218, 303, 388];
     for (i, y) in ys.into_iter().enumerate() {
         current.set(SelectorPhase::Icon {
-            texture: i as i32, size: (64, if i == 0 { 80 } else { 64 }),
-            position: (2, y), scale: 1.25, tint: [17, 33, 65, 73],
+            texture: i as i32,
+            size: (64, if i == 0 { 80 } else { 64 }),
+            position: (2, y),
+            scale: 1.25,
+            tint: [17, 33, 65, 73],
         });
         let commands = ui.draw();
         assert!(matches!(&commands[0],
@@ -463,7 +580,11 @@ pub(super) fn assert_view() {
                 && texture.0 == format!("#{i}") && *color == Color(17, 33, 65, 73)));
         metrics.learn(HOTKEYS[i], hotkey_font(800), (9., 13.));
         current.set(SelectorPhase::Hotkey {
-            text: HOTKEYS[i], size: (9., 13.), position: (2, y), width: 800, scale: 1.25,
+            text: HOTKEYS[i],
+            size: (9., 13.),
+            position: (2, y),
+            width: 800,
+            scale: 1.25,
             tint: [206, 200, 190, 73],
         });
         let commands = ui.draw();
@@ -477,16 +598,24 @@ pub(super) fn assert_view() {
         let y = (START_Y * scale) as i32;
         metrics.learn("1", hotkey_font(width), (9., 13.));
         current.set(SelectorPhase::Hotkey {
-            text: "1", size: (9., 13.), position: (x, y), width, scale, tint: [206, 200, 190, 73],
+            text: "1",
+            size: (9., 13.),
+            position: (x, y),
+            width,
+            scale,
+            tint: [206, 200, 190, 73],
         });
         ui.resize(width as f32, 720.);
         let commands = ui.draw();
         let dx = ((20. * scale) as i32 as f32 - 4.5) as i32;
         let dy = ((50. * scale) as i32 as f32 - 6.5) as i32;
-        assert!(matches!(&commands[0], DrawCmd::Text { rect, font, text, .. }
+        assert!(
+            matches!(&commands[0], DrawCmd::Text { rect, font, text, .. }
             if *font == Font::Slot(slot) && text == "1"
                 && rect.x == x.wrapping_add(dx) as f32 && rect.y == y.wrapping_add(dy) as f32),
-            "font threshold and integer centering at width {width}: {:?}", commands[0]);
+            "font threshold and integer centering at width {width}: {:?}",
+            commands[0]
+        );
     }
 }
 
@@ -494,18 +623,29 @@ pub(super) fn assert_view() {
 mod gc_witness {
     use super::*;
     use hp2_abi::engine::generated::{
-        AActor, ALevelInfo, FFontCharacter, FFontPage, FSceneNode, TArrayRaw,
-        TMapCharChar, TMapCharCharPair, UCanvas, UClient, UFont, ULevel,
-        URenderDevice, USDLClient, UScriptedTexture, UViewport, UWgpuRenderDevice,
+        AActor, ALevelInfo, FFontCharacter, FFontPage, FSceneNode, TArrayRaw, TMapCharChar, TMapCharCharPair,
+        UCanvas, UClient, UFont, ULevel, URenderDevice, USDLClient, UScriptedTexture, UViewport,
+        UWgpuRenderDevice,
     };
     use hp2_core::{
         array_storage::{self, Hp2ArraySlots},
         core_access::{CoreOptions, CoreProcessMode, VmObservation},
     };
-    use std::{cell::{Cell, RefCell}, fs, path::Path, ptr};
+    use std::{
+        cell::{Cell, RefCell},
+        fs,
+        path::Path,
+        ptr,
+    };
 
     #[derive(Clone, Copy, Debug)]
-    enum NullLink { None, Console, Player, Harry, Level }
+    enum NullLink {
+        None,
+        Console,
+        Player,
+        Harry,
+        Level,
+    }
 
     #[derive(Clone, Copy)]
     struct CollectingCall {
@@ -551,31 +691,42 @@ mod gc_witness {
     }
 
     unsafe fn body_scope(
-        _: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction,
-        _: *const u8, _: usize, phase: hp2_core::ScriptScopePhase,
+        _: CoreAccess<'_>,
+        _: *mut UObject,
+        function: *mut UFunction,
+        _: *const u8,
+        _: usize,
+        phase: hp2_core::ScriptScopePhase,
     ) -> RuntimeResult<()> {
         if phase == hp2_core::ScriptScopePhase::Enter {
             CALL.with(|state| {
                 if let Some(mut call) = state.get()
-                    && function == call.parent {
-                        call.body_entries += 1;
-                        state.set(Some(call));
-                    }
+                    && function == call.parent
+                {
+                    call.body_entries += 1;
+                    state.set(Some(call));
+                }
             });
         }
         Ok(())
     }
 
     fn collect_at_query(a: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
-        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else { return Ok(()); };
-        let Some(mut call) = CALL.with(Cell::get) else { return Ok(()); };
+        let VmObservation::FunctionEnter { object: receiver, function, .. } = event else {
+            return Ok(());
+        };
+        let Some(mut call) = CALL.with(Cell::get) else {
+            return Ok(());
+        };
         if function == call.render {
             assert_eq!(receiver, call.ceremony);
             call.render_entries += 1;
             CALL.with(|state| state.set(Some(call)));
             return Ok(());
         }
-        if function != call.query { return Ok(()); }
+        if function != call.query {
+            return Ok(());
+        }
         assert_eq!(receiver, call.manager);
         call.query_entries += 1;
         if call.late != 0 && call.query_entries == 2 {
@@ -594,7 +745,9 @@ mod gc_witness {
                 .cast::<*mut UObject>();
             let current = slot.read_unaligned();
             call.drawing_font_installed = current == call.drawing_font;
-            if current == call.saved_font { slot.write_unaligned(ptr::null_mut()); }
+            if current == call.saved_font {
+                slot.write_unaligned(ptr::null_mut());
+            }
         }
         a.collect_garbage(0, 0, &|_| Ok(()))?;
         call.font_survived = a.object_at(call.font_index) == call.saved_font;
@@ -605,14 +758,23 @@ mod gc_witness {
                 // Restore that font's real page so its software text can finish.
                 ptr::addr_of_mut!((*call.page).texture).write_unaligned(call.original_page_texture.cast());
                 prop(a, call.selector, "CurrSelection", "Core.ByteProperty", 1)?.write(call.late as u8);
-                prop(a, call.selector, TEXTURES[call.late].1, "Core.ObjectProperty",
-                    size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(call.next_icon);
+                prop(
+                    a,
+                    call.selector,
+                    TEXTURES[call.late].1,
+                    "Core.ObjectProperty",
+                    size_of::<*mut UObject>(),
+                )?
+                .cast::<*mut UObject>()
+                .write_unaligned(call.next_icon);
                 for (normal, _) in TEXTURES.iter().take(call.late) {
-                    prop(a, call.selector, normal, "Core.ObjectProperty",
-                        size_of::<*mut UObject>())?.cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+                    prop(a, call.selector, normal, "Core.ObjectProperty", size_of::<*mut UObject>())?
+                        .cast::<*mut UObject>()
+                        .write_unaligned(ptr::null_mut());
                 }
                 prop(a, call.canvas, "SizeX", "Core.IntProperty", 4)?
-                    .cast::<i32>().write_unaligned(call.late_width);
+                    .cast::<i32>()
+                    .write_unaligned(call.late_width);
                 let link = match call.null_link {
                     NullLink::None => None,
                     NullLink::Console => Some((call.player, "Console")),
@@ -622,7 +784,8 @@ mod gc_witness {
                 };
                 if let Some((owner, name)) = link {
                     prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>())?
-                        .cast::<*mut UObject>().write_unaligned(ptr::null_mut());
+                        .cast::<*mut UObject>()
+                        .write_unaligned(ptr::null_mut());
                 }
             }
             CALL.with(|state| state.set(Some(call)));
@@ -649,15 +812,19 @@ mod gc_witness {
     #[ignore = "requires verified retail data and HP2_ARTIFACT_DIR"]
     fn retail_selector_saved_canvas_font_survives_indirect_scripted_texture_gc() {
         assert!(std::env::var_os("HP2_STOCK_HUD").is_none());
-        let data = std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
-        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
-            .join(format!("selector-canvas-font-gc-{}", std::process::id()));
+        let data =
+            std::path::PathBuf::from(std::env::var_os("HP2_TEST_DATA_ROOT").expect("verified retail data"));
+        let root =
+            std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+                .join(format!("selector-canvas-font-gc-{}", std::process::id()));
         assert!(!root.exists());
         copy_tree(&data.join("System"), &root.join("System"));
         let ini_path = root.join("System/Default.ini");
         let mut ini = fs::read(&ini_path).unwrap();
         let suppression = b"Suppress=ScriptWarning";
-        let position = ini.windows(suppression.len()).position(|bytes| bytes == suppression)
+        let position = ini
+            .windows(suppression.len())
+            .position(|bytes| bytes == suppression)
             .expect("private fixture must enable its null-context diagnostic");
         ini.insert(position, b';');
         fs::write(ini_path, ini).unwrap();
@@ -669,20 +836,28 @@ mod gc_witness {
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
-            output: capture_output, log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output: capture_output,
+            log_file: None,
+        })
+        .unwrap();
         let a = owner.access();
         a.set_process_mode(CoreProcessMode {
-            is_client: true, is_server: true, is_editor: true, is_scriptable: true, lazy_load: false,
+            is_client: true,
+            is_server: true,
+            is_editor: true,
+            is_scriptable: true,
+            lazy_load: false,
         });
         let wide = |s: &str| s.chars().map(u32::from).collect::<Vec<_>>();
         a.config_set_units(&wide("Display"), &wide("NativeText"), &wide("False")).unwrap();
         let mut outcomes = Vec::new();
         let mut warning_outputs = Vec::new();
-        let diagnostic_categories = ["Warning", "ScriptWarning"].map(|name|
-            a.intern_str(name, hp2_core::name_owner::FindName::Find).unwrap());
+        let diagnostic_categories = ["Warning", "ScriptWarning"]
+            .map(|name| a.intern_str(name, hp2_core::name_owner::FindName::Find).unwrap());
         // SAFETY: these canonical objects and their reflected fields belong to
         // this owner. The frame remains on the stack until detached from Canvas;
         // neither the saved font nor the sentinel is a fixture root.
@@ -691,8 +866,14 @@ mod gc_witness {
                 a.load_package(&root.join("System").join(package), 1).unwrap();
             }
             let load = |name: &str, base: &str| {
-                let class = a.static_load_class(a.native_class(base).unwrap(), ptr::null_mut(),
-                    &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(), 2).unwrap();
+                let class = a
+                    .static_load_class(
+                        a.native_class(base).unwrap(),
+                        ptr::null_mut(),
+                        &name.chars().map(u32::from).chain([0]).collect::<Vec<_>>(),
+                        2,
+                    )
+                    .unwrap();
                 assert!(!class.is_null(), "missing retail class {name}");
                 class
             };
@@ -702,12 +883,16 @@ mod gc_witness {
             let manager_class = load("HGame.StatusManager", "Engine.Actor");
             let group_class = load("HGame.StatusGroupHousePoints", "Engine.Actor");
             let item_class = load("HGame.StatusItemGryffindorPts", "Engine.Actor");
-            for name in ["HGame.StatusItemSlytherinPts", "HGame.StatusItemHufflepuffPts",
-                "HGame.StatusItemRavenclawPts"] {
+            for name in [
+                "HGame.StatusItemSlytherinPts",
+                "HGame.StatusItemHufflepuffPts",
+                "HGame.StatusItemRavenclawPts",
+            ] {
                 load(name, "Engine.Actor");
             }
             let console_class = load("HGame.HPConsole", "Engine.Console");
-            let construct = |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+            let construct =
+                |class| a.construct_object(class, a.transient_package(), 0, 0, ptr::null_mut()).unwrap();
             let selector = construct(selector_class);
             let ceremony = construct(ceremony_class);
             let harry = construct(harry_class);
@@ -718,55 +903,120 @@ mod gc_witness {
             let ceremony_level = construct(a.native_class("Engine.LevelInfo").unwrap());
             let world = construct(a.native_class("Engine.Level").unwrap());
             let canvas = construct(a.native_class("Engine.Canvas").unwrap());
-            let texture = a.static_load_object(a.native_class("Engine.ScriptedTexture").unwrap(),
-                ptr::null_mut(), hp2_core::lit!("HP_Scripted.Ceremony.Grifpnt"), 0).unwrap();
+            let texture = a
+                .static_load_object(
+                    a.native_class("Engine.ScriptedTexture").unwrap(),
+                    ptr::null_mut(),
+                    hp2_core::lit!("HP_Scripted.Ceremony.Grifpnt"),
+                    0,
+                )
+                .unwrap();
             assert!(!texture.is_null(), "retail ceremony ScriptedTexture must load");
-            let next_icon = a.static_load_object(a.native_class("Engine.ScriptedTexture").unwrap(),
-                ptr::null_mut(), hp2_core::lit!("HP_Scripted.Ceremony.SlythPnt"), 0).unwrap();
-            let small_icon = a.static_load_object(a.native_class("Engine.Texture").unwrap(),
-                ptr::null_mut(), hp2_core::lit!("HP2_Menu.Icons.HP2SpellRictusempra"), 0).unwrap();
+            let next_icon = a
+                .static_load_object(
+                    a.native_class("Engine.ScriptedTexture").unwrap(),
+                    ptr::null_mut(),
+                    hp2_core::lit!("HP_Scripted.Ceremony.SlythPnt"),
+                    0,
+                )
+                .unwrap();
+            let small_icon = a
+                .static_load_object(
+                    a.native_class("Engine.Texture").unwrap(),
+                    ptr::null_mut(),
+                    hp2_core::lit!("HP2_Menu.Icons.HP2SpellRictusempra"),
+                    0,
+                )
+                .unwrap();
             assert!(!next_icon.is_null() && !small_icon.is_null());
             let client = construct(a.native_class("SDLDrv.SDLClient").unwrap());
-            let player = a.construct_object(a.native_class("SDLDrv.SDLViewport").unwrap(),
-                client, 0, 0, ptr::null_mut()).unwrap();
+            let player = a
+                .construct_object(
+                    a.native_class("SDLDrv.SDLViewport").unwrap(),
+                    client,
+                    0,
+                    0,
+                    ptr::null_mut(),
+                )
+                .unwrap();
             let console = a.construct_object(console_class, player, 0, 0, ptr::null_mut()).unwrap();
-            let device = a.construct_object(a.native_class("WgpuDrv.WgpuRenderDevice").unwrap(),
-                player, 0, 0, ptr::null_mut()).unwrap();
-            let font = a.static_load_object(a.native_class("Engine.Font").unwrap(), ptr::null_mut(),
-                hp2_core::lit!("HGame.BigInkFont"), 0).unwrap();
+            let device = a
+                .construct_object(
+                    a.native_class("WgpuDrv.WgpuRenderDevice").unwrap(),
+                    player,
+                    0,
+                    0,
+                    ptr::null_mut(),
+                )
+                .unwrap();
+            let font = a
+                .static_load_object(
+                    a.native_class("Engine.Font").unwrap(),
+                    ptr::null_mut(),
+                    hp2_core::lit!("HGame.BigInkFont"),
+                    0,
+                )
+                .unwrap();
             assert!(!font.is_null(), "retail bitmap font must load");
-            assert!(!ptr::addr_of!((*texture.cast::<UScriptedTexture>()).palette_map).read_unaligned().is_null());
+            assert!(
+                !ptr::addr_of!((*texture.cast::<UScriptedTexture>()).palette_map).read_unaligned().is_null()
+            );
             let set_object = |owner, name, value| {
-                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>()).unwrap()
-                    .cast::<*mut UObject>().write_unaligned(value);
+                prop(a, owner, name, "Core.ObjectProperty", size_of::<*mut UObject>())
+                    .unwrap()
+                    .cast::<*mut UObject>()
+                    .write_unaligned(value);
             };
             let original_notify = object(a, texture, "NotifyActor").unwrap();
-            let original_time = ptr::addr_of!((*texture.cast::<UScriptedTexture>()).base.base.__last_update_time).read_unaligned();
+            let original_time =
+                ptr::addr_of!((*texture.cast::<UScriptedTexture>()).base.base.__last_update_time)
+                    .read_unaligned();
             let next_notify = object(a, next_icon, "NotifyActor").unwrap();
-            let next_time = ptr::addr_of!((*next_icon.cast::<UScriptedTexture>()).base.base.__last_update_time).read_unaligned();
+            let next_time =
+                ptr::addr_of!((*next_icon.cast::<UScriptedTexture>()).base.base.__last_update_time)
+                    .read_unaligned();
             (*level.cast::<ALevelInfo>()).set_b_begun_play(true);
             (*ceremony_level.cast::<ALevelInfo>()).set_b_begun_play(true);
             let actors = ptr::addr_of_mut!((*world.cast::<ULevel>()).base.actors).cast::<TArrayRaw>();
             let actor_list = [level, ceremony_level, selector, ceremony, harry, manager, group, item];
-            array_storage::add(Hp2ArraySlots {
-                data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max,
-            }, actor_list.len() as i32, size_of::<*mut AActor>() as i32,
-                ptr::null(), array_storage::system_allocator()).unwrap();
+            array_storage::add(
+                Hp2ArraySlots {
+                    data: &raw mut (*actors).data,
+                    num: &raw mut (*actors).num,
+                    max: &raw mut (*actors).max,
+                },
+                actor_list.len() as i32,
+                size_of::<*mut AActor>() as i32,
+                ptr::null(),
+                array_storage::system_allocator(),
+            )
+            .unwrap();
             for (index, actor) in actor_list.into_iter().enumerate() {
                 (*actors).data.cast::<*mut AActor>().add(index).write(actor.cast());
                 (*actor.cast::<AActor>()).x_level = world.cast();
                 set_object(actor, "Level", level);
             }
             for (owner, name, value) in [
-                (selector, "Owner", harry), (level, "PlayerHarryActor", harry),
-                (harry, "Player", player), (player, "Actor", harry), (player, "Console", console),
-                (ceremony, "Level", ceremony_level), (ceremony_level, "PlayerHarryActor", harry),
-                (harry, "managerStatus", manager), (manager, "PlayerHarry", harry),
-                (manager, "sgList", group), (group, "smParent", manager),
-                (group, "siList", item), (item, "sgParent", group),
-                (ceremony, "stexSlytherin", next_icon), (next_icon, "NotifyActor", ceremony),
-                (ceremony, "stexGryffindor", texture), (texture, "NotifyActor", ceremony),
-            ] { set_object(owner, name, value); }
+                (selector, "Owner", harry),
+                (level, "PlayerHarryActor", harry),
+                (harry, "Player", player),
+                (player, "Actor", harry),
+                (player, "Console", console),
+                (ceremony, "Level", ceremony_level),
+                (ceremony_level, "PlayerHarryActor", harry),
+                (harry, "managerStatus", manager),
+                (manager, "PlayerHarry", harry),
+                (manager, "sgList", group),
+                (group, "smParent", manager),
+                (group, "siList", item),
+                (item, "sgParent", group),
+                (ceremony, "stexSlytherin", next_icon),
+                (next_icon, "NotifyActor", ceremony),
+                (ceremony, "stexGryffindor", texture),
+                (texture, "NotifyActor", ceremony),
+            ] {
+                set_object(owner, name, value);
+            }
             for name in ["LocalBigFont", "LocalMedFont", "LocalSmallFont", "LocalTinyFont", "IntMedFont"] {
                 set_object(console, name, font);
             }
@@ -781,20 +1031,30 @@ mod gc_witness {
             let mut frame: FSceneNode = std::mem::zeroed();
             frame.viewport = player.cast();
             frame.level = world.cast();
-            frame.x = 640; frame.y = 480; frame.fx = 640.; frame.fy = 480.;
+            frame.x = 640;
+            frame.y = 480;
+            frame.fx = 640.;
+            frame.fy = 480.;
             let cv = canvas.cast::<UCanvas>();
             ptr::addr_of_mut!((*cv).viewport).write_unaligned(player.cast());
             ptr::addr_of_mut!((*cv).frame).write_unaligned((&raw mut frame).cast());
-            (*cv).x = 640; (*cv).y = 480; (*cv).clip_x = 640.; (*cv).clip_y = 480.;
+            (*cv).x = 640;
+            (*cv).y = 480;
+            (*cv).clip_x = 640.;
+            (*cv).clip_y = 480.;
             // Glyph lookup/lock precedes horizontal clipping in DrawString.
             // Keep it offscreen so even the deferred error cannot submit to
             // an uninitialized GPU after the collecting callback returns.
             (*cv).org_x = -4096.;
             let bitmap = font.cast::<UFont>();
             let font_name = ptr::addr_of!((*bitmap).font_name).read_unaligned();
-            assert!(font_name.num == 0 || (font_name.num == 1 && !font_name.data.is_null()
-                && font_name.data.cast::<u32>().read_unaligned() == 0),
-                "the selected retail font must use bitmap pages");
+            assert!(
+                font_name.num == 0
+                    || (font_name.num == 1
+                        && !font_name.data.is_null()
+                        && font_name.data.cast::<u32>().read_unaligned() == 0),
+                "the selected retail font must use bitmap pages"
+            );
             let cpp = ptr::addr_of!((*bitmap).characters_per_page).read_unaligned();
             assert!(cpp > 0);
             let mut glyph = u32::from(b'1');
@@ -806,9 +1066,12 @@ mod gc_witness {
                 assert!(hash_count > 0 && !hash.is_null() && !pairs.data.is_null());
                 let first = hash.add((glyph as i32 & (hash_count - 1)) as usize).read_unaligned();
                 let entries = pairs.data.cast::<TMapCharCharPair>();
-                let index = hp2_core::map_storage::find_index_with(first,
+                let index = hp2_core::map_storage::find_index_with(
+                    first,
                     |i| Ok::<bool, ()>(i >= 0 && i < pairs.num && (*entries.add(i as usize)).key == glyph),
-                    |i| Ok::<i32, ()>((*entries.add(i as usize)).hash_next)).unwrap();
+                    |i| Ok::<i32, ()>((*entries.add(i as usize)).hash_next),
+                )
+                .unwrap();
                 assert!(index >= 0 && index < pairs.num, "retail 1 glyph must be mapped");
                 glyph = (*entries.add(index as usize)).value;
             }
@@ -820,41 +1083,77 @@ mod gc_witness {
             let char_index = glyph as i32 % cpp;
             assert!(char_index < chars.num && !chars.data.is_null());
             let metric = chars.data.cast::<FFontCharacter>().add(char_index as usize).read_unaligned();
-            assert!(metric.u_size > 0 && metric.u_size < 100 && metric.v_size > 0 && metric.v_size < 100,
-                "retail 1 glyph needs concrete metrics fitting the fixture");
+            assert!(
+                metric.u_size > 0 && metric.u_size < 100 && metric.v_size > 0 && metric.v_size < 100,
+                "retail 1 glyph needs concrete metrics fitting the fixture"
+            );
             let original_texture = ptr::addr_of!((*page).texture).read_unaligned().cast::<UObject>();
             assert!(!original_texture.is_null());
             // A small real icon clips before tile lock; the wider scripted
             // second icon intersects the frame and errors during lock.
-            let margin = (int_of(a, small_icon, "USize").unwrap() + 4)
-                .max(metric.u_size + 30);
-            assert!(int_of(a, next_icon, "USize").unwrap() > margin,
-                "retail scripted icon must cross the frame after the first icon clips");
-            for object in [world, canvas, client, player, console, device, font,
-                texture, next_icon, small_icon, original_texture] {
+            let margin = (int_of(a, small_icon, "USize").unwrap() + 4).max(metric.u_size + 30);
+            assert!(
+                int_of(a, next_icon, "USize").unwrap() > margin,
+                "retail scripted icon must cross the frame after the first icon clips"
+            );
+            for object in [
+                world,
+                canvas,
+                client,
+                player,
+                console,
+                device,
+                font,
+                texture,
+                next_icon,
+                small_icon,
+                original_texture,
+            ] {
                 a.add_root(object);
             }
-            if !original_notify.is_null() { a.add_root(original_notify); }
-            if !next_notify.is_null() { a.add_root(next_notify); }
+            if !original_notify.is_null() {
+                a.add_root(original_notify);
+            }
+            if !next_notify.is_null() {
+                a.add_root(next_notify);
+            }
             ptr::addr_of_mut!((*page).texture).write_unaligned(texture.cast());
-            let parent = find_function(a, "HGame.SpellSelector", "Core.Class", "RenderHudItemManager").unwrap();
+            let parent =
+                find_function(a, "HGame.SpellSelector", "Core.Class", "RenderHudItemManager").unwrap();
             let render = find_function(a, "HGame.CeremonySTextures", "Core.Class", "RenderTexture").unwrap();
             let query = crate::ui_console_views::resolved(a, manager, "GetStatusGroup").unwrap();
             assert!(!parent.is_null() && !render.is_null() && !query.is_null());
-            assert_eq!(crate::ui_console_views::resolved(a, selector, "RenderHudItemManager").unwrap(), parent);
-            for function in [parent, render, query] { a.add_root(function.cast()); }
-            let scope = a.install_script_scope_observer("selector-canvas-font-gc", &[parent], body_scope).unwrap();
+            assert_eq!(
+                crate::ui_console_views::resolved(a, selector, "RenderHudItemManager").unwrap(),
+                parent
+            );
+            for function in [parent, render, query] {
+                a.add_root(function.cast());
+            }
+            let scope =
+                a.install_script_scope_observer("selector-canvas-font-gc", &[parent], body_scope).unwrap();
             let cases = [
-                (0, NullLink::None, 640), (1, NullLink::None, 640), (2, NullLink::None, 640),
-                (2, NullLink::Console, 512), (2, NullLink::Console, 640), (2, NullLink::Console, 800),
-                (2, NullLink::Player, 640), (2, NullLink::Harry, 640), (2, NullLink::Level, 640),
+                (0, NullLink::None, 640),
+                (1, NullLink::None, 640),
+                (2, NullLink::None, 640),
+                (2, NullLink::Console, 512),
+                (2, NullLink::Console, 640),
+                (2, NullLink::Console, 800),
+                (2, NullLink::Player, 640),
+                (2, NullLink::Harry, 640),
+                (2, NullLink::Level, 640),
             ];
             // Complete every stock case first, retaining its diagnostics even
             // if a later native invocation aborts before the final comparison.
-            for (modern, &(late, null_link, late_width)) in [false, true].into_iter()
-                .flat_map(|modern| cases.iter().map(move |case| (modern, case))) {
-                for (owner, name, value) in [(player, "Console", console), (harry, "Player", player),
-                    (level, "PlayerHarryActor", harry), (selector, "Level", level)] {
+            for (modern, &(late, null_link, late_width)) in
+                [false, true].into_iter().flat_map(|modern| cases.iter().map(move |case| (modern, case)))
+            {
+                for (owner, name, value) in [
+                    (player, "Console", console),
+                    (harry, "Player", player),
+                    (level, "PlayerHarryActor", harry),
+                    (selector, "Level", level),
+                ] {
                     set_object(owner, name, value);
                 }
                 prop(a, canvas, "SizeX", "Core.IntProperty", 4).unwrap().cast::<i32>().write_unaligned(640);
@@ -875,44 +1174,101 @@ mod gc_witness {
                 ptr::addr_of_mut!((*viewport).current_time)
                     .write_unaligned(hp2_core::time::from_double(1.0).to_ne_bytes());
                 let call = CollectingCall {
-                    parent, render, query, ceremony, manager, canvas, drawing_font: font, saved_font,
-                    late, null_link, late_width, player, harry, level, selector, next_icon, page, original_page_texture: original_texture,
-                    restored_before_next_icon: false, next_icon_reached: false,
-                    font_index: (*saved_font).index, sentinel_index: (*sentinel).index,
-                    body_entries: 0, render_entries: 0, query_entries: 0,
-                    drawing_font_installed: false, font_survived: false, sentinel_collected: false,
+                    parent,
+                    render,
+                    query,
+                    ceremony,
+                    manager,
+                    canvas,
+                    drawing_font: font,
+                    saved_font,
+                    late,
+                    null_link,
+                    late_width,
+                    player,
+                    harry,
+                    level,
+                    selector,
+                    next_icon,
+                    page,
+                    original_page_texture: original_texture,
+                    restored_before_next_icon: false,
+                    next_icon_reached: false,
+                    font_index: (*saved_font).index,
+                    sentinel_index: (*sentinel).index,
+                    body_entries: 0,
+                    render_entries: 0,
+                    query_entries: 0,
+                    drawing_font_installed: false,
+                    font_survived: false,
+                    sentinel_collected: false,
                 };
                 CALL.with(|state| state.set(Some(call)));
                 let guard = if modern { install(a).unwrap() } else { None };
                 assert!(!modern || guard.is_some());
-                let before = crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap();
+                let before =
+                    crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap();
                 WARNINGS.with(|warnings| warnings.borrow_mut().clear());
                 a.set_vm_observer(Some(collect_at_query));
-                let result = crate::ui_vm::invoke_resolved(a, selector, parent, &[
-                    ("Canvas", crate::ui_vm::V::Obj(canvas)),
-                ], &[], ptr::null_mut());
+                let result = crate::ui_vm::invoke_resolved(
+                    a,
+                    selector,
+                    parent,
+                    &[("Canvas", crate::ui_vm::V::Obj(canvas))],
+                    &[],
+                    ptr::null_mut(),
+                );
                 a.clear_vm_observer(collect_at_query);
-                warning_outputs.push((late, null_link, late_width, modern, WARNINGS.with(|warnings| warnings.borrow().clone())));
-                fs::write(root.join(format!("case-{modern}-{late}-{null_link:?}-{late_width}.txt")),
-                    format!("{:#?}", warning_outputs.last().unwrap())).unwrap();
+                warning_outputs.push((
+                    late,
+                    null_link,
+                    late_width,
+                    modern,
+                    WARNINGS.with(|warnings| warnings.borrow().clone()),
+                ));
+                fs::write(
+                    root.join(format!("case-{modern}-{late}-{null_link:?}-{late_width}.txt")),
+                    format!("{:#?}", warning_outputs.last().unwrap()),
+                )
+                .unwrap();
                 let observed = CALL.with(|state| state.replace(None)).unwrap();
                 let restored_after_return = object(a, canvas, "Font").unwrap() == saved_font;
-                fs::write(root.join(format!("result-{modern}-{late}-{null_link:?}-{late_width}.txt")),
-                    format!("result={result:?}\ncallback={:?}\nrestored_after_return={restored_after_return}\n",
-                        (observed.render_entries, observed.query_entries, observed.next_icon_reached))).unwrap();
+                fs::write(
+                    root.join(format!("result-{modern}-{late}-{null_link:?}-{late_width}.txt")),
+                    format!(
+                        "result={result:?}\ncallback={:?}\nrestored_after_return={restored_after_return}\n",
+                        (observed.render_entries, observed.query_entries, observed.next_icon_reached)
+                    ),
+                )
+                .unwrap();
                 let failed = result.is_err();
                 let body_entries = observed.body_entries;
-                let draw_unchanged = crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap() == before;
+                let draw_unchanged =
+                    crate::render_device_owner::draw_stats(device.cast::<UWgpuRenderDevice>()).unwrap()
+                        == before;
                 // Stock and modern have different error restoration semantics.
                 // Clear even a stale restored pointer before the next collection.
                 set_object(canvas, "Font", ptr::null_mut());
                 drop(guard);
                 a.collect_garbage(0, 0, &|_| Ok(())).unwrap();
-                outcomes.push(((late, null_link, late_width), modern, failed, body_entries, observed.render_entries,
-                    observed.query_entries, observed.drawing_font_installed, observed.sentinel_collected,
-                    observed.font_survived, a.object_at(call.font_index).is_null(),
-                    if matches!(null_link, NullLink::Level) { restored_after_return }
-                        else { observed.next_icon_reached && observed.restored_before_next_icon }, draw_unchanged));
+                outcomes.push((
+                    (late, null_link, late_width),
+                    modern,
+                    failed,
+                    body_entries,
+                    observed.render_entries,
+                    observed.query_entries,
+                    observed.drawing_font_installed,
+                    observed.sentinel_collected,
+                    observed.font_survived,
+                    a.object_at(call.font_index).is_null(),
+                    if matches!(null_link, NullLink::Level) {
+                        restored_after_return
+                    } else {
+                        observed.next_icon_reached && observed.restored_before_next_icon
+                    },
+                    draw_unchanged,
+                ));
             }
             drop(scope);
             ptr::addr_of_mut!((*page).texture).write_unaligned(original_texture.cast());
@@ -928,27 +1284,66 @@ mod gc_witness {
         }
         owner.shutdown().unwrap();
         fs::write(root.join("null-context-warnings.txt"), format!("{warning_outputs:#?}")).unwrap();
-        for &((late, null_link, _), modern, failed, body, renders, queries, drawing, sentinel, survived,
-            released, next_restored, no_gpu) in &outcomes {
-            assert!(failed && body == usize::from(!modern) && drawing && sentinel && survived && released && no_gpu
-                && if matches!(null_link, NullLink::Level) { renders == 1 && queries == 1 && next_restored }
-                    else if late != 0 { renders == 2 && queries == 2 && next_restored } else { renders == 1 && queries == 1 },
-                "selector saved-font / late-icon callback contract: {outcomes:?}");
+        for &(
+            (late, null_link, _),
+            modern,
+            failed,
+            body,
+            renders,
+            queries,
+            drawing,
+            sentinel,
+            survived,
+            released,
+            next_restored,
+            no_gpu,
+        ) in &outcomes
+        {
+            assert!(
+                failed
+                    && body == usize::from(!modern)
+                    && drawing
+                    && sentinel
+                    && survived
+                    && released
+                    && no_gpu
+                    && if matches!(null_link, NullLink::Level) {
+                        renders == 1 && queries == 1 && next_restored
+                    } else if late != 0 {
+                        renders == 2 && queries == 2 && next_restored
+                    } else {
+                        renders == 1 && queries == 1
+                    },
+                "selector saved-font / late-icon callback contract: {outcomes:?}"
+            );
         }
         let (stock_cases, native_cases) = warning_outputs.split_at(warning_outputs.len() / 2);
         for (stock_case, native_case) in stock_cases.iter().zip(native_cases) {
             let (late, null_link, _, _, stock) = stock_case;
             let native = &native_case.4;
-            let spacing: Vec<_> = stock.iter().filter(|(_, text)|
-                text.contains("Accessed None: textureSpell")).collect();
+            let spacing: Vec<_> =
+                stock.iter().filter(|(_, text)| text.contains("Accessed None: textureSpell")).collect();
             let expected_spacing = if matches!(null_link, NullLink::Level) { 1 } else { *late };
-            assert_eq!(spacing.len(), expected_spacing, "stock null-context diagnostics: {warning_outputs:?}");
-            assert!(spacing.iter().all(|(_, text)| text.contains("SpellSelector.RenderHudItemManager")),
-                "stock spacing diagnostic must retain its function identity: {warning_outputs:?}");
-            let diagnostics = |all: &Vec<(i32, String)>| all.iter().filter(|(category, _)|
-                diagnostic_categories.contains(category)).cloned().collect::<Vec<_>>();
-            assert_eq!(diagnostics(native), diagnostics(stock),
-                "native warning categories, full function/cursor identity and order must match stock: {warning_outputs:?}");
+            assert_eq!(
+                spacing.len(),
+                expected_spacing,
+                "stock null-context diagnostics: {warning_outputs:?}"
+            );
+            assert!(
+                spacing.iter().all(|(_, text)| text.contains("SpellSelector.RenderHudItemManager")),
+                "stock spacing diagnostic must retain its function identity: {warning_outputs:?}"
+            );
+            let diagnostics = |all: &Vec<(i32, String)>| {
+                all.iter()
+                    .filter(|(category, _)| diagnostic_categories.contains(category))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                diagnostics(native),
+                diagnostics(stock),
+                "native warning categories, full function/cursor identity and order must match stock: {warning_outputs:?}"
+            );
         }
     }
 }

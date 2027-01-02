@@ -31,16 +31,7 @@ unsafe extern "C" fn walk_move(
         3 | 6 => i32::from(index < 3),
         4 => {
             if index == 0 {
-                blank(
-                    hit,
-                    with(|s| s.pool[0]) as *mut c_void,
-                    0.5,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 0.8,
-                    },
-                );
+                blank(hit, with(|s| s.pool[0]) as *mut c_void, 0.5, FVector { x: 0.0, y: 0.0, z: 0.8 });
             } else if index <= 3 {
                 blank(hit, null_mut(), 1.0, zero());
             }
@@ -98,11 +89,7 @@ unsafe extern "C" fn walk_slc(
         (*hit).location = zero();
         (*hit).actor = null_mut();
     };
-    let floor = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.9,
-    };
+    let floor = FVector { x: 0.0, y: 0.0, z: 0.9 };
     let (ret, scripted) = match mode {
         1 if index == 0 => {
             set(2.0 / 3.0, floor);
@@ -124,17 +111,9 @@ unsafe extern "C" fn walk_slc(
                 set(
                     0.5,
                     if mode == 2 {
-                        FVector {
-                            x: 1.0,
-                            y: 0.0,
-                            z: 0.0,
-                        }
+                        FVector { x: 1.0, y: 0.0, z: 0.0 }
                     } else {
-                        FVector {
-                            x: 0.8,
-                            y: 0.6,
-                            z: 0.0,
-                        }
+                        FVector { x: 0.8, y: 0.6, z: 0.0 }
                     },
                 );
                 (0, true)
@@ -146,10 +125,7 @@ unsafe extern "C" fn walk_slc(
                 (1, true)
             }
         }
-        _ => (
-            with(|s| i32::from(sm_next(&mut s.svc).is_multiple_of(3))),
-            false,
-        ),
+        _ => (with(|s| i32::from(sm_next(&mut s.svc).is_multiple_of(3))), false),
     };
     let (end, start, extent) = unsafe { (*end, *start, *extent) };
     with(|s| {
@@ -170,16 +146,7 @@ unsafe extern "C" fn walk_slc(
             ),
         )
     });
-    with(|s| {
-        lg(
-            s,
-            format!(
-                "slc_source {} {}\n",
-                pidx(s, _actor as usize),
-                i32::from(source_null)
-            ),
-        )
-    });
+    with(|s| lg(s, format!("slc_source {} {}\n", pidx(s, _actor as usize), i32::from(source_null))));
     if ret == 0 && !scripted {
         with(|s| scripted_hit(s, unsafe { &mut *hit }));
     }
@@ -291,11 +258,8 @@ fn run_walk(seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
     let mut pool = [vec![0u64; 1024], vec![0u64; 1024], vec![0u64; 1024]];
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
     with(|s| {
         s.svc = seed;
         s.log.clear();
@@ -318,11 +282,7 @@ fn run_walk(seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
         }
         let p = subj_p as *mut APawn;
         (*p).base.location = v3(&w[0..3]);
-        (*p).base.rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*p).base.rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*p).base.velocity = v3(&w[6..9]);
         (*p).base.acceleration = v3(&w[9..12]);
         (*p).base.physics = w[12] as u8;
@@ -368,13 +328,8 @@ fn run_walk(seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
     };
     WALK_SCRIPT.with(|s| *s.borrow_mut() = (w[58], 0, 0, false));
     unsafe {
-        hp2_engine::physic::walk::phys_walking(
-            subj_p as *mut APawn,
-            &WALK_SERVICES,
-            f(w[56]),
-            w[57] as i32,
-        )
-        .expect("checked physics fixture");
+        hp2_engine::physic::walk::phys_walking(subj_p as *mut APawn, &WALK_SERVICES, f(w[56]), w[57] as i32)
+            .expect("checked physics fixture");
     }
     // The ordered hook trace (digest words 48..50) pins the original's call sequence.
     let (_, _, _, source_null) = WALK_SCRIPT.with(|s| *s.borrow());
@@ -436,22 +391,15 @@ fn physic_walk_matches_original() {
         let sep = toks.iter().position(|t| *t == "|").expect("separator");
         assert_eq!(toks[0], "phys_walking", "record {rec}");
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input word"))
-            .collect();
-        let expected: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output word"))
-            .collect();
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input word")).collect();
+        let expected: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output word")).collect();
         assert_eq!(input.len(), WALK_INPUT_WORDS, "record {rec} input width");
         assert_eq!(expected.len(), OUT_WORDS, "record {rec} output width");
         let got = run_walk(seed, &input);
         if let Some(i) = (0..OUT_WORDS).find(|&i| got[i] != expected[i]) {
-            panic!(
-                "record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}",
-                expected[i], got[i]
-            );
+            panic!("record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}", expected[i], got[i]);
         }
         assert!(input[58] < 7, "record {rec} has unknown walk mode");
         seen_mode[input[58] as usize] = true;
@@ -466,11 +414,7 @@ fn physic_walk_matches_original() {
     assert!(seen_mode[4], "step-up branch is absent");
     assert!(seen_mode[5], "water transition branch is absent");
     assert!(seen_mode[6], "may-fall event branch is absent");
-    assert_eq!(
-        mode_counts,
-        [172, 172, 172, 171, 171, 171, 171],
-        "walk mode coverage"
-    );
+    assert_eq!(mode_counts, [172, 172, 172, 171, 171, 171, 171], "walk mode coverage");
 }
 
 unsafe extern "C" fn walk_move_checked(

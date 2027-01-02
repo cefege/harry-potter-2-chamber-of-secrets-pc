@@ -1,8 +1,8 @@
 //! Direct canonical ownership of `ULevel::DestroyActor` lifecycle transitions.
 
 use hp2_abi::engine::generated::{
-    AActor, APlayerPawn, FStateFrame, UChannel, UClass, UField, UEngine, ULevel, UObject,
-    UProperty, UStruct, UStructProperty, UNetConnection, UNetDriver,
+    AActor, APlayerPawn, FStateFrame, UChannel, UClass, UEngine, UField, ULevel, UNetConnection, UNetDriver,
+    UObject, UProperty, UStruct, UStructProperty,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::ptr;
@@ -35,7 +35,8 @@ impl crate::level_lifecycle::DestroyActorRuleOps for CanonicalDestroyActorRules<
         Ok(unsafe { (*actor.cast::<AActor>()).b_net_temporary() })
     }
     unsafe fn connected_player_channel(
-        &mut self, actor: *mut std::ffi::c_void,
+        &mut self,
+        actor: *mut std::ffi::c_void,
     ) -> Result<bool, RuntimeError> {
         self.channel = ptr::null_mut();
         let pawn_class = self.access.native_class("Engine.PlayerPawn")?;
@@ -55,11 +56,11 @@ impl crate::level_lifecycle::DestroyActorRuleOps for CanonicalDestroyActorRules<
         self.channel = unsafe { (*connection).channels[0].cast() };
         Ok(!self.channel.is_null() && unsafe { (*connection).state } != USOCK_CLOSED)
     }
-    unsafe fn close_player_channel(
-        &mut self, _actor: *mut std::ffi::c_void,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn close_player_channel(&mut self, _actor: *mut std::ffi::c_void) -> Result<(), RuntimeError> {
         if !self.channel.is_null() {
-            unsafe { crate::channel_owner::close(self.access, self.channel)?; }
+            unsafe {
+                crate::channel_owner::close(self.access, self.channel)?;
+            }
         }
         Ok(())
     }
@@ -106,16 +107,9 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
     type Error = RuntimeError;
 
     unsafe fn early_result(&mut self) -> Result<Option<bool>, RuntimeError> {
-        let mut rules = CanonicalDestroyActorRules {
-            access: self.access,
-            channel: ptr::null_mut(),
-        };
+        let mut rules = CanonicalDestroyActorRules { access: self.access, channel: ptr::null_mut() };
         unsafe {
-            crate::level_lifecycle::destroy_actor_early_rules(
-                &mut rules,
-                self.actor.cast(),
-                self.net_force,
-            )
+            crate::level_lifecycle::destroy_actor_early_rules(&mut rules, self.actor.cast(), self.net_force)
         }
     }
 
@@ -155,16 +149,14 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
                 }
             }
             crate::level_lifecycle::DestroyActorStage::EndState => {
-                let state_frame = unsafe {
-                    ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>()
-                };
+                let state_frame =
+                    unsafe { ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>() };
                 if !state_frame.is_null() && unsafe { !(*state_frame).state_node.is_null() } {
-                    let end_state = access.intern_str(
-                        "EndState",
-                        hp2_core::name_owner::FindName::Find,
-                    )?;
+                    let end_state = access.intern_str("EndState", hp2_core::name_owner::FindName::Find)?;
                     if unsafe { access.is_probing(object, end_state)? } {
-                        unsafe { access.execute_state_event(object, "EndState")?; }
+                        unsafe {
+                            access.execute_state_event(object, "EndState")?;
+                        }
                         if unsafe { (*actor).b_delete_me() } {
                             return Ok(Some(true));
                         }
@@ -173,7 +165,9 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
             }
             crate::level_lifecycle::DestroyActorStage::Debase => {
                 if !unsafe { (*actor).base }.is_null() {
-                    unsafe { set_base(access, actor, ptr::null_mut(), true)?; }
+                    unsafe {
+                        set_base(access, actor, ptr::null_mut(), true)?;
+                    }
                     if unsafe { (*actor).b_delete_me() } {
                         return Ok(Some(true));
                     }
@@ -183,7 +177,9 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
                     while index < unsafe { crate::level_owner::actor_count(level)? } {
                         let other = unsafe { crate::level_owner::actor_at(level, index) };
                         if !other.is_null() && unsafe { (*other).base } == actor.cast() {
-                            unsafe { set_base(access, other, ptr::null_mut(), true)?; }
+                            unsafe {
+                                set_base(access, other, ptr::null_mut(), true)?;
+                            }
                         }
                         index += 1;
                     }
@@ -193,13 +189,19 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
                 let hash = unsafe { (*level).hash };
                 if !hash.is_null() {
                     if unsafe { (*actor).b_collide_actors() } {
-                        unsafe { crate::level_owner::hash_remove(access, level, actor, true)?; }
+                        unsafe {
+                            crate::level_owner::hash_remove(access, level, actor, true)?;
+                        }
                     }
-                    unsafe { crate::level_owner::hash_check_actor_not_referenced(level, actor)?; }
+                    unsafe {
+                        crate::level_owner::hash_check_actor_not_referenced(level, actor)?;
+                    }
                 }
             }
             crate::level_lifecycle::DestroyActorStage::ProcessDestroyed => {
-                unsafe { access.execute_named_event(object, "Destroyed")?; }
+                unsafe {
+                    access.execute_named_event(object, "Destroyed")?;
+                }
                 if unsafe { (*actor).b_delete_me() } {
                     return Ok(Some(true));
                 }
@@ -240,7 +242,9 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
             crate::level_lifecycle::DestroyActorStage::Disown => {
                 let owner = unsafe { (*actor).owner.cast::<UObject>() };
                 if !owner.is_null() {
-                    unsafe { relation_event(access, owner, "LostChild", actor.cast())?; }
+                    unsafe {
+                        relation_event(access, owner, "LostChild", actor.cast())?;
+                    }
                     if unsafe { (*actor).b_delete_me() } {
                         return Ok(Some(true));
                     }
@@ -253,28 +257,25 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
                         crate::network_owner::notify_actor_destroyed(access, driver.cast(), actor)?;
                     }
                 }
-                let demo_driver =
-                    unsafe { ptr::addr_of!((*level).base.demo_rec_driver).read_unaligned() };
+                let demo_driver = unsafe { ptr::addr_of!((*level).base.demo_rec_driver).read_unaligned() };
                 if !demo_driver.is_null()
                     && unsafe { (*demo_driver.cast::<UNetDriver>()).server_connection.is_null() }
                 {
                     unsafe {
-                        crate::network_owner::notify_actor_destroyed(
-                            access,
-                            demo_driver.cast(),
-                            actor,
-                        )?;
+                        crate::network_owner::notify_actor_destroyed(access, demo_driver.cast(), actor)?;
                     }
                 }
             }
             crate::level_lifecycle::DestroyActorStage::UnlinkAndDestroy => {
                 unsafe {
                     if crate::level_owner::actor_at(level, self.actor_index) != actor {
-                        return Err(RuntimeError::new(
-                            "Level actor slot changed before DestroyActor unlink",
-                        ));
+                        return Err(RuntimeError::new("Level actor slot changed before DestroyActor unlink"));
                     }
-                    (*level).base.actors.data.cast::<*mut AActor>()
+                    (*level)
+                        .base
+                        .actors
+                        .data
+                        .cast::<*mut AActor>()
                         .add(self.actor_index as usize)
                         .write_unaligned(ptr::null_mut());
                     (*actor).set_b_delete_me(true);
@@ -317,9 +318,13 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
                         (binding.note_destroy)(access, binding.receiver, actor)?;
                     }
                 }
-                unsafe { access.conditional_destroy(object)?; }
+                unsafe {
+                    access.conditional_destroy(object)?;
+                }
                 if access.process_mode().is_editor {
-                    unsafe { cleanup_destroyed_direct(access, level)?; }
+                    unsafe {
+                        cleanup_destroyed_direct(access, level)?;
+                    }
                 } else {
                     unsafe {
                         let first_deleted = ptr::addr_of!((*level).first_deleted).read_unaligned();
@@ -334,10 +339,7 @@ impl crate::level_lifecycle::DestroyActorOps for CanonicalDestroyActorOps<'_> {
     }
 }
 
-unsafe fn cleanup_destroyed_direct(
-    access: CoreAccess<'_>,
-    level: *mut ULevel,
-) -> RuntimeResult<()> {
+unsafe fn cleanup_destroyed_direct(access: CoreAccess<'_>, level: *mut ULevel) -> RuntimeResult<()> {
     if unsafe { (*level).first_deleted }.is_null() {
         return Ok(());
     }
@@ -407,7 +409,9 @@ unsafe fn relation_event(
     related: *mut std::ffi::c_void,
 ) -> RuntimeResult<()> {
     if event == "BaseChange" {
-        unsafe { access.execute_named_event(receiver, event)?; }
+        unsafe {
+            access.execute_named_event(receiver, event)?;
+        }
         return Ok(());
     }
     if receiver.is_null() {
@@ -464,7 +468,9 @@ impl crate::actor::ActorRelationOps for CanonicalRelationOps<'_> {
 /// # Safety
 /// The actor and its new base chain must remain live in this Core graph.
 pub unsafe fn set_base(
-    access: CoreAccess<'_>, actor: *mut AActor, new_base: *mut AActor,
+    access: CoreAccess<'_>,
+    actor: *mut AActor,
+    new_base: *mut AActor,
     notify_actor: bool,
 ) -> RuntimeResult<()> {
     let mut ops = CanonicalRelationOps { access };
@@ -472,7 +478,9 @@ pub unsafe fn set_base(
 }
 
 pub(crate) unsafe fn set_owner(
-    access: CoreAccess<'_>, actor: *mut AActor, new_owner: *mut AActor,
+    access: CoreAccess<'_>,
+    actor: *mut AActor,
+    new_owner: *mut AActor,
 ) -> RuntimeResult<()> {
     let mut ops = CanonicalRelationOps { access };
     unsafe { crate::actor::set_owner_with_ops(&mut ops, actor, new_owner.cast()) }
@@ -486,7 +494,10 @@ pub(crate) unsafe fn set_owner(
 /// `UnTouch` events may run and destroy actors, so no Rust borrows of either
 /// actor may be held across the call.
 pub unsafe fn end_touch(
-    access: CoreAccess<'_>, actor: *mut AActor, other: *mut AActor, no_notify_self: i32,
+    access: CoreAccess<'_>,
+    actor: *mut AActor,
+    other: *mut AActor,
+    no_notify_self: i32,
 ) -> RuntimeResult<()> {
     let mut ops = CanonicalRelationOps { access };
     unsafe { crate::actor::end_touch_with_ops(&mut ops, actor, other, no_notify_self) }
@@ -557,9 +568,13 @@ unsafe fn clear_deleted_actor_reference(
         return Ok(());
     }
     if modify {
-        unsafe { access.modify_object(referenced)?; }
+        unsafe {
+            access.modify_object(referenced)?;
+        }
     }
-    unsafe { slot.write_unaligned(ptr::null_mut()); }
+    unsafe {
+        slot.write_unaligned(ptr::null_mut());
+    }
     Ok(())
 }
 

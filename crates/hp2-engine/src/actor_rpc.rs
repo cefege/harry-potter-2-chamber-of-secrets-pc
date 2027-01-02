@@ -69,10 +69,7 @@ unsafe fn resolve(s: &Hp2ActorRpcServices, function: &mut *mut c_void) -> Result
 /// # Safety
 /// Services and engine handles must remain valid for the synchronous call.
 /// `function` is the caller's current resolved function slot.
-pub unsafe fn process_remote(
-    s: &Hp2ActorRpcServices,
-    function: &mut *mut c_void,
-) -> Result<i32, i32> {
+pub unsafe fn process_remote(s: &Hp2ActorRpcServices, function: &mut *mut c_void) -> Result<i32, i32> {
     unsafe {
         let mut state = Hp2ActorRpcSnapshot::default();
         status((s.snapshot)(s.context, *function, &mut state))?;

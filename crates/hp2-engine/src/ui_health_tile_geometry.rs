@@ -11,10 +11,10 @@ use std::{mem::MaybeUninit, ptr};
 
 use hp2_abi::engine::generated::FFrame;
 use hp2_core::{
+    ScriptCallArguments,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_native_catalog::CoreNative,
     object_owner::CanonicalNativeBinding,
-    ScriptCallArguments,
 };
 
 // Logical offsets in the admitted StatusItemHealth.DrawItem body, not package offsets.
@@ -57,7 +57,9 @@ unsafe fn icon_width_conversion(
     destination: *mut f32,
 ) -> RuntimeResult<()> {
     // SAFETY: the caller checked this live opcode in the admitted allocation.
-    unsafe { ptr::addr_of_mut!((*frame).code).write(code.add(1)); }
+    unsafe {
+        ptr::addr_of_mut!((*frame).code).write(code.add(1));
+    }
     let mut integer = MaybeUninit::<i32>::uninit();
     // SAFETY: the canonical child owns the current cursor and fully initializes
     // the aligned slot on success. It may reenter without a live Rust reference
@@ -66,7 +68,9 @@ unsafe fn icon_width_conversion(
         .map_err(|error| native_context(error, CoreNative::intUObjectexecIntToFloat, INT_TO_FLOAT))?;
     // SAFETY: a successful child fully initialized the integer. Core's
     // conversion writes the actual float destination with unaligned semantics.
-    unsafe { destination.write_unaligned(integer.assume_init() as f32); }
+    unsafe {
+        destination.write_unaligned(integer.assume_init() as f32);
+    }
     Ok(())
 }
 
@@ -114,37 +118,56 @@ unsafe fn scaled_product(
     icon_width: bool,
 ) -> RuntimeResult<()> {
     // SAFETY: the caller selected this multiply in the live script snapshot.
-    unsafe { ptr::addr_of_mut!((*frame).code).write(code.add(1)); }
+    unsafe {
+        ptr::addr_of_mut!((*frame).code).write(code.add(1));
+    }
     let mut values = [0.0_f32; 3];
     let slots = ptr::addr_of_mut!(values).cast::<f32>();
     let result = (|| {
         if icon_width {
             // SAFETY: slot 0 is aligned, initialized and live through the child.
-            unsafe { icon_width_operand(args, frame, base, slots)?; }
+            unsafe {
+                icon_width_operand(args, frame, base, slots)?;
+            }
         } else {
             // SAFETY: slot 0 is the original typed child destination.
-            unsafe { args.step_argument(frame, slots.cast())?; }
+            unsafe {
+                args.step_argument(frame, slots.cast())?;
+            }
         }
         // SAFETY: slot 1 is independently aligned, initialized and live.
-        unsafe { args.step_argument(frame, slots.add(1).cast())?; }
+        unsafe {
+            args.step_argument(frame, slots.add(1).cast())?;
+        }
         // SAFETY: the actual live terminator and lookahead meet Core's finish
         // contract. No values are read before this callback returns.
-        unsafe { args.finish_arguments(frame)?; }
+        unsafe {
+            args.finish_arguments(frame)?;
+        }
         // SAFETY: all three slots were initialized, remain live, and may have
         // been modified by valid synchronous child or finish callbacks.
         let (left, right, _third) = unsafe { (slots.read(), slots.add(1).read(), slots.add(2).read()) };
         // SAFETY: the actual native float destination is aligned and writable.
-        unsafe { destination.write(left * right); }
+        unsafe {
+            destination.write(left * right);
+        }
         Ok(())
     })();
-    result.map_err(|error| native_context(error, CoreNative::intUObjectexecMultiply_FloatFloat, MULTIPLY_FLOAT))
+    result
+        .map_err(|error| native_context(error, CoreNative::intUObjectexecMultiply_FloatFloat, MULTIPLY_FLOAT))
 }
 
 /// Calculate `(icon USize as f32) * scale` from the live child expressions.
 ///
 /// # Safety
 /// The frame, script, opcode and destination satisfy `scaled_product`.
-unsafe fn scaled_icon_width(args: &ScriptCallArguments<'_>, frame: *mut FFrame, base: *const u8, code: *mut u8, destination: *mut f32) -> RuntimeResult<()> {
+unsafe fn scaled_icon_width(
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    base: *const u8,
+    code: *mut u8,
+    destination: *mut f32,
+) -> RuntimeResult<()> {
     // SAFETY: the caller admitted native 171 and its actual typed continuation.
     unsafe { scaled_product(args, frame, base, code, destination, true) }
 }
@@ -153,7 +176,13 @@ unsafe fn scaled_icon_width(args: &ScriptCallArguments<'_>, frame: *mut FFrame, 
 ///
 /// # Safety
 /// The frame, script, opcode and destination satisfy `scaled_product`.
-unsafe fn scaled_segment_height(args: &ScriptCallArguments<'_>, frame: *mut FFrame, base: *const u8, code: *mut u8, destination: *mut f32) -> RuntimeResult<()> {
+unsafe fn scaled_segment_height(
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    base: *const u8,
+    code: *mut u8,
+    destination: *mut f32,
+) -> RuntimeResult<()> {
     // SAFETY: the caller admitted native 171 and its actual typed continuation.
     unsafe { scaled_product(args, frame, base, code, destination, false) }
 }
@@ -162,7 +191,12 @@ unsafe fn scaled_segment_height(args: &ScriptCallArguments<'_>, frame: *mut FFra
 ///
 /// # Safety
 /// The current conversion and destination satisfy `icon_width_conversion`.
-unsafe fn icon_source_width(args: &ScriptCallArguments<'_>, frame: *mut FFrame, code: *mut u8, destination: *mut f32) -> RuntimeResult<()> {
+unsafe fn icon_source_width(
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    code: *mut u8,
+    destination: *mut f32,
+) -> RuntimeResult<()> {
     // SAFETY: the caller admitted conversion 64 and its actual integer child.
     unsafe { icon_width_conversion(args, frame, code, destination) }
 }

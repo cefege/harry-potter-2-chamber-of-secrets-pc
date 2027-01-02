@@ -53,107 +53,43 @@ fn run() {
     case(
         "servertravel srv=1 cli=0",
         "SERVERTRAVEL Foo.unr?listen",
-        Wiring {
-            vp: true,
-            srv: true,
-            cli: false,
-            ..BASE
-        },
+        Wiring { vp: true, srv: true, cli: false, ..BASE },
     );
     knobs_reset();
     case(
         "servertravel srv=0 cli=0 falls through",
         "SERVERTRAVEL Foo.unr",
-        Wiring {
-            vp: true,
-            cli: false,
-            ..BASE
-        },
+        Wiring { vp: true, cli: false, ..BASE },
     );
     knobs_reset();
     case(
         "servertravel srv=1 cli=1 falls through",
         "SERVERTRAVEL Foo.unr",
-        Wiring {
-            vp: true,
-            srv: true,
-            ..BASE
-        },
+        Wiring { vp: true, srv: true, ..BASE },
     );
     knobs_reset();
     case(
         "servertravel client DISCONNECT",
         "SERVERTRAVEL DISCONNECT",
-        Wiring {
-            vp: true,
-            srv: false,
-            cli: true,
-            level_net: 3,
-            pend: 3,
-            ..BASE
-        },
+        Wiring { vp: true, srv: false, cli: true, level_net: 3, pend: 3, ..BASE },
     );
     knobs_reset();
     case(
         "servertravel client EXIT",
         "SERVERTRAVEL EXIT",
-        Wiring {
-            vp: true,
-            srv: false,
-            cli: true,
-            level_net: 3,
-            pend: 3,
-            ..BASE
-        },
+        Wiring { vp: true, srv: false, cli: true, level_net: 3, pend: 3, ..BASE },
     );
     knobs_reset();
-    case(
-        "say srv=1 cli=0",
-        "SAY hello there",
-        Wiring {
-            vp: true,
-            srv: true,
-            cli: false,
-            ..BASE
-        },
-    );
+    case("say srv=1 cli=0", "SAY hello there", Wiring { vp: true, srv: true, cli: false, ..BASE });
     knobs_reset();
-    case(
-        "say srv=0 cli=0 falls through",
-        "SAY hello",
-        Wiring {
-            vp: true,
-            cli: false,
-            ..BASE
-        },
-    );
+    case("say srv=0 cli=0 falls through", "SAY hello", Wiring { vp: true, cli: false, ..BASE });
     // DISCONNECT
     knobs_reset();
-    case(
-        "disconnect vp=1 net=3",
-        "DISCONNECT",
-        Wiring {
-            vp: true,
-            level_net: 3,
-            ..BASE
-        },
-    );
+    case("disconnect vp=1 net=3", "DISCONNECT", Wiring { vp: true, level_net: 3, ..BASE });
     knobs_reset();
-    case(
-        "disconnect vp=1 pending=3",
-        "DISCONNECT",
-        Wiring {
-            vp: true,
-            pend: 3,
-            ..BASE
-        },
-    );
+    case("disconnect vp=1 pending=3", "DISCONNECT", Wiring { vp: true, pend: 3, ..BASE });
     knobs_reset();
-    case(
-        "disconnect vp=1 none",
-        "DISCONNECT",
-        Wiring { vp: true, ..BASE },
-    );
+    case("disconnect vp=1 none", "DISCONNECT", Wiring { vp: true, ..BASE });
     knobs_reset();
     knob(|k| k.browse_err = Some(tc("Disc")));
     case("disconnect vp=0 browse=0 err=Disc", "DISCONNECT", BASE);
@@ -161,15 +97,7 @@ fn run() {
     knob(|k| k.browse_err = Some(Vec::new()));
     case("disconnect vp=0 browse=0 err=empty", "DISCONNECT", BASE);
     knobs_reset();
-    case(
-        "disconnect vp=1 net=2 no channel",
-        "DISCONNECT",
-        Wiring {
-            vp: true,
-            level_net: 2,
-            ..BASE
-        },
-    );
+    case("disconnect vp=1 net=2 no channel", "DISCONNECT", Wiring { vp: true, level_net: 2, ..BASE });
     // RECONNECT
     knobs_reset();
     case("reconnect vp=1", "RECONNECT", Wiring { vp: true, ..BASE });
@@ -181,26 +109,9 @@ fn run() {
     case("reconnect vp=0 browse=1", "RECONNECT", BASE);
     // EXIT / QUIT
     knobs_reset();
-    case(
-        "exit net=3 pending=3",
-        "EXIT",
-        Wiring {
-            vp: true,
-            level_net: 3,
-            pend: 3,
-            ..BASE
-        },
-    );
+    case("exit net=3 pending=3", "EXIT", Wiring { vp: true, level_net: 3, pend: 3, ..BASE });
     knobs_reset();
-    case(
-        "exit net=2 no channel",
-        "EXIT",
-        Wiring {
-            vp: true,
-            level_net: 2,
-            ..BASE
-        },
-    );
+    case("exit net=2 no channel", "EXIT", Wiring { vp: true, level_net: 2, ..BASE });
     knobs_reset();
     case("quit none", "QUIT", BASE);
     // tick rate queries
@@ -236,17 +147,9 @@ fn run() {
     });
     case("loadgame nexturl set", "LOADGAME 2", BASE);
     knobs_reset();
-    case(
-        "loadgame lvl=0",
-        "LOADGAME 2",
-        Wiring { lvl: false, ..BASE },
-    );
+    case("loadgame lvl=0", "LOADGAME 2", Wiring { lvl: false, ..BASE });
     knobs_reset();
-    case(
-        "savepactors lvl=0",
-        "SAVEPACTORS",
-        Wiring { lvl: false, ..BASE },
-    );
+    case("savepactors lvl=0", "SAVEPACTORS", Wiring { lvl: false, ..BASE });
     knobs_reset();
     knob(|k| k.enter_text = tc("Entry"));
     case("savepactors lvl=1", "SAVEPACTORS", BASE);
@@ -255,39 +158,23 @@ fn run() {
     case("cancel pending=0", "CANCEL", BASE);
     knobs_reset();
     knob(|k| k.try_skip_ret = 1);
-    case(
-        "cancel pending=3 skip=1",
-        "CANCEL",
-        Wiring { pend: 3, ..BASE },
-    );
+    case("cancel pending=3 skip=1", "CANCEL", Wiring { pend: 3, ..BASE });
     knobs_reset();
     knob(|k| k.try_skip_ret = 0);
-    case(
-        "cancel pending=3 skip=0",
-        "CANCEL",
-        Wiring { pend: 3, ..BASE },
-    );
+    case("cancel pending=3 skip=0", "CANCEL", Wiring { pend: 3, ..BASE });
     // level Exec / ScriptConsoleExec / base Exec fallthrough
     knobs_reset();
     knob(|k| k.level_exec_ret = 1);
     case("level exec ret=1", "FOO", BASE);
     knobs_reset();
     knob(|k| k.script_exec_ret = 1);
-    case(
-        "script console exec ret=1",
-        "FOO",
-        Wiring { game: true, ..BASE },
-    );
+    case("script console exec ret=1", "FOO", Wiring { game: true, ..BASE });
     knobs_reset();
     knob(|k| k.exec_ret = 1);
     case("base exec ret=1", "FOO", Wiring { game: true, ..BASE });
     knobs_reset();
     knob(|k| k.exec_ret = 0);
-    case(
-        "base exec ret=0 nolevel",
-        "FOO",
-        Wiring { lvl: false, ..BASE },
-    );
+    case("base exec ret=0 nolevel", "FOO", Wiring { lvl: false, ..BASE });
     // SET under client netmode: AllowSet only drops for actor (non-GameInfo) classes
     knobs_reset();
     knob(|k| {
@@ -295,28 +182,16 @@ fn run() {
         k.child_actor = 1;
         k.child_gi = 0;
     });
-    case(
-        "set client actor class",
-        "SET Pawn bShowMenu 1",
-        Wiring { netmode: 3, ..BASE },
-    );
+    case("set client actor class", "SET Pawn bShowMenu 1", Wiring { netmode: 3, ..BASE });
     knobs_reset();
     knob(|k| {
         k.has_class = true;
         k.child_actor = 1;
         k.child_gi = 1;
     });
-    case(
-        "set client gameinfo class",
-        "SET GameInfo Foo 1",
-        Wiring { netmode: 3, ..BASE },
-    );
+    case("set client gameinfo class", "SET GameInfo Foo 1", Wiring { netmode: 3, ..BASE });
     knobs_reset();
-    case(
-        "set client no class",
-        "SET Nothing Foo 1",
-        Wiring { netmode: 3, ..BASE },
-    );
+    case("set client no class", "SET Nothing Foo 1", Wiring { netmode: 3, ..BASE });
     knobs_reset();
     knob(|k| {
         k.has_class = true;
@@ -325,11 +200,7 @@ fn run() {
     case("set non-client netmode", "SET Pawn bShowMenu 1", BASE);
     knobs_reset();
     knob(|k| k.exec_ret = 1);
-    case(
-        "set no level",
-        "SET Pawn bShowMenu 1",
-        Wiring { lvl: false, ..BASE },
-    );
+    case("set no level", "SET Pawn bShowMenu 1", Wiring { lvl: false, ..BASE });
 }
 
 #[test]

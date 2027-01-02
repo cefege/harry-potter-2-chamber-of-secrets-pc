@@ -44,13 +44,7 @@ pub struct Wiring {
 pub fn wire(w: Wiring) {
     world_base(false);
     sv(|s| {
-        *s = Sv {
-            pkg_ret: w.pkg_ret,
-            exist: w.exist,
-            hub: w.hub,
-            brush: w.brush,
-            actors: vec![LEVELINFO],
-        };
+        *s = Sv { pkg_ret: w.pkg_ret, exist: w.exist, hub: w.hub, brush: w.brush, actors: vec![LEVELINFO] };
         if w.mover {
             s.actors.push(PAWN);
         }
@@ -104,21 +98,14 @@ unsafe extern "C" fn sv_format_game_file(out: *mut u32, index: i32) -> i32 {
 
 unsafe extern "C" fn sv_format_save_hub_file(out: *mut u32, position: i32, index: i32) -> i32 {
     let name = format!("SaveSlot/Save{position}{index}.usa");
-    emit(&format!(
-        "format_save_hub_file {position} {index} {}",
-        pfs(&tc(&name))
-    ));
+    emit(&format!("format_save_hub_file {position} {index} {}", pfs(&tc(&name))));
     // SAFETY: `SaveGame` passes a `TCHAR[256]` buffer.
     unsafe { write_tchar(out, &name) };
     0
 }
 
 unsafe extern "C" fn sv_debugf_saving(filename: *const u32) -> i32 {
-    emit(&format!(
-        "debugf_str {} {}",
-        pfs(&tc("Saving game... filename: %s")),
-        pfs(&read_tchar(filename))
-    ));
+    emit(&format!("debugf_str {} {}", pfs(&tc("Saving game... filename: %s")), pfs(&read_tchar(filename))));
     0
 }
 
@@ -183,11 +170,7 @@ unsafe extern "C" fn sv_level_save_package(
     let value = {
         check_eng(engine);
         let ret = sv(|s| s.pkg_ret);
-        emit(&format!(
-            "save_package {} {} ret={ret}",
-            nm(LEVEL),
-            pfs(&read_tchar(filename))
-        ));
+        emit(&format!("save_package {} {} ret={ret}", nm(LEVEL), pfs(&read_tchar(filename))));
         ret
     };
     unsafe {
@@ -197,11 +180,7 @@ unsafe extern "C" fn sv_level_save_package(
 }
 
 unsafe extern "C" fn sv_file_copy(first: *const u32, second: *const u32) -> i32 {
-    emit(&format!(
-        "file_copy {} {}",
-        pfs(&read_tchar(first)),
-        pfs(&read_tchar(second))
-    ));
+    emit(&format!("file_copy {} {}", pfs(&read_tchar(first)), pfs(&read_tchar(second))));
     0
 }
 
@@ -241,11 +220,7 @@ unsafe extern "C" fn sv_level_actor_count(engine: *mut c_void, result: *mut i32)
     0
 }
 
-unsafe extern "C" fn sv_level_actor(
-    engine: *mut c_void,
-    index: i32,
-    result: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn sv_level_actor(engine: *mut c_void, index: i32, result: *mut *mut c_void) -> i32 {
     let value = {
         check_eng(engine);
         ptr(sv(|s| s.actors[index as usize]))
@@ -424,12 +399,7 @@ unsafe extern "C" fn unused_debugf_server_side_only() -> i32 {
     panic!("unused_debugf_server_side_only is not reached by SaveGame");
 }
 #[allow(unused_variables)]
-unsafe extern "C" fn unused_strnicmp(
-    a: *const u32,
-    b: *const u32,
-    count: i32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unused_strnicmp(a: *const u32, b: *const u32, count: i32, result: *mut i32) -> i32 {
     panic!("unused_strnicmp is not reached by SaveGame");
 }
 #[allow(unused_variables)]

@@ -21,9 +21,7 @@ use std::ffi::c_void;
 use std::ptr::null_mut;
 
 use hp2_abi::FVector;
-use hp2_abi::engine::generated::{
-    AActor, APawn, AWarpZoneMarker, AZoneInfo, FCheckResult, FPointRegion,
-};
+use hp2_abi::engine::generated::{AActor, APawn, AWarpZoneMarker, AZoneInfo, FCheckResult, FPointRegion};
 
 use crate::math::app_sqrt;
 use crate::native_guard::guarded;
@@ -54,17 +52,10 @@ pub struct Hp2PawnReachServices {
     pub pawn: Hp2PawnServices,
     pub far_move_actor_flags:
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, i32, i32, *mut i32) -> i32,
-    pub single_line_check: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-    ) -> i32,
-    pub point_region:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void) -> i32,
-    pub fast_line_check:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *mut i32) -> i32,
+    pub single_line_check:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *const c_void, *const c_void) -> i32,
+    pub point_region: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void) -> i32,
+    pub fast_line_check: unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *mut i32) -> i32,
     pub is_a: unsafe extern "C" fn(*mut c_void, i32, *mut i32) -> i32,
     pub is_editor: unsafe extern "C" fn(*mut i32) -> i32,
 }
@@ -277,12 +268,7 @@ impl Reach<'_> {
     ) -> PawnResult<i32> {
         unsafe { crate::pawn::swim_move(&self.svc.pawn, self.pawn, delta, goal, threshold, adjust) }
     }
-    fn call_jump_landing(
-        &self,
-        test_vel: FVector,
-        landing: *mut FVector,
-        move_pawn: i32,
-    ) -> PawnResult<()> {
+    fn call_jump_landing(&self, test_vel: FVector, landing: *mut FVector, move_pawn: i32) -> PawnResult<()> {
         unsafe { jump_landing(self.svc, self.pawn, test_vel, landing, move_pawn) }
     }
     fn call_find_jump_up(&self, vel: FVector) -> PawnResult<i32> {
@@ -334,10 +320,7 @@ impl Reach<'_> {
     /// `if (!success && GoalActor && GoalActor->IsA(AWarpZoneMarker)) success = (Region.Zone == markedWarpZone)`.
     fn warp_zone_success(&self, success: i32, goal: *mut AActor) -> PawnResult<i32> {
         unsafe {
-            if success == 0
-                && !goal.is_null()
-                && self.is_a(goal.cast::<c_void>(), CLASS_WARP_ZONE_MARKER)?
-            {
+            if success == 0 && !goal.is_null() && self.is_a(goal.cast::<c_void>(), CLASS_WARP_ZONE_MARKER)? {
                 // SAFETY: `goal` passed `IsA(AWarpZoneMarker)`, so it is one.
                 let marked = (*goal.cast::<AWarpZoneMarker>()).marked_warp_zone;
                 Ok(i32::from(self.region_zone() == marked))
@@ -366,9 +349,7 @@ impl Reach<'_> {
                         if distsq > 640000.0 {
                             return Ok(0);
                         }
-                        if pain((*other).region.zone)
-                            && damage((*other).region.zone) != self.reduced()
-                        {
+                        if pain((*other).region.zone) && damage((*other).region.zone) != self.reduced() {
                             return Ok(0);
                         }
                     }
@@ -407,8 +388,7 @@ impl Reach<'_> {
 
                 if self.is_a(other.cast::<c_void>(), CLASS_PAWN)? {
                     let cr = self.cr();
-                    let mut threshold =
-                        cr + min_f(1.5 * cr, self.melee_range()) + (*other).collision_radius;
+                    let mut threshold = cr + min_f(1.5 * cr, self.melee_range()) + (*other).collision_radius;
                     let thresholdsq = threshold * threshold;
                     if distsq <= thresholdsq {
                         return Ok(1);
@@ -558,8 +538,7 @@ impl Reach<'_> {
                         stillmoving = self.call_fly_move(direction, goal, 8.0, 0)?;
                     } else {
                         direction = prim::safe_normal(direction);
-                        stillmoving =
-                            self.call_fly_move(vec::scale(direction, movesize), goal, 4.1, 0)?;
+                        stillmoving = self.call_fly_move(vec::scale(direction, movesize), goal, 4.1, 0)?;
                     }
                     if stillmoving == 5 {
                         // bumped into goal
@@ -570,8 +549,7 @@ impl Reach<'_> {
                         stillmoving = 0;
                         let rz = self.region_zone();
                         if self.can_swim() && (!pain(rz) || damage(rz) == self.reduced()) {
-                            reach_flags =
-                                self.call_swim_reachable(dest, threshold, reach_flags, goal)?;
+                            reach_flags = self.call_swim_reachable(dest, threshold, reach_flags, goal)?;
                             success = reach_flags;
                         }
                     }
@@ -620,8 +598,7 @@ impl Reach<'_> {
                         stillmoving = self.call_swim_move(direction, goal, 8.0, 0)?;
                     } else {
                         direction = prim::safe_normal(direction);
-                        stillmoving =
-                            self.call_swim_move(vec::scale(direction, movesize), goal, 4.1, 0)?;
+                        stillmoving = self.call_swim_move(vec::scale(direction, movesize), goal, 4.1, 0)?;
                     }
                     if stillmoving == 5 {
                         // bumped into goal
@@ -631,8 +608,7 @@ impl Reach<'_> {
                     if !water(self.region_zone()) {
                         stillmoving = 0;
                         if self.can_fly() {
-                            reach_flags =
-                                self.call_fly_reachable(dest, threshold, reach_flags, goal)?;
+                            reach_flags = self.call_fly_reachable(dest, threshold, reach_flags, goal)?;
                             success = reach_flags;
                         } else if self.can_walk()
                         // 50 = default navigationpoint height
@@ -643,12 +619,7 @@ impl Reach<'_> {
                                 delta.z = max_f(self.ch() + self.max_step(), dest.z - self.loc().z);
                                 self.move_actor(delta, hit)?;
                                 if (*hit).time == 1.0 {
-                                    success = self.call_fly_reachable(
-                                        dest,
-                                        threshold,
-                                        reach_flags,
-                                        goal,
-                                    )?;
+                                    success = self.call_fly_reachable(dest, threshold, reach_flags, goal)?;
                                     // `!R_FLY` is logical not, so the masked term is always 0.
                                     reach_flags = R_WALK | (success & i32::from(R_FLY == 0));
                                 }
@@ -696,11 +667,7 @@ impl Reach<'_> {
             let close_sq = threshold * threshold;
             let mut movesize = 16.0f32;
             if !self.is_editor()? {
-                movesize = if self.can_jump() {
-                    max_f(128.0, self.cr())
-                } else {
-                    self.cr()
-                };
+                movesize = if self.can_jump() { max_f(128.0, self.cr()) } else { self.cr() };
             }
             let mut ticks = 100;
             let movesize_sq = movesize * movesize;
@@ -728,13 +695,8 @@ impl Reach<'_> {
                                 stillmoving = self.call_walk_move(direction, hit, goal, 8.0, 0)?;
                             } else {
                                 direction = prim::safe_normal(direction);
-                                stillmoving = self.call_walk_move(
-                                    vec::scale(direction, movesize),
-                                    hit,
-                                    goal,
-                                    4.1,
-                                    0,
-                                )?;
+                                stillmoving =
+                                    self.call_walk_move(vec::scale(direction, movesize), hit, goal, 4.1, 0)?;
                             }
                             if stillmoving != 1 {
                                 if stillmoving == 5 {
@@ -746,12 +708,8 @@ impl Reach<'_> {
                                     success = 0;
                                 } else if self.can_fly() {
                                     stillmoving = 0;
-                                    reach_flags = self.call_fly_reachable(
-                                        dest,
-                                        threshold,
-                                        reach_flags,
-                                        goal,
-                                    )?;
+                                    reach_flags =
+                                        self.call_fly_reachable(dest, threshold, reach_flags, goal)?;
                                     success = reach_flags;
                                 } else if self.can_jump() {
                                     reach_flags |= R_JUMP;
@@ -766,10 +724,8 @@ impl Reach<'_> {
                                         )?;
                                     } else if stillmoving == 0 {
                                         direction = prim::safe_normal(direction);
-                                        stillmoving = self.call_find_jump_up(vec::scale(
-                                            direction,
-                                            self.ground_speed(),
-                                        ))?;
+                                        stillmoving = self
+                                            .call_find_jump_up(vec::scale(direction, self.ground_speed()))?;
                                     }
                                 } else if stillmoving == -1 && movesize > self.max_step() {
                                     // try smaller
@@ -788,12 +744,8 @@ impl Reach<'_> {
                                 stillmoving = 0;
                                 let rz = self.region_zone();
                                 if self.can_swim() && (!pain(rz) || damage(rz) == self.reduced()) {
-                                    reach_flags = self.call_swim_reachable(
-                                        dest,
-                                        threshold,
-                                        reach_flags,
-                                        goal,
-                                    )?;
+                                    reach_flags =
+                                        self.call_swim_reachable(dest, threshold, reach_flags, goal)?;
                                     success = reach_flags;
                                 }
                             }
@@ -802,9 +754,7 @@ impl Reach<'_> {
                             stillmoving = 0;
                             if zdiff.abs() < max_zdiff {
                                 success = 1;
-                            } else if ((*hit).normal.z as f64) < 0.95
-                                && ((*hit).normal.z as f64) > 0.7
-                            {
+                            } else if ((*hit).normal.z as f64) < 0.95 && ((*hit).normal.z as f64) > 0.7 {
                                 // check if above because of slope
                                 let nz = (*hit).normal.z;
                                 let slope = app_sqrt(f64::from(1.0f32 / (nz * nz) - 1.0f32));
@@ -866,12 +816,7 @@ impl Reach<'_> {
     }
 
     /// `APawn::jumpLanding(testVel, Landing, movePawn)`.
-    fn jump_landing(
-        &self,
-        test_vel: FVector,
-        landing: *mut FVector,
-        move_pawn: i32,
-    ) -> PawnResult<()> {
+    fn jump_landing(&self, test_vel: FVector, landing: *mut FVector, move_pawn: i32) -> PawnResult<()> {
         unsafe {
             let mut test_vel = test_vel;
             let original_pos = self.loc();
@@ -881,13 +826,8 @@ impl Reach<'_> {
             while !landed {
                 // SAFETY: `Region.Zone` is live (re-read every tick, moves change it).
                 let zone = self.region_zone().cast::<AZoneInfo>();
-                let (friction, gravity, zone_vel) = {
-                    (
-                        (*zone).zone_fluid_friction,
-                        (*zone).zone_gravity,
-                        (*zone).zone_velocity,
-                    )
-                };
+                let (friction, gravity, zone_vel) =
+                    { ((*zone).zone_fluid_friction, (*zone).zone_gravity, (*zone).zone_velocity) };
                 // `1 - ZFF*tickTime` contracts to fma(-ZFF, tickTime, 1).
                 let k = (-friction).mul_add(tick_time, 1.0);
                 test_vel = vec::add(vec::scale(test_vel, k), vec::scale(gravity, tick_time));
@@ -932,10 +872,7 @@ impl Reach<'_> {
                         }
                     }
                     ticks += 1;
-                    if self.region_number() == 0
-                        || ticks > 35
-                        || vec::size_squared(test_vel) > 2500000.0
-                    {
+                    if self.region_number() == 0 || ticks > 35 || vec::size_squared(test_vel) > 2500000.0 {
                         self.far_move(original_pos)?; // move actor back to starting point
                         landed = true;
                     }
@@ -968,7 +905,6 @@ impl Reach<'_> {
             })
         }
     }
-
 
     /// `APawn::FindBestJump(Dest, vel, Landing, movePawn)`.
     fn find_best_jump(
@@ -1030,7 +966,9 @@ pub unsafe fn point_reachable(
     a_point: FVector,
     know_visible: i32,
 ) -> PawnResult<i32> {
-    unsafe { guarded(c"AActor::pointReachable", || Reach { svc, pawn }.point_reachable(a_point, know_visible)) }
+    unsafe {
+        guarded(c"AActor::pointReachable", || Reach { svc, pawn }.point_reachable(a_point, know_visible))
+    }
 }
 
 /// `APawn::Reachable(aPoint, Threshold, GoalActor)`, under its original
@@ -1141,9 +1079,7 @@ pub unsafe fn jump_landing(
     move_pawn: i32,
 ) -> PawnResult<()> {
     unsafe {
-        guarded(c"APawn::jumpLanding", || {
-            Reach { svc, pawn }.jump_landing(test_vel, landing, move_pawn)
-        })
+        guarded(c"APawn::jumpLanding", || Reach { svc, pawn }.jump_landing(test_vel, landing, move_pawn))
     }
 }
 
@@ -1153,11 +1089,7 @@ pub unsafe fn jump_landing(
 ///
 /// # Safety
 /// As [`jump_landing`].
-pub unsafe fn find_jump_up(
-    svc: &Hp2PawnReachServices,
-    pawn: *mut APawn,
-    vel: FVector,
-) -> PawnResult<i32> {
+pub unsafe fn find_jump_up(svc: &Hp2PawnReachServices, pawn: *mut APawn, vel: FVector) -> PawnResult<i32> {
     unsafe { guarded(c"APawn::FindJumpUp", || Reach { svc, pawn }.find_jump_up(vel)) }
 }
 
@@ -1167,11 +1099,7 @@ pub unsafe fn find_jump_up(
 /// # Safety
 /// `pawn` and its Region.Zone are live on the game thread; `vel` points to a
 /// writable FVector. No published services or native-object callbacks are used.
-pub unsafe fn suggest_jump_velocity(
-    pawn: *mut APawn,
-    dest: FVector,
-    vel: *mut FVector,
-) -> PawnResult<()> {
+pub unsafe fn suggest_jump_velocity(pawn: *mut APawn, dest: FVector, vel: *mut FVector) -> PawnResult<()> {
     unsafe {
         guarded(c"APawn::SuggestJumpVelocity", || {
             let mut grav_z = (*(*pawn).base.region.zone.cast::<AZoneInfo>()).zone_gravity.z;
@@ -1224,8 +1152,6 @@ pub unsafe fn find_best_jump(
     move_pawn: i32,
 ) -> PawnResult<i32> {
     unsafe {
-        guarded(c"APawn::FindBestJump", || {
-            Reach { svc, pawn }.find_best_jump(dest, vel, landing, move_pawn)
-        })
+        guarded(c"APawn::FindBestJump", || Reach { svc, pawn }.find_best_jump(dest, vel, landing, move_pawn))
     }
 }

@@ -151,10 +151,7 @@ fn fog_bits(f: &[f32; 4]) -> String {
 
 /// Harness `pfs()`: quoted, non-ASCII code units as `?`.
 pub fn pfs(s: &[u32]) -> String {
-    let body: String = s
-        .iter()
-        .map(|&c| if c < 128 { char::from(c as u8) } else { '?' })
-        .collect();
+    let body: String = s.iter().map(|&c| if c < 128 { char::from(c as u8) } else { '?' }).collect();
     format!("\"{body}\"")
 }
 
@@ -290,11 +287,7 @@ pub fn dump_state() {
 pub fn world_base(add_vp0: bool) {
     with(|m| {
         let (key_ret, ie_ret) = (m.key_ret, m.ie_ret);
-        *m = Model {
-            key_ret,
-            ie_ret,
-            ..Model::default()
-        };
+        *m = Model { key_ret, ie_ret, ..Model::default() };
         m.g_level = LEVEL;
         m.client = CLIENT;
         m.time_seconds = 1.25;
@@ -405,10 +398,7 @@ unsafe extern "C" fn svc_viewport_set_mouse_capture(
     exclusive: i32,
     foreground: i32,
 ) {
-    emit(&format!(
-        "set_mouse_capture {} {capture} {exclusive} {foreground}",
-        nm(addr(viewport))
-    ));
+    emit(&format!("set_mouse_capture {} {capture} {exclusive} {foreground}", nm(addr(viewport))));
 }
 
 unsafe extern "C" fn svc_viewport_set_windows_mouse(viewport: *mut c_void, x: f32, y: f32) {
@@ -515,11 +505,7 @@ unsafe extern "C" fn svc_engine_destroy_base(engine: *mut c_void) {
     emit("engine_destroy_base");
 }
 
-unsafe extern "C" fn svc_engine_key_base(
-    engine: *mut c_void,
-    viewport: *mut c_void,
-    key: i32,
-) -> i32 {
+unsafe extern "C" fn svc_engine_key_base(engine: *mut c_void, viewport: *mut c_void, key: i32) -> i32 {
     check_eng(engine);
     emit(&format!("engine_key_base {} {key}", nm(addr(viewport))));
     with(|m| m.key_ret)
@@ -533,11 +519,7 @@ unsafe extern "C" fn svc_engine_input_event_base(
     delta: f32,
 ) -> i32 {
     check_eng(engine);
-    emit(&format!(
-        "engine_input_event_base {} {key} {state} {}",
-        nm(addr(viewport)),
-        fbits(delta)
-    ));
+    emit(&format!("engine_input_event_base {} {key} {state} {}", nm(addr(viewport)), fbits(delta)));
     with(|m| m.ie_ret)
 }
 
@@ -592,22 +574,14 @@ unsafe extern "C" fn svc_replay_pause_step(engine: *mut c_void) {
     });
 }
 
-unsafe extern "C" fn svc_replay_serialize_input(
-    engine: *mut c_void,
-    key: i32,
-    state: i32,
-    delta: f32,
-) {
+unsafe extern "C" fn svc_replay_serialize_input(engine: *mut c_void, key: i32, state: i32, delta: f32) {
     check_eng(engine);
     with(|m| {
         if m.file_ar != 0 {
             m.b_in_replay = true;
         }
     });
-    emit(&format!(
-        "serialize_frame_input {key} {state} {}",
-        fbits(delta)
-    ));
+    emit(&format!("serialize_frame_input {key} {state} {}", fbits(delta)));
 }
 
 unsafe extern "C" fn svc_engine_is_drawing(engine: *mut c_void) -> i32 {
@@ -624,11 +598,7 @@ unsafe extern "C" fn svc_draw_with_load_fog(engine: *mut c_void, viewport: *mut 
         let load_fog = [0.0_f32, 0.1, 0.25, 0.2];
         let saved = std::mem::replace(&mut m.pawn.flash_fog, load_fog);
         // EngDraw prints the actor's FlashFog, which now holds LoadFog.
-        emit(&format!(
-            "draw {} fog={}",
-            nm(vp),
-            fog_bits(&m.pawn.flash_fog)
-        ));
+        emit(&format!("draw {} fog={}", nm(vp), fog_bits(&m.pawn.flash_fog)));
         // Exchange back.
         m.pawn.flash_fog = saved;
     });
@@ -697,10 +667,7 @@ unsafe extern "C" fn checked_viewport_actor(viewport: *mut c_void, out: *mut *mu
     0
 }
 
-unsafe extern "C" fn checked_viewport_show_windows_mouse(
-    viewport: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_viewport_show_windows_mouse(viewport: *mut c_void, out: *mut i32) -> i32 {
     unsafe {
         *out = svc_viewport_show_windows_mouse(viewport);
     }
@@ -719,11 +686,7 @@ unsafe extern "C" fn checked_viewport_set_mouse_capture(
     0
 }
 
-unsafe extern "C" fn checked_viewport_set_windows_mouse(
-    viewport: *mut c_void,
-    x: f32,
-    y: f32,
-) -> i32 {
+unsafe extern "C" fn checked_viewport_set_windows_mouse(viewport: *mut c_void, x: f32, y: f32) -> i32 {
     unsafe {
         svc_viewport_set_windows_mouse(viewport, x, y);
     }
@@ -779,11 +742,7 @@ unsafe extern "C" fn checked_pawn_show_upgrade_menu(actor: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn checked_pawn_set_progress(
-    actor: *mut c_void,
-    slot: i32,
-    text: *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_pawn_set_progress(actor: *mut c_void, slot: i32, text: *const u32) -> i32 {
     unsafe {
         svc_pawn_set_progress(actor, slot, text);
     }
@@ -804,20 +763,14 @@ unsafe extern "C" fn checked_net_driver_delete(driver: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn checked_pending_net_driver(
-    pending: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_pending_net_driver(pending: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = svc_pending_net_driver(pending);
     }
     0
 }
 
-unsafe extern "C" fn checked_net_driver_server_connection(
-    driver: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_net_driver_server_connection(driver: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = svc_net_driver_server_connection(driver);
     }
@@ -986,10 +939,7 @@ pub unsafe extern "C" fn svc_pending_demo_rec_driver(pending: *mut c_void) -> *m
     ptr(with(|m| m.pending_demo_rec_driver))
 }
 
-unsafe extern "C" fn checked_pending_demo_rec_driver(
-    pending: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_pending_demo_rec_driver(pending: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = svc_pending_demo_rec_driver(pending);
     }

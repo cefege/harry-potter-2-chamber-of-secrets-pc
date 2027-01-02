@@ -1,12 +1,16 @@
 //! Original Cast CFG witnesses; no compiled Cast implementation is installed.
-use std::{cell::{Cell, RefCell}, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ptr,
+};
 
+use super::{Fixture, take_logs};
 use hp2_abi::engine::generated::{UFunction, UObject};
 use hp2_core::{
+    ScriptPreCallDecision,
     core_access::{CompiledCallPhase, CoreAccess, RuntimeResult, VmObservation},
-    rng_private, ScriptPreCallDecision,
+    rng_private,
 };
-use super::{Fixture, take_logs};
 
 thread_local! {
     static TARGET: Cell<*mut UFunction> = const { Cell::new(ptr::null_mut()) };
@@ -18,18 +22,36 @@ thread_local! {
 fn observe(_: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
     match event {
         VmObservation::FunctionEnter { function, .. } if function == TARGET.get() => {
-            let mut counts = COUNTS.get(); counts[0] += 1; COUNTS.set(counts);
+            let mut counts = COUNTS.get();
+            counts[0] += 1;
+            COUNTS.set(counts);
         }
-        VmObservation::CompiledCall { phase: CompiledCallPhase::FunctionEnter, function, .. } if function == TARGET.get() => {
-            let mut counts = COUNTS.get(); counts[1] += 1; COUNTS.set(counts);
+        VmObservation::CompiledCall { phase: CompiledCallPhase::FunctionEnter, function, .. }
+            if function == TARGET.get() =>
+        {
+            let mut counts = COUNTS.get();
+            counts[1] += 1;
+            COUNTS.set(counts);
         }
-        VmObservation::Rand { raw, bound, index, .. } => DRAWS.with(|draws| draws.borrow_mut().push((raw, bound, index))),
+        VmObservation::Rand { raw, bound, index, .. } => {
+            DRAWS.with(|draws| draws.borrow_mut().push((raw, bound, index)))
+        }
         _ => {}
     }
     Ok(())
 }
-unsafe fn capture(_: CoreAccess<'_>, _: *mut UObject, function: *mut UFunction, _: *const u8, _: usize) -> RuntimeResult<ScriptPreCallDecision> {
-    let index = CALLBACKS.get().iter().position(|candidate| *candidate == function).expect("selected downstream void callback");
+unsafe fn capture(
+    _: CoreAccess<'_>,
+    _: *mut UObject,
+    function: *mut UFunction,
+    _: *const u8,
+    _: usize,
+) -> RuntimeResult<ScriptPreCallDecision> {
+    let index = CALLBACKS
+        .get()
+        .iter()
+        .position(|candidate| *candidate == function)
+        .expect("selected downstream void callback");
     EVENTS.with(|events| events.borrow_mut().push(index));
     Ok(ScriptPreCallDecision::Consume)
 }
@@ -49,10 +71,12 @@ impl Drop for SubtitleMode<'_> {
     }
 }
 unsafe fn cast(f: &Fixture, harry: *mut UObject, function: *mut UFunction) {
-    COUNTS.set([0, 0]); EVENTS.with(|v| v.borrow_mut().clear());
+    COUNTS.set([0, 0]);
+    EVENTS.with(|v| v.borrow_mut().clear());
     DRAWS.with(|v| v.borrow_mut().clear());
     take_logs();
-    unsafe { f.access().execute_event(harry, function, ptr::null_mut(), ptr::null_mut()) }.expect("original Cast execution");
+    unsafe { f.access().execute_event(harry, function, ptr::null_mut(), ptr::null_mut()) }
+        .expect("original Cast execution");
     assert_eq!(COUNTS.get(), [1, 0], "the actual frozen Cast body must execute in the VM");
 }
 
@@ -65,8 +89,11 @@ fn retail_harry_cast_original_cfg() {
     unsafe {
         // Core's standalone default is int; the frozen retail INI selects its
         // localized sound packages. Use that real setting, never an asset alias.
-        let language = f.access().config_get_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("Language"))
-            .unwrap().expect("frozen retail language setting");
+        let language = f
+            .access()
+            .config_get_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("Language"))
+            .unwrap()
+            .expect("frozen retail language setting");
         f.access().set_language(&language).expect("initialize real retail asset locale");
         let harry = f.make("HGame.harry");
         let wand = f.make("HGame.baseWand");
@@ -76,7 +103,8 @@ fn retail_harry_cast_original_cfg() {
         let cast_spell = f.function("HGame.baseWand.CastSpell");
         let turn_off = f.function("HGame.harry.TurnOffSpellCursor");
         let subtitle = f.function("HGame.HPHud.SetSubtitleText");
-        TARGET.set(function); CALLBACKS.set([cast_spell, turn_off, subtitle]);
+        TARGET.set(function);
+        CALLBACKS.set([cast_spell, turn_off, subtitle]);
         assert_eq!((*function).parms_size, 0);
         f.write(harry, "Weapon", "ObjectProperty", wand);
         f.write(harry, "BossTarget", "ObjectProperty", harry);
@@ -85,19 +113,30 @@ fn retail_harry_cast_original_cfg() {
         f.write(harry, "MyHud", "ObjectProperty", hud);
         f.write(f.info.cast(), "PlayerHarryActor", "ObjectProperty", harry);
         f.access().set_vm_observer(Some(observe));
-        let _callbacks = f.access().install_script_pre_observer("harry-cast-bounded-voids", &[cast_spell, turn_off, subtitle], capture).unwrap();
+        let _callbacks = f
+            .access()
+            .install_script_pre_observer(
+                "harry-cast-bounded-voids",
+                &[cast_spell, turn_off, subtitle],
+                capture,
+            )
+            .unwrap();
         let _subtitles = SubtitleMode::enabled(f.access());
 
         // Export10317/body1a563ae438dd9e3d18590c4d01a8a8c9ac7dd3fc93549136da7cc906f3b20d00:
         // 0x00c false -> 0x2aa Return, not normal casting at0x2ac.
-        for (time, duel, current) in [(0.5_f32, false, 0i32), (1.0, true, 0), (2.0, false, 0), (2.0, true, 7)] {
+        for (time, duel, current) in [(0.5_f32, false, 0i32), (1.0, true, 0), (2.0, false, 0), (2.0, true, 7)]
+        {
             f.write(harry, "fTimeAfterHit", "FloatProperty", time);
             f.set_flag(harry, "bInDuelingMode", duel);
             f.write(harry, "CurrentDuelSpell", "IntProperty", current);
             f.write(harry, "Target", "ObjectProperty", ptr::null_mut::<UObject>());
             rng_private::srand(1);
             cast(&f, harry, function);
-            assert!(f.read::<*mut UObject>(harry, "Target", "ObjectProperty").is_null(), "positive hit time must not enter normal casting");
+            assert!(
+                f.read::<*mut UObject>(harry, "Target", "ObjectProperty").is_null(),
+                "positive hit time must not enter normal casting"
+            );
             assert!(EVENTS.with(|v| v.borrow().is_empty()));
             assert!(DRAWS.with(|v| v.borrow().is_empty()));
             assert_eq!(rng_private::rand(), 16807, "blocked cast consumes no RNG");
@@ -110,8 +149,12 @@ fn retail_harry_cast_original_cfg() {
             rng_private::srand(1);
             cast(&f, harry, function);
             assert_eq!(DRAWS.with(|v| v.borrow().clone()), vec![(16807, bound, 16807 % bound)]);
-            assert_eq!(EVENTS.with(|v| v.borrow().clone()), vec![2],
-                "each recognized duel spell completes real PlaySound policy and delivers its actual localized subtitle; original VM logs: {:?}", take_logs());
+            assert_eq!(
+                EVENTS.with(|v| v.borrow().clone()),
+                vec![2],
+                "each recognized duel spell completes real PlaySound policy and delivers its actual localized subtitle; original VM logs: {:?}",
+                take_logs()
+            );
             assert_eq!(rng_private::rand(), 282475249, "only one incantation RNG draw");
         }
         // 0x000 false -> 0x2ac must assign Target, cast, scale the live spell

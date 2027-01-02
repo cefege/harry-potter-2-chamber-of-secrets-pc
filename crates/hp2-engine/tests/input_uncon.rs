@@ -34,9 +34,8 @@ const GLOG: usize = 0x5000;
 static ITEM: u64 = 0;
 
 const NAMES: [&str; 23] = [
-    "None", "Fire", "Jump", "Turn", "Strafe", "Look", "Stance", "Hidden", "Walk", "Sprint",
-    "Cycle", "IK_A", "IK_B", "IK_C", "IK_D", "IK_E", "IK_F", "IK_G", "IK_H", "IK_I", "IK_J",
-    "IK_K", "IK_L",
+    "None", "Fire", "Jump", "Turn", "Strafe", "Look", "Stance", "Hidden", "Walk", "Sprint", "Cycle", "IK_A",
+    "IK_B", "IK_C", "IK_D", "IK_E", "IK_F", "IK_G", "IK_H", "IK_I", "IK_J", "IK_K", "IK_L",
 ];
 const BINDINGS: [&str; 12] = [
     "BUTTON Fire",
@@ -104,12 +103,8 @@ fn key_name_index(k: usize) -> i32 {
 }
 
 static TABLES: LazyLock<Tables> = LazyLock::new(|| Tables {
-    key_chars: (0..255)
-        .map(|k| wz(NAMES[key_name_index(k) as usize]))
-        .collect(),
-    bindings: (0..255)
-        .map(|k| wz(if k < 12 { BINDINGS[k] } else { "" }))
-        .collect(),
+    key_chars: (0..255).map(|k| wz(NAMES[key_name_index(k) as usize])).collect(),
+    bindings: (0..255).map(|k| wz(if k < 12 { BINDINGS[k] } else { "" })).collect(),
     alias_cmds: ALIAS_CMDS.iter().map(|s| wz(s)).collect(),
     empty: vec![0],
 });
@@ -175,11 +170,7 @@ unsafe fn strnicmp(a: *const u32, b: *const u32, n: usize) -> i32 {
 unsafe fn str_find(s: *const u32, find: *const u32) -> *const u32 {
     unsafe {
         let f0 = *find;
-        let f = if !(97..=122).contains(&f0) {
-            f0
-        } else {
-            f0 - 32
-        };
+        let f = if !(97..=122).contains(&f0) { f0 } else { f0 - 32 };
         let length = str_len(find) - 1;
         let fp = find.add(1);
         let mut sp = s;
@@ -338,11 +329,7 @@ unsafe extern "C" fn m_log_initialized(vp: *mut c_void) {
 unsafe extern "C" fn m_actor_viewport(actor: *mut c_void) -> *mut c_void {
     let _ = actor;
     let (p, pl, vp) = env(|e| (e.pawn, e.player, e.viewport_mem));
-    if p && pl == 1 {
-        vp as *mut c_void
-    } else {
-        std::ptr::null_mut()
-    }
+    if p && pl == 1 { vp as *mut c_void } else { std::ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_is_running() -> i32 {
@@ -354,9 +341,7 @@ unsafe extern "C" fn m_glog() -> *mut c_void {
 }
 
 unsafe extern "C" fn m_check_failed(expr: *const c_char, line: i32) {
-    panic!("input check failed: {:?} at line {line}", unsafe {
-        std::ffi::CStr::from_ptr(expr)
-    });
+    panic!("input check failed: {:?} at line {line}", unsafe { std::ffi::CStr::from_ptr(expr) });
 }
 
 unsafe extern "C" fn m_output_log(ar: *mut c_void, text: *const u32) {
@@ -434,12 +419,7 @@ unsafe extern "C" fn m_parse_command(stream: *mut *const u32, m: *const u32) -> 
 }
 
 /// `UnMisc.cpp` `ParseToken`.
-unsafe extern "C" fn m_parse_token(
-    stream: *mut *const u32,
-    out: *mut u32,
-    max: i32,
-    use_escape: i32,
-) -> i32 {
+unsafe extern "C" fn m_parse_token(stream: *mut *const u32, out: *mut u32, max: i32, use_escape: i32) -> i32 {
     let max = max as usize;
     let mut len = 0usize;
     unsafe {
@@ -537,21 +517,13 @@ unsafe extern "C" fn m_fname_find(text: *const u32) -> i32 {
 
 unsafe extern "C" fn m_alias_name_index(obj: *mut c_void, index: i32) -> i32 {
     let _ = obj;
-    if (0..2).contains(&index) {
-        ALIAS_NAMES[index as usize]
-    } else {
-        0
-    }
+    if (0..2).contains(&index) { ALIAS_NAMES[index as usize] } else { 0 }
 }
 
 unsafe extern "C" fn m_alias_command(obj: *mut c_void, index: i32) -> *const u32 {
     let _ = obj;
     let t = tables();
-    if (0..2).contains(&index) {
-        t.alias_cmds[index as usize].as_ptr()
-    } else {
-        t.empty.as_ptr()
-    }
+    if (0..2).contains(&index) { t.alias_cmds[index as usize].as_ptr() } else { t.empty.as_ptr() }
 }
 
 unsafe extern "C" fn m_binding_len(obj: *mut c_void, key: i32) -> i32 {
@@ -570,11 +542,7 @@ unsafe extern "C" fn m_key_name_chars(input_keys: *mut c_void, key: i32) -> *con
 }
 
 /// `InputKeys->Names.FindItem`, after the `FName(..., FNAME_Find)` none check.
-unsafe extern "C" fn m_key_name_find_item(
-    input_keys: *mut c_void,
-    text: *const u32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn m_key_name_find_item(input_keys: *mut c_void, text: *const u32, out: *mut i32) -> i32 {
     let _ = input_keys;
     let name = name_index(text);
     if name == 0 {
@@ -629,10 +597,7 @@ unsafe extern "C" fn m_property_is_float(prop: *mut c_void) -> i32 {
 
 unsafe extern "C" fn m_cache_get(klass: *mut c_void, item: *mut *mut c_void) -> *mut c_void {
     let found = env(|e| {
-        e.caches
-            .iter_mut()
-            .find(|(k, _)| *k == klass as usize)
-            .map(|(_, b)| b.as_mut_ptr() as *mut c_void)
+        e.caches.iter_mut().find(|(k, _)| *k == klass as usize).map(|(_, b)| b.as_mut_ptr() as *mut c_void)
     });
     if let Some(p) = found {
         unsafe { *item = std::ptr::addr_of!(ITEM).cast_mut().cast() };
@@ -641,11 +606,7 @@ unsafe extern "C" fn m_cache_get(klass: *mut c_void, item: *mut *mut c_void) -> 
     std::ptr::null_mut()
 }
 
-unsafe extern "C" fn m_cache_create(
-    klass: *mut c_void,
-    item: *mut *mut c_void,
-    size: usize,
-) -> *mut c_void {
+unsafe extern "C" fn m_cache_create(klass: *mut c_void, item: *mut *mut c_void, size: usize) -> *mut c_void {
     emit(format!("event\tcache_create\tsize={size}"));
     let mut block = vec![0u64; size.div_ceil(8)].into_boxed_slice();
     let p = block.as_mut_ptr() as *mut c_void;
@@ -665,9 +626,7 @@ unsafe extern "C" fn m_input_process(
     action: i32,
     delta: f32,
 ) -> i32 {
-    unsafe {
-        input::process(&SVC, input.cast(), ar, key, action, delta).expect("checked replay callback")
-    }
+    unsafe { input::process(&SVC, input.cast(), ar, key, action, delta).expect("checked replay callback") }
 }
 
 static SVC: Hp2InputServices = Hp2InputServices {
@@ -736,12 +695,7 @@ impl Replay {
             e.actor_mem = actor as usize;
             e.viewport_mem = &mut *viewport as *mut UViewport as usize;
         });
-        Replay {
-            uin,
-            mem,
-            actor,
-            viewport,
-        }
+        Replay { uin, mem, actor, viewport }
     }
 
     fn uin_ptr(&mut self) -> *mut UInput {
@@ -780,16 +734,8 @@ impl Replay {
                 2 => CLS_B as *mut c_void,
                 _ => std::ptr::null_mut(),
             };
-            (*viewport_ptr).actor = if s.actor != 0 {
-                actor
-            } else {
-                std::ptr::null_mut()
-            };
-            (*viewport_ptr).input = if s.input != 0 {
-                uin_ptr.cast()
-            } else {
-                std::ptr::null_mut()
-            };
+            (*viewport_ptr).actor = if s.actor != 0 { actor } else { std::ptr::null_mut() };
+            (*viewport_ptr).input = if s.input != 0 { uin_ptr.cast() } else { std::ptr::null_mut() };
             (*uin_ptr).viewport = viewport_ptr.cast();
             (*uin_ptr).action = s.act;
             (*uin_ptr).delta = s.delta;
@@ -805,10 +751,7 @@ impl Replay {
             2 => "B",
             _ => "-",
         };
-        let mem: String = self.bytes()[K_BASE..K_BASE + 32]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let mem: String = self.bytes()[K_BASE..K_BASE + 32].iter().map(|b| format!("{b:02x}")).collect();
         let keys: Vec<String> = uin
             .key_down_table
             .iter()
@@ -816,11 +759,7 @@ impl Replay {
             .filter(|(_, v)| **v != 0)
             .map(|(k, v)| format!("{k}:{v}"))
             .collect();
-        let keys = if keys.is_empty() {
-            "-".to_string()
-        } else {
-            keys.join(",")
-        };
+        let keys = if keys.is_empty() { "-".to_string() } else { keys.join(",") };
         emit(format!(
             "{tag}\tact={}\tdelta={:08x}\trunning={running}\tactor={}\tclass={class}\tmem={mem}\tkeys={keys}",
             uin.action,
@@ -846,8 +785,7 @@ impl Replay {
         let w = wz(cmd);
         let uin = self.uin_ptr();
         let r = unsafe {
-            input::exec(&SVC, uin, w.as_ptr(), GLOG as *mut c_void)
-                .expect("checked replay callback")
+            input::exec(&SVC, uin, w.as_ptr(), GLOG as *mut c_void).expect("checked replay callback")
         };
         self.finish(r.to_string());
     }
@@ -868,8 +806,7 @@ impl Replay {
         self.begin("process", &args, s);
         let uin = self.uin_ptr();
         let r = unsafe {
-            input::process(&SVC, uin, GLOG as *mut c_void, key, act, delta)
-                .expect("checked replay callback")
+            input::process(&SVC, uin, GLOG as *mut c_void, key, act, delta).expect("checked replay callback")
         };
         self.finish(r.to_string());
     }
@@ -883,16 +820,10 @@ impl Replay {
     }
 
     fn direct_axis(&mut self, s: &St, key: i32, length: f32, delta: f32) {
-        let args = format!(
-            "\tkey={key}\tlength={}\tdelta={}",
-            length.to_bits(),
-            delta.to_bits()
-        );
+        let args = format!("\tkey={key}\tlength={}\tdelta={}", length.to_bits(), delta.to_bits());
         self.begin("direct_axis", &args, s);
         let uin = self.uin_ptr();
-        unsafe {
-            input::direct_axis(&SVC, uin, key, length, delta).expect("checked replay callback")
-        };
+        unsafe { input::direct_axis(&SVC, uin, key, length, delta).expect("checked replay callback") };
         self.finish("-".to_string());
     }
 
@@ -930,14 +861,9 @@ impl Replay {
         let w = wz(name);
         let mut k: i32 = -1;
         let uin = self.uin_ptr();
-        let r = unsafe {
-            input::find_key_name(&SVC, uin, w.as_ptr(), &mut k).expect("checked replay callback")
-        };
-        self.finish(if r != 0 {
-            format!("1\tkey={k}")
-        } else {
-            "0".to_string()
-        });
+        let r =
+            unsafe { input::find_key_name(&SVC, uin, w.as_ptr(), &mut k).expect("checked replay callback") };
+        self.finish(if r != 0 { format!("1\tkey={k}") } else { "0".to_string() });
     }
 
     fn find_button(&mut self, s: &St, name: &str) {
@@ -945,8 +871,7 @@ impl Replay {
         let w = wz(name);
         let uin = self.uin_ptr();
         let p = unsafe {
-            input::find_button_name(&SVC, uin, self.actor, w.as_ptr())
-                .expect("checked replay callback")
+            input::find_button_name(&SVC, uin, self.actor, w.as_ptr()).expect("checked replay callback")
         };
         self.finish(offset_ret(p as usize, self.actor as usize));
     }
@@ -956,31 +881,21 @@ impl Replay {
         let w = wz(name);
         let uin = self.uin_ptr();
         let p = unsafe {
-            input::find_axis_name(&SVC, uin, self.actor, w.as_ptr())
-                .expect("checked replay callback")
+            input::find_axis_name(&SVC, uin, self.actor, w.as_ptr()).expect("checked replay callback")
         };
         self.finish(offset_ret(p as usize, self.actor as usize));
     }
 
     fn key_state(&mut self, s: &St, key: u8) {
-        let args = format!(
-            "\tkey={key}\tpawn={}\tplayer={}\tinput={}",
-            s.pawn, s.player, s.input
-        );
+        let args = format!("\tkey={key}\tpawn={}\tplayer={}\tinput={}", s.pawn, s.player, s.input);
         self.begin("key_state", &args, s);
-        let r = unsafe {
-            input::current_key_state(&SVC, self.actor, key).expect("checked replay callback")
-        };
+        let r = unsafe { input::current_key_state(&SVC, self.actor, key).expect("checked replay callback") };
         self.finish(r.to_string());
     }
 }
 
 fn offset_ret(p: usize, actor: usize) -> String {
-    if p == 0 {
-        "none".to_string()
-    } else {
-        format!("off={}", p as isize - actor as isize)
-    }
+    if p == 0 { "none".to_string() } else { format!("off={}", p as isize - actor as isize) }
 }
 
 fn print_header() {
@@ -990,14 +905,8 @@ fn print_header() {
     }
     for k in 0..255usize {
         let name_index = key_name_index(k);
-        let text = if k < 12 {
-            NAMES[name_index as usize]
-        } else {
-            "None"
-        };
-        emit(format!(
-            "key\tindex={k}\tname_index={name_index}\ttext={text}"
-        ));
+        let text = if k < 12 { NAMES[name_index as usize] } else { "None" };
+        emit(format!("key\tindex={k}\tname_index={name_index}\ttext={text}"));
     }
     emit("class\tname=A\tid=1".into());
     emit("class\tname=B\tid=2".into());
@@ -1011,20 +920,12 @@ fn print_header() {
     }
     for i in 0..40usize {
         if i < 2 {
-            emit(format!(
-                "alias\tindex={i}\tname_index={}\tcommand={}",
-                ALIAS_NAMES[i], ALIAS_CMDS[i]
-            ));
+            emit(format!("alias\tindex={i}\tname_index={}\tcommand={}", ALIAS_NAMES[i], ALIAS_CMDS[i]));
         } else {
             emit(format!("alias\tindex={i}\tname_index=0\tcommand="));
         }
     }
-    for (k, binding) in BINDINGS
-        .iter()
-        .chain(std::iter::repeat(&""))
-        .take(255)
-        .enumerate()
-    {
+    for (k, binding) in BINDINGS.iter().chain(std::iter::repeat(&"")).take(255).enumerate() {
         let text = binding;
         emit(format!("binding\tindex={k}\ttext={text}"));
     }
@@ -1318,11 +1219,7 @@ fn replay() -> String {
 fn input_uncon_replays_original_fixture() {
     let out = replay();
     assert_eq!(out.lines().count(), EXPECTED_RECORDS, "record count");
-    assert_eq!(
-        out.lines().filter(|l| l.starts_with("call\t")).count(),
-        EXPECTED_CALLS,
-        "call count"
-    );
+    assert_eq!(out.lines().filter(|l| l.starts_with("call\t")).count(), EXPECTED_CALLS, "call count");
     assert_eq!(out, EXPECTED);
 }
 
@@ -1338,11 +1235,7 @@ fn input_axis_branches_have_fused_vs_unfused_difference() {
             continue;
         };
         let pre = lines[i + 1];
-        let field = |name: &str| -> &str {
-            pre.split('\t')
-                .find_map(|f| f.strip_prefix(name))
-                .unwrap_or("")
-        };
+        let field = |name: &str| -> &str { pre.split('\t').find_map(|f| f.strip_prefix(name)).unwrap_or("") };
         let act: i32 = field("act=").parse().unwrap();
         let delta = f32::from_bits(u32::from_str_radix(field("delta="), 16).unwrap());
         let mem = field("mem=");
@@ -1355,9 +1248,8 @@ fn input_axis_branches_have_fused_vs_unfused_difference() {
         if field("class=") != "A" {
             continue;
         }
-        let bytes: Vec<u8> = (0..mem.len() / 2)
-            .map(|j| u8::from_str_radix(&mem[2 * j..2 * j + 2], 16).unwrap())
-            .collect();
+        let bytes: Vec<u8> =
+            (0..mem.len() / 2).map(|j| u8::from_str_radix(&mem[2 * j..2 * j + 2], 16).unwrap()).collect();
         let axis = f32::from_ne_bytes(bytes[axis_off..axis_off + 4].try_into().unwrap());
         let token = |key: &str| -> f32 {
             cmd.split_whitespace()
@@ -1396,11 +1288,7 @@ unsafe extern "C" fn checked_viewport_update_input(vp: *mut c_void, reset: i32) 
     }
     0
 }
-unsafe extern "C" fn checked_viewport_exec(
-    vp: *mut c_void,
-    cmd: *const u32,
-    ar: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_viewport_exec(vp: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32 {
     unsafe {
         m_viewport_exec(vp, cmd, ar);
     }
@@ -1412,10 +1300,7 @@ unsafe extern "C" fn checked_log_initialized(vp: *mut c_void) -> i32 {
     }
     0
 }
-unsafe extern "C" fn checked_actor_viewport(
-    actor: *mut c_void,
-    result_out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_actor_viewport(actor: *mut c_void, result_out: *mut *mut c_void) -> i32 {
     unsafe {
         result_out.write(m_actor_viewport(actor));
     }
@@ -1519,21 +1404,13 @@ unsafe extern "C" fn checked_fname_find(text: *const u32, result_out: *mut i32) 
     }
     0
 }
-unsafe extern "C" fn checked_alias_name_index(
-    obj: *mut c_void,
-    index: i32,
-    result_out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_alias_name_index(obj: *mut c_void, index: i32, result_out: *mut i32) -> i32 {
     unsafe {
         result_out.write(m_alias_name_index(obj, index));
     }
     0
 }
-unsafe extern "C" fn checked_alias_command(
-    obj: *mut c_void,
-    index: i32,
-    result_out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_alias_command(obj: *mut c_void, index: i32, result_out: *mut *const u32) -> i32 {
     unsafe {
         result_out.write(m_alias_command(obj, index));
     }
@@ -1545,11 +1422,7 @@ unsafe extern "C" fn checked_binding_len(obj: *mut c_void, key: i32, result_out:
     }
     0
 }
-unsafe extern "C" fn checked_binding_chars(
-    obj: *mut c_void,
-    key: i32,
-    result_out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_binding_chars(obj: *mut c_void, key: i32, result_out: *mut *const u32) -> i32 {
     unsafe {
         result_out.write(m_binding_chars(obj, key));
     }
@@ -1636,11 +1509,7 @@ unsafe extern "C" fn replay_axis_scope(
     context: *mut c_void,
     run: unsafe extern "C" fn(*mut c_void, *const u32) -> i32,
 ) -> i32 {
-    let binding = BINDINGS
-        .get(key as usize)
-        .filter(|_| key < 12)
-        .copied()
-        .unwrap_or("");
+    let binding = BINDINGS.get(key as usize).filter(|_| key < 12).copied().unwrap_or("");
     let command = wz(&format!("{binding} Speed={length:.6}"));
     unsafe { run(context, command.as_ptr()) }
 }
@@ -1655,11 +1524,7 @@ unsafe extern "C" fn replay_property_scope(
     context: *mut c_void,
     run: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
 ) -> i32 {
-    let mut iterator = ReplayIterator {
-        klass,
-        kind,
-        index: 0,
-    };
+    let mut iterator = ReplayIterator { klass, kind, index: 0 };
     unsafe { run(context, (&raw mut iterator).cast()) }
 }
 unsafe extern "C" fn replay_property_current(iterator: *mut c_void, out: *mut *mut c_void) -> i32 {
@@ -1695,11 +1560,7 @@ unsafe extern "C" fn replay_input_exec(
         Err(status) => -status,
     }
 }
-unsafe extern "C" fn replay_input_exec_commands(
-    obj: *mut c_void,
-    cmd: *const u32,
-    ar: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn replay_input_exec_commands(obj: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32 {
     match unsafe { input::exec_input_commands(&SVC, obj.cast(), cmd, ar) } {
         Ok(()) => 0,
         Err(status) => -status,
@@ -1739,11 +1600,7 @@ unsafe extern "C" fn replay_input_find_axis(
         Err(status) => -status,
     }
 }
-unsafe extern "C" fn replay_input_key_name(
-    obj: *mut c_void,
-    key: i32,
-    out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn replay_input_key_name(obj: *mut c_void, key: i32, out: *mut *const u32) -> i32 {
     match unsafe { input::get_key_name(&SVC, obj.cast(), key) } {
         Ok(value) => {
             unsafe { out.write(value) };

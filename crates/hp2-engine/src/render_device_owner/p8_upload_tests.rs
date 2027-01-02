@@ -38,17 +38,12 @@ fn engine_p8_upload_policy_cache_and_errors() {
     owner_state.register(device_ptr as usize).unwrap();
     owner_state.global_device.set(device_ptr.cast());
     let runtime = owner_state.runtime(device_ptr as usize).unwrap();
-    let gpu = hp2_wgpu::create_device_sync(
-        hp2_wgpu::BackendChoice::Auto,
-        None::<hp2_wgpu::HeadlessSurfaceCreator>,
-    )
-    .expect("a real GPU adapter is required");
+    let gpu =
+        hp2_wgpu::create_device_sync(hp2_wgpu::BackendChoice::Auto, None::<hp2_wgpu::HeadlessSurfaceCreator>)
+            .expect("a real GPU adapter is required");
     std::fs::write(
         root.join("gpu-adapter.txt"),
-        format!(
-            "adapter: {}\nbackend: {:?}\n",
-            gpu.adapter_name, gpu.backend
-        ),
+        format!("adapter: {}\nbackend: {:?}\n", gpu.adapter_name, gpu.backend),
     )
     .unwrap();
     {
@@ -57,34 +52,24 @@ fn engine_p8_upload_policy_cache_and_errors() {
     }
 
     let mut indices = [0u8, 255];
-    let mut palette = [hp2_wgpu::texture::FColor {
-        r: 0,
-        g: 0,
-        b: 0,
-        a: 0,
-    }; 256];
+    let mut palette = [hp2_wgpu::texture::FColor { r: 0, g: 0, b: 0, a: 0 }; 256];
     let indices_ptr = ptr::addr_of_mut!(indices);
     let palette_ptr = ptr::addr_of_mut!(palette);
     // SAFETY: These pointers originate from live, aligned stack values. Their
     // storage remains live through every policy call and is not accessed in parallel.
     let original_palette = unsafe {
-        palette_ptr
-            .cast::<hp2_wgpu::texture::FColor>()
-            .write(hp2_wgpu::texture::FColor {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 4,
-            });
-        palette_ptr
-            .cast::<hp2_wgpu::texture::FColor>()
-            .add(255)
-            .write(hp2_wgpu::texture::FColor {
-                r: 251,
-                g: 252,
-                b: 253,
-                a: 254,
-            });
+        palette_ptr.cast::<hp2_wgpu::texture::FColor>().write(hp2_wgpu::texture::FColor {
+            r: 1,
+            g: 2,
+            b: 3,
+            a: 4,
+        });
+        palette_ptr.cast::<hp2_wgpu::texture::FColor>().add(255).write(hp2_wgpu::texture::FColor {
+            r: 251,
+            g: 252,
+            b: 253,
+            a: 254,
+        });
         (*mip_ptr).data_ptr = indices_ptr.cast();
         (*mip_ptr).u_size = 2;
         (*mip_ptr).v_size = 1;
@@ -94,9 +79,7 @@ fn engine_p8_upload_policy_cache_and_errors() {
         (*info_ptr).v_size = 1;
         (*info_ptr).num_mips = 1;
         (*info_ptr).palette = palette_ptr.cast();
-        ptr::addr_of_mut!((*info_ptr).mips)
-            .cast::<*mut c_void>()
-            .write(mip_ptr.cast());
+        ptr::addr_of_mut!((*info_ptr).mips).cast::<*mut c_void>().write(mip_ptr.cast());
         *palette_ptr
     };
     let adapter = policy(access, device_ptr, ptr::null_mut(), 1, 1).unwrap();
@@ -107,21 +90,14 @@ fn engine_p8_upload_policy_cache_and_errors() {
         adapter.call.borrow_mut().upload_poly_flags = flags;
         // SAFETY: info_ptr remains live and no policy call is active.
         unsafe { (*info_ptr).set_b_realtime_changed(true) };
-        assert_eq!(
-            with_policy(adapter.clone(), action).unwrap() as u64,
-            expected_id
-        );
+        assert_eq!(with_policy(adapter.clone(), action).unwrap() as u64, expected_id);
         // SAFETY: The policy call has returned and info_ptr remains live.
         assert!(!unsafe { (*info_ptr).b_realtime_changed() });
         let mut lease = runtime.lease().unwrap();
         assert!(lease.resources().loop_state.is_texture_cached(expected_id));
     }
     // SAFETY: palette_ptr still points to the live 256-entry array.
-    assert_eq!(
-        unsafe { *palette_ptr },
-        original_palette,
-        "conversion must not mutate the palette"
-    );
+    assert_eq!(unsafe { *palette_ptr }, original_palette, "conversion must not mutate the palette");
 
     // Direct leaf validates its byte count before dereferencing the palette.
     // The 2-byte index array remains live even in the error cases.
@@ -137,14 +113,7 @@ fn engine_p8_upload_policy_cache_and_errors() {
         adapter.upload_uncompressed(2, false).unwrap_err(),
         RuntimeError::new("Canonical P8 texture has no palette")
     );
-    assert!(
-        !runtime
-            .lease()
-            .unwrap()
-            .resources()
-            .loop_state
-            .is_texture_cached(0x130)
-    );
+    assert!(!runtime.lease().unwrap().resources().loop_state.is_texture_cached(0x130));
 
     // The full policy resets dirty before its null-palette skip; it does not
     // call the direct leaf in this case. No invalid pointer is dereferenced.
@@ -157,14 +126,7 @@ fn engine_p8_upload_policy_cache_and_errors() {
     assert_eq!(with_policy(adapter.clone(), action).unwrap() as u64, 0x140);
     // SAFETY: The policy call has returned and info_ptr remains live.
     assert!(!unsafe { (*info_ptr).b_realtime_changed() });
-    assert!(
-        !runtime
-            .lease()
-            .unwrap()
-            .resources()
-            .loop_state
-            .is_texture_cached(0x140)
-    );
+    assert!(!runtime.lease().unwrap().resources().loop_state.is_texture_cached(0x140));
 
     drop(adapter);
     {

@@ -1,6 +1,4 @@
-use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, FName, FRotator, TArrayRaw, ULevel, UModel, UObject,
-};
+use hp2_abi::engine::generated::{AActor, ALevelInfo, FName, FRotator, TArrayRaw, ULevel, UModel, UObject};
 use hp2_core::array_storage::{self, Hp2ArraySlots};
 use hp2_core::core_access::{CoreAccess, CoreOptions, RuntimeResult};
 use hp2_engine::{EngineOwner, level_spawn_actor_owner};
@@ -13,9 +11,7 @@ fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
     unsafe {
         access.construct_object(
-            access
-                .native_class(class)
-                .expect("registered canonical class"),
+            access.native_class(class).expect("registered canonical class"),
             outer,
             0,
             0,
@@ -27,12 +23,8 @@ unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) ->
 
 #[test]
 fn rejected_static_class_does_not_publish_and_spawned_actor_retains_world_identity() {
-    let artifact =
-        PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated test artifacts"));
-    assert!(
-        artifact.is_dir(),
-        "artifact directory must exist before the consumer starts"
-    );
+    let artifact = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated test artifacts"));
+    assert!(artifact.is_dir(), "artifact directory must exist before the consumer starts");
     let root = artifact.join(format!("spawn-owner-{}", std::process::id()));
     std::fs::create_dir_all(root.join("System")).expect("create data-none fixture");
     std::fs::write(root.join("System/Default.ini"), "").expect("empty configuration");
@@ -48,8 +40,7 @@ fn rejected_static_class_does_not_publish_and_spawned_actor_retains_world_identi
     })
     .expect("start canonical runtime without game data");
     let access = owner.access();
-    let level =
-        unsafe { construct(access, "Engine.Level", access.transient_package()) }.cast::<ULevel>();
+    let level = unsafe { construct(access, "Engine.Level", access.transient_package()) }.cast::<ULevel>();
     let info = unsafe { construct(access, "Engine.LevelInfo", level.cast()) }.cast::<ALevelInfo>();
     let model = unsafe { construct(access, "Engine.Model", level.cast()) }.cast::<UModel>();
     let template = unsafe { construct(access, "Engine.Trigger", level.cast()) }.cast::<AActor>();
@@ -81,12 +72,9 @@ fn rejected_static_class_does_not_publish_and_spawned_actor_retains_world_identi
         (*template).set_b_collide_when_placing(false);
         (*template).set_b_collide_actors(false);
     }
-    let class = access
-        .native_class("Engine.Trigger")
-        .expect("canonical concrete Actor class");
-    let default_actor = unsafe { access.default_object(class) }
-        .expect("canonical class defaults")
-        .cast::<AActor>();
+    let class = access.native_class("Engine.Trigger").expect("canonical concrete Actor class");
+    let default_actor =
+        unsafe { access.default_object(class) }.expect("canonical class defaults").cast::<AActor>();
     unsafe {
         (*default_actor).set_b_no_delete(false);
         (*default_actor).set_b_static(true);
@@ -99,62 +87,27 @@ fn rejected_static_class_does_not_publish_and_spawned_actor_retains_world_identi
             FName { index: 0 },
             ptr::null_mut(),
             ptr::null_mut(),
-            hp2_abi::FVector {
-                x: 11.0,
-                y: 13.0,
-                z: 17.0,
-            },
-            FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            hp2_abi::FVector { x: 11.0, y: 13.0, z: 17.0 },
+            FRotator { pitch: 0, yaw: 0, roll: 0 },
             template,
             false,
             false,
         )
     };
-    assert!(
-        spawn()
-            .expect("static class rejection is not a runtime error")
-            .is_null()
-    );
-    assert_eq!(
-        unsafe { (*level).base.actors.array_num },
-        1,
-        "rejection must not reserve a Level slot"
-    );
+    assert!(spawn().expect("static class rejection is not a runtime error").is_null());
+    assert_eq!(unsafe { (*level).base.actors.array_num }, 1, "rejection must not reserve a Level slot");
     unsafe {
         (*default_actor).set_b_static(false);
     }
     let actor = spawn().expect("spawn through canonical world operations");
-    assert!(
-        !actor.is_null(),
-        "a fitting concrete non-static template must spawn"
-    );
+    assert!(!actor.is_null(), "a fitting concrete non-static template must spawn");
     unsafe {
         assert_eq!((*level).base.actors.array_num, 2);
-        assert_eq!(
-            (*level)
-                .base
-                .actors
-                .data
-                .cast::<*mut AActor>()
-                .add(1)
-                .read(),
-            actor
-        );
+        assert_eq!((*level).base.actors.data.cast::<*mut AActor>().add(1).read(), actor);
         assert_eq!({ (*actor).x_level }, level.cast());
         assert_eq!({ (*actor).level }, info.cast());
         assert_eq!({ (*actor).region.zone }, info.cast());
-        assert_eq!(
-            (*actor).location,
-            hp2_abi::FVector {
-                x: 11.0,
-                y: 13.0,
-                z: 17.0
-            }
-        );
+        assert_eq!((*actor).location, hp2_abi::FVector { x: 11.0, y: 13.0, z: 17.0 });
         assert_eq!((*actor.cast::<UObject>()).class, class.cast());
         assert!(
             actor.cast::<*mut std::ffi::c_void>().read().is_null(),

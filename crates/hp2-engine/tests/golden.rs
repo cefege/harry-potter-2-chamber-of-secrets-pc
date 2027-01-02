@@ -22,10 +22,7 @@ use hp2_engine::wind;
 static RNG_STATE: AtomicU32 = AtomicU32::new(0x2545_F491);
 
 fn next_rng() -> u32 {
-    let s = RNG_STATE
-        .load(Ordering::Relaxed)
-        .wrapping_mul(1_103_515_245)
-        .wrapping_add(12345);
+    let s = RNG_STATE.load(Ordering::Relaxed).wrapping_mul(1_103_515_245).wrapping_add(12345);
     RNG_STATE.store(s, Ordering::Relaxed);
     s
 }
@@ -57,11 +54,7 @@ unsafe extern "C" fn far_move_actor(
     0
 }
 
-unsafe extern "C" fn point_reachable(
-    pawn: *mut c_void,
-    point: *const c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn point_reachable(pawn: *mut c_void, point: *const c_void, out: *mut i32) -> i32 {
     // Mirrors driver.cpp: `aPoint.X + aPoint.Y + (CollisionRadius - CollisionHeight) > 0.f`.
     let p = unsafe { *(point as *const FVector) };
     let a = unsafe { &*(pawn as *const AActor) };
@@ -86,11 +79,8 @@ unsafe extern "C" fn model_fast_line_check(
 unsafe extern "C" fn rotator_vector(rot: *const c_void, out: *mut c_void) {
     unsafe {
         let r = &*(rot as *const FRotator);
-        *(out as *mut FVector) = FVector {
-            x: r.pitch as f32 / 10000.0,
-            y: r.yaw as f32 / 10000.0,
-            z: r.roll as f32 / 10000.0,
-        };
+        *(out as *mut FVector) =
+            FVector { x: r.pitch as f32 / 10000.0, y: r.yaw as f32 / 10000.0, z: r.roll as f32 / 10000.0 };
     }
 }
 
@@ -131,9 +121,7 @@ unsafe extern "C" fn reach_best(
     scout: *mut c_void,
     out: *mut i32,
 ) -> i32 {
-    match unsafe {
-        reach::find_best_reachable(&SVC, spec.cast(), begin.cast(), dest.cast(), scout.cast())
-    } {
+    match unsafe { reach::find_best_reachable(&SVC, spec.cast(), begin.cast(), dest.cast(), scout.cast()) } {
         Ok(value) => {
             unsafe {
                 *out = value;
@@ -178,9 +166,7 @@ fn spec_out(s: &FReachSpec, acts: &[*mut AActor; 4]) -> String {
         if p.is_null() {
             return -1;
         }
-        acts.iter()
-            .position(|&a| a as *mut c_void == p)
-            .map_or(99, |i| i as i32)
+        acts.iter().position(|&a| a as *mut c_void == p).map_or(99, |i| i as i32)
     };
     format!(
         " {} {} {} {} {} {} {}",
@@ -216,11 +202,7 @@ fn run_reach(out: &mut String, acts: &[*mut AActor; 4], scout: *mut APawn) {
                 let inp = make_spec(k, acts);
                 let s = inp;
                 let label = if pass == 0 { "monster" } else { "bot" };
-                let ret = if pass == 0 {
-                    reach::monster_path(&s)
-                } else {
-                    reach::bot_only_path(&s)
-                };
+                let ret = if pass == 0 { reach::monster_path(&s) } else { reach::bot_only_path(&s) };
                 out.push_str(&format!("{label}{} =>", spec_out(&inp, acts)));
                 out.push_str(&format!(" {ret}{}\n", spec_out(&s, acts)));
             }
@@ -232,40 +214,20 @@ fn run_reach(out: &mut String, acts: &[*mut AActor; 4], scout: *mut APawn) {
                 let fbs = make_spec(b * 5 + 1, acts);
                 let mut c = fa;
                 reach::combine(&fa, &fbs, &mut c);
-                out.push_str(&format!(
-                    "plus{}{} =>",
-                    spec_out(&fa, acts),
-                    spec_out(&fbs, acts)
-                ));
+                out.push_str(&format!("plus{}{} =>", spec_out(&fa, acts), spec_out(&fbs, acts)));
                 out.push_str(&format!(
                     " {} {} {} {}\n",
                     c.distance, c.collision_radius, c.collision_height, c.reach_flags
                 ));
-                out.push_str(&format!(
-                    "le{}{} =>",
-                    spec_out(&fa, acts),
-                    spec_out(&fbs, acts)
-                ));
+                out.push_str(&format!("le{}{} =>", spec_out(&fa, acts), spec_out(&fbs, acts)));
                 out.push_str(&format!(" {}\n", reach::less_equal(&fa, &fbs)));
-                out.push_str(&format!(
-                    "eq{}{} =>",
-                    spec_out(&fa, acts),
-                    spec_out(&fbs, acts)
-                ));
+                out.push_str(&format!("eq{}{} =>", spec_out(&fa, acts), spec_out(&fbs, acts)));
                 out.push_str(&format!(" {}\n", reach::equal(&fa, &fbs)));
             }
         }
 
-        let begins = [
-            vec3(0.0, 0.0, 0.0),
-            vec3(10.0, 20.0, 30.0),
-            vec3(100.0, 50.0, 20.0),
-        ];
-        let dests = [
-            vec3(50.0, 0.0, 0.0),
-            vec3(200.0, 100.0, 40.0),
-            vec3(-30.0, 10.0, 0.0),
-        ];
+        let begins = [vec3(0.0, 0.0, 0.0), vec3(10.0, 20.0, 30.0), vec3(100.0, 50.0, 20.0)];
+        let dests = [vec3(50.0, 0.0, 0.0), vec3(200.0, 100.0, 40.0), vec3(-30.0, 10.0, 0.0)];
         let scout_rad = [17.0f32, 40.0];
         let scout_hgt = [44.0f32, 120.0];
         for begin in begins {
@@ -305,8 +267,7 @@ fn run_reach(out: &mut String, acts: &[*mut AActor; 4], scout: *mut APawn) {
                         out.push_str(&fb(scout_hgt[si]));
                         out.push_str(&spec_out(&t, acts));
                         out.push_str(" =>");
-                        let ret =
-                            reach::find_best_reachable(&SVC, &mut t, &begin, &dest, scout).unwrap();
+                        let ret = reach::find_best_reachable(&SVC, &mut t, &begin, &dest, scout).unwrap();
                         out.push_str(&format!(" {ret}"));
                         out.push_str(&spec_out(&t, acts));
                         out.push_str(&fb((*scout).base.collision_radius));
@@ -332,25 +293,14 @@ struct WindRig {
 
 impl WindRig {
     fn new() -> Self {
-        Self {
-            winds: Vec::new(),
-            levels: Vec::new(),
-            models: Vec::new(),
-        }
+        Self { winds: Vec::new(), levels: Vec::new(), models: Vec::new() }
     }
 
     fn rot(&self, p: i32, y: i32, r: i32, out: &mut String) {
-        let rot = FRotator {
-            pitch: p,
-            yaw: y,
-            roll: r,
-        };
+        let rot = FRotator { pitch: p, yaw: y, roll: r };
         let mut v = vec3(0.0, 0.0, 0.0);
         unsafe {
-            rotator_vector(
-                &rot as *const _ as *const c_void,
-                &mut v as *mut _ as *mut c_void,
-            );
+            rotator_vector(&rot as *const _ as *const c_void, &mut v as *mut _ as *mut c_void);
         }
         out.push_str(&format!("ROT {p} {y} {r} =>{}\n", vb(v)));
     }
@@ -379,11 +329,7 @@ impl WindRig {
         let mut w = Box::new(unsafe { std::mem::zeroed::<AWind>() });
         w.base.x_level = &mut *level as *mut ULevel as *mut c_void;
         w.base.location = loc;
-        w.base.rotation = FRotator {
-            pitch: rot.0,
-            yaw: rot.1,
-            roll: rot.2,
-        };
+        w.base.rotation = FRotator { pitch: rot.0, yaw: rot.1, roll: rot.2 };
         w.wind_speed = speed;
         w.wind_radius = radius as u8;
         w.wind_radius_inner = inner as u8;
@@ -401,9 +347,7 @@ impl WindRig {
 
         out.push_str(&format!("WIND {idx}"));
         out.push_str(&fb(speed));
-        out.push_str(&format!(
-            " {radius} {inner} {fluct} {period} {source} {perm}"
-        ));
+        out.push_str(&format!(" {radius} {inner} {fluct} {period} {source} {perm}"));
         out.push_str(&vb(loc));
         out.push_str(&format!(" {} {} {}", rot.0, rot.1, rot.2));
         out.push_str(&vb(fluc));
@@ -448,11 +392,7 @@ impl WindRig {
 
     fn end(&mut self, out: &mut String) {
         for w in &mut self.winds {
-            WINDS.with(|registry| {
-                registry
-                    .borrow_mut()
-                    .retain(|&p| !std::ptr::eq(p, &**w))
-            });
+            WINDS.with(|registry| registry.borrow_mut().retain(|&p| !std::ptr::eq(p, &**w)));
         }
         self.winds.clear();
         self.levels.clear();
@@ -465,20 +405,7 @@ fn run_wind(out: &mut String) {
     // Scenario 1: point source, fluctuating, 5 ticks.
     let mut rig = WindRig::new();
     let zero = vec3(0.0, 0.0, 0.0);
-    rig.create(
-        200,
-        64,
-        128,
-        32,
-        0,
-        0,
-        vec3(50.0, 60.0, 70.0),
-        (0, 0, 0),
-        zero,
-        zero,
-        100.0,
-        out,
-    );
+    rig.create(200, 64, 128, 32, 0, 0, vec3(50.0, 60.0, 70.0), (0, 0, 0), zero, zero, 100.0, out);
     rig.grid(0, out);
     for dt in [0.016f32, 0.033, 0.5, 0.0, 1.25] {
         rig.tick(0, dt, out);
@@ -509,20 +436,7 @@ fn run_wind(out: &mut String) {
 
     // Scenario 3: ambient source, strong fluctuation, 5 ticks.
     let mut rig = WindRig::new();
-    rig.create(
-        120,
-        200,
-        255,
-        1,
-        2,
-        0,
-        vec3(300.0, 40.0, 5.0),
-        (0, 0, 0),
-        zero,
-        zero,
-        40.0,
-        out,
-    );
+    rig.create(120, 200, 255, 1, 2, 0, vec3(300.0, 40.0, 5.0), (0, 0, 0), zero, zero, 40.0, out);
     rig.grid(0, out);
     for dt in [0.016f32, 0.033, 0.5, 0.0, 1.25] {
         rig.tick(0, dt, out);
@@ -532,20 +446,7 @@ fn run_wind(out: &mut String) {
 
     // Scenario 4: three live winds, totals over the grid.
     let mut rig = WindRig::new();
-    rig.create(
-        200,
-        64,
-        128,
-        32,
-        0,
-        0,
-        vec3(50.0, 60.0, 70.0),
-        (0, 0, 0),
-        zero,
-        zero,
-        100.0,
-        out,
-    );
+    rig.create(200, 64, 128, 32, 0, 0, vec3(50.0, 60.0, 70.0), (0, 0, 0), zero, zero, 100.0, out);
     rig.create(
         255,
         0,
@@ -560,25 +461,8 @@ fn run_wind(out: &mut String) {
         75.5,
         out,
     );
-    rig.create(
-        120,
-        200,
-        255,
-        1,
-        2,
-        0,
-        vec3(300.0, 40.0, 5.0),
-        (0, 0, 0),
-        zero,
-        zero,
-        40.0,
-        out,
-    );
-    let grid = [
-        vec3(10.0, 10.0, 10.0),
-        vec3(120.0, 40.0, 30.0),
-        vec3(200.0, 200.0, 200.0),
-    ];
+    rig.create(120, 200, 255, 1, 2, 0, vec3(300.0, 40.0, 5.0), (0, 0, 0), zero, zero, 40.0, out);
+    let grid = [vec3(10.0, 10.0, 10.0), vec3(120.0, 40.0, 30.0), vec3(200.0, 200.0, 200.0)];
     for g in grid {
         let t = unsafe { wind::get_total_wind(&SVC, &g).unwrap() };
         out.push_str(&format!("WTOTAL{} =>{}\n", vb(g), vb(t)));
@@ -590,9 +474,8 @@ fn run_wind(out: &mut String) {
 fn reach_and_wind_match_original_fixture() {
     actor_services_mock::publish();
     // Reach objects: four actors, one scout pawn on its own level.
-    let mut actors: Vec<Box<AActor>> = (0..4)
-        .map(|_| Box::new(unsafe { std::mem::zeroed::<AActor>() }))
-        .collect();
+    let mut actors: Vec<Box<AActor>> =
+        (0..4).map(|_| Box::new(unsafe { std::mem::zeroed::<AActor>() })).collect();
     let acts: [*mut AActor; 4] = [
         &mut *actors[0] as *mut AActor,
         &mut *actors[1] as *mut AActor,

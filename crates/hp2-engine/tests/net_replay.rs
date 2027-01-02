@@ -81,10 +81,7 @@ fn wide(s: &str) -> Vec<u32> {
 }
 
 fn units_string(units: &[u32]) -> String {
-    units
-        .iter()
-        .map(|&u| char::from_u32(u).expect("ascii unit"))
-        .collect()
+    units.iter().map(|&u| char::from_u32(u).expect("ascii unit")).collect()
 }
 
 /// Reads a NUL-terminated `TCHAR` string (4-byte units).
@@ -147,10 +144,7 @@ unsafe fn archive<'a>(ar: *mut c_void) -> &'a mut Archive {
 }
 
 fn archive_write(m: &mut Mock, a: &mut Archive, bytes: &[u8]) {
-    m.files
-        .get_mut(&a.name)
-        .expect("archive file")
-        .extend_from_slice(bytes);
+    m.files.get_mut(&a.name).expect("archive file").extend_from_slice(bytes);
 }
 
 fn archive_read(m: &Mock, a: &mut Archive, n: usize) -> Vec<u8> {
@@ -202,11 +196,7 @@ unsafe extern "C" fn log_already_replaying(_ar: *mut c_void, file_name: *const c
 
 /// # Safety
 /// `file_name` must be a live FString.
-unsafe extern "C" fn log_cannot_open(
-    _ar: *mut c_void,
-    record: i32,
-    file_name: *const c_void,
-) -> i32 {
+unsafe extern "C" fn log_cannot_open(_ar: *mut c_void, record: i32, file_name: *const c_void) -> i32 {
     if enter("log_cannot_open") {
         return 1;
     }
@@ -252,11 +242,7 @@ unsafe extern "C" fn url_assign(url_str: *mut c_void, start_url: *const c_void) 
 
 /// # Safety
 /// `file_name` must be a live FString; `out` must be a live out-pointer.
-unsafe extern "C" fn create_file(
-    file_name: *const c_void,
-    record: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn create_file(file_name: *const c_void, record: i32, out: *mut *mut c_void) -> i32 {
     if enter("create_file") {
         return 1;
     }
@@ -268,22 +254,12 @@ unsafe extern "C" fn create_file(
                 return null_mut();
             }
             m.files.insert(name.clone(), Vec::new());
-            Box::into_raw(Box::new(Archive {
-                name,
-                loading: false,
-                pos: 0,
-            }))
-            .cast::<c_void>()
+            Box::into_raw(Box::new(Archive { name, loading: false, pos: 0 })).cast::<c_void>()
         } else {
             if !m.files.contains_key(&name) {
                 return null_mut();
             }
-            Box::into_raw(Box::new(Archive {
-                name,
-                loading: true,
-                pos: 0,
-            }))
-            .cast::<c_void>()
+            Box::into_raw(Box::new(Archive { name, loading: true, pos: 0 })).cast::<c_void>()
         }
     });
     // SAFETY: services contract.
@@ -449,18 +425,11 @@ fn hex_bits(s: &str) -> u32 {
 }
 
 fn arg<'a>(args: &BTreeMap<&str, &'a str>, key: &str) -> &'a str {
-    args.get(key)
-        .copied()
-        .unwrap_or_else(|| panic!("missing arg {key}"))
+    args.get(key).copied().unwrap_or_else(|| panic!("missing arg {key}"))
 }
 
 /// `FReplay::OpenFile` with a NUL-terminated name and no start URL.
-fn open(
-    r: *mut FReplay,
-    svc: &Hp2NetReplayServices,
-    name: &str,
-    record: bool,
-) -> net_replay::Res<bool> {
+fn open(r: *mut FReplay, svc: &Hp2NetReplayServices, name: &str, record: bool) -> net_replay::Res<bool> {
     let mut in_name = wide(name);
     in_name.push(0);
     // SAFETY: in_name is NUL-terminated and outlives the call; r is live.
@@ -484,11 +453,7 @@ fn replay_fixture_matches_harness() {
 
     for (idx, line) in lines.iter().enumerate() {
         let toks: Vec<&str> = line.split(' ').collect();
-        let obj: usize = toks[0]
-            .strip_prefix("obj=")
-            .expect("obj=")
-            .parse()
-            .expect("obj index");
+        let obj: usize = toks[0].strip_prefix("obj=").expect("obj=").parse().expect("obj index");
         let op = toks[1].strip_prefix("op=").expect("op=");
         let args: BTreeMap<&str, &str> = toks[2..]
             .iter()
@@ -511,9 +476,8 @@ fn replay_fixture_matches_harness() {
                     u.push(0);
                     Some(u)
                 };
-                let url_ptr = start_url
-                    .as_ref()
-                    .map_or(null_mut(), |u| u.as_ptr().cast_mut().cast::<c_void>());
+                let url_ptr =
+                    start_url.as_ref().map_or(null_mut(), |u| u.as_ptr().cast_mut().cast::<c_void>());
                 // SAFETY: buffers live across the call; ar is unused by the mocks.
                 let ok = unsafe {
                     net_replay::open_file(
@@ -526,10 +490,7 @@ fn replay_fixture_matches_harness() {
                     )
                 }
                 .expect("no injected throw");
-                (
-                    format!("open name={name} rec={} url={url}", u8::from(rec)),
-                    if ok { "1" } else { "0" },
-                )
+                (format!("open name={name} rec={} url={url}", u8::from(rec)), if ok { "1" } else { "0" })
             }
             "stop" => {
                 // SAFETY: r points into `reps`.
@@ -540,14 +501,10 @@ fn replay_fixture_matches_harness() {
                 let delta = f32::from_bits(hex_bits(arg(&args, "delta")));
                 let mut td = delta;
                 // SAFETY: r points into `reps`; td is a live f32.
-                let ok = unsafe { net_replay::serialize_frame_tick(r, &svc, &mut td) }
-                    .expect("no injected throw");
+                let ok =
+                    unsafe { net_replay::serialize_frame_tick(r, &svc, &mut td) }.expect("no injected throw");
                 (
-                    format!(
-                        "tick delta={:08x} out={:08x}",
-                        delta.to_bits(),
-                        td.to_bits()
-                    ),
+                    format!("tick delta={:08x} out={:08x}", delta.to_bits(), td.to_bits()),
                     if ok { "1" } else { "0" },
                 )
             }
@@ -556,14 +513,10 @@ fn replay_fixture_matches_harness() {
                 let state: i32 = arg(&args, "state").parse().expect("state");
                 let delta = f32::from_bits(hex_bits(arg(&args, "delta")));
                 // SAFETY: r points into `reps`.
-                let ok =
-                    unsafe { net_replay::serialize_frame_input_write(r, &svc, key, state, delta) }
-                        .expect("no injected throw");
+                let ok = unsafe { net_replay::serialize_frame_input_write(r, &svc, key, state, delta) }
+                    .expect("no injected throw");
                 (
-                    format!(
-                        "input key={key} state={state} delta={:08x}",
-                        delta.to_bits()
-                    ),
+                    format!("input key={key} state={state} delta={:08x}", delta.to_bits()),
                     if ok { "1" } else { "0" },
                 )
             }
@@ -571,11 +524,7 @@ fn replay_fixture_matches_harness() {
                 let key: i32 = arg(&args, "key").parse().expect("key");
                 let state: i32 = arg(&args, "state").parse().expect("state");
                 let delta = f32::from_bits(hex_bits(arg(&args, "delta")));
-                let mut ie = FReplayInputEvent {
-                    i_key: key,
-                    state,
-                    delta,
-                };
+                let mut ie = FReplayInputEvent { i_key: key, state, delta };
                 // SAFETY: r points into `reps`; ie is a live event.
                 let ok = unsafe { net_replay::serialize_frame_input(r, &svc, &mut ie) }
                     .expect("no injected throw");
@@ -615,11 +564,7 @@ fn replay_fixture_matches_harness() {
         let (files, resets, log) = with_mock(|m| {
             let log = std::mem::take(&mut m.log);
             m.calls.clear();
-            (
-                digest(m),
-                m.reseeds,
-                if log.is_empty() { "-".to_string() } else { log },
-            )
+            (digest(m), m.reseeds, if log.is_empty() { "-".to_string() } else { log })
         });
 
         let rebuilt = format!(
@@ -643,15 +588,7 @@ fn open_file_serialize_url_throw_keeps_partial_state() {
     assert!(!rep.file_ar.is_null());
     assert_eq!(rep.b_recording, 1);
     assert_eq!(rep.frame_num, 0);
-    assert_eq!(
-        calls(),
-        [
-            "file_name_assign",
-            "create_file",
-            "url_assign",
-            "archive_serialize_url"
-        ]
-    );
+    assert_eq!(calls(), ["file_name_assign", "create_file", "url_assign", "archive_serialize_url"]);
     assert_eq!(with_mock(|m| m.reseeds), 0);
 
     // Cleanup: no injected throw, stop releases the archive.
@@ -672,15 +609,9 @@ fn serialize_frame_tick_input_throw_leaves_frame_unchanged() {
     begin(Some("archive_serialize_input"));
     let mut td = 0.5f32;
     // SAFETY: r points at a live FReplay; td is a live f32.
-    assert_eq!(
-        unsafe { net_replay::serialize_frame_tick(r, &svc, &mut td) },
-        Err(Thrown)
-    );
+    assert_eq!(unsafe { net_replay::serialize_frame_tick(r, &svc, &mut td) }, Err(Thrown));
     assert_eq!(calls(), ["archive_serialize_input"]);
-    assert_eq!(
-        rep.frame_num, 0,
-        "FrameNum is not incremented after a throw"
-    );
+    assert_eq!(rep.frame_num, 0, "FrameNum is not incremented after a throw");
     assert_eq!(rep.b_recording, 1);
 
     begin(None);
@@ -718,10 +649,7 @@ fn open_file_first_tick_throw_skips_reseed() {
     begin(None);
     assert_eq!(open(r, &svc, "Play", true), Ok(true));
     // One frame, so the playback open does not hit the end-of-file path first.
-    assert_eq!(
-        unsafe { net_replay::serialize_frame_input_write(r, &svc, 3, 0, 0.5) },
-        Ok(true)
-    );
+    assert_eq!(unsafe { net_replay::serialize_frame_input_write(r, &svc, 3, 0, 0.5) }, Ok(true));
     assert_eq!(unsafe { net_replay::stop(r, &svc) }, Ok(true));
 
     // Playback open: the first-tick read throws, so the reseed after it must not run.

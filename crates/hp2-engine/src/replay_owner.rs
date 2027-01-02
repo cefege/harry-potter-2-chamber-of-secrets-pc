@@ -27,39 +27,59 @@ enum ReplayFile {
 }
 impl ReplayFile {
     fn reader(&mut self) -> RuntimeResult<&mut BufReader<File>> {
-        match self { Self::Reader(file) => Ok(file), Self::Writer(_) => Err(RuntimeError::new("Replay archive is not readable")) }
+        match self {
+            Self::Reader(file) => Ok(file),
+            Self::Writer(_) => Err(RuntimeError::new("Replay archive is not readable")),
+        }
     }
     fn writer(&mut self) -> RuntimeResult<&mut BufWriter<File>> {
-        match self { Self::Writer(file) => Ok(file), Self::Reader(_) => Err(RuntimeError::new("Replay archive is not writable")) }
+        match self {
+            Self::Writer(file) => Ok(file),
+            Self::Reader(_) => Err(RuntimeError::new("Replay archive is not writable")),
+        }
     }
     fn flush(&mut self) -> std::io::Result<()> {
-        match self { Self::Writer(file) => file.flush(), Self::Reader(_) => Ok(()) }
+        match self {
+            Self::Writer(file) => file.flush(),
+            Self::Reader(_) => Ok(()),
+        }
     }
     fn at_end(&mut self) -> RuntimeResult<bool> {
         let reader = self.reader()?;
-        let length = reader.get_ref().metadata()
-            .map_err(|error| RuntimeError::new("Replay metadata failed").with_context(&error.to_string()))?.len();
-        let position = reader.stream_position()
+        let length = reader
+            .get_ref()
+            .metadata()
+            .map_err(|error| RuntimeError::new("Replay metadata failed").with_context(&error.to_string()))?
+            .len();
+        let position = reader
+            .stream_position()
             .map_err(|error| RuntimeError::new("Replay position failed").with_context(&error.to_string()))?;
         Ok(position >= length)
     }
 }
 
 unsafe fn archive_from_handle<'a>(raw: *mut c_void) -> Option<&'a mut ReplayArchive> {
-    if raw.is_null() || raw.addr() & ARCHIVE_TAG_MASK != ARCHIVE_TAG { return None; }
+    if raw.is_null() || raw.addr() & ARCHIVE_TAG_MASK != ARCHIVE_TAG {
+        return None;
+    }
     // SAFETY: only the tagged handle created by this module is dereferenced.
     Some(unsafe { &mut *raw.map_addr(|address| address & !ARCHIVE_TAG_MASK).cast::<ReplayArchive>() })
 }
 
-
 unsafe fn delete_archive(raw: *mut c_void) -> RuntimeResult<()> {
-    if raw.is_null() { return Ok(()); }
+    if raw.is_null() {
+        return Ok(());
+    }
     let archive = unsafe { archive_from_handle(raw) }
         .ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
-    archive.file.flush()
+    archive
+        .file
+        .flush()
         .map_err(|error| RuntimeError::new("Replay file flush failed").with_context(&error.to_string()))?;
     // SAFETY: raw is the tagged Box allocation installed in FReplay::file_ar.
-    unsafe { drop(Box::from_raw(raw.map_addr(|address| address & !ARCHIVE_TAG_MASK).cast::<ReplayArchive>())); }
+    unsafe {
+        drop(Box::from_raw(raw.map_addr(|address| address & !ARCHIVE_TAG_MASK).cast::<ReplayArchive>()));
+    }
     Ok(())
 }
 
@@ -83,7 +103,9 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
         unsafe { log_file_name(self.0, ptr::addr_of!((*replay).file_name), "Already replaying: ") }
     }
     unsafe fn assign_file_name(&self, replay: *mut FReplay, input: *const c_void) -> RuntimeResult<()> {
-        if input.is_null() { return Err(RuntimeError::new("Null replay filename")); }
+        if input.is_null() {
+            return Err(RuntimeError::new("Null replay filename"));
+        }
         let name = unsafe { terminated_units(input) };
         let path = replay_path(self.0, name)?;
         let units = path_to_units(&path);
@@ -96,11 +118,21 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
         } else {
             OpenOptions::new().read(true).open(path)
         };
-        let Ok(file) = opened else { return Ok(ptr::null_mut()); };
-        let file = if record { ReplayFile::Writer(BufWriter::new(file)) } else { ReplayFile::Reader(BufReader::new(file)) };
+        let Ok(file) = opened else {
+            return Ok(ptr::null_mut());
+        };
+        let file = if record {
+            ReplayFile::Writer(BufWriter::new(file))
+        } else {
+            ReplayFile::Reader(BufReader::new(file))
+        };
         let base = Box::into_raw(Box::new(ReplayArchive {
-            file, consumed_frames: 0, first_tick_bits: None, url: String::new(),
-            seeded: false, completion_reported: false,
+            file,
+            consumed_frames: 0,
+            first_tick_bits: None,
+            url: String::new(),
+            seeded: false,
+            completion_reported: false,
         }));
         debug_assert_eq!(base.addr() & ARCHIVE_TAG_MASK, 0);
         Ok(base.map_addr(|address| address | ARCHIVE_TAG).cast::<c_void>())
@@ -117,7 +149,8 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
         assign(self.0, unsafe { ptr::addr_of_mut!((*replay).url_str) }, text)
     }
     unsafe fn serialize_url(&self, raw: *mut c_void, replay: *mut FReplay) -> RuntimeResult<()> {
-        let archive = unsafe { archive_from_handle(raw) }.ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
+        let archive = unsafe { archive_from_handle(raw) }
+            .ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
         if unsafe { super::net_replay::recording(replay) } {
             let text = unsafe { string_slice(ptr::addr_of!((*replay).url_str))? };
             fstring_to_wire(text, archive.file.writer()?)
@@ -126,36 +159,49 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
             assign(self.0, unsafe { ptr::addr_of_mut!((*replay).url_str) }, &text)
         }
     }
-    unsafe fn log_cannot_open(&self, replay: *mut FReplay, _log: *mut c_void, record: bool) -> RuntimeResult<()> {
+    unsafe fn log_cannot_open(
+        &self,
+        replay: *mut FReplay,
+        _log: *mut c_void,
+        record: bool,
+    ) -> RuntimeResult<()> {
         let prefix = if record { "Cannot create file " } else { "Cannot open file " };
         unsafe { log_file_name(self.0, ptr::addr_of!((*replay).file_name), prefix) }
     }
-    unsafe fn delete(&self, archive: *mut c_void) -> RuntimeResult<()> { unsafe { delete_archive(archive) } }
+    unsafe fn delete(&self, archive: *mut c_void) -> RuntimeResult<()> {
+        unsafe { delete_archive(archive) }
+    }
     unsafe fn at_end(&self, raw: *mut c_void) -> RuntimeResult<bool> {
-        let archive = unsafe { archive_from_handle(raw) }.ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
+        let archive = unsafe { archive_from_handle(raw) }
+            .ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
         let ended = archive.file.at_end()?;
-        if ended && archive.seeded && !archive.completion_reported
-            && let Some(first_tick_bits) = archive.first_tick_bits {
-                let message = format!(
-                    "<HP2_REPLAY> url={} frames={} first_tick_bits={first_tick_bits:08x} seed=1 status=consumed",
-                    archive.url, archive.consumed_frames,
-                );
-                let category = self.0.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
-                let message: Vec<u32> = message.chars().map(u32::from).collect();
-                self.0.emit_log(category, &message)?;
-                archive.completion_reported = true;
-            }
+        if ended
+            && archive.seeded
+            && !archive.completion_reported
+            && let Some(first_tick_bits) = archive.first_tick_bits
+        {
+            let message = format!(
+                "<HP2_REPLAY> url={} frames={} first_tick_bits={first_tick_bits:08x} seed=1 status=consumed",
+                archive.url, archive.consumed_frames,
+            );
+            let category = self.0.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
+            let message: Vec<u32> = message.chars().map(u32::from).collect();
+            self.0.emit_log(category, &message)?;
+            archive.completion_reported = true;
+        }
         Ok(ended)
     }
     unsafe fn serialize_input(&self, raw: *mut c_void, event: *mut FReplayInputEvent) -> RuntimeResult<()> {
-        let archive = unsafe { archive_from_handle(raw) }.ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
+        let archive = unsafe { archive_from_handle(raw) }
+            .ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
         match &mut archive.file {
             ReplayFile::Writer(file) => write_input(file, unsafe { *event }),
             ReplayFile::Reader(file) => {
                 read_input(file, event)?;
-                if unsafe { (*event).i_key == super::net_replay::IK_PLAY
-                    && (*event).state == super::net_replay::IST_AXIS }
-                {
+                if unsafe {
+                    (*event).i_key == super::net_replay::IK_PLAY
+                        && (*event).state == super::net_replay::IST_AXIS
+                } {
                     archive.consumed_frames += 1;
                     archive.first_tick_bits.get_or_insert(unsafe { (*event).delta.to_bits() });
                 }
@@ -164,8 +210,12 @@ impl super::net_replay::ReplayOps for OwnerOps<'_> {
         }
     }
     unsafe fn flush(&self, raw: *mut c_void) -> RuntimeResult<()> {
-        let archive = unsafe { archive_from_handle(raw) }.ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
-        archive.file.flush().map_err(|error| RuntimeError::new("Replay file flush failed").with_context(&error.to_string()))
+        let archive = unsafe { archive_from_handle(raw) }
+            .ok_or_else(|| RuntimeError::new("Invalid FReplay archive tag"))?;
+        archive
+            .file
+            .flush()
+            .map_err(|error| RuntimeError::new("Replay file flush failed").with_context(&error.to_string()))
     }
     unsafe fn reseed(&self) -> RuntimeResult<()> {
         hp2_core::rng_private::srand(1);
@@ -244,11 +294,9 @@ fn fstring_to_wire(text: &[u32], file: &mut impl Write) -> RuntimeResult<()> {
         write_all(file, &[byte])?;
         Ok::<u8, RuntimeError>(byte)
     })?;
-    fstring_archive::encode_utf32(text, length > 0, |kind, unit| {
-        match kind {
-            FStringWireUnit::Ansi => write_all(file, &[unit as u8]),
-            FStringWireUnit::Utf16 => write_all(file, &unit.to_le_bytes()),
-        }
+    fstring_archive::encode_utf32(text, length > 0, |kind, unit| match kind {
+        FStringWireUnit::Ansi => write_all(file, &[unit as u8]),
+        FStringWireUnit::Utf16 => write_all(file, &unit.to_le_bytes()),
     })
 }
 
@@ -277,23 +325,29 @@ fn wire_to_fstring(file: &mut impl Read) -> RuntimeResult<Vec<u32>> {
 }
 
 fn write_all(file: &mut impl Write, bytes: &[u8]) -> RuntimeResult<()> {
-    file.write_all(bytes).map_err(|error| RuntimeError::new("Replay file write failed").with_context(&error.to_string()))
+    file.write_all(bytes)
+        .map_err(|error| RuntimeError::new("Replay file write failed").with_context(&error.to_string()))
 }
 fn read_exact(file: &mut impl Read, bytes: &mut [u8]) -> RuntimeResult<()> {
-    file.read_exact(bytes).map_err(|error| RuntimeError::new("Replay file read failed").with_context(&error.to_string()))
+    file.read_exact(bytes)
+        .map_err(|error| RuntimeError::new("Replay file read failed").with_context(&error.to_string()))
 }
 
 fn replay_path(_access: CoreAccess<'_>, name: &[u32]) -> RuntimeResult<PathBuf> {
     let mut full = String::new();
     let mut cursor = hp2_core::unix_identity::user_dir();
-    if cursor.is_null() { return Err(RuntimeError::new("Replay user directory is unavailable")); }
+    if cursor.is_null() {
+        return Err(RuntimeError::new("Replay user directory is unavailable"));
+    }
     while unsafe { *cursor } != 0 {
         let unit = unsafe { *cursor } as u32;
         full.push(char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid replay user directory"))?);
         cursor = unsafe { cursor.add(1) };
     }
     for &unit in name {
-        if unit == 0 { break; }
+        if unit == 0 {
+            break;
+        }
         full.push(char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid replay filename"))?);
     }
     full.push_str(".rep");
@@ -305,7 +359,9 @@ fn replay_path(_access: CoreAccess<'_>, name: &[u32]) -> RuntimeResult<PathBuf> 
 /// # Safety
 /// `replay` must point to writable, zero-initialized FReplay FString members.
 pub unsafe fn construct(_access: CoreAccess<'_>, replay: *mut FReplay) -> RuntimeResult<()> {
-    if replay.is_null() { return Err(RuntimeError::new("Null FReplay")); }
+    if replay.is_null() {
+        return Err(RuntimeError::new("Null FReplay"));
+    }
     unsafe {
         (*replay).file_ar = ptr::null_mut();
         (*replay).b_recording = 0;
@@ -327,14 +383,22 @@ pub unsafe fn destroy(access: CoreAccess<'_>, replay: *mut FReplay) -> RuntimeRe
             // must be released before the FReplay storage goes away.
             if archive_from_handle((*replay).file_ar).is_some() {
                 let raw = (*replay).file_ar;
-                drop(Box::from_raw(raw.map_addr(|address| address & !ARCHIVE_TAG_MASK).cast::<ReplayArchive>()));
+                drop(Box::from_raw(
+                    raw.map_addr(|address| address & !ARCHIVE_TAG_MASK).cast::<ReplayArchive>(),
+                ));
                 (*replay).file_ar = ptr::null_mut();
             }
         }
         if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).url_str))
-            && first_error.is_none() { first_error = Some(error); }
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
         if let Err(error) = access.destroy_owned_fstring(ptr::addr_of_mut!((*replay).file_name))
-            && first_error.is_none() { first_error = Some(error); }
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
     }
     first_error.map_or(Ok(()), Err)
 }
@@ -343,7 +407,13 @@ pub unsafe fn destroy(access: CoreAccess<'_>, replay: *mut FReplay) -> RuntimeRe
 ///
 /// # Safety
 /// `replay`, input name storage, and optional URL storage must remain valid for this call.
-pub unsafe fn open_file(access: CoreAccess<'_>, replay: *mut FReplay, input_name: *const u32, record: bool, start_url: *const u32) -> RuntimeResult<bool> {
+pub unsafe fn open_file(
+    access: CoreAccess<'_>,
+    replay: *mut FReplay,
+    input_name: *const u32,
+    record: bool,
+    start_url: *const u32,
+) -> RuntimeResult<bool> {
     let opened = unsafe {
         super::net_replay::open_file_with(
             replay,
@@ -358,8 +428,8 @@ pub unsafe fn open_file(access: CoreAccess<'_>, replay: *mut FReplay, input_name
         let archive = unsafe { archive_from_handle((*replay).file_ar) }
             .ok_or_else(|| RuntimeError::new("Replay archive unavailable after opening"))?;
         let url = unsafe { string_slice(ptr::addr_of!((*replay).url_str))? };
-        archive.url = url.iter().take_while(|&&unit| unit != 0)
-            .filter_map(|&unit| char::from_u32(unit)).collect();
+        archive.url =
+            url.iter().take_while(|&&unit| unit != 0).filter_map(|&unit| char::from_u32(unit)).collect();
         archive.seeded = true;
     }
     Ok(opened)
@@ -381,7 +451,11 @@ pub unsafe fn stop(access: CoreAccess<'_>, replay: *mut FReplay) -> RuntimeResul
 /// Serializes a frame delta and updates replay frame/pause counters.
 /// # Safety
 /// `replay` and `tick_delta` are live writable values; the archive is owner-managed.
-pub unsafe fn serialize_frame_tick(access: CoreAccess<'_>, replay: *mut FReplay, tick_delta: *mut f32) -> RuntimeResult<bool> {
+pub unsafe fn serialize_frame_tick(
+    access: CoreAccess<'_>,
+    replay: *mut FReplay,
+    tick_delta: *mut f32,
+) -> RuntimeResult<bool> {
     unsafe { super::net_replay::serialize_tick_with(replay, &OwnerOps(access), tick_delta) }
 }
 
@@ -389,7 +463,9 @@ fn write_input(file: &mut BufWriter<File>, event: FReplayInputEvent) -> RuntimeR
     let key = event.i_key as u8;
     let state = super::net_replay_wire::encode_state(event.state as u8, event.delta);
     write_all(file, &[key, state])?;
-    if super::net_replay_wire::has_delta(state) { write_all(file, &event.delta.to_le_bytes())?; }
+    if super::net_replay_wire::has_delta(state) {
+        write_all(file, &event.delta.to_le_bytes())?;
+    }
     Ok(())
 }
 
@@ -401,7 +477,9 @@ fn read_input(file: &mut BufReader<File>, event: *mut FReplayInputEvent) -> Runt
         let mut bytes = [0; 4];
         read_exact(file, &mut bytes)?;
         f32::from_le_bytes(bytes)
-    } else { 0.0 };
+    } else {
+        0.0
+    };
     unsafe {
         (*event).i_key = i32::from(wire[0]);
         (*event).state = i32::from(super::net_replay_wire::decode_action(state));
@@ -413,14 +491,24 @@ fn read_input(file: &mut BufReader<File>, event: *mut FReplayInputEvent) -> Runt
 /// Serializes an input event, returning true while input belongs to the replay frame.
 /// # Safety
 /// `replay` and `event` are live; an active archive belongs to this owner.
-pub unsafe fn serialize_frame_input(access: CoreAccess<'_>, replay: *mut FReplay, event: *mut FReplayInputEvent) -> RuntimeResult<bool> {
+pub unsafe fn serialize_frame_input(
+    access: CoreAccess<'_>,
+    replay: *mut FReplay,
+    event: *mut FReplayInputEvent,
+) -> RuntimeResult<bool> {
     unsafe { super::net_replay::serialize_input_with(replay, &OwnerOps(access), event) }
 }
 
 /// Serializes a write-only event using the native input-event wire format.
 /// # Safety
 /// `replay` is a live FReplay with an owner-managed archive when active.
-pub unsafe fn serialize_frame_input_write(access: CoreAccess<'_>, replay: *mut FReplay, key: i32, state: i32, delta: f32) -> RuntimeResult<bool> {
+pub unsafe fn serialize_frame_input_write(
+    access: CoreAccess<'_>,
+    replay: *mut FReplay,
+    key: i32,
+    state: i32,
+    delta: f32,
+) -> RuntimeResult<bool> {
     let mut event = FReplayInputEvent { i_key: key, state, delta };
     unsafe { serialize_frame_input(access, replay, &mut event) }
 }
@@ -429,30 +517,41 @@ pub unsafe fn serialize_frame_input_write(access: CoreAccess<'_>, replay: *mut F
 ///
 /// # Safety
 /// `replay` must point to a live, readable `FReplay`.
-pub unsafe fn recording(replay: *const FReplay) -> bool { unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording != 0 } }
+pub unsafe fn recording(replay: *const FReplay) -> bool {
+    unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording != 0 }
+}
 /// Returns whether the active archive is replaying.
 ///
 /// # Safety
 /// `replay` must point to a live, readable `FReplay`.
-pub unsafe fn replaying(replay: *const FReplay) -> bool { unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording == 0 } }
+pub unsafe fn replaying(replay: *const FReplay) -> bool {
+    unsafe { !(*replay).file_ar.is_null() && (*replay).b_recording == 0 }
+}
 /// Returns whether the current input event belongs to replay playback.
 ///
 /// # Safety
 /// `replay` points to a live `FReplay`.
-pub unsafe fn in_replay(replay: *const FReplay) -> bool { unsafe { (*replay).b_in_replay != 0 } }
+pub unsafe fn in_replay(replay: *const FReplay) -> bool {
+    unsafe { (*replay).b_in_replay != 0 }
+}
 
 /// Returns the current frame number.
 ///
 /// # Safety
 /// `replay` points to a live `FReplay`.
-pub unsafe fn frame_num(replay: *const FReplay) -> i32 { unsafe { (*replay).frame_num } }
+pub unsafe fn frame_num(replay: *const FReplay) -> i32 {
+    unsafe { (*replay).frame_num }
+}
 
 /// Sets pause state and the remaining replay pause count.
 ///
 /// # Safety
 /// `replay` points to a live `FReplay`.
 pub unsafe fn pause(replay: *mut FReplay, paused: bool, count: i32) {
-    unsafe { (*replay).b_paused = paused as u8; (*replay).pause_count = count; }
+    unsafe {
+        (*replay).b_paused = paused as u8;
+        (*replay).pause_count = count;
+    }
 }
 
 /// Returns native pause state (`bPaused && PauseCount == 0`).

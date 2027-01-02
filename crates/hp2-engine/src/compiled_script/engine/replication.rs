@@ -23,48 +23,100 @@ const NETMODE_WARNING_PC: i32 = 0x107;
 const NETMODE_WARNING_PROPERTY: &str = "Level";
 
 #[inline]
-fn actor(site: &ReplicationSite<'_>) -> *const AActor { site.object().cast() }
+fn actor(site: &ReplicationSite<'_>) -> *const AActor {
+    site.object().cast()
+}
 
-#[inline] unsafe fn role_authority(a: *const AActor) -> bool { unsafe { (*a).role == ROLE_AUTHORITY } }
-#[inline] unsafe fn role_below_authority(a: *const AActor) -> bool { unsafe { (*a).role < ROLE_AUTHORITY } }
-#[inline] unsafe fn remote_autonomous(a: *const AActor) -> bool { unsafe { (*a).remote_role == ROLE_AUTONOMOUS_PROXY } }
-#[inline] unsafe fn remote_simulated(a: *const AActor) -> bool { unsafe { (*a).remote_role == ROLE_SIMULATED_PROXY } }
-#[inline] unsafe fn remote_at_least_simulated(a: *const AActor) -> bool { unsafe { (*a).remote_role >= ROLE_SIMULATED_PROXY } }
-#[inline] unsafe fn remote_at_most_simulated(a: *const AActor) -> bool { unsafe { (*a).remote_role <= ROLE_SIMULATED_PROXY } }
-#[inline] unsafe fn remote_below_simulated(a: *const AActor) -> bool { unsafe { (*a).remote_role < ROLE_SIMULATED_PROXY } }
-#[inline] unsafe fn net_owner(a: *const AActor) -> bool { unsafe { (*a).b_net_owner() } }
-#[inline] unsafe fn net_initial(a: *const AActor) -> bool { unsafe { (*a).b_net_initial() } }
-#[inline] unsafe fn demo_recording(a: *const AActor) -> bool { unsafe { (*a).b_demo_recording() } }
-#[inline] unsafe fn simulated_pawn(a: *const AActor) -> bool { unsafe { (*a).b_simulated_pawn() } }
-#[inline] unsafe fn client_anim(a: *const AActor) -> bool { unsafe { (*a).b_client_anim() } }
-#[inline] unsafe fn carried_item(a: *const AActor) -> bool { unsafe { (*a).b_carried_item() } }
+#[inline]
+unsafe fn role_authority(a: *const AActor) -> bool {
+    unsafe { (*a).role == ROLE_AUTHORITY }
+}
+#[inline]
+unsafe fn role_below_authority(a: *const AActor) -> bool {
+    unsafe { (*a).role < ROLE_AUTHORITY }
+}
+#[inline]
+unsafe fn remote_autonomous(a: *const AActor) -> bool {
+    unsafe { (*a).remote_role == ROLE_AUTONOMOUS_PROXY }
+}
+#[inline]
+unsafe fn remote_simulated(a: *const AActor) -> bool {
+    unsafe { (*a).remote_role == ROLE_SIMULATED_PROXY }
+}
+#[inline]
+unsafe fn remote_at_least_simulated(a: *const AActor) -> bool {
+    unsafe { (*a).remote_role >= ROLE_SIMULATED_PROXY }
+}
+#[inline]
+unsafe fn remote_at_most_simulated(a: *const AActor) -> bool {
+    unsafe { (*a).remote_role <= ROLE_SIMULATED_PROXY }
+}
+#[inline]
+unsafe fn remote_below_simulated(a: *const AActor) -> bool {
+    unsafe { (*a).remote_role < ROLE_SIMULATED_PROXY }
+}
+#[inline]
+unsafe fn net_owner(a: *const AActor) -> bool {
+    unsafe { (*a).b_net_owner() }
+}
+#[inline]
+unsafe fn net_initial(a: *const AActor) -> bool {
+    unsafe { (*a).b_net_initial() }
+}
+#[inline]
+unsafe fn demo_recording(a: *const AActor) -> bool {
+    unsafe { (*a).b_demo_recording() }
+}
+#[inline]
+unsafe fn simulated_pawn(a: *const AActor) -> bool {
+    unsafe { (*a).b_simulated_pawn() }
+}
+#[inline]
+unsafe fn client_anim(a: *const AActor) -> bool {
+    unsafe { (*a).b_client_anim() }
+}
+#[inline]
+unsafe fn carried_item(a: *const AActor) -> bool {
+    unsafe { (*a).b_carried_item() }
+}
 /// `!bDemoRecording || (bClientDemoRecording && bClientDemoNetFunc)`.
-#[inline] unsafe fn demo_net_func(a: *const AActor) -> bool {
+#[inline]
+unsafe fn demo_net_func(a: *const AActor) -> bool {
     unsafe { !(*a).b_demo_recording() || ((*a).b_client_demo_recording() && (*a).b_client_demo_net_func()) }
 }
 /// `!bNetOwner || !bClientAnim`.
-#[inline] unsafe fn not_owner_anim(a: *const AActor) -> bool { unsafe { !net_owner(a) || !client_anim(a) } }
+#[inline]
+unsafe fn not_owner_anim(a: *const AActor) -> bool {
+    unsafe { !net_owner(a) || !client_anim(a) }
+}
 /// `(bNetInitial || bSimulatedPawn) || RemoteRole < ROLE_SimulatedProxy`.
-#[inline] unsafe fn initial_or_simulated(a: *const AActor) -> bool {
+#[inline]
+unsafe fn initial_or_simulated(a: *const AActor) -> bool {
     unsafe { (net_initial(a) || simulated_pawn(a)) || remote_below_simulated(a) }
 }
 
 /// The original `IsA` name test: class-chain names compared by name index.
 unsafe fn is_a_named(site: &ReplicationSite<'_>, name: &str) -> RuntimeResult<bool> {
     let wanted = site.access().intern_str(name, FindName::Find)?;
-    if wanted == 0 { return Ok(false); }
+    if wanted == 0 {
+        return Ok(false);
+    }
     // SAFETY: the receiver is a live instance; its class chain is canonical metadata.
     unsafe {
         let mut class = (*site.object()).class.cast::<UClass>();
         while !class.is_null() {
-            if i32::from_ne_bytes((*class.cast::<UObject>()).name) == wanted { return Ok(true); }
+            if i32::from_ne_bytes((*class.cast::<UObject>()).name) == wanted {
+                return Ok(true);
+            }
             class = (*class.cast::<UField>()).super_field.cast();
         }
     }
     Ok(false)
 }
 
-const fn flag(value: bool) -> u32 { value as u32 }
+const fn flag(value: bool) -> u32 {
+    value as u32
+}
 
 macro_rules! predicate {
     ($name:ident, |$a:ident| $body:expr) => {
@@ -91,13 +143,19 @@ predicate!(pawn_owner_player_initial_or_demo, |a| {
     let pawn = a.cast::<APawn>();
     (((net_owner(a) && (*pawn).b_is_player()) && net_initial(a)) && role_authority(a)) || demo_recording(a)
 });
-predicate!(instigator_and_authority, |a| ((*a).b_replicate_instigator() && remote_at_least_simulated(a)) && role_authority(a));
+predicate!(instigator_and_authority, |a| ((*a).b_replicate_instigator() && remote_at_least_simulated(a))
+    && role_authority(a));
 predicate!(authority_and_animation_owner, |a| role_authority(a) && not_owner_anim(a));
-predicate!(ambient_sound_and_animation_owner, |a| (!(*a).ambient_sound.is_null() && role_authority(a)) && not_owner_anim(a));
-predicate!(collision_and_authority, |a| ((*a).b_collide_actors() || (*a).b_collide_world()) && role_authority(a));
-predicate!(carried_initial_and_authority, |a| (!carried_item(a) && initial_or_simulated(a)) && role_authority(a));
+predicate!(ambient_sound_and_animation_owner, |a| (!(*a).ambient_sound.is_null() && role_authority(a))
+    && not_owner_anim(a));
+predicate!(collision_and_authority, |a| ((*a).b_collide_actors() || (*a).b_collide_world())
+    && role_authority(a));
+predicate!(carried_initial_and_authority, |a| (!carried_item(a) && initial_or_simulated(a))
+    && role_authority(a));
 predicate!(carried_mesh_or_brush_and_authority, |a| {
-    ((!carried_item(a) && ((*a).draw_type == DT_MESH || (*a).draw_type == DT_BRUSH)) && initial_or_simulated(a)) && role_authority(a)
+    ((!carried_item(a) && ((*a).draw_type == DT_MESH || (*a).draw_type == DT_BRUSH))
+        && initial_or_simulated(a))
+        && role_authority(a)
 });
 predicate!(simulated_fall_or_proxy_motion, |a| {
     (*a).b_sim_fall() || ((remote_simulated(a) && (net_initial(a) || simulated_pawn(a))) || (*a).b_is_mover())
@@ -110,7 +168,8 @@ predicate!(mesh_animation, |a| {
     (*a).draw_type == DT_MESH && ((remote_at_most_simulated(a) && not_owner_anim(a)) || demo_recording(a))
 });
 predicate!(visible_sprite_and_authority, |a| {
-    (((*a).draw_type == DT_SPRITE && !(*a).b_hidden()) && (!(*a).b_only_owner_see() || net_owner(a))) && role_authority(a)
+    (((*a).draw_type == DT_SPRITE && !(*a).b_hidden()) && (!(*a).b_only_owner_see() || net_owner(a)))
+        && role_authority(a)
 });
 predicate!(mesh_and_authority, |a| (*a).draw_type == DT_MESH && role_authority(a));
 predicate!(brush_and_authority, |a| (*a).draw_type == DT_BRUSH && role_authority(a));
@@ -130,7 +189,9 @@ pub(crate) unsafe fn pawn_demo_or_standalone_player(site: &ReplicationSite<'_>) 
             } else {
                 (*level).net_mode == NM_STANDALONE
             };
-            if !(standalone && is_a_named(site, "PlayerPawn")?) { return Ok(0); }
+            if !(standalone && is_a_named(site, "PlayerPawn")?) {
+                return Ok(0);
+            }
         }
         Ok(flag(role_authority(a)))
     }

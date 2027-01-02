@@ -46,18 +46,10 @@ unsafe fn read(text: *const u32) -> String {
 }
 unsafe fn set_fstring(string: *mut TArrayRaw, text: &str) {
     let raw = if text.is_empty() {
-        TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        }
+        TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }
     } else {
         let len = text.chars().count() as i32 + 1;
-        TArrayRaw {
-            data: keep(text).cast_mut().cast(),
-            num: len,
-            max: len,
-        }
+        TArrayRaw { data: keep(text).cast_mut().cast(), num: len, max: len }
     };
     unsafe { ptr::write_unaligned(string, raw) };
 }
@@ -69,32 +61,20 @@ unsafe fn set_ops(url: *mut c_void, ops: &[&str]) {
     for (slot, op) in storage.iter_mut().zip(ops) {
         unsafe { set_fstring(slot, op) };
     }
-    let raw = TArrayRaw {
-        data: storage.as_mut_ptr().cast(),
-        num: ops.len() as i32,
-        max: 8,
-    };
+    let raw = TArrayRaw { data: storage.as_mut_ptr().cast(), num: ops.len() as i32, max: 8 };
     OPS.with(|arrays| arrays.borrow_mut().push(storage));
     unsafe { ptr::write_unaligned(url_ops(url), raw) };
 }
 unsafe fn get_ops(url: *mut c_void) -> Vec<String> {
     let ops = unsafe { ptr::read_unaligned(url_ops(url)) };
-    (0..ops.num as usize)
-        .map(|i| unsafe { get_fstring(ops.data.cast::<TArrayRaw>().add(i)) })
-        .collect()
+    (0..ops.num as usize).map(|i| unsafe { get_fstring(ops.data.cast::<TArrayRaw>().add(i)) }).collect()
 }
 /// `TArray::Remove(index)` on a mock array of `size`-byte elements.
 unsafe fn remove(array: *mut TArrayRaw, index: i32, size: usize) {
     let mut raw = unsafe { ptr::read_unaligned(array) };
     let data = raw.data.cast::<u8>();
     let tail = (raw.num - index - 1) as usize * size;
-    unsafe {
-        ptr::copy(
-            data.add((index as usize + 1) * size),
-            data.add(index as usize * size),
-            tail,
-        )
-    };
+    unsafe { ptr::copy(data.add((index as usize + 1) * size), data.add(index as usize * size), tail) };
     raw.num -= 1;
     unsafe { ptr::write_unaligned(array, raw) };
 }
@@ -123,11 +103,7 @@ unsafe extern "C" fn check_failed(expr: *const c_char, line: i32) -> i32 {
 }
 unsafe extern "C" fn localize_error(key: *const c_char, result: *mut *const u32) -> i32 {
     let key = unsafe { CStr::from_ptr(key) }.to_str().unwrap();
-    let text = if key == "DownloadFailed" {
-        "failed %s: %s".to_owned()
-    } else {
-        format!("<{key}>")
-    };
+    let text = if key == "DownloadFailed" { "failed %s: %s".to_owned() } else { format!("<{key}>") };
     unsafe { *result = keep(&text) };
     0
 }
@@ -141,11 +117,7 @@ unsafe extern "C" fn fstring_printf_texts(
     first: *const u32,
     second: *const u32,
 ) -> i32 {
-    let text = unsafe {
-        read(format)
-            .replacen("%s", &read(first), 1)
-            .replacen("%s", &read(second), 1)
-    };
+    let text = unsafe { read(format).replacen("%s", &read(first), 1).replacen("%s", &read(second), 1) };
     unsafe { set_fstring(string.cast(), &text) };
     0
 }
@@ -175,11 +147,7 @@ unsafe extern "C" fn construct_driver(class: *mut c_void, result: *mut *mut c_vo
 thread_local! {
     static PENDING_DRIVER: Cell<usize> = const { Cell::new(0) };
 }
-unsafe extern "C" fn driver_init_connect(
-    driver: *mut c_void,
-    pending: *mut c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn driver_init_connect(driver: *mut c_void, pending: *mut c_void, result: *mut i32) -> i32 {
     assert_eq!(unsafe { net_driver(pending) }, driver);
     unsafe { *result = INIT_RESULT.with(Cell::get) };
     0
@@ -234,23 +202,13 @@ unsafe extern "C" fn download_info_add_zeroed(conn: *mut c_void, result: *mut i3
 unsafe extern "C" fn download_info_remove(conn: *mut c_void, index: i32) -> i32 {
     note(format!("remove-download-info {index}"));
     unsafe {
-        remove(
-            ptr::addr_of_mut!((*connection(conn)).download_info),
-            index,
-            size_of::<FDownloadInfo>(),
-        )
+        remove(ptr::addr_of_mut!((*connection(conn)).download_info), index, size_of::<FDownloadInfo>())
     };
     0
 }
 unsafe extern "C" fn load_download_class(name: *const u32, result: *mut *mut c_void) -> i32 {
     let known = unsafe { read(name) } == "IpDrv.HTTPDownload";
-    unsafe {
-        *result = if known {
-            0xd1 as *mut c_void
-        } else {
-            ptr::null_mut()
-        }
-    };
+    unsafe { *result = if known { 0xd1 as *mut c_void } else { ptr::null_mut() } };
     0
 }
 unsafe extern "C" fn package_list_add(map: *mut c_void, result: *mut i32) -> i32 {
@@ -266,13 +224,7 @@ unsafe extern "C" fn package_list_add(map: *mut c_void, result: *mut i32) -> i32
 }
 unsafe extern "C" fn package_list_remove(map: *mut c_void, index: i32) -> i32 {
     note(format!("remove-package {index}"));
-    unsafe {
-        remove(
-            ptr::addr_of_mut!((*map.cast::<UPackageMap>()).list),
-            index,
-            size_of::<FPackageInfo>(),
-        )
-    };
+    unsafe { remove(ptr::addr_of_mut!((*map.cast::<UPackageMap>()).list), index, size_of::<FPackageInfo>()) };
     0
 }
 /// A mock package is its own NUL-terminated name.
@@ -302,21 +254,10 @@ unsafe extern "C" fn dll_ext(result: *mut *const u32) -> i32 {
 unsafe extern "C" fn file_size(filename: *const u32, result: *mut i32) -> i32 {
     let filename = unsafe { read(filename) };
     note(format!("file-size {filename}"));
-    unsafe {
-        *result = if filename.starts_with("Native") {
-            10
-        } else {
-            -1
-        }
-    };
+    unsafe { *result = if filename.starts_with("Native") { 10 } else { -1 } };
     0
 }
-unsafe extern "C" fn parse_int(
-    text: *const u32,
-    key: *const u32,
-    value: *mut i32,
-    parsed: *mut i32,
-) -> i32 {
+unsafe extern "C" fn parse_int(text: *const u32, key: *const u32, value: *mut i32, parsed: *mut i32) -> i32 {
     let found_value = unsafe { find(text, key) };
     if let Some(v) = &found_value {
         unsafe { *value = v.parse().unwrap() };
@@ -401,16 +342,10 @@ unsafe extern "C" fn url_copy_scope(
         let mut copy: FURL = ptr::read(url.cast());
         let copy_ptr = (&raw mut copy).cast::<c_void>();
         let ops = get_ops(url);
-        set_ops(
-            copy_ptr,
-            &ops.iter().map(String::as_str).collect::<Vec<_>>(),
-        );
+        set_ops(copy_ptr, &ops.iter().map(String::as_str).collect::<Vec<_>>());
         note("url-copy".to_owned());
         let status = resume(context, copy_ptr);
-        note(format!(
-            "url-copy-end host={:?}",
-            get_fstring(ptr::addr_of!(copy.host))
-        ));
+        note(format!("url-copy-end host={:?}", get_fstring(ptr::addr_of!(copy.host))));
         status
     }
 }
@@ -447,11 +382,7 @@ unsafe extern "C" fn url_add_option(url: *mut c_void, text: *const u32) -> i32 {
     }
     0
 }
-unsafe extern "C" fn engine_challenge_response(
-    engine: *mut c_void,
-    challenge: i32,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn engine_challenge_response(engine: *mut c_void, challenge: i32, result: *mut i32) -> i32 {
     assert_eq!(engine as usize, ENGINE);
     unsafe { *result = challenge * 2 };
     0
@@ -542,16 +473,8 @@ impl World {
             _packages: Vec::with_capacity(8),
             _downloads: Vec::with_capacity(8),
         };
-        world.map.list = TArrayRaw {
-            data: world._packages.as_mut_ptr().cast(),
-            num: 0,
-            max: 8,
-        };
-        world.conn.download_info = TArrayRaw {
-            data: world._downloads.as_mut_ptr().cast(),
-            num: 0,
-            max: 8,
-        };
+        world.map.list = TArrayRaw { data: world._packages.as_mut_ptr().cast(), num: 0, max: 8 };
+        world.conn.download_info = TArrayRaw { data: world._downloads.as_mut_ptr().cast(), num: 0, max: 8 };
         world.conn.package_map = (&raw mut *world.map).cast();
         world.conn.state = 3;
         world.driver.server_connection = world.conn();
@@ -594,10 +517,7 @@ impl World {
     }
 }
 
-unsafe fn value_of(
-    leaf: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32,
-    object: *mut c_void,
-) -> i32 {
+unsafe fn value_of(leaf: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32, object: *mut c_void) -> i32 {
     let mut out = 0;
     assert_eq!(unsafe { leaf(object, &mut out) }, 0);
     out
@@ -612,27 +532,14 @@ fn constructor_sends_hello_or_discards_the_driver() {
     unsafe { constructor(&s, world.this()).unwrap() };
     assert_eq!(
         take_log(),
-        [
-            "load-driver ini:Engine.Engine.NetworkDevice",
-            "send HELLO REVISION=0 MINVER=400 VER=433",
-            "flush"
-        ]
+        ["load-driver ini:Engine.Engine.NetworkDevice", "send HELLO REVISION=0 MINVER=400 VER=433", "flush"]
     );
     assert_eq!(world.error(), "");
-    assert_eq!(
-        unsafe { net_driver(world.this()) },
-        (&raw mut *world.driver).cast()
-    );
+    assert_eq!(unsafe { net_driver(world.this()) }, (&raw mut *world.driver).cast());
 
     INIT_RESULT.with(|r| r.set(0));
     unsafe { constructor(&s, world.this()).unwrap() };
-    assert_eq!(
-        take_log(),
-        [
-            "load-driver ini:Engine.Engine.NetworkDevice",
-            "delete-driver"
-        ]
-    );
+    assert_eq!(take_log(), ["load-driver ini:Engine.Engine.NetworkDevice", "delete-driver"]);
     assert!(unsafe { net_driver(world.this()) }.is_null());
 }
 
@@ -642,13 +549,9 @@ fn received_text_requires_the_server_connection() {
     let mut world = World::new();
     let mut other: UNetConnection = unsafe { mem::zeroed() };
     let text = wide("FAILURE");
-    let result =
-        unsafe { notify_received_text(&s, world.this(), (&raw mut other).cast(), text.as_ptr()) };
+    let result = unsafe { notify_received_text(&s, world.this(), (&raw mut other).cast(), text.as_ptr()) };
     assert!(result.is_err());
-    assert_eq!(
-        take_log(),
-        ["check Connection==NetDriver->ServerConnection 87"]
-    );
+    assert_eq!(take_log(), ["check Connection==NetDriver->ServerConnection 87"]);
     assert_eq!(world.error(), "");
 }
 
@@ -657,10 +560,7 @@ fn upgrade_reports_which_side_is_outdated() {
     let mut world = World::new();
     world.receive("UPGRADE MINVER=500 VER=500").unwrap();
     assert_eq!(world.error(), "<ClientOutdated>");
-    assert_eq!(
-        take_log(),
-        ["devnet PendingLevel received: UPGRADE MINVER=500 VER=500"]
-    );
+    assert_eq!(take_log(), ["devnet PendingLevel received: UPGRADE MINVER=500 VER=500"]);
     world.receive("UPGRADE MINVER=433 VER=500").unwrap();
     assert_eq!(world.error(), "<ServerOutdated>");
     world.receive("FAILURE").unwrap();
@@ -671,26 +571,12 @@ fn upgrade_reports_which_side_is_outdated() {
 fn failcode_records_the_url_without_passwords() {
     let mut world = World::new();
     let url = world.url();
-    unsafe {
-        set_ops(
-            url,
-            &[
-                "Name=Harry",
-                "password=x",
-                "PASSWORD",
-                "Pass=1",
-                "PaSsWoRd=y",
-            ],
-        )
-    };
+    unsafe { set_ops(url, &["Name=Harry", "password=x", "PASSWORD", "Pass=1", "PaSsWoRd=y"]) };
     world.receive("FAILCODE NEEDPW").unwrap();
     let this = world.this();
     unsafe {
         assert_eq!(get_fstring(fail_code_slot(this)), "NEEDPW");
-        assert_eq!(
-            get_fstring(fail_url_slot(this)),
-            "host=;ops=Name=Harry,PASSWORD,Pass=1"
-        );
+        assert_eq!(get_fstring(fail_url_slot(this)), "host=;ops=Name=Harry,PASSWORD,Pass=1");
         // Only the copy loses its options.
         assert_eq!(get_ops(url).len(), 5);
     }
@@ -699,9 +585,7 @@ fn failcode_records_the_url_without_passwords() {
 #[test]
 fn uses_appends_package_info() {
     let mut world = World::new();
-    world
-        .receive("USES GUID=abc GEN=3 SIZE=1234 FLAGS=4294934529 PKG=Botpack FNAME=Botpack.u")
-        .unwrap();
+    world.receive("USES GUID=abc GEN=3 SIZE=1234 FLAGS=4294934529 PKG=Botpack FNAME=Botpack.u").unwrap();
     let info = unsafe { package_info((&raw mut *world.map).cast(), 0) };
     unsafe {
         assert_eq!(world.map.list.num, 1);
@@ -730,9 +614,7 @@ fn challenge_logs_in_with_the_partial_url() {
         set_fstring(ptr::addr_of_mut!((*url.cast::<FURL>()).host), "server");
         set_ops(url, &["game=Botpack.DM", "Name=Harry", "GAME=x"]);
     }
-    world
-        .receive("CHALLENGE VER=432 CHALLENGE=21 STATS=0")
-        .unwrap();
+    world.receive("CHALLENGE VER=432 CHALLENGE=21 STATS=0").unwrap();
     assert_eq!(world.conn.negotiated_ver, 432);
     assert_eq!(world.conn.challenge, 21);
     assert_eq!(
@@ -748,10 +630,7 @@ fn challenge_logs_in_with_the_partial_url() {
     );
     // Only the URL sent to the server loses its game options and host.
     assert_eq!(unsafe { get_ops(url) }, ["game=Botpack.DM", "Name=Harry", "GAME=x"]);
-    assert_eq!(
-        unsafe { get_fstring(ptr::addr_of!((*url.cast::<FURL>()).host)) },
-        "server"
-    );
+    assert_eq!(unsafe { get_fstring(ptr::addr_of!((*url.cast::<FURL>()).host)) }, "server");
 }
 
 #[test]
@@ -776,36 +655,25 @@ fn challenge_with_stats_adds_the_player_checksum() {
     assert_eq!(option(&mut world), "Checksum=NoChecksum");
 
     unsafe { set_fstring(secret, "secret") };
-    assert_eq!(
-        option(&mut world),
-        "Checksum=09433e1853385270b51511571e35eeca"
-    );
+    assert_eq!(option(&mut world), "Checksum=09433e1853385270b51511571e35eeca");
 
     unsafe {
         set_fstring(ptr::addr_of_mut!((*pri).player_name), "Harry");
         (*pawn).base.player_replication_info = pri.cast();
     }
-    assert_eq!(
-        option(&mut world),
-        "Checksum=8e6d5a81e5d3044fe3fe4885973cbc68"
-    );
+    assert_eq!(option(&mut world), "Checksum=8e6d5a81e5d3044fe3fe4885973cbc68");
 }
 
 #[test]
 fn dlmgr_keeps_only_loadable_download_classes() {
     let mut world = World::new();
-    world
-        .receive("DLMGR CLASS=IpDrv.HTTPDownload PARAMS=http://x COMPRESSION=1")
-        .unwrap();
+    world.receive("DLMGR CLASS=IpDrv.HTTPDownload PARAMS=http://x COMPRESSION=1").unwrap();
     world.receive("DLMGR CLASS=Missing.Download").unwrap();
     assert_eq!(world.conn.download_info.num, 1);
     let info = unsafe { download_info(world.conn(), 0) };
     unsafe {
         assert_eq!((*info).class as usize, 0xd1);
-        assert_eq!(
-            get_fstring(ptr::addr_of!((*info).class_name)),
-            "IpDrv.HTTPDownload"
-        );
+        assert_eq!(get_fstring(ptr::addr_of!((*info).class_name)), "IpDrv.HTTPDownload");
         assert_eq!(get_fstring(ptr::addr_of!((*info).params)), "http://x");
         assert_eq!((*info).compression, 1);
     }
@@ -822,9 +690,7 @@ fn welcome_rejects_a_package_that_may_not_download() {
     world.add_package("HaveCore", 0);
     world.add_package("Native", 0);
     world.add_package("Secret", 0);
-    world
-        .receive("WELCOME LEVEL=DM-Deck16 LONE=1 CHALLENGE=9")
-        .unwrap();
+    world.receive("WELCOME LEVEL=DM-Deck16 LONE=1 CHALLENGE=9").unwrap();
     assert_eq!(world.error(), "Downloading 'Secret' not allowed");
     assert_eq!(
         take_log(),
@@ -843,10 +709,7 @@ fn welcome_rejects_a_package_that_may_not_download() {
     assert_eq!(world.pending.base.success, 0);
     assert_eq!(world.pending.base.lone_player, 1);
     assert_eq!(world.conn.challenge, 9);
-    assert_eq!(
-        unsafe { get_fstring(ptr::addr_of!(world.url.map)) },
-        "DM-Deck16"
-    );
+    assert_eq!(unsafe { get_fstring(ptr::addr_of!(world.url.map)) }, "DM-Deck16");
 
     // A current server closes the socket itself.
     let mut world = World::new();
@@ -894,10 +757,7 @@ fn received_file_error_tries_the_next_method_then_reports() {
 
     let result = unsafe { notify_received_file(&s, this, conn, 1, error.as_ptr(), 0) };
     assert!(result.is_err());
-    assert_eq!(
-        take_log(),
-        ["check Connection->PackageMap->List.IsValidIndex(PackageIndex) 251"]
-    );
+    assert_eq!(take_log(), ["check Connection->PackageMap->List.IsValidIndex(PackageIndex) 251"]);
 }
 
 #[test]
@@ -947,13 +807,7 @@ fn tick_fails_a_closed_connection_once() {
     assert!(unsafe { tick(&s, this, 0.5) }.is_err());
     world.pending.base.net_driver = ptr::null_mut();
     assert!(unsafe { tick(&s, this, 0.5) }.is_err());
-    assert_eq!(
-        take_log(),
-        [
-            "check NetDriver->ServerConnection 313",
-            "check NetDriver 312"
-        ]
-    );
+    assert_eq!(take_log(), ["check NetDriver->ServerConnection 313", "check NetDriver 312"]);
 }
 
 #[test]

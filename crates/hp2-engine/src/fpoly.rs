@@ -93,11 +93,7 @@ pub(crate) fn safe_normal(v: FVector) -> FVector {
 /// `FVector::TransformVectorBy(Coords)`: each component is `self | axis`.
 #[inline]
 pub(crate) fn transform_vector_by(v: FVector, c: &FCoords) -> FVector {
-    FVector {
-        x: dot(v, c.x_axis),
-        y: dot(v, c.y_axis),
-        z: dot(v, c.z_axis),
-    }
+    FVector { x: dot(v, c.x_axis), y: dot(v, c.y_axis), z: dot(v, c.z_axis) }
 }
 
 /// `FPointPlaneDist(Point, PlaneBase, PlaneNormal) = (Point - PlaneBase) | PlaneNormal`.
@@ -114,22 +110,13 @@ pub(crate) fn plane_dot(plane: FPlane, p: FVector) -> f32 {
 
 #[inline]
 fn plane_xyz(plane: FPlane) -> FVector {
-    FVector {
-        x: plane.x,
-        y: plane.y,
-        z: plane.z,
-    }
+    FVector { x: plane.x, y: plane.y, z: plane.z }
 }
 
 /// `FPlane(InBase, InNormal)`: normal as XYZ, `W = InBase | InNormal`.
 #[inline]
 pub(crate) fn plane_from(base: FVector, normal: FVector) -> FPlane {
-    FPlane {
-        x: normal.x,
-        y: normal.y,
-        z: normal.z,
-        w: dot(base, normal),
-    }
+    FPlane { x: normal.x, y: normal.y, z: normal.z, w: dot(base, normal) }
 }
 
 #[inline]
@@ -149,19 +136,12 @@ pub(crate) fn points_are_same(p: FVector, q: FVector) -> bool {
 // The negated form is deliberate: a NaN difference must not return early, as in the original `if (x >= d) return 0`.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 pub(crate) fn points_are_near(p1: FVector, p2: FVector, dist: f32) -> bool {
-    !((p1.x - p2.x).abs() >= dist)
-        && !((p1.y - p2.y).abs() >= dist)
-        && !((p1.z - p2.z).abs() >= dist)
+    !((p1.x - p2.x).abs() >= dist) && !((p1.y - p2.y).abs() >= dist) && !((p1.z - p2.z).abs() >= dist)
 }
 
 /// `FLinePlaneIntersection(P1, P2, PlaneOrigin, PlaneNormal)`.
 #[inline]
-pub(crate) fn line_plane_intersection(
-    p1: FVector,
-    p2: FVector,
-    origin: FVector,
-    normal: FVector,
-) -> FVector {
+pub(crate) fn line_plane_intersection(p1: FVector, p2: FVector, origin: FVector, normal: FVector) -> FVector {
     let num = dot(sub(origin, p1), normal);
     let den = dot(sub(p2, p1), normal);
     add(p1, scale(sub(p2, p1), num / den))
@@ -186,10 +166,7 @@ struct VertList {
 
 impl VertList {
     fn new() -> Self {
-        VertList {
-            v: [zero(); MAX_VERTICES],
-            n: 0,
-        }
+        VertList { v: [zero(); MAX_VERTICES], n: 0 }
     }
 
     #[inline]
@@ -265,11 +242,7 @@ pub fn split_with_plane(
     very_precise: bool,
     log: &mut dyn Log,
 ) -> Res<i32> {
-    let thresh = if very_precise {
-        THRESH_SPLIT_POLY_PRECISELY
-    } else {
-        THRESH_SPLIT_POLY_WITH_PLANE
-    };
+    let thresh = if very_precise { THRESH_SPLIT_POLY_PRECISELY } else { THRESH_SPLIT_POLY_WITH_PLANE };
     let n = p.num_vertices.max(0) as usize;
     let v = &p.vertex;
 
@@ -384,11 +357,7 @@ pub fn split_with_plane(
 }
 
 /// `FPoly::SplitWithPlaneFast(Plane, FrontPoly, BackPoly)`.
-pub fn split_with_plane_fast(
-    p: &FPoly,
-    plane: FPlane,
-    out: Option<(&mut FPoly, &mut FPoly)>,
-) -> Res<i32> {
+pub fn split_with_plane_fast(p: &FPoly, plane: FPlane, out: Option<(&mut FPoly, &mut FPoly)>) -> Res<i32> {
     let n = p.num_vertices.max(0) as usize;
     // true = V_FRONT, false = V_BACK.
     let mut is_front = [false; MAX_VERTICES];
@@ -479,10 +448,7 @@ pub fn calc_normal(p: &mut FPoly, bsilent: bool, log: &mut dyn Log) -> i32 {
     let n = p.num_vertices.max(0) as usize;
     p.normal = zero();
     for i in 2..n {
-        let c = cross(
-            sub(p.vertex[i - 1], p.vertex[0]),
-            sub(p.vertex[i], p.vertex[0]),
-        );
+        let c = cross(sub(p.vertex[i - 1], p.vertex[0]), sub(p.vertex[i], p.vertex[0]));
         p.normal = add(p.normal, c);
     }
     if size_squared(p.normal) < THRESH_ZERO_NORM_SQUARED {
@@ -537,8 +503,7 @@ fn is_backfaced(poly: &FPoly, point: FVector) -> bool {
 
 #[inline]
 fn is_coplanar(poly: &FPoly, test: &FPoly) -> bool {
-    dot(sub(poly.base, test.base), poly.normal).abs() < 0.01
-        && dot(poly.normal, test.normal).abs() > 0.9999
+    dot(sub(poly.base, test.base), poly.normal).abs() < 0.01 && dot(poly.normal, test.normal).abs() > 0.9999
 }
 
 /// `FPoly::Faces(Test)`: whether the two polygons face each other.
@@ -577,10 +542,7 @@ pub fn transform(
 
     p.base = add(transform_vector_by(sub(p.base, pre), point_xform), post);
     for i in 0..n {
-        p.vertex[i] = add(
-            transform_vector_by(sub(p.vertex[i], pre), point_xform),
-            post,
-        );
+        p.vertex[i] = add(transform_vector_by(sub(p.vertex[i], pre), point_xform), post);
     }
 
     // Flip vertex order if orientation is negative.
@@ -627,11 +589,7 @@ pub fn remove_colinears(p: &mut FPoly) -> i32 {
     while i < n {
         let j = if i + 1 >= n { 0 } else { i + 1 };
 
-        if points_are_near(
-            side_plane_normal[i],
-            side_plane_normal[j],
-            FLOAT_NORMAL_THRESH,
-        ) {
+        if points_are_near(side_plane_normal[i], side_plane_normal[j], FLOAT_NORMAL_THRESH) {
             // Eliminate colinear points.
             p.vertex.copy_within((i + 1)..n, i);
             side_plane_normal.copy_within((i + 1)..n, i);
@@ -645,14 +603,7 @@ pub fn remove_colinears(p: &mut FPoly) -> i32 {
         } else {
             for jj in 0..n {
                 if jj != i {
-                    match split_with_plane(
-                        p,
-                        p.vertex[i],
-                        side_plane_normal[i],
-                        None,
-                        false,
-                        &mut NoLog,
-                    ) {
+                    match split_with_plane(p, p.vertex[i], side_plane_normal[i], None, false, &mut NoLog) {
                         // Nonconvex (or numerical precision error).
                         Ok(SP_FRONT) | Ok(SP_SPLIT) => return 0,
                         // SP_BACK: convex. SP_COPLANAR: probably convex.
@@ -676,11 +627,7 @@ pub fn split(p: &mut FPoly, normal: FVector, base: FVector, no_overflow: bool) -
     let plane = plane_from(base, normal);
     if no_overflow && p.num_vertices >= VERTEX_THRESHOLD {
         // Don't split it, just reject it.
-        return Ok(if split_with_plane_fast(p, plane, None)? == SP_BACK {
-            0
-        } else {
-            p.num_vertices
-        });
+        return Ok(if split_with_plane_fast(p, plane, None)? == SP_BACK { 0 } else { p.num_vertices });
     }
 
     // Split it.

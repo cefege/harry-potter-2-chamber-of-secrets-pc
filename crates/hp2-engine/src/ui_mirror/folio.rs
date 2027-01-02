@@ -4,8 +4,8 @@ use hp2_core::core_access::{CoreAccess, RuntimeResult};
 use hp2_ui::{BlendMode, Fit, Rect, TextureRef};
 
 use super::{
-    Entry, Item, bool_of, boolean, f32_of, i32_of, live, object, object_array, object_of, place,
-    prop, string_of,
+    Entry, Item, bool_of, boolean, f32_of, i32_of, live, object, object_array, object_of, place, prop,
+    string_of,
 };
 
 const CARD_X: f32 = 224.;
@@ -37,10 +37,7 @@ unsafe fn artwork(
 /// Reposition existing controls without changing their visibility or notification targets.
 pub(super) unsafe fn layout(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<()> {
     unsafe {
-        for (i, name) in ["BronzeButton", "SilverButton", "GoldButton"]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, name) in ["BronzeButton", "SilverButton", "GoldButton"].into_iter().enumerate() {
             let button = object(a, page, name)?;
             if live(a, button) {
                 place(a, button, Rect::new(28., 112. + i as f32 * 40., 176., 34.))?;
@@ -64,20 +61,12 @@ pub(super) unsafe fn layout(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeRes
         }
         let (cards, count) = object_array(a, page, "SmallCardBmp")?;
         for i in 0..count {
-            let card = cards
-                .add(i * size_of::<*mut UObject>())
-                .cast::<*mut UObject>()
-                .read_unaligned();
+            let card = cards.add(i * size_of::<*mut UObject>()).cast::<*mut UObject>().read_unaligned();
             if live(a, card) {
                 place(
                     a,
                     card,
-                    Rect::new(
-                        224. + (i % 5) as f32 * 78.,
-                        286. + (i / 5) as f32 * 74.,
-                        70.,
-                        70.,
-                    ),
+                    Rect::new(224. + (i % 5) as f32 * 78., 286. + (i / 5) as f32 * 74., 70., 70.),
                 )?;
                 boolean(a, card, "bStretched", true)?;
             }
@@ -97,18 +86,15 @@ pub(super) unsafe fn flat_caption(
         ("GoldButton", "Gold", "strCardCountGold"),
     ] {
         if unsafe { object_of(a, page, field) } == child {
-            return Some(format!("{caption}  {}", unsafe {
-                string_of(a, page, count)
-            }));
+            return Some(format!("{caption}  {}", unsafe { string_of(a, page, count) }));
         }
     }
     if unsafe { object_of(a, page, "HarryCardBmp") } == child {
         return Some("Harry's card".into());
     }
-    for (button, label, caption) in [
-        ("BackButton", "PreviousPageLabel", "Previous"),
-        ("ForwardButton", "NextPageLabel", "Next"),
-    ] {
+    for (button, label, caption) in
+        [("BackButton", "PreviousPageLabel", "Previous"), ("ForwardButton", "NextPageLabel", "Next")]
+    {
         if unsafe { object_of(a, page, button) } == child {
             let range = unsafe { string_of(a, object_of(a, page, label), "Text") };
             return Some(format!("{caption}  {range}"));
@@ -141,15 +127,9 @@ pub(super) unsafe fn append(
 ) -> RuntimeResult<()> {
     unsafe {
         let current = object_of(a, page, "textureCurrLargeCard");
-        let class = prop(
-            a,
-            page,
-            "classCurWC",
-            "Core.ClassProperty",
-            size_of::<*mut UClass>(),
-        )?
-        .cast::<*mut UClass>()
-        .read_unaligned();
+        let class = prop(a, page, "classCurWC", "Core.ClassProperty", size_of::<*mut UClass>())?
+            .cast::<*mut UClass>()
+            .read_unaligned();
         let rect = Rect::new(CARD_X, CARD_Y, CARD_SIZE, CARD_SIZE);
         if live(a, class.cast()) {
             let defaults = a.default_object(class)?;
@@ -159,15 +139,10 @@ pub(super) unsafe fn append(
                 let dx = ((x - 320.) / 320.) * 6. * CARD_SIZE / 128.;
                 let dy = ((y - 240.) / 240.) * 6. * CARD_SIZE / 128.;
                 for i in (0..count.min(3)).rev() {
-                    let texture = layers
-                        .add(i * size_of::<*mut UObject>())
-                        .cast::<*mut UObject>()
-                        .read_unaligned();
-                    let shift = if i == 2 && bool_of(a, defaults, "bLastLayerIsFire") {
-                        0.
-                    } else {
-                        i as f32
-                    };
+                    let texture =
+                        layers.add(i * size_of::<*mut UObject>()).cast::<*mut UObject>().read_unaligned();
+                    let shift =
+                        if i == 2 && bool_of(a, defaults, "bLastLayerIsFire") { 0. } else { i as f32 };
                     artwork(
                         a,
                         out,
@@ -213,11 +188,7 @@ pub(super) unsafe fn append(
         let selected = object_of(a, page, "HilitedCard");
         let (cards, count) = object_array(a, page, "SmallCardBmp")?;
         let selected_is_card = (0..count).any(|i| {
-            cards
-                .add(i * size_of::<*mut UObject>())
-                .cast::<*mut UObject>()
-                .read_unaligned()
-                == selected
+            cards.add(i * size_of::<*mut UObject>()).cast::<*mut UObject>().read_unaligned() == selected
         });
         if selected_is_card && live(a, selected) && bool_of(a, selected, "bWindowVisible") {
             let scale = 1. + f32_of(a, page, "fHilitedCardScale");
@@ -242,10 +213,6 @@ pub(super) unsafe fn append(
 pub(super) fn replaces(name: &str) -> bool {
     matches!(
         name,
-        "BeforePaint"
-            | "PaintLargeCard"
-            | "PaintWizardText"
-            | "PaintCardStatData"
-            | "HiliteSelectedCard"
+        "BeforePaint" | "PaintLargeCard" | "PaintWizardText" | "PaintCardStatData" | "HiliteSelectedCard"
     )
 }

@@ -12,9 +12,13 @@ use policy::observe;
 /// Read at tick entry so changes during this tick have a baseline.
 /// The engine, its client, and owned viewports remain live for this call.
 pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeResult<()> {
-    let state = access.owner_context::<crate::core_owner::EngineState>().ok_or_else(|| RuntimeError::new("Texture detail requires Engine state"))?;
+    let state = access
+        .owner_context::<crate::core_owner::EngineState>()
+        .ok_or_else(|| RuntimeError::new("Texture detail requires Engine state"))?;
     let client = unsafe { (*engine).client.cast::<UClient>() };
-    if client.is_null() { return observe(&state.texture_lod_cache, None, || Ok(())); }
+    if client.is_null() {
+        return observe(&state.texture_lod_cache, None, || Ok(()));
+    }
     let lod = unsafe { std::ptr::addr_of!((*client).texture_lod_set).read_unaligned() };
     observe(&state.texture_lod_cache, Some(lod), || {
         let list = unsafe { (*client).viewports };
@@ -24,12 +28,19 @@ pub(crate) unsafe fn sync(access: CoreAccess<'_>, engine: *mut UGameEngine) -> R
         let mut devices = Vec::<*mut URenderDevice>::new();
         for index in 0..list.num as usize {
             let viewport = unsafe { list.data.cast::<*mut UViewport>().add(index).read() };
-            if viewport.is_null() { continue; }
+            if viewport.is_null() {
+                continue;
+            }
             let device = unsafe { (*viewport).ren_dev.cast::<URenderDevice>() };
-            if !device.is_null() && !devices.contains(&device) { devices.push(device); }
+            if !device.is_null() && !devices.contains(&device) {
+                devices.push(device);
+            }
         }
-        for device in devices { unsafe { crate::render_device_owner::flush(access, device, false)?; } }
+        for device in devices {
+            unsafe {
+                crate::render_device_owner::flush(access, device, false)?;
+            }
+        }
         Ok(())
     })
 }
-

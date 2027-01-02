@@ -3,7 +3,10 @@
 use super::*;
 use hp2_abi::engine::generated::{EX_InstanceVariable, FObjectExport, ULinkerLoad, UProperty};
 use hp2_core::sha256::{self, Sha256Context};
-use std::{collections::HashSet, mem::{MaybeUninit, offset_of}};
+use std::{
+    collections::HashSet,
+    mem::{MaybeUninit, offset_of},
+};
 
 const CORE_HASH: &str = "e0812a1931322d99d8b85db2f42fb2dacc8df33e919ea566a64e7a834e0d56e8";
 const ENGINE_HASH: &str = "c75c3e849bd07a3a315d3e87f24bb5d8960b5ce32f8fc1438d2c1c3906f93182";
@@ -42,8 +45,10 @@ fn copy_package(source: &Path, target: &Path, expected: &str, root: &Path) {
 fn prototype_fixture() -> Fixture {
     let artifacts = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated HP2_ARTIFACT_DIR"));
     assert!(artifacts.is_dir(), "artifact parent exists");
-    let source = fs::canonicalize(PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT")
-        .expect("prototype HP2_CORE_DATA_ROOT"))).expect("resolve prototype root");
+    let source = fs::canonicalize(PathBuf::from(
+        std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype HP2_CORE_DATA_ROOT"),
+    ))
+    .expect("resolve prototype root");
     let root = artifacts.join(format!("real-usize-geometry-{}", std::process::id()));
     fs::create_dir(&root).expect("create exclusive fixture root");
     exclusive_write(&root.join("setup-journal.txt"), b"profile=data-prototype\n")
@@ -59,8 +64,12 @@ fn prototype_fixture() -> Fixture {
     journal(&root, "creating prototype EngineOwner").expect("journal owner setup");
     let owner = match crate::EngineOwner::new(CoreOptions {
         content_profile: None,
-        data_root: root.clone(), system_ini: system.join("Default.ini"),
-        user_ini: system.join("DefUser.ini"), command_line: Vec::new(), output, log_file: None,
+        data_root: root.clone(),
+        system_ini: system.join("Default.ini"),
+        user_ini: system.join("DefUser.ini"),
+        command_line: Vec::new(),
+        output,
+        log_file: None,
     }) {
         Ok(owner) => owner,
         Err(error) => {
@@ -71,7 +80,11 @@ fn prototype_fixture() -> Fixture {
     // Reuse only the existing attachment and teardown guard, not Fixture::new
     // or its empty-data class and object construction assumptions.
     let fx = Fixture { owner: Some(owner), attached: Vec::new(), scripts: Vec::new(), root };
-    fx.a().set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
+    fx.a().set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
     fx.checkpoint("prototype EngineOwner constructed; client/scriptable mode set");
     fx
 }
@@ -81,7 +94,8 @@ fn prototype_fixture() -> Fixture {
 // the owner/load/allocation contract and no-GC/no-destruction interval retain it.
 unsafe fn live_index(a: CoreAccess<'_>, object: *mut UObject, label: &str) -> i32 {
     assert!(!object.is_null(), "{label} is non-null");
-    let index = (0..a.object_count()).find(|&index| a.object_at(index) == object)
+    let index = (0..a.object_count())
+        .find(|&index| a.object_at(index) == object)
         .unwrap_or_else(|| panic!("{label} is not in this owner's object table"));
     // SAFETY: the caller's live-prefix contract, not the table lookup, permits this read.
     assert_eq!(unsafe { ptr::addr_of!((*object).index).read_unaligned() }, index, "{label} index round-trip");
@@ -91,14 +105,31 @@ unsafe fn live_index(a: CoreAccess<'_>, object: *mut UObject, label: &str) -> i3
 // An actual linked constructor chain can contain managed properties. Validate
 // the owner's live records, finite links and complete in-bounds default extents;
 // never assume that the chain is null or replace Core's typed copy/destruction.
-unsafe fn managed_class(a: CoreAccess<'_>, root: &Path, name: &str, minimum: usize, native_align: usize, super_name: Option<&str>) -> *mut UClass {
+unsafe fn managed_class(
+    a: CoreAccess<'_>,
+    root: &Path,
+    name: &str,
+    minimum: usize,
+    native_align: usize,
+    super_name: Option<&str>,
+) -> *mut UClass {
     let class = a.native_class(name).expect("same-owner native class");
-    unsafe { live_index(a, class.cast(), name); }
+    unsafe {
+        live_index(a, class.cast(), name);
+    }
     let record = class.cast::<UObject>();
-    assert_eq!(unsafe { ptr::addr_of!((*record).class).read_unaligned() }.cast::<UClass>(), a.native_class("Core.Class").expect("metaclass"));
+    assert_eq!(
+        unsafe { ptr::addr_of!((*record).class).read_unaligned() }.cast::<UClass>(),
+        a.native_class("Core.Class").expect("metaclass")
+    );
     let package = unsafe { ptr::addr_of!((*record).outer).read_unaligned().cast::<UObject>() };
-    unsafe { live_index(a, package, "class package"); }
-    assert_eq!(unsafe { ptr::addr_of!((*package).class).read_unaligned() }.cast::<UClass>(), a.native_class("Core.Package").expect("package class"));
+    unsafe {
+        live_index(a, package, "class package");
+    }
+    assert_eq!(
+        unsafe { ptr::addr_of!((*package).class).read_unaligned() }.cast::<UClass>(),
+        a.native_class("Core.Package").expect("package class")
+    );
     assert!(unsafe { ptr::addr_of!((*package).outer).read_unaligned() }.is_null());
     assert_eq!(unsafe { a.object_path_text(record) }.expect("class path"), utf32(name), "class path");
     let bad = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.need_load
@@ -107,22 +138,49 @@ unsafe fn managed_class(a: CoreAccess<'_>, root: &Path, name: &str, minimum: usi
         | hp2_core::object_lifecycle::RF_UNREACHABLE
         | hp2_core::object_lifecycle::RF_DESTROYED
         | hp2_core::object_lifecycle::RF_DEBUG_DESTROY;
-    assert_eq!(unsafe { ptr::addr_of!((*record).object_flags).read_unaligned() } & bad, 0, "{name} is loaded");
-    let expected_super = super_name.map(|parent| a.native_class(parent).expect("expected superclass")).unwrap_or(ptr::null_mut());
-    assert_eq!(unsafe { ptr::addr_of!((*class).super_field).read_unaligned() }.cast::<UClass>(), expected_super, "{name} superclass");
+    assert_eq!(
+        unsafe { ptr::addr_of!((*record).object_flags).read_unaligned() } & bad,
+        0,
+        "{name} is loaded"
+    );
+    let expected_super = super_name
+        .map(|parent| a.native_class(parent).expect("expected superclass"))
+        .unwrap_or(ptr::null_mut());
+    assert_eq!(
+        unsafe { ptr::addr_of!((*class).super_field).read_unaligned() }.cast::<UClass>(),
+        expected_super,
+        "{name} superclass"
+    );
     let flags = unsafe { ptr::addr_of!((*class).class_flags).read_unaligned() };
     let compiled = hp2_abi::engine::generated::CORE_CLASS_PARSED_COMPILED_MASK;
     assert_eq!(flags & compiled, compiled, "{name} is parsed and compiled");
     if matches!(name, "Engine.Texture" | "Engine.Canvas" | "Core.Function") {
-        assert_eq!(flags & (hp2_core::object_construction::CLASS_ABSTRACT | hp2_core::object_construction::CLASS_PER_OBJECT_CONFIG), 0, "{name} is constructible without config callbacks");
+        assert_eq!(
+            flags
+                & (hp2_core::object_construction::CLASS_ABSTRACT
+                    | hp2_core::object_construction::CLASS_PER_OBJECT_CONFIG),
+            0,
+            "{name} is constructible without config callbacks"
+        );
     }
-    assert!(!unsafe { ptr::addr_of!((*class).class_constructor).read_unaligned() }.is_null(), "{name} has constructor identity");
+    assert!(
+        !unsafe { ptr::addr_of!((*class).class_constructor).read_unaligned() }.is_null(),
+        "{name} has constructor identity"
+    );
     let size = unsafe { ptr::addr_of!((*class).properties_size).read_unaligned() };
     let alignment = unsafe { ptr::addr_of!((*class.cast::<UStruct>()).properties_align).read_unaligned() };
     assert!(size >= i32::try_from(minimum).expect("native size fits"), "{name} includes its native layout");
-    assert!(alignment > 0 && (alignment as u32).is_power_of_two() && native_align.is_multiple_of(alignment as usize), "{name} reflected alignment is supported by native allocation");
+    assert!(
+        alignment > 0
+            && (alignment as u32).is_power_of_two()
+            && native_align.is_multiple_of(alignment as usize),
+        "{name} reflected alignment is supported by native allocation"
+    );
     let defaults = unsafe { ptr::addr_of!((*class).defaults).read_unaligned() };
-    assert!(!defaults.data.is_null() && defaults.num == size && defaults.max >= size, "{name} has complete class-owned defaults");
+    assert!(
+        !defaults.data.is_null() && defaults.num == size && defaults.max >= size,
+        "{name} has complete class-owned defaults"
+    );
     assert_eq!((defaults.data as usize) % native_align, 0, "{name} defaults alignment");
     let default = unsafe { a.default_object(class).expect("validated class defaults") };
     assert_eq!(default, defaults.data.cast());
@@ -135,7 +193,10 @@ unsafe fn managed_class(a: CoreAccess<'_>, root: &Path, name: &str, minimum: usi
     if name == "Core.Function" || name == "Core.Struct" {
         let structure = default.cast::<UStruct>();
         let script = unsafe { ptr::addr_of!((*structure).script).read_unaligned() };
-        assert!(script.data.is_null() && script.num == 0 && script.max == 0, "{name} default script is empty");
+        assert!(
+            script.data.is_null() && script.num == 0 && script.max == 0,
+            "{name} default script is empty"
+        );
         assert!(unsafe { ptr::addr_of!((*structure).script_text).read_unaligned() }.is_null());
         assert!(unsafe { ptr::addr_of!((*structure).children).read_unaligned() }.is_null());
         assert!(unsafe { ptr::addr_of!((*structure).ref_link).read_unaligned() }.is_null());
@@ -147,60 +208,106 @@ unsafe fn managed_class(a: CoreAccess<'_>, root: &Path, name: &str, minimum: usi
 
     let property_class = a.native_class("Core.Property").expect("Property class");
     let mut seen = HashSet::new();
-    let mut property = unsafe { ptr::addr_of!((*class.cast::<UStruct>()).constructor_link).read_unaligned().cast::<UProperty>() };
+    let mut property = unsafe {
+        ptr::addr_of!((*class.cast::<UStruct>()).constructor_link).read_unaligned().cast::<UProperty>()
+    };
     while !property.is_null() {
         let object = property.cast::<UObject>();
         let property_index = unsafe { live_index(a, object, "managed constructor property") };
-        assert_eq!(unsafe { ptr::addr_of!((*object).object_flags).read_unaligned() } & bad, 0, "managed property is loaded and not destroyed");
+        assert_eq!(
+            unsafe { ptr::addr_of!((*object).object_flags).read_unaligned() } & bad,
+            0,
+            "managed property is loaded and not destroyed"
+        );
         assert!(seen.insert(property as usize), "{name} constructor chain must be acyclic");
         let mut kind = unsafe { ptr::addr_of!((*object).class).read_unaligned().cast::<UClass>() };
         let mut class_seen = HashSet::new();
         let mut found = false;
         while !kind.is_null() {
-            unsafe { live_index(a, kind.cast(), "managed property class"); }
+            unsafe {
+                live_index(a, kind.cast(), "managed property class");
+            }
             assert!(class_seen.insert(kind as usize), "property class chain must be acyclic");
-            if kind == property_class { found = true; break; }
+            if kind == property_class {
+                found = true;
+                break;
+            }
             kind = unsafe { ptr::addr_of!((*kind).super_field).read_unaligned().cast::<UClass>() };
         }
         assert!(found, "constructor link identifies a real Property");
         let (offset, element, dim, flags) = unsafe {
-            (ptr::addr_of!((*property).offset).read_unaligned(),
-             ptr::addr_of!((*property).element_size).read_unaligned(),
-             ptr::addr_of!((*property).array_dim).read_unaligned(),
-             ptr::addr_of!((*property).property_flags).read_unaligned())
+            (
+                ptr::addr_of!((*property).offset).read_unaligned(),
+                ptr::addr_of!((*property).element_size).read_unaligned(),
+                ptr::addr_of!((*property).array_dim).read_unaligned(),
+                ptr::addr_of!((*property).property_flags).read_unaligned(),
+            )
         };
-        assert_ne!(flags & hp2_core::property_link::CTOR as u32, 0, "linked property requires typed construction");
-        let end = element.checked_mul(dim).and_then(|extent| offset.checked_add(extent))
+        assert_ne!(
+            flags & hp2_core::property_link::CTOR as u32,
+            0,
+            "linked property requires typed construction"
+        );
+        let end = element
+            .checked_mul(dim)
+            .and_then(|extent| offset.checked_add(extent))
             .expect("managed property extent is bounded");
-        assert!(offset >= size_of::<UObject>() as i32 && element > 0 && dim > 0 && end <= size, "{name} constructor property has complete default storage");
+        assert!(
+            offset >= size_of::<UObject>() as i32 && element > 0 && dim > 0 && end <= size,
+            "{name} constructor property has complete default storage"
+        );
         if name == "Engine.Texture" {
             for native_start in [offset_of!(UTexture, mips), offset_of!(UTexture, comp_mips)] {
                 let native_end = native_start + size_of::<TArrayRaw>();
-                assert!((end as usize) <= native_start || offset as usize >= native_end,
-                    "managed property must not overlap Texture's separately constructed mip arrays");
+                assert!(
+                    (end as usize) <= native_start || offset as usize >= native_end,
+                    "managed property must not overlap Texture's separately constructed mip arrays"
+                );
             }
         }
         journal(root, &format!("class={name} managed_property_index={property_index} offset={offset} element={element} dim={dim}"))
             .expect("record managed constructor property");
         property = unsafe { ptr::addr_of!((*property).constructor_link_next).read_unaligned().cast() };
     }
-    journal(root, &format!("class={name} size={size} alignment={alignment} managed_count={} defaults_bytes={}", seen.len(), defaults.num))
-        .expect("record class and managed constructor contract");
+    journal(
+        root,
+        &format!(
+            "class={name} size={size} alignment={alignment} managed_count={} defaults_bytes={}",
+            seen.len(),
+            defaults.num
+        ),
+    )
+    .expect("record class and managed constructor contract");
     class
 }
 
-unsafe fn construct(a: CoreAccess<'_>, class: *mut UClass, outer: *mut UObject, name: &str, alignment: usize) -> *mut UObject {
-    unsafe { live_index(a, class.cast(), "construction class"); }
-    unsafe { live_index(a, outer, "construction outer"); }
+unsafe fn construct(
+    a: CoreAccess<'_>,
+    class: *mut UClass,
+    outer: *mut UObject,
+    name: &str,
+    alignment: usize,
+) -> *mut UObject {
+    unsafe {
+        live_index(a, class.cast(), "construction class");
+    }
+    unsafe {
+        live_index(a, outer, "construction outer");
+    }
     let name = a.intern_str(name, FindName::Add).expect("fixture object name");
     // Exact outer/name vacancy excludes the replacement branch for every class.
     // SAFETY: class and outer are live; lookup neither allocates nor calls out.
-    assert!(unsafe { a.find_object(ptr::null_mut(), outer, name, false) }.is_null(), "fixture name must be new in its outer");
+    assert!(
+        unsafe { a.find_object(ptr::null_mut(), outer, name, false) }.is_null(),
+        "fixture name must be new in its outer"
+    );
     // SAFETY: the source-reviewed class/default/managed-link contracts hold;
     // the caller excludes GC, destruction and unrelated root mutation.
     let object = unsafe { a.construct_object(class, outer, name, 0x4000, ptr::null_mut()) }
         .expect("canonical constructor including managed defaults");
-    unsafe { live_index(a, object, "constructed object"); }
+    unsafe {
+        live_index(a, object, "constructed object");
+    }
     assert_eq!((object as usize) % alignment, 0, "native allocation alignment");
     assert_eq!(unsafe { ptr::addr_of!((*object).class).read_unaligned() }.cast::<UClass>(), class);
     assert_eq!(unsafe { ptr::addr_of!((*object).outer).read_unaligned() }.cast::<UObject>(), outer);
@@ -231,7 +338,9 @@ impl<'owner> FixtureRoots<'owner> {
         self.added[self.len] = object;
         self.len += 1;
         // SAFETY: the caller guarantees this fresh object stays live through Drop.
-        unsafe { self.access.add_root(object); }
+        unsafe {
+            self.access.add_root(object);
+        }
     }
 }
 impl Drop for FixtureRoots<'_> {
@@ -263,10 +372,14 @@ unsafe fn canvas_state(c: *mut UCanvas) -> CanvasState {
             flags: c.cast::<u8>().add(offset_of!(UCanvas, color) + 4).read() & CANVAS_NAMED_FLAGS,
             size: [ptr::addr_of!((*c).x).read_unaligned(), ptr::addr_of!((*c).y).read_unaligned()],
             pointers: [
-                ptr::addr_of!((*c).font).read_unaligned(), ptr::addr_of!((*c).small_font).read_unaligned(),
-                ptr::addr_of!((*c).med_font).read_unaligned(), ptr::addr_of!((*c).big_font).read_unaligned(),
-                ptr::addr_of!((*c).large_font).read_unaligned(), ptr::addr_of!((*c).viewport).read_unaligned(),
-                ptr::addr_of!((*c).frame).read_unaligned(), ptr::addr_of!((*c).render).read_unaligned(),
+                ptr::addr_of!((*c).font).read_unaligned(),
+                ptr::addr_of!((*c).small_font).read_unaligned(),
+                ptr::addr_of!((*c).med_font).read_unaligned(),
+                ptr::addr_of!((*c).big_font).read_unaligned(),
+                ptr::addr_of!((*c).large_font).read_unaligned(),
+                ptr::addr_of!((*c).viewport).read_unaligned(),
+                ptr::addr_of!((*c).frame).read_unaligned(),
+                ptr::addr_of!((*c).render).read_unaligned(),
             ],
         }
     }
@@ -351,7 +464,8 @@ fn program_with_property(canvas: i32, texture: i32, property: i32) -> Vec<u8> {
     code.push(0x16);
     let ret = code.len();
     code.extend_from_slice(&[0x04, 0x0b, 0x0b]);
-    code[skip..skip + 2].copy_from_slice(&u16::try_from(ret - NATIVE).expect("bounded Context skip").to_le_bytes());
+    code[skip..skip + 2]
+        .copy_from_slice(&u16::try_from(ret - NATIVE).expect("bounded Context skip").to_le_bytes());
     for at in INSTANCE_SITES {
         assert_eq!(code[at], u8::try_from(EX_InstanceVariable).expect("opcode"));
         assert_eq!(&code[at + 1..at + 5], &property.to_le_bytes(), "owner-local property operand");
@@ -366,31 +480,56 @@ fn canvas_prototype_usize_geometry() {
     let a = fx.a();
     let core = unsafe { a.get_package_linker(&fx.root.join("System/Core.u"), 1, ptr::null_mut(), None) }
         .expect("acquire Core metadata without full export sweep");
-    unsafe { live_index(a, core, "Core linker"); }
+    unsafe {
+        live_index(a, core, "Core linker");
+    }
     let core_root = unsafe { ptr::addr_of!((*core.cast::<ULinkerLoad>()).base.linker_root).read_unaligned() };
     assert_eq!(core_root, a.core_package().cast(), "Core linker root");
     let linker = unsafe { a.load_package(&fx.root.join("System/Engine.u"), 1) }
         .expect("load prototype Engine metadata");
-    unsafe { live_index(a, linker, "Engine linker"); }
+    unsafe {
+        live_index(a, linker, "Engine linker");
+    }
     let object_class = a.native_class("Core.Object").expect("Object class");
-    unsafe { live_index(a, object_class.cast(), "Object class"); }
+    unsafe {
+        live_index(a, object_class.cast(), "Object class");
+    }
     let bitmap = unsafe { a.static_load_class(object_class, ptr::null_mut(), &utf32("Engine.Bitmap"), 1) }
         .expect("load Bitmap class");
-    let texture_class = unsafe { a.static_load_class(object_class, ptr::null_mut(), &utf32("Engine.Texture"), 1) }
-        .expect("load Texture class and defaults");
+    let texture_class =
+        unsafe { a.static_load_class(object_class, ptr::null_mut(), &utf32("Engine.Texture"), 1) }
+            .expect("load Texture class and defaults");
     assert_eq!(bitmap, a.native_class("Engine.Bitmap").expect("same Bitmap"));
     assert_eq!(texture_class, a.native_class("Engine.Texture").expect("same Texture"));
-    unsafe { live_index(a, bitmap.cast(), "Bitmap class"); }
-    unsafe { live_index(a, texture_class.cast(), "Texture class"); }
-    assert_eq!(unsafe { ptr::addr_of!((*bitmap).super_field).read_unaligned() }.cast::<UClass>(), object_class, "Bitmap directly inherits Object");
+    unsafe {
+        live_index(a, bitmap.cast(), "Bitmap class");
+    }
+    unsafe {
+        live_index(a, texture_class.cast(), "Texture class");
+    }
+    assert_eq!(
+        unsafe { ptr::addr_of!((*bitmap).super_field).read_unaligned() }.cast::<UClass>(),
+        object_class,
+        "Bitmap directly inherits Object"
+    );
     assert_eq!(unsafe { ptr::addr_of!((*bitmap.cast::<UObject>())._linker).read_unaligned() }, linker.cast());
-    assert_eq!(unsafe { ptr::addr_of!((*texture_class.cast::<UObject>())._linker).read_unaligned() }, linker.cast());
-    assert_eq!(unsafe { ptr::addr_of!((*texture_class.cast::<UObject>()).outer).read_unaligned() }, unsafe { ptr::addr_of!((*bitmap.cast::<UObject>()).outer).read_unaligned() }, "Bitmap and Texture share the loaded Engine package");
+    assert_eq!(
+        unsafe { ptr::addr_of!((*texture_class.cast::<UObject>())._linker).read_unaligned() },
+        linker.cast()
+    );
+    assert_eq!(
+        unsafe { ptr::addr_of!((*texture_class.cast::<UObject>()).outer).read_unaligned() },
+        unsafe { ptr::addr_of!((*bitmap.cast::<UObject>()).outer).read_unaligned() },
+        "Bitmap and Texture share the loaded Engine package"
+    );
     let property = unsafe { a.find_object_by_name(ptr::null_mut(), &utf32("Engine.Bitmap.USize")) }
-        .expect("lookup USize").expect("package-backed USize exists");
+        .expect("lookup USize")
+        .expect("package-backed USize exists");
     let property_index = unsafe { live_index(a, property, "USize descriptor") };
     let int_class = a.native_class("Core.IntProperty").expect("IntProperty class");
-    unsafe { live_index(a, int_class.cast(), "IntProperty class"); }
+    unsafe {
+        live_index(a, int_class.cast(), "IntProperty class");
+    }
     let bad = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.need_load
         | hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.preloading
         | hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.need_post_load
@@ -398,7 +537,11 @@ fn canvas_prototype_usize_geometry() {
         | hp2_core::object_lifecycle::RF_DESTROYED
         | hp2_core::object_lifecycle::RF_DEBUG_DESTROY;
     for (label, object) in [("Bitmap class", bitmap.cast::<UObject>()), ("USize descriptor", property)] {
-        assert_eq!(unsafe { ptr::addr_of!((*object).object_flags).read_unaligned() } & bad, 0, "{label} is loaded and not destroyed");
+        assert_eq!(
+            unsafe { ptr::addr_of!((*object).object_flags).read_unaligned() } & bad,
+            0,
+            "{label} is loaded and not destroyed"
+        );
     }
     assert_eq!(unsafe { ptr::addr_of!((*property).class).read_unaligned() }, int_class.cast());
     assert_eq!(unsafe { ptr::addr_of!((*property).outer).read_unaligned() }, bitmap.cast());
@@ -407,61 +550,173 @@ fn canvas_prototype_usize_geometry() {
     let exports = unsafe { ptr::addr_of!((*linker.cast::<ULinkerLoad>()).base.export_map).read_unaligned() };
     assert!(exports.num > 0 && exports.max >= exports.num && !exports.data.is_null());
     assert!(export_row >= 0 && export_row < exports.num, "descriptor export row is in range");
-    let export = unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(export_row as usize)) };
+    let export =
+        unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(export_row as usize)) };
     assert_eq!(export._object, property.cast(), "Engine export row points to this descriptor");
     let name = a.intern_str("USize", FindName::Find).expect("USize name");
     assert_ne!(name, 0);
     assert_eq!(i32::from_ne_bytes(export.object_name), name, "Engine export names USize");
-    assert_eq!(unsafe { a.find_field(bitmap.cast::<UStruct>(), name, int_class) }.cast::<UObject>(), property);
+    assert_eq!(
+        unsafe { a.find_field(bitmap.cast::<UStruct>(), name, int_class) }.cast::<UObject>(),
+        property
+    );
     let p = property.cast::<UProperty>();
-    let (dim, element, offset) = unsafe { (ptr::addr_of!((*p).array_dim).read_unaligned(), ptr::addr_of!((*p).element_size).read_unaligned(), ptr::addr_of!((*p).offset).read_unaligned()) };
+    let (dim, element, offset) = unsafe {
+        (
+            ptr::addr_of!((*p).array_dim).read_unaligned(),
+            ptr::addr_of!((*p).element_size).read_unaligned(),
+            ptr::addr_of!((*p).offset).read_unaligned(),
+        )
+    };
     assert_eq!((dim, element, offset), (1, 4, 88), "real descriptor ABI");
     assert_eq!(offset_of!(UBitmap, u_size), 88);
-    assert_eq!(unsafe { ptr::addr_of!((*bitmap).properties_size).read_unaligned() }, size_of::<UBitmap>() as i32);
+    assert_eq!(
+        unsafe { ptr::addr_of!((*bitmap).properties_size).read_unaligned() },
+        size_of::<UBitmap>() as i32
+    );
 
     // Check loaded classes and their actual managed chains, not the no-data
     // fixture's null-link assumptions. Core's construct_object selects the
     // registered Texture class operations after copying managed defaults.
-    assert_eq!(unsafe { managed_class(a, &fx.root, "Core.Object", size_of::<UObject>(), align_of::<UObject>(), None) }, object_class);
-    unsafe { managed_class(a, &fx.root, "Core.Field", size_of::<UField>(), align_of::<UField>(), Some("Core.Object")); }
-    unsafe { managed_class(a, &fx.root, "Core.Struct", size_of::<UStruct>(), align_of::<UStruct>(), Some("Core.Field")); }
-    assert_eq!(unsafe { managed_class(a, &fx.root, "Engine.Bitmap", size_of::<UBitmap>(), UBitmap::NATIVE_ALIGNMENT, Some("Core.Object")) }, bitmap);
-    let checked_texture = unsafe { managed_class(a, &fx.root, "Engine.Texture", size_of::<UTexture>(), UTexture::NATIVE_ALIGNMENT, Some("Engine.Bitmap")) };
-    assert_eq!(checked_texture, texture_class);
-    let texture_default = unsafe { a.default_object(texture_class).expect("Texture defaults") }.cast::<UTexture>();
-    for array in [unsafe { ptr::addr_of!((*texture_default).mips).read_unaligned() }, unsafe { ptr::addr_of!((*texture_default).comp_mips).read_unaligned() }] {
-        assert!(array.data.is_null() && array.num == 0 && array.max == 0, "native Texture mip defaults must be empty before its constructor resets them");
+    assert_eq!(
+        unsafe {
+            managed_class(a, &fx.root, "Core.Object", size_of::<UObject>(), align_of::<UObject>(), None)
+        },
+        object_class
+    );
+    unsafe {
+        managed_class(
+            a,
+            &fx.root,
+            "Core.Field",
+            size_of::<UField>(),
+            align_of::<UField>(),
+            Some("Core.Object"),
+        );
     }
-    let canvas_class = unsafe { managed_class(a, &fx.root, "Engine.Canvas", size_of::<UCanvas>(), UCanvas::NATIVE_ALIGNMENT, Some("Core.Object")) };
-    let function_class = unsafe { managed_class(a, &fx.root, "Core.Function", size_of::<UFunction>(), align_of::<UFunction>(), Some("Core.Struct")) };
-    let canvas = unsafe { construct(a, canvas_class, a.transient_package(), "RealGeometryCanvas", UCanvas::NATIVE_ALIGNMENT) }.cast::<UCanvas>();
-    let texture = unsafe { construct(a, texture_class, a.transient_package(), "RealGeometryTexture", UTexture::NATIVE_ALIGNMENT) }.cast::<UTexture>();
-    let function = unsafe { construct(a, function_class, canvas_class.cast(), "RealGeometryBody", align_of::<UFunction>()) }.cast::<UFunction>();
+    unsafe {
+        managed_class(
+            a,
+            &fx.root,
+            "Core.Struct",
+            size_of::<UStruct>(),
+            align_of::<UStruct>(),
+            Some("Core.Field"),
+        );
+    }
+    assert_eq!(
+        unsafe {
+            managed_class(
+                a,
+                &fx.root,
+                "Engine.Bitmap",
+                size_of::<UBitmap>(),
+                UBitmap::NATIVE_ALIGNMENT,
+                Some("Core.Object"),
+            )
+        },
+        bitmap
+    );
+    let checked_texture = unsafe {
+        managed_class(
+            a,
+            &fx.root,
+            "Engine.Texture",
+            size_of::<UTexture>(),
+            UTexture::NATIVE_ALIGNMENT,
+            Some("Engine.Bitmap"),
+        )
+    };
+    assert_eq!(checked_texture, texture_class);
+    let texture_default =
+        unsafe { a.default_object(texture_class).expect("Texture defaults") }.cast::<UTexture>();
+    for array in [unsafe { ptr::addr_of!((*texture_default).mips).read_unaligned() }, unsafe {
+        ptr::addr_of!((*texture_default).comp_mips).read_unaligned()
+    }] {
+        assert!(
+            array.data.is_null() && array.num == 0 && array.max == 0,
+            "native Texture mip defaults must be empty before its constructor resets them"
+        );
+    }
+    let canvas_class = unsafe {
+        managed_class(
+            a,
+            &fx.root,
+            "Engine.Canvas",
+            size_of::<UCanvas>(),
+            UCanvas::NATIVE_ALIGNMENT,
+            Some("Core.Object"),
+        )
+    };
+    let function_class = unsafe {
+        managed_class(
+            a,
+            &fx.root,
+            "Core.Function",
+            size_of::<UFunction>(),
+            align_of::<UFunction>(),
+            Some("Core.Struct"),
+        )
+    };
+    let canvas = unsafe {
+        construct(a, canvas_class, a.transient_package(), "RealGeometryCanvas", UCanvas::NATIVE_ALIGNMENT)
+    }
+    .cast::<UCanvas>();
+    let texture = unsafe {
+        construct(a, texture_class, a.transient_package(), "RealGeometryTexture", UTexture::NATIVE_ALIGNMENT)
+    }
+    .cast::<UTexture>();
+    let function = unsafe {
+        construct(a, function_class, canvas_class.cast(), "RealGeometryBody", align_of::<UFunction>())
+    }
+    .cast::<UFunction>();
     let canvas_index = unsafe { live_index(a, canvas.cast(), "Canvas") };
     let texture_index = unsafe { live_index(a, texture.cast(), "Texture") };
-    unsafe { live_index(a, function.cast(), "Function"); }
+    unsafe {
+        live_index(a, function.cast(), "Function");
+    }
     assert!(unsafe { ptr::addr_of!((*canvas).frame).read_unaligned() }.is_null());
     assert!(unsafe { ptr::addr_of!((*canvas).viewport).read_unaligned() }.is_null());
-    for array in [unsafe { ptr::addr_of!((*texture).mips).read_unaligned() }, unsafe { ptr::addr_of!((*texture).comp_mips).read_unaligned() }] {
-        assert!(array.data.is_null() && array.num == 0 && array.max == 0, "genuine Texture constructor empty mip state");
+    for array in [unsafe { ptr::addr_of!((*texture).mips).read_unaligned() }, unsafe {
+        ptr::addr_of!((*texture).comp_mips).read_unaligned()
+    }] {
+        assert!(
+            array.data.is_null() && array.num == 0 && array.max == 0,
+            "genuine Texture constructor empty mip state"
+        );
     }
-    assert_eq!(unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() }, 0, "genuine Bitmap constructor initialized USize");
-    assert_eq!(unsafe { ptr::addr_of!((*texture).diffuse).read_unaligned() }.to_bits(), 1.0_f32.to_bits(), "genuine Texture constructor initialized diffuse");
+    assert_eq!(
+        unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() },
+        0,
+        "genuine Bitmap constructor initialized USize"
+    );
+    assert_eq!(
+        unsafe { ptr::addr_of!((*texture).diffuse).read_unaligned() }.to_bits(),
+        1.0_f32.to_bits(),
+        "genuine Texture constructor initialized diffuse"
+    );
     // SAFETY: the actual Texture class, allocation, inherited Bitmap layout,
     // descriptor offset and constructor were checked above. This is fixture
     // input before either event, not an emulated VM property operation.
-    unsafe { ptr::addr_of_mut!((*texture).base.u_size).write_unaligned(13); }
+    unsafe {
+        ptr::addr_of_mut!((*texture).base.u_size).write_unaligned(13);
+    }
     assert_eq!(unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() }, 13);
     unsafe {
         assert!((*function.cast::<UStruct>()).children.is_null(), "synthetic body has no fields");
         assert!((*function.cast::<UStruct>()).constructor_link.is_null(), "synthetic body has no locals");
-        (*function).function_flags = 0; (*function).i_native = 0; (*function).num_parms = 0;
-        (*function).parms_size = 0; (*function).return_value_offset = u16::MAX;
+        (*function).function_flags = 0;
+        (*function).i_native = 0;
+        (*function).num_parms = 0;
+        (*function).parms_size = 0;
+        (*function).return_value_offset = u16::MAX;
         (*function.cast::<UStruct>()).properties_size = 0;
         (*function.cast::<UStruct>()).properties_align = 1;
     }
     let descriptor = installed(a, Native::Tile);
-    unsafe { declare_native(a, canvas_class, Native::Tile, function_class, construct); }
+    unsafe {
+        declare_native(a, canvas_class, Native::Tile, function_class, construct);
+    }
     journal(&fx.root, "native=Engine.Canvas.DrawTile opcode=466 effective_installed_entry=ok")
         .expect("record installed 466 entry");
     let code = program_with_property(canvas_index, texture_index, property_index);
@@ -488,7 +743,9 @@ fn canvas_prototype_usize_geometry() {
     // or destruction; its table index is identity, not a lifetime guarantee.
     // Same-owner events are sequential; restore every named Canvas field before
     // each event, not an independently reconstructed owner or runtime state.
-    unsafe { set_canvas(canvas, 0); }
+    unsafe {
+        set_canvas(canvas, 0);
+    }
     let mut input = unsafe { canvas_state(canvas) };
     input.color = [11, 22, 33, 44];
     input.flags = CANVAS_NAMED_FLAGS;
@@ -499,8 +756,19 @@ fn canvas_prototype_usize_geometry() {
         assert_eq!(unsafe { live_index(a, texture.cast(), "fixture Texture") }, texture_index);
         assert_eq!(unsafe { ptr::addr_of!((*property).class).read_unaligned() }, int_class.cast());
         assert_eq!(unsafe { ptr::addr_of!((*property).outer).read_unaligned() }, bitmap.cast());
-        assert_eq!(unsafe { (ptr::addr_of!((*p).array_dim).read_unaligned(), ptr::addr_of!((*p).element_size).read_unaligned(), ptr::addr_of!((*p).offset).read_unaligned()) }, (1, 4, 88));
-        unsafe { restore_canvas(canvas, &input); }
+        assert_eq!(
+            unsafe {
+                (
+                    ptr::addr_of!((*p).array_dim).read_unaligned(),
+                    ptr::addr_of!((*p).element_size).read_unaligned(),
+                    ptr::addr_of!((*p).offset).read_unaligned(),
+                )
+            },
+            (1, 4, 88)
+        );
+        unsafe {
+            restore_canvas(canvas, &input);
+        }
         let before = unsafe { canvas_state(canvas) };
         assert_eq!(before, input, "restore all named Canvas input before each event");
         LOGS.with(|logs| logs.borrow_mut().clear());
@@ -509,16 +777,27 @@ fn canvas_prototype_usize_geometry() {
         fx.verify();
         let (result, floats, handoffs) = if selected {
             let slot = &fx.attached[0];
-            let selection = Selection { function, canvas, base: slot.base.cast_const(), len: slot.expected.len(), descriptor };
-            SELECTION.with(|state| { assert!(state.get().is_none()); state.set(Some(selection)); });
+            let selection = Selection {
+                function,
+                canvas,
+                base: slot.base.cast_const(),
+                len: slot.expected.len(),
+                descriptor,
+            };
+            SELECTION.with(|state| {
+                assert!(state.get().is_none());
+                state.set(Some(selection));
+            });
             let selection_guard = SelectionGuard;
             FLOATS.with(|values| values.borrow_mut().clear());
             HANDOFFS.with(|count| count.set(0));
             // SAFETY: the one owner, explicit roots, immutable admitted body,
             // complete operand layouts and current lexical frame remain live.
-            let binding = unsafe { a.install_script_body_replacement("real-usize-geometry", &[function], replacement) }
-                .expect("install selected replacement");
-            let result = unsafe { a.execute_event(canvas.cast(), function, ptr::null_mut(), ptr::null_mut()) };
+            let binding =
+                unsafe { a.install_script_body_replacement("real-usize-geometry", &[function], replacement) }
+                    .expect("install selected replacement");
+            let result =
+                unsafe { a.execute_event(canvas.cast(), function, ptr::null_mut(), ptr::null_mut()) };
             drop(binding);
             let floats = FLOATS.with(|values| values.borrow_mut().drain(..).collect::<Vec<_>>());
             let handoffs = HANDOFFS.with(Cell::get);
@@ -526,19 +805,35 @@ fn canvas_prototype_usize_geometry() {
             (result, floats, handoffs)
         } else {
             assert!(SELECTION.with(|state| state.get().is_none()));
-            (unsafe { a.execute_event(canvas.cast(), function, ptr::null_mut(), ptr::null_mut()) }, Vec::new(), 0)
+            (
+                unsafe { a.execute_event(canvas.cast(), function, ptr::null_mut(), ptr::null_mut()) },
+                Vec::new(),
+                0,
+            )
         };
         let after = unsafe { canvas_state(canvas) };
         let logs = LOGS.with(|logs| logs.borrow().clone());
-        let error = result.err().map(|e| (e.diagnostic().to_vec(), e.context().to_vec(), e.source_path().map(Path::to_path_buf)));
+        let error = result
+            .err()
+            .map(|e| (e.diagnostic().to_vec(), e.context().to_vec(), e.source_path().map(Path::to_path_buf)));
         let observed = FullOutcome { before, after, logs, debug_calls: DEBUG_CALLS.with(Cell::get), error };
         let mode = if selected { "selected" } else { "canonical" };
-        exclusive_write(&fx.root.join(format!("{mode}-observed.txt")), format!("handoffs={handoffs} floats={floats:?} outcome={observed:?}\n").as_bytes())
-            .expect("retain complete event observation");
+        exclusive_write(
+            &fx.root.join(format!("{mode}-observed.txt")),
+            format!("handoffs={handoffs} floats={floats:?} outcome={observed:?}\n").as_bytes(),
+        )
+        .expect("retain complete event observation");
         fx.verify();
         assert_eq!(fx.attached[0].expected, original, "original body remains unchanged");
-        assert_eq!(unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() }, 13, "events do not change Texture.USize");
-        assert!(observed.error.is_none() && observed.logs.is_empty() && observed.debug_calls == 0, "normal event has no errors or warnings");
+        assert_eq!(
+            unsafe { ptr::addr_of!((*texture).base.u_size).read_unaligned() },
+            13,
+            "events do not change Texture.USize"
+        );
+        assert!(
+            observed.error.is_none() && observed.logs.is_empty() && observed.debug_calls == 0,
+            "normal event has no errors or warnings"
+        );
         let mut expected = observed.before.clone();
         expected.geometry.fields[0] = 18.0_f32.to_bits();
         expected.geometry.fields[2] = 6.0_f32.to_bits();
@@ -546,8 +841,13 @@ fn canvas_prototype_usize_geometry() {
         if selected {
             assert_eq!(handoffs, 1, "one selected Core handoff");
             let bits = [19.5_f32, 6.0, 1.0, 2.0, 13.0, 7.0].map(f32::to_bits);
-            let expected: Vec<_> = (0..6).map(|i| FloatObservation { start: FLOAT_STARTS[i], end: FLOAT_ENDS[i], bits: bits[i] }).collect();
-            assert_eq!(floats, expected, "six exact float roots, ends and values, including three geometry roots");
+            let expected: Vec<_> = (0..6)
+                .map(|i| FloatObservation { start: FLOAT_STARTS[i], end: FLOAT_ENDS[i], bits: bits[i] })
+                .collect();
+            assert_eq!(
+                floats, expected,
+                "six exact float roots, ends and values, including three geometry roots"
+            );
         }
         outcomes.push(observed);
     }

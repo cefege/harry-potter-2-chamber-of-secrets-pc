@@ -84,7 +84,9 @@ const BOX_PRIM_OPERATIONS: ClassOps = {
 /// `object` must be the live canonical primitive selected by Core construction.
 pub(crate) unsafe fn construct_primitive(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     // SAFETY: Core construction selected a live object; this is its ordinary UObject constructor.
-    unsafe { (OPERATIONS.construct)(access, object)?; }
+    unsafe {
+        (OPERATIONS.construct)(access, object)?;
+    }
     let primitive = object.cast::<UPrimitive>();
     // SAFETY: the selected allocation uses the compiler-probed UPrimitive layout.
     unsafe {
@@ -99,31 +101,40 @@ pub(crate) unsafe fn construct_primitive(access: CoreAccess<'_>, object: *mut UO
 /// # Safety
 /// `object` must be a live canonical primitive record whose storage uses the probed layout.
 pub(crate) unsafe fn serialize_primitive(
-    access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
     // SAFETY: Core selected the live object and Object operations serialize its valid prefix.
-    unsafe { (OPERATIONS.serialize)(access, object, archive)?; }
+    unsafe {
+        (OPERATIONS.serialize)(access, object, archive)?;
+    }
     let primitive = object.cast::<UPrimitive>();
     // SAFETY: layout is compiler-probed and the pointer is the live selected primitive.
     let bounds = unsafe { ptr::addr_of_mut!((*primitive).bounding_box) };
     // SAFETY: bounds points to the live embedded FBox.
-    unsafe { serialize_box_value(archive, bounds)?; }
+    unsafe {
+        serialize_box_value(archive, bounds)?;
+    }
     // SAFETY: bounding sphere is a 16-byte compiler-probed field with four f32 components.
     let sphere = unsafe { ptr::addr_of_mut!((*primitive).bounding_sphere).cast::<f32>() };
     for component in 0..if archive.flags().version <= 61 { 3 } else { 4 } {
         // SAFETY: the native wire requires three or four in-bounds sphere components.
-        unsafe { archive.serialize_f32(&mut *sphere.add(component))?; }
+        unsafe {
+            archive.serialize_f32(&mut *sphere.add(component))?;
+        }
     }
     Ok(())
 }
-
 
 /// Delegates UBox serialization to its actual UPrimitive superclass.
 ///
 /// # Safety
 /// `object` must be a live canonical UBox record with the probed layout.
 unsafe fn serialize_box(
-    access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
     // SAFETY: this uses the inherited UPrimitive portion of the same canonical allocation.
     unsafe { serialize_primitive(access, object, archive) }
@@ -134,7 +145,9 @@ unsafe fn serialize_box(
 /// # Safety
 /// `object` must be the live canonical UBoxPrim selected by Core dispatch.
 pub(crate) unsafe fn serialize_box_primitive(
-    access: CoreAccess<'_>, object: *mut UObject, archive: &ObjectArchive<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
     unsafe { serialize_box(access, object, archive) }
 }
@@ -151,12 +164,15 @@ unsafe fn serialize_box_value(archive: &ObjectArchive<'_>, bounds: *mut FBox) ->
     for component in 0..6 {
         let value = unsafe { if component < 3 { min.add(component) } else { max.add(component - 3) } };
         // SAFETY: component selects one of the six in-bounds FVector components.
-        unsafe { archive.serialize_f32(&mut *value)?; }
+        unsafe {
+            archive.serialize_f32(&mut *value)?;
+        }
     }
     // SAFETY: IsValid is the compiler-probed one-byte native field.
     let valid = unsafe { ptr::addr_of_mut!((*bounds).is_valid) };
     // SAFETY: valid addresses the live FBox member.
-    unsafe { archive.serialize_u8(&mut *valid)?; }
+    unsafe {
+        archive.serialize_u8(&mut *valid)?;
+    }
     Ok(())
 }
-

@@ -13,18 +13,16 @@ use core::{ffi::c_void, mem, ptr};
 use std::ffi::{CStr, c_char};
 
 use hp2_abi::engine::generated::{
-    APawn, APlayerReplicationInfo, FDownloadInfo, FPackageInfo, FURL, TArrayRaw, UNetConnection,
-    UNetDriver, UNetPendingLevel, UPackageMap,
+    APawn, APlayerReplicationInfo, FDownloadInfo, FPackageInfo, FURL, TArrayRaw, UNetConnection, UNetDriver,
+    UNetPendingLevel, UPackageMap,
 };
 use hp2_core::{ansi, command, md5, name::NAME_SIZE};
 
 use crate::level_net::{ACCEPTC_REJECT, ENGINE_MIN_NET_VERSION, ENGINE_VERSION, USOCK_CLOSED};
 use crate::service_failure::scoped;
-use hp2_core::native_text::{
-    TextPart as A, fmt, fstring_is_empty, fstring_text, fstring_units,
-};
-use hp2_core::lit;
 use crate::stat_log::encode_utf16le;
+use hp2_core::lit;
+use hp2_core::native_text::{TextPart as A, fmt, fstring_is_empty, fstring_text, fstring_units};
 
 /// `PKG_AllowDownload` (UnObjBas.h).
 const PKG_ALLOW_DOWNLOAD: u32 = 0x0001;
@@ -66,8 +64,7 @@ pub struct Hp2NetPendingServices {
     /// `&Pending->URL`.
     pub pending_url: unsafe extern "C" fn(pending: *mut c_void, result: *mut *mut c_void) -> i32,
     /// `StaticLoadClass(UNetDriver::StaticClass(), NULL, name, NULL, LOAD_NoFail, NULL)`.
-    pub static_load_driver_class:
-        unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
+    pub static_load_driver_class: unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
     /// `ConstructObject<UNetDriver>(cls)`.
     pub construct_driver: unsafe extern "C" fn(cls: *mut c_void, result: *mut *mut c_void) -> i32,
     /// `Driver->InitConnect(Pending, Pending->URL, Pending->Error)`, passing the
@@ -89,8 +86,7 @@ pub struct Hp2NetPendingServices {
     /// `Channel->Close()`.
     pub channel_close: unsafe extern "C" fn(channel: *mut c_void) -> i32,
     /// `Download->TrySkipFile()`.
-    pub download_try_skip_file:
-        unsafe extern "C" fn(download: *mut c_void, result: *mut i32) -> i32,
+    pub download_try_skip_file: unsafe extern "C" fn(download: *mut c_void, result: *mut i32) -> i32,
     /// `delete Download`.
     pub download_delete: unsafe extern "C" fn(download: *mut c_void) -> i32,
     /// `Connection->DownloadInfo.AddZeroed()`.
@@ -98,8 +94,7 @@ pub struct Hp2NetPendingServices {
     /// `Connection->DownloadInfo.Remove(index)`.
     pub download_info_remove: unsafe extern "C" fn(conn: *mut c_void, index: i32) -> i32,
     /// `StaticLoadClass(UDownload::StaticClass(), NULL, name, NULL, LOAD_NoWarn | LOAD_Quiet, NULL)`.
-    pub load_download_class:
-        unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
+    pub load_download_class: unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
     /// `new(Map->List)FPackageInfo(NULL)`; yields the new index.
     pub package_list_add: unsafe extern "C" fn(map: *mut c_void, result: *mut i32) -> i32,
     /// `Map->List.Remove(index)`.
@@ -121,26 +116,14 @@ pub struct Hp2NetPendingServices {
     /// `GFileManager->FileSize(filename)`.
     pub file_size: unsafe extern "C" fn(filename: *const u32, result: *mut i32) -> i32,
     /// `Parse(text, key, INT&)`.
-    pub parse_int: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        value: *mut i32,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_int:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, value: *mut i32, parsed: *mut i32) -> i32,
     /// `Parse(text, key, DWORD&)`.
-    pub parse_dword: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        value: *mut u32,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_dword:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, value: *mut u32, parsed: *mut i32) -> i32,
     /// `Parse(text, key, FGuid&)`.
-    pub parse_guid: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        value: *mut c_void,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_guid:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, value: *mut c_void, parsed: *mut i32) -> i32,
     /// `Parse(text, key, TCHAR*, max)`.
     pub parse_text: unsafe extern "C" fn(
         text: *const u32,
@@ -150,19 +133,11 @@ pub struct Hp2NetPendingServices {
         parsed: *mut i32,
     ) -> i32,
     /// `Parse(text, key, FString&)`.
-    pub parse_fstring: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        value: *mut c_void,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_fstring:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, value: *mut c_void, parsed: *mut i32) -> i32,
     /// `ParseUBOOL(text, key, UBOOL&)`.
-    pub parse_ubool: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        value: *mut i32,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_ubool:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, value: *mut i32, parsed: *mut i32) -> i32,
     /// `FURL Copy(*url)`; resumes with `&Copy`, destroyed when the scope ends.
     pub url_copy_scope: unsafe extern "C" fn(
         url: *mut c_void,
@@ -185,8 +160,7 @@ pub struct Hp2NetPendingServices {
     pub engine_challenge_response:
         unsafe extern "C" fn(engine: *mut c_void, challenge: i32, result: *mut i32) -> i32,
     /// `Engine->Client->Viewports(0)->Actor`.
-    pub engine_viewport_actor:
-        unsafe extern "C" fn(engine: *mut c_void, result: *mut *mut c_void) -> i32,
+    pub engine_viewport_actor: unsafe extern "C" fn(engine: *mut c_void, result: *mut *mut c_void) -> i32,
     /// `&PlayerPawn->ngWorldSecret`.
     pub pawn_world_secret: unsafe extern "C" fn(pawn: *mut c_void, result: *mut *mut c_void) -> i32,
     /// Raises `appMD5UpdateStringUtf16LE`'s 32-bit length failure.
@@ -242,11 +216,7 @@ unsafe fn files_needed_slot(this: *mut c_void) -> *mut i32 {
 
 /// `NetDriver->ServerConnection`.
 unsafe fn server_connection(driver: *mut c_void) -> *mut c_void {
-    unsafe {
-        ptr::read_unaligned(ptr::addr_of!(
-            (*driver.cast::<UNetDriver>()).server_connection
-        ))
-    }
+    unsafe { ptr::read_unaligned(ptr::addr_of!((*driver.cast::<UNetDriver>()).server_connection)) }
 }
 /// `conn` as its layout mirror.
 fn connection(conn: *mut c_void) -> *mut UNetConnection {
@@ -262,12 +232,7 @@ unsafe fn package_list(map: *mut c_void) -> TArrayRaw {
 }
 /// `&Map->List(index)`.
 unsafe fn package_info(map: *mut c_void, index: i32) -> *mut FPackageInfo {
-    unsafe {
-        package_list(map)
-            .data
-            .cast::<FPackageInfo>()
-            .add(index as usize)
-    }
+    unsafe { package_list(map).data.cast::<FPackageInfo>().add(index as usize) }
 }
 unsafe fn package_flags_slot(info: *mut FPackageInfo) -> *mut u32 {
     unsafe { ptr::addr_of_mut!((*info).package_flags) }
@@ -329,26 +294,16 @@ unsafe fn checksum_option(s: &Hp2NetPendingServices, pawn: *mut c_void) -> R<Vec
     let secret = if pawn.is_null() {
         ptr::null()
     } else {
-        unsafe { value!(s.pawn_world_secret, pawn) }
-            .cast::<TArrayRaw>()
-            .cast_const()
+        unsafe { value!(s.pawn_world_secret, pawn) }.cast::<TArrayRaw>().cast_const()
     };
     if secret.is_null() || unsafe { fstring_is_empty(secret) } {
         return Ok(lit!("Checksum=NoChecksum").to_vec());
     }
-    let pri = unsafe {
-        ptr::read_unaligned(ptr::addr_of!(
-            (*pawn.cast::<APawn>()).player_replication_info
-        ))
-    };
+    let pri = unsafe { ptr::read_unaligned(ptr::addr_of!((*pawn.cast::<APawn>()).player_replication_info)) };
     let name = if pri.is_null() {
         &[][..]
     } else {
-        unsafe {
-            fstring_units(ptr::addr_of!(
-                (*pri.cast::<APlayerReplicationInfo>()).player_name
-            ))
-        }
+        unsafe { fstring_units(ptr::addr_of!((*pri.cast::<APlayerReplicationInfo>()).player_name)) }
     };
     let mut context = mem::MaybeUninit::<md5::Md5Context>::uninit();
     unsafe { md5::init(context.as_mut_ptr()) };
@@ -385,10 +340,7 @@ pub unsafe fn constructor(s: &Hp2NetPendingServices, this: *mut c_void) -> R<()>
     unsafe {
         action!(s.fstring_assign, error_slot(this).cast(), lit!("").as_ptr());
         ptr::write_unaligned(net_driver_slot(this), ptr::null_mut());
-        let class = value!(
-            s.static_load_driver_class,
-            lit!("ini:Engine.Engine.NetworkDevice").as_ptr(),
-        );
+        let class = value!(s.static_load_driver_class, lit!("ini:Engine.Engine.NetworkDevice").as_ptr(),);
         let driver = value!(s.construct_driver, class);
         ptr::write_unaligned(net_driver_slot(this), driver);
         if value!(s.driver_init_connect, net_driver(this), this) != 0 {
@@ -398,11 +350,7 @@ pub unsafe fn constructor(s: &Hp2NetPendingServices, this: *mut c_void) -> R<()>
                 A::L(" VER="),
                 A::I(ENGINE_VERSION),
             ]);
-            action!(
-                s.connection_log,
-                server_connection(net_driver(this)),
-                hello.as_ptr()
-            );
+            action!(s.connection_log, server_connection(net_driver(this)), hello.as_ptr());
             action!(s.connection_flush_net, server_connection(net_driver(this)));
         } else {
             action!(s.driver_delete, net_driver(this));
@@ -438,8 +386,18 @@ pub(crate) trait NotifyReceivedTextOps {
     fn parse_ubool(&mut self, text: *const u32, key: &[u32], value: &mut i32) -> Result<(), Self::Error>;
     fn parse_dword(&mut self, text: *const u32, key: &[u32], value: &mut u32) -> Result<(), Self::Error>;
     fn parse_guid(&mut self, text: *const u32, key: &[u32], value: &mut [u32; 4]) -> Result<(), Self::Error>;
-    fn parse_text(&mut self, text: *const u32, key: &[u32], value: &mut [u32; NAME_SIZE]) -> Result<(), Self::Error>;
-    fn parse_fstring(&mut self, text: *const u32, key: &[u32], destination: *mut TArrayRaw) -> Result<(), Self::Error>;
+    fn parse_text(
+        &mut self,
+        text: *const u32,
+        key: &[u32],
+        value: &mut [u32; NAME_SIZE],
+    ) -> Result<(), Self::Error>;
+    fn parse_fstring(
+        &mut self,
+        text: *const u32,
+        key: &[u32],
+        destination: *mut TArrayRaw,
+    ) -> Result<(), Self::Error>;
     fn parse_atoi(&mut self, text: *const u32) -> Result<i32, Self::Error>;
     fn localize_error(&mut self, key: &CStr) -> Result<*const u32, Self::Error>;
     fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> Result<(), Self::Error>;
@@ -447,11 +405,14 @@ pub(crate) trait NotifyReceivedTextOps {
     fn url_op_count(&mut self, url: *mut c_void) -> i32;
     fn url_op_has_prefix(&mut self, url: *mut c_void, index: i32, prefix: &[u32]) -> bool;
     fn remove_url_op(&mut self, url: *mut c_void, index: i32) -> Result<(), Self::Error>;
-    fn url_string_assign(&mut self, url: *mut c_void, destination: *mut TArrayRaw) -> Result<(), Self::Error>;
+    fn url_string_assign(&mut self, url: *mut c_void, destination: *mut TArrayRaw)
+    -> Result<(), Self::Error>;
     fn with_url_copy<F>(&mut self, url: *mut c_void, body: F) -> Result<(), Self::Error>
-    where F: FnOnce(&mut Self, *mut c_void) -> Result<(), Self::Error>;
+    where
+        F: FnOnce(&mut Self, *mut c_void) -> Result<(), Self::Error>;
     fn with_url_string<F>(&mut self, url: *mut c_void, body: F) -> Result<(), Self::Error>
-    where F: FnOnce(&mut Self, *const u32) -> Result<(), Self::Error>;
+    where
+        F: FnOnce(&mut Self, *const u32) -> Result<(), Self::Error>;
     fn add_url_option(&mut self, url: *mut c_void, text: *const u32) -> Result<(), Self::Error>;
     fn create_package(&mut self, name: &[u32]) -> Result<*mut c_void, Self::Error>;
     fn append_package_info(&mut self, map: *mut c_void) -> Result<*mut FPackageInfo, Self::Error>;
@@ -463,7 +424,12 @@ pub(crate) trait NotifyReceivedTextOps {
     fn load_download_class(&mut self, name: *const u32) -> Result<*mut c_void, Self::Error>;
     fn remove_download_info(&mut self, conn: *mut c_void, index: i32) -> Result<(), Self::Error>;
     fn package_name(&mut self, info: *mut FPackageInfo) -> Result<*const u32, Self::Error>;
-    fn find_package_file(&mut self, name: *const u32, guid: *const c_void, filename: &mut [u32; FILENAME_LEN]) -> Result<bool, Self::Error>;
+    fn find_package_file(
+        &mut self,
+        name: *const u32,
+        guid: *const c_void,
+        filename: &mut [u32; FILENAME_LEN],
+    ) -> Result<bool, Self::Error>;
     fn dll_extension(&mut self) -> Result<*const u32, Self::Error>;
     fn file_size(&mut self, filename: *const u32) -> Result<i32, Self::Error>;
     fn allow_downloads(&mut self, this: *mut c_void) -> bool;
@@ -508,157 +474,171 @@ pub(crate) trait NotifyReceivedTextOps {
 /// # Safety
 /// The pointers and operations must satisfy the native callback contracts.
 pub(crate) unsafe fn notify_received_text_with<O: NotifyReceivedTextOps>(
-    ops: &mut O, this: *mut c_void, conn: *mut c_void, text0: *const u32,
-) -> Result<(), O::Error> { unsafe {
-    ops.check_connection(this, conn)?;
-    ops.log_received_text(text0)?;
-    let mut text = text0;
-    if ops.parse_command(&mut text, lit!("UPGRADE"))? {
-        let mut remote_min_ver = 0;
-        let mut remote_ver = 0;
-        ops.parse_int(text, lit!("MINVER="), &mut remote_min_ver)?;
-        ops.parse_int(text, lit!("VER="), &mut remote_ver)?;
-        let key = if ENGINE_VERSION < remote_min_ver { c"ClientOutdated" } else { c"ServerOutdated" };
-        let error = ops.localize_error(key)?;
-        let destination = ops.error_slot(this);
-        ops.assign_fstring(destination, error)?;
-    } else if ops.parse_command(&mut text, lit!("FAILURE"))? {
-        let error = ops.localize_error(c"RejectedByServer")?;
-        let destination = ops.error_slot(this);
-        ops.assign_fstring(destination, error)?;
-    } else if ops.parse_command(&mut text, lit!("FAILCODE"))? {
-        let url = ops.pending_url(this)?;
-        ops.with_url_copy(url, |ops, copy| {
-            for i in (0..ops.url_op_count(copy)).rev() {
-                if ops.url_op_has_prefix(copy, i, lit!("PASSWORD=")) {
-                    ops.remove_url_op(copy, i)?;
-                }
-            }
-            let fail_code = ops.fail_code_slot(this);
-            ops.assign_fstring(fail_code, text)?;
-            let fail_url = ops.fail_url_slot(this);
-            ops.url_string_assign(copy, fail_url)
-        })?;
-    } else if ops.parse_command(&mut text, lit!("USES"))? {
-        let map = ops.package_map(conn);
-        let info = ops.append_package_info(map)?;
-        let guid_slot = ops.package_guid_slot(info);
-        ops.parse_guid(text, lit!("GUID="), &mut *guid_slot)?;
-        let generation_slot = ops.package_generation_slot(info);
-        ops.parse_int(text, lit!("GEN="), &mut *generation_slot)?;
-        let size_slot = ops.package_size_slot(info);
-        ops.parse_int(text, lit!("SIZE="), &mut *size_slot)?;
-        let flags_slot = ops.package_flags_slot(info);
-        ops.parse_dword(text, lit!("FLAGS="), &mut *flags_slot)?;
-        let mut name = [0; NAME_SIZE];
-        ops.parse_text(text, lit!("PKG="), &mut name)?;
-        let filename_slot = ops.package_filename_slot(info);
-        ops.parse_fstring(text, lit!("FNAME="), filename_slot)?;
-        let parent = ops.create_package(&name)?;
-        ops.set_package_parent(info, parent);
-    } else if ops.parse_command(&mut text, lit!("USERFLAG"))? {
-        let flags = ops.parse_atoi(text)?;
-        { ptr::write_unaligned(ops.user_flags_slot(conn), flags); }
-    } else if ops.parse_command(&mut text, lit!("CHALLENGE"))? {
-        let version = ops.negotiated_version_slot(conn);
-        ops.parse_int(text, lit!("VER="), &mut *version)?;
-        let challenge = ops.challenge_slot(conn);
-        ops.parse_int(text, lit!("CHALLENGE="), &mut *challenge)?;
-        let mut remote_stats = 0;
-        ops.parse_int(text, lit!("STATS="), &mut remote_stats)?;
-        let url = ops.pending_url(this)?;
-        if remote_stats == 1 {
-            let option = ops.stats_checksum(this)?;
-            ops.add_url_option(url, option.as_ptr())?;
-        }
-        ops.with_url_copy(url, |ops, partial| {
-            let host = ops.url_host_slot(partial);
-            ops.assign_fstring(host, lit!("").as_ptr())?;
-            for i in (0..ops.url_op_count(partial)).rev() {
-                if ops.url_op_has_prefix(partial, i, lit!("game=")) {
-                    ops.remove_url_op(partial, i)?;
-                }
-            }
-            let server = ops.server_connection(this);
-            let speed = fmt(&[A::L("NETSPEED "), A::I(ops.current_speed(conn))]);
-            ops.log_connection(server, speed.as_ptr())?;
-            let challenge = { ptr::read_unaligned(ops.challenge_slot(conn)) };
-            let response = ops.challenge_response(this, challenge)?;
-            ops.with_url_string(partial, |ops, partial_text| {
-                let login = fmt(&[A::L("LOGIN RESPONSE="), A::I(response), A::L(" URL="), A::P(partial_text)]);
-                ops.log_connection(server, login.as_ptr())
-            })?;
-            ops.flush_connection(server)
-        })?;
-    } else if ops.parse_command(&mut text, lit!("DLMGR"))? {
-        // Source order: add the zeroed record, then parse into its FStrings.
-        let (index, info) = ops.add_download_info(conn)?;
-        let class_slot = ops.download_class_name_slot(info);
-        ops.parse_fstring(text, lit!("CLASS="), class_slot)?;
-        let params_slot = ops.download_params_slot(info);
-        ops.parse_fstring(text, lit!("PARAMS="), params_slot)?;
-        let mut compression = 0;
-        ops.parse_ubool(text, lit!("COMPRESSION="), &mut compression)?;
-        let compression_slot = ops.download_compression_slot(info);
-        { ptr::write_unaligned(compression_slot, compression); }
-        let class_name = ops.download_class_name(info);
-        let class = ops.load_download_class(class_name)?;
-        ops.set_download_class(info, class);
-        if class.is_null() { ops.remove_download_info(conn, index)?; }
-    } else if ops.parse_command(&mut text, lit!("WELCOME"))? {
-        ops.log_welcome(text)?;
-        let url = ops.pending_url(this)?;
-        let map_slot = ops.url_map_slot(url);
-        ops.parse_fstring(text, lit!("LEVEL="), map_slot)?;
-        let lone = ops.lone_player_slot(this);
-        ops.parse_ubool(text, lit!("LONE="), &mut *lone)?;
-        let challenge = ops.challenge_slot(conn);
-        ops.parse_int(text, lit!("CHALLENGE="), &mut *challenge)?;
-        let map = ops.package_map(conn);
-        let mut index = 0;
-        while index < ops.package_count(map) {
-            let info = ops.package_at(map, index);
-            let name = ops.package_name(info)?;
-            let mut filename = [0; FILENAME_LEN];
-            let guid = ops.package_guid_slot(info).cast();
-            let found = ops.find_package_file(name, guid, &mut filename)?;
-            if !found {
-                let ext = ops.dll_extension()?;
-                let full_name = fmt(&[A::P(name), A::P(ext)]);
-                if ops.file_size(full_name.as_ptr())? <= 0 {
-                    ops.increment_files_needed(this);
-                    let flags = ops.package_flags(info) | PKG_NEED;
-                    ops.set_package_flags(info, flags);
-                    if !ops.allow_downloads(this) || flags & PKG_ALLOW_DOWNLOAD == 0 {
-                        let error = fmt(&[A::L("Downloading '"), A::P(name), A::L("' not allowed")]);
-                        let slot = ops.error_slot(this);
-                        ops.assign_fstring(slot, error.as_ptr())?;
-                        ops.close_first_channel(conn)?;
-                        ops.flush_connection(conn)?;
-                        if ops.remote_version(conn) <= OLD_REMOTE_VERSION { ops.close_old_connection(conn); }
-                        return Ok(());
+    ops: &mut O,
+    this: *mut c_void,
+    conn: *mut c_void,
+    text0: *const u32,
+) -> Result<(), O::Error> {
+    unsafe {
+        ops.check_connection(this, conn)?;
+        ops.log_received_text(text0)?;
+        let mut text = text0;
+        if ops.parse_command(&mut text, lit!("UPGRADE"))? {
+            let mut remote_min_ver = 0;
+            let mut remote_ver = 0;
+            ops.parse_int(text, lit!("MINVER="), &mut remote_min_ver)?;
+            ops.parse_int(text, lit!("VER="), &mut remote_ver)?;
+            let key = if ENGINE_VERSION < remote_min_ver { c"ClientOutdated" } else { c"ServerOutdated" };
+            let error = ops.localize_error(key)?;
+            let destination = ops.error_slot(this);
+            ops.assign_fstring(destination, error)?;
+        } else if ops.parse_command(&mut text, lit!("FAILURE"))? {
+            let error = ops.localize_error(c"RejectedByServer")?;
+            let destination = ops.error_slot(this);
+            ops.assign_fstring(destination, error)?;
+        } else if ops.parse_command(&mut text, lit!("FAILCODE"))? {
+            let url = ops.pending_url(this)?;
+            ops.with_url_copy(url, |ops, copy| {
+                for i in (0..ops.url_op_count(copy)).rev() {
+                    if ops.url_op_has_prefix(copy, i, lit!("PASSWORD=")) {
+                        ops.remove_url_op(copy, i)?;
                     }
                 }
+                let fail_code = ops.fail_code_slot(this);
+                ops.assign_fstring(fail_code, text)?;
+                let fail_url = ops.fail_url_slot(this);
+                ops.url_string_assign(copy, fail_url)
+            })?;
+        } else if ops.parse_command(&mut text, lit!("USES"))? {
+            let map = ops.package_map(conn);
+            let info = ops.append_package_info(map)?;
+            let guid_slot = ops.package_guid_slot(info);
+            ops.parse_guid(text, lit!("GUID="), &mut *guid_slot)?;
+            let generation_slot = ops.package_generation_slot(info);
+            ops.parse_int(text, lit!("GEN="), &mut *generation_slot)?;
+            let size_slot = ops.package_size_slot(info);
+            ops.parse_int(text, lit!("SIZE="), &mut *size_slot)?;
+            let flags_slot = ops.package_flags_slot(info);
+            ops.parse_dword(text, lit!("FLAGS="), &mut *flags_slot)?;
+            let mut name = [0; NAME_SIZE];
+            ops.parse_text(text, lit!("PKG="), &mut name)?;
+            let filename_slot = ops.package_filename_slot(info);
+            ops.parse_fstring(text, lit!("FNAME="), filename_slot)?;
+            let parent = ops.create_package(&name)?;
+            ops.set_package_parent(info, parent);
+        } else if ops.parse_command(&mut text, lit!("USERFLAG"))? {
+            let flags = ops.parse_atoi(text)?;
+            {
+                ptr::write_unaligned(ops.user_flags_slot(conn), flags);
             }
-            index += 1;
-        }
-        let map = ops.package_map(conn);
-        let mut index = 0;
-        while index < ops.package_count(map) {
-            let info = ops.package_at(map, index);
-            if ops.package_flags(info) & PKG_NEED != 0 {
-                ops.request_file(conn, index)?;
-                break;
+        } else if ops.parse_command(&mut text, lit!("CHALLENGE"))? {
+            let version = ops.negotiated_version_slot(conn);
+            ops.parse_int(text, lit!("VER="), &mut *version)?;
+            let challenge = ops.challenge_slot(conn);
+            ops.parse_int(text, lit!("CHALLENGE="), &mut *challenge)?;
+            let mut remote_stats = 0;
+            ops.parse_int(text, lit!("STATS="), &mut remote_stats)?;
+            let url = ops.pending_url(this)?;
+            if remote_stats == 1 {
+                let option = ops.stats_checksum(this)?;
+                ops.add_url_option(url, option.as_ptr())?;
             }
-            index += 1;
+            ops.with_url_copy(url, |ops, partial| {
+                let host = ops.url_host_slot(partial);
+                ops.assign_fstring(host, lit!("").as_ptr())?;
+                for i in (0..ops.url_op_count(partial)).rev() {
+                    if ops.url_op_has_prefix(partial, i, lit!("game=")) {
+                        ops.remove_url_op(partial, i)?;
+                    }
+                }
+                let server = ops.server_connection(this);
+                let speed = fmt(&[A::L("NETSPEED "), A::I(ops.current_speed(conn))]);
+                ops.log_connection(server, speed.as_ptr())?;
+                let challenge = { ptr::read_unaligned(ops.challenge_slot(conn)) };
+                let response = ops.challenge_response(this, challenge)?;
+                ops.with_url_string(partial, |ops, partial_text| {
+                    let login =
+                        fmt(&[A::L("LOGIN RESPONSE="), A::I(response), A::L(" URL="), A::P(partial_text)]);
+                    ops.log_connection(server, login.as_ptr())
+                })?;
+                ops.flush_connection(server)
+            })?;
+        } else if ops.parse_command(&mut text, lit!("DLMGR"))? {
+            // Source order: add the zeroed record, then parse into its FStrings.
+            let (index, info) = ops.add_download_info(conn)?;
+            let class_slot = ops.download_class_name_slot(info);
+            ops.parse_fstring(text, lit!("CLASS="), class_slot)?;
+            let params_slot = ops.download_params_slot(info);
+            ops.parse_fstring(text, lit!("PARAMS="), params_slot)?;
+            let mut compression = 0;
+            ops.parse_ubool(text, lit!("COMPRESSION="), &mut compression)?;
+            let compression_slot = ops.download_compression_slot(info);
+            {
+                ptr::write_unaligned(compression_slot, compression);
+            }
+            let class_name = ops.download_class_name(info);
+            let class = ops.load_download_class(class_name)?;
+            ops.set_download_class(info, class);
+            if class.is_null() {
+                ops.remove_download_info(conn, index)?;
+            }
+        } else if ops.parse_command(&mut text, lit!("WELCOME"))? {
+            ops.log_welcome(text)?;
+            let url = ops.pending_url(this)?;
+            let map_slot = ops.url_map_slot(url);
+            ops.parse_fstring(text, lit!("LEVEL="), map_slot)?;
+            let lone = ops.lone_player_slot(this);
+            ops.parse_ubool(text, lit!("LONE="), &mut *lone)?;
+            let challenge = ops.challenge_slot(conn);
+            ops.parse_int(text, lit!("CHALLENGE="), &mut *challenge)?;
+            let map = ops.package_map(conn);
+            let mut index = 0;
+            while index < ops.package_count(map) {
+                let info = ops.package_at(map, index);
+                let name = ops.package_name(info)?;
+                let mut filename = [0; FILENAME_LEN];
+                let guid = ops.package_guid_slot(info).cast();
+                let found = ops.find_package_file(name, guid, &mut filename)?;
+                if !found {
+                    let ext = ops.dll_extension()?;
+                    let full_name = fmt(&[A::P(name), A::P(ext)]);
+                    if ops.file_size(full_name.as_ptr())? <= 0 {
+                        ops.increment_files_needed(this);
+                        let flags = ops.package_flags(info) | PKG_NEED;
+                        ops.set_package_flags(info, flags);
+                        if !ops.allow_downloads(this) || flags & PKG_ALLOW_DOWNLOAD == 0 {
+                            let error = fmt(&[A::L("Downloading '"), A::P(name), A::L("' not allowed")]);
+                            let slot = ops.error_slot(this);
+                            ops.assign_fstring(slot, error.as_ptr())?;
+                            ops.close_first_channel(conn)?;
+                            ops.flush_connection(conn)?;
+                            if ops.remote_version(conn) <= OLD_REMOTE_VERSION {
+                                ops.close_old_connection(conn);
+                            }
+                            return Ok(());
+                        }
+                    }
+                }
+                index += 1;
+            }
+            let map = ops.package_map(conn);
+            let mut index = 0;
+            while index < ops.package_count(map) {
+                let info = ops.package_at(map, index);
+                if ops.package_flags(info) & PKG_NEED != 0 {
+                    ops.request_file(conn, index)?;
+                    break;
+                }
+                index += 1;
+            }
+            if index == ops.package_count(map) {
+                ops.delete_finished_download(conn)?;
+            }
+            ops.set_success(this);
         }
-        if index == ops.package_count(map) {
-            ops.delete_finished_download(conn)?;
-        }
-        ops.set_success(this);
+        Ok(())
     }
-    Ok(())
-}}
+}
 
 /// `UNetPendingLevel::NotifyReceivedText`: the client handshake.
 ///
@@ -678,53 +658,141 @@ struct NativeNotifyReceivedTextOps<'a>(&'a Hp2NetPendingServices);
 impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     type Error = ServiceFailure;
     fn check_connection(&mut self, this: *mut c_void, conn: *mut c_void) -> R<()> {
-        unsafe { check(self.0, c"Connection==NetDriver->ServerConnection", 87, conn != server_connection(net_driver(this))) }
+        unsafe {
+            check(
+                self.0,
+                c"Connection==NetDriver->ServerConnection",
+                87,
+                conn != server_connection(net_driver(this)),
+            )
+        }
     }
     fn log_received_text(&mut self, text: *const u32) -> R<()> {
-        unsafe { let line = fmt(&[A::L("PendingLevel received: "), A::P(text)]); action!(self.0.log_dev_net, line.as_ptr()); }
+        unsafe {
+            let line = fmt(&[A::L("PendingLevel received: "), A::P(text)]);
+            action!(self.0.log_dev_net, line.as_ptr());
+        }
         Ok(())
     }
     fn log_welcome(&mut self, text: *const u32) -> R<()> {
-        unsafe { let line = fmt(&[A::L("Welcomed by server: "), A::P(text)]); action!(self.0.log_dev_net, line.as_ptr()); }
+        unsafe {
+            let line = fmt(&[A::L("Welcomed by server: "), A::P(text)]);
+            action!(self.0.log_dev_net, line.as_ptr());
+        }
         Ok(())
     }
-    fn parse_command(&mut self, text: &mut *const u32, command: &[u32]) -> R<bool> { Ok(unsafe { parse_command(text, command) }) }
-    fn parse_int(&mut self, text: *const u32, key: &[u32], value: &mut i32) -> R<()> { unsafe { value!(self.0.parse_int, text, key.as_ptr(), value); } Ok(()) }
-    fn parse_dword(&mut self, text: *const u32, key: &[u32], value: &mut u32) -> R<()> { unsafe { value!(self.0.parse_dword, text, key.as_ptr(), value); } Ok(()) }
-    fn parse_guid(&mut self, text: *const u32, key: &[u32], value: &mut [u32; 4]) -> R<()> { unsafe { value!(self.0.parse_guid, text, key.as_ptr(), value.as_mut_ptr().cast()); } Ok(()) }
-    fn parse_text(&mut self, text: *const u32, key: &[u32], value: &mut [u32; NAME_SIZE]) -> R<()> { unsafe { value!(self.0.parse_text, text, key.as_ptr(), value.as_mut_ptr(), NAME_SIZE as i32); } Ok(()) }
+    fn parse_command(&mut self, text: &mut *const u32, command: &[u32]) -> R<bool> {
+        Ok(unsafe { parse_command(text, command) })
+    }
+    fn parse_int(&mut self, text: *const u32, key: &[u32], value: &mut i32) -> R<()> {
+        unsafe {
+            value!(self.0.parse_int, text, key.as_ptr(), value);
+        }
+        Ok(())
+    }
+    fn parse_dword(&mut self, text: *const u32, key: &[u32], value: &mut u32) -> R<()> {
+        unsafe {
+            value!(self.0.parse_dword, text, key.as_ptr(), value);
+        }
+        Ok(())
+    }
+    fn parse_guid(&mut self, text: *const u32, key: &[u32], value: &mut [u32; 4]) -> R<()> {
+        unsafe {
+            value!(self.0.parse_guid, text, key.as_ptr(), value.as_mut_ptr().cast());
+        }
+        Ok(())
+    }
+    fn parse_text(&mut self, text: *const u32, key: &[u32], value: &mut [u32; NAME_SIZE]) -> R<()> {
+        unsafe {
+            value!(self.0.parse_text, text, key.as_ptr(), value.as_mut_ptr(), NAME_SIZE as i32);
+        }
+        Ok(())
+    }
     fn parse_fstring(&mut self, text: *const u32, key: &[u32], destination: *mut TArrayRaw) -> R<()> {
-        unsafe { value!(self.0.parse_fstring, text, key.as_ptr(), destination.cast()); }
+        unsafe {
+            value!(self.0.parse_fstring, text, key.as_ptr(), destination.cast());
+        }
         Ok(())
     }
     fn parse_ubool(&mut self, text: *const u32, key: &[u32], result: &mut i32) -> R<()> {
-        unsafe { value!(self.0.parse_ubool, text, key.as_ptr(), result); }
+        unsafe {
+            value!(self.0.parse_ubool, text, key.as_ptr(), result);
+        }
         Ok(())
     }
-    fn parse_atoi(&mut self, text: *const u32) -> R<i32> { unsafe { Ok(value!(self.0.app_atoi, text)) } }
-    fn localize_error(&mut self, key: &CStr) -> R<*const u32> { unsafe { Ok(value!(self.0.localize_error, key.as_ptr())) } }
-    fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> R<()> { unsafe { action!(self.0.fstring_assign, destination.cast(), text); } Ok(()) }
-    fn pending_url(&mut self, this: *mut c_void) -> R<*mut c_void> { unsafe { Ok(value!(self.0.pending_url, this)) } }
-    fn url_op_count(&mut self, url: *mut c_void) -> i32 { unsafe { ptr::read_unaligned(url_ops(url)).num } }
-    fn url_op_has_prefix(&mut self, url: *mut c_void, index: i32, prefix: &[u32]) -> bool { unsafe { op_has_prefix(url, index, prefix) } }
-    fn remove_url_op(&mut self, url: *mut c_void, index: i32) -> R<()> { unsafe { action!(self.0.url_op_remove, url, index); } Ok(()) }
-    fn url_string_assign(&mut self, url: *mut c_void, destination: *mut TArrayRaw) -> R<()> { unsafe { action!(self.0.url_string_assign, url, destination.cast()); } Ok(()) }
+    fn parse_atoi(&mut self, text: *const u32) -> R<i32> {
+        unsafe { Ok(value!(self.0.app_atoi, text)) }
+    }
+    fn localize_error(&mut self, key: &CStr) -> R<*const u32> {
+        unsafe { Ok(value!(self.0.localize_error, key.as_ptr())) }
+    }
+    fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> R<()> {
+        unsafe {
+            action!(self.0.fstring_assign, destination.cast(), text);
+        }
+        Ok(())
+    }
+    fn pending_url(&mut self, this: *mut c_void) -> R<*mut c_void> {
+        unsafe { Ok(value!(self.0.pending_url, this)) }
+    }
+    fn url_op_count(&mut self, url: *mut c_void) -> i32 {
+        unsafe { ptr::read_unaligned(url_ops(url)).num }
+    }
+    fn url_op_has_prefix(&mut self, url: *mut c_void, index: i32, prefix: &[u32]) -> bool {
+        unsafe { op_has_prefix(url, index, prefix) }
+    }
+    fn remove_url_op(&mut self, url: *mut c_void, index: i32) -> R<()> {
+        unsafe {
+            action!(self.0.url_op_remove, url, index);
+        }
+        Ok(())
+    }
+    fn url_string_assign(&mut self, url: *mut c_void, destination: *mut TArrayRaw) -> R<()> {
+        unsafe {
+            action!(self.0.url_string_assign, url, destination.cast());
+        }
+        Ok(())
+    }
     fn with_url_copy<F>(&mut self, url: *mut c_void, body: F) -> R<()>
-    where F: FnOnce(&mut Self, *mut c_void) -> R<()> {
+    where
+        F: FnOnce(&mut Self, *mut c_void) -> R<()>,
+    {
         let services = self.0;
         let ops = self as *mut Self;
-        unsafe { scoped(|context, resume| (services.url_copy_scope)(url, context, resume), |copy| body(&mut *ops, copy)) }
+        unsafe {
+            scoped(
+                |context, resume| (services.url_copy_scope)(url, context, resume),
+                |copy| body(&mut *ops, copy),
+            )
+        }
     }
     fn with_url_string<F>(&mut self, url: *mut c_void, body: F) -> R<()>
-    where F: FnOnce(&mut Self, *const u32) -> R<()> {
+    where
+        F: FnOnce(&mut Self, *const u32) -> R<()>,
+    {
         let services = self.0;
         let ops = self as *mut Self;
-        unsafe { scoped(|context, resume| (services.url_string_scope)(url, context, resume), |text| body(&mut *ops, text.cast_const().cast())) }
+        unsafe {
+            scoped(
+                |context, resume| (services.url_string_scope)(url, context, resume),
+                |text| body(&mut *ops, text.cast_const().cast()),
+            )
+        }
     }
-    fn add_url_option(&mut self, url: *mut c_void, text: *const u32) -> R<()> { unsafe { action!(self.0.url_add_option, url, text); } Ok(()) }
-    fn create_package(&mut self, name: &[u32]) -> R<*mut c_void> { unsafe { Ok(value!(self.0.create_package, name.as_ptr())) } }
+    fn add_url_option(&mut self, url: *mut c_void, text: *const u32) -> R<()> {
+        unsafe {
+            action!(self.0.url_add_option, url, text);
+        }
+        Ok(())
+    }
+    fn create_package(&mut self, name: &[u32]) -> R<*mut c_void> {
+        unsafe { Ok(value!(self.0.create_package, name.as_ptr())) }
+    }
     fn append_package_info(&mut self, map: *mut c_void) -> R<*mut FPackageInfo> {
-        unsafe { let index = value!(self.0.package_list_add, map); Ok(package_info(map, index)) }
+        unsafe {
+            let index = value!(self.0.package_list_add, map);
+            Ok(package_info(map, index))
+        }
     }
     fn stats_checksum(&mut self, this: *mut c_void) -> R<Vec<u32>> {
         unsafe {
@@ -733,63 +801,192 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
             checksum_option(self.0, pawn)
         }
     }
-    fn log_connection(&mut self, conn: *mut c_void, text: *const u32) -> R<()> { unsafe { action!(self.0.connection_log, conn, text); } Ok(()) }
-    fn challenge_response(&mut self, this: *mut c_void, challenge: i32) -> R<i32> { unsafe { Ok(value!(self.0.engine_challenge_response, value!(self.0.pending_engine, this), challenge)) } }
-    fn flush_connection(&mut self, conn: *mut c_void) -> R<()> { unsafe { action!(self.0.connection_flush_net, conn); } Ok(()) }
-    fn add_download_info(&mut self, conn: *mut c_void) -> R<(i32, *mut FDownloadInfo)> {
-        unsafe { let index = value!(self.0.download_info_add_zeroed, conn); Ok((index, download_info(conn, index))) }
-    }
-    fn load_download_class(&mut self, name: *const u32) -> R<*mut c_void> { unsafe { Ok(value!(self.0.load_download_class, name)) } }
-    fn remove_download_info(&mut self, conn: *mut c_void, index: i32) -> R<()> { unsafe { action!(self.0.download_info_remove, conn, index); } Ok(()) }
-    fn package_name(&mut self, info: *mut FPackageInfo) -> R<*const u32> { unsafe { Ok(value!(self.0.object_name, package_parent(info))) } }
-    fn find_package_file(&mut self, name: *const u32, guid: *const c_void, filename: &mut [u32; FILENAME_LEN]) -> R<bool> {
-        unsafe { Ok(value!(self.0.find_package_file, name, guid, filename.as_mut_ptr(), FILENAME_LEN as i32) != 0) }
-    }
-    fn dll_extension(&mut self) -> R<*const u32> { unsafe { Ok(value!(self.0.dll_ext)) } }
-    fn file_size(&mut self, filename: *const u32) -> R<i32> { unsafe { Ok(value!(self.0.file_size, filename)) } }
-    fn allow_downloads(&mut self, this: *mut c_void) -> bool { unsafe { ptr::read_unaligned(ptr::addr_of!((*net_driver(this).cast::<UNetDriver>()).allow_downloads)) != 0 } }
-    fn close_first_channel(&mut self, conn: *mut c_void) -> R<()> { unsafe { action!(self.0.channel_close, ptr::read_unaligned(ptr::addr_of!((*connection(conn)).channels[0]))); } Ok(()) }
-    fn lone_player_slot(&mut self, this: *mut c_void) -> *mut i32 { unsafe { lone_player_slot(this) } }
-    fn package_map(&mut self, conn: *mut c_void) -> *mut c_void { unsafe { package_map(conn) } }
-    fn package_count(&mut self, map: *mut c_void) -> i32 { unsafe { package_list(map).num } }
-    fn package_at(&mut self, map: *mut c_void, index: i32) -> *mut FPackageInfo { unsafe { package_info(map, index) } }
-    fn package_flags(&mut self, info: *mut FPackageInfo) -> u32 { unsafe { ptr::read_unaligned(package_flags_slot(info)) } }
-    fn request_file(&mut self, conn: *mut c_void, index: i32) -> R<()> { unsafe { action!(self.0.connection_receive_file, conn, index); } Ok(()) }
-    fn delete_finished_download(&mut self, conn: *mut c_void) -> R<()> {
+    fn log_connection(&mut self, conn: *mut c_void, text: *const u32) -> R<()> {
         unsafe {
-            let download = ptr::read_unaligned(ptr::addr_of!((*connection(conn)).download));
-            if !download.is_null() { action!(self.0.download_delete, download); }
+            action!(self.0.connection_log, conn, text);
         }
         Ok(())
     }
-    fn set_success(&mut self, this: *mut c_void) { unsafe { ptr::write_unaligned(success_slot(this), 1); } }
-    fn error_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw { unsafe { error_slot(this) } }
-    fn fail_code_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw { unsafe { fail_code_slot(this) } }
-    fn fail_url_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw { unsafe { fail_url_slot(this) } }
-    fn user_flags_slot(&mut self, conn: *mut c_void) -> *mut i32 { unsafe { ptr::addr_of_mut!((*connection(conn)).user_flags) } }
-    fn negotiated_version_slot(&mut self, conn: *mut c_void) -> *mut i32 { unsafe { ptr::addr_of_mut!((*connection(conn)).negotiated_ver) } }
-    fn challenge_slot(&mut self, conn: *mut c_void) -> *mut i32 { unsafe { ptr::addr_of_mut!((*connection(conn)).challenge) } }
-    fn current_speed(&mut self, conn: *mut c_void) -> i32 { unsafe { ptr::read_unaligned(ptr::addr_of!((*connection(conn)).current_net_speed)) } }
-    fn remote_version(&mut self, conn: *mut c_void) -> i32 { unsafe { ptr::read_unaligned(ptr::addr_of!((*connection(conn)).remote_version)) } }
-    fn close_old_connection(&mut self, conn: *mut c_void) { unsafe { ptr::write_unaligned(ptr::addr_of_mut!((*connection(conn)).state), USOCK_CLOSED); } }
-    fn set_package_parent(&mut self, info: *mut FPackageInfo, parent: *mut c_void) { unsafe { ptr::write_unaligned(ptr::addr_of_mut!((*info).parent), parent); } }
-    fn set_package_flags(&mut self, info: *mut FPackageInfo, flags: u32) { unsafe { ptr::write_unaligned(package_flags_slot(info), flags); } }
-    fn increment_files_needed(&mut self, this: *mut c_void) {
-        unsafe { let needed = files_needed_slot(this); ptr::write_unaligned(needed, ptr::read_unaligned(needed).wrapping_add(1)); }
+    fn challenge_response(&mut self, this: *mut c_void, challenge: i32) -> R<i32> {
+        unsafe {
+            Ok(value!(self.0.engine_challenge_response, value!(self.0.pending_engine, this), challenge))
+        }
     }
-    fn url_host_slot(&mut self, url: *mut c_void) -> *mut TArrayRaw { unsafe { ptr::addr_of_mut!((*url.cast::<FURL>()).host) } }
-    fn url_map_slot(&mut self, url: *mut c_void) -> *mut TArrayRaw { unsafe { ptr::addr_of_mut!((*url.cast::<FURL>()).map) } }
-    fn server_connection(&mut self, this: *mut c_void) -> *mut c_void { unsafe { server_connection(net_driver(this)) } }
-    fn download_class_name(&mut self, info: *mut FDownloadInfo) -> *const u32 { unsafe { fstring_text(ptr::addr_of!((*info).class_name)) } }
-    fn set_download_class(&mut self, info: *mut FDownloadInfo, class: *mut c_void) { unsafe { ptr::write_unaligned(ptr::addr_of_mut!((*info).class), class); } }
-    fn package_guid_slot(&mut self, info: *mut FPackageInfo) -> *mut [u32; 4] { unsafe { ptr::addr_of_mut!((*info).guid) } }
-    fn package_generation_slot(&mut self, info: *mut FPackageInfo) -> *mut i32 { unsafe { ptr::addr_of_mut!((*info).remote_generation) } }
-    fn package_size_slot(&mut self, info: *mut FPackageInfo) -> *mut i32 { unsafe { ptr::addr_of_mut!((*info).file_size) } }
-    fn package_filename_slot(&mut self, info: *mut FPackageInfo) -> *mut TArrayRaw { unsafe { ptr::addr_of_mut!((*info).url) } }
-    fn download_class_name_slot(&mut self, info: *mut FDownloadInfo) -> *mut TArrayRaw { unsafe { ptr::addr_of_mut!((*info).class_name) } }
-    fn download_params_slot(&mut self, info: *mut FDownloadInfo) -> *mut TArrayRaw { unsafe { ptr::addr_of_mut!((*info).params) } }
-    fn download_compression_slot(&mut self, info: *mut FDownloadInfo) -> *mut i32 { unsafe { ptr::addr_of_mut!((*info).compression) } }
-    fn package_flags_slot(&mut self, info: *mut FPackageInfo) -> *mut u32 { unsafe { package_flags_slot(info) } }
+    fn flush_connection(&mut self, conn: *mut c_void) -> R<()> {
+        unsafe {
+            action!(self.0.connection_flush_net, conn);
+        }
+        Ok(())
+    }
+    fn add_download_info(&mut self, conn: *mut c_void) -> R<(i32, *mut FDownloadInfo)> {
+        unsafe {
+            let index = value!(self.0.download_info_add_zeroed, conn);
+            Ok((index, download_info(conn, index)))
+        }
+    }
+    fn load_download_class(&mut self, name: *const u32) -> R<*mut c_void> {
+        unsafe { Ok(value!(self.0.load_download_class, name)) }
+    }
+    fn remove_download_info(&mut self, conn: *mut c_void, index: i32) -> R<()> {
+        unsafe {
+            action!(self.0.download_info_remove, conn, index);
+        }
+        Ok(())
+    }
+    fn package_name(&mut self, info: *mut FPackageInfo) -> R<*const u32> {
+        unsafe { Ok(value!(self.0.object_name, package_parent(info))) }
+    }
+    fn find_package_file(
+        &mut self,
+        name: *const u32,
+        guid: *const c_void,
+        filename: &mut [u32; FILENAME_LEN],
+    ) -> R<bool> {
+        unsafe {
+            Ok(value!(self.0.find_package_file, name, guid, filename.as_mut_ptr(), FILENAME_LEN as i32) != 0)
+        }
+    }
+    fn dll_extension(&mut self) -> R<*const u32> {
+        unsafe { Ok(value!(self.0.dll_ext)) }
+    }
+    fn file_size(&mut self, filename: *const u32) -> R<i32> {
+        unsafe { Ok(value!(self.0.file_size, filename)) }
+    }
+    fn allow_downloads(&mut self, this: *mut c_void) -> bool {
+        unsafe {
+            ptr::read_unaligned(ptr::addr_of!((*net_driver(this).cast::<UNetDriver>()).allow_downloads)) != 0
+        }
+    }
+    fn close_first_channel(&mut self, conn: *mut c_void) -> R<()> {
+        unsafe {
+            action!(
+                self.0.channel_close,
+                ptr::read_unaligned(ptr::addr_of!((*connection(conn)).channels[0]))
+            );
+        }
+        Ok(())
+    }
+    fn lone_player_slot(&mut self, this: *mut c_void) -> *mut i32 {
+        unsafe { lone_player_slot(this) }
+    }
+    fn package_map(&mut self, conn: *mut c_void) -> *mut c_void {
+        unsafe { package_map(conn) }
+    }
+    fn package_count(&mut self, map: *mut c_void) -> i32 {
+        unsafe { package_list(map).num }
+    }
+    fn package_at(&mut self, map: *mut c_void, index: i32) -> *mut FPackageInfo {
+        unsafe { package_info(map, index) }
+    }
+    fn package_flags(&mut self, info: *mut FPackageInfo) -> u32 {
+        unsafe { ptr::read_unaligned(package_flags_slot(info)) }
+    }
+    fn request_file(&mut self, conn: *mut c_void, index: i32) -> R<()> {
+        unsafe {
+            action!(self.0.connection_receive_file, conn, index);
+        }
+        Ok(())
+    }
+    fn delete_finished_download(&mut self, conn: *mut c_void) -> R<()> {
+        unsafe {
+            let download = ptr::read_unaligned(ptr::addr_of!((*connection(conn)).download));
+            if !download.is_null() {
+                action!(self.0.download_delete, download);
+            }
+        }
+        Ok(())
+    }
+    fn set_success(&mut self, this: *mut c_void) {
+        unsafe {
+            ptr::write_unaligned(success_slot(this), 1);
+        }
+    }
+    fn error_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw {
+        unsafe { error_slot(this) }
+    }
+    fn fail_code_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw {
+        unsafe { fail_code_slot(this) }
+    }
+    fn fail_url_slot(&mut self, this: *mut c_void) -> *mut TArrayRaw {
+        unsafe { fail_url_slot(this) }
+    }
+    fn user_flags_slot(&mut self, conn: *mut c_void) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*connection(conn)).user_flags) }
+    }
+    fn negotiated_version_slot(&mut self, conn: *mut c_void) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*connection(conn)).negotiated_ver) }
+    }
+    fn challenge_slot(&mut self, conn: *mut c_void) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*connection(conn)).challenge) }
+    }
+    fn current_speed(&mut self, conn: *mut c_void) -> i32 {
+        unsafe { ptr::read_unaligned(ptr::addr_of!((*connection(conn)).current_net_speed)) }
+    }
+    fn remote_version(&mut self, conn: *mut c_void) -> i32 {
+        unsafe { ptr::read_unaligned(ptr::addr_of!((*connection(conn)).remote_version)) }
+    }
+    fn close_old_connection(&mut self, conn: *mut c_void) {
+        unsafe {
+            ptr::write_unaligned(ptr::addr_of_mut!((*connection(conn)).state), USOCK_CLOSED);
+        }
+    }
+    fn set_package_parent(&mut self, info: *mut FPackageInfo, parent: *mut c_void) {
+        unsafe {
+            ptr::write_unaligned(ptr::addr_of_mut!((*info).parent), parent);
+        }
+    }
+    fn set_package_flags(&mut self, info: *mut FPackageInfo, flags: u32) {
+        unsafe {
+            ptr::write_unaligned(package_flags_slot(info), flags);
+        }
+    }
+    fn increment_files_needed(&mut self, this: *mut c_void) {
+        unsafe {
+            let needed = files_needed_slot(this);
+            ptr::write_unaligned(needed, ptr::read_unaligned(needed).wrapping_add(1));
+        }
+    }
+    fn url_host_slot(&mut self, url: *mut c_void) -> *mut TArrayRaw {
+        unsafe { ptr::addr_of_mut!((*url.cast::<FURL>()).host) }
+    }
+    fn url_map_slot(&mut self, url: *mut c_void) -> *mut TArrayRaw {
+        unsafe { ptr::addr_of_mut!((*url.cast::<FURL>()).map) }
+    }
+    fn server_connection(&mut self, this: *mut c_void) -> *mut c_void {
+        unsafe { server_connection(net_driver(this)) }
+    }
+    fn download_class_name(&mut self, info: *mut FDownloadInfo) -> *const u32 {
+        unsafe { fstring_text(ptr::addr_of!((*info).class_name)) }
+    }
+    fn set_download_class(&mut self, info: *mut FDownloadInfo, class: *mut c_void) {
+        unsafe {
+            ptr::write_unaligned(ptr::addr_of_mut!((*info).class), class);
+        }
+    }
+    fn package_guid_slot(&mut self, info: *mut FPackageInfo) -> *mut [u32; 4] {
+        unsafe { ptr::addr_of_mut!((*info).guid) }
+    }
+    fn package_generation_slot(&mut self, info: *mut FPackageInfo) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*info).remote_generation) }
+    }
+    fn package_size_slot(&mut self, info: *mut FPackageInfo) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*info).file_size) }
+    }
+    fn package_filename_slot(&mut self, info: *mut FPackageInfo) -> *mut TArrayRaw {
+        unsafe { ptr::addr_of_mut!((*info).url) }
+    }
+    fn download_class_name_slot(&mut self, info: *mut FDownloadInfo) -> *mut TArrayRaw {
+        unsafe { ptr::addr_of_mut!((*info).class_name) }
+    }
+    fn download_params_slot(&mut self, info: *mut FDownloadInfo) -> *mut TArrayRaw {
+        unsafe { ptr::addr_of_mut!((*info).params) }
+    }
+    fn download_compression_slot(&mut self, info: *mut FDownloadInfo) -> *mut i32 {
+        unsafe { ptr::addr_of_mut!((*info).compression) }
+    }
+    fn package_flags_slot(&mut self, info: *mut FPackageInfo) -> *mut u32 {
+        unsafe { package_flags_slot(info) }
+    }
 }
 
 /// `UNetPendingLevel::TrySkipFile`.
@@ -820,7 +1017,16 @@ pub unsafe fn notify_received_file(
     error: *const u32,
     skipped: i32,
 ) -> R<()> {
-    unsafe { notify_received_file_with(&mut NativePendingFileOps(s), this, conn, package_index, error, skipped != 0) }
+    unsafe {
+        notify_received_file_with(
+            &mut NativePendingFileOps(s),
+            this,
+            conn,
+            package_index,
+            error,
+            skipped != 0,
+        )
+    }
 }
 
 /// `UNetPendingLevel::ReceiveNextFile`: request the first needed package, or
@@ -852,30 +1058,17 @@ pub unsafe fn notify_sending_file(s: &Hp2NetPendingServices) -> R<i32> {
 pub(crate) trait PendingTickOps {
     type Error;
     /// `appFailAssert(Expression, __FILE__, Line)` for a failed source check.
-    fn check(
-        &mut self,
-        valid: bool,
-        expression: &CStr,
-        line: i32,
-    ) -> Result<(), Self::Error>;
+    fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> Result<(), Self::Error>;
     /// `LocalizeError(key)`; the returned text stays live for the call.
     fn localized_error(&mut self, key: &CStr) -> Result<*const u32, Self::Error>;
     /// `*destination = text`.
-    fn assign_fstring(
-        &mut self,
-        destination: *mut TArrayRaw,
-        text: *const u32,
-    ) -> Result<(), Self::Error>;
+    fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> Result<(), Self::Error>;
     /// `Driver->TickDispatch(DeltaSeconds)`.
     fn driver_tick(&mut self, driver: *mut c_void, delta: f32) -> Result<(), Self::Error>;
     /// `Driver->TickFlush()`.
     fn driver_flush(&mut self, driver: *mut c_void) -> Result<(), Self::Error>;
     /// `Connection->Logf(text)`.
-    fn log_connection(
-        &mut self,
-        connection: *mut c_void,
-        text: *const u32,
-    ) -> Result<(), Self::Error>;
+    fn log_connection(&mut self, connection: *mut c_void, text: *const u32) -> Result<(), Self::Error>;
     /// `Connection->FlushNet()`.
     fn flush_connection(&mut self, connection: *mut c_void) -> Result<(), Self::Error>;
 }
@@ -934,23 +1127,33 @@ impl PendingTickOps for NativePendingTickOps<'_> {
         unsafe { Ok(value!(self.0.localize_error, key.as_ptr())) }
     }
     fn assign_fstring(&mut self, destination: *mut TArrayRaw, text: *const u32) -> R<()> {
-        unsafe { action!(self.0.fstring_assign, destination.cast(), text); }
+        unsafe {
+            action!(self.0.fstring_assign, destination.cast(), text);
+        }
         Ok(())
     }
     fn driver_tick(&mut self, driver: *mut c_void, delta: f32) -> R<()> {
-        unsafe { action!(self.0.driver_tick_dispatch, driver, delta); }
+        unsafe {
+            action!(self.0.driver_tick_dispatch, driver, delta);
+        }
         Ok(())
     }
     fn driver_flush(&mut self, driver: *mut c_void) -> R<()> {
-        unsafe { action!(self.0.driver_tick_flush, driver); }
+        unsafe {
+            action!(self.0.driver_tick_flush, driver);
+        }
         Ok(())
     }
     fn log_connection(&mut self, connection: *mut c_void, text: *const u32) -> R<()> {
-        unsafe { action!(self.0.connection_log, connection, text); }
+        unsafe {
+            action!(self.0.connection_log, connection, text);
+        }
         Ok(())
     }
     fn flush_connection(&mut self, connection: *mut c_void) -> R<()> {
-        unsafe { action!(self.0.connection_flush_net, connection); }
+        unsafe {
+            action!(self.0.connection_flush_net, connection);
+        }
         Ok(())
     }
 }
@@ -978,7 +1181,12 @@ pub(crate) trait PendingFileOps {
     type Error;
     fn check(&mut self, valid: bool, expression: &CStr, line: i32) -> Result<(), Self::Error>;
     unsafe fn remove_download_method(&mut self, connection: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn record_failure(&mut self, destination: *mut TArrayRaw, parent: *mut c_void, error: *const u32) -> Result<(), Self::Error>;
+    unsafe fn record_failure(
+        &mut self,
+        destination: *mut TArrayRaw,
+        parent: *mut c_void,
+        error: *const u32,
+    ) -> Result<(), Self::Error>;
     unsafe fn remove_package(&mut self, map: *mut c_void, index: i32) -> Result<(), Self::Error>;
     unsafe fn request_file(&mut self, connection: *mut c_void, index: i32) -> Result<(), Self::Error>;
     unsafe fn delete_download(&mut self, download: *mut c_void) -> Result<(), Self::Error>;
@@ -990,14 +1198,19 @@ pub(crate) trait PendingFileOps {
 /// # Safety
 /// Records, package slots and NUL-terminated error text remain live through calls.
 pub(crate) unsafe fn notify_received_file_with<O: PendingFileOps>(
-    ops: &mut O, this: *mut c_void, conn: *mut c_void, package_index: i32,
-    error: *const u32, skipped: bool,
+    ops: &mut O,
+    this: *mut c_void,
+    conn: *mut c_void,
+    package_index: i32,
+    error: *const u32,
+    skipped: bool,
 ) -> Result<(), O::Error> {
     unsafe {
         let map = package_map(conn);
         ops.check(
             (0..package_list(map).num).contains(&package_index),
-            c"Connection->PackageMap->List.IsValidIndex(PackageIndex)", 251,
+            c"Connection->PackageMap->List.IsValidIndex(PackageIndex)",
+            251,
         )?;
         let info = package_info(map, package_index);
         if *error != 0 {
@@ -1011,14 +1224,17 @@ pub(crate) unsafe fn notify_received_file_with<O: PendingFileOps>(
         } else {
             ops.check(
                 conn == server_connection(net_driver(this)),
-                c"Connection==NetDriver->ServerConnection", 273,
+                c"Connection==NetDriver->ServerConnection",
+                273,
             )?;
             let flags = ptr::read_unaligned(package_flags_slot(info));
             ops.check(flags & PKG_NEED != 0, c"Info.PackageFlags&PKG_Need", 274)?;
             ptr::write_unaligned(package_flags_slot(info), flags & !PKG_NEED);
             let needed = files_needed_slot(this);
             ptr::write_unaligned(needed, ptr::read_unaligned(needed).wrapping_sub(1));
-            if skipped { ops.remove_package(map, package_index)?; }
+            if skipped {
+                ops.remove_package(map, package_index)?;
+            }
             receive_next_file_with(ops, conn)?;
         }
     }
@@ -1030,18 +1246,22 @@ pub(crate) unsafe fn notify_received_file_with<O: PendingFileOps>(
 /// # Safety
 /// The connection and package map remain live through each request/destruction.
 pub(crate) unsafe fn receive_next_file_with<O: PendingFileOps>(
-    ops: &mut O, conn: *mut c_void,
+    ops: &mut O,
+    conn: *mut c_void,
 ) -> Result<(), O::Error> {
     unsafe {
         let mut index = 0;
         while index < package_list(package_map(conn)).num {
-            if ptr::read_unaligned(package_flags_slot(package_info(package_map(conn), index))) & PKG_NEED != 0 {
+            if ptr::read_unaligned(package_flags_slot(package_info(package_map(conn), index))) & PKG_NEED != 0
+            {
                 return ops.request_file(conn, index);
             }
             index += 1;
         }
         let download = ptr::read_unaligned(ptr::addr_of!((*connection(conn)).download));
-        if !download.is_null() { ops.delete_download(download)?; }
+        if !download.is_null() {
+            ops.delete_download(download)?;
+        }
     }
     Ok(())
 }
@@ -1053,10 +1273,17 @@ impl PendingFileOps for NativePendingFileOps<'_> {
         check(self.0, expression, line, !valid)
     }
     unsafe fn remove_download_method(&mut self, connection: *mut c_void) -> R<()> {
-        unsafe { action!(self.0.download_info_remove, connection, 0); }
+        unsafe {
+            action!(self.0.download_info_remove, connection, 0);
+        }
         Ok(())
     }
-    unsafe fn record_failure(&mut self, destination: *mut TArrayRaw, parent: *mut c_void, error: *const u32) -> R<()> {
+    unsafe fn record_failure(
+        &mut self,
+        destination: *mut TArrayRaw,
+        parent: *mut c_void,
+        error: *const u32,
+    ) -> R<()> {
         unsafe {
             let format = value!(self.0.localize_error, c"DownloadFailed".as_ptr());
             let name = value!(self.0.object_name, parent);
@@ -1065,15 +1292,21 @@ impl PendingFileOps for NativePendingFileOps<'_> {
         Ok(())
     }
     unsafe fn remove_package(&mut self, map: *mut c_void, index: i32) -> R<()> {
-        unsafe { action!(self.0.package_list_remove, map, index); }
+        unsafe {
+            action!(self.0.package_list_remove, map, index);
+        }
         Ok(())
     }
     unsafe fn request_file(&mut self, connection: *mut c_void, index: i32) -> R<()> {
-        unsafe { action!(self.0.connection_receive_file, connection, index); }
+        unsafe {
+            action!(self.0.connection_receive_file, connection, index);
+        }
         Ok(())
     }
     unsafe fn delete_download(&mut self, download: *mut c_void) -> R<()> {
-        unsafe { action!(self.0.download_delete, download); }
+        unsafe {
+            action!(self.0.download_delete, download);
+        }
         Ok(())
     }
 }

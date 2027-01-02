@@ -48,11 +48,7 @@ fn point_distance(dx: f32, dy: f32) -> f32 {
 
 /// `InternalGestureCompare2(MouseArray, iNumMousePoints, nGesturePoints,
 /// iNumGesturePoints, fAccuracy)`: nearest-point error in both directions.
-pub fn internal_gesture_compare2(
-    mouse: &[CMousePoint],
-    gesture: &[CMousePoint],
-    accuracy: f32,
-) -> f32 {
+pub fn internal_gesture_compare2(mouse: &[CMousePoint], gesture: &[CMousePoint], accuracy: f32) -> f32 {
     let mut num_errors: i32 = 0;
     let mut total: i32 = 0;
 
@@ -172,10 +168,7 @@ fn expand_target(points: &[FVector], lerps: &[Lerp; 7]) -> Vec<CMousePoint> {
     let mut target = vec![CMousePoint::default(); 8 * n];
     for k in 0..n {
         let from = points[k];
-        target[8 * k] = CMousePoint {
-            x_pos: from.x,
-            y_pos: from.y,
-        };
+        target[8 * k] = CMousePoint { x_pos: from.x, y_pos: from.y };
         if k + 1 < n {
             let to = points[k + 1];
             for (slot, &lerp) in lerps.iter().enumerate() {
@@ -199,13 +192,7 @@ fn target_count(n: usize) -> usize {
 pub fn compare_gesture_point(points: &[FVector], in_point: FVector) -> f32 {
     let target = expand_target(points, &POINT_LERPS);
     let count = target_count(points.len().min(MAX_MOUSE_POINTS));
-    internal_point_compare(
-        CMousePoint {
-            x_pos: in_point.x,
-            y_pos: in_point.y,
-        },
-        &target[..count],
-    )
+    internal_point_compare(CMousePoint { x_pos: in_point.x, y_pos: in_point.y }, &target[..count])
 }
 
 /// `UGesture::execCompareGesture` body: dedupes the drawn points, then scores
@@ -217,14 +204,11 @@ pub fn compare_gesture(points: &[FVector], in_points: &[FVector], accuracy: f32)
         if p.z == -1.0 {
             continue;
         }
-        let used_before = mouse.iter().any(|m| {
-            f64::from((m.x_pos - p.x).abs()) < 0.001 && f64::from((m.y_pos - p.y).abs()) < 0.001
-        });
+        let used_before = mouse
+            .iter()
+            .any(|m| f64::from((m.x_pos - p.x).abs()) < 0.001 && f64::from((m.y_pos - p.y).abs()) < 0.001);
         if !used_before {
-            mouse.push(CMousePoint {
-                x_pos: p.x,
-                y_pos: p.y,
-            });
+            mouse.push(CMousePoint { x_pos: p.x, y_pos: p.y });
         }
     }
 

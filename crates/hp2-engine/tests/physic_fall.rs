@@ -17,11 +17,8 @@ fn run_fall(seed: u64, w: &[u32]) -> [u32; FALL_OUTPUT_WORDS] {
     let mut pool = [vec![0u64; 1024], vec![0u64; 1024], vec![0u64; 1024]];
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
     with(|s| {
         s.svc = seed;
         s.log.clear();
@@ -49,11 +46,7 @@ fn run_fall(seed: u64, w: &[u32]) -> [u32; FALL_OUTPUT_WORDS] {
         }
         let p = subj_p as *mut APawn;
         (*p).base.location = v3(&w[0..3]);
-        (*p).base.rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*p).base.rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*p).base.velocity = v3(&w[6..9]);
         (*p).base.acceleration = v3(&w[9..12]);
         (*p).base.physics = w[12] as u8;
@@ -92,13 +85,8 @@ fn run_fall(seed: u64, w: &[u32]) -> [u32; FALL_OUTPUT_WORDS] {
         item: -1,
     };
     unsafe {
-        hp2_engine::physic::fall::phys_falling(
-            subj_p as *mut AActor,
-            &SERVICES,
-            f(w[56]),
-            w[57] as i32,
-        )
-        .expect("checked physics fixture");
+        hp2_engine::physic::fall::phys_falling(subj_p as *mut AActor, &SERVICES, f(w[56]), w[57] as i32)
+            .expect("checked physics fixture");
     }
     let mut out = [0u32; FALL_OUTPUT_WORDS];
     unsafe {
@@ -173,26 +161,15 @@ fn physic_fall_matches_original() {
         let sep = toks.iter().position(|t| *t == "|").expect("separator");
         assert_eq!(toks[0], "phys_falling", "record {rec}");
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input word"))
-            .collect();
-        let expected: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output word"))
-            .collect();
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input word")).collect();
+        let expected: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output word")).collect();
         assert_eq!(input.len(), FALL_INPUT_WORDS, "record {rec} input width");
-        assert_eq!(
-            expected.len(),
-            FALL_OUTPUT_WORDS,
-            "record {rec} output width"
-        );
+        assert_eq!(expected.len(), FALL_OUTPUT_WORDS, "record {rec} output width");
         let got = run_fall(seed, &input);
         if let Some(i) = (0..FALL_OUTPUT_WORDS).find(|&i| got[i] != expected[i]) {
-            panic!(
-                "record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}",
-                expected[i], got[i]
-            );
+            panic!("record {rec} seed {seed:016x}: word {i} expected {:08x} got {:08x}", expected[i], got[i]);
         }
         seen[0] |= input[58] == 0;
         seen[1] |= input[13] != 0;

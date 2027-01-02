@@ -5,8 +5,8 @@ use std::ptr;
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, UDemoRecDriver, ULevel,
-    UNetConnection, UNetDriver,
+    AActor, ALevelInfo, APlayerPawn, APlayerReplicationInfo, UDemoRecDriver, ULevel, UNetConnection,
+    UNetDriver,
 };
 use hp2_engine::actor::{Hp2ActorServices, class, post_net_receive, pre_net_receive};
 
@@ -97,12 +97,7 @@ unsafe extern "C" fn validate(_: *mut c_void, _: *mut c_void) -> i32 {
     {};
     0
 }
-unsafe extern "C" fn process_event(
-    _: *mut c_void,
-    _: *mut c_void,
-    _: *mut c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn process_event(_: *mut c_void, _: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
     {};
     0
 }
@@ -244,17 +239,9 @@ fn post_net_receive_uses_fused_size_squared_at_location_limit() {
     unsafe {
         (*actor).x_level = (&mut level as *mut ULevel).cast();
         (*actor).role = 2;
-        (*actor).velocity = FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        (*actor).velocity = FVector { x: 1.0, y: 0.0, z: 0.0 };
         pre_net_receive(&svc, actor).expect("checked actor receive");
-        (*actor).location = FVector {
-            x: 34.52091,
-            y: 26.25897,
-            z: 90.10423,
-        };
+        (*actor).location = FVector { x: 34.52091, y: 26.25897, z: 90.10423 };
         post_net_receive(&svc, actor).expect("checked actor receive");
     }
     let loc = unsafe { (*actor).location };
@@ -398,10 +385,7 @@ fn fixture_traces_cover_receive_branch_families() {
     assert!(record(6).contains("hook far_move level  dest=42c80000"));
     assert!(record(7).contains("ping=5"));
     assert!(record(8).contains("hook far_move level  dest=42ca0000"));
-    for (index, case_name) in [
-        (9, "demo_driver_absent"),
-        (10, "demo_server_connection_absent"),
-    ] {
+    for (index, case_name) in [(9, "demo_driver_absent"), (10, "demo_server_connection_absent")] {
         let case = record(index);
         assert!(fixture.contains(&format!("case net_receive {index} {case_name}")));
         assert!(case.contains("hook isa self APlayerPawn 1"));
@@ -409,19 +393,11 @@ fn fixture_traces_cover_receive_branch_families() {
     }
 }
 
-unsafe extern "C" fn checked_end_touch(
-    actor: *mut c_void,
-    other: *mut c_void,
-    no_notify: i32,
-) -> i32 {
+unsafe extern "C" fn checked_end_touch(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32 {
     unsafe { hp2_engine::actor::end_touch(&services(), actor.cast(), other.cast(), no_notify) }
         .map_or_else(|status| status, |()| 0)
 }
-unsafe extern "C" fn checked_touch_to(
-    actor: *mut c_void,
-    other: *mut c_void,
-    out_value: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_touch_to(actor: *mut c_void, other: *mut c_void, out_value: *mut i32) -> i32 {
     match unsafe { hp2_engine::actor::touch_to(&services(), actor.cast(), other.cast()) } {
         Ok(value) => {
             unsafe { out_value.write(value) };
@@ -471,18 +447,9 @@ fn collision_size_stops_at_first_checked_hash_failure_without_rollback() {
             unsafe { hp2_engine::actor::set_collision_size(&svc, &raw mut actor, 12.0, 14.0) },
             Err(73),
         );
-        assert_eq!(
-            HASH_STEPS.with(Cell::get),
-            if failing_step == 1 { 1 } else { 0x12 }
-        );
-        assert_eq!(
-            actor.collision_radius,
-            if failing_step == 1 { 8.0 } else { 12.0 }
-        );
-        assert_eq!(
-            actor.collision_height,
-            if failing_step == 1 { 9.0 } else { 14.0 }
-        );
+        assert_eq!(HASH_STEPS.with(Cell::get), if failing_step == 1 { 1 } else { 0x12 });
+        assert_eq!(actor.collision_radius, if failing_step == 1 { 8.0 } else { 12.0 });
+        assert_eq!(actor.collision_height, if failing_step == 1 { 9.0 } else { 14.0 });
     }
     FAIL_HASH_STEP.with(|step| step.set(0));
 }

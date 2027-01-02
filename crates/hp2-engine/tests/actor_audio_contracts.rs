@@ -85,11 +85,7 @@ impl World {
     }
     fn call(&mut self, name: String) -> i32 {
         self.calls.push(name);
-        if self.fail_at == Some(self.calls.len() - 1) {
-            73
-        } else {
-            0
-        }
+        if self.fail_at == Some(self.calls.len() - 1) { 73 } else { 0 }
     }
     fn services(&mut self) -> Hp2ActorAudioServices {
         Hp2ActorAudioServices {
@@ -118,11 +114,7 @@ impl World {
                 ptr(HEARER),
                 31,
                 ptr(SOUND),
-                V {
-                    x: 80.0,
-                    y: 22.0,
-                    z: 120.0,
-                },
+                V { x: 80.0, y: 22.0, z: 120.0 },
                 radius,
                 1,
                 1,
@@ -131,19 +123,7 @@ impl World {
         }
     }
     fn command(&mut self, kind: u32, out: &mut i32) -> Result<(), i32> {
-        unsafe {
-            audio_command(
-                ptr(ACTOR),
-                kind,
-                ptr(SOUND),
-                3,
-                9,
-                42,
-                0.75,
-                out,
-                &self.services(),
-            )
-        }
+        unsafe { audio_command(ptr(ACTOR), kind, ptr(SOUND), 3, 9, 42, 0.75, out, &self.services()) }
     }
 }
 unsafe fn world<'a>(c: *mut c_void) -> &'a mut World {
@@ -164,12 +144,7 @@ unsafe extern "C" fn object(
     }
     status
 }
-unsafe extern "C" fn integer(
-    c: *mut c_void,
-    a: *mut c_void,
-    f: Hp2ActorAudioInteger,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn integer(c: *mut c_void, a: *mut c_void, f: Hp2ActorAudioInteger, out: *mut i32) -> i32 {
     let w = unsafe { world(c) };
     let status = w.call(format!("integer:{a:?}:{f:?}"));
     if status == 0 {
@@ -193,12 +168,7 @@ unsafe extern "C" fn location(c: *mut c_void, a: *mut c_void, out: *mut V) -> i3
     }
     status
 }
-unsafe extern "C" fn viewport_actor(
-    c: *mut c_void,
-    _: *mut c_void,
-    i: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn viewport_actor(c: *mut c_void, _: *mut c_void, i: i32, out: *mut *mut c_void) -> i32 {
     let w = unsafe { world(c) };
     let status = w.call(format!("viewport:{i}"));
     if status == 0 {
@@ -311,8 +281,7 @@ unsafe extern "C" fn modify_sound(
     let w = unsafe { world(c) };
     let status = w.call("modify".into());
     if status == 0 {
-        w.commands
-            .push((3, a as usize, id, sound as usize, param, value));
+        w.commands.push((3, a as usize, id, sound as usize, param, value));
         unsafe {
             *out = 7;
         }
@@ -330,8 +299,7 @@ unsafe extern "C" fn stop_sound(
     let w = unsafe { world(c) };
     let status = w.call("stop".into());
     if status == 0 {
-        w.commands
-            .push((4, a as usize, id, sound as usize, 0, value));
+        w.commands.push((4, a as usize, id, sound as usize, 0, value));
     }
     status
 }
@@ -363,38 +331,15 @@ fn strict_initial_cutoff_and_inclusive_occluded_cutoff() {
     }
     // These f32 operations give an exact reduced squared radius of six.
     assert_eq!((13.0_f32 / 1.3_f32) * 0.6_f32, 6.0);
-    for (position, expected) in [
-        (
-            V {
-                x: 2.0,
-                y: 1.0,
-                z: 1.0,
-            },
-            true,
-        ),
-        (
-            V {
-                x: 2.0,
-                y: 1.0,
-                z: 2.0,
-            },
-            false,
-        ),
-    ] {
+    for (position, expected) in [(V { x: 2.0, y: 1.0, z: 1.0 }, true), (V { x: 2.0, y: 1.0, z: 2.0 }, false)]
+    {
         let mut w = World::new();
         w.visible = 0;
         w.locations.insert(HEARER, position);
         w.check(13.0).unwrap();
         assert_eq!(!w.heard.is_empty(), expected);
         if expected {
-            assert_eq!(
-                w.heard[0].parameters,
-                V {
-                    x: 28.0,
-                    y: 22.0,
-                    z: 120.0
-                }
-            );
+            assert_eq!(w.heard[0].parameters, V { x: 28.0, y: 22.0, z: 120.0 });
         }
     }
     for radius in [0.0, -1.0, f32::NAN] {
@@ -410,14 +355,7 @@ fn instigator_keeps_occluded_radius_but_not_volume() {
         let mut w = World::new();
         w.visible = 0;
         w.object(ACTOR, AudioInstigator, instigator);
-        w.locations.insert(
-            HEARER,
-            V {
-                x: 9.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        );
+        w.locations.insert(HEARER, V { x: 9.0, y: 0.0, z: 0.0 });
         w.check(130.0).unwrap();
         assert_eq!(w.heard.len(), usize::from(instigator == HEARER));
         if instigator == HEARER {
@@ -433,14 +371,7 @@ fn listener_uses_view_target_only_for_player_pawn_with_target() {
             let mut w = World::new();
             w.integer(HEARER, AudioIsPlayerPawn, player_pawn);
             w.object(HEARER, AudioViewTarget, target);
-            w.locations.insert(
-                HEARER,
-                V {
-                    x: 100.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-            );
+            w.locations.insert(HEARER, V { x: 100.0, y: 0.0, z: 0.0 });
             w.check(130.0).unwrap();
             assert_eq!(w.heard.len(), usize::from(player_pawn != 0 && target != 0));
             if !w.heard.is_empty() {
@@ -468,18 +399,8 @@ fn routes_and_demo_conditions_preserve_all_modes() {
                         }
                         w.play(kind, &args()).unwrap();
                         let local = kind == 0 || mode == 3 || (kind == 1 && simulated != 0);
-                        assert_eq!(
-                            recipients(&w),
-                            if local {
-                                vec![HEARER]
-                            } else {
-                                vec![HEARER, OTHER]
-                            }
-                        );
-                        let demo = kind != 0
-                            && recording
-                            && !server_connection
-                            && (kind == 2 || mode != 3);
+                        assert_eq!(recipients(&w), if local { vec![HEARER] } else { vec![HEARER, OTHER] });
+                        let demo = kind != 0 && recording && !server_connection && (kind == 2 || mode != 3);
                         assert_eq!(w.demos.len(), usize::from(demo));
                         if demo {
                             assert!(
@@ -570,14 +491,7 @@ fn only_owned_sound_excludes_remote_owner_and_not_standalone_or_viewports() {
                     w.integer(PLAYER, AudioIsViewport, viewport);
                     w.play(kind, &args()).unwrap();
                     let excluded = kind == 2 && mode != 0 && viewport == 0 && player_present;
-                    assert_eq!(
-                        recipients(&w),
-                        if excluded {
-                            vec![OTHER]
-                        } else {
-                            vec![HEARER, OTHER]
-                        }
-                    );
+                    assert_eq!(recipients(&w), if excluded { vec![OTHER] } else { vec![HEARER, OTHER] });
                 }
             }
         }
@@ -609,14 +523,7 @@ fn ids_parameter_scaling_and_zero_radius_default() {
         let mut w = World::new();
         let mut a = args();
         a.radius = radius;
-        w.locations.insert(
-            HEARER,
-            V {
-                x: 100.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        );
+        w.locations.insert(HEARER, V { x: 100.0, y: 0.0, z: 0.0 });
         w.play(0, &a).unwrap();
         assert_eq!(w.heard.len(), usize::from(radius == 0.0));
         if radius == 0.0 {
@@ -628,11 +535,7 @@ fn ids_parameter_scaling_and_zero_radius_default() {
                     id: 119,
                     sound: SOUND,
                     location: V::default(),
-                    parameters: V {
-                        x: 80.0,
-                        y: radius,
-                        z: 100.0 * 1.2
-                    },
+                    parameters: V { x: 80.0, y: radius, z: 100.0 * 1.2 },
                     disable: 1,
                     looping: 1
                 }

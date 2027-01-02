@@ -128,7 +128,13 @@ type PolicyResult<E> = core::result::Result<usize, E>;
 
 pub(crate) trait SpawnActorOps {
     type Error;
-    unsafe fn call(&self, context: *mut c_void, op: Op, a: usize, b: usize) -> core::result::Result<usize, Self::Error>;
+    unsafe fn call(
+        &self,
+        context: *mut c_void,
+        op: Op,
+        a: usize,
+        b: usize,
+    ) -> core::result::Result<usize, Self::Error>;
 }
 
 struct NativeSpawnActorOps<'a>(&'a Hp2LevelSpawnActorServices);
@@ -208,8 +214,7 @@ impl<O: SpawnActorOps> Policy<'_, O> {
         }
         self.one(Op::CheckTemplate, template)?;
         if (self.one(Op::CollideWorld, template)? != 0
-            || (self.one(Op::CollideWhenPlacing, template)? != 0
-                && self.get(Op::NetIsClient)? == 0))
+            || (self.one(Op::CollideWhenPlacing, template)? != 0 && self.get(Op::NetIsClient)? == 0))
             && self.get(Op::NoCollisionFail)? == 0
             && self.one(Op::FindSpot, template)? == 0
         {
@@ -223,11 +228,7 @@ impl<O: SpawnActorOps> Policy<'_, O> {
         self.one(Op::SetTag, actor)?;
         self.one(Op::SetRegion, actor)?;
         self.one(Op::SetLevel, actor)?;
-        self.call(
-            Op::SetTicked,
-            actor,
-            usize::from(self.get(Op::Ticked)? == 0),
-        )?;
+        self.call(Op::SetTicked, actor, usize::from(self.get(Op::Ticked)? == 0))?;
         self.one(Op::SetXLevel, actor)?;
         self.one(Op::CheckAuthority, actor)?;
         if self.get(Op::RemoteOwned)? != 0 {
@@ -279,18 +280,14 @@ impl<O: SpawnActorOps> Policy<'_, O> {
             && (self.one(Op::IsDecoration, actor)? != 0
                 || self.one(Op::IsInventory, actor)? != 0
                 || self.one(Op::IsPawn, actor)? != 0)
-            && (self.one(Op::PhysicsNone, actor)? != 0
-                || self.one(Op::PhysicsRotating, actor)? != 0)
+            && (self.one(Op::PhysicsNone, actor)? != 0 || self.one(Op::PhysicsRotating, actor)? != 0)
         {
             self.one(Op::FindBase, actor)?;
         }
         if self.get(Op::InTick)? != 0 {
             self.one(Op::LinkNewlySpawned, actor)?;
         }
-        if INSIDE_NOTIFICATION
-            .compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok()
-        {
+        if INSIDE_NOTIFICATION.compare_exchange(false, true, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
             let mut notify = self.get(Op::FirstNotify)?;
             while notify != 0 {
                 let class = self.one(Op::NotifyClass, notify)?;
@@ -355,7 +352,9 @@ pub(crate) unsafe fn spawn_actor_with_ops<O: SpawnActorOps>(
 ) -> core::result::Result<usize, O::Error> {
     let policy = Policy { ops, context };
     let result = policy.run();
-    if result.is_err() { let _ = policy.call(Op::Unwind, 0, 0); }
+    if result.is_err() {
+        let _ = policy.call(Op::Unwind, 0, 0);
+    }
     result
 }
 
@@ -365,14 +364,29 @@ pub(crate) unsafe fn spawn_actor_with_ops<O: SpawnActorOps>(
 /// The supplied native objects are live and callbacks do not unwind.
 #[allow(clippy::too_many_arguments)]
 pub unsafe fn spawn_actor(
-    level: *mut c_void, class: *mut c_void, in_name: FName, owner: *mut c_void,
-    instigator: *mut c_void, location: FVector, rotation: FRotator, template: *mut c_void,
-    no_collision_fail: i32, remote_owned: i32,
+    level: *mut c_void,
+    class: *mut c_void,
+    in_name: FName,
+    owner: *mut c_void,
+    instigator: *mut c_void,
+    location: FVector,
+    rotation: FRotator,
+    template: *mut c_void,
+    no_collision_fail: i32,
+    remote_owned: i32,
 ) -> Result {
     let services = unsafe { published_services() }?;
     let context = Hp2SpawnActorContext {
-        level, class, in_name, owner, instigator, location: &location, rotation: &rotation,
-        template, no_collision_fail, remote_owned,
+        level,
+        class,
+        in_name,
+        owner,
+        instigator,
+        location: &location,
+        rotation: &rotation,
+        template,
+        no_collision_fail,
+        remote_owned,
     };
     unsafe {
         spawn_actor_with_ops(

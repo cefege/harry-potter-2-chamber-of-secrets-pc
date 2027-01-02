@@ -78,10 +78,7 @@ fn isolated_root() -> PathBuf {
         fs::remove_dir_all(&root).expect("remove this test's previous isolated runtime");
     }
     let data = data_root();
-    assert!(
-        data.join("System/HGame.u").is_file(),
-        "the prototype data root must carry System/HGame.u"
-    );
+    assert!(data.join("System/HGame.u").is_file(), "the prototype data root must carry System/HGame.u");
     copy_tree(&data.join("System"), &root.join("System"));
     // Script defaults import real asset packages through Core.System's Paths.
     // Keep writable System isolated; these dependency roots are read-only inputs.
@@ -123,15 +120,8 @@ fn prototype_owner() -> (EngineOwner, PathBuf) {
 unsafe fn loaded_package(access: CoreAccess<'_>, path: &Path) -> Option<*mut UObject> {
     let linker = unsafe { access.load_package(path, 1) }.ok()?;
     let package = unsafe {
-        let root = (*linker.cast::<ULinkerLoad>())
-            .base
-            .linker_root
-            .cast::<UObject>();
-        if root.is_null() {
-            (*linker).outer.cast::<UObject>()
-        } else {
-            root
-        }
+        let root = (*linker.cast::<ULinkerLoad>()).base.linker_root.cast::<UObject>();
+        if root.is_null() { (*linker).outer.cast::<UObject>() } else { root }
     };
     if package.is_null() {
         return None;
@@ -149,46 +139,27 @@ fn stock_core_engine_hgame_package_load_boundary() {
     let hgame = unsafe { loaded_package(access, &root.join("System/HGame.u")) };
     assert!(hgame.is_some(), "HGame package load failed");
 
-    let player_pawn = access
-        .native_class("Engine.PlayerPawn")
-        .expect("Engine.PlayerPawn native class");
+    let player_pawn = access.native_class("Engine.PlayerPawn").expect("Engine.PlayerPawn native class");
     // `StaticLoadClass(APlayerPawn::StaticClass(), NULL, TEXT("HGame.Harry"), NULL, LOAD_NoWarn, NULL)`.
-    let harry = unsafe {
-        access.static_load_class(player_pawn, ptr::null_mut(), &utf32("HGame.Harry"), 2)
-    }
-    .ok()
-    .filter(|class| !class.is_null());
-    assert!(
-        harry.is_some(),
-        "HGame.Harry class is unavailable after package load"
-    );
+    let harry = unsafe { access.static_load_class(player_pawn, ptr::null_mut(), &utf32("HGame.Harry"), 2) }
+        .ok()
+        .filter(|class| !class.is_null());
+    assert!(harry.is_some(), "HGame.Harry class is unavailable after package load");
     let harry = harry.unwrap().cast::<UStruct>();
 
-    let bool_property = access
-        .native_class("Core.BoolProperty")
-        .expect("Core.BoolProperty native class");
+    let bool_property = access.native_class("Core.BoolProperty").expect("Core.BoolProperty native class");
     for name in REQUIRED_HARRY_BOOLS {
-        let index = access
-            .intern_str(name, FindName::Find)
-            .expect("intern a required HGame.Harry bool name");
+        let index = access.intern_str(name, FindName::Find).expect("intern a required HGame.Harry bool name");
         let field = unsafe { access.find_field(harry, index, bool_property) };
-        assert!(
-            !field.is_null(),
-            "HGame.Harry.{name} is missing or is not a bool property"
-        );
+        assert!(!field.is_null(), "HGame.Harry.{name} is missing or is not a bool property");
     }
 
-    let object_property = access
-        .native_class("Core.ObjectProperty")
-        .expect("Core.ObjectProperty native class");
-    let boss_index = access
-        .intern_str("BossTarget", FindName::Find)
-        .expect("intern the HGame.Harry.BossTarget name");
+    let object_property =
+        access.native_class("Core.ObjectProperty").expect("Core.ObjectProperty native class");
+    let boss_index =
+        access.intern_str("BossTarget", FindName::Find).expect("intern the HGame.Harry.BossTarget name");
     let boss_target = unsafe { access.find_field(harry, boss_index, object_property) };
-    assert!(
-        !boss_target.is_null(),
-        "HGame.Harry.BossTarget is missing or is not an object property"
-    );
+    assert!(!boss_target.is_null(), "HGame.Harry.BossTarget is missing or is not an object property");
 
     // `StaticFindObject(UClass::StaticClass(), ANY_PACKAGE, TEXT("Engine.Mover"), 1)`.
     let class_class = access.native_class("Core.Class").expect("Core.Class native class");

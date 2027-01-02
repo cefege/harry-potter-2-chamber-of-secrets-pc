@@ -7,9 +7,16 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-LEVEL = (ROOT / "crates/hp2-engine/src/level.rs").read_text()
-LOAD = (ROOT / "crates/hp2-engine/src/game_load_map_owner.rs").read_text()
-PERSIST = (ROOT / "crates/hp2-engine/src/level_persist_owner.rs").read_text()
+
+
+def source(relative):
+    """Rust source with rustfmt's argument wrapping undone: `f(\\n    "x"` reads as `f("x"`."""
+    return re.sub(r"\(\s+", "(", (ROOT / relative).read_text())
+
+
+LEVEL = source("crates/hp2-engine/src/level.rs")
+LOAD = source("crates/hp2-engine/src/game_load_map_owner.rs")
+PERSIST = source("crates/hp2-engine/src/level_persist_owner.rs")
 
 
 def validate_trace(path, expected_session):

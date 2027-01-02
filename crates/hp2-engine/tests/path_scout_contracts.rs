@@ -10,12 +10,12 @@ use hp2_abi::engine::generated::{AActor, APawn, AZoneInfo, FCheckResult, ULevel}
 use hp2_engine::level_spawn_actor::Hp2SpawnActorContext;
 use hp2_engine::path::{self, Hp2PathScoutServices, PathScoutThrown};
 
-#[path = "pawn_moves/publish.rs"]
-mod pawn_moves;
-#[path = "level_spawn_actor/mock.rs"]
-mod level_spawn_actor_mock;
 #[path = "actor_services/mock.rs"]
 mod actor_services_mock;
+#[path = "level_spawn_actor/mock.rs"]
+mod level_spawn_actor_mock;
+#[path = "pawn_moves/publish.rs"]
+mod pawn_moves;
 
 fn v(x: f32, y: f32, z: f32) -> FVector {
     FVector { x, y, z }
@@ -49,11 +49,7 @@ fn pawn() -> Scout {
     pawn.max_step_height = 24.0;
     pawn.base.region.zone = ptr::from_mut(&mut *zone).cast();
     pawn.base.x_level = ptr::from_mut(&mut *level).cast();
-    Scout {
-        pawn,
-        _zone: zone,
-        _level: level,
-    }
+    Scout { pawn, _zone: zone, _level: level }
 }
 fn hit(time: f32, normal: FVector) -> FCheckResult {
     let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
@@ -122,11 +118,7 @@ unsafe extern "C" fn is_a(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
     setup(|f| {
         f.events.push(Event::IsA(actor as usize, kind));
         unsafe {
-            *out = f
-                .classes
-                .iter()
-                .any(|(p, kinds)| *p == actor as usize && kinds.contains(&kind))
-                as i32;
+            *out = f.classes.iter().any(|(p, kinds)| *p == actor as usize && kinds.contains(&kind)) as i32;
         }
     });
     0
@@ -150,9 +142,7 @@ unsafe extern "C" fn spawn(ctx: *const Hp2SpawnActorContext, _: usize, out: *mut
 }
 unsafe extern "C" fn zone(_: *mut c_void, actor: *mut c_void) -> i32 {
     setup(|f| {
-        f.events.push(Event::Zone(actor as usize, unsafe {
-            (*actor.cast::<AActor>()).b_collide_world()
-        }))
+        f.events.push(Event::Zone(actor as usize, unsafe { (*actor.cast::<AActor>()).b_collide_world() }))
     });
     0
 }
@@ -191,10 +181,7 @@ unsafe extern "C" fn move_actor(
             status = 1;
             return;
         }
-        let hit = f
-            .moves
-            .pop_front()
-            .unwrap_or_else(|| hit(0.0, v(0.0, 0.0, 1.0)));
+        let hit = f.moves.pop_front().unwrap_or_else(|| hit(0.0, v(0.0, 0.0, 1.0)));
         unsafe {
             let location = &mut (*actor.cast::<APawn>()).base.location;
             location.x += delta.x * hit.time;
@@ -208,10 +195,9 @@ unsafe extern "C" fn move_actor(
 unsafe extern "C" fn reach(actor: *mut c_void, end: *const c_void, out: *mut i32) -> i32 {
     let mut status = 0;
     setup(|f| {
-        f.events.push(Event::Reach(
-            xyz(unsafe { *end.cast::<FVector>() }),
-            unsafe { (*actor.cast::<APawn>()).base.physics },
-        ));
+        f.events.push(Event::Reach(xyz(unsafe { *end.cast::<FVector>() }), unsafe {
+            (*actor.cast::<APawn>()).base.physics
+        }));
         unsafe {
             *out = f.reach_result;
         }
@@ -221,12 +207,7 @@ unsafe extern "C" fn reach(actor: *mut c_void, end: *const c_void, out: *mut i32
     });
     status
 }
-unsafe extern "C" fn pass2(
-    _: *mut c_void,
-    start: *const c_void,
-    dir: *const c_void,
-    turn: f32,
-) -> i32 {
+unsafe extern "C" fn pass2(_: *mut c_void, start: *const c_void, dir: *const c_void, turn: f32) -> i32 {
     setup(|f| {
         f.events.push(Event::Pass2(
             xyz(unsafe { *start.cast::<FVector>() }),
@@ -247,10 +228,7 @@ unsafe extern "C" fn pawn_move(
     let delta = unsafe { *delta.cast::<FVector>() };
     setup(|f| {
         f.events.push(Event::PawnMove(xyz(delta)));
-        let hit = f
-            .pawn_moves
-            .pop_front()
-            .unwrap_or_else(|| hit(0.0, v(0.0, 0.0, 1.0)));
+        let hit = f.pawn_moves.pop_front().unwrap_or_else(|| hit(0.0, v(0.0, 0.0, 1.0)));
         unsafe {
             let location = &mut (*actor.cast::<APawn>()).base.location;
             location.x += delta.x * hit.time;
@@ -262,12 +240,7 @@ unsafe extern "C" fn pawn_move(
     });
     0
 }
-unsafe extern "C" fn pawn_far(
-    _: *mut c_void,
-    actor: *mut c_void,
-    dest: *const c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn pawn_far(_: *mut c_void, actor: *mut c_void, dest: *const c_void, out: *mut i32) -> i32 {
     let dest = unsafe { *dest.cast::<FVector>() };
     setup(|f| f.events.push(Event::PawnFar(xyz(dest))));
     unsafe {
@@ -291,10 +264,7 @@ unsafe extern "C" fn trace(
             xyz(unsafe { *extent.cast::<FVector>() }),
         ));
         unsafe {
-            *out.cast::<FCheckResult>() = f
-                .traces
-                .pop_front()
-                .unwrap_or_else(|| hit(1.0, v(0.0, 0.0, 0.0)));
+            *out.cast::<FCheckResult>() = f.traces.pop_front().unwrap_or_else(|| hit(1.0, v(0.0, 0.0, 0.0)));
         }
     });
     0
@@ -362,14 +332,7 @@ fn missing_scout_resolves_class_then_spawns_and_configures_collision_before_zone
         path::get_scout(&services(), ptr::null_mut(), &mut scout).unwrap();
     }
     assert_eq!(scout.cast::<c_void>(), actor);
-    assert_eq!(
-        events(),
-        vec![
-            Event::FindClass,
-            Event::Spawn(7),
-            Event::Zone(actor as usize, true)
-        ]
-    );
+    assert_eq!(events(), vec![Event::FindClass, Event::Spawn(7), Event::Zone(actor as usize, true)]);
 }
 
 #[test]
@@ -384,20 +347,13 @@ fn floor_found_on_iteration_49_succeeds_but_iteration_50_still_fails() {
             f.moves.push_back(hit(0.0, v(0.0, 0.0, 0.7)));
         });
         let result = unsafe {
-            path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0))
-                .unwrap()
+            path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0)).unwrap()
         };
         assert_eq!(result, (floor_iteration == 49) as i32);
         let calls = events();
+        assert_eq!(calls.iter().filter(|e| matches!(e, Event::Move(_))).count(), floor_iteration);
         assert_eq!(
-            calls.iter().filter(|e| matches!(e, Event::Move(_))).count(),
-            floor_iteration
-        );
-        assert_eq!(
-            calls
-                .iter()
-                .filter(|e| matches!(e, Event::Failed(0)))
-                .count(),
+            calls.iter().filter(|e| matches!(e, Event::Failed(0))).count(),
             (floor_iteration == 50) as usize
         );
     }
@@ -414,8 +370,7 @@ fn floor_slide_uses_remaining_time_then_two_wall_adjust_before_third_move() {
     });
     assert_eq!(
         unsafe {
-            path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(0.0, 0.0, 0.0))
-                .unwrap()
+            path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(0.0, 0.0, 0.0)).unwrap()
         },
         1
     );
@@ -476,13 +431,7 @@ fn height_mismatch_triggers_fallback_and_two_failed_placements_skip_pass2() {
     }
     let calls = events();
     assert!(calls.contains(&Event::Far([0.0, 0.0, 20.0], 0, 0)));
-    assert_eq!(
-        calls
-            .iter()
-            .filter(|e| matches!(e, Event::Pass2(..)))
-            .count(),
-        1
-    );
+    assert_eq!(calls.iter().filter(|e| matches!(e, Event::Pass2(..))).count(), 1);
     reset();
     setup(|f| f.far_results = VecDeque::from([0, 0]));
     unsafe {
@@ -539,35 +488,20 @@ fn valid_node_short_circuits_identity_deletion_and_membership_filters() {
     let actor = ptr::from_mut(&mut scout.base);
     let svc = services();
     unsafe {
-        assert_eq!(
-            path::valid_node(&svc, ptr::null_mut(), ptr::null_mut()).unwrap(),
-            0
-        );
+        assert_eq!(path::valid_node(&svc, ptr::null_mut(), ptr::null_mut()).unwrap(), 0);
         assert_eq!(path::valid_node(&svc, actor.cast(), actor).unwrap(), 0);
         (*actor).set_b_delete_me(true);
         assert_eq!(path::valid_node(&svc, ptr::null_mut(), actor).unwrap(), 0);
         (*actor).set_b_delete_me(false);
     }
     assert!(events().is_empty());
-    assert_eq!(
-        unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() },
-        0
-    );
+    assert_eq!(unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() }, 0);
     assert_eq!(events(), vec![Event::IsA(actor as usize, 0)]);
     setup(|f| f.classes = vec![(actor as usize, vec![0, 1])]);
-    assert_eq!(
-        unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() },
-        0
-    );
-    assert_eq!(
-        events(),
-        vec![Event::IsA(actor as usize, 0), Event::IsA(actor as usize, 1)]
-    );
+    assert_eq!(unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() }, 0);
+    assert_eq!(events(), vec![Event::IsA(actor as usize, 0), Event::IsA(actor as usize, 1)]);
     setup(|f| f.classes = vec![(actor as usize, vec![0])]);
-    assert_eq!(
-        unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() },
-        1
-    );
+    assert_eq!(unsafe { path::valid_node(&svc, ptr::null_mut(), actor).unwrap() }, 1);
 }
 
 #[test]
@@ -581,14 +515,8 @@ fn reach_queries_even_after_failed_start_move_and_restores_location_not_physics(
         f.reach_result = 7;
     });
     let result = unsafe {
-        path::test_reach(
-            &services(),
-            ptr::null_mut(),
-            &mut *scout,
-            v(1.0, 2.0, 3.0),
-            v(4.0, 5.0, 6.0),
-        )
-        .unwrap()
+        path::test_reach(&services(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0), v(4.0, 5.0, 6.0))
+            .unwrap()
     };
     assert_eq!(result, 7);
     assert_eq!(xyz(scout.base.location), [10.0, 20.0, 30.0]);
@@ -611,16 +539,8 @@ fn walk_without_floor_restores_location_and_returns_minus_one() {
     setup(|f| f.pawn_moves.push_back(hit(1.0, v(0.0, 0.0, 0.0))));
     let mut local_hit = hit(0.0, v(0.0, 0.0, 1.0));
     let result = unsafe {
-        path::test_walk(
-            &services(),
-            ptr::null_mut(),
-            &mut *scout,
-            v(8.0, 9.0, 10.0),
-            &mut local_hit,
-            4.0,
-            1,
-        )
-        .unwrap()
+        path::test_walk(&services(), ptr::null_mut(), &mut *scout, v(8.0, 9.0, 10.0), &mut local_hit, 4.0, 1)
+            .unwrap()
     };
     assert_eq!(result, -1);
     assert_eq!(xyz(scout.base.location), [1.0, 2.0, 3.0]);
@@ -668,10 +588,7 @@ fn supported_walk_keeps_movement_and_non_success_skips_floor_probe() {
         assert_eq!(xyz(scout.base.location), location);
         let calls = events();
         assert_eq!(
-            calls
-                .iter()
-                .filter(|e| matches!(e, Event::Trace(..)))
-                .count(),
+            calls.iter().filter(|e| matches!(e, Event::Trace(..))).count(),
             (walk_result == 1) as usize
         );
         assert!(!calls.iter().any(|e| matches!(e, Event::Far(..))));
@@ -686,49 +603,20 @@ fn blocking_normal_prioritizes_wall_then_landing_then_ledge_and_preserves_on_mis
         scout.base.location = v(100.0, 200.0, 300.0);
         setup(|f| {
             for probe in 0..3 {
-                f.traces.push_back(hit(
-                    if hit_at == probe { 0.5 } else { 1.0 },
-                    v(0.0, 1.0, 0.0),
-                ));
+                f.traces.push_back(hit(if hit_at == probe { 0.5 } else { 1.0 }, v(0.0, 1.0, 0.0)));
             }
         });
         let mut normal = v(1.0, 0.0, 0.0);
         unsafe {
-            path::find_blocking_normal(&services(), ptr::null_mut(), &mut *scout, &mut normal)
-                .unwrap();
+            path::find_blocking_normal(&services(), ptr::null_mut(), &mut *scout, &mut normal).unwrap();
         }
-        assert_eq!(
-            xyz(normal),
-            if hit_at == 0 || hit_at == 2 {
-                [0.0, 1.0, 0.0]
-            } else {
-                [1.0, 0.0, 0.0]
-            }
-        );
+        assert_eq!(xyz(normal), if hit_at == 0 || hit_at == 2 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] });
         let expected = vec![
-            Event::Trace(
-                [84.0, 200.0, 300.0],
-                [100.0, 200.0, 300.0],
-                [18.0, 18.0, 39.0],
-            ),
-            Event::Trace(
-                [84.0, 200.0, 276.0],
-                [84.0, 200.0, 300.0],
-                [18.0, 18.0, 39.0],
-            ),
-            Event::Trace(
-                [100.0, 200.0, 276.0],
-                [84.0, 200.0, 276.0],
-                [18.0, 18.0, 39.0],
-            ),
+            Event::Trace([84.0, 200.0, 300.0], [100.0, 200.0, 300.0], [18.0, 18.0, 39.0]),
+            Event::Trace([84.0, 200.0, 276.0], [84.0, 200.0, 300.0], [18.0, 18.0, 39.0]),
+            Event::Trace([100.0, 200.0, 276.0], [84.0, 200.0, 276.0], [18.0, 18.0, 39.0]),
         ];
-        assert_eq!(
-            events(),
-            expected
-                .into_iter()
-                .take((hit_at + 1).min(3))
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(events(), expected.into_iter().take((hit_at + 1).min(3)).collect::<Vec<_>>());
     }
 }
 
@@ -738,38 +626,18 @@ fn captured_exceptions_stop_before_later_moves_queries_or_restoration() {
     let mut scout = pawn();
     setup(|f| f.throw_move = true);
     assert_eq!(
-        unsafe {
-            path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(0.0, 0.0, 0.0))
-        },
+        unsafe { path::find_scout_start(&services(), ptr::null_mut(), &mut *scout, v(0.0, 0.0, 0.0)) },
         Err(PathScoutThrown(1))
     );
-    assert_eq!(
-        events(),
-        vec![
-            Event::Far([0.0, 0.0, 0.0], 0, 0),
-            Event::Move([0.0, 0.0, -50.0])
-        ]
-    );
+    assert_eq!(events(), vec![Event::Far([0.0, 0.0, 0.0], 0, 0), Event::Move([0.0, 0.0, -50.0])]);
     reset();
     setup(|f| f.throw_reach = true);
     assert_eq!(
         unsafe {
-            path::test_reach(
-                &services(),
-                ptr::null_mut(),
-                &mut *scout,
-                v(1.0, 2.0, 3.0),
-                v(4.0, 5.0, 6.0),
-            )
+            path::test_reach(&services(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0), v(4.0, 5.0, 6.0))
         },
         Err(PathScoutThrown(1))
     );
-    assert_eq!(
-        events(),
-        vec![
-            Event::Far([1.0, 2.0, 3.0], 0, 0),
-            Event::Reach([4.0, 5.0, 6.0], 1)
-        ]
-    );
+    assert_eq!(events(), vec![Event::Far([1.0, 2.0, 3.0], 0, 0), Event::Reach([4.0, 5.0, 6.0], 1)]);
     assert_eq!(xyz(scout.base.location), [1.0, 2.0, 3.0]);
 }

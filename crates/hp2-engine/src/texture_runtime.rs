@@ -10,7 +10,9 @@ type Result<T, E = i32> = std::result::Result<T, E>;
 /// `data` must contain `count` writable, four-byte native FColor records.
 pub(crate) unsafe fn force_palette_opaque(data: *mut u8, count: i32) {
     for index in 0..count {
-        unsafe { *data.add(index as usize * 4 + 3) = 255; }
+        unsafe {
+            *data.add(index as usize * 4 + 3) = 255;
+        }
     }
 }
 
@@ -169,8 +171,7 @@ pub enum TextureRuntimeLeaf {
 }
 #[repr(C)]
 pub struct TextureRuntimeServices {
-    pub call:
-        unsafe extern "C" fn(*mut c_void, TextureRuntimeLeaf, usize, usize, *mut usize) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, TextureRuntimeLeaf, usize, usize, *mut usize) -> i32,
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -219,8 +220,7 @@ pub(crate) trait TextureArchiveIo {
     fn set_lazy_load(&mut self, lazy: bool) -> Result<(), Self::Error>;
     fn parametric_data_empty(&mut self, index: i32) -> Result<(), Self::Error>;
     fn mip_dimensions(&self, index: i32) -> Result<(i32, i32), Self::Error>;
-    fn parametric_data_empty_sized(&mut self, index: i32, len: i32)
-        -> Result<(), Self::Error>;
+    fn parametric_data_empty_sized(&mut self, index: i32, len: i32) -> Result<(), Self::Error>;
     fn parametric_data_zeroed(&mut self, index: i32, len: i32) -> Result<(), Self::Error>;
     fn post_load_super(&mut self) -> Result<(), Self::Error>;
     fn palette_exists(&self) -> Result<bool, Self::Error>;
@@ -237,10 +237,7 @@ pub(crate) trait TextureArchiveIo {
     fn set_last_time(&mut self, value: i64) -> Result<(), Self::Error>;
 }
 
-pub(crate) fn serialize_mips<I: TextureArchiveIo>(
-    io: &mut I,
-    compressed: bool,
-) -> Result<(), I::Error> {
+pub(crate) fn serialize_mips<I: TextureArchiveIo>(io: &mut I, compressed: bool) -> Result<(), I::Error> {
     io.mip_count_bytes(compressed)?;
     let loading = io.is_loading()?;
     if loading {
@@ -343,20 +340,12 @@ impl Flow<'_> {
     }
     fn data(&self, comp: usize, i: i32) -> Result<TextureRuntimeData> {
         let mut d = TextureRuntimeData::default();
-        self.call(
-            L::DataView,
-            (comp << 32) | (i as u32 as usize),
-            &mut d as *mut _ as usize,
-        )?;
+        self.call(L::DataView, (comp << 32) | (i as u32 as usize), &mut d as *mut _ as usize)?;
         Ok(d)
     }
     fn dimensions(&self, comp: usize, i: i32) -> Result<TextureRuntimeData> {
         let mut d = TextureRuntimeData::default();
-        self.call(
-            L::MipDimensions,
-            (comp << 32) | (i as u32 as usize),
-            &mut d as *mut _ as usize,
-        )?;
+        self.call(L::MipDimensions, (comp << 32) | (i as u32 as usize), &mut d as *mut _ as usize)?;
         Ok(d)
     }
     fn run(&mut self, op: O) -> Result<usize> {
@@ -388,8 +377,8 @@ impl Flow<'_> {
                     if self.get(F::Realtime)? != 0 {
                         self.set(F::Changed, 1)?;
                     }
-                    let delta = (self.a.time.wrapping_sub(self.get(F::LastTime)? as i64) as f32)
-                        / 4294967296.;
+                    let delta =
+                        (self.a.time.wrapping_sub(self.get(F::LastTime)? as i64) as f32) / 4294967296.;
                     self.call(L::VirtualTick, delta.to_bits() as usize, 0)?;
                     self.set(F::LastTime, self.a.time as usize)?;
                 }
@@ -409,15 +398,9 @@ impl Flow<'_> {
                 }
             }
             O::Prime => {
-                let n = tex::prime_steps(
-                    self.get(F::PrimeCurrent)? as u8,
-                    self.get(F::PrimeCount)? as u8,
-                );
+                let n = tex::prime_steps(self.get(F::PrimeCurrent)? as u8, self.get(F::PrimeCount)? as u8);
                 for _ in 0..n {
-                    self.set(
-                        F::PrimeCurrent,
-                        self.get(F::PrimeCurrent)?.wrapping_add(1) & 255,
-                    )?;
+                    self.set(F::PrimeCurrent, self.get(F::PrimeCurrent)?.wrapping_add(1) & 255)?;
                     self.leaf(L::VirtualConstantTick)?;
                 }
             }
@@ -446,23 +429,15 @@ impl Flow<'_> {
                 self.set(F::UClamp, self.a.a)?;
                 self.set(F::VSize, self.a.b)?;
                 self.set(F::VClamp, self.a.b)?;
-                self.set(
-                    F::UBits,
-                    hp2_core::bits::ceil_log_two(self.get(F::USize)? as u32) as usize,
-                )?;
-                self.set(
-                    F::VBits,
-                    hp2_core::bits::ceil_log_two(self.get(F::VSize)? as u32) as usize,
-                )?;
+                self.set(F::UBits, hp2_core::bits::ceil_log_two(self.get(F::USize)? as u32) as usize)?;
+                self.set(F::VBits, hp2_core::bits::ceil_log_two(self.get(F::VSize)? as u32) as usize)?;
                 self.call(L::MipEmpty, 0, 0)?;
                 let bits = (self.get(F::UBits)? << 8) | self.get(F::VBits)?;
                 if self.get(F::Format)? == 5 {
                     self.call(
                         L::MipAppendSized,
                         bits,
-                        self.int(F::USize)?
-                            .wrapping_mul(self.int(F::VSize)?)
-                            .wrapping_mul(4) as usize,
+                        self.int(F::USize)?.wrapping_mul(self.int(F::VSize)?).wrapping_mul(4) as usize,
                     )?;
                 } else {
                     self.call(L::MipAppend, 0, bits)?;
@@ -485,7 +460,9 @@ impl Flow<'_> {
                 if self.int(F::Version)? < 66 {
                     let mut d = TextureRuntimeData::default();
                     self.call(L::PaletteView, 0, &mut d as *mut _ as usize)?;
-                    unsafe { force_palette_opaque(d.data, d.len); }
+                    unsafe {
+                        force_palette_opaque(d.data, d.len);
+                    }
                 }
             }
             O::PaletteReplace => {
@@ -572,11 +549,7 @@ impl Flow<'_> {
                 }
                 let mut i = lod;
                 while i < self.count(comp)? {
-                    self.call(
-                        L::InfoMipPublish,
-                        (comp << 32) | (i as u32 as usize),
-                        (i - lod) as usize + 1,
-                    )?;
+                    self.call(L::InfoMipPublish, (comp << 32) | (i as u32 as usize), (i - lod) as usize + 1)?;
                     i += 1;
                 }
                 if self.a.time != 0 {
@@ -592,11 +565,7 @@ impl Flow<'_> {
             O::Get => {
                 self.call(L::VirtualUpdate, self.a.time as usize, 0)?;
                 let current = self.get(F::AnimCur)?;
-                return if current != 0 {
-                    Ok(current)
-                } else {
-                    self.get(F::SelfTexture)
-                };
+                return if current != 0 { Ok(current) } else { self.get(F::SelfTexture) };
             }
             O::FactoryDefaults => {
                 self.leaf(L::FactoryClass)?;
@@ -617,11 +586,8 @@ impl Flow<'_> {
         let p8 = self.get(F::Format)? == 0;
         let zero = unsafe {
             let colors = std::slice::from_raw_parts(palette.data as *const hp2_abi::FColor, 256);
-            let bytes = if base.len == 0 {
-                &[]
-            } else {
-                std::slice::from_raw_parts(base.data, base.len as usize)
-            };
+            let bytes =
+                if base.len == 0 { &[] } else { std::slice::from_raw_parts(base.data, base.len as usize) };
             tex::color_to_int4(tex::mip_zero(colors, bytes, p8))
         };
         self.set(F::MipZero, zero as usize)?;
@@ -633,9 +599,7 @@ impl Flow<'_> {
             self.set(F::HasComp, 1)?;
             self.leaf(L::Decompress)?;
         } else if self.a.a != 0 {
-            while self.int(F::UBits)? - self.count(0)? >= 0
-                || self.int(F::VBits)? - self.count(0)? >= 0
-            {
+            while self.int(F::UBits)? - self.count(0)? >= 0 || self.int(F::VBits)? - self.count(0)? >= 0 {
                 let n = self.count(0)?;
                 let u = (self.int(F::UBits)? - n).max(0);
                 let v = (self.int(F::VBits)? - n).max(0);
@@ -651,14 +615,9 @@ impl Flow<'_> {
                 // The original caches the palette before constructing/removing mip arrays.
                 // No native callbacks occur while these mutable slices exist.
                 unsafe {
-                    let colors =
-                        std::slice::from_raw_parts(palette.data as *const hp2_abi::FColor, 256);
+                    let colors = std::slice::from_raw_parts(palette.data as *const hp2_abi::FColor, 256);
                     let mut levels: [tex::MipLevel<'_>; 32] =
-                        std::array::from_fn(|_| tex::MipLevel {
-                            data: &mut [],
-                            size_u: 0,
-                            size_v: 0,
-                        });
+                        std::array::from_fn(|_| tex::MipLevel { data: &mut [], size_u: 0, size_v: 0 });
                     for i in 0..count {
                         levels[i] = tex::MipLevel {
                             data: if descs[i].len == 0 {
@@ -721,11 +680,7 @@ impl Flow<'_> {
             return Ok(0);
         }
         if h.planes != 1 || h.bits != 24 {
-            self.call(
-                L::FactoryWarn,
-                2,
-                ((h.planes as usize) << 16) | h.bits as usize,
-            )?;
+            self.call(L::FactoryWarn, 2, ((h.planes as usize) << 16) | h.bits as usize)?;
             return Ok(0);
         }
         copy_bmp(image.data, h, self.data(0, 0)?.data, u);
@@ -761,17 +716,9 @@ impl Flow<'_> {
             return Ok(0);
         }
         let indexed = planes == 1 && bits == 8;
-        let rgba = if h.bmp {
-            planes == 1 && bits == 24
-        } else {
-            planes == 3 && bits == 8
-        };
+        let rgba = if h.bmp { planes == 1 && bits == 24 } else { planes == 3 && bits == 8 };
         if !indexed && !rgba {
-            self.call(
-                L::FactoryWarn,
-                2,
-                ((h.planes as usize) << 16) | h.bits as usize,
-            )?;
+            self.call(L::FactoryWarn, 2, ((h.planes as usize) << 16) | h.bits as usize)?;
             return Ok(0);
         }
         // File-owned views must cover every byte the source decoder reads.
@@ -779,7 +726,10 @@ impl Flow<'_> {
         if h.bmp {
             let row_bytes = if indexed {
                 let stride = (u as usize).checked_add(3).ok_or(1)? & !3;
-                (v.saturating_sub(1) as usize).checked_mul(stride).and_then(|n| n.checked_add(u as usize)).ok_or(1)?
+                (v.saturating_sub(1) as usize)
+                    .checked_mul(stride)
+                    .and_then(|n| n.checked_add(u as usize))
+                    .ok_or(1)?
             } else {
                 (u as usize).checked_mul(v as usize).and_then(|n| n.checked_mul(3)).ok_or(1)?
             };
@@ -806,11 +756,7 @@ impl Flow<'_> {
                 let used = ImageHeader::read(image).used as i32;
                 let n = if used != 0 { used.min(256) } else { 256 };
                 for i in 0..n {
-                    let p = unsafe {
-                        image
-                            .data
-                            .add(BMP_FILE_HEADER + BMP_INFO_HEADER + i as usize * 4)
-                    };
+                    let p = unsafe { image.data.add(BMP_FILE_HEADER + BMP_INFO_HEADER + i as usize * 4) };
                     let c = unsafe {
                         (*p.add(2) as usize)
                             | ((*p.add(1) as usize) << 8)
@@ -827,13 +773,23 @@ impl Flow<'_> {
             let mut live = ImageHeader::read(image);
             live.bits = if indexed { 8 } else { 24 };
             let destination = self.data(0, 0)?;
-            let required = (u as usize).checked_mul(v as usize).and_then(|n| n.checked_mul(if indexed { 1 } else { 4 })).ok_or(1)?;
-            if destination.len < 0 || required > destination.len as usize { return Err(1); }
+            let required = (u as usize)
+                .checked_mul(v as usize)
+                .and_then(|n| n.checked_mul(if indexed { 1 } else { 4 }))
+                .ok_or(1)?;
+            if destination.len < 0 || required > destination.len as usize {
+                return Err(1);
+            }
             copy_bmp(image.data, live, destination.data, live.u);
         } else {
             let dst = self.data(0, 0)?;
-            let required = (u as usize).checked_mul(v as usize).and_then(|n| n.checked_mul(if indexed { 1 } else { 4 })).ok_or(1)?;
-            if dst.len < 0 || required > dst.len as usize { return Err(1); }
+            let required = (u as usize)
+                .checked_mul(v as usize)
+                .and_then(|n| n.checked_mul(if indexed { 1 } else { 4 }))
+                .ok_or(1)?;
+            if dst.len < 0 || required > dst.len as usize {
+                return Err(1);
+            }
             let bytes = unsafe { std::slice::from_raw_parts(image.data, image.len as usize) };
             let mut cursor = 128usize;
             let slot = self.leaf(L::ImageCursor)? as *mut *const u8;
@@ -870,7 +826,9 @@ impl Flow<'_> {
                 }
                 self.leaf(L::FactoryPaletteNew)?;
                 self.leaf(L::PaletteEmpty)?;
-                if image.len < 768 { return Err(1); }
+                if image.len < 768 {
+                    return Err(1);
+                }
                 for i in 0..256 {
                     let p = unsafe { image.data.add(image.len as usize - 768 + i * 3) };
                     let c = unsafe {
@@ -890,11 +848,8 @@ impl Flow<'_> {
                     for plane in (0..3).rev() {
                         for x in 0..count {
                             let color = *bytes.get(cursor).ok_or(1)?;
-                            let n = if color & 0xc0 == 0xc0 {
-                                ((color & 0x3f) as u32).min(count - x)
-                            } else {
-                                1
-                            };
+                            let n =
+                                if color & 0xc0 == 0xc0 { ((color & 0x3f) as u32).min(count - x) } else { 1 };
                             cursor += 1;
                             unsafe {
                                 *slot = image.data.add(cursor);
@@ -947,12 +902,10 @@ impl Flow<'_> {
         if self.get(F::Palette)? != 0 {
             let mut p = TextureRuntimeData::default();
             self.call(L::PaletteView, 0, &mut p as *mut _ as usize)?;
-            if p.len != 0 && unsafe { std::ptr::read_unaligned(p.data as *const u32) } == 0xffff00ff
-            {
+            if p.len != 0 && unsafe { std::ptr::read_unaligned(p.data as *const u32) } == 0xffff00ff {
                 let d = self.data(0, 0)?;
-                masked =
-                    unsafe { std::slice::from_raw_parts(d.data, d.u.wrapping_mul(d.v) as usize) }
-                        .contains(&0);
+                masked = unsafe { std::slice::from_raw_parts(d.data, d.u.wrapping_mul(d.v) as usize) }
+                    .contains(&0);
             }
         }
         let flags = self.get(F::PolyFlags)?;
@@ -1072,11 +1025,7 @@ impl TextureArchiveIo for Flow<'_> {
     }
 }
 
-pub fn run(
-    s: &TextureRuntimeServices,
-    a: TextureRuntimeArgs,
-    op: TextureRuntimeOp,
-) -> Result<usize> {
+pub fn run(s: &TextureRuntimeServices, a: TextureRuntimeArgs, op: TextureRuntimeOp) -> Result<usize> {
     let mut flow = Flow { s, a };
     flow.run(op)
 }

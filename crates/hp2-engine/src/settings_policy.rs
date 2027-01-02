@@ -131,11 +131,7 @@ impl SettingsPlan {
             }
             if !found {
                 snapshot.insert(
-                    (
-                        change.file,
-                        change.key.section.to_owned(),
-                        change.key.key.to_owned(),
-                    ),
+                    (change.file, change.key.section.to_owned(), change.key.key.to_owned()),
                     change.value.clone(),
                 );
             }
@@ -147,50 +143,54 @@ impl SettingsPatch {
     /// Validate the entire patch before returning any changes.
     pub fn plan(&self) -> Result<SettingsPlan, ValidationError> {
         if let Some(value) = self.brightness
-            && (!value.is_finite() || !(0.1..=1.0).contains(&value)) {
-                return Err(ValidationError {
-                    field: "brightness",
-                    message: "must be finite and between 0.1 and 1.0",
-                });
-            }
+            && (!value.is_finite() || !(0.1..=1.0).contains(&value))
+        {
+            return Err(ValidationError {
+                field: "brightness",
+                message: "must be finite and between 0.1 and 1.0",
+            });
+        }
         if let Some(value) = self.frame_rate_limit
-            && ![0, 30, 60, 120, 144].contains(&value) {
-                return Err(ValidationError {
-                    field: "frame_rate_limit",
-                    message: "must be 0, 30, 60, 120, or 144",
-                });
-            }
+            && ![0, 30, 60, 120, 144].contains(&value)
+        {
+            return Err(ValidationError {
+                field: "frame_rate_limit",
+                message: "must be 0, 30, 60, 120, or 144",
+            });
+        }
         for (field, value, min, max) in [
             ("sound_volume", self.sound_volume, 0.0, 1.0),
             ("music_volume", self.music_volume, 0.0, 1.0),
             ("mouse_sensitivity", self.mouse_sensitivity, 0.2, 10.0),
         ] {
             if let Some(value) = value
-                && (!value.is_finite() || !(min..=max).contains(&value)) {
-                    return Err(ValidationError {
-                        field,
-                        message: "outside allowed range or non-finite",
-                    });
-                }
+                && (!value.is_finite() || !(min..=max).contains(&value))
+            {
+                return Err(ValidationError { field, message: "outside allowed range or non-finite" });
+            }
         }
         if let Some(value) = self.ui_scale
-            && ![0.75, 1.0, 1.25, 1.5, 1.75, 2.0].contains(&value) {
-                return Err(ValidationError {
-                    field: "ui_scale",
-                    message: "must match an allowed UI scale",
-                });
-            }
+            && ![0.75, 1.0, 1.25, 1.5, 1.75, 2.0].contains(&value)
+        {
+            return Err(ValidationError { field: "ui_scale", message: "must match an allowed UI scale" });
+        }
         if let Some(v) = self.resolution
-            && (!(320..=16384).contains(&v.width) || !(320..=16384).contains(&v.height)) {
-                return Err(ValidationError {
-                    field: "resolution",
-                    message: "dimensions must be between 320 and 16384",
-                });
-            }
+            && (!(320..=16384).contains(&v.width) || !(320..=16384).contains(&v.height))
+        {
+            return Err(ValidationError {
+                field: "resolution",
+                message: "dimensions must be between 320 and 16384",
+            });
+        }
         if let Some(v) = self.render_scale {
             // Preserve the legacy 67% launcher choice as well as the stock
             // slider's 5% steps. Match launcher validation exactly.
-            if ![0.50, 0.55, 0.60, 0.65, 0.67, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.25, 1.50, 1.75, 2.00].contains(&v) {
+            if ![
+                0.50, 0.55, 0.60, 0.65, 0.67, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00, 1.25, 1.50, 1.75,
+                2.00,
+            ]
+            .contains(&v)
+            {
                 return Err(ValidationError {
                     field: "render_scale",
                     message: "must match an allowed render scale",
@@ -198,27 +198,18 @@ impl SettingsPatch {
             }
         }
         if let Some(v) = self.anti_aliasing_samples
-            && ![0, 2, 4].contains(&v) {
-                return Err(ValidationError {
-                    field: "anti_aliasing_samples",
-                    message: "must be 0, 2, or 4",
-                });
-            }
+            && ![0, 2, 4].contains(&v)
+        {
+            return Err(ValidationError { field: "anti_aliasing_samples", message: "must be 0, 2, or 4" });
+        }
         if let Some(v) = self.anisotropy
-            && ![0, 4, 8, 16].contains(&v) {
-                return Err(ValidationError {
-                    field: "anisotropy",
-                    message: "must be 0, 4, 8, or 16",
-                });
-            }
+            && ![0, 4, 8, 16].contains(&v)
+        {
+            return Err(ValidationError { field: "anisotropy", message: "must be 0, 4, 8, or 16" });
+        }
         let mut changes = Vec::new();
         let mut add = |section, key, value: String, mode| {
-            changes.push(Change {
-                file: ConfigFile::System,
-                key: ConfigKey { section, key },
-                value,
-                mode,
-            });
+            changes.push(Change { file: ConfigFile::System, key: ConfigKey { section, key }, value, mode });
         };
         let live = ApplyMode::RestartRequired;
         if let Some(value) = self.brightness {
@@ -228,20 +219,10 @@ impl SettingsPatch {
             add("SDLDrv.SDLClient", "ShowFPS", bool_text(value).into(), live);
         }
         if let Some(value) = self.native_text {
-            add(
-                "SDLDrv.SDLClient",
-                "NativeText",
-                bool_text(value).into(),
-                live,
-            );
+            add("SDLDrv.SDLClient", "NativeText", bool_text(value).into(), live);
         }
         if let Some(value) = self.frame_rate_limit {
-            add(
-                "Engine.GameEngine",
-                "FrameRateLimit",
-                value.to_string(),
-                live,
-            );
+            add("Engine.GameEngine", "FrameRateLimit", value.to_string(), live);
         }
         if let Some(value) = self.vertical_sync {
             add(
@@ -252,12 +233,7 @@ impl SettingsPatch {
             );
         }
         if let Some(v) = self.screen_mode {
-            add(
-                "SDLDrv.SDLClient",
-                "StartupFullscreen",
-                bool_text(v != ScreenMode::Windowed).into(),
-                live,
-            );
+            add("SDLDrv.SDLClient", "StartupFullscreen", bool_text(v != ScreenMode::Windowed).into(), live);
             add(
                 "SDLDrv.SDLClient",
                 "BorderlessWindow",
@@ -282,34 +258,14 @@ impl SettingsPatch {
             }
         }
         if let Some(v) = self.render_scale {
-            add(
-                "WgpuDrv.WgpuRenderDevice",
-                "RenderScale",
-                v.to_string(),
-                live,
-            );
+            add("WgpuDrv.WgpuRenderDevice", "RenderScale", v.to_string(), live);
         }
         if let Some(v) = self.anti_aliasing_samples {
-            add(
-                "WgpuDrv.WgpuRenderDevice",
-                "UseAA",
-                bool_text(v != 0).into(),
-                live,
-            );
-            add(
-                "WgpuDrv.WgpuRenderDevice",
-                "NumAASamples",
-                v.to_string(),
-                live,
-            );
+            add("WgpuDrv.WgpuRenderDevice", "UseAA", bool_text(v != 0).into(), live);
+            add("WgpuDrv.WgpuRenderDevice", "NumAASamples", v.to_string(), live);
         }
         if let Some(v) = self.anisotropy {
-            add(
-                "WgpuDrv.WgpuRenderDevice",
-                "MaxAnisotropy",
-                v.to_string(),
-                live,
-            );
+            add("WgpuDrv.WgpuRenderDevice", "MaxAnisotropy", v.to_string(), live);
         }
         if let Some(v) = self.texture_detail {
             add(
@@ -328,20 +284,10 @@ impl SettingsPatch {
             add("SDLDrv.SDLClient", "UIScale", v.to_string(), live);
         }
         if let Some(v) = self.maintain_vertical_fov {
-            add(
-                "SDLDrv.SDLClient",
-                "MaintainVerticalFOV",
-                bool_text(v).into(),
-                live,
-            );
+            add("SDLDrv.SDLClient", "MaintainVerticalFOV", bool_text(v).into(), live);
         }
         if let Some(v) = self.screen_flashes {
-            add(
-                "SDLDrv.SDLClient",
-                "ScreenFlashes",
-                bool_text(v).into(),
-                live,
-            );
+            add("SDLDrv.SDLClient", "ScreenFlashes", bool_text(v).into(), live);
         }
         if let Some(v) = self.joystick_enabled {
             add("SDLDrv.SDLClient", "UseJoystick", bool_text(v).into(), live);
@@ -350,20 +296,10 @@ impl SettingsPatch {
             add("Engine.GameEngine", "UseSound", bool_text(v).into(), live);
         }
         if let Some(v) = self.sound_volume {
-            add(
-                "ALAudio.ALAudioSubsystem",
-                "SoundVolume",
-                v.to_string(),
-                live,
-            );
+            add("ALAudio.ALAudioSubsystem", "SoundVolume", v.to_string(), live);
         }
         if let Some(v) = self.music_volume {
-            add(
-                "ALAudio.ALAudioSubsystem",
-                "MusicVolume",
-                v.to_string(),
-                live,
-            );
+            add("ALAudio.ALAudioSubsystem", "MusicVolume", v.to_string(), live);
         }
         let mut add_user = |section, key, value: String| {
             changes.push(Change {

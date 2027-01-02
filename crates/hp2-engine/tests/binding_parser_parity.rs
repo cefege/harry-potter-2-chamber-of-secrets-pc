@@ -11,7 +11,9 @@ fn quoted_pipe_matches_the_canonical_input_parser() {
     let mut lines = Vec::new();
     loop {
         let mut out: [Tchar; 256] = [0; 256];
-        if !unsafe { hp2_core::tokenize::parse_line(&mut cursor, out.as_mut_ptr(), 256, false) } { break; }
+        if !unsafe { hp2_core::tokenize::parse_line(&mut cursor, out.as_mut_ptr(), 256, false) } {
+            break;
+        }
         let len = out.iter().position(|&c| c == 0).unwrap();
         lines.push(out[..len].iter().map(|&c| char::from_u32(c as u32).unwrap()).collect::<String>());
     }

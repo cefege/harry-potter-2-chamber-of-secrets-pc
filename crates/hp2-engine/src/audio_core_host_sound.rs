@@ -36,7 +36,8 @@ fn fstring_text(array: TArrayRaw) -> Result<String, RuntimeError> {
     }
     // The canonical array stores native TCHAR code units; Core's FString text
     // API speaks the same 32-bit units.
-    let units = unsafe { std::slice::from_raw_parts(array.data.cast::<hp2_core::ansi::Tchar>(), array.num as usize) };
+    let units =
+        unsafe { std::slice::from_raw_parts(array.data.cast::<hp2_core::ansi::Tchar>(), array.num as usize) };
     Ok(text_from_units(hp2_core::native_text::code_units(units)))
 }
 
@@ -112,7 +113,9 @@ unsafe extern "C" fn sound_map_leaf(
                     hp2_core::array_storage::system_allocator(),
                 )
             };
-            if result.is_err() { return 1; }
+            if result.is_err() {
+                return 1;
+            }
         }
         leaf::EMPTY => {
             let result = unsafe {
@@ -124,7 +127,9 @@ unsafe extern "C" fn sound_map_leaf(
                     hp2_core::array_storage::system_allocator(),
                 )
             };
-            if result.is_err() { return 1; }
+            if result.is_err() {
+                return 1;
+            }
         }
         _ => return 1,
     }
@@ -142,7 +147,9 @@ unsafe extern "C" fn sound_map_query(
     let state = unsafe { &mut *context.cast::<SoundMapContext>() };
     match operation {
         query::HASH => unsafe { out.write_unaligned(state.key) },
-        query::KEY_EQ => unsafe { out.write_unaligned(i32::from((*map_pair(context, index)).key == state.key)) },
+        query::KEY_EQ => unsafe {
+            out.write_unaligned(i32::from((*map_pair(context, index)).key == state.key))
+        },
         query::CONSTRUCT => {
             let pairs = unsafe { ptr::addr_of_mut!((*state.map).pairs) };
             let added = unsafe {
@@ -154,7 +161,9 @@ unsafe extern "C" fn sound_map_query(
                     hp2_core::array_storage::system_allocator(),
                 )
             };
-            let Ok(index) = added else { return 1; };
+            let Ok(index) = added else {
+                return 1;
+            };
             unsafe {
                 map_pair(context, index).write(SoundStreamPair {
                     hash_next: -1,
@@ -170,7 +179,12 @@ unsafe extern "C" fn sound_map_query(
     0
 }
 
-fn sound_map_operation(map: *mut hp2_core::core_records::MapStorageRaw, key: i32, value: i32, op: i32) -> Result<i32, i32> {
+fn sound_map_operation(
+    map: *mut hp2_core::core_records::MapStorageRaw,
+    key: i32,
+    value: i32,
+    op: i32,
+) -> Result<i32, i32> {
     let mut context = SoundMapContext { map, key, value };
     let services = hp2_core::map_storage::Hp2MapServices {
         context: (&mut context as *mut SoundMapContext).cast(),
@@ -307,19 +321,25 @@ impl CoreHost<'_> {
 
     pub(super) fn host_sound_set_working_flags(&mut self, raw: usize, flags: i32) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
-        unsafe { ptr::addr_of_mut!((*sound).working_flags).write_unaligned(flags); }
+        unsafe {
+            ptr::addr_of_mut!((*sound).working_flags).write_unaligned(flags);
+        }
         Ok(())
     }
 
     pub(super) fn host_sound_set_handle(&mut self, raw: usize, handle: i32) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
-        unsafe { ptr::addr_of_mut!((*sound).handle).write_unaligned(handle); }
+        unsafe {
+            ptr::addr_of_mut!((*sound).handle).write_unaligned(handle);
+        }
         Ok(())
     }
 
     pub(super) fn host_sound_set_duration(&mut self, raw: usize, duration: f32) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
-        unsafe { ptr::addr_of_mut!((*sound).duration).write_unaligned(duration); }
+        unsafe {
+            ptr::addr_of_mut!((*sound).duration).write_unaligned(duration);
+        }
         Ok(())
     }
 
@@ -327,7 +347,9 @@ impl CoreHost<'_> {
         let sound = sound_ptr(self, raw)?;
         let ref_count = unsafe { ptr::addr_of_mut!((*sound).ref_count) };
         let count = unsafe { ref_count.read_unaligned().wrapping_add(delta) };
-        unsafe { ref_count.write_unaligned(count); }
+        unsafe {
+            ref_count.write_unaligned(count);
+        }
         Ok(count)
     }
 
@@ -385,31 +407,32 @@ impl CoreHost<'_> {
         let array = unsafe { ptr::addr_of_mut!((*sound).open_streams) };
         let result = unsafe {
             hp2_core::array_storage::add_zeroed(
-                array_slots(array), 1, 4, ptr::null(), hp2_core::array_storage::system_allocator(),
+                array_slots(array),
+                1,
+                4,
+                ptr::null(),
+                hp2_core::array_storage::system_allocator(),
             )
         };
-        let index = result.map_err(|error| self.fail_with(core_array_error(error, "Unable to add sound stream handle")))?;
+        let index = result
+            .map_err(|error| self.fail_with(core_array_error(error, "Unable to add sound stream handle")))?;
         let data = unsafe { ptr::addr_of!((*array).data).read_unaligned().cast::<i32>().add(index as usize) };
-        unsafe { data.write_unaligned(id.wrapping_mul(2)); }
+        unsafe {
+            data.write_unaligned(id.wrapping_mul(2));
+        }
         Ok(())
     }
 
     pub(super) fn host_sound_get_handle(&mut self, raw: usize, id: i32) -> HostResult<i32> {
         let sound = sound_ptr(self, raw)?;
-        if unsafe { ptr::addr_of!((*sound).core_flags).read_unaligned() }
-            & hp2_audio::subsystem::SF_STREAMING
+        if unsafe { ptr::addr_of!((*sound).core_flags).read_unaligned() } & hp2_audio::subsystem::SF_STREAMING
             == 0
         {
             return Ok(unsafe { ptr::addr_of!((*sound).handle).read_unaligned() });
         }
         let map = stream_map(sound);
-        let index = sound_map_operation(
-            map,
-            id,
-            0,
-            hp2_core::map_storage::operation::FIND,
-        )
-        .map_err(|error| self.fail_with(core_array_error(error, "Unable to find sound stream")))?;
+        let index = sound_map_operation(map, id, 0, hp2_core::map_storage::operation::FIND)
+            .map_err(|error| self.fail_with(core_array_error(error, "Unable to find sound stream")))?;
         if index < 0 {
             return Ok(0);
         }
@@ -420,8 +443,7 @@ impl CoreHost<'_> {
 
     pub(super) fn host_sound_bind_stream(&mut self, raw: usize, id: i32) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
-        if unsafe { ptr::addr_of!((*sound).core_flags).read_unaligned() }
-            & hp2_audio::subsystem::SF_STREAMING
+        if unsafe { ptr::addr_of!((*sound).core_flags).read_unaligned() } & hp2_audio::subsystem::SF_STREAMING
             == 0
         {
             return Ok(());
@@ -435,16 +457,14 @@ impl CoreHost<'_> {
             let slot = unsafe { header.data.cast::<i32>().add(index as usize) };
             let value = unsafe { slot.read_unaligned() };
             if value & 1 == 0 {
-                let result = sound_map_operation(
-                    stream_map(sound),
-                    id,
-                    value,
-                    hp2_core::map_storage::operation::SET,
-                );
+                let result =
+                    sound_map_operation(stream_map(sound), id, value, hp2_core::map_storage::operation::SET);
                 if let Err(error) = result {
                     return Err(self.fail_with(core_array_error(error, "Unable to bind sound stream")));
                 }
-                unsafe { slot.write_unaligned(value | 1); }
+                unsafe {
+                    slot.write_unaligned(value | 1);
+                }
                 break;
             }
         }
@@ -472,7 +492,9 @@ impl CoreHost<'_> {
             let slot = unsafe { header.data.cast::<i32>().add(index as usize) };
             let value = unsafe { slot.read_unaligned() };
             if value & !1 == open {
-                unsafe { slot.write_unaligned(value & !1); }
+                unsafe {
+                    slot.write_unaligned(value & !1);
+                }
                 break;
             }
         }
@@ -483,14 +505,9 @@ impl CoreHost<'_> {
 
     pub(super) fn host_sound_unbind_all_streams(&mut self, raw: usize) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
-        sound_map_operation(
-            stream_map(sound),
-            0,
-            0,
-            hp2_core::map_storage::operation::EMPTY,
-        )
-        .map(|_| ())
-        .map_err(|error| self.fail_with(core_array_error(error, "Unable to unbind sound streams")))
+        sound_map_operation(stream_map(sound), 0, 0, hp2_core::map_storage::operation::EMPTY)
+            .map(|_| ())
+            .map_err(|error| self.fail_with(core_array_error(error, "Unable to unbind sound streams")))
     }
 
     pub(super) fn host_sound_playing_stream_count(&mut self, raw: usize) -> HostResult<usize> {
@@ -502,11 +519,7 @@ impl CoreHost<'_> {
         Ok(map.pairs.num as usize)
     }
 
-    pub(super) fn host_sound_playing_stream_fill(
-        &mut self,
-        raw: usize,
-        out: &mut [i32],
-    ) -> HostResult<()> {
+    pub(super) fn host_sound_playing_stream_fill(&mut self, raw: usize, out: &mut [i32]) -> HostResult<()> {
         let sound = sound_ptr(self, raw)?;
         let map = unsafe { stream_map(sound).read_unaligned() };
         if map.pairs.num < 0 || (map.pairs.num > 0 && map.pairs.data.is_null()) {
@@ -540,10 +553,17 @@ impl CoreHost<'_> {
                 }
                 let result = unsafe {
                     hp2_core::array_storage::remove(
-                        array_slots(array), index, 1, 4, ptr::null(), hp2_core::array_storage::system_allocator(),
+                        array_slots(array),
+                        index,
+                        1,
+                        4,
+                        ptr::null(),
+                        hp2_core::array_storage::system_allocator(),
                     )
                 };
-                return result.map_err(|error| self.fail_with(core_array_error(error, "Unable to remove sound stream handle")));
+                return result.map_err(|error| {
+                    self.fail_with(core_array_error(error, "Unable to remove sound stream handle"))
+                });
             }
         }
         Ok(())
@@ -554,10 +574,15 @@ impl CoreHost<'_> {
         let array = unsafe { ptr::addr_of_mut!((*sound).open_streams) };
         let result = unsafe {
             hp2_core::array_storage::empty(
-                array_slots(array), 0, 4, ptr::null(), hp2_core::array_storage::system_allocator(),
+                array_slots(array),
+                0,
+                4,
+                ptr::null(),
+                hp2_core::array_storage::system_allocator(),
             )
         };
-        result.map_err(|error| self.fail_with(core_array_error(error, "Unable to empty sound stream handles")))
+        result
+            .map_err(|error| self.fail_with(core_array_error(error, "Unable to empty sound stream handles")))
     }
 
     pub(super) fn host_music_sound_new(&mut self, filename: &str) -> HostResult<usize> {
@@ -571,9 +596,8 @@ impl CoreHost<'_> {
         let outer = access.transient_package();
         let result = unsafe { access.construct_object(class, outer, 0, 0, ptr::null_mut()) };
         let sound = core_result(self, result)?.cast::<USound>();
-        let assign_result = unsafe {
-            access.assign_fstring(ptr::addr_of_mut!((*sound).filename), &filename_units)
-        };
+        let assign_result =
+            unsafe { access.assign_fstring(ptr::addr_of_mut!((*sound).filename), &filename_units) };
         if let Err(error) = assign_result {
             let cleanup_result = unsafe { access.delete_object(sound.cast::<UObject>()) };
             let error = match cleanup_result {
@@ -591,5 +615,4 @@ impl CoreHost<'_> {
         }
         Ok(sound as usize)
     }
-
 }

@@ -39,10 +39,7 @@ impl Default for IntRandom {
 
 impl IntRandom {
     pub const fn new() -> Self {
-        IntRandom {
-            table: [0; 256],
-            initialized: 0,
-        }
+        IntRandom { table: [0; 256], initialized: 0 }
     }
 
     /// Initializes in place, publishing the initialized flag before any RNG call.
@@ -51,11 +48,13 @@ impl IntRandom {
     /// # Safety
     /// `tab` is engine-thread storage. No reference to it may span a callback.
     pub unsafe fn init(tab: *mut Self, svc: &Hp2EngineServices) -> Result<(), EngineThrown> {
-        unsafe { Self::init_with(tab, || {
-            let mut random = 0;
-            checked((svc.app_rand)(&mut random))?;
-            Ok(random)
-        }) }
+        unsafe {
+            Self::init_with(tab, || {
+                let mut random = 0;
+                checked((svc.app_rand)(&mut random))?;
+                Ok(random)
+            })
+        }
     }
 
     /// Initializes using a caller-supplied signed random source.
@@ -85,11 +84,7 @@ impl IntRandom {
 
     /// Native signed remainder semantics; callers must use valid lattice indices.
     unsafe fn get(tab: *const Self, i: i32) -> u8 {
-        unsafe {
-            *ptr::addr_of!((*tab).table)
-                .cast::<u8>()
-                .offset((i % 256) as isize)
-        }
+        unsafe { *ptr::addr_of!((*tab).table).cast::<u8>().offset((i % 256) as isize) }
     }
 }
 
@@ -195,11 +190,12 @@ fn vrand_with<E>(mut next: impl FnMut() -> Result<f32, E>) -> Result<FVector, E>
         let y = next()? * 2.0 - 1.0;
         let z = next()? * 2.0 - 1.0;
         let v = FVector { x, y, z };
-        if vec::size_squared(v) <= 1.0 { break v; }
+        if vec::size_squared(v) <= 1.0 {
+            break v;
+        }
     };
     Ok(vec::unsafe_normal(v))
 }
-
 
 /// `AWind::GetWind` shared policy with caller-owned engine operations.
 ///
@@ -220,10 +216,14 @@ pub(crate) unsafe fn get_wind_with<E>(
         let location = (*wind).base.location;
         let dist_sq = vec::size_squared(vec::sub(*loc, location));
         let r = radius(wind);
-        if (*wind).wind_speed == 0.0 || dist_sq > r * r { return Ok(vec::zero()); }
+        if (*wind).wind_speed == 0.0 || dist_sq > r * r {
+            return Ok(vec::zero());
+        }
         if !(*wind).b_permeating() {
             let level = (*wind).base.x_level.cast::<ULevel>();
-            if !line_check(level, &location, loc)? { return Ok(vec::zero()); }
+            if !line_check(level, &location, loc)? {
+                return Ok(vec::zero());
+            }
         }
         let dist = app_sqrt(f64::from(dist_sq)) as f32;
         let mut v = match (*wind).wind_source {
@@ -237,10 +237,7 @@ pub(crate) unsafe fn get_wind_with<E>(
             let k = vec::size(v) * fluc_fraction(wind) * SPATIAL_FLUC;
             v = vec::add(v, vec::scale(noise, k));
         }
-        let falloff = min_f(
-            (1.0 - dist / radius(wind)) / (1.0 - inner_radius_frac(wind)),
-            1.0,
-        );
+        let falloff = min_f((1.0 - dist / radius(wind)) / (1.0 - inner_radius_frac(wind)), 1.0);
         Ok(vec::scale(v, (*wind).wind_speed * falloff))
     }
 }
@@ -257,11 +254,21 @@ pub unsafe fn get_wind(
 ) -> Result<FVector, EngineThrown> {
     unsafe {
         get_wind_with(
-            tab, wind, &*loc,
-            || { let mut n = 0; checked((svc.app_rand)(&mut n))?; Ok(n) },
-            |level, start, end| Ok((svc.model_fast_line_check)(
-                (*level).model, ptr::from_ref(start).cast(), ptr::from_ref(end).cast(),
-            ) != 0),
+            tab,
+            wind,
+            &*loc,
+            || {
+                let mut n = 0;
+                checked((svc.app_rand)(&mut n))?;
+                Ok(n)
+            },
+            |level, start, end| {
+                Ok((svc.model_fast_line_check)(
+                    (*level).model,
+                    ptr::from_ref(start).cast(),
+                    ptr::from_ref(end).cast(),
+                ) != 0)
+            },
             |rot| {
                 let mut out = vec::zero();
                 (svc.rotator_vector)(ptr::from_ref(&rot).cast(), ptr::from_mut(&mut out).cast());
@@ -275,11 +282,7 @@ pub unsafe fn get_wind(
 ///
 /// # Safety
 /// `wind` must point to a live `AWind`. `svc` must be valid.
-pub unsafe fn tick(
-    svc: &Hp2EngineServices,
-    wind: *mut AWind,
-    delta_time: f32,
-) -> Result<(), EngineThrown> {
+pub unsafe fn tick(svc: &Hp2EngineServices, wind: *mut AWind, delta_time: f32) -> Result<(), EngineThrown> {
     unsafe {
         tick_with(wind, delta_time, || {
             let mut random = 0.0;
@@ -310,10 +313,7 @@ pub(crate) unsafe fn tick_with<E>(
         // Decay fluctuation velocity slowly, then randomly perturb it.
         let decayed_velocity = vec::scale((*wind).fluc_vel, decay);
         let noise = vrand_with(next_rand)?;
-        let fluc_vel = vec::add(
-            decayed_velocity,
-            vec::scale(noise, fluc_fraction(wind) * (1.0 - decay)),
-        );
+        let fluc_vel = vec::add(decayed_velocity, vec::scale(noise, fluc_fraction(wind) * (1.0 - decay)));
         (*wind).fluc_vel = fluc_vel;
 
         // Decay the actual fluctuation, and apply velocity.
@@ -327,10 +327,7 @@ pub(crate) unsafe fn tick_with<E>(
 ///
 /// # Safety
 /// Every registered wind must still be live. `svc` must be valid.
-pub unsafe fn get_total_wind(
-    svc: &Hp2EngineServices,
-    loc: *const FVector,
-) -> Result<FVector, EngineThrown> {
+pub unsafe fn get_total_wind(svc: &Hp2EngineServices, loc: *const FVector) -> Result<FVector, EngineThrown> {
     get_total_wind_with(
         || Ok(unsafe { (svc.wind_count)() }.max(0) as usize),
         |index| unsafe { get_wind_shared(svc, (svc.wind_at)(index as i32).cast(), loc) },
@@ -362,4 +359,3 @@ pub unsafe fn get_wind_shared(
 ) -> Result<FVector, EngineThrown> {
     unsafe { get_wind(svc, (svc.wind_random)().cast(), wind, loc) }
 }
-

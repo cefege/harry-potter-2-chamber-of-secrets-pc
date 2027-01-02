@@ -114,38 +114,32 @@ fn run() {
         begin("set_progress client=0");
         world_base(true);
         model(|m| m.client = 0);
-        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5).expect("checked native operation");
         dump_state();
 
         begin("set_progress viewports=0");
         world_base(false);
-        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5).expect("checked native operation");
         dump_state();
 
         begin("set_progress seconds=2.5");
         world_base(true);
-        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 2.5).expect("checked native operation");
         dump_state();
 
         begin("set_progress seconds=-1 upgrade=1");
         world_base(true);
-        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), -1.0)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), -1.0).expect("checked native operation");
         dump_state();
 
         begin("set_progress seconds=0.1");
         world_base(true);
-        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 0.1)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), world.as_ptr(), 0.1).expect("checked native operation");
         dump_state();
 
         begin("set_progress str2=empty");
         world_base(true);
-        ge::set_progress(&s, e, hello.as_ptr(), empty.as_ptr(), 2.5)
-            .expect("checked native operation");
+        ge::set_progress(&s, e, hello.as_ptr(), empty.as_ptr(), 2.5).expect("checked native operation");
         dump_state();
 
         begin("set_progress old=1 str1=empty");
@@ -209,8 +203,7 @@ fn run() {
 
         begin("mouse_delta flags=FirstHit|LastRelease");
         world_base(true);
-        ge::mouse_delta(&s, e, vp0, MOUSE_FIRST_HIT | MOUSE_LAST_RELEASE)
-            .expect("checked native operation");
+        ge::mouse_delta(&s, e, vp0, MOUSE_FIRST_HIT | MOUSE_LAST_RELEASE).expect("checked native operation");
         dump_state();
 
         begin("mouse_delta flags=FirstHit client=0");
@@ -308,60 +301,42 @@ fn run() {
         begin("input_event key=46 state=1 special=0");
         world_base(true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=46 state=3 special=1");
         world_base(true);
         model(|m| m.level_special_pause = true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_DELETE, IST_RELEASE, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_DELETE, IST_RELEASE, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=46 state=1 special=1");
         world_base(true);
         model(|m| m.level_special_pause = true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=27 state=1 replaying=1 inreplay=0");
         world_base(true);
         rp(false, true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_ESCAPE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_ESCAPE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=19 state=1 replaying=1 paused=0");
         world_base(true);
         rp(false, true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=19 state=1 replaying=1 paused=1");
         world_base(true);
         set_replay(false, true, false, true, 0);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=145 state=1 replaying=1 paused=1 count=0");
@@ -369,8 +344,7 @@ fn run() {
         set_replay(false, true, false, true, 0);
         set_ie_ret(1);
         result(
-            ge::input_event(&s, e, vp0, IK_SCROLL_LOCK, IST_PRESS, 0.5)
-                .expect("checked native operation"),
+            ge::input_event(&s, e, vp0, IK_SCROLL_LOCK, IST_PRESS, 0.5).expect("checked native operation"),
         );
         dump_state();
 
@@ -379,8 +353,7 @@ fn run() {
         rp(false, true);
         set_ie_ret(1);
         result(
-            ge::input_event(&s, e, vp0, IK_SCROLL_LOCK, IST_PRESS, 0.5)
-                .expect("checked native operation"),
+            ge::input_event(&s, e, vp0, IK_SCROLL_LOCK, IST_PRESS, 0.5).expect("checked native operation"),
         );
         dump_state();
 
@@ -395,20 +368,14 @@ fn run() {
         world_base(true);
         set_replay(false, true, true, false, 0);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_ESCAPE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_ESCAPE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=220 state=1 recording=1");
         world_base(true);
         rp(true, false);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_BACKSLASH, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_BACKSLASH, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=220 state=3 recording=1");
@@ -416,8 +383,7 @@ fn run() {
         rp(true, false);
         set_ie_ret(1);
         result(
-            ge::input_event(&s, e, vp0, IK_BACKSLASH, IST_RELEASE, 0.5)
-                .expect("checked native operation"),
+            ge::input_event(&s, e, vp0, IK_BACKSLASH, IST_RELEASE, 0.5).expect("checked native operation"),
         );
         dump_state();
 
@@ -432,19 +398,13 @@ fn run() {
         world_base(true);
         rp(false, true);
         set_ie_ret(1);
-        result(
-            ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_DELETE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         begin("input_event key=19 state=1 neither base=0");
         world_base(true);
         set_ie_ret(0);
-        result(
-            ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5)
-                .expect("checked native operation"),
-        );
+        result(ge::input_event(&s, e, vp0, IK_PAUSE, IST_PRESS, 0.5).expect("checked native operation"));
         dump_state();
 
         // paint_progress
@@ -472,10 +432,7 @@ fn game_group1_replay_matches_oracle() {
     run();
     let out = take_output();
 
-    let cases = out
-        .lines()
-        .filter(|l| l.starts_with("case group1 "))
-        .count();
+    let cases = out.lines().filter(|l| l.starts_with("case group1 ")).count();
     assert_eq!(cases, EXPECTED_CASES, "group1 case count");
 
     if out != EXPECTED {

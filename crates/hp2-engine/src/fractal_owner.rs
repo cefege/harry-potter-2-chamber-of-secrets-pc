@@ -2,8 +2,8 @@
 use std::{alloc::Layout, ffi::c_void, mem::size_of, ptr};
 
 use hp2_abi::engine::generated::{
-    FColor, FTextureInfo, TArrayRaw, UClass, UFireTexture, UFractalTexture, UIceTexture, UObject,
-    UPalette, URenderDevice, UTexture, UWaterTexture, UWaveTexture, UWetTexture,
+    FColor, FTextureInfo, TArrayRaw, UClass, UFireTexture, UFractalTexture, UIceTexture, UObject, UPalette,
+    URenderDevice, UTexture, UWaterTexture, UWaveTexture, UWetTexture,
 };
 use hp2_core::{
     array_storage::{self, Hp2ArrayServices, Hp2ArraySlots},
@@ -207,17 +207,9 @@ unsafe fn serialize_fire(
     access: CoreAccess<'_>,
     object: *mut UObject,
     archive: &ObjectArchive<'_>,
-) -> RuntimeResult<()> { unsafe {
-    run_entry_archive(
-        access,
-        object,
-        FractalEntry::FireSerialize,
-        0,
-        0,
-        0,
-        archive,
-    )
-}}
+) -> RuntimeResult<()> {
+    unsafe { run_entry_archive(access, object, FractalEntry::FireSerialize, 0, 0, 0, archive) }
+}
 
 /// Runs the shared hp2-fire lifecycle state machine with canonical Core leaves.
 ///
@@ -230,19 +222,9 @@ pub(super) unsafe fn run_entry(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<()> { unsafe {
-    run_entry_inner(
-        access,
-        object,
-        entry,
-        a,
-        b,
-        c,
-        ptr::null(),
-        ptr::null_mut(),
-        None,
-    )
-}}
+) -> RuntimeResult<()> {
+    unsafe { run_entry_inner(access, object, entry, a, b, c, ptr::null(), ptr::null_mut(), None) }
+}
 
 unsafe fn run_entry_archive(
     access: CoreAccess<'_>,
@@ -252,20 +234,12 @@ unsafe fn run_entry_archive(
     b: i64,
     c: i64,
     archive: &ObjectArchive<'_>,
-) -> RuntimeResult<()> { unsafe {
-    let archive = archive as *const ObjectArchive<'_> as *const ObjectArchive<'static>;
-    run_entry_inner(
-        access,
-        object,
-        entry,
-        a,
-        b,
-        c,
-        archive,
-        ptr::null_mut(),
-        None,
-    )
-}}
+) -> RuntimeResult<()> {
+    unsafe {
+        let archive = archive as *const ObjectArchive<'_> as *const ObjectArchive<'static>;
+        run_entry_inner(access, object, entry, a, b, c, archive, ptr::null_mut(), None)
+    }
+}
 
 unsafe fn run_entry_inner(
     access: CoreAccess<'_>,
@@ -278,12 +252,7 @@ unsafe fn run_entry_inner(
     spark: *mut FireSpark,
     lock: Option<LockArgs>,
 ) -> RuntimeResult<()> {
-    if object.is_null()
-        && !matches!(
-            entry,
-            FractalEntry::BlueLaguna | FractalEntry::SparkSerialize
-        )
-    {
+    if object.is_null() && !matches!(entry, FractalEntry::BlueLaguna | FractalEntry::SparkSerialize) {
         return Err(error("Null canonical Fire fractal object"));
     }
     let mut context = FractalContext {
@@ -354,13 +323,7 @@ struct FireTraceArenas {
 }
 impl<'a> TraceContext<'a> {
     pub(super) fn new(access: CoreAccess<'a>) -> Self {
-        Self {
-            state: FireTraceState {
-                access,
-                error: None,
-                arenas: None,
-            },
-        }
+        Self { state: FireTraceState { access, error: None, arenas: None } }
     }
     pub(super) fn hooks(&mut self) -> FireTraceHooks {
         FireTraceHooks {
@@ -380,35 +343,15 @@ impl<'a> TraceContext<'a> {
         sparks: *mut FireArena<FireSpark>,
         mip: *mut FireArena<u8>,
     ) {
-        self.state.arenas = Some(FireTraceArenas {
-            object,
-            state,
-            sparks,
-            mip,
-        });
+        self.state.arenas = Some(FireTraceArenas { object, state, sparks, mip });
     }
 }
 
-extern "C" fn trace_init_tables(
-    raw: *mut c_void,
-    before: u64,
-    after: u64,
-    fingerprint: u64,
-) -> i32 {
-    trace_event(
-        raw,
-        crate::core_owner::FireTraceEvent::InitTables {
-            before,
-            after,
-            fingerprint,
-        },
-    )
+extern "C" fn trace_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
+    trace_event(raw, crate::core_owner::FireTraceEvent::InitTables { before, after, fingerprint })
 }
 extern "C" fn trace_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
-    trace_event(
-        raw,
-        crate::core_owner::FireTraceEvent::SpeedRand { index, value },
-    )
+    trace_event(raw, crate::core_owner::FireTraceEvent::SpeedRand { index, value })
 }
 extern "C" fn trace_burn_write(
     raw: *mut c_void,
@@ -418,16 +361,7 @@ extern "C" fn trace_burn_write(
     before: u8,
     value: u8,
 ) -> i32 {
-    trace_event(
-        raw,
-        crate::core_owner::FireTraceEvent::BurnWrite {
-            texture,
-            spark,
-            offset,
-            before,
-            value,
-        },
-    )
+    trace_event(raw, crate::core_owner::FireTraceEvent::BurnWrite { texture, spark, offset, before, value })
 }
 fn trace_event(raw: *mut c_void, event: crate::core_owner::FireTraceEvent) -> i32 {
     if raw.is_null() {
@@ -439,10 +373,7 @@ fn trace_event(raw: *mut c_void, event: crate::core_owner::FireTraceEvent) -> i3
     let observed = match prepared {
         Err(error) => Err(error),
         Ok(()) => match access.owner_context::<crate::core_owner::EngineState>() {
-            Some(owner) => owner
-                .fire_trace_observer
-                .get()
-                .map_or(Ok(()), |observer| observer(access, event)),
+            Some(owner) => owner.fire_trace_observer.get().map_or(Ok(()), |observer| observer(access, event)),
             None => Err(error("Fire trace callback has no Engine owner context")),
         },
     };
@@ -480,8 +411,7 @@ unsafe fn refresh_fire_arenas(state: *mut FireTraceState<'_>) -> RuntimeResult<(
         ptr::addr_of_mut!((*arenas.sparks).data).write(data);
         ptr::addr_of_mut!((*arenas.sparks).len).write(len);
     }
-    let refreshed_state =
-        unsafe { hp2_fire::sparks::spark_state_from_texture(arenas.object.cast()) };
+    let refreshed_state = unsafe { hp2_fire::sparks::spark_state_from_texture(arenas.object.cast()) };
     unsafe { arenas.state.write_unaligned(refreshed_state) };
     Ok(())
 }
@@ -516,243 +446,217 @@ unsafe fn dispatch_leaf(
     a: i64,
     b: i64,
     c: i64,
-) -> RuntimeResult<i64> { unsafe {
-    use FractalLeaf as L;
-    let object = { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
-    let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
-    if let Some(access) = access {
-        if let Some(value) = {
-            crate::fractal_water_owner::try_leaf(
-                access,
-                object,
-                &mut (*context).ice,
-                leaf,
-                a,
-                b,
-                c,
-            )?
-        } {
-            return Ok(value);
-        }
-    } else if matches!(leaf, L::ArchiveSparkByte) {
-        return archive_spark_byte(context, a as i32);
-    } else {
-        return Err(error("Fire spark archive leaf has no Core access"));
-    }
-    let access = access.ok_or_else(|| error("Fire fractal leaf has no Core access"))?;
-    match leaf {
-        L::ClientPresent => {
-            let state = access
-                .owner_context::<crate::core_owner::EngineState>()
-                .ok_or_else(|| error("Fire fractal client lookup has no Engine owner"))?;
-            Ok(state
-                .bitmap_client
-                .get()
-                .map_or(0, |client| client.as_ptr() as i64))
-        }
-        L::NoFractalAnim | L::SetNoFractalAnim => {
-            let state = access
-                .owner_context::<crate::core_owner::EngineState>()
-                .ok_or_else(|| error("Fire fractal client flag has no Engine owner"))?;
-            let client = state
-                .bitmap_client
-                .get()
-                .ok_or_else(|| error("Fire fractal client is unavailable"))?;
-            let client = client.as_ptr();
-            if matches!(leaf, L::NoFractalAnim) {
-                Ok((*client).no_fractal_anim() as i64)
-            } else {
-                (*client).set_no_fractal_anim(a != 0);
-                Ok(0)
+) -> RuntimeResult<i64> {
+    unsafe {
+        use FractalLeaf as L;
+        let object = { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
+        let access = { ptr::read_unaligned(ptr::addr_of!((*context).access)) };
+        if let Some(access) = access {
+            if let Some(value) =
+                { crate::fractal_water_owner::try_leaf(access, object, &mut (*context).ice, leaf, a, b, c)? }
+            {
+                return Ok(value);
             }
+        } else if matches!(leaf, L::ArchiveSparkByte) {
+            return archive_spark_byte(context, a as i32);
+        } else {
+            return Err(error("Fire spark archive leaf has no Core access"));
         }
-        L::TextureInit => {
-            crate::texture_owner::runtime_operation(
-                access,
-                object.cast(),
-                crate::texture_runtime::TextureRuntimeOp::Init,
-                a as usize,
-                b as usize,
-                0,
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-        }
-        .map(|v| v as i64),
-        L::TexturePostLoad => {
-            { crate::texture_owner::post_load_base(access, object) }.map(|_| 0)
-        }
-        L::TexturePrime => {
-            crate::texture_owner::runtime_operation(
-                access,
-                object.cast(),
-                crate::texture_runtime::TextureRuntimeOp::Prime,
-                0,
-                0,
-                0,
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-        }
-        .map(|v| v as i64),
-        L::TextureClear => { texture_clear(access, object, a as u32) }.map(|_| 0),
-        L::TextureDestroy => { texture_destroy(access, object) }.map(|_| 0),
-        L::TextureSerialize => {
-            let archive = { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
-            let archive = { archive.as_ref() }
-                .ok_or_else(|| error("Fire texture Serialize has no archive"))?;
-            crate::texture_owner::serialize_base(access, object, archive)?;
-            Ok(0)
-        }
-        L::TextureTick => {
-            crate::texture_owner::runtime_operation(
-                access,
-                object.cast(),
-                crate::texture_runtime::TextureRuntimeOp::Tick,
-                a as usize,
-                0,
-                0,
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-        }
-        .map(|v| v as i64),
-        L::VirtualConstantTick => {
-            let class = class_of(access, object)?;
-            let entry = match class {
-                Some(FractalClass::Fire) => Some(FractalEntry::FireTick),
-                Some(FractalClass::Wave) => Some(FractalEntry::WaveTick),
-                Some(FractalClass::Wet) => Some(FractalEntry::WetTick),
-                Some(FractalClass::Ice) => Some(FractalEntry::IceConstantTick),
-                _ => None,
-            };
-            if let Some(entry) = entry {
-                {
-                    run_entry(access, object, entry, 0, 0, 0)?;
+        let access = access.ok_or_else(|| error("Fire fractal leaf has no Core access"))?;
+        match leaf {
+            L::ClientPresent => {
+                let state = access
+                    .owner_context::<crate::core_owner::EngineState>()
+                    .ok_or_else(|| error("Fire fractal client lookup has no Engine owner"))?;
+                Ok(state.bitmap_client.get().map_or(0, |client| client.as_ptr() as i64))
+            }
+            L::NoFractalAnim | L::SetNoFractalAnim => {
+                let state = access
+                    .owner_context::<crate::core_owner::EngineState>()
+                    .ok_or_else(|| error("Fire fractal client flag has no Engine owner"))?;
+                let client =
+                    state.bitmap_client.get().ok_or_else(|| error("Fire fractal client is unavailable"))?;
+                let client = client.as_ptr();
+                if matches!(leaf, L::NoFractalAnim) {
+                    Ok((*client).no_fractal_anim() as i64)
+                } else {
+                    (*client).set_no_fractal_anim(a != 0);
+                    Ok(0)
                 }
+            }
+            L::TextureInit => {
+                crate::texture_owner::runtime_operation(
+                    access,
+                    object.cast(),
+                    crate::texture_runtime::TextureRuntimeOp::Init,
+                    a as usize,
+                    b as usize,
+                    0,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                )
+            }
+            .map(|v| v as i64),
+            L::TexturePostLoad => { crate::texture_owner::post_load_base(access, object) }.map(|_| 0),
+            L::TexturePrime => {
+                crate::texture_owner::runtime_operation(
+                    access,
+                    object.cast(),
+                    crate::texture_runtime::TextureRuntimeOp::Prime,
+                    0,
+                    0,
+                    0,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                )
+            }
+            .map(|v| v as i64),
+            L::TextureClear => { texture_clear(access, object, a as u32) }.map(|_| 0),
+            L::TextureDestroy => { texture_destroy(access, object) }.map(|_| 0),
+            L::TextureSerialize => {
+                let archive = { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
+                let archive =
+                    { archive.as_ref() }.ok_or_else(|| error("Fire texture Serialize has no archive"))?;
+                crate::texture_owner::serialize_base(access, object, archive)?;
                 Ok(0)
-            } else {
-                {
-                    crate::texture_owner::runtime_operation(
-                        access,
-                        object.cast(),
-                        crate::texture_runtime::TextureRuntimeOp::ConstantTick,
-                        0,
-                        0,
-                        0,
-                        ptr::null_mut(),
-                        ptr::null_mut(),
-                    )
+            }
+            L::TextureTick => {
+                crate::texture_owner::runtime_operation(
+                    access,
+                    object.cast(),
+                    crate::texture_runtime::TextureRuntimeOp::Tick,
+                    a as usize,
+                    0,
+                    0,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                )
+            }
+            .map(|v| v as i64),
+            L::VirtualConstantTick => {
+                let class = class_of(access, object)?;
+                let entry = match class {
+                    Some(FractalClass::Fire) => Some(FractalEntry::FireTick),
+                    Some(FractalClass::Wave) => Some(FractalEntry::WaveTick),
+                    Some(FractalClass::Wet) => Some(FractalEntry::WetTick),
+                    Some(FractalClass::Ice) => Some(FractalEntry::IceConstantTick),
+                    _ => None,
+                };
+                if let Some(entry) = entry {
+                    {
+                        run_entry(access, object, entry, 0, 0, 0)?;
+                    }
+                    Ok(0)
+                } else {
+                    {
+                        crate::texture_owner::runtime_operation(
+                            access,
+                            object.cast(),
+                            crate::texture_runtime::TextureRuntimeOp::ConstantTick,
+                            0,
+                            0,
+                            0,
+                            ptr::null_mut(),
+                            ptr::null_mut(),
+                        )
+                    }
+                    .map(|v| v as i64)
                 }
-                .map(|v| v as i64)
             }
-        }
-        L::InitTables => init_tables(access).map(|_| 0),
-        L::AssertCondition => {
-            if a != 0 {
-                Ok(0)
-            } else {
-                Err(error("Fire fractal source assertion failed"))
+            L::InitTables => init_tables(access).map(|_| 0),
+            L::AssertCondition => {
+                if a != 0 {
+                    Ok(0)
+                } else {
+                    Err(error("Fire fractal source assertion failed"))
+                }
             }
+            L::NewPalette => new_palette(access, object, a),
+            L::AppendColor => append_color(a as usize as *mut UPalette, b as u32).map(|_| 0),
+            L::CopyColor => copy_color(object, a as usize as *mut UPalette, c as i32).map(|_| 0),
+            L::ReplacePalette => {
+                replace_palette(access, object, a as usize as *mut UPalette).map(|palette| palette as i64)
+            }
+            L::SetMipZero => set_mip_zero(object).map(|_| 0),
+            L::FlushCache => flush_cache(access).map(|_| 0),
+            L::SetPaletteRgb => set_palette_rgb(a as usize as *mut UPalette, b as i32, c as u32).map(|_| 0),
+            L::FillRenderTable => fill_render_table(object).map(|_| 0),
+            L::SparkTypeAt => spark_type_at(object, a as i32).map(|ty| ty as i64),
+            L::CopySpark => copy_spark(object, a as i32, b as i32).map(|_| 0),
+            L::AddSparks => add_sparks(object, a as i32).map(|_| 0),
+            L::RemoveSparks => remove_sparks(object, a as i32, b as i32).map(|_| 0),
+            L::ArchiveSaving => {
+                let archive = { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
+                Ok({ archive.as_ref() }.ok_or_else(|| error("Fire Serialize has no archive"))?.is_saving()
+                    as i64)
+            }
+            L::ArchiveSparks => archive_sparks(context),
+            L::RedrawSparks => fire_kernel(
+                context,
+                |trace, state, sparks, mip| hp2_fire::sparks::redraw_sparks(trace, state, sparks, mip),
+                true,
+            ),
+            L::WrapFire => diffuse_fire(access, object, true),
+            L::SlowFire => diffuse_fire(access, object, false),
+            L::PostDrawSparks => fire_kernel(
+                context,
+                |trace, state, sparks, mip| hp2_fire::sparks::post_draw_sparks(trace, state, sparks, mip),
+                true,
+            ),
+            L::FirePaint => fire_kernel(
+                context,
+                |trace, state, sparks, _| {
+                    hp2_fire::sparks::fire_paint(trace, state, sparks, a as i32, b as i32, c as u32)
+                },
+                false,
+            ),
+            L::TempDrawSpark => temp_draw_spark(access, object, a as i32, b as i32, c as i32),
+            L::WritePixel => write_pixel(access, object, a as i32, b as u8),
+            L::LockSource => lock_source(context, a as u32, b as i32).map(|_| 0),
+            L::UnlockSource => unlock_source(context, a as u32).map(|_| 0),
+            L::MipPointer => { mip_zero(access, (a as usize as *mut UObject).cast()) }.map(|(p, _)| p as i64),
+            L::MipLength => { mip_zero(access, (a as usize as *mut UObject).cast()) }.map(|(_, n)| n as i64),
+            L::FractalInitBase => {
+                { run_entry(access, object, FractalEntry::FractalInit, a, b, 0) }.map(|_| 0)
+            }
+            L::FractalPostLoadBase => {
+                { run_entry(access, object, FractalEntry::FractalPostLoad, 0, 0, 0) }.map(|_| 0)
+            }
+            L::TextureLock => texture_lock(context),
+            L::ArchiveSparkByte => archive_spark_byte(context, a as i32),
+            // Every water/wave/wet/ice-specific leaf is owned by the delegated water module.
+            L::WaveTablePointer
+            | L::AllocateBytes
+            | L::DeleteBytes
+            | L::WaterPaint
+            | L::AddDrop
+            | L::DeleteDrops
+            | L::WaterRedrawDrops
+            | L::CalculateWater
+            | L::SetWaveLight
+            | L::SetRefractionTable
+            | L::WetResample
+            | L::IceResample
+            | L::ApplyWet
+            | L::MoveIcePosition
+            | L::BlitIceTex
+            | L::BlitTexIce
+            | L::WaterInitBase
+            | L::WaterPostLoadBase
+            | L::WaterClearBase
+            | L::WaterDestroyBase
+            | L::SetIceRead
+            | L::SetIceDestination
+            | L::IceBlitTexKernel
+            | L::IceBlitIceKernel
+            | L::ApplyWetTexture
+            | L::RenderIce => Err(error("Water fractal owner declined its native leaf")),
         }
-        L::NewPalette => new_palette(access, object, a),
-        L::AppendColor => append_color(a as usize as *mut UPalette, b as u32).map(|_| 0),
-        L::CopyColor => copy_color(object, a as usize as *mut UPalette, c as i32).map(|_| 0),
-        L::ReplacePalette => replace_palette(access, object, a as usize as *mut UPalette)
-            .map(|palette| palette as i64),
-        L::SetMipZero => set_mip_zero(object).map(|_| 0),
-        L::FlushCache => flush_cache(access).map(|_| 0),
-        L::SetPaletteRgb => {
-            set_palette_rgb(a as usize as *mut UPalette, b as i32, c as u32).map(|_| 0)
-        }
-        L::FillRenderTable => fill_render_table(object).map(|_| 0),
-        L::SparkTypeAt => spark_type_at(object, a as i32).map(|ty| ty as i64),
-        L::CopySpark => copy_spark(object, a as i32, b as i32).map(|_| 0),
-        L::AddSparks => add_sparks(object, a as i32).map(|_| 0),
-        L::RemoveSparks => remove_sparks(object, a as i32, b as i32).map(|_| 0),
-        L::ArchiveSaving => {
-            let archive = { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
-            Ok({ archive.as_ref() }
-                .ok_or_else(|| error("Fire Serialize has no archive"))?
-                .is_saving() as i64)
-        }
-        L::ArchiveSparks => archive_sparks(context),
-        L::RedrawSparks => fire_kernel(
-            context,
-            |trace, state, sparks, mip| {
-                hp2_fire::sparks::redraw_sparks(trace, state, sparks, mip)
-            },
-            true,
-        ),
-        L::WrapFire => diffuse_fire(access, object, true),
-        L::SlowFire => diffuse_fire(access, object, false),
-        L::PostDrawSparks => fire_kernel(
-            context,
-            |trace, state, sparks, mip| {
-                hp2_fire::sparks::post_draw_sparks(trace, state, sparks, mip)
-            },
-            true,
-        ),
-        L::FirePaint => fire_kernel(
-            context,
-            |trace, state, sparks, _| {
-                hp2_fire::sparks::fire_paint(trace, state, sparks, a as i32, b as i32, c as u32)
-            },
-            false,
-        ),
-        L::TempDrawSpark => temp_draw_spark(access, object, a as i32, b as i32, c as i32),
-        L::WritePixel => write_pixel(access, object, a as i32, b as u8),
-        L::LockSource => lock_source(context, a as u32, b as i32).map(|_| 0),
-        L::UnlockSource => unlock_source(context, a as u32).map(|_| 0),
-        L::MipPointer => {
-            { mip_zero(access, (a as usize as *mut UObject).cast()) }.map(|(p, _)| p as i64)
-        }
-        L::MipLength => {
-            { mip_zero(access, (a as usize as *mut UObject).cast()) }.map(|(_, n)| n as i64)
-        }
-        L::FractalInitBase => {
-            { run_entry(access, object, FractalEntry::FractalInit, a, b, 0) }.map(|_| 0)
-        }
-        L::FractalPostLoadBase => {
-            { run_entry(access, object, FractalEntry::FractalPostLoad, 0, 0, 0) }.map(|_| 0)
-        }
-        L::TextureLock => texture_lock(context),
-        L::ArchiveSparkByte => archive_spark_byte(context, a as i32),
-        // Every water/wave/wet/ice-specific leaf is owned by the delegated water module.
-        L::WaveTablePointer
-        | L::AllocateBytes
-        | L::DeleteBytes
-        | L::WaterPaint
-        | L::AddDrop
-        | L::DeleteDrops
-        | L::WaterRedrawDrops
-        | L::CalculateWater
-        | L::SetWaveLight
-        | L::SetRefractionTable
-        | L::WetResample
-        | L::IceResample
-        | L::ApplyWet
-        | L::MoveIcePosition
-        | L::BlitIceTex
-        | L::BlitTexIce
-        | L::WaterInitBase
-        | L::WaterPostLoadBase
-        | L::WaterClearBase
-        | L::WaterDestroyBase
-        | L::SetIceRead
-        | L::SetIceDestination
-        | L::IceBlitTexKernel
-        | L::IceBlitIceKernel
-        | L::ApplyWetTexture
-        | L::RenderIce => Err(error("Water fractal owner declined its native leaf")),
     }
-}}
+}
 
 fn init_tables(access: CoreAccess<'_>) -> RuntimeResult<()> {
-    let mut context = InitContext {
-        access,
-        trace: TraceContext::new(access),
-    };
+    let mut context = InitContext { access, trace: TraceContext::new(access) };
     let trace = context.trace.hooks();
     let init = FireInitServices {
         context: (&mut context as *mut InitContext<'_>).cast(),
@@ -777,8 +681,7 @@ extern "C" fn init_ordinal(raw: *mut c_void, out: *mut u64) -> i32 {
     if raw.is_null() || out.is_null() {
         return 1;
     }
-    let ordinal =
-        hp2_core::ansi_trace::with_process_state(|state| hp2_core::ansi_trace::get_ordinal(state));
+    let ordinal = hp2_core::ansi_trace::with_process_state(|state| hp2_core::ansi_trace::get_ordinal(state));
     unsafe { out.write_unaligned(ordinal) };
     0
 }
@@ -793,8 +696,7 @@ extern "C" fn init_random(raw: *mut c_void, out: *mut i32) -> i32 {
     if raw.is_null() || out.is_null() {
         return 1;
     }
-    let access =
-        unsafe { ptr::read_unaligned(ptr::addr_of!((*raw.cast::<InitContext<'static>>()).access)) };
+    let access = unsafe { ptr::read_unaligned(ptr::addr_of!((*raw.cast::<InitContext<'static>>()).access)) };
     unsafe { out.write_unaligned(access.rand()) };
     0
 }
@@ -858,31 +760,18 @@ unsafe fn fire_kernel(
 ) -> RuntimeResult<i64> {
     let access = unsafe { context_access(context)? };
     let object = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
-    let (mip, mip_len) = if needs_mip {
-        unsafe { mip_zero(access, object.cast())? }
-    } else {
-        (ptr::null_mut(), 0)
-    };
+    let (mip, mip_len) =
+        if needs_mip { unsafe { mip_zero(access, object.cast())? } } else { (ptr::null_mut(), 0) };
     let (sparks, spark_count) = unsafe { spark_array(object)? };
-    let mut spark_arena = FireArena {
-        data: sparks,
-        len: spark_count,
-    };
-    let mut mip_arena = FireArena {
-        data: mip,
-        len: mip_len,
-    };
+    let mut spark_arena = FireArena { data: sparks, len: spark_count };
+    let mut mip_arena = FireArena { data: mip, len: mip_len };
     let mut state = unsafe { hp2_fire::sparks::spark_state_from_texture(object.cast()) };
     let mut trace = TraceContext::new(access);
     trace.bind_fire(
         object,
         &mut state,
         &mut spark_arena,
-        if needs_mip {
-            &mut mip_arena
-        } else {
-            ptr::null_mut()
-        },
+        if needs_mip { &mut mip_arena } else { ptr::null_mut() },
     );
     let result = kernel(trace.hooks(), &mut state, &spark_arena, &mip_arena);
     if let Some(error) = trace.take_error() {
@@ -895,11 +784,7 @@ unsafe fn fire_kernel(
     Ok(0)
 }
 
-unsafe fn diffuse_fire(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    wrap: bool,
-) -> RuntimeResult<i64> {
+unsafe fn diffuse_fire(access: CoreAccess<'_>, object: *mut UObject, wrap: bool) -> RuntimeResult<i64> {
     let (mip, mip_len) = unsafe { mip_zero(access, object.cast())? };
     let (u, v) = unsafe {
         let texture = object.cast::<UTexture>();
@@ -907,13 +792,9 @@ unsafe fn diffuse_fire(
     };
     let width = usize::try_from(u).map_err(|_| error("Negative Fire texture width"))?;
     let height = usize::try_from(v).map_err(|_| error("Negative Fire texture height"))?;
-    let required = width
-        .checked_mul(height)
-        .ok_or_else(|| error("Fire texture dimensions overflow"))?;
+    let required = width.checked_mul(height).ok_or_else(|| error("Fire texture dimensions overflow"))?;
     if width < 2 || height < 2 || required > mip_len || (!wrap && width > 256) {
-        return Err(error(
-            "Fire mip does not contain supported declared dimensions",
-        ));
+        return Err(error("Fire mip does not contain supported declared dimensions"));
     }
     let table = unsafe { object.cast::<u8>().add(336) };
     let bitmap = unsafe { std::slice::from_raw_parts_mut(mip, mip_len) };
@@ -948,22 +829,12 @@ unsafe fn temp_draw_spark(
     let u_mask = unsafe { (*fractal).u_mask };
     let v_mask = unsafe { (*fractal).v_mask };
     let bits = unsafe { (*object.cast::<UTexture>()).base.u_bits };
-    let index =
-        (u_mask & x).wrapping_add((v_mask & y).wrapping_shl(u32::from(bits))) as u32 as usize;
+    let index = (u_mask & x).wrapping_add((v_mask & y).wrapping_shl(u32::from(bits))) as u32 as usize;
     if index >= len {
         return Err(error("Fire temporary spark pixel is outside mip storage"));
     }
     let bitmap = unsafe { std::slice::from_raw_parts_mut(mip, len) };
-    hp2_fire::water::temp_draw_spark(
-        FireTraceHooks::NOOP,
-        bitmap,
-        u_mask,
-        v_mask,
-        bits,
-        x,
-        y,
-        intensity,
-    );
+    hp2_fire::water::temp_draw_spark(FireTraceHooks::NOOP, bitmap, u_mask, v_mask, bits, x, y, intensity);
     Ok(0)
 }
 
@@ -994,27 +865,14 @@ unsafe fn palette_color(palette: *mut UPalette, index: i32) -> RuntimeResult<*mu
     if index < 0 || index >= raw.num {
         return Err(error("Palette color index is outside its array"));
     }
-    Ok(unsafe {
-        raw.data
-            .cast::<u8>()
-            .add(index as usize * size_of::<FColor>())
-            .cast()
-    })
+    Ok(unsafe { raw.data.cast::<u8>().add(index as usize * size_of::<FColor>()).cast() })
 }
-fn new_palette(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    name_owner: i64,
-) -> RuntimeResult<i64> {
+fn new_palette(access: CoreAccess<'_>, object: *mut UObject, name_owner: i64) -> RuntimeResult<i64> {
     if !matches!(name_owner, 0 | 1) {
         return Err(error("Invalid Fire palette constructor mode"));
     }
     let (outer, name) = unsafe {
-        let name = if name_owner == 0 {
-            0
-        } else {
-            i32::from_ne_bytes((*object).name)
-        };
+        let name = if name_owner == 0 { 0 } else { i32::from_ne_bytes((*object).name) };
         ((*object).outer, name)
     };
     let palette = unsafe {
@@ -1030,9 +888,8 @@ fn new_palette(
 }
 fn append_color(palette: *mut UPalette, rgb: u32) -> RuntimeResult<()> {
     let slots = palette_slots(palette)?;
-    let index =
-        unsafe { array_storage::add(slots, 1, size_of::<FColor>() as i32, ptr::null(), ARRAYS) }
-            .map_err(|_| error("Fire palette color allocation failed"))?;
+    let index = unsafe { array_storage::add(slots, 1, size_of::<FColor>() as i32, ptr::null(), ARRAYS) }
+        .map_err(|_| error("Fire palette color allocation failed"))?;
     let data = unsafe { slots.data.read_unaligned() };
     if data.is_null() {
         return Err(error("Fire palette allocation returned null"));
@@ -1041,40 +898,31 @@ fn append_color(palette: *mut UPalette, rgb: u32) -> RuntimeResult<()> {
         data.cast::<u8>()
             .add(index as usize * size_of::<FColor>())
             .cast::<FColor>()
-            .write_unaligned(FColor {
-                r: rgb as u8,
-                g: (rgb >> 8) as u8,
-                b: (rgb >> 16) as u8,
-                a: 255,
-            });
+            .write_unaligned(FColor { r: rgb as u8, g: (rgb >> 8) as u8, b: (rgb >> 16) as u8, a: 255 });
     }
     Ok(())
 }
-unsafe fn copy_color(
-    object: *mut UObject,
-    destination: *mut UPalette,
-    index: i32,
-) -> RuntimeResult<()> { unsafe {
-    let source =
-        { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UTexture>()).base.palette)) }
+unsafe fn copy_color(object: *mut UObject, destination: *mut UPalette, index: i32) -> RuntimeResult<()> {
+    unsafe {
+        let source = { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UTexture>()).base.palette)) }
             .cast::<UPalette>();
-    let color = { palette_color(source, index)? }.read_unaligned();
-    let slots = palette_slots(destination)?;
-    let target =
-        { array_storage::add(slots, 1, size_of::<FColor>() as i32, ptr::null(), ARRAYS) }
+        let color = { palette_color(source, index)? }.read_unaligned();
+        let slots = palette_slots(destination)?;
+        let target = { array_storage::add(slots, 1, size_of::<FColor>() as i32, ptr::null(), ARRAYS) }
             .map_err(|_| error("Fire palette color copy allocation failed"))?;
-    let data = { slots.data.read_unaligned() };
-    if data.is_null() {
-        return Err(error("Fire palette allocation returned null"));
+        let data = { slots.data.read_unaligned() };
+        if data.is_null() {
+            return Err(error("Fire palette allocation returned null"));
+        }
+        {
+            data.cast::<u8>()
+                .add(target as usize * size_of::<FColor>())
+                .cast::<FColor>()
+                .write_unaligned(color);
+        }
+        Ok(())
     }
-    {
-        data.cast::<u8>()
-            .add(target as usize * size_of::<FColor>())
-            .cast::<FColor>()
-            .write_unaligned(color);
-    }
-    Ok(())
-}}
+}
 unsafe fn set_palette_rgb(palette: *mut UPalette, index: i32, rgb: u32) -> RuntimeResult<()> {
     let color = unsafe { palette_color(palette, index)? };
     unsafe {
@@ -1086,8 +934,7 @@ unsafe fn set_palette_rgb(palette: *mut UPalette, index: i32, rgb: u32) -> Runti
 }
 unsafe fn set_mip_zero(object: *mut UObject) -> RuntimeResult<()> {
     let texture = object.cast::<UTexture>();
-    let palette =
-        unsafe { ptr::read_unaligned(ptr::addr_of!((*texture).base.palette)) }.cast::<UPalette>();
+    let palette = unsafe { ptr::read_unaligned(ptr::addr_of!((*texture).base.palette)) }.cast::<UPalette>();
     let color = unsafe { palette_color(palette, 128)? };
     let value = unsafe { color.cast::<u8>().read_unaligned() };
     unsafe {
@@ -1116,16 +963,8 @@ fn replace_palette(
     if candidate.is_null() {
         return Err(error("Null Fire replacement palette"));
     }
-    let mut context = PaletteReplaceContext {
-        access,
-        candidate,
-        cursor: 0,
-        result: candidate,
-        error: None,
-    };
-    let services = crate::texture_runtime::TextureRuntimeServices {
-        call: palette_replace_leaf,
-    };
+    let mut context = PaletteReplaceContext { access, candidate, cursor: 0, result: candidate, error: None };
+    let services = crate::texture_runtime::TextureRuntimeServices { call: palette_replace_leaf };
     let args = crate::texture_runtime::TextureRuntimeArgs {
         native: (&mut context as *mut PaletteReplaceContext<'_>).cast(),
         a: 0,
@@ -1140,9 +979,7 @@ fn replace_palette(
     if let Some(error) = context.error.take() {
         return Err(error);
     }
-    result
-        .map(|value| value as *mut UPalette)
-        .map_err(|_| error("Fire palette replacement policy failed"))
+    result.map(|value| value as *mut UPalette).map_err(|_| error("Fire palette replacement policy failed"))
 }
 unsafe extern "C" fn palette_replace_leaf(
     raw: *mut c_void,
@@ -1179,17 +1016,11 @@ unsafe fn palette_replace_dispatch(
     match leaf {
         L::Read if a == F::Palette as usize => Ok(candidate as usize),
         L::PaletteOuter => {
-            let palette = if a == 0 {
-                candidate
-            } else {
-                a as *mut UPalette
-            };
+            let palette = if a == 0 { candidate } else { a as *mut UPalette };
             if palette.is_null() {
                 return Err(error("Null Fire palette outer lookup"));
             }
-            Ok(unsafe {
-                ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).outer)) as usize
-            })
+            Ok(unsafe { ptr::read_unaligned(ptr::addr_of!((*palette.cast::<UObject>()).outer)) as usize })
         }
         L::PaletteIterator | L::PaletteAdvance => {
             if matches!(leaf, L::PaletteIterator) {
@@ -1203,19 +1034,13 @@ unsafe fn palette_replace_dispatch(
                 }
                 unsafe { ptr::addr_of_mut!((*context).cursor).write(cursor + 1) };
                 let object = access.object_at(cursor);
-                if !object.is_null()
-                    && unsafe { object_model::is_a(object.cast(), palette_class.cast()) }
-                {
+                if !object.is_null() && unsafe { object_model::is_a(object.cast(), palette_class.cast()) } {
                     return Ok(object as usize);
                 }
             }
         }
         L::PaletteView => {
-            let palette = if a == 0 {
-                candidate
-            } else {
-                a as *mut UPalette
-            };
+            let palette = if a == 0 { candidate } else { a as *mut UPalette };
             if palette.is_null() {
                 return Err(error("Fire palette view is null"));
             }
@@ -1244,9 +1069,7 @@ unsafe fn palette_replace_dispatch(
             unsafe { ptr::addr_of_mut!((*context).result).write(a as *mut UPalette) };
             Ok(a)
         }
-        L::FactoryResult => {
-            Ok(unsafe { ptr::read_unaligned(ptr::addr_of!((*context).result)) } as usize)
-        }
+        L::FactoryResult => Ok(unsafe { ptr::read_unaligned(ptr::addr_of!((*context).result)) } as usize),
         _ => Err(error("Unexpected leaf in Fire palette replacement")),
     }
 }
@@ -1297,10 +1120,7 @@ impl<'a> CacheLease<'a> {
             .map_err(|_| error("Engine cache flush reentered"))?
             .take()
             .ok_or_else(|| error("Engine cache is already in use"))?;
-        Ok(Self {
-            slot,
-            cache: Some(cache),
-        })
+        Ok(Self { slot, cache: Some(cache) })
     }
 }
 impl Drop for CacheLease<'_> {
@@ -1313,11 +1133,7 @@ fn flush_cache(access: CoreAccess<'_>) -> RuntimeResult<()> {
         .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| error("Fire cache flush has no Engine owner"))?;
     let mut lease = CacheLease::acquire(&state.cache)?;
-    lease
-        .cache
-        .as_mut()
-        .expect("Cache lease owns its cache")
-        .flush(access, 0, u32::MAX, 0)
+    lease.cache.as_mut().expect("Cache lease owns its cache").flush(access, 0, u32::MAX, 0)
 }
 
 unsafe fn fill_spark_type(object: *mut UObject, index: i32) -> RuntimeResult<*mut FireSpark> {
@@ -1343,13 +1159,7 @@ fn add_sparks(object: *mut UObject, count: i32) -> RuntimeResult<()> {
     }
     let array = unsafe { ptr::addr_of_mut!((*object.cast::<UFireTexture>()).sparks) };
     unsafe {
-        array_storage::add(
-            array_slots(array),
-            count,
-            size_of::<FireSpark>() as i32,
-            ptr::null(),
-            ARRAYS,
-        )
+        array_storage::add(array_slots(array), count, size_of::<FireSpark>() as i32, ptr::null(), ARRAYS)
     }
     .map_err(|_| error("Fire spark allocation failed"))?;
     Ok(())
@@ -1376,8 +1186,8 @@ fn remove_sparks(object: *mut UObject, index: i32, count: i32) -> RuntimeResult<
 
 unsafe fn archive_sparks(context: *mut FractalContext<'_>) -> RuntimeResult<i64> {
     let archive = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
-    let archive = unsafe { archive.as_ref() }
-        .ok_or_else(|| error("Fire Sparks serialization has no archive"))?;
+    let archive =
+        unsafe { archive.as_ref() }.ok_or_else(|| error("Fire Sparks serialization has no archive"))?;
     let object = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
     let array = unsafe { ptr::addr_of_mut!((*object.cast::<UFireTexture>()).sparks) };
     unsafe {
@@ -1402,64 +1212,48 @@ unsafe fn archive_spark_byte(context: *mut FractalContext<'_>, index: i32) -> Ru
         return Err(error("Fire spark archive has no current element"));
     }
     let archive = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).archive)) };
-    let archive =
-        unsafe { archive.as_ref() }.ok_or_else(|| error("Fire spark archive has no archive"))?;
+    let archive = unsafe { archive.as_ref() }.ok_or_else(|| error("Fire spark archive has no archive"))?;
     unsafe {
         archive.serialize_u8(&mut *spark.cast::<u8>().add(index as usize))?;
     }
     Ok(0)
 }
 
-unsafe fn lock_source(
-    context: *mut FractalContext<'_>,
-    selector: u32,
-    mode: i32,
-) -> RuntimeResult<()> { unsafe {
-    let source = source_texture(context, selector)?;
-    if source.is_null() {
-        return Err(error("Fractal source texture is null during Lock"));
+unsafe fn lock_source(context: *mut FractalContext<'_>, selector: u32, mode: i32) -> RuntimeResult<()> {
+    unsafe {
+        let source = source_texture(context, selector)?;
+        if source.is_null() {
+            return Err(error("Fractal source texture is null during Lock"));
+        }
+        let access = { context_access(context)? };
+        let owner = { ptr::read_unaligned(ptr::addr_of!((*context).object)) }.cast::<UTexture>();
+        let time = match mode {
+            0 => 0,
+            1 => i64::from_ne_bytes(ptr::read_unaligned(ptr::addr_of!((*owner).base.__last_update_time))),
+            2 => ptr::read_unaligned(ptr::addr_of!((*context).lock.time)),
+            _ => return Err(error("Invalid fractal source lock time mode")),
+        };
+        let info = { ptr::addr_of_mut!((*context).source_info) };
+        crate::texture_owner::lock(access, source, info, time, 0, ptr::null_mut())
     }
-    let access = { context_access(context)? };
-    let owner = { ptr::read_unaligned(ptr::addr_of!((*context).object)) }.cast::<UTexture>();
-    let time = match mode {
-        0 => 0,
-        1 => i64::from_ne_bytes({
-            ptr::read_unaligned(ptr::addr_of!((*owner).base.__last_update_time))
-        }),
-        2 => { ptr::read_unaligned(ptr::addr_of!((*context).lock.time)) },
-        _ => return Err(error("Invalid fractal source lock time mode")),
-    };
-    let info = { ptr::addr_of_mut!((*context).source_info) };
-    crate::texture_owner::lock(access, source, info, time, 0, ptr::null_mut())
-}}
-unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<()> { unsafe {
-    let source = source_texture(context, selector)?;
-    if source.is_null() {
-        return Err(error("Fractal source texture is null during Unlock"));
+}
+unsafe fn unlock_source(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<()> {
+    unsafe {
+        let source = source_texture(context, selector)?;
+        if source.is_null() {
+            return Err(error("Fractal source texture is null during Unlock"));
+        }
+        let access = { context_access(context)? };
+        let info = { ptr::addr_of_mut!((*context).source_info) };
+        crate::texture_owner::unlock(access, source, info)
     }
-    let access = { context_access(context)? };
-    let info = { ptr::addr_of_mut!((*context).source_info) };
-    crate::texture_owner::unlock(access, source, info)
-}}
-unsafe fn source_texture(
-    context: *mut FractalContext<'_>,
-    selector: u32,
-) -> RuntimeResult<*mut UTexture> {
+}
+unsafe fn source_texture(context: *mut FractalContext<'_>, selector: u32) -> RuntimeResult<*mut UTexture> {
     let object = unsafe { ptr::read_unaligned(ptr::addr_of!((*context).object)) };
     let pointer = match selector {
-        0 => unsafe {
-            ptr::read_unaligned(ptr::addr_of!(
-                (*object.cast::<UWetTexture>()).source_texture
-            ))
-        },
-        1 => unsafe {
-            ptr::read_unaligned(ptr::addr_of!(
-                (*object.cast::<UIceTexture>()).source_texture
-            ))
-        },
-        2 => unsafe {
-            ptr::read_unaligned(ptr::addr_of!((*object.cast::<UIceTexture>()).glass_texture))
-        },
+        0 => unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UWetTexture>()).source_texture)) },
+        1 => unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UIceTexture>()).source_texture)) },
+        2 => unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UIceTexture>()).glass_texture)) },
         _ => return Err(error("Invalid fractal source selector")),
     };
     Ok(pointer.cast())
@@ -1472,14 +1266,7 @@ unsafe fn texture_lock(context: *mut FractalContext<'_>) -> RuntimeResult<i64> {
         return Err(error("Fractal lock has no caller FTextureInfo"));
     }
     unsafe {
-        crate::texture_owner::lock_base(
-            access,
-            object.cast(),
-            lock.info,
-            lock.time,
-            0,
-            lock.device,
-        )?;
+        crate::texture_owner::lock_base(access, object.cast(), lock.info, lock.time, 0, lock.device)?;
     }
     Ok(0)
 }
@@ -1522,8 +1309,7 @@ pub(super) fn water_pointer(
 
 /// Allocates source `new BYTE[Size]` storage from the Core system heap.
 pub(super) fn allocate_bytes(size: i64) -> RuntimeResult<*mut u8> {
-    let size =
-        usize::try_from(size).map_err(|_| error("Invalid canonical Fire allocation size"))?;
+    let size = usize::try_from(size).map_err(|_| error("Invalid canonical Fire allocation size"))?;
     Ok(unsafe { hp2_core::unix_alloc::system_malloc(size) }.cast())
 }
 
@@ -1566,10 +1352,7 @@ pub(super) unsafe fn texture_clear(
 }
 
 /// Executes native UTexture::Destroy, bypassing the derived texture operation.
-pub(super) unsafe fn texture_destroy(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+pub(super) unsafe fn texture_destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe { crate::texture_owner::destroy_base(access, object) }
 }
 
@@ -1581,30 +1364,32 @@ pub(crate) unsafe fn lock_virtual(
     time: i64,
     lod: i32,
     device: *mut URenderDevice,
-) -> RuntimeResult<bool> { unsafe {
-    let object = texture.cast::<UObject>();
-    let entry = match class_of(access, object)? {
-        Some(FractalClass::Wet) => FractalEntry::WetLock,
-        Some(FractalClass::Ice) => FractalEntry::IceLock,
-        _ => return Ok(false),
-    };
-    if info.is_null() {
-        return Err(error("Fractal texture Lock has no FTextureInfo"));
+) -> RuntimeResult<bool> {
+    unsafe {
+        let object = texture.cast::<UObject>();
+        let entry = match class_of(access, object)? {
+            Some(FractalClass::Wet) => FractalEntry::WetLock,
+            Some(FractalClass::Ice) => FractalEntry::IceLock,
+            _ => return Ok(false),
+        };
+        if info.is_null() {
+            return Err(error("Fractal texture Lock has no FTextureInfo"));
+        }
+        info.write_unaligned(std::mem::zeroed());
+        run_entry_inner(
+            access,
+            object,
+            entry,
+            lod as i64,
+            0,
+            0,
+            ptr::null(),
+            ptr::null_mut(),
+            Some(LockArgs { info, time, device }),
+        )?;
+        Ok(true)
     }
-    info.write_unaligned(std::mem::zeroed());
-    run_entry_inner(
-        access,
-        object,
-        entry,
-        lod as i64,
-        0,
-        0,
-        ptr::null(),
-        ptr::null_mut(),
-        Some(LockArgs { info, time, device }),
-    )?;
-    Ok(true)
-}}
+}
 
 /// Dynamic Init/Prime/Tick/constant-tick target used by Texture's nested virtual leaves.
 pub(crate) unsafe fn virtual_call(
@@ -1616,47 +1401,46 @@ pub(crate) unsafe fn virtual_call(
     time: i64,
     info: *mut FTextureInfo,
     device: *mut URenderDevice,
-) -> RuntimeResult<Option<usize>> { unsafe {
-    use crate::texture_runtime::TextureRuntimeOp as O;
-    let object = texture.cast::<UObject>();
-    let class = class_of(access, object)?;
-    let entry = match (operation, class) {
-        (O::Init, Some(FractalClass::Fractal)) => Some(FractalEntry::FractalInit),
-        (O::Init, Some(FractalClass::Fire)) => Some(FractalEntry::FireInit),
-        (O::Init, Some(FractalClass::Water)) => Some(FractalEntry::WaterInit),
-        (O::Init, Some(FractalClass::Wave)) => Some(FractalEntry::WaveInit),
-        (O::Init, Some(FractalClass::Wet)) => Some(FractalEntry::WetInit),
-        (O::Init, Some(FractalClass::Ice)) => Some(FractalEntry::IceInit),
-        (O::Prime, Some(_)) => Some(FractalEntry::Prime),
-        (O::ConstantTick, Some(FractalClass::Fire)) => Some(FractalEntry::FireTick),
-        (O::ConstantTick, Some(FractalClass::Wave)) => Some(FractalEntry::WaveTick),
-        (O::ConstantTick, Some(FractalClass::Wet)) => Some(FractalEntry::WetTick),
-        (O::ConstantTick, Some(FractalClass::Ice)) => Some(FractalEntry::IceConstantTick),
-        (O::Tick, Some(FractalClass::Ice)) => Some(FractalEntry::IceTick),
-        _ => None,
-    };
-    if let Some(entry) = entry {
-        let lock = if matches!(operation, O::Lock) {
-            Some(LockArgs { info, time, device })
-        } else {
-            None
+) -> RuntimeResult<Option<usize>> {
+    unsafe {
+        use crate::texture_runtime::TextureRuntimeOp as O;
+        let object = texture.cast::<UObject>();
+        let class = class_of(access, object)?;
+        let entry = match (operation, class) {
+            (O::Init, Some(FractalClass::Fractal)) => Some(FractalEntry::FractalInit),
+            (O::Init, Some(FractalClass::Fire)) => Some(FractalEntry::FireInit),
+            (O::Init, Some(FractalClass::Water)) => Some(FractalEntry::WaterInit),
+            (O::Init, Some(FractalClass::Wave)) => Some(FractalEntry::WaveInit),
+            (O::Init, Some(FractalClass::Wet)) => Some(FractalEntry::WetInit),
+            (O::Init, Some(FractalClass::Ice)) => Some(FractalEntry::IceInit),
+            (O::Prime, Some(_)) => Some(FractalEntry::Prime),
+            (O::ConstantTick, Some(FractalClass::Fire)) => Some(FractalEntry::FireTick),
+            (O::ConstantTick, Some(FractalClass::Wave)) => Some(FractalEntry::WaveTick),
+            (O::ConstantTick, Some(FractalClass::Wet)) => Some(FractalEntry::WetTick),
+            (O::ConstantTick, Some(FractalClass::Ice)) => Some(FractalEntry::IceConstantTick),
+            (O::Tick, Some(FractalClass::Ice)) => Some(FractalEntry::IceTick),
+            _ => None,
         };
-        run_entry_inner(
-            access,
-            object,
-            entry,
-            a as i64,
-            b as i64,
-            0,
-            ptr::null(),
-            ptr::null_mut(),
-            lock,
-        )?;
-        Ok(Some(0))
-    } else {
-        Ok(None)
+        if let Some(entry) = entry {
+            let lock =
+                if matches!(operation, O::Lock) { Some(LockArgs { info, time, device }) } else { None };
+            run_entry_inner(
+                access,
+                object,
+                entry,
+                a as i64,
+                b as i64,
+                0,
+                ptr::null(),
+                ptr::null_mut(),
+                lock,
+            )?;
+            Ok(Some(0))
+        } else {
+            Ok(None)
+        }
     }
-}}
+}
 /// One real engine operation in SDLLaunch's Fire texture boot probe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FireTextureProbeStep {
@@ -1691,14 +1475,7 @@ pub unsafe fn fire_texture_probe_step(
                 return Err(error("Fire texture probe Lock has no FTextureInfo"));
             }
             unsafe {
-                crate::texture_owner::lock(
-                    access,
-                    texture.cast(),
-                    info,
-                    0,
-                    0,
-                    ptr::null_mut(),
-                )?;
+                crate::texture_owner::lock(access, texture.cast(), info, 0, 0, ptr::null_mut())?;
                 Ok((*info).b_realtime_changed())
             }
         }
@@ -1728,15 +1505,16 @@ pub unsafe fn fire_texture_probe_step(
             )
         }
         .map(|_| false),
-        FireTextureProbeStep::ConstantTimeTick => unsafe {
-            run_entry(access, object, FractalEntry::FireTick, 0, 0, 0)
+        FireTextureProbeStep::ConstantTimeTick => {
+            unsafe { run_entry(access, object, FractalEntry::FireTick, 0, 0, 0) }.map(|_| false)
         }
-        .map(|_| false),
         FireTextureProbeStep::Unlock => {
             if info.is_null() {
                 return Err(error("Fire texture probe Unlock has no FTextureInfo"));
             }
-            unsafe { crate::texture_owner::unlock(access, texture.cast(), info)?; }
+            unsafe {
+                crate::texture_owner::unlock(access, texture.cast(), info)?;
+            }
             Ok(false)
         }
     }
@@ -1791,8 +1569,7 @@ mod tests {
         if matches!(event, crate::core_owner::FireTraceEvent::SpeedRand { .. }) {
             let class = access.native_class("Fire.WaveTexture")?;
             let name = access.intern_str("ObservedWave", FindName::Find)?;
-            let object =
-                unsafe { access.find_object(class, access.transient_package(), name, true) };
+            let object = unsafe { access.find_object(class, access.transient_package(), name, true) };
             assert!(!object.is_null());
             let water = object.cast::<UWaterTexture>();
             unsafe {
@@ -1848,14 +1625,9 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
             .join(format!("fractal-native-{}", std::process::id()));
         fs::create_dir_all(root.join("System")).unwrap();
-        let prototype =
-            PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype metadata"));
+        let prototype = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype metadata"));
         for name in ["Core.u", "Engine.u", "Fire.u", "Default.ini", "DefUser.ini"] {
-            fs::copy(
-                prototype.join("System").join(name),
-                root.join("System").join(name),
-            )
-            .unwrap();
+            fs::copy(prototype.join("System").join(name), root.join("System").join(name)).unwrap();
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
@@ -1879,37 +1651,19 @@ mod tests {
         }
 
         let wave = unsafe {
-            new_texture(
-                access,
-                "Fire.WaveTexture",
-                "ObservedWave",
-                Some(FractalEntry::WaveInit),
-                16,
-            )
+            new_texture(access, "Fire.WaveTexture", "ObservedWave", Some(FractalEntry::WaveInit), 16)
         };
         unsafe { access.conditional_post_load(wave) }.unwrap();
         let fields = water_pointer(access, wave, 0).unwrap();
-        assert!(
-            !fields.is_null(),
-            "Wave PostLoad must run its Water base allocation"
-        );
-        assert!(
-            unsafe { std::slice::from_raw_parts(fields, 128) }
-                .iter()
-                .all(|&value| value == 128)
-        );
+        assert!(!fields.is_null(), "Wave PostLoad must run its Water base allocation");
+        assert!(unsafe { std::slice::from_raw_parts(fields, 128) }.iter().all(|&value| value == 128));
         unsafe {
             ptr::write_bytes(fields, 17, 128);
             ptr::addr_of_mut!((*wave.cast::<UWaterTexture>()).num_drops).write_unaligned(5);
             run_entry(access, wave, FractalEntry::WaveClear, 3, 0, 0).unwrap();
         }
-        assert!(
-            unsafe { std::slice::from_raw_parts(fields, 128) }
-                .iter()
-                .all(|&value| value == 128)
-        );
-        let drops =
-            unsafe { ptr::addr_of!((*wave.cast::<UWaterTexture>()).num_drops).read_unaligned() };
+        assert!(unsafe { std::slice::from_raw_parts(fields, 128) }.iter().all(|&value| value == 128));
+        let drops = unsafe { ptr::addr_of!((*wave.cast::<UWaterTexture>()).num_drops).read_unaligned() };
         assert_eq!(drops, 0);
 
         // The drippy-tap branch increments NumDrops before SpeedRand. A real
@@ -1917,9 +1671,7 @@ mod tests {
         unsafe {
             ptr::addr_of_mut!((*wave.cast::<UWaterTexture>()).drop_type).write_unaligned(19);
         }
-        owner
-            .publish_fire_trace_observer(reject_water_random)
-            .unwrap();
+        owner.publish_fire_trace_observer(reject_water_random).unwrap();
         let rejected = unsafe {
             run_entry(
                 access,
@@ -1933,8 +1685,7 @@ mod tests {
         assert!(rejected.is_err());
         owner.clear_fire_trace_observer().unwrap();
         let state = unsafe { hp2_fire::water::water_state_from_texture(wave.cast()) };
-        let wave_amp =
-            unsafe { ptr::addr_of!((*wave.cast::<UWaterTexture>()).wave_amp).read_unaligned() };
+        let wave_amp = unsafe { ptr::addr_of!((*wave.cast::<UWaterTexture>()).wave_amp).read_unaligned() };
         assert_eq!((state.num_drops, wave_amp, state.fx_frequency), (1, 37, 80));
 
         let source = unsafe { new_texture(access, "Engine.Texture", "PixelSource", None, 16) };
@@ -1953,17 +1704,10 @@ mod tests {
         }
 
         let wet = unsafe {
-            new_texture(
-                access,
-                "Fire.WetTexture",
-                "ResampledWet",
-                Some(FractalEntry::WetInit),
-                32,
-            )
+            new_texture(access, "Fire.WetTexture", "ResampledWet", Some(FractalEntry::WetInit), 32)
         };
         unsafe {
-            ptr::addr_of_mut!((*wet.cast::<UWetTexture>()).source_texture)
-                .write_unaligned(source.cast());
+            ptr::addr_of_mut!((*wet.cast::<UWetTexture>()).source_texture).write_unaligned(source.cast());
             access.conditional_post_load(wet).unwrap();
         }
         let local = water_pointer(access, wet, 1).unwrap();
@@ -1975,20 +1719,11 @@ mod tests {
             }
         }
 
-        let ice = unsafe {
-            new_texture(
-                access,
-                "Fire.IceTexture",
-                "IdentityIce",
-                Some(FractalEntry::IceInit),
-                16,
-            )
-        };
+        let ice =
+            unsafe { new_texture(access, "Fire.IceTexture", "IdentityIce", Some(FractalEntry::IceInit), 16) };
         unsafe {
-            ptr::addr_of_mut!((*ice.cast::<UIceTexture>()).source_texture)
-                .write_unaligned(source.cast());
-            ptr::addr_of_mut!((*ice.cast::<UIceTexture>()).glass_texture)
-                .write_unaligned(glass.cast());
+            ptr::addr_of_mut!((*ice.cast::<UIceTexture>()).source_texture).write_unaligned(source.cast());
+            ptr::addr_of_mut!((*ice.cast::<UIceTexture>()).glass_texture).write_unaligned(glass.cast());
             access.conditional_post_load(ice).unwrap();
             run_entry(access, ice, FractalEntry::IceBlitTex, 0, 0, 0).unwrap();
         }
@@ -2003,14 +1738,9 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
             .join(format!("fractal-parametric-mip-{}", std::process::id()));
         fs::create_dir_all(root.join("System")).unwrap();
-        let prototype =
-            PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype metadata"));
+        let prototype = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype metadata"));
         for name in ["Core.u", "Engine.u", "Fire.u", "Default.ini", "DefUser.ini"] {
-            fs::copy(
-                prototype.join("System").join(name),
-                root.join("System").join(name),
-            )
-            .unwrap();
+            fs::copy(prototype.join("System").join(name), root.join("System").join(name)).unwrap();
         }
         let owner = crate::EngineOwner::new(CoreOptions {
             content_profile: None,
@@ -2023,10 +1753,7 @@ mod tests {
         })
         .unwrap();
         let access = owner.access();
-        access.set_process_mode(CoreProcessMode {
-            is_client: true,
-            ..CoreProcessMode::default()
-        });
+        access.set_process_mode(CoreProcessMode { is_client: true, ..CoreProcessMode::default() });
         for name in ["Engine.u", "Core.u", "Fire.u"] {
             unsafe { access.load_package(&root.join("System").join(name), 1) }.unwrap();
         }
@@ -2090,11 +1817,7 @@ mod tests {
         }
         unsafe { restored.load_package(&saved_path, 1) }.unwrap();
         let wave_path = ["ParametricWavePackage", "GeneratedWave"].join(".");
-        let wave_path: Vec<u32> = wave_path
-            .chars()
-            .map(u32::from)
-            .chain([0])
-            .collect();
+        let wave_path: Vec<u32> = wave_path.chars().map(u32::from).chain([0]).collect();
         let wave = unsafe {
             restored.static_load_object(
                 restored.native_class("Fire.WaveTexture").unwrap(),
@@ -2109,17 +1832,13 @@ mod tests {
         let mips = unsafe { ptr::read_unaligned(ptr::addr_of!((*wave.cast::<UTexture>()).mips)) };
         assert_eq!(mips.num, 1);
         let mip = mips.data.cast::<hp2_abi::engine::generated::FMipmap>();
-        let saved_pos = unsafe {
-            ptr::read_unaligned(ptr::addr_of!((*mip).data_array.saved_pos))
-        };
+        let saved_pos = unsafe { ptr::read_unaligned(ptr::addr_of!((*mip).data_array.saved_pos)) };
         assert!(saved_pos > 0, "saved parametric mip body remains deferred");
 
         let (bitmap, bitmap_len) = unsafe { mip_zero(restored, wave.cast()) }.unwrap();
         assert_eq!(bitmap_len, 256, "parametric mip retains its USize*VSize storage");
         assert!(
-            unsafe { std::slice::from_raw_parts(bitmap, bitmap_len) }
-                .iter()
-                .all(|&pixel| pixel == 0),
+            unsafe { std::slice::from_raw_parts(bitmap, bitmap_len) }.iter().all(|&pixel| pixel == 0),
             "reload recreates the native zeroed procedural mip"
         );
         let fields = water_pointer(restored, wave, 0).unwrap();

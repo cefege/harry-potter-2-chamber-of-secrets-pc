@@ -123,34 +123,22 @@ mod tests {
         // `%k` is absent: `Message` stays at its default-empty value, and the
         // unconditional `Temp = Message;` then carries that empty value into the
         // `%o`/`%w` stages too, exactly as the original's defect reproduces.
-        let result = parse_kill_message(
-            &units("Alice"),
-            &units("Bob"),
-            &units("Wand"),
-            &units("killed %o with %w"),
-        );
+        let result =
+            parse_kill_message(&units("Alice"), &units("Bob"), &units("Wand"), &units("killed %o with %w"));
         assert_eq!(result, Vec::<TChar>::new());
     }
 
     #[test]
     fn missing_middle_token_keeps_the_leading_substitution() {
-        let result = parse_kill_message(
-            &units("Alice"),
-            &units("Bob"),
-            &units("Wand"),
-            &units("%k killed with %w"),
-        );
+        let result =
+            parse_kill_message(&units("Alice"), &units("Bob"), &units("Wand"), &units("%k killed with %w"));
         assert_eq!(result, units("Alice killed with Wand"));
     }
 
     #[test]
     fn no_tokens_at_all_yields_empty() {
-        let result = parse_kill_message(
-            &units("Alice"),
-            &units("Bob"),
-            &units("Wand"),
-            &units("a plain string"),
-        );
+        let result =
+            parse_kill_message(&units("Alice"), &units("Bob"), &units("Wand"), &units("a plain string"));
         assert_eq!(result, Vec::<TChar>::new());
     }
 
@@ -198,12 +186,8 @@ mod tests {
 
     #[test]
     fn repeated_token_only_the_first_occurrence_substitutes() {
-        let result = parse_kill_message(
-            &units("Alice"),
-            &units("Bob"),
-            &units("Wand"),
-            &units("%k %k killed %o"),
-        );
+        let result =
+            parse_kill_message(&units("Alice"), &units("Bob"), &units("Wand"), &units("%k %k killed %o"));
         assert_eq!(result, units("Alice %k killed Bob"));
     }
 
@@ -225,11 +209,7 @@ mod tests {
             let mut data_ptr: *mut std::ffi::c_void = buf.as_mut_ptr().cast();
             let mut num = buf.len() as i32;
             let mut max = num;
-            let slots = Hp2ArraySlots {
-                data: &raw mut data_ptr,
-                num: &raw mut num,
-                max: &raw mut max,
-            };
+            let slots = Hp2ArraySlots { data: &raw mut data_ptr, num: &raw mut num, max: &raw mut max };
             let needle_buf: [TChar; 3] = [needle[0], needle[1], 0];
             unsafe { string_storage::search(slots, needle_buf.as_ptr(), false) }
         }

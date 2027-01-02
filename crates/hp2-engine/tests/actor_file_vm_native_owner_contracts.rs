@@ -17,15 +17,7 @@ fn output(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
 }
 unsafe fn construct(access: CoreAccess<'_>, class: &str, outer: *mut UObject) -> *mut UObject {
     unsafe {
-        access
-            .construct_object(
-                access.native_class(class).unwrap(),
-                outer,
-                0,
-                0,
-                ptr::null_mut(),
-            )
-            .unwrap()
+        access.construct_object(access.native_class(class).unwrap(), outer, 0, 0, ptr::null_mut()).unwrap()
     }
 }
 fn string_arg(text: &str) -> Vec<u8> {
@@ -85,11 +77,7 @@ unsafe fn call(
         } else {
             access.execute_state_frame_step(&raw mut frame, result)?;
         }
-        assert_eq!(
-            frame.code,
-            start.add(code.len()),
-            "{class_name}.{name} consumes P_FINISH"
-        );
+        assert_eq!(frame.code, start.add(code.len()), "{class_name}.{name} consumes P_FINISH");
         Ok(())
     }
 }
@@ -100,15 +88,17 @@ fn owner(label: &str) -> (EngineOwner, PathBuf) {
     fs::write(root.join("System/Default.ini"), "[Engine.Engine]\n").unwrap();
     fs::write(root.join("System/DefUser.ini"), "").unwrap();
     // SAFETY: This isolated test executes only its own constructed script fixtures.
-    let owner = unsafe { EngineOwner::new_for_script_fixtures(CoreOptions {
-        content_profile: None,
-        data_root: root.clone(),
-        system_ini: root.join("System/Default.ini"),
-        user_ini: root.join("System/DefUser.ini"),
-        command_line: Vec::new(),
-        output,
-        log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
-    }) }
+    let owner = unsafe {
+        EngineOwner::new_for_script_fixtures(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output,
+            log_file: Some(fs::File::create(root.join("runtime.log")).unwrap()),
+        })
+    }
     .unwrap();
     (owner, root)
 }
@@ -156,11 +146,8 @@ unsafe fn mip(texture: *mut UTexture) -> FMipmap {
 unsafe fn mip_bytes(texture: *mut UTexture) -> Vec<u8> {
     unsafe {
         let mip = mip(texture);
-        std::slice::from_raw_parts(
-            mip.data_array.data.cast::<u8>(),
-            mip.data_array.array_num as usize,
-        )
-        .to_vec()
+        std::slice::from_raw_parts(mip.data_array.data.cast::<u8>(), mip.data_array.array_num as usize)
+            .to_vec()
     }
 }
 #[test]
@@ -169,19 +156,15 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
     let access = owner.access();
     let mut indexed = bmp_header(2, 2, 8, 1078, 1086);
     for i in 0..256usize {
-        let color = if i == 0 {
-            [255, 0, 255, 77]
-        } else {
-            [(i * 3) as u8, (255 - i) as u8, i as u8, 77]
-        };
+        let color = if i == 0 { [255, 0, 255, 77] } else { [(i * 3) as u8, (255 - i) as u8, i as u8, 77] };
         indexed[54 + i * 4..58 + i * 4].copy_from_slice(&color);
     }
     indexed[1078..].copy_from_slice(&[3, 0, 0, 0, 1, 2, 0, 0]);
     fs::write(root.join("indexed.bmp"), indexed).unwrap();
     let mut rgb = bmp_header(4, 2, 24, 54, 78);
     rgb[54..].copy_from_slice(&[
-        30, 20, 10, 60, 50, 40, 90, 80, 70, 120, 110, 100, 150, 140, 130, 180, 170, 160, 210, 200,
-        190, 240, 230, 220,
+        30, 20, 10, 60, 50, 40, 90, 80, 70, 120, 110, 100, 150, 140, 130, 180, 170, 160, 210, 200, 190, 240,
+        230, 220,
     ]);
     fs::write(root.join("rgb.bmp"), rgb).unwrap();
     unsafe {
@@ -191,12 +174,7 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
         assert_eq!(mip_bytes(first), [1, 2, 3, 0]);
         let first_mip = mip(first);
         assert_eq!(
-            (
-                first_mip.base.u_size,
-                first_mip.base.v_size,
-                first_mip.base.u_bits,
-                first_mip.base.v_bits
-            ),
+            (first_mip.base.u_size, first_mip.base.v_size, first_mip.base.u_bits, first_mip.base.v_bits),
             (2, 2, 1, 1)
         );
         assert_eq!(ptr::addr_of!((*first).base.format).read_unaligned(), 0);
@@ -205,9 +183,7 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
             2,
             "magenta palette zero with a zero texel is masked"
         );
-        let palette = ptr::addr_of!((*first).base.palette)
-            .read_unaligned()
-            .cast::<UPalette>();
+        let palette = ptr::addr_of!((*first).base.palette).read_unaligned().cast::<UPalette>();
         let colors = ptr::addr_of!((*palette).colors).read_unaligned();
         assert_eq!(colors.num, 256);
         assert_eq!(colors.data.cast::<u32>().read_unaligned(), 0xffff00ff);
@@ -227,10 +203,7 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
             second.cast(),
             "adjacent source animation names link the previous frame"
         );
-        assert_eq!(
-            (*first.cast::<UObject>()).outer,
-            (*second.cast::<UObject>()).outer
-        );
+        assert_eq!((*first.cast::<UObject>()).outer, (*second.cast::<UObject>()).outer);
         let package = (*first.cast::<UObject>()).outer.cast::<UObject>();
         assert_eq!(
             i32::from_ne_bytes((*package).name),
@@ -242,8 +215,8 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
         assert_eq!(
             mip_bytes(rgba),
             [
-                150, 140, 130, 255, 180, 170, 160, 255, 210, 200, 190, 255, 240, 230, 220, 255, 30,
-                20, 10, 255, 60, 50, 40, 255, 90, 80, 70, 255, 120, 110, 100, 255
+                150, 140, 130, 255, 180, 170, 160, 255, 210, 200, 190, 255, 240, 230, 220, 255, 30, 20, 10,
+                255, 60, 50, 40, 255, 90, 80, 70, 255, 120, 110, 100, 255
             ]
         );
         let rgba_mip = mip(rgba);
@@ -252,13 +225,7 @@ fn imported_bmp_has_real_pixels_palette_masking_and_animation_links() {
         let physical = root.join("System").join(&relative);
         fs::create_dir_all(physical.parent().unwrap()).unwrap();
         fs::copy(root.join("rgb.bmp"), &physical).unwrap();
-        let resolved = import(
-            access,
-            actor,
-            "SystemRelative",
-            std::path::Path::new(&relative),
-        )
-        .unwrap();
+        let resolved = import(access, actor, "SystemRelative", std::path::Path::new(&relative)).unwrap();
         assert!(!resolved.is_null());
         assert_eq!(
             mip_bytes(resolved),
@@ -282,26 +249,13 @@ fn image_import_distinguishes_source_rejections_and_truncated_storage_errors() {
     pcx[66..68].copy_from_slice(&2u16.to_le_bytes());
     fs::write(root.join("truncated.pcx"), pcx).unwrap();
     fs::write(root.join("empty.bmp"), []).unwrap();
-    fs::File::create(root.join("oversized.bmp"))
-        .unwrap()
-        .set_len(i32::MAX as u64 + 1)
-        .unwrap();
+    fs::File::create(root.join("oversized.bmp")).unwrap().set_len(i32::MAX as u64 + 1).unwrap();
     unsafe {
         let actor = construct(access, "Engine.Actor", access.transient_package());
+        assert!(import(access, actor, "Missing", &root.join("missing.bmp")).unwrap().is_null());
+        assert!(import(access, actor, "NonPower", &root.join("nonpower.bmp")).unwrap().is_null());
         assert!(
-            import(access, actor, "Missing", &root.join("missing.bmp"))
-                .unwrap()
-                .is_null()
-        );
-        assert!(
-            import(access, actor, "NonPower", &root.join("nonpower.bmp"))
-                .unwrap()
-                .is_null()
-        );
-        assert!(
-            import(access, actor, "Oversized", &root.join("oversized.bmp"))
-                .unwrap()
-                .is_null(),
+            import(access, actor, "Oversized", &root.join("oversized.bmp")).unwrap().is_null(),
             "source Unix reader refuses sizes outside INT without allocating the file body"
         );
         fs::remove_file(root.join("oversized.bmp")).unwrap();
@@ -321,33 +275,14 @@ fn platform_and_network_queries_use_real_configuration_and_driver_dispatch() {
         let actor = construct(access, "Engine.Actor", access.transient_package());
         for (native, name) in [(327, "IsOSVer2kOrXP"), (329, "IsSoftwareRendering")] {
             let mut result = [0x5a, 0xa5, 0xc3, 0xd4, 0xe5];
-            call(
-                access,
-                actor,
-                "Engine.Actor",
-                name,
-                Some(native),
-                &[],
-                result.as_mut_ptr().add(1).cast(),
-            )
-            .unwrap();
-            assert_eq!(
-                result,
-                [0x5a, 0, 0xc3, 0xd4, 0xe5],
-                "query writes exactly its one-byte VM bool"
-            );
+            call(access, actor, "Engine.Actor", name, Some(native), &[], result.as_mut_ptr().add(1).cast())
+                .unwrap();
+            assert_eq!(result, [0x5a, 0, 0xc3, 0xd4, 0xe5], "query writes exactly its one-byte VM bool");
         }
-        for (setting, expected) in [
-            ("sOfTdRv.SoFtWaReReNdErDeViCe", 1u8),
-            ("WgpuDrv.WgpuRenderDevice", 0),
-        ] {
+        for (setting, expected) in [("sOfTdRv.SoFtWaReReNdErDeViCe", 1u8), ("WgpuDrv.WgpuRenderDevice", 0)] {
             let value: Vec<u32> = setting.chars().map(u32::from).collect();
             access
-                .config_set_units(
-                    hp2_core::lit!("Engine.Engine"),
-                    hp2_core::lit!("GameRenderDevice"),
-                    &value,
-                )
+                .config_set_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("GameRenderDevice"), &value)
                 .unwrap();
             let mut result = 0xa5u8;
             call(
@@ -365,16 +300,9 @@ fn platform_and_network_queries_use_real_configuration_and_driver_dispatch() {
         let level = construct(access, "Engine.Level", access.transient_package()).cast::<ULevel>();
         let game = construct(access, "Engine.GameInfo", level.cast()).cast::<AActor>();
         (*game).x_level = level.cast();
-        for driver in [
-            ptr::null_mut(),
-            construct(access, "Engine.DemoRecDriver", level.cast()),
-        ] {
+        for driver in [ptr::null_mut(), construct(access, "Engine.DemoRecDriver", level.cast())] {
             (*level).base.net_driver = driver.cast();
-            let mut result = TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            };
+            let mut result = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
             call(
                 access,
                 game.cast(),
@@ -415,8 +343,8 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
     let access = owner.access();
     let mut rgb = bmp_header(4, 2, 24, 54, 78);
     rgb[54..].copy_from_slice(&[
-        30, 20, 10, 60, 50, 40, 90, 80, 70, 120, 110, 100, 150, 140, 130, 180, 170, 160, 210, 200,
-        190, 240, 230, 220,
+        30, 20, 10, 60, 50, 40, 90, 80, 70, 120, 110, 100, 150, 140, 130, 180, 170, 160, 210, 200, 190, 240,
+        230, 220,
     ]);
     fs::write(root.join("rgb.bmp"), rgb).unwrap();
     let path = root.join("rgb.bmp");
@@ -424,7 +352,12 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
         let actor = construct(access, "Engine.Actor", access.transient_package());
         let bridged = import(access, actor, "BridgedTrueColor", &path).unwrap();
         let compiled = declared::compiled(
-            access, actor, "Engine.Actor", "CreateTextureFromBMP", &[true, true], &[],
+            access,
+            actor,
+            "Engine.Actor",
+            "CreateTextureFromBMP",
+            &[true, true],
+            &[],
             |call| {
                 call.set_string(CallValue::Argument(0), 0, &units("CompiledTrueColor")).unwrap();
                 call.set_string(CallValue::Argument(1), 0, &units(path.to_str().unwrap())).unwrap();
@@ -446,7 +379,12 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
         );
         let missing = root.join("missing-compiled.bmp");
         let error = declared::compiled(
-            access, actor, "Engine.Actor", "CreateTextureFromBMP", &[true, true], &[],
+            access,
+            actor,
+            "Engine.Actor",
+            "CreateTextureFromBMP",
+            &[true, true],
+            &[],
             |call| {
                 call.set_string(CallValue::Argument(0), 0, &units("Missing")).unwrap();
                 call.set_string(CallValue::Argument(1), 0, &units(missing.to_str().unwrap())).unwrap();
@@ -454,25 +392,55 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
             |call| call.object(CallValue::Return, 0).unwrap(),
         );
         let bridged_missing = import(access, actor, "Missing", &missing);
-        assert_eq!(error.as_ref().ok().copied(), bridged_missing.as_ref().ok().map(|texture| texture.cast::<UObject>()),
-            "a missing source file reports the same outcome through both callers");
+        assert_eq!(
+            error.as_ref().ok().copied(),
+            bridged_missing.as_ref().ok().map(|texture| texture.cast::<UObject>()),
+            "a missing source file reports the same outcome through both callers"
+        );
         assert_eq!(error.is_err(), bridged_missing.is_err());
 
-        for (setting, expected) in [("sOfTdRv.SoFtWaReReNdErDeViCe", true), ("WgpuDrv.WgpuRenderDevice", false)] {
+        for (setting, expected) in
+            [("sOfTdRv.SoFtWaReReNdErDeViCe", true), ("WgpuDrv.WgpuRenderDevice", false)]
+        {
             access
-                .config_set_units(hp2_core::lit!("Engine.Engine"), hp2_core::lit!("GameRenderDevice"), &units(setting))
+                .config_set_units(
+                    hp2_core::lit!("Engine.Engine"),
+                    hp2_core::lit!("GameRenderDevice"),
+                    &units(setting),
+                )
                 .unwrap();
             let mut bridged = 0xa5u8;
-            call(access, actor, "Engine.Actor", "IsSoftwareRendering", Some(329), &[], (&raw mut bridged).cast()).unwrap();
+            call(
+                access,
+                actor,
+                "Engine.Actor",
+                "IsSoftwareRendering",
+                Some(329),
+                &[],
+                (&raw mut bridged).cast(),
+            )
+            .unwrap();
             let compiled = declared::compiled(
-                access, actor, "Engine.Actor", "IsSoftwareRendering", &[], &[], |_| {},
+                access,
+                actor,
+                "Engine.Actor",
+                "IsSoftwareRendering",
+                &[],
+                &[],
+                |_| {},
                 |call| call.boolean(CallValue::Return, 0).unwrap(),
             )
             .unwrap();
             assert_eq!((bridged != 0, compiled), (expected, expected), "{setting}");
         }
         let windows = declared::compiled(
-            access, actor, "Engine.Actor", "IsOSVer2kOrXP", &[], &[], |_| {},
+            access,
+            actor,
+            "Engine.Actor",
+            "IsOSVer2kOrXP",
+            &[],
+            &[],
+            |_| {},
             |call| call.boolean(CallValue::Return, 0).unwrap(),
         )
         .unwrap();
@@ -482,14 +450,28 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
         let game = construct(access, "Engine.GameInfo", level.cast()).cast::<AActor>();
         (*game).x_level = level.cast();
         let number = declared::compiled(
-            access, game.cast(), "Engine.GameInfo", "GetNetworkNumber", &[], &[], |_| {},
+            access,
+            game.cast(),
+            "Engine.GameInfo",
+            "GetNetworkNumber",
+            &[],
+            &[],
+            |_| {},
             |call| call.string(CallValue::Return, 0).unwrap(),
         )
         .unwrap();
-        assert!(number.is_empty(), "no driver publishes an empty network number through the compiled caller too");
+        assert!(
+            number.is_empty(),
+            "no driver publishes an empty network number through the compiled caller too"
+        );
 
         let shot = declared::compiled(
-            access, actor, "Engine.Actor", "CreateTextureFromScreenShot", &[true], &[],
+            access,
+            actor,
+            "Engine.Actor",
+            "CreateTextureFromScreenShot",
+            &[true],
+            &[],
             |call| call.set_object(CallValue::Argument(0), 0, ptr::null_mut()).unwrap(),
             |call| call.object(CallValue::Return, 0).unwrap(),
         )
@@ -497,5 +479,8 @@ fn file_natives_match_through_interpreted_and_compiled_callers() {
         assert!(shot.is_null(), "a null viewport has no screenshot");
     }
     let logged = LOGGED.lock().unwrap().join("\n");
-    assert!(logged.contains("CreateTextureFromScreenShot: Missing Viewport"), "the compiled caller logs through its own caller context: {logged:?}");
+    assert!(
+        logged.contains("CreateTextureFromScreenShot: Missing Viewport"),
+        "the compiled caller logs through its own caller context: {logged:?}"
+    );
 }

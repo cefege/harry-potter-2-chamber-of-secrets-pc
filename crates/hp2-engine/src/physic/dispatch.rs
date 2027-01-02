@@ -14,8 +14,8 @@ use hp2_abi::engine::generated::{AActor, AMover, APawn, AZoneInfo, FRotator};
 
 use super::{
     CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, PHYS_NONE, PHYS_WALKING, PhysicsError,
-    TRACE_ALL_BLOCKING, ZERO, add, blank_hit, cylinder_extent, div, dot, fixed_turn, is_a, max_i,
-    min_i, scale, set_base, size_sq, sub, v3,
+    TRACE_ALL_BLOCKING, ZERO, add, blank_hit, cylinder_extent, div, dot, fixed_turn, is_a, max_i, min_i,
+    scale, set_base, size_sq, sub, v3,
 };
 use crate::coords::{self, Trig};
 use crate::math::app_round;
@@ -101,13 +101,15 @@ fn smooth_roll(roll: i32, smooth: f32) -> i32 {
 ///
 /// # Safety
 /// `this` must point to a live `AActor`.
-pub unsafe fn find_base(
-    this: *mut AActor,
-    svc: &Hp2PhysicServices,
-) -> crate::physic::PhysicsResult<()> { unsafe {
-    let actor_svc = crate::actor::published_services().map_err(PhysicsError)?;
-    crate::actor_physics_owner::find_base_with_ops(&mut NativeFindBaseOps { svc, actor_svc: &actor_svc }, this)
-}}
+pub unsafe fn find_base(this: *mut AActor, svc: &Hp2PhysicServices) -> crate::physic::PhysicsResult<()> {
+    unsafe {
+        let actor_svc = crate::actor::published_services().map_err(PhysicsError)?;
+        crate::actor_physics_owner::find_base_with_ops(
+            &mut NativeFindBaseOps { svc, actor_svc: &actor_svc },
+            this,
+        )
+    }
+}
 
 struct NativeFindBaseOps<'a> {
     svc: &'a Hp2PhysicServices,
@@ -119,7 +121,9 @@ impl crate::actor_physics_owner::FindBaseOps for NativeFindBaseOps<'_> {
 
     unsafe fn cylinder_extent(&mut self, actor: *mut AActor) -> Result<FVector, Self::Error> {
         let mut extent = ZERO;
-        unsafe { cylinder_extent(Some(self.actor_svc), actor.cast(), &mut extent)?; }
+        unsafe {
+            cylinder_extent(Some(self.actor_svc), actor.cast(), &mut extent)?;
+        }
         Ok(extent)
     }
 
@@ -131,17 +135,16 @@ impl crate::actor_physics_owner::FindBaseOps for NativeFindBaseOps<'_> {
         start: FVector,
         trace: u32,
         extent: FVector,
-    ) -> Result<(), Self::Error> { unsafe {
-        let native_trace = if trace == crate::levact::TRACE_ALL_BLOCKING { TRACE_ALL_BLOCKING } else { trace as i32 };
-        let _ = self.svc.single_line_check(actor.cast(), hit, &end, &start, native_trace, &extent)?;
-        Ok(())
-    }}
-
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
     ) -> Result<(), Self::Error> {
+        unsafe {
+            let native_trace =
+                if trace == crate::levact::TRACE_ALL_BLOCKING { TRACE_ALL_BLOCKING } else { trace as i32 };
+            let _ = self.svc.single_line_check(actor.cast(), hit, &end, &start, native_trace, &extent)?;
+            Ok(())
+        }
+    }
+
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> Result<(), Self::Error> {
         unsafe { set_base(Some(self.actor_svc), actor.cast(), new_base.cast()) }
     }
 }
@@ -149,11 +152,7 @@ impl crate::actor_physics_owner::FindBaseOps for NativeFindBaseOps<'_> {
 /// Operations needed by `AActor::setPhysics`, shared by native and Core paths.
 pub(crate) trait SetPhysicsOps {
     type Error;
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
-    ) -> Result<(), Self::Error>;
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> Result<(), Self::Error>;
     unsafe fn find_base(&mut self, actor: *mut AActor) -> Result<(), Self::Error>;
 }
 
@@ -170,7 +169,9 @@ pub(crate) unsafe fn set_physics_with_ops<O: SetPhysicsOps>(
     if unsafe { (*actor).physics } == new_physics {
         return Ok(());
     }
-    unsafe { (*actor).physics = new_physics; }
+    unsafe {
+        (*actor).physics = new_physics;
+    }
     let physics = unsafe { (*actor).physics };
     if physics == PHYS_WALKING
         || physics == PHYS_NONE
@@ -180,13 +181,19 @@ pub(crate) unsafe fn set_physics_with_ops<O: SetPhysicsOps>(
     {
         if !new_floor.is_null() {
             if unsafe { (*actor).base } != new_floor.cast() {
-                unsafe { ops.set_base(actor, new_floor)?; }
+                unsafe {
+                    ops.set_base(actor, new_floor)?;
+                }
             }
         } else {
-            unsafe { ops.find_base(actor)?; }
+            unsafe {
+                ops.find_base(actor)?;
+            }
         }
     } else if !unsafe { (*actor).base }.is_null() {
-        unsafe { ops.set_base(actor, null_mut())?; }
+        unsafe {
+            ops.set_base(actor, null_mut())?;
+        }
     }
     let final_physics = unsafe { (*actor).physics };
     if final_physics == PHYS_NONE || final_physics == PHYS_ROTATING {
@@ -205,11 +212,7 @@ struct NativeSetPhysicsOps<'a> {
 
 impl SetPhysicsOps for NativeSetPhysicsOps<'_> {
     type Error = PhysicsError;
-    unsafe fn set_base(
-        &mut self,
-        actor: *mut AActor,
-        new_base: *mut AActor,
-    ) -> Result<(), Self::Error> {
+    unsafe fn set_base(&mut self, actor: *mut AActor, new_base: *mut AActor) -> Result<(), Self::Error> {
         unsafe { super::set_base(Some(self.actor), actor.cast(), new_base.cast()) }
     }
     unsafe fn find_base(&mut self, actor: *mut AActor) -> Result<(), Self::Error> {
@@ -303,10 +306,7 @@ pub unsafe fn phys_trailer(
                 let owner_rotation = core::ptr::addr_of!((*owner).rotation).read_unaligned();
                 if prepivot_enabled || same_rotation {
                     let mut frame = coords::unit_coords();
-                    let trig = Trig {
-                        sin: &|i| (svc.sin_tab)(i),
-                        cos: &|i| (svc.cos_tab)(i),
-                    };
+                    let trig = Trig { sin: &|i| (svc.sin_tab)(i), cos: &|i| (svc.cos_tab)(i) };
                     coords::mul_rot(&mut frame, owner_rotation, &trig);
                     location = add(location, prim::transform_vector(prepivot, &frame));
                 }
@@ -314,22 +314,11 @@ pub unsafe fn phys_trailer(
                     owner_rotation
                 } else {
                     let velocity = core::ptr::addr_of!((*owner).velocity).read_unaligned();
-                    if velocity.x.abs() < 1.0e-4
-                        && velocity.y.abs() < 1.0e-4
-                        && velocity.z.abs() < 1.0e-4
-                    {
-                        FRotator {
-                            pitch: 16384,
-                            yaw: 0,
-                            roll: 0,
-                        }
+                    if velocity.x.abs() < 1.0e-4 && velocity.y.abs() < 1.0e-4 && velocity.z.abs() < 1.0e-4 {
+                        FRotator { pitch: 16384, yaw: 0, roll: 0 }
                     } else {
                         let direction = super::scale(velocity, -1.0);
-                        let mut result = FRotator {
-                            pitch: 0,
-                            yaw: 0,
-                            roll: 0,
-                        };
+                        let mut result = FRotator { pitch: 0, yaw: 0, roll: 0 };
                         svc.rotation_from_vector(&direction, &mut result)?;
                         result
                     }
@@ -415,11 +404,8 @@ unsafe fn mover_key_rot(mv: *const AMover, idx: usize) -> FRotator {
 
 /// `MoverDebugEnabled()` (`UnScript.cpp`): `HP2_MOVER_DEBUG=1` enables mover
 /// freeze logging. Cached after the first read, like the original's static.
-static MOVER_DEBUG: LazyLock<bool> = LazyLock::new(|| {
-    std::env::var("HP2_MOVER_DEBUG")
-        .map(|v| v.starts_with('1'))
-        .unwrap_or(false)
-});
+static MOVER_DEBUG: LazyLock<bool> =
+    LazyLock::new(|| std::env::var("HP2_MOVER_DEBUG").map(|v| v.starts_with('1')).unwrap_or(false));
 
 fn mover_debug_enabled() -> bool {
     *MOVER_DEBUG
@@ -459,20 +445,19 @@ fn spring_render_alpha(mv: &AMover, new_alpha: f32) -> f32 {
             // Oracle arm64 fuses both `2.0*k+1.0` and the outer
             // `fStartSpring + delta*(...)` into chained `fmadd`.
             let two_k_plus_1 = (k as f64).mul_add(2.0, 1.0);
-            let current =
-                (delta as f64).mul_add(two_k_plus_1, f_start_spring as f64) as f32;
+            let current = (delta as f64).mul_add(two_k_plus_1, f_start_spring as f64) as f32;
             let previous = current - delta;
             let next = current + delta;
             let curr_ampl = f_max_amplitude / (1i32.wrapping_shl(k as u32) as f32);
             let coeff = curr_ampl / delta;
 
             if new_alpha > previous && new_alpha <= current {
-                render_alpha = ((-coeff * new_alpha) as f64 + 1.0 - curr_ampl as f64
-                    + (coeff * current) as f64) as f32;
+                render_alpha =
+                    ((-coeff * new_alpha) as f64 + 1.0 - curr_ampl as f64 + (coeff * current) as f64) as f32;
                 break;
             } else if new_alpha > current && new_alpha <= next {
-                render_alpha = ((coeff * new_alpha) as f64 + 1.0 - curr_ampl as f64
-                    - (coeff * current) as f64) as f32;
+                render_alpha =
+                    ((coeff * new_alpha) as f64 + 1.0 - curr_ampl as f64 - (coeff * current) as f64) as f32;
                 break;
             }
         }
@@ -501,30 +486,17 @@ pub unsafe fn phys_moving_brush(
 
             while (*this).b_interpolating() && delta_time > 0.0 {
                 let mut fell = false;
-                if (*this).b_collide_world()
-                    && !(*this).region.zone.is_null()
-                    && delta_time != 0.0
-                {
+                if (*this).b_collide_world() && !(*this).region.zone.is_null() && delta_time != 0.0 {
                     // Apply gravity as well.
                     let zone = (*this).region.zone as *mut AZoneInfo;
                     let gravity = (*zone).zone_gravity;
-                    let fall_vel = div(
-                        scale(gravity, dot((*this).velocity, gravity)),
-                        size_sq(gravity),
-                    );
-                    let fall = add(
-                        scale(fall_vel, delta_time),
-                        scale(gravity, delta_time * delta_time * 0.5),
-                    );
+                    let fall_vel = div(scale(gravity, dot((*this).velocity, gravity)), size_sq(gravity));
+                    let fall =
+                        add(scale(fall_vel, delta_time), scale(gravity, delta_time * delta_time * 0.5));
                     (*this).velocity = add((*this).velocity, scale(gravity, delta_time));
                     let mut hit = blank_hit(1.0);
                     let old_loc = (*this).location;
-                    svc.move_actor(
-                        this as *mut c_void,
-                        &fall,
-                        &raw const (*this).rotation,
-                        &mut hit,
-                    )?;
+                    svc.move_actor(this as *mut c_void, &fall, &raw const (*this).rotation, &mut hit)?;
                     if hit.time > 0.0 {
                         let moved = sub((*this).location, old_loc);
                         mover_key_pos_set(mv, key_num, add(mover_key_pos(mv, key_num), moved));
@@ -599,8 +571,7 @@ pub unsafe fn phys_moving_brush(
                 if svc.move_actor(this as *mut c_void, &delta, &rot, &mut hit)? != 0 {
                     // Moved some amount.
                     // Oracle arm64 fuses this into `fmadd`.
-                    (*mv).phys_alpha =
-                        hit.time.mul_add(new_alpha - (*mv).phys_alpha, (*mv).phys_alpha);
+                    (*mv).phys_alpha = hit.time.mul_add(new_alpha - (*mv).phys_alpha, (*mv).phys_alpha);
                 }
 
                 if !fell {
@@ -699,9 +670,8 @@ unsafe fn step_up_down_stairs(ap: *mut APawn) {
         if (*ap).base.physics == PHYS_WALKING {
             let step_height = (*ap).step_height;
             let step_width = (*ap).step_width;
-            let mut delta_z = size_2d(sub((*ap).base.location, (*ap).base.old_location))
-                * step_height
-                / step_width;
+            let mut delta_z =
+                size_2d(sub((*ap).base.location, (*ap).base.old_location)) * step_height / step_width;
             if delta_z > step_height {
                 delta_z = step_height;
             }
@@ -815,8 +785,7 @@ pub unsafe fn physics_rotation_actor(
     let _: () = {
         unsafe {
             if (!(*this).b_rotate_to_desired() && !(*this).b_fixed_rotation_dir())
-                || ((*this).b_rotate_to_desired()
-                    && rot_eq((*this).rotation, (*this).desired_rotation))
+                || ((*this).b_rotate_to_desired() && rot_eq((*this).rotation, (*this).desired_rotation))
             {
                 return Ok(());
             }
@@ -839,8 +808,7 @@ pub unsafe fn physics_rotation_actor(
             }
             //PITCH
             if delta_rot.pitch != 0
-                && (!(*this).b_rotate_to_desired()
-                    || (*this).desired_rotation.pitch != new_rot.pitch)
+                && (!(*this).b_rotate_to_desired() || (*this).desired_rotation.pitch != new_rot.pitch)
             {
                 new_rot.pitch = fixed_turn(
                     new_rot.pitch,
@@ -910,25 +878,14 @@ pub unsafe fn physics_rotation_pawn(
             //YAW
             let delta_yaw = app_round(rate.yaw as f32 * delta_time);
             if desired.yaw != new_rot.yaw {
-                new_rot.yaw = fixed_turn(
-                    new_rot.yaw,
-                    desired.yaw,
-                    delta_yaw,
-                    fixed_dir,
-                    rotate_to_desired,
-                );
+                new_rot.yaw = fixed_turn(new_rot.yaw, desired.yaw, delta_yaw, fixed_dir, rotate_to_desired);
             }
 
             //PITCH
             if desired.pitch != new_rot.pitch {
                 let delta_pitch = app_round(rate.pitch as f32 * delta_time);
-                new_rot.pitch = fixed_turn(
-                    new_rot.pitch,
-                    desired.pitch,
-                    delta_pitch,
-                    fixed_dir,
-                    rotate_to_desired,
-                );
+                new_rot.pitch =
+                    fixed_turn(new_rot.pitch, desired.pitch, delta_pitch, fixed_dir, rotate_to_desired);
             }
 
             //ROLL
@@ -949,18 +906,14 @@ pub unsafe fn physics_rotation_pawn(
                         // RealAcceleration.TransformVectorBy(GMath.UnitCoords / NewRotation)
                         let sin = |i: i32| (svc.sin_tab)(i);
                         let cos = |i: i32| (svc.cos_tab)(i);
-                        let trig = Trig {
-                            sin: &sin,
-                            cos: &cos,
-                        };
+                        let trig = Trig { sin: &sin, cos: &cos };
                         let mut frame = coords::unit_coords();
                         coords::div_rot(&mut frame, new_rot, &trig);
                         real_accel = prim::transform_vector(real_accel, &frame);
 
                         let accel_rate = (*this).accel_rate;
                         if real_accel.y > 0.0 {
-                            new_rot.roll =
-                                min_i(rate.roll, app_round(real_accel.y * max_roll / accel_rate));
+                            new_rot.roll = min_i(rate.roll, app_round(real_accel.y * max_roll / accel_rate));
                         } else {
                             new_rot.roll = max_i(
                                 (65536i32).wrapping_sub(rate.roll),

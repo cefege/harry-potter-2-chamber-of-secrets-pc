@@ -1,8 +1,13 @@
 //! Direct Core ownership for package maps attached to levels.
 
 use crate::game_save::{self, ServerMasterMapOps};
-use hp2_abi::engine::generated::{TArrayRaw, UGameEngine, ULevel, UPackageMap, UNetDriver, UObject, ALevelInfo};
-use hp2_core::{core_access::{CoreAccess, RuntimeError, RuntimeResult}, name_owner::FindName};
+use hp2_abi::engine::generated::{
+    ALevelInfo, TArrayRaw, UGameEngine, ULevel, UNetDriver, UObject, UPackageMap,
+};
+use hp2_core::{
+    core_access::{CoreAccess, RuntimeError, RuntimeResult},
+    name_owner::FindName,
+};
 use std::{ffi::c_void, path::Path, ptr};
 
 const LOAD_NO_FAIL: u32 = 0x0001;
@@ -33,14 +38,7 @@ pub unsafe fn build_server_master_map(
     let mut ops = CoreServerMasterMapOps { access };
     // SAFETY: the public contract requires each pointer to identify a live object;
     // the shared policy validates the null arguments before dereferencing them.
-    unsafe {
-        game_save::build_server_master_map_with(
-            &mut ops,
-            engine.cast(),
-            driver.cast(),
-            level.cast(),
-        )
-    }
+    unsafe { game_save::build_server_master_map_with(&mut ops, engine.cast(), driver.cast(), level.cast()) }
 }
 
 struct CoreServerMasterMapOps<'a> {
@@ -68,10 +66,16 @@ impl ServerMasterMapOps for CoreServerMasterMapOps<'_> {
         Ok(unsafe { (*level.cast::<ULevel>()).base.base._linker })
     }
 
-    unsafe fn master_map_add_linker(&mut self, driver: *mut c_void, linker: *mut c_void) -> RuntimeResult<i32> {
+    unsafe fn master_map_add_linker(
+        &mut self,
+        driver: *mut c_void,
+        linker: *mut c_void,
+    ) -> RuntimeResult<i32> {
         let driver = driver.cast::<UNetDriver>();
         let map = unsafe { (*driver).master_map.cast::<UPackageMap>() };
-        if map.is_null() { return Err(RuntimeError::new("Null server master package map")); }
+        if map.is_null() {
+            return Err(RuntimeError::new("Null server master package map"));
+        }
         unsafe { self.access.package_map_add_linker(map, linker.cast::<UObject>()) }
     }
 
@@ -83,20 +87,34 @@ impl ServerMasterMapOps for CoreServerMasterMapOps<'_> {
         Ok(raw.num)
     }
 
-    unsafe fn server_package_debugf(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<()> { unsafe {
-        let text = self.server_package_units(engine, index)?;
-        let category = self.access.intern_str("Log", FindName::Add)?;
-        let mut message = "Server Package: ".chars().map(u32::from).collect::<Vec<_>>();
-        message.extend_from_slice(text);
-        self.access.emit_log(category, &message)
-    }}
+    unsafe fn server_package_debugf(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<()> {
+        unsafe {
+            let text = self.server_package_units(engine, index)?;
+            let category = self.access.intern_str("Log", FindName::Add)?;
+            let mut message = "Server Package: ".chars().map(u32::from).collect::<Vec<_>>();
+            message.extend_from_slice(text);
+            self.access.emit_log(category, &message)
+        }
+    }
 
-    unsafe fn server_package_linker(&mut self, engine: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> { unsafe {
-        let units = self.server_package_units(engine, index)?;
-        let package: String = units.iter().copied().map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
-        let linker = { self.access.get_package_linker(Path::new(&package), LOAD_NO_FAIL, ptr::null_mut(), None)? };
-        Ok(linker.cast())
-    }}
+    unsafe fn server_package_linker(
+        &mut self,
+        engine: *mut c_void,
+        index: i32,
+    ) -> RuntimeResult<*mut c_void> {
+        unsafe {
+            let units = self.server_package_units(engine, index)?;
+            let package: String = units
+                .iter()
+                .copied()
+                .map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect();
+            let linker = {
+                self.access.get_package_linker(Path::new(&package), LOAD_NO_FAIL, ptr::null_mut(), None)?
+            };
+            Ok(linker.cast())
+        }
+    }
 
     unsafe fn debugf_server_side_only(&mut self) -> RuntimeResult<()> {
         let category = self.access.intern_str("Log", FindName::Add)?;
@@ -114,13 +132,17 @@ impl ServerMasterMapOps for CoreServerMasterMapOps<'_> {
 
     unsafe fn game_class_linker(&mut self, game: *mut c_void) -> RuntimeResult<*mut c_void> {
         let class = unsafe { (*game.cast::<UObject>()).class.cast::<UObject>() };
-        if class.is_null() { return Ok(ptr::null_mut()); }
+        if class.is_null() {
+            return Ok(ptr::null_mut());
+        }
         Ok(unsafe { (*class)._linker })
     }
 
     unsafe fn master_map_compute(&mut self, driver: *mut c_void) -> RuntimeResult<()> {
         let map = unsafe { (*driver.cast::<UNetDriver>()).master_map.cast::<UPackageMap>() };
-        if map.is_null() { return Err(RuntimeError::new("Null server master package map")); }
+        if map.is_null() {
+            return Err(RuntimeError::new("Null server master package map"));
+        }
         unsafe { self.access.package_map_compute(map) }
     }
 }
@@ -135,7 +157,9 @@ impl CoreServerMasterMapOps<'_> {
         if value.num < 0 || (value.num > 0 && value.data.is_null()) {
             return Err(RuntimeError::new("Invalid GameEngine.ServerPackages string storage"));
         }
-        if value.num == 0 { return Ok(&[]); }
+        if value.num == 0 {
+            return Ok(&[]);
+        }
         let units = unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) };
         Ok(if units.last() == Some(&0) { &units[..units.len() - 1] } else { units })
     }
@@ -145,7 +169,9 @@ impl CoreServerMasterMapOps<'_> {
 /// # Safety
 /// `level` is a live canonical ULevel with initialized actor storage.
 pub(crate) unsafe fn level_info(level: *mut ULevel) -> RuntimeResult<*mut ALevelInfo> {
-    if level.is_null() { return Err(RuntimeError::new("Null ULevel")); }
+    if level.is_null() {
+        return Err(RuntimeError::new("Null ULevel"));
+    }
     let actors = unsafe { (*level).base.actors };
     if actors.array_num < 0 || actors.array_max < actors.array_num {
         return Err(RuntimeError::new("Invalid Level.Actors storage"));
@@ -154,6 +180,8 @@ pub(crate) unsafe fn level_info(level: *mut ULevel) -> RuntimeResult<*mut ALevel
         return Err(RuntimeError::new("Level has no LevelInfo actor"));
     }
     let info = unsafe { *actors.data.cast::<*mut ALevelInfo>() };
-    if info.is_null() { return Err(RuntimeError::new("LevelInfo actor is null")); }
+    if info.is_null() {
+        return Err(RuntimeError::new("LevelInfo actor is null"));
+    }
     Ok(info)
 }

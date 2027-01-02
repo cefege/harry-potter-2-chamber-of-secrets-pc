@@ -1,11 +1,9 @@
 use hp2_abi::engine::generated::{
-    self, FMeshAnimNotify, FMeshAnimSeq, FMeshFace, FMeshMaterial, FMeshTri, FMeshUV,
-    FMeshVertConnect, FMeshWedge, TArrayRaw, UClass, ULodMesh, UMesh, UObject, UPrimitive,
+    self, FMeshAnimNotify, FMeshAnimSeq, FMeshFace, FMeshMaterial, FMeshTri, FMeshUV, FMeshVertConnect,
+    FMeshWedge, TArrayRaw, UClass, ULodMesh, UMesh, UObject, UPrimitive,
 };
 use hp2_core::array_storage::{self, Hp2ArraySlots};
-use hp2_core::core_access::{
-    CoreAccess, CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult,
-};
+use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult};
 use hp2_core::lazy_array::{self, LazyArraySlots};
 use hp2_core::name_owner::FindName;
 use hp2_core::object_archive::{ArchiveFlags, ArchiveMapping, ObjectArchive};
@@ -24,16 +22,14 @@ fn data_root() -> PathBuf {
         std::env::var_os("HP2_ARTIFACT_DIR")
             .expect("HP2_ARTIFACT_DIR must name the pre-created test artifact directory"),
     );
-    assert!(
-        artifact.is_dir(),
-        "HP2_ARTIFACT_DIR must exist before the consumer starts"
-    );
+    assert!(artifact.is_dir(), "HP2_ARTIFACT_DIR must exist before the consumer starts");
     let root = artifact.join(format!("mesh-owner-{}", std::process::id()));
     if root.exists() {
         std::fs::remove_dir_all(&root).expect("remove this test's previous synthetic fixture");
     }
     std::fs::create_dir_all(root.join("System")).expect("create isolated System directory");
-    std::fs::write(root.join("System/Default.ini"), "[Core.System]\nPaths=../System/*.u\n").expect("write empty default configuration");
+    std::fs::write(root.join("System/Default.ini"), "[Core.System]\nPaths=../System/*.u\n")
+        .expect("write empty default configuration");
     std::fs::write(root.join("System/DefUser.ini"), "").expect("write empty user configuration");
     root
 }
@@ -51,12 +47,7 @@ fn options(root: &Path) -> CoreOptions {
 }
 
 fn text(access: CoreAccess<'_>, name: i32) -> String {
-    access
-        .name_text(name)
-        .expect("resolve canonical name")
-        .into_iter()
-        .filter_map(char::from_u32)
-        .collect()
+    access.name_text(name).expect("resolve canonical name").into_iter().filter_map(char::from_u32).collect()
 }
 
 unsafe fn set_values<T: Copy>(array: *mut TArrayRaw, values: &[T]) {
@@ -65,15 +56,8 @@ unsafe fn set_values<T: Copy>(array: *mut TArrayRaw, values: &[T]) {
         num: unsafe { ptr::addr_of_mut!((*array).num) },
         max: unsafe { ptr::addr_of_mut!((*array).max) },
     };
-    assert_eq!(
-        unsafe { slots.num.read_unaligned() },
-        0,
-        "fresh fixture array is empty"
-    );
-    assert!(
-        unsafe { slots.data.read_unaligned() }.is_null(),
-        "fresh fixture array has no storage"
-    );
+    assert_eq!(unsafe { slots.num.read_unaligned() }, 0, "fresh fixture array is empty");
+    assert!(unsafe { slots.data.read_unaligned() }.is_null(), "fresh fixture array has no storage");
     let count = i32::try_from(values.len()).expect("fixture count fits native INT");
     if count == 0 {
         return;
@@ -107,10 +91,7 @@ unsafe fn values<T: Copy>(array: *const TArrayRaw) -> Vec<T> {
     if raw.num == 0 {
         return Vec::new();
     }
-    assert!(
-        !raw.data.is_null(),
-        "nonempty native array must have storage"
-    );
+    assert!(!raw.data.is_null(), "nonempty native array must have storage");
     unsafe { std::slice::from_raw_parts(raw.data.cast::<T>(), raw.num as usize).to_vec() }
 }
 
@@ -126,11 +107,7 @@ struct FixtureMapping<'a> {
 
 impl<'a> FixtureMapping<'a> {
     fn new(access: CoreAccess<'a>) -> Self {
-        Self {
-            access,
-            visited_objects: RefCell::new(Vec::new()),
-            visited_names: RefCell::new(Vec::new()),
-        }
+        Self { access, visited_objects: RefCell::new(Vec::new()), visited_names: RefCell::new(Vec::new()) }
     }
 }
 
@@ -165,9 +142,7 @@ impl ArchiveMapping for FixtureMapping<'_> {
     fn visit_object(&self, slot: *mut *mut UObject) -> RuntimeResult<()> {
         let object = unsafe { slot.read_unaligned() };
         if !object.is_null() {
-            self.visited_objects
-                .borrow_mut()
-                .push(unsafe { (*object).index });
+            self.visited_objects.borrow_mut().push(unsafe { (*object).index });
         }
         Ok(())
     }
@@ -180,9 +155,7 @@ impl ArchiveMapping for FixtureMapping<'_> {
 }
 
 fn name(access: CoreAccess<'_>, value: &str) -> i32 {
-    access
-        .intern_str(value, FindName::Add)
-        .expect("intern fixture name")
+    access.intern_str(value, FindName::Add).expect("intern fixture name")
 }
 fn utf32(text: &str) -> Vec<u32> {
     text.chars().map(u32::from).chain([0]).collect()
@@ -192,9 +165,7 @@ fn create_package(access: CoreAccess<'_>) -> *mut UObject {
     let package_name = name(access, "MeshArchive");
     unsafe {
         access.construct_object(
-            access
-                .native_class("Package")
-                .expect("resolve Core.Package"),
+            access.native_class("Package").expect("resolve Core.Package"),
             ptr::null_mut(),
             package_name,
             4,
@@ -210,17 +181,9 @@ fn construct_mesh(
     class: *mut UClass,
     object_name: &str,
 ) -> *mut UMesh {
-    unsafe {
-        access.construct_object(
-            class,
-            package,
-            name(access, object_name),
-            4,
-            ptr::null_mut(),
-        )
-    }
-    .expect("construct canonical mesh object")
-    .cast()
+    unsafe { access.construct_object(class, package, name(access, object_name), 4, ptr::null_mut()) }
+        .expect("construct canonical mesh object")
+        .cast()
 }
 
 fn setup_animation(access: CoreAccess<'_>, mesh: *mut UMesh) -> (i32, i32, i32) {
@@ -245,9 +208,7 @@ fn setup_animation(access: CoreAccess<'_>, mesh: *mut UMesh) -> (i32, i32, i32) 
 }
 
 fn object_class(access: CoreAccess<'_>, name: &str) -> *mut UClass {
-    access
-        .native_class(name)
-        .unwrap_or_else(|error| panic!("resolve {name}: {error}"))
+    access.native_class(name).unwrap_or_else(|error| panic!("resolve {name}: {error}"))
 }
 
 #[test]
@@ -257,10 +218,7 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     let access = owner.access();
     let mesh_class = object_class(access, "Engine.Mesh");
     let lod_class = object_class(access, "Engine.LodMesh");
-    assert_eq!(
-        unsafe { (*mesh_class).super_field },
-        access.native_class("Engine.BoxPrim").unwrap().cast()
-    );
+    assert_eq!(unsafe { (*mesh_class).super_field }, access.native_class("Engine.BoxPrim").unwrap().cast());
     assert_eq!(unsafe { (*lod_class).super_field }, mesh_class.cast());
     let package = create_package(access);
     let mesh = construct_mesh(access, package, mesh_class, "OrdinaryMesh");
@@ -276,33 +234,18 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
 
     let triangle = FMeshTri {
         i_vertex: [0, 1, 2],
-        tex: [
-            FMeshUV { u: 4, v: 9 },
-            FMeshUV { u: 17, v: 23 },
-            FMeshUV { u: 31, v: 47 },
-        ],
+        tex: [FMeshUV { u: 4, v: 9 }, FMeshUV { u: 17, v: 23 }, FMeshUV { u: 31, v: 47 }],
         poly_flags: 0x120,
         texture_index: -1,
     };
     let mut bounds: generated::FBox = unsafe { std::mem::zeroed() };
-    bounds.min = hp2_abi::FVector {
-        x: -3.0,
-        y: -5.0,
-        z: -7.0,
-    };
-    bounds.max = hp2_abi::FVector {
-        x: 11.0,
-        y: 13.0,
-        z: 17.0,
-    };
+    bounds.min = hp2_abi::FVector { x: -3.0, y: -5.0, z: -7.0 };
+    bounds.max = hp2_abi::FVector { x: 11.0, y: 13.0, z: 17.0 };
     bounds.is_valid = 1;
     unsafe {
         let primitive = mesh.cast::<UPrimitive>();
         (*primitive).bounding_box = bounds;
-        ptr::addr_of_mut!((*primitive).bounding_sphere)
-            .cast::<f32>()
-            .add(3)
-            .write(19.0);
+        ptr::addr_of_mut!((*primitive).bounding_sphere).cast::<f32>().add(3).write(19.0);
         set_values(
             lazy_array(
                 ptr::addr_of_mut!((*mesh).verts).cast(),
@@ -322,10 +265,7 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
                 ptr::addr_of_mut!((*mesh).connects).cast(),
                 generated::TLazyMeshConnects::TARRAY_FMESHVERTCONNECT_OFFSET,
             ),
-            &[FMeshVertConnect {
-                num_vert_triangles: 1,
-                triangle_list_offset: 0,
-            }],
+            &[FMeshVertConnect { num_vert_triangles: 1, triangle_list_offset: 0 }],
         );
         set_values(
             lazy_array(
@@ -335,36 +275,22 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
             &[0i32, 0, 0],
         );
         set_values(ptr::addr_of_mut!((*mesh).bounding_boxes), &[bounds]);
-        set_values(
-            ptr::addr_of_mut!((*mesh).bounding_spheres).cast(),
-            &[[1.0f32, 2.0, 3.0, 19.0]],
-        );
+        set_values(ptr::addr_of_mut!((*mesh).bounding_spheres).cast(), &[[1.0f32, 2.0, 3.0, 19.0]]);
         set_values(ptr::addr_of_mut!((*mesh).textures), &[] as &[*mut UObject]);
         set_values(ptr::addr_of_mut!((*mesh).texture_lod), &[0.25f32, 0.75]);
         (*mesh).frame_verts = 3;
         (*mesh).anim_frames = 1;
-        (*mesh).scale = hp2_abi::FVector {
-            x: 1.5,
-            y: 2.0,
-            z: 0.5,
-        };
+        (*mesh).scale = hp2_abi::FVector { x: 1.5, y: 2.0, z: 0.5 };
         (*mesh).and_flags = 0xFFFF_FF00;
         (*mesh).or_flags = 0x80;
     }
 
     let mapping = FixtureMapping::new(access);
     let reference = ObjectArchive::reference(ArchiveFlags::new(79, 0, true), &mapping);
-    unsafe { access.serialize_object(mesh.cast(), &reference) }
-        .expect("visit mesh references and names");
+    unsafe { access.serialize_object(mesh.cast(), &reference) }.expect("visit mesh references and names");
     let visited_names = mapping.visited_names.borrow();
-    assert!(
-        visited_names.contains(&sequence_name),
-        "mesh reference traversal visits animation names"
-    );
-    assert!(
-        visited_names.contains(&group_name),
-        "mesh reference traversal visits animation groups"
-    );
+    assert!(visited_names.contains(&sequence_name), "mesh reference traversal visits animation names");
+    assert!(visited_names.contains(&group_name), "mesh reference traversal visits animation groups");
     assert!(
         visited_names.contains(&function_name),
         "mesh reference traversal visits nested notify functions"
@@ -389,35 +315,20 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         );
         set_values(ptr::addr_of_mut!((*lod).collapse_point_thus), &[1u16, 2, 2]);
         set_values(ptr::addr_of_mut!((*lod).face_level), &[1u16]);
-        let face = FMeshFace {
-            i_wedge: [0, 1, 2],
-            material_index: 0,
-        };
+        let face = FMeshFace { i_wedge: [0, 1, 2], material_index: 0 };
         set_values(ptr::addr_of_mut!((*lod).faces), &[face]);
         set_values(ptr::addr_of_mut!((*lod).collapse_wedge_thus), &[1u16, 2, 2]);
         set_values(
             ptr::addr_of_mut!((*lod).wedges),
             &[
-                FMeshWedge {
-                    i_vertex: 0,
-                    tex_uv: FMeshUV { u: 1, v: 2 },
-                },
-                FMeshWedge {
-                    i_vertex: 1,
-                    tex_uv: FMeshUV { u: 3, v: 4 },
-                },
-                FMeshWedge {
-                    i_vertex: 2,
-                    tex_uv: FMeshUV { u: 5, v: 6 },
-                },
+                FMeshWedge { i_vertex: 0, tex_uv: FMeshUV { u: 1, v: 2 } },
+                FMeshWedge { i_vertex: 1, tex_uv: FMeshUV { u: 3, v: 4 } },
+                FMeshWedge { i_vertex: 2, tex_uv: FMeshUV { u: 5, v: 6 } },
             ],
         );
         set_values(
             ptr::addr_of_mut!((*lod).materials),
-            &[FMeshMaterial {
-                poly_flags: 0x80,
-                texture_index: -1,
-            }],
+            &[FMeshMaterial { poly_flags: 0x80, texture_index: -1 }],
         );
         set_values(ptr::addr_of_mut!((*lod).special_faces), &[face]);
         set_values(ptr::addr_of_mut!((*lod).remap_anim_verts), &[2u16, 0]);
@@ -433,32 +344,22 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         (*lod).lodz_displace = 0.3;
         (*lod).lod_hysteresis = 0.1;
     }
-    let mesh_transaction =
-        ObjectArchive::transaction_saving(ArchiveFlags::new(79, 0, false), &mapping);
+    let mesh_transaction = ObjectArchive::transaction_saving(ArchiveFlags::new(79, 0, false), &mapping);
     unsafe { access.serialize_object(mesh.cast(), &mesh_transaction) }
         .expect("serialize Mesh transaction through resident lazy-array bodies");
-    let transaction_bytes = mesh_transaction
-        .into_written_bytes()
-        .expect("collect Mesh transaction bytes");
+    let transaction_bytes = mesh_transaction.into_written_bytes().expect("collect Mesh transaction bytes");
     unsafe {
         let vertices = lazy_array(
             ptr::addr_of_mut!((*mesh).verts).cast(),
             generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET,
         );
-        ptr::addr_of!((*vertices).data)
-            .read_unaligned()
-            .cast::<u32>()
-            .write(0xDEAD_BEEF);
+        ptr::addr_of!((*vertices).data).read_unaligned().cast::<u32>().write(0xDEAD_BEEF);
         let triangles = lazy_array(
             ptr::addr_of_mut!((*mesh).tris).cast(),
             generated::TLazyMeshTris::TARRAY_FMESHTRI_OFFSET,
         );
-        ptr::addr_of_mut!((*triangles).data)
-            .read_unaligned()
-            .cast::<FMeshTri>()
-            .as_mut()
-            .unwrap()
-            .i_vertex[0] = 2;
+        ptr::addr_of_mut!((*triangles).data).read_unaligned().cast::<FMeshTri>().as_mut().unwrap().i_vertex
+            [0] = 2;
         let connects = lazy_array(
             ptr::addr_of_mut!((*mesh).connects).cast(),
             generated::TLazyMeshConnects::TARRAY_FMESHVERTCONNECT_OFFSET,
@@ -473,13 +374,9 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
             ptr::addr_of_mut!((*mesh).vert_links).cast(),
             generated::TLazyMeshLinks::TARRAY_INT_OFFSET,
         );
-        ptr::addr_of_mut!((*links).data)
-            .read_unaligned()
-            .cast::<i32>()
-            .write(9);
+        ptr::addr_of_mut!((*links).data).read_unaligned().cast::<i32>().write(9);
         (*mesh).scale.x = 99.0;
-        let sequences =
-            ptr::read_unaligned(ptr::addr_of!((*mesh).anim_seqs.data)).cast::<FMeshAnimSeq>();
+        let sequences = ptr::read_unaligned(ptr::addr_of!((*mesh).anim_seqs.data)).cast::<FMeshAnimSeq>();
         (*sequences).name = name(access, "ChangedName").to_ne_bytes();
     }
     let transaction_reader = ObjectArchive::transaction_loading(
@@ -529,35 +426,21 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         [9, 0, 0]
     );
     let restored_sequence = unsafe { values::<FMeshAnimSeq>(ptr::addr_of!((*mesh).anim_seqs)) }[0];
-    assert_eq!(
-        text(access, i32::from_ne_bytes(restored_sequence.name)),
-        "WalkCycle"
-    );
-    let restored_notify =
-        unsafe { values::<FMeshAnimNotify>(ptr::addr_of!(restored_sequence.notifys)) }[0];
-    assert_eq!(
-        text(access, i32::from_ne_bytes(restored_notify.function)),
-        "StepNotify"
-    );
+    assert_eq!(text(access, i32::from_ne_bytes(restored_sequence.name)), "WalkCycle");
+    let restored_notify = unsafe { values::<FMeshAnimNotify>(ptr::addr_of!(restored_sequence.notifys)) }[0];
+    assert_eq!(text(access, i32::from_ne_bytes(restored_notify.function)), "StepNotify");
     unsafe {
         let vertices = lazy_array(
             ptr::addr_of_mut!((*mesh).verts).cast(),
             generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET,
         );
-        ptr::addr_of!((*vertices).data)
-            .read_unaligned()
-            .cast::<u32>()
-            .write(0x1122_3344);
+        ptr::addr_of!((*vertices).data).read_unaligned().cast::<u32>().write(0x1122_3344);
         let triangles = lazy_array(
             ptr::addr_of_mut!((*mesh).tris).cast(),
             generated::TLazyMeshTris::TARRAY_FMESHTRI_OFFSET,
         );
-        ptr::addr_of!((*triangles).data)
-            .read_unaligned()
-            .cast::<FMeshTri>()
-            .as_mut()
-            .unwrap()
-            .i_vertex[0] = 0;
+        ptr::addr_of!((*triangles).data).read_unaligned().cast::<FMeshTri>().as_mut().unwrap().i_vertex[0] =
+            0;
         let connects = lazy_array(
             ptr::addr_of_mut!((*mesh).connects).cast(),
             generated::TLazyMeshConnects::TARRAY_FMESHVERTCONNECT_OFFSET,
@@ -572,10 +455,7 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
             ptr::addr_of_mut!((*mesh).vert_links).cast(),
             generated::TLazyMeshLinks::TARRAY_INT_OFFSET,
         );
-        ptr::addr_of!((*links).data)
-            .read_unaligned()
-            .cast::<i32>()
-            .write(0);
+        ptr::addr_of!((*links).data).read_unaligned().cast::<i32>().write(0);
     }
     let package_path = root.join("System/MeshArchive.u");
     unsafe {
@@ -604,20 +484,15 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     }
     drop(reference);
     drop(mapping);
-    owner
-        .shutdown()
-        .expect("destroy canonical mesh and LOD graph");
+    owner.shutdown().expect("destroy canonical mesh and LOD graph");
 
     let prototype = PathBuf::from(
         std::env::var_os("HP2_CORE_DATA_ROOT")
             .expect("HP2_CORE_DATA_ROOT must name prototype Unreal package metadata"),
     );
     for name in ["Core.u", "Engine.u"] {
-        std::fs::copy(
-            prototype.join("System").join(name),
-            root.join("System").join(name),
-        )
-        .expect("copy real prototype metadata for native class imports");
+        std::fs::copy(prototype.join("System").join(name), root.join("System").join(name))
+            .expect("copy real prototype metadata for native class imports");
     }
     let restored_owner =
         EngineOwner::new(options(&root)).expect("initialize fresh mesh owner for linker reload");
@@ -652,33 +527,12 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         ))
     };
     let triangle_saved_position = unsafe { (*loaded_mesh).tris.saved_pos };
-    assert!(
-        triangle_saved_position > 0,
-        "lazy-enabled package loading retains the real deferred source"
-    );
-    assert!(
-        loaded_triangles.is_empty(),
-        "triangle bytes remain deferred until loading or linker teardown"
-    );
+    assert!(triangle_saved_position > 0, "lazy-enabled package loading retains the real deferred source");
+    assert!(loaded_triangles.is_empty(), "triangle bytes remain deferred until loading or linker teardown");
     assert_eq!(unsafe { (*loaded_mesh).scale.x }, 1.5);
-    let loaded_bounds =
-        unsafe { values::<generated::FBox>(ptr::addr_of!((*loaded_mesh).bounding_boxes)) }[0];
-    assert_eq!(
-        loaded_bounds.min,
-        hp2_abi::FVector {
-            x: -3.0,
-            y: -5.0,
-            z: -7.0
-        }
-    );
-    assert_eq!(
-        loaded_bounds.max,
-        hp2_abi::FVector {
-            x: 11.0,
-            y: 13.0,
-            z: 17.0
-        }
-    );
+    let loaded_bounds = unsafe { values::<generated::FBox>(ptr::addr_of!((*loaded_mesh).bounding_boxes)) }[0];
+    assert_eq!(loaded_bounds.min, hp2_abi::FVector { x: -3.0, y: -5.0, z: -7.0 });
+    assert_eq!(loaded_bounds.max, hp2_abi::FVector { x: 11.0, y: 13.0, z: 17.0 });
     assert_eq!(
         unsafe { values::<[f32; 4]>(ptr::addr_of!((*loaded_mesh).bounding_spheres).cast()) },
         [[1.0, 2.0, 3.0, 19.0]]
@@ -686,33 +540,17 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     let loaded_primitive = loaded_mesh.cast::<UPrimitive>();
     assert_eq!(
         unsafe { (*loaded_primitive).bounding_box.min },
-        hp2_abi::FVector {
-            x: -3.0,
-            y: -5.0,
-            z: -7.0
-        }
+        hp2_abi::FVector { x: -3.0, y: -5.0, z: -7.0 }
     );
     assert_eq!(
         unsafe { (*loaded_primitive).bounding_box.max },
-        hp2_abi::FVector {
-            x: 11.0,
-            y: 13.0,
-            z: 17.0
-        }
+        hp2_abi::FVector { x: 11.0, y: 13.0, z: 17.0 }
     );
     assert_eq!(
-        unsafe {
-            ptr::addr_of!((*loaded_primitive).bounding_sphere)
-                .cast::<f32>()
-                .add(3)
-                .read()
-        },
+        unsafe { ptr::addr_of!((*loaded_primitive).bounding_sphere).cast::<f32>().add(3).read() },
         19.0
     );
-    assert_eq!(
-        unsafe { values::<f32>(ptr::addr_of!((*loaded_mesh).texture_lod)) },
-        [0.25, 0.75]
-    );
+    assert_eq!(unsafe { values::<f32>(ptr::addr_of!((*loaded_mesh).texture_lod)) }, [0.25, 0.75]);
     assert!(
         unsafe { values::<*mut UObject>(ptr::addr_of!((*loaded_mesh).textures)) }.is_empty(),
         "fixture intentionally contains no Texture reference"
@@ -721,22 +559,11 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     assert_eq!(unsafe { (*loaded_mesh).anim_frames }, 1);
     assert_eq!(unsafe { (*loaded_mesh).and_flags }, 0xFFFF_FF00);
     assert_eq!(unsafe { (*loaded_mesh).or_flags }, 0x80);
-    let loaded_sequence =
-        unsafe { values::<FMeshAnimSeq>(ptr::addr_of!((*loaded_mesh).anim_seqs)) }[0];
-    assert_eq!(
-        text(restored, i32::from_ne_bytes(loaded_sequence.name)),
-        "WalkCycle"
-    );
-    assert_eq!(
-        text(restored, i32::from_ne_bytes(loaded_sequence.group)),
-        "Movement"
-    );
-    let loaded_notify =
-        unsafe { values::<FMeshAnimNotify>(ptr::addr_of!(loaded_sequence.notifys)) }[0];
-    assert_eq!(
-        text(restored, i32::from_ne_bytes(loaded_notify.function)),
-        "StepNotify"
-    );
+    let loaded_sequence = unsafe { values::<FMeshAnimSeq>(ptr::addr_of!((*loaded_mesh).anim_seqs)) }[0];
+    assert_eq!(text(restored, i32::from_ne_bytes(loaded_sequence.name)), "WalkCycle");
+    assert_eq!(text(restored, i32::from_ne_bytes(loaded_sequence.group)), "Movement");
+    let loaded_notify = unsafe { values::<FMeshAnimNotify>(ptr::addr_of!(loaded_sequence.notifys)) }[0];
+    assert_eq!(text(restored, i32::from_ne_bytes(loaded_notify.function)), "StepNotify");
     assert_eq!(loaded_notify.time, 0.375);
     assert_eq!(
         unsafe { (*loaded_lod).lod_min_verts },
@@ -775,24 +602,13 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     let restored_wedges = unsafe { values::<FMeshWedge>(ptr::addr_of!((*loaded_lod).wedges)) };
     assert_eq!(restored_wedges[2].i_vertex, 2);
     assert_eq!(restored_wedges[2].tex_uv.v, 6);
-    let restored_material =
-        unsafe { values::<FMeshMaterial>(ptr::addr_of!((*loaded_lod).materials)) }[0];
+    let restored_material = unsafe { values::<FMeshMaterial>(ptr::addr_of!((*loaded_lod).materials)) }[0];
     assert_eq!(restored_material.poly_flags, 0x80);
     assert_eq!(restored_material.texture_index, -1);
-    assert_eq!(
-        unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).collapse_point_thus)) },
-        [1, 2, 2]
-    );
-    assert_eq!(
-        unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).face_level)) },
-        [1]
-    );
-    assert_eq!(
-        unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).collapse_wedge_thus)) },
-        [1, 2, 2]
-    );
-    let restored_special_face =
-        unsafe { values::<FMeshFace>(ptr::addr_of!((*loaded_lod).special_faces)) }[0];
+    assert_eq!(unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).collapse_point_thus)) }, [1, 2, 2]);
+    assert_eq!(unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).face_level)) }, [1]);
+    assert_eq!(unsafe { values::<u16>(ptr::addr_of!((*loaded_lod).collapse_wedge_thus)) }, [1, 2, 2]);
+    let restored_special_face = unsafe { values::<FMeshFace>(ptr::addr_of!((*loaded_lod).special_faces)) }[0];
     assert_eq!(restored_special_face.i_wedge, [0, 1, 2]);
     assert_eq!(unsafe { (*loaded_lod).mesh_scale_max }, 1.25);
     assert_eq!(unsafe { (*loaded_lod).lod_strength }, 0.75);
@@ -807,14 +623,8 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     let mesh_vertices = unsafe { ptr::addr_of_mut!((*loaded_mesh).verts) };
     let mesh_vertices_slots = unsafe {
         LazyArraySlots {
-            array: lazy_array(
-                mesh_vertices.cast(),
-                generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET,
-            ),
-            loader: mesh_vertices
-                .cast::<u8>()
-                .add(generated::TLazyMeshVerts::FLAZYLOADER_OFFSET)
-                .cast(),
+            array: lazy_array(mesh_vertices.cast(), generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET),
+            loader: mesh_vertices.cast::<u8>().add(generated::TLazyMeshVerts::FLAZYLOADER_OFFSET).cast(),
             saved_archive: ptr::addr_of_mut!((*mesh_vertices).saved_ar),
             saved_position: ptr::addr_of_mut!((*mesh_vertices).saved_pos),
         }
@@ -822,30 +632,18 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     assert!(unsafe { mesh_vertices_slots.saved_position.read_unaligned() } > 0);
     unsafe { lazy_array::lazy_array_load(restored, mesh_vertices_slots) }
         .expect("load Mesh source after another export moved the linker cursor");
-    assert_eq!(
-        unsafe { values::<u32>(mesh_vertices_slots.array) },
-        [0x1122_3344, 0x5566_7788, 0x99AA_BBCC]
-    );
+    assert_eq!(unsafe { values::<u32>(mesh_vertices_slots.array) }, [0x1122_3344, 0x5566_7788, 0x99AA_BBCC]);
     let lod_vertices = unsafe { ptr::addr_of_mut!((*loaded_lod_mesh).verts) };
     let lod_vertices_slots = unsafe {
         LazyArraySlots {
-            array: lazy_array(
-                lod_vertices.cast(),
-                generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET,
-            ),
-            loader: lod_vertices
-                .cast::<u8>()
-                .add(generated::TLazyMeshVerts::FLAZYLOADER_OFFSET)
-                .cast(),
+            array: lazy_array(lod_vertices.cast(), generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET),
+            loader: lod_vertices.cast::<u8>().add(generated::TLazyMeshVerts::FLAZYLOADER_OFFSET).cast(),
             saved_archive: ptr::addr_of_mut!((*lod_vertices).saved_ar),
             saved_position: ptr::addr_of_mut!((*lod_vertices).saved_pos),
         }
     };
     let saved_archive = unsafe { lod_vertices_slots.saved_archive.read_unaligned() };
-    assert!(
-        !saved_archive.is_null(),
-        "remapped LodMesh vertices remain attached to their package linker"
-    );
+    assert!(!saved_archive.is_null(), "remapped LodMesh vertices remain attached to their package linker");
     let linker = unsafe {
         saved_archive
             .cast::<u8>()
@@ -861,20 +659,11 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     unsafe { lazy_array::lazy_array_unload(restored, lod_vertices_slots, None) }
         .expect("unload trivial packed vertices through the canonical lazy policy");
     let position_after_unload = unsafe { lod_vertices_slots.saved_position.read_unaligned() };
-    assert!(
-        position_after_unload > 0,
-        "lazy-enabled unloading restores the positive source position"
-    );
+    assert!(position_after_unload > 0, "lazy-enabled unloading restores the positive source position");
     let vertices_after_unload = unsafe {
-        values::<u32>(lazy_array(
-            lod_vertices.cast(),
-            generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET,
-        ))
+        values::<u32>(lazy_array(lod_vertices.cast(), generated::TLazyMeshVerts::TARRAY_FMESHVERT_OFFSET))
     };
-    assert!(
-        vertices_after_unload.is_empty(),
-        "lazy-enabled unloading releases resident vertices"
-    );
+    assert!(vertices_after_unload.is_empty(), "lazy-enabled unloading releases resident vertices");
     assert_eq!(
         unsafe { ptr::read_unaligned(ptr::addr_of!((*linker).lazy_loaders.num)) },
         loaders_before,
@@ -891,32 +680,24 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
     unsafe { lazy_array::lazy_array_destroy(restored, lod_vertices_slots) }
         .expect("destroy the lazy source registration before object teardown");
     assert!(unsafe { lod_vertices_slots.saved_archive.read_unaligned() }.is_null());
-    assert_eq!(
-        unsafe { lod_vertices_slots.saved_position.read_unaligned() },
-        0
-    );
+    assert_eq!(unsafe { lod_vertices_slots.saved_position.read_unaligned() }, 0);
     assert_eq!(
         unsafe { ptr::read_unaligned(ptr::addr_of!((*linker).lazy_loaders.num)) },
         loaders_before - 1,
         "lazy destruction removes exactly this measured loader identity"
     );
-    restored_owner
-        .shutdown()
-        .expect("destroy linker-backed mesh graph");
+    restored_owner.shutdown().expect("destroy linker-backed mesh graph");
 
     // A valid export can defer a malformed array body until linker destruction.
     // Corrupt the compact count, not its skip boundary, so ordinary loading must
     // retain the real source and final teardown must report the delayed error.
     let mut malformed_bytes = std::fs::read(&package_path).expect("read saved mesh package");
-    malformed_bytes
-        [usize::try_from(triangle_saved_position).expect("positive triangle body offset")] = 0x81;
+    malformed_bytes[usize::try_from(triangle_saved_position).expect("positive triangle body offset")] = 0x81;
     let malformed_dir = root.join("Malformed");
     std::fs::create_dir_all(&malformed_dir).expect("create malformed package artifact directory");
     let malformed_path = malformed_dir.join("MeshArchive.u");
-    std::fs::write(&malformed_path, malformed_bytes)
-        .expect("write malformed compact negative count");
-    let malformed_owner =
-        EngineOwner::new(options(&root)).expect("initialize malformed-source owner");
+    std::fs::write(&malformed_path, malformed_bytes).expect("write malformed compact negative count");
+    let malformed_owner = EngineOwner::new(options(&root)).expect("initialize malformed-source owner");
     let malformed = malformed_owner.access();
     malformed.set_process_mode(CoreProcessMode {
         is_client: true,
@@ -928,19 +709,15 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         .expect("open genuine Engine metadata in malformed-source owner");
     unsafe { malformed.load_package(&malformed_path, metadata_flags) }
         .expect("open package without reading its deferred triangle body");
-    let malformed_mesh = unsafe {
-        malformed.static_load_object(malformed_mesh_class, ptr::null_mut(), &mesh_path, 1)
-    }
-    .expect("load ordinary fields while leaving malformed triangles deferred")
-    .cast::<UMesh>();
+    let malformed_mesh =
+        unsafe { malformed.static_load_object(malformed_mesh_class, ptr::null_mut(), &mesh_path, 1) }
+            .expect("load ordinary fields while leaving malformed triangles deferred")
+            .cast::<UMesh>();
     let malformed_archive = unsafe { (*malformed_mesh).tris.saved_ar };
     assert!(!malformed_archive.is_null());
     assert!(unsafe { (*malformed_mesh).tris.saved_pos } > 0);
     let malformed_linker = unsafe {
-        malformed_archive
-            .cast::<u8>()
-            .sub(generated::ULinkerLoad::FARCHIVE_OFFSET)
-            .cast::<UObject>()
+        malformed_archive.cast::<u8>().sub(generated::ULinkerLoad::FARCHIVE_OFFSET).cast::<UObject>()
     };
     let malformed_linker_index = unsafe { (*malformed_linker).index };
     unsafe { malformed.delete_object(malformed_linker) }
@@ -955,10 +732,7 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
                 ptr::addr_of!((*malformed_mesh).verts.saved_ar),
                 ptr::addr_of!((*malformed_mesh).verts.saved_pos),
             ),
-            (
-                ptr::addr_of!((*malformed_mesh).tris.saved_ar),
-                ptr::addr_of!((*malformed_mesh).tris.saved_pos),
-            ),
+            (ptr::addr_of!((*malformed_mesh).tris.saved_ar), ptr::addr_of!((*malformed_mesh).tris.saved_pos)),
             (
                 ptr::addr_of!((*malformed_mesh).connects.saved_ar),
                 ptr::addr_of!((*malformed_mesh).connects.saved_pos),
@@ -976,7 +750,5 @@ fn canonical_mesh_and_lod_mesh_archive_geometry_references_and_remapping() {
         );
         assert_eq!(unsafe { position.read_unaligned() }, 0);
     }
-    malformed_owner
-        .shutdown()
-        .expect("destroy surviving mesh after failed source teardown");
+    malformed_owner.shutdown().expect("destroy surviving mesh after failed source teardown");
 }

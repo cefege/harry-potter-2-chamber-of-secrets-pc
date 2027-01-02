@@ -77,13 +77,11 @@ pub struct Hp2PawnNativeAiServices {
     /// `Actors.Num()`.
     pub level_actor_count: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
     /// `Actors(index)`.
-    pub level_actor:
-        unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
+    pub level_actor: unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
     /// `Engine->Client->Viewports.Num()`.
     pub viewport_count: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
     /// `Engine->Client->Viewports(index)->Actor`.
-    pub viewport_actor:
-        unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
+    pub viewport_actor: unsafe extern "C" fn(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32,
     /// `bNetTemporary`.
     pub actor_net_temporary: unsafe extern "C" fn(actor: *mut c_void, out: *mut i32) -> i32,
     /// `bProjTarget`.
@@ -99,12 +97,8 @@ pub struct Hp2PawnNativeAiServices {
     /// `APawn::LineOfSightTo(other, show_self)`: out-of-line member, forwards to
     /// pawn sense. `show_self` is the C++ `bShowSelf` default-argument value, passed
     /// explicitly since the leaf has no default.
-    pub line_of_sight_to: unsafe extern "C" fn(
-        pawn: *mut c_void,
-        other: *mut c_void,
-        show_self: i32,
-        out: *mut i32,
-    ) -> i32,
+    pub line_of_sight_to:
+        unsafe extern "C" fn(pawn: *mut c_void, other: *mut c_void, show_self: i32, out: *mut i32) -> i32,
     /// `ULevel::SingleLineCheck(hit, source, end, start, trace, extent)`.
     /// `hit` is `FCheckResult`; `end`, `start` and `extent` point at `FVector`.
     pub single_line_check: unsafe extern "C" fn(
@@ -119,8 +113,7 @@ pub struct Hp2PawnNativeAiServices {
     /// `eventLongFall()`.
     pub event_long_fall: unsafe extern "C" fn(pawn: *mut c_void) -> i32,
     /// Public `AActor::TestCanSeeMe(viewer)`, retaining its nested native guard.
-    pub test_can_see_me:
-        unsafe extern "C" fn(actor: *mut c_void, viewer: *mut c_void, out: *mut i32) -> i32,
+    pub test_can_see_me: unsafe extern "C" fn(actor: *mut c_void, viewer: *mut c_void, out: *mut i32) -> i32,
     /// `GetLevel()->ReachSpecs.Num()`.
     pub reach_spec_count: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
     /// `GetLevel()->ReachSpecs(index)`: `start`/`end` receive `FReachSpec::Start`/`End`,
@@ -148,15 +141,8 @@ unsafe fn actor_of(pawn: *mut APawn) -> *mut AActor {
 ///
 /// # Safety
 /// The service must be a valid table.
-unsafe fn rotation_vector(
-    svc: &Hp2PawnNativeAiServices,
-    rot: *const FRotator,
-) -> PawnResult<FVector> {
-    let mut out = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+unsafe fn rotation_vector(svc: &Hp2PawnNativeAiServices, rot: *const FRotator) -> PawnResult<FVector> {
+    let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
     unsafe {
         checked((svc.rotation_vector)(rot.cast(), (&raw mut out).cast()))?;
     }
@@ -165,20 +151,12 @@ unsafe fn rotation_vector(
 
 /// `origin + scale * dir`: inline `operator*` then `operator+`, so unfused.
 fn along(origin: FVector, scale: f32, dir: FVector) -> FVector {
-    FVector {
-        x: origin.x + scale * dir.x,
-        y: origin.y + scale * dir.y,
-        z: origin.z + scale * dir.z,
-    }
+    FVector { x: origin.x + scale * dir.x, y: origin.y + scale * dir.y, z: origin.z + scale * dir.z }
 }
 
 /// `spot - FVector(0,0,down)`: inline `operator-`.
 fn drop_z(spot: FVector, down: f32) -> FVector {
-    FVector {
-        x: spot.x - 0.0,
-        y: spot.y - 0.0,
-        z: spot.z - down,
-    }
+    FVector { x: spot.x - 0.0, y: spot.y - 0.0, z: spot.z - down }
 }
 
 /// `GetLevel()->SingleLineCheck(Hit, this, end, start, TRACE_VisBlocking, extent)`.
@@ -248,10 +226,7 @@ pub unsafe fn test_can_see_me(
 ///
 /// # Safety
 /// `actor` must point to a live `AActor` in a live level.
-pub unsafe fn player_can_see_me(
-    svc: &Hp2PawnNativeAiServices,
-    actor: *mut AActor,
-) -> PawnResult<bool> {
+pub unsafe fn player_can_see_me(svc: &Hp2PawnNativeAiServices, actor: *mut AActor) -> PawnResult<bool> {
     unsafe {
         let level = (*actor).x_level;
         let net_mode = native_value!(svc.level_net_mode, level);
@@ -378,11 +353,7 @@ impl TargetOps for Hp2PawnNativeAiServices {
 ///
 /// # Safety
 /// `pawn` and `next` must point to live `APawn`s in a live level.
-unsafe fn team_allows<O: TargetOps>(
-    svc: &O,
-    pawn: *mut APawn,
-    next: *mut APawn,
-) -> Result<bool, O::Error> {
+unsafe fn team_allows<O: TargetOps>(svc: &O, pawn: *mut APawn, next: *mut APawn) -> Result<bool, O::Error> {
     unsafe {
         let info = (*pawn).player_replication_info;
         let next_info = (*next).player_replication_info;
@@ -416,9 +387,7 @@ unsafe fn consider_target<O: TargetOps>(
                 // `appSqrt` takes and returns double.
                 fire_dist = (fire_dist as f64).sqrt() as f32;
                 new_aim /= fire_dist;
-                if new_aim > *best_aim
-                    && svc.line_of_sight(pawn, target)?
-                {
+                if new_aim > *best_aim && svc.line_of_sight(pawn, target)? {
                     *best_aim = new_aim;
                     *best_dist = fire_dist;
                     return Ok(true);
@@ -449,8 +418,12 @@ pub unsafe fn pick_target(
 /// # Safety
 /// Same live actor/output contract as `pick_target`; query operations are genuine.
 pub unsafe fn pick_target_with<O: TargetOps>(
-    svc: &O, pawn: *mut APawn, best_aim: *mut f32, best_dist: *mut f32,
-    fire_dir: FVector, proj_start: FVector,
+    svc: &O,
+    pawn: *mut APawn,
+    best_aim: *mut f32,
+    best_dist: *mut f32,
+    fire_dir: FVector,
+    proj_start: FVector,
 ) -> Result<*mut APawn, O::Error> {
     unsafe {
         let level = (*pawn).base.x_level;
@@ -461,15 +434,7 @@ pub unsafe fn pick_target_with<O: TargetOps>(
                 && svc.health(next)? > 0
                 && svc.projectile_target(actor_of(next))?
                 && team_allows(svc, pawn, next)?
-                && consider_target(
-                    svc,
-                    pawn,
-                    actor_of(next),
-                    fire_dir,
-                    proj_start,
-                    best_aim,
-                    best_dist,
-                )?
+                && consider_target(svc, pawn, actor_of(next), fire_dir, proj_start, best_aim, best_dist)?
             {
                 pick = next;
             }
@@ -499,8 +464,12 @@ pub unsafe fn pick_any_target(
 /// # Safety
 /// Same live actor/output contract as `pick_any_target`; query operations are genuine.
 pub unsafe fn pick_any_target_with<O: TargetOps>(
-    svc: &O, pawn: *mut APawn, best_aim: *mut f32, best_dist: *mut f32,
-    fire_dir: FVector, proj_start: FVector,
+    svc: &O,
+    pawn: *mut APawn,
+    best_aim: *mut f32,
+    best_dist: *mut f32,
+    fire_dir: FVector,
+    proj_start: FVector,
 ) -> Result<*mut AActor, O::Error> {
     unsafe {
         let mut pick = null_mut::<AActor>();
@@ -530,8 +499,11 @@ pub unsafe fn pick_any_target_with<O: TargetOps>(
 /// `pawn` must point to a live `APawn` in a live level pawn list.
 pub unsafe fn add_pawn(svc: &Hp2PawnNativeAiServices, pawn: *mut APawn) -> PawnResult<()> {
     unsafe {
-        add_pawn_with(pawn, |level| Ok(native_value!(svc.level_pawn_list, level)),
-            |level, head| checked((svc.set_level_pawn_list)(level, head)))
+        add_pawn_with(
+            pawn,
+            |level| Ok(native_value!(svc.level_pawn_list, level)),
+            |level, head| checked((svc.set_level_pawn_list)(level, head)),
+        )
     }
 }
 
@@ -565,8 +537,11 @@ pub unsafe fn add_pawn_with<E>(
 /// `pawn` must point to a live `APawn` in a live level.
 pub unsafe fn remove_pawn(svc: &Hp2PawnNativeAiServices, pawn: *mut APawn) -> PawnResult<()> {
     unsafe {
-        remove_pawn_with(pawn, |level| Ok(native_value!(svc.level_pawn_list, level)),
-            |level, head| checked((svc.set_level_pawn_list)(level, head)))
+        remove_pawn_with(
+            pawn,
+            |level| Ok(native_value!(svc.level_pawn_list, level)),
+            |level, head| checked((svc.set_level_pawn_list)(level, head)),
+        )
     }
 }
 
@@ -611,7 +586,8 @@ pub unsafe fn stop_waiting(svc: &Hp2PawnNativeAiServices, pawn: *mut APawn) -> P
 /// # Safety
 /// Pawn and its execution frame remain live.
 pub unsafe fn stop_waiting_with<E>(
-    pawn: *mut APawn, latent_action: impl FnOnce() -> Result<i32, E>,
+    pawn: *mut APawn,
+    latent_action: impl FnOnce() -> Result<i32, E>,
 ) -> Result<(), E> {
     unsafe {
         if latent_action()? == EPOLL_SLEEP {
@@ -626,7 +602,9 @@ pub unsafe fn stop_waiting_with<E>(
 /// # Safety
 /// `pawn` must point to a live `APawn`.
 pub unsafe fn wait_for_landing(svc: &Hp2PawnNativeAiServices, pawn: *mut APawn) -> PawnResult<()> {
-    unsafe { wait_for_landing_with(pawn, |actor, action| checked((svc.set_state_latent_action)(actor, action))) }
+    unsafe {
+        wait_for_landing_with(pawn, |actor, action| checked((svc.set_state_latent_action)(actor, action)))
+    }
 }
 
 /// Source landing timer initialization and conditional latent poll publication.
@@ -634,7 +612,8 @@ pub unsafe fn wait_for_landing(svc: &Hp2PawnNativeAiServices, pawn: *mut APawn) 
 /// # Safety
 /// Pawn is live; publication writes its actual execution frame.
 pub unsafe fn wait_for_landing_with<E>(
-    pawn: *mut APawn, set_latent: impl FnOnce(*mut c_void, i32) -> Result<(), E>,
+    pawn: *mut APawn,
+    set_latent: impl FnOnce(*mut c_void, i32) -> Result<(), E>,
 ) -> Result<(), E> {
     unsafe {
         let actor = actor_of(pawn);
@@ -657,9 +636,12 @@ pub unsafe fn poll_wait_for_landing(
     result: *const f32,
 ) -> PawnResult<()> {
     unsafe {
-        poll_wait_for_landing_with(pawn, result,
+        poll_wait_for_landing_with(
+            pawn,
+            result,
             |actor, action| checked((svc.set_state_latent_action)(actor, action)),
-            |pawn| checked((svc.event_long_fall)(pawn)))
+            |pawn| checked((svc.event_long_fall)(pawn)),
+        )
     }
 }
 
@@ -668,7 +650,8 @@ pub unsafe fn poll_wait_for_landing(
 /// # Safety
 /// Pawn/frame are live; delta is readable only when physics is Falling.
 pub unsafe fn poll_wait_for_landing_with<E>(
-    pawn: *mut APawn, result: *const f32,
+    pawn: *mut APawn,
+    result: *const f32,
     set_latent: impl FnOnce(*mut c_void, i32) -> Result<(), E>,
     long_fall: impl FnOnce(*mut c_void) -> Result<(), E>,
 ) -> Result<(), E> {
@@ -699,7 +682,10 @@ pub unsafe fn find_stair_rotation(
 ) -> PawnResult<i32> {
     unsafe {
         find_stair_rotation_with(
-            pawn, delta_time, hit, |rot| rotation_vector(svc, &raw const rot),
+            pawn,
+            delta_time,
+            hit,
+            |rot| rotation_vector(svc, &raw const rot),
             |pawn, hit, end, start, extent| trace(svc, pawn, hit, end, start, extent),
         )
     }
@@ -710,7 +696,9 @@ pub unsafe fn find_stair_rotation(
 /// # Safety
 /// Pawn/world and writable hit storage remain live through all queries.
 pub unsafe fn find_stair_rotation_with<E>(
-    pawn: *mut APawn, delta_time: f32, hit: *mut FCheckResult,
+    pawn: *mut APawn,
+    delta_time: f32,
+    hit: *mut FCheckResult,
     rotation_vector: impl FnOnce(FRotator) -> Result<FVector, E>,
     mut trace: impl FnMut(*mut APawn, *mut FCheckResult, FVector, FVector, FVector) -> Result<(), E>,
 ) -> Result<i32, E> {
@@ -726,27 +714,11 @@ pub unsafe fn find_stair_rotation_with<E>(
         let base_eye = (*pawn).base_eye_height;
         let height = (*actor).collision_height + base_eye;
         let radius = (*actor).collision_radius;
-        let slice = FVector {
-            x: radius,
-            y: radius,
-            z: 1.0,
-        };
-        let no_extent = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let look = FRotator {
-            pitch: 0,
-            yaw: (*pawn).view_rotation.yaw,
-            roll: (*pawn).view_rotation.roll,
-        };
+        let slice = FVector { x: radius, y: radius, z: 1.0 };
+        let no_extent = FVector { x: 0.0, y: 0.0, z: 0.0 };
+        let look = FRotator { pitch: 0, yaw: (*pawn).view_rotation.yaw, roll: (*pawn).view_rotation.roll };
         let dir = rotation_vector(look)?;
-        let eye = FVector {
-            x: location.x + 0.0,
-            y: location.y + 0.0,
-            z: location.z + base_eye,
-        };
+        let eye = FVector { x: location.x + 0.0, y: location.y + 0.0, z: location.z + base_eye };
 
         trace(pawn, hit, along(eye, 2.0 * height, dir), eye, slice)?;
         let dist = 2.0 * height * (*hit).time;
@@ -798,8 +770,7 @@ pub unsafe fn find_stair_rotation_with<E>(
             // `::Min(1.f, RotRate*deltaTime)`: `fcsel ge`, so NaN keeps `scaled`.
             rot_rate = if 1.0 <= scaled { 1.0 } else { scaled };
             stair_rot = ((*pawn).view_rotation.pitch as f32)
-                .mul_add(1.0 - rot_rate, stair_rot as f32 * rot_rate)
-                as i32;
+                .mul_add(1.0 - rot_rate, stair_rot as f32 * rot_rate) as i32;
         }
         Ok(stair_rot)
     }

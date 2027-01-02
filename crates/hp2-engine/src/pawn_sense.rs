@@ -47,12 +47,8 @@ pub const NAME_SPECIAL_HANDLING: u32 = 1;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Hp2PawnSenseServices {
-    pub fast_line_check: unsafe extern "C" fn(
-        level: *mut c_void,
-        a: *const c_void,
-        b: *const c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub fast_line_check:
+        unsafe extern "C" fn(level: *mut c_void, a: *const c_void, b: *const c_void, out: *mut i32) -> i32,
     pub single_line_check: unsafe extern "C" fn(
         level: *mut c_void,
         source: *mut c_void,
@@ -65,28 +61,21 @@ pub struct Hp2PawnSenseServices {
     pub app_frand: unsafe extern "C" fn(out: *mut f32) -> i32,
     pub set_physics: unsafe extern "C" fn(actor: *mut c_void, phys: u8) -> i32,
     pub is_probing: unsafe extern "C" fn(obj: *mut c_void, name: u32, out: *mut i32) -> i32,
-    pub event_hear_noise:
-        unsafe extern "C" fn(pawn: *mut c_void, loudness: f32, noise: *mut c_void) -> i32,
+    pub event_hear_noise: unsafe extern "C" fn(pawn: *mut c_void, loudness: f32, noise: *mut c_void) -> i32,
     pub event_enemy_not_visible: unsafe extern "C" fn(pawn: *mut c_void) -> i32,
     pub event_touch: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void) -> i32,
     pub safe_normal: unsafe extern "C" fn(v: *const c_void, out: *mut c_void) -> i32,
     pub vector_rotation: unsafe extern "C" fn(v: *const c_void, out: *mut c_void) -> i32,
     pub rotation_vector: unsafe extern "C" fn(rot: *const c_void, out: *mut c_void) -> i32,
     pub is_a: unsafe extern "C" fn(obj: *mut c_void, class_kind: u32, out: *mut i32) -> i32,
-    pub is_a_class_of:
-        unsafe extern "C" fn(obj: *mut c_void, other: *mut c_void, out: *mut i32) -> i32,
+    pub is_a_class_of: unsafe extern "C" fn(obj: *mut c_void, other: *mut c_void, out: *mut i32) -> i32,
     pub level_pawn_head: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
     pub level_team_game: unsafe extern "C" fn(level: *mut c_void, out: *mut i32) -> i32,
     pub level_time: unsafe extern "C" fn(level: *mut c_void, out: *mut f32) -> i32,
-    pub teams_differ:
-        unsafe extern "C" fn(pri_a: *mut c_void, pri_b: *mut c_void, out: *mut i32) -> i32,
+    pub teams_differ: unsafe extern "C" fn(pri_a: *mut c_void, pri_b: *mut c_void, out: *mut i32) -> i32,
     pub zone_default_gravity_z: unsafe extern "C" fn(zone: *mut c_void, out: *mut f32) -> i32,
-    pub actor_reachable: unsafe extern "C" fn(
-        pawn: *mut c_void,
-        other: *mut c_void,
-        know_visible: i32,
-        out: *mut i32,
-    ) -> i32,
+    pub actor_reachable:
+        unsafe extern "C" fn(pawn: *mut c_void, other: *mut c_void, know_visible: i32, out: *mut i32) -> i32,
     pub find_path_toward: unsafe extern "C" fn(
         pawn: *mut c_void,
         goal: *mut c_void,
@@ -104,12 +93,8 @@ pub struct Hp2PawnSenseServices {
         other: *mut c_void,
         out: *mut i32,
     ) -> i32,
-    pub line_of_sight_to: unsafe extern "C" fn(
-        pawn: *mut c_void,
-        other: *mut c_void,
-        show_self: i32,
-        out: *mut u32,
-    ) -> i32,
+    pub line_of_sight_to:
+        unsafe extern "C" fn(pawn: *mut c_void, other: *mut c_void, show_self: i32, out: *mut u32) -> i32,
 }
 
 /// Stored once by [`publish_services`]; lets other slices' leaves call the
@@ -156,11 +141,7 @@ impl Hp2PawnSenseServices {
         trace: u32,
         extent: *const c_void,
     ) -> PawnResult<()> {
-        unsafe {
-            checked((self.single_line_check)(
-                level, source, hit, end, start, trace, extent,
-            ))
-        }
+        unsafe { checked((self.single_line_check)(level, source, hit, end, start, trace, extent)) }
     }
     unsafe fn app_frand(&self) -> PawnResult<f32> {
         unsafe {
@@ -259,12 +240,7 @@ impl Hp2PawnSenseServices {
     ) -> PawnResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::uninit();
-            checked((self.actor_reachable)(
-                pawn,
-                other,
-                know_visible,
-                out.as_mut_ptr(),
-            ))?;
+            checked((self.actor_reachable)(pawn, other, know_visible, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -278,14 +254,7 @@ impl Hp2PawnSenseServices {
     ) -> PawnResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::uninit();
-            checked((self.find_path_toward)(
-                pawn,
-                goal,
-                single,
-                best_path,
-                clear,
-                out.as_mut_ptr(),
-            ))?;
+            checked((self.find_path_toward)(pawn, goal, single, best_path, clear, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -309,13 +278,7 @@ impl Hp2PawnSenseServices {
     ) -> PawnResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::uninit();
-            checked((self.can_hear)(
-                pawn,
-                noise_loc,
-                loudness,
-                other,
-                out.as_mut_ptr(),
-            ))?;
+            checked((self.can_hear)(pawn, noise_loc, loudness, other, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -327,12 +290,7 @@ impl Hp2PawnSenseServices {
     ) -> PawnResult<u32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::uninit();
-            checked((self.line_of_sight_to)(
-                pawn,
-                other,
-                show_self,
-                out.as_mut_ptr(),
-            ))?;
+            checked((self.line_of_sight_to)(pawn, other, show_self, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -363,25 +321,14 @@ fn dot(a: FVector, b: FVector) -> f32 {
 
 /// `Base + V * S`, contracted: one fused multiply-add per component.
 fn add_scaled(base: FVector, v: FVector, s: f32) -> FVector {
-    FVector {
-        x: v.x.mul_add(s, base.x),
-        y: v.y.mul_add(s, base.y),
-        z: v.z.mul_add(s, base.z),
-    }
+    FVector { x: v.x.mul_add(s, base.x), y: v.y.mul_add(s, base.y), z: v.z.mul_add(s, base.z) }
 }
 
 /// `FVector::SafeNormal()` through the service.
 unsafe fn safe_normal(svc: &Hp2PawnSenseServices, v: FVector) -> PawnResult<FVector> {
     unsafe {
-        let mut out = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        svc.safe_normal(
-            (&v as *const FVector).cast(),
-            (&mut out as *mut FVector).cast(),
-        )?;
+        let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
+        svc.safe_normal((&v as *const FVector).cast(), (&mut out as *mut FVector).cast())?;
         Ok(out)
     }
 }
@@ -389,15 +336,8 @@ unsafe fn safe_normal(svc: &Hp2PawnSenseServices, v: FVector) -> PawnResult<FVec
 /// `FRotator::Vector()` through the service.
 unsafe fn rotation_vector(svc: &Hp2PawnSenseServices, rot: FRotator) -> PawnResult<FVector> {
     unsafe {
-        let mut out = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        svc.rotation_vector(
-            (&rot as *const FRotator).cast(),
-            (&mut out as *mut FVector).cast(),
-        )?;
+        let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
+        svc.rotation_vector((&rot as *const FRotator).cast(), (&mut out as *mut FVector).cast())?;
         Ok(out)
     }
 }
@@ -405,11 +345,7 @@ unsafe fn rotation_vector(svc: &Hp2PawnSenseServices, rot: FRotator) -> PawnResu
 /// `AActor::GetCylinderExtent()` through the service.
 unsafe fn cylinder_extent(_svc: &Hp2PawnSenseServices, actor: *mut AActor) -> PawnResult<FVector> {
     unsafe {
-        let mut out = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
         actor::get_cylinder_extent(&actor::published_services()?, actor, &mut out)?;
         Ok(out)
     }
@@ -450,19 +386,7 @@ unsafe fn trace_line0(
     start: *const FVector,
 ) -> PawnResult<()> {
     unsafe {
-        trace_line(
-            svc,
-            level,
-            source,
-            hit,
-            end,
-            start,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-        )?;
+        trace_line(svc, level, source, hit, end, start, FVector { x: 0.0, y: 0.0, z: 0.0 })?;
         Ok(())
     }
 }
@@ -502,11 +426,7 @@ unsafe fn face_rotation_if_walking(pawn: *mut APawn) {
 ///
 /// # Safety
 /// `pawn` must point to a live `APawn` with valid `MoveTarget` and services.
-pub unsafe fn rotate_toward(
-    svc: &Hp2PawnSenseServices,
-    pawn: *mut APawn,
-    focal: FVector,
-) -> PawnResult<i32> {
+pub unsafe fn rotate_toward(svc: &Hp2PawnSenseServices, pawn: *mut APawn, focal: FVector) -> PawnResult<i32> {
     unsafe {
         if (*pawn).base.physics == PHYS_SPIDER {
             return Ok(1);
@@ -553,12 +473,9 @@ pub unsafe fn move_toward(
         } else if (*pawn).base.physics == PHYS_FALLING {
             // Use air control if low grav.
             let zone = (*pawn).base.region.zone.cast::<AZoneInfo>();
-            if ((*zone).zone_gravity.z as f64)
-                > 0.9 * (svc.zone_default_gravity_z(zone.cast())? as f64)
-            {
+            if ((*zone).zone_gravity.z as f64) > 0.9 * (svc.zone_default_gravity_z(zone.cast())? as f64) {
                 direction.z = 0.0;
-                (*pawn).base.acceleration =
-                    vec::scale(safe_normal(svc, direction)?, (*pawn).accel_rate);
+                (*pawn).base.acceleration = vec::scale(safe_normal(svc, direction)?, (*pawn).accel_rate);
                 if (*pawn).base.velocity.z < 0.0 && (*pawn).base.location.z + 100.0 < (*dest).z {
                     face_rotation_if_walking(pawn);
                     return Ok(1);
@@ -598,19 +515,11 @@ pub unsafe fn move_toward(
             && dot(moved, direction) < 0.0
             && direction_sq / 3.0 / 3.0 < moved_sq;
         let arrived_still = direction_sq < 16.0;
-        let arrived = if b_is_moving {
-            arrived_moving
-        } else {
-            arrived_still
-        };
+        let arrived = if b_is_moving { arrived_moving } else { arrived_still };
 
         if arrived && abs_f(direction.z) < max_t(48.0, (*pawn).base.collision_height) {
             if !b_glider {
-                (*pawn).base.acceleration = FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                };
+                (*pawn).base.acceleration = FVector { x: 0.0, y: 0.0, z: 0.0 };
             }
             // May want to try a MoveActor here at some point.
             face_rotation_if_walking(pawn);
@@ -636,10 +545,8 @@ pub unsafe fn move_toward(
         if !(*pawn).move_target.is_null() && svc.is_a((*pawn).move_target, CLASS_PAWN)? != 0 {
             let mt_radius = (*(*pawn).move_target.cast::<AActor>()).collision_radius;
             // CollisionRadius + MoveTarget->CollisionRadius + 0.8 * MeleeRange, in double.
-            let reach = 0.8f64.mul_add(
-                (*pawn).melee_range as f64,
-                ((*pawn).base.collision_radius + mt_radius) as f64,
-            );
+            let reach = 0.8f64
+                .mul_add((*pawn).melee_range as f64, ((*pawn).base.collision_radius + mt_radius) as f64);
             if (distance as f64) < reach {
                 face_rotation_if_walking(pawn);
                 return Ok(1);
@@ -651,10 +558,8 @@ pub unsafe fn move_toward(
             let vel_dir = vec::div((*pawn).base.velocity, speed);
             // Acceleration -= 0.2f * (1 - (Direction|VelDir)) * speed * (VelDir - Direction)
             let k = 0.2f32 * (1.0 - dot(direction, vel_dir)) * speed;
-            (*pawn).base.acceleration = vec::sub(
-                (*pawn).base.acceleration,
-                vec::scale(vec::sub(vel_dir, direction), k),
-            );
+            (*pawn).base.acceleration =
+                vec::sub((*pawn).base.acceleration, vec::scale(vec::sub(vel_dir, direction), k));
         }
 
         if (distance as f64) < 1.4 * ((*pawn).avg_physics_time as f64) * (speed as f64) {
@@ -707,11 +612,8 @@ pub unsafe fn line_of_sight_to(
             if svc.is_a(other.cast(), CLASS_PAWN)? != 0 {
                 let vis = (*other.cast::<APawn>()).visibility as f32 * 0.0078125;
                 let m = (*pawn).sight_radius * min_t(1.0, vis);
-                maxdist_sq = if (*pawn).b_is_player() {
-                    min_t(16000000.0, m * m)
-                } else {
-                    min_t(12000000.0, m * m)
-                };
+                maxdist_sq =
+                    if (*pawn).b_is_player() { min_t(16000000.0, m * m) } else { min_t(12000000.0, m * m) };
             } else {
                 maxdist_sq = (*pawn).sight_radius * (*pawn).sight_radius;
             }
@@ -720,8 +622,8 @@ pub unsafe fn line_of_sight_to(
             }
             // Check field of view.
             let sight_dir = safe_normal(svc, vec::sub((*other).location, (*pawn).base.location))?;
-            (*pawn).stimulus = dot(sight_dir, rotation_vector(svc, (*pawn).base.rotation)?)
-                - (*pawn).peripheral_vision;
+            (*pawn).stimulus =
+                dot(sight_dir, rotation_vector(svc, (*pawn).base.rotation)?) - (*pawn).peripheral_vision;
             if (*pawn).stimulus > 0.0 {
                 (*pawn).stimulus = 0.8f32.mul_add((*pawn).stimulus, 0.2);
             } else {
@@ -730,8 +632,8 @@ pub unsafe fn line_of_sight_to(
             if (*pawn).stimulus <= 0.0 {
                 return Ok(0);
             }
-            let height_mod = abs_f((*other).location.z - (*pawn).base.location.z)
-                / max_t(1.0, (*pawn).skill + 1.0);
+            let height_mod =
+                abs_f((*other).location.z - (*pawn).base.location.z) / max_t(1.0, (*pawn).skill + 1.0);
             dist_sq = height_mod.mul_add(height_mod, dist_sq);
             dist_sq /= (*pawn).stimulus * (*pawn).stimulus;
             if dist_sq > maxdist_sq {
@@ -828,24 +730,10 @@ pub unsafe fn line_of_sight_to(
         let oloc = (*other).location;
         let r = (*other).collision_radius;
         let points = [
-            vec::sub(
-                oloc,
-                FVector {
-                    x: r,
-                    y: -r,
-                    z: 0.0,
-                },
-            ),
+            vec::sub(oloc, FVector { x: r, y: -r, z: 0.0 }),
             vec::add(oloc, FVector { x: r, y: r, z: 0.0 }),
             vec::sub(oloc, FVector { x: r, y: r, z: 0.0 }),
-            vec::add(
-                oloc,
-                FVector {
-                    x: r,
-                    y: -r,
-                    z: 0.0,
-                },
-            ),
+            vec::add(oloc, FVector { x: r, y: -r, z: 0.0 }),
         ];
         let mut imin = 0usize;
         let mut imax = 0usize;
@@ -903,10 +791,7 @@ pub unsafe fn can_hear(
             || !(*other).b_is_player()
             || (*pawn).player_replication_info.is_null()
             || (*other).player_replication_info.is_null()
-            || svc.teams_differ(
-                (*pawn).player_replication_info,
-                (*other).player_replication_info,
-            )? != 0;
+            || svc.teams_differ((*pawn).player_replication_info, (*other).player_replication_info)? != 0;
 
         if team_check {
             if dist_sq > 4000000.0 * loudness * loudness {
@@ -917,8 +802,7 @@ pub unsafe fn can_hear(
             }
             // A loudness of 1.0 is a typical loud noise.
             let perceived = min_t(1200000.0 / dist_sq, 2.0);
-            (*pawn).stimulus =
-                loudness.mul_add(perceived, (*pawn).alertness * min_t(0.5, perceived));
+            (*pawn).stimulus = loudness.mul_add(perceived, (*pawn).alertness * min_t(0.5, perceived));
             if (*pawn).stimulus < (*pawn).hearing_threshold {
                 return Ok(0);
             }
@@ -984,8 +868,7 @@ pub unsafe fn check_noise_hearing(
 
         let this_c = this.cast::<c_void>();
         if !(*owner_ptr).b_is_player()
-            && ((*owner_ptr).enemy.is_null()
-                || !(*(*owner_ptr).enemy.cast::<APawn>()).b_is_player())
+            && ((*owner_ptr).enemy.is_null() || !(*(*owner_ptr).enemy.cast::<APawn>()).b_is_player())
         {
             // Non-player related noise: inform only others of the same class.
             let mut next = svc.level_pawn_head((*this).x_level)?.cast::<APawn>();
@@ -1082,7 +965,9 @@ pub unsafe fn pick_wall_adjust(
 /// # Safety
 /// Pawn/world and the single retained hit record remain live through all callbacks.
 pub(crate) unsafe fn pick_wall_adjust_with(
-    svc: &Hp2PawnSenseServices, pawn: *mut APawn, hit: *mut FCheckResult,
+    svc: &Hp2PawnSenseServices,
+    pawn: *mut APawn,
+    hit: *mut FCheckResult,
     mut cylinder_extent: impl FnMut(*mut AActor) -> PawnResult<FVector>,
 ) -> PawnResult<i32> {
     unsafe {
@@ -1107,8 +992,8 @@ pub(crate) unsafe fn pick_wall_adjust_with(
 
         if zdiff < (*pawn).base.collision_height {
             // DistDiff = (Dir|Dir) - CollisionRadius * CollisionRadius
-            let dist_diff = (-(*pawn).base.collision_radius)
-                .mul_add((*pawn).base.collision_radius, dot(dir, dir));
+            let dist_diff =
+                (-(*pawn).base.collision_radius).mul_add((*pawn).base.collision_radius, dot(dir, dir));
             if dist_diff < 0.0 {
                 return Ok(0);
             }
@@ -1116,11 +1001,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
                 && vec::size_squared(dir)
                     < 4.0 * (*pawn).base.collision_height * (*pawn).base.collision_height
             {
-                let mut up = FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: (*pawn).base.collision_height,
-                };
+                let mut up = FVector { x: 0.0, y: 0.0, z: (*pawn).base.collision_height };
                 bcheckup = 1;
                 if (*pawn).base.location.z < (*pawn).destination.z {
                     bcheckup = -1;
@@ -1174,11 +1055,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
                     return Ok(0);
                 }
             } else if zdiff > 0.0 {
-                let up = FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: (*pawn).base.collision_height,
-                };
+                let up = FVector { x: 0.0, y: 0.0, z: (*pawn).base.collision_height };
                 let ext = cylinder_extent(this)?;
                 trace_line(
                     svc,
@@ -1197,11 +1074,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
         }
 
         // Look left and right.
-        let mut left = FVector {
-            x: dir.y,
-            y: -dir.x,
-            z: 0.0,
-        };
+        let mut left = FVector { x: dir.y, y: -dir.x, z: 0.0 };
         let mut bcheckright = 0;
         let mut check_left = vec::scale(vec::scale(left, 1.42), (*pawn).base.collision_radius);
         trace_line0(
@@ -1237,11 +1110,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
         if (*pawn).b_is_player() && (*pawn).base.physics == PHYS_WALKING && (*pawn).b_can_jump() {
             // Try step up first.
             bcheckstepup = 1;
-            let up = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 48.0,
-            };
+            let up = FVector { x: 0.0, y: 0.0, z: 48.0 };
             let ext = cylinder_extent(this)?;
             trace_line(
                 svc,
@@ -1367,11 +1236,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
             if bcheckstepup != 0 || !(*pawn).b_can_jump() {
                 return Ok(0);
             }
-            let up = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 48.0,
-            };
+            let up = FVector { x: 0.0, y: 0.0, z: 48.0 };
             let ext = cylinder_extent(this)?;
             trace_line(
                 svc,
@@ -1418,11 +1283,7 @@ pub(crate) unsafe fn pick_wall_adjust_with(
                 }
             }
         } else {
-            let mut up = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: (*pawn).base.collision_height,
-            };
+            let mut up = FVector { x: 0.0, y: 0.0, z: (*pawn).base.collision_height };
             if bcheckup != 1 {
                 let ext = cylinder_extent(this)?;
                 trace_line(
@@ -1513,11 +1374,7 @@ pub unsafe fn get_net_priority(
             let rvel = (*recent).velocity;
             let s = 0.5f32.mul_add(lag, time);
             let h = 0.5f32 * lag;
-            let a = FVector {
-                x: rloc.x + s * rvel.x,
-                y: rloc.y + s * rvel.y,
-                z: rloc.z + s * rvel.z,
-            };
+            let a = FVector { x: rloc.x + s * rvel.x, y: rloc.y + s * rvel.y, z: rloc.z + s * rvel.z };
             let b = FVector {
                 x: (*pawn).base.location.x + h * (*pawn).base.velocity.x,
                 y: (*pawn).base.location.y + h * (*pawn).base.velocity.y,
@@ -1546,9 +1403,7 @@ pub unsafe fn handle_special(
 ) -> PawnResult<()> {
     unsafe {
         let real_path = *best_path;
-        let mut new_path = svc
-            .event_special_handling((*best_path).cast(), pawn.cast())?
-            .cast::<AActor>();
+        let mut new_path = svc.event_special_handling((*best_path).cast(), pawn.cast())?.cast::<AActor>();
         *best_path = new_path;
         if new_path.is_null() {
             return Ok(());
@@ -1561,9 +1416,8 @@ pub unsafe fn handle_special(
             (*pawn).special_goal = (*best_path).cast();
             if svc.actor_reachable(pawn.cast(), (*best_path).cast(), 0)? != 0 {
                 if svc.is_probing((*best_path).cast(), NAME_SPECIAL_HANDLING)? != 0 {
-                    let returned = svc
-                        .event_special_handling((*best_path).cast(), pawn.cast())?
-                        .cast::<AActor>();
+                    let returned =
+                        svc.event_special_handling((*best_path).cast(), pawn.cast())?.cast::<AActor>();
                     if returned.is_null() {
                         *best_path = std::ptr::null_mut();
                     } else if *best_path != returned {

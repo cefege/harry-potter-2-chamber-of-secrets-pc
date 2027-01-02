@@ -1,10 +1,10 @@
 //! Canonical Rust Level single-check operations shared by Level and Actor policies.
 
 use crate::{actor, collision_owner};
-use hp2_abi::engine::generated::{AActor, FCheckResult, ULevel, UModel};
 use hp2_abi::FVector;
-use std::ffi::c_void;
+use hp2_abi::engine::generated::{AActor, FCheckResult, ULevel, UModel};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
+use std::ffi::c_void;
 const TRACE_BLOCK_ACTORS: u32 = 0x01;
 const TRACE_MOVERS: u32 = 0x02;
 const TRACE_LEVEL: u32 = 0x04;
@@ -103,7 +103,11 @@ pub(crate) trait MultiLineOps {
         flags: u32,
     ) -> Result<*mut FCheckResult, Self::Error>;
     unsafe fn is_mover(&mut self, actor: *mut AActor) -> Result<bool, Self::Error>;
-    unsafe fn alloc_results(&mut self, memory: *mut c_void, count: usize) -> Result<*mut FCheckResult, Self::Error>;
+    unsafe fn alloc_results(
+        &mut self,
+        memory: *mut c_void,
+        count: usize,
+    ) -> Result<*mut FCheckResult, Self::Error>;
 }
 
 /// Runs the native world/actor merge, mover tie adjustment, and hit ordering.
@@ -143,14 +147,17 @@ pub(crate) unsafe fn multi_line_check_with_ops<O: MultiLineOps>(
             let mover = unsafe { ops.is_mover((*link).actor.cast())? };
             if (check_actors || mover) && (!only_check_movers || mover) {
                 let mut candidate = unsafe { *link };
-                if hit_world && mover && candidate.normal == hits[0].normal
+                if hit_world
+                    && mover
+                    && candidate.normal == hits[0].normal
                     && crate::vec::size_squared(crate::vec::sub(candidate.location, hits[0].location)) < 4.0
                 {
                     let trace_dir = crate::vec::sub(end, start);
                     let trace_dist = crate::vec::size(trace_dir);
                     let trace_dir = crate::vec::div(trace_dir, trace_dist);
                     candidate.location = crate::vec::sub(hits[0].location, crate::vec::scale(trace_dir, 2.0));
-                    candidate.time = crate::vec::size(crate::vec::sub(candidate.location, start)) / trace_dist;
+                    candidate.time =
+                        crate::vec::size(crate::vec::sub(candidate.location, start)) / trace_dist;
                 }
                 candidate.time *= dilation;
                 hits[num_hits] = candidate;
@@ -160,9 +167,13 @@ pub(crate) unsafe fn multi_line_check_with_ops<O: MultiLineOps>(
         }
     }
     hits[..num_hits].sort_unstable_by(|left, right| {
-        if left.time < right.time { std::cmp::Ordering::Less }
-        else if left.time > right.time { std::cmp::Ordering::Greater }
-        else { std::cmp::Ordering::Equal }
+        if left.time < right.time {
+            std::cmp::Ordering::Less
+        } else if left.time > right.time {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
     });
     if num_hits == 0 {
         return Ok(std::ptr::null_mut());
@@ -170,12 +181,11 @@ pub(crate) unsafe fn multi_line_check_with_ops<O: MultiLineOps>(
     let result = unsafe { ops.alloc_results(memory, num_hits)? };
     for (index, hit) in hits[..num_hits].iter().enumerate() {
         let mut node = *hit;
-        node.next = if index + 1 < num_hits {
-            unsafe { result.add(index + 1).cast() }
-        } else {
-            std::ptr::null_mut()
-        };
-        unsafe { result.add(index).write(node); }
+        node.next =
+            if index + 1 < num_hits { unsafe { result.add(index + 1).cast() } } else { std::ptr::null_mut() };
+        unsafe {
+            result.add(index).write(node);
+        }
     }
     Ok(result)
 }
@@ -193,13 +203,21 @@ pub(crate) unsafe fn filter_line_hits_with_ops<O: LineFilterOps>(
         let actor = unsafe { (*check).actor.cast::<AActor>() };
         if source.is_null() || !unsafe { ops.is_owned_by(source, actor)? } {
             if unsafe { ops.is_kind(actor, LineActorKind::LevelInfo)? } {
-                if trace_flags & TRACE_LEVEL != 0 { break; }
+                if trace_flags & TRACE_LEVEL != 0 {
+                    break;
+                }
             } else if unsafe { ops.is_kind(actor, LineActorKind::Mover)? } {
-                if trace_flags & TRACE_MOVERS != 0 { break; }
+                if trace_flags & TRACE_MOVERS != 0 {
+                    break;
+                }
             } else if unsafe { ops.is_kind(actor, LineActorKind::ZoneInfo)? } {
-                if trace_flags & TRACE_ZONE_CHANGES != 0 { break; }
+                if trace_flags & TRACE_ZONE_CHANGES != 0 {
+                    break;
+                }
             } else if !source.is_null() && unsafe { ops.is_blocked_by(source, actor)? } {
-                if trace_flags & TRACE_BLOCK_ACTORS != 0 { break; }
+                if trace_flags & TRACE_BLOCK_ACTORS != 0 {
+                    break;
+                }
             } else if trace_flags & TRACE_OTHERS != 0 {
                 break;
             }
@@ -207,10 +225,15 @@ pub(crate) unsafe fn filter_line_hits_with_ops<O: LineFilterOps>(
         check = unsafe { (*check).next.cast() };
     }
     if check.is_null() {
-        unsafe { (*hit).time = 1.0; (*hit).actor = std::ptr::null_mut(); }
+        unsafe {
+            (*hit).time = 1.0;
+            (*hit).actor = std::ptr::null_mut();
+        }
         Ok(true)
     } else {
-        unsafe { hit.write(*check); }
+        unsafe {
+            hit.write(*check);
+        }
         Ok(false)
     }
 }
@@ -224,13 +247,17 @@ pub(crate) unsafe fn select_point_hit(
     if first.is_null() {
         return true;
     }
-    unsafe { hit.write(*first); }
+    unsafe {
+        hit.write(*first);
+    }
     first = unsafe { (*first).next.cast() };
     while !first.is_null() {
         if crate::vec::size_squared(crate::vec::sub(unsafe { (*first).location }, location))
             < crate::vec::size_squared(crate::vec::sub(unsafe { (*hit).location }, location))
         {
-            unsafe { hit.write(*first); }
+            unsafe {
+                hit.write(*first);
+            }
         }
         first = unsafe { (*first).next.cast() };
     }
@@ -279,9 +306,13 @@ impl MultiLineOps for CanonicalMultiLineOps<'_> {
         extent: FVector,
         flags: u32,
     ) -> RuntimeResult<bool> {
-        if level_info.is_null() { return Ok(true); }
+        if level_info.is_null() {
+            return Ok(true);
+        }
         let model = unsafe { (*self.level).model.cast::<UModel>() };
-        if model.is_null() { return Ok(true); }
+        if model.is_null() {
+            return Ok(true);
+        }
         unsafe { collision_owner::world_line_check(self.access, model, hit, end, start, extent, flags) }
     }
 
@@ -310,11 +341,14 @@ impl MultiLineOps for CanonicalMultiLineOps<'_> {
         unsafe { is_actor_kind(self.access, actor, "Engine.Mover") }
     }
 
-    unsafe fn alloc_results(&mut self, _memory: *mut c_void, count: usize) -> RuntimeResult<*mut FCheckResult> {
+    unsafe fn alloc_results(
+        &mut self,
+        _memory: *mut c_void,
+        count: usize,
+    ) -> RuntimeResult<*mut FCheckResult> {
         let bytes = (count * std::mem::size_of::<FCheckResult>()) as i32;
         let alignment = std::mem::align_of::<FCheckResult>() as i32;
-        unsafe { self.access.scratch_memory().push_bytes(bytes, alignment) }
-            .map(|memory| memory.cast())
+        unsafe { self.access.scratch_memory().push_bytes(bytes, alignment) }.map(|memory| memory.cast())
     }
 }
 
@@ -344,9 +378,13 @@ impl MultiPointOps for CanonicalMultiPointOps<'_> {
         extent: FVector,
         extra_flags: u32,
     ) -> RuntimeResult<bool> {
-        if level_info.is_null() { return Ok(true); }
+        if level_info.is_null() {
+            return Ok(true);
+        }
         let model = unsafe { (*self.level).model.cast::<UModel>() };
-        if model.is_null() { return Ok(true); }
+        if model.is_null() {
+            return Ok(true);
+        }
         unsafe { collision_owner::world_point_check(self.access, model, hit, location, extent, extra_flags) }
     }
 
@@ -361,7 +399,9 @@ impl MultiPointOps for CanonicalMultiPointOps<'_> {
                 std::mem::align_of::<FCheckResult>() as i32,
             )?
         };
-        unsafe { memory.cast::<FCheckResult>().write(result); }
+        unsafe {
+            memory.cast::<FCheckResult>().write(result);
+        }
         Ok(memory.cast())
     }
 }
@@ -390,7 +430,9 @@ pub unsafe fn single_point_check(
         single_point_check_body(access, level, hit, location, extent, extra_flags, level_info, check_actors)
     };
     // SAFETY: the result hit is copied to caller-owned storage before releasing scratch results.
-    unsafe { memory.pop(&mark); }
+    unsafe {
+        memory.pop(&mark);
+    }
     result
 }
 
@@ -477,7 +519,9 @@ pub unsafe fn single_line_check(
         single_line_check_body(access, level, hit, source, end, start, trace_flags, extent, extra_flags)
     };
     // SAFETY: the selected hit is copied to caller-owned storage before releasing query links.
-    unsafe { memory.pop(&mark); }
+    unsafe {
+        memory.pop(&mark);
+    }
     result
 }
 
@@ -520,13 +564,7 @@ unsafe fn single_line_check_body(
         )?
     };
     unsafe {
-        filter_line_hits_with_ops(
-            &mut CanonicalLineFilterOps { access },
-            hit,
-            source,
-            first,
-            trace_flags,
-        )
+        filter_line_hits_with_ops(&mut CanonicalLineFilterOps { access }, hit, source, first, trace_flags)
     }
 }
 
@@ -535,7 +573,11 @@ unsafe fn is_actor_kind(access: CoreAccess<'_>, actor: *mut AActor, name: &str) 
     Ok(unsafe { hp2_core::object_model::is_a(actor.cast(), class.cast()) })
 }
 
-unsafe fn actor_blocks(access: CoreAccess<'_>, source: *mut AActor, other: *mut AActor) -> RuntimeResult<bool> {
+unsafe fn actor_blocks(
+    access: CoreAccess<'_>,
+    source: *mut AActor,
+    other: *mut AActor,
+) -> RuntimeResult<bool> {
     unsafe {
         actor::is_blocked_by_with(source, other, |value, kind| {
             let name = match kind {
@@ -549,5 +591,3 @@ unsafe fn actor_blocks(access: CoreAccess<'_>, source: *mut AActor, other: *mut 
         })
     }
 }
-
-

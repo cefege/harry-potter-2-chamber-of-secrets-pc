@@ -45,18 +45,12 @@ impl ArchiveMapping for Mapping<'_> {
         }
         let object = self.0.object_at(index - 1);
         if object.is_null() {
-            return Err(hp2_core::core_access::RuntimeError::new(
-                "invalid fixture object index",
-            ));
+            return Err(hp2_core::core_access::RuntimeError::new("invalid fixture object index"));
         }
         Ok(object)
     }
     fn save_object(&self, object: *mut UObject) -> RuntimeResult<i32> {
-        if object.is_null() {
-            Ok(0)
-        } else {
-            Ok(unsafe { (*object).index + 1 })
-        }
+        if object.is_null() { Ok(0) } else { Ok(unsafe { (*object).index + 1 }) }
     }
     fn load_name(&self, index: i32) -> RuntimeResult<i32> {
         self.0.name_text(index).map(|_| index)
@@ -71,44 +65,42 @@ impl ArchiveMapping for Mapping<'_> {
         self.0.name_text(index).map(|_| ())
     }
 }
-unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) { unsafe {
-    let raw = ptr::addr_of_mut!((*palette).colors);
-    let slots = Hp2ArraySlots {
-        data: ptr::addr_of_mut!((*raw).data),
-        num: ptr::addr_of_mut!((*raw).num),
-        max: ptr::addr_of_mut!((*raw).max),
-    };
-    let count = i32::try_from(colors.len()).expect("color count fits native INT");
-    assert_eq!(
-        { slots.num.read_unaligned() },
-        0,
-        "fresh or emptied palette has no live colors"
-    );
-    if count == 0 {
-        return;
-    }
-    {
-        slots.max.write(count);
-    }
-    {
-        array_storage::realloc(
-            slots,
-            size_of::<FColor>() as i32,
-            ptr::null(),
-            array_storage::system_allocator(),
-        )
-    }
-    .expect("allocate colors using Core's paired array allocator");
-    let data = { slots.data.read_unaligned().cast::<FColor>() };
-    for (index, color) in colors.iter().copied().enumerate() {
+unsafe fn set_colors(palette: *mut UPalette, colors: &[FColor]) {
+    unsafe {
+        let raw = ptr::addr_of_mut!((*palette).colors);
+        let slots = Hp2ArraySlots {
+            data: ptr::addr_of_mut!((*raw).data),
+            num: ptr::addr_of_mut!((*raw).num),
+            max: ptr::addr_of_mut!((*raw).max),
+        };
+        let count = i32::try_from(colors.len()).expect("color count fits native INT");
+        assert_eq!({ slots.num.read_unaligned() }, 0, "fresh or emptied palette has no live colors");
+        if count == 0 {
+            return;
+        }
         {
-            data.add(index).write(color);
+            slots.max.write(count);
+        }
+        {
+            array_storage::realloc(
+                slots,
+                size_of::<FColor>() as i32,
+                ptr::null(),
+                array_storage::system_allocator(),
+            )
+        }
+        .expect("allocate colors using Core's paired array allocator");
+        let data = { slots.data.read_unaligned().cast::<FColor>() };
+        for (index, color) in colors.iter().copied().enumerate() {
+            {
+                data.add(index).write(color);
+            }
+        }
+        {
+            slots.num.write(count);
         }
     }
-    {
-        slots.num.write(count);
-    }
-}}
+}
 unsafe fn colors(palette: *mut UPalette) -> Vec<[u8; 4]> {
     let raw = unsafe { ptr::read_unaligned(ptr::addr_of!((*palette).colors)) };
     assert!(raw.num >= 0, "color array count is nonnegative");
@@ -128,9 +120,8 @@ fn canonical_palette_rgba_transaction_roundtrip_and_truncated_load_cleanup() {
     let owner = EngineOwner::new(options(&root)).expect("initialize canonical engine owner");
     let access = owner.access();
     let mapping = Mapping(access);
-    let package_name = access
-        .intern_str("PaletteFixture", FindName::Add)
-        .expect("intern fixture package name");
+    let package_name =
+        access.intern_str("PaletteFixture", FindName::Add).expect("intern fixture package name");
     let package = unsafe {
         access.construct_object(
             access.native_class("Package").expect("Core.Package"),
@@ -141,49 +132,24 @@ fn canonical_palette_rgba_transaction_roundtrip_and_truncated_load_cleanup() {
         )
     }
     .expect("construct canonical package");
-    let class = access
-        .native_class("Engine.Palette")
-        .expect("canonical Engine.Palette");
-    let palette_name = access
-        .intern_str("CanonicalPalette", FindName::Add)
-        .expect("intern palette name");
-    let palette =
-        unsafe { access.construct_object(class, package, palette_name, 4, ptr::null_mut()) }
-            .expect("construct canonical palette")
-            .cast::<UPalette>();
+    let class = access.native_class("Engine.Palette").expect("canonical Engine.Palette");
+    let palette_name = access.intern_str("CanonicalPalette", FindName::Add).expect("intern palette name");
+    let palette = unsafe { access.construct_object(class, package, palette_name, 4, ptr::null_mut()) }
+        .expect("construct canonical palette")
+        .cast::<UPalette>();
     let expected = [
-        FColor {
-            r: 0x12,
-            g: 0x34,
-            b: 0x56,
-            a: 0x78,
-        },
-        FColor {
-            r: 0x9a,
-            g: 0xbc,
-            b: 0xde,
-            a: 0xf0,
-        },
-        FColor {
-            r: 0x01,
-            g: 0x23,
-            b: 0x45,
-            a: 0x67,
-        },
+        FColor { r: 0x12, g: 0x34, b: 0x56, a: 0x78 },
+        FColor { r: 0x9a, g: 0xbc, b: 0xde, a: 0xf0 },
+        FColor { r: 0x01, g: 0x23, b: 0x45, a: 0x67 },
     ];
     unsafe {
         set_colors(palette, &expected);
     }
     let saved = ObjectArchive::transaction_saving(ArchiveFlags::new(79, 0, false), &mapping);
-    unsafe { access.serialize_object(palette.cast(), &saved) }
-        .expect("save canonical palette transaction");
-    let wire = saved
-        .into_written_bytes()
-        .expect("collect palette transaction bytes");
+    unsafe { access.serialize_object(palette.cast(), &saved) }.expect("save canonical palette transaction");
+    let wire = saved.into_written_bytes().expect("collect palette transaction bytes");
     assert!(
-        wire.ends_with(&[
-            0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x01, 0x23, 0x45, 0x67
-        ]),
+        wire.ends_with(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x01, 0x23, 0x45, 0x67]),
         "palette wire data ends with native R,G,B,A channels, not host packed-color order"
     );
     // A transaction restores this instance, including its Name/Outer identity.
@@ -196,8 +162,7 @@ fn canonical_palette_rgba_transaction_roundtrip_and_truncated_load_cleanup() {
         ArchiveFlags::new(79, 0, false),
         &mapping,
     );
-    unsafe { access.serialize_object(palette.cast(), &undo) }
-        .expect("restore canonical palette transaction");
+    unsafe { access.serialize_object(palette.cast(), &undo) }.expect("restore canonical palette transaction");
     assert_eq!(
         unsafe { colors(palette) },
         expected.map(|c| [c.r, c.g, c.b, c.a]),
@@ -245,9 +210,7 @@ fn canonical_palette_rgba_transaction_roundtrip_and_truncated_load_cleanup() {
         .expect("save palette before the legacy alpha fixup");
     let legacy_wire = legacy_save.into_written_bytes().expect("collect legacy palette bytes");
     assert!(
-        legacy_wire.ends_with(&[
-            0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x01, 0x23, 0x45, 0x67
-        ]),
+        legacy_wire.ends_with(&[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x01, 0x23, 0x45, 0x67]),
         "legacy fixup occurs after serializing the original RGBA channels"
     );
     assert_eq!(
@@ -255,7 +218,5 @@ fn canonical_palette_rgba_transaction_roundtrip_and_truncated_load_cleanup() {
         expected.map(|c| [c.r, c.g, c.b, 255]),
         "legacy saving also makes the live palette opaque"
     );
-    owner
-        .shutdown()
-        .expect("destroy palette buffers and their canonical owner");
+    owner.shutdown().expect("destroy palette buffers and their canonical owner");
 }

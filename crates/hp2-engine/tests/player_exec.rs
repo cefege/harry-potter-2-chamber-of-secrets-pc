@@ -74,11 +74,11 @@ unsafe extern "C" fn m_player_actor(p: *mut c_void, result_out: *mut *mut c_void
     }
     unsafe {
         result_out.write(with(|m| {
-                if p as usize != PLAYER {
-                    m.trace.push("?player".to_owned());
-                }
-                m.player_actor as *mut c_void
-            }));
+            if p as usize != PLAYER {
+                m.trace.push("?player".to_owned());
+            }
+            m.player_actor as *mut c_void
+        }));
     }
     0
 }
@@ -159,15 +159,15 @@ unsafe extern "C" fn m_level_exec(
     }
     unsafe {
         result_out.write(with(|m| {
-                if l as usize != LEVEL {
-                    m.trace.push("?level".to_owned());
-                }
-                m.trace.push(format!("LX{}", m.lvl_ret));
-                if m.mut_idx == 1 {
-                    m.player_actor = 0;
-                }
-                m.lvl_ret
-            }));
+            if l as usize != LEVEL {
+                m.trace.push("?level".to_owned());
+            }
+            m.trace.push(format!("LX{}", m.lvl_ret));
+            if m.mut_idx == 1 {
+                m.player_actor = 0;
+            }
+            m.lvl_ret
+        }));
     }
     0
 }
@@ -179,11 +179,11 @@ unsafe extern "C" fn m_actor_level(a: *mut c_void, result_out: *mut *mut c_void)
     }
     unsafe {
         result_out.write(with(|m| {
-                if a as usize != ACTOR {
-                    m.trace.push("?actor".to_owned());
-                }
-                m.actor_level as *mut c_void
-            }));
+            if a as usize != ACTOR {
+                m.trace.push("?actor".to_owned());
+            }
+            m.actor_level as *mut c_void
+        }));
     }
     0
 }
@@ -195,11 +195,11 @@ unsafe extern "C" fn m_level_game(li: *mut c_void, result_out: *mut *mut c_void)
     }
     unsafe {
         result_out.write(with(|m| {
-                if li as usize != LI {
-                    m.trace.push("?li".to_owned());
-                }
-                m.game as *mut c_void
-            }));
+            if li as usize != LI {
+                m.trace.push("?li".to_owned());
+            }
+            m.game as *mut c_void
+        }));
     }
     0
 }
@@ -255,11 +255,11 @@ unsafe extern "C" fn m_actor_hud(a: *mut c_void, result_out: *mut *mut c_void) -
     }
     unsafe {
         result_out.write(with(|m| {
-                if a as usize != ACTOR {
-                    m.trace.push("?actor".to_owned());
-                }
-                m.hud as *mut c_void
-            }));
+            if a as usize != ACTOR {
+                m.trace.push("?actor".to_owned());
+            }
+            m.hud as *mut c_void
+        }));
     }
     0
 }
@@ -271,15 +271,11 @@ unsafe extern "C" fn m_actor_inventory(a: *mut c_void, result_out: *mut *mut c_v
     }
     unsafe {
         result_out.write(with(|m| {
-                if a as usize != ACTOR {
-                    m.trace.push("?actor".to_owned());
-                }
-                if m.ninv > 0 {
-                    INV0 as *mut c_void
-                } else {
-                    std::ptr::null_mut()
-                }
-            }));
+            if a as usize != ACTOR {
+                m.trace.push("?actor".to_owned());
+            }
+            if m.ninv > 0 { INV0 as *mut c_void } else { std::ptr::null_mut() }
+        }));
     }
     0
 }
@@ -338,12 +334,12 @@ unsafe extern "C" fn m_engine_exec(
     }
     unsafe {
         result_out.write(with(|m| {
-                if e as usize != ENGINE {
-                    m.trace.push("?engine".to_owned());
-                }
-                m.trace.push(format!("EX{}", m.engine_ret));
-                m.engine_ret
-            }));
+            if e as usize != ENGINE {
+                m.trace.push("?engine".to_owned());
+            }
+            m.trace.push(format!("EX{}", m.engine_ret));
+            m.engine_ret
+        }));
     }
     0
 }
@@ -368,23 +364,15 @@ static SVC: PlayerServices = PlayerServices {
 
 fn kv<'a>(toks: &[&'a str], key: &str) -> &'a str {
     let prefix = format!("{key}=");
-    toks.iter()
-        .find_map(|t| t.strip_prefix(prefix.as_str()))
-        .unwrap_or_else(|| panic!("missing field {key}"))
+    toks.iter().find_map(|t| t.strip_prefix(prefix.as_str())).unwrap_or_else(|| panic!("missing field {key}"))
 }
 
 fn num(toks: &[&str], key: &str) -> i64 {
-    kv(toks, key)
-        .parse()
-        .unwrap_or_else(|_| panic!("bad number for {key}"))
+    kv(toks, key).parse().unwrap_or_else(|_| panic!("bad number for {key}"))
 }
 
 fn trace_text(trace: &[String]) -> String {
-    if trace.is_empty() {
-        "-".to_owned()
-    } else {
-        trace.join(",")
-    }
+    if trace.is_empty() { "-".to_owned() } else { trace.join(",") }
 }
 
 #[test]
@@ -393,9 +381,7 @@ fn player_exec_replay_matches_original() {
     let mut destroy_records = 0usize;
 
     for line in FIXTURE.lines().filter(|l| !l.starts_with('#')) {
-        let (lhs, rhs) = line
-            .split_once(" -> ")
-            .unwrap_or_else(|| panic!("record without arrow: {line}"));
+        let (lhs, rhs) = line.split_once(" -> ").unwrap_or_else(|| panic!("record without arrow: {line}"));
         let lhs: Vec<&str> = lhs.split_whitespace().collect();
         let rhs: Vec<&str> = rhs.split_whitespace().collect();
 
@@ -436,14 +422,7 @@ fn player_exec_replay_matches_original() {
                 });
 
                 let cmd: [TChar; 1] = [0];
-                let ret = unsafe {
-                    exec(
-                        &SVC,
-                        PLAYER as *mut c_void,
-                        cmd.as_ptr(),
-                        std::ptr::null_mut(),
-                    )
-                };
+                let ret = unsafe { exec(&SVC, PLAYER as *mut c_void, cmd.as_ptr(), std::ptr::null_mut()) };
 
                 let final_actor = with(|m| i64::from(m.player_actor != 0));
                 let trace = with(|m| trace_text(&m.trace));
@@ -508,17 +487,7 @@ fn every_player_callback_stops_at_first_failure() {
         BOUNDARY_CALLS.with(|c| c.borrow_mut().clear());
     };
     prepare();
-    assert_eq!(
-        unsafe {
-            exec(
-                &SVC,
-                PLAYER as *mut c_void,
-                command.as_ptr(),
-                std::ptr::null_mut(),
-            )
-        },
-        Ok(0)
-    );
+    assert_eq!(unsafe { exec(&SVC, PLAYER as *mut c_void, command.as_ptr(), std::ptr::null_mut(),) }, Ok(0));
     let baseline = BOUNDARY_CALLS.with(|c| c.borrow().clone());
     for (i, name) in baseline.iter().enumerate() {
         if baseline[..i].contains(name) {
@@ -527,14 +496,7 @@ fn every_player_callback_stops_at_first_failure() {
         prepare();
         FAIL_AT.with(|f| f.set(Some(name)));
         assert_eq!(
-            unsafe {
-                exec(
-                    &SVC,
-                    PLAYER as *mut c_void,
-                    command.as_ptr(),
-                    std::ptr::null_mut(),
-                )
-            },
+            unsafe { exec(&SVC, PLAYER as *mut c_void, command.as_ptr(), std::ptr::null_mut(),) },
             Err(79)
         );
         BOUNDARY_CALLS.with(|c| assert_eq!(&*c.borrow(), &baseline[..=i]));

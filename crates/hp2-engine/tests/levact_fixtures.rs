@@ -38,11 +38,7 @@ fn i(hex: &str) -> i32 {
 }
 
 fn v(xs: &[&str]) -> FVector {
-    FVector {
-        x: f(xs[0]),
-        y: f(xs[1]),
-        z: f(xs[2]),
-    }
+    FVector { x: f(xs[0]), y: f(xs[1]), z: f(xs[2]) }
 }
 
 #[test]
@@ -119,16 +115,8 @@ fn blank(time: f32) -> FCheckResult {
     FCheckResult {
         next: ptr::null_mut(),
         actor: ptr::null_mut(),
-        location: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        normal: FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        },
+        location: FVector { x: 0.0, y: 0.0, z: 0.0 },
+        normal: FVector { x: 0.0, y: 0.0, z: 0.0 },
         primitive: ptr::null_mut(),
         time,
         item: -1,
@@ -175,20 +163,14 @@ fn alloc(count: usize) -> *mut FCheckResult {
 
 /// `hmix`: the harness's 64-bit mixer over exact bit patterns.
 fn hmix(h: u64, w: u64) -> u64 {
-    let mut z = h ^ w
-        .wrapping_add(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(h << 6)
-        .wrapping_add(h >> 2);
+    let mut z = h ^ w.wrapping_add(0x9E37_79B9_7F4A_7C15).wrapping_add(h << 6).wrapping_add(h >> 2);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^ (z >> 31)
 }
 
 fn hvec(h: u64, v: FVector) -> u64 {
-    hmix(
-        hmix(hmix(h, u64::from(v.x.to_bits())), u64::from(v.y.to_bits())),
-        u64::from(v.z.to_bits()),
-    )
+    hmix(hmix(hmix(h, u64::from(v.x.to_bits())), u64::from(v.y.to_bits())), u64::from(v.z.to_bits()))
 }
 
 fn draw(h: u64, k: u64) -> u64 {
@@ -206,16 +188,8 @@ fn bit01(u: u64) -> f32 {
 /// Fill a hit's scripted fields (not Actor, Next, or Primitive).
 fn fill_hit(r: &mut FCheckResult, h: u64) {
     r.time = (draw(h, 1) % 1024) as f32 / 1024.0;
-    r.location = FVector {
-        x: coord5(draw(h, 2)),
-        y: coord5(draw(h, 3)),
-        z: coord5(draw(h, 4)),
-    };
-    r.normal = FVector {
-        x: bit01(draw(h, 5)),
-        y: bit01(draw(h, 6)),
-        z: bit01(draw(h, 7)),
-    };
+    r.location = FVector { x: coord5(draw(h, 2)), y: coord5(draw(h, 3)), z: coord5(draw(h, 4)) };
+    r.normal = FVector { x: bit01(draw(h, 5)), y: bit01(draw(h, 6)), z: bit01(draw(h, 7)) };
     r.item = (draw(h, 8) % 1000) as i32 - 500;
 }
 
@@ -279,10 +253,7 @@ unsafe extern "C" fn svc_model_line(
     flags: u32,
 ) -> i32 {
     unsafe {
-        let h = hmix(
-            hvec(hvec(hvec(hmix(0x21, 0), *end), *start), *extent),
-            u64::from(flags),
-        );
+        let h = hmix(hvec(hvec(hvec(hmix(0x21, 0), *end), *start), *extent), u64::from(flags));
         if h.is_multiple_of(3) {
             return 1;
         }
@@ -299,10 +270,7 @@ unsafe extern "C" fn svc_hash_point(
     flags: u32,
 ) -> *mut FCheckResult {
     unsafe {
-        let h = hmix(
-            hvec(hvec(hmix(0x31, 0), *location), *extent),
-            u64::from(flags),
-        );
+        let h = hmix(hvec(hvec(hmix(0x31, 0), *location), *extent), u64::from(flags));
         build_list(h)
     }
 }
@@ -316,10 +284,7 @@ unsafe extern "C" fn svc_hash_line(
     flags: u32,
 ) -> *mut FCheckResult {
     unsafe {
-        let h = hmix(
-            hvec(hvec(hvec(hmix(0x41, 0), *end), *start), *extent),
-            u64::from(flags),
-        );
+        let h = hmix(hvec(hvec(hvec(hmix(0x41, 0), *end), *start), *extent), u64::from(flags));
         build_list(h)
     }
 }
@@ -402,16 +367,8 @@ unsafe extern "C" fn svc_encroachment(
 }
 unsafe extern "C" fn svc_collision_box(_actor: *mut c_void, min: *mut FVector, max: *mut FVector) {
     unsafe {
-        min.write(FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        });
-        max.write(FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        });
+        min.write(FVector { x: 0.0, y: 0.0, z: 0.0 });
+        max.write(FVector { x: 0.0, y: 0.0, z: 0.0 });
     }
 }
 unsafe extern "C" fn svc_move_smooth(_actor: *mut c_void, _delta: *const FVector) -> i32 {
@@ -452,11 +409,7 @@ fn set_active_levact(svc: &LevActServices, gmem: *mut c_void) {
 /// called with a `svc` that outlives this call.
 unsafe fn active_ctx(level: *mut c_void) -> LevelCtx<'static> {
     let (svc_ptr, gmem) = ACTIVE_LEVACT.with(|cell| cell.get());
-    LevelCtx {
-        svc: unsafe { &*svc_ptr },
-        gmem,
-        ulevel: level.cast(),
-    }
+    LevelCtx { svc: unsafe { &*svc_ptr }, gmem, ulevel: level.cast() }
 }
 
 /// Virtual-dispatch leaf mocks: each mimics a stock (non-overridden)
@@ -488,20 +441,9 @@ unsafe extern "C" fn stock_virtual_multi_line_check(
     result: *mut *mut FCheckResult,
 ) -> i32 {
     let ctx = unsafe { active_ctx(level) };
-    let seg = LineQuery {
-        end: unsafe { *end },
-        start: unsafe { *start },
-        extent: unsafe { *extent },
-    };
+    let seg = LineQuery { end: unsafe { *end }, start: unsafe { *start }, extent: unsafe { *extent } };
     match unsafe {
-        levact::multi_line_check(
-            ctx,
-            mem,
-            level_info,
-            seg,
-            check_actors != 0,
-            u32::from(extra_node_flags),
-        )
+        levact::multi_line_check(ctx, mem, level_info, seg, check_actors != 0, u32::from(extra_node_flags))
     } {
         Ok(v) => {
             unsafe { *result = v };
@@ -553,11 +495,7 @@ unsafe extern "C" fn stock_virtual_single_line_check(
     result: *mut i32,
 ) -> i32 {
     let ctx = unsafe { active_ctx(level) };
-    let seg = LineQuery {
-        end: unsafe { *end },
-        start: unsafe { *start },
-        extent: unsafe { *extent },
-    };
+    let seg = LineQuery { end: unsafe { *end }, start: unsafe { *start }, extent: unsafe { *extent } };
     match unsafe { levact::single_line_check(ctx, hit, source, seg, trace_flags, extra_node_flags) } {
         Ok(v) => {
             unsafe { *result = i32::from(v) };
@@ -606,9 +544,8 @@ unsafe extern "C" fn stock_virtual_check_encroachment(
     result: *mut i32,
 ) -> i32 {
     let ctx = unsafe { active_ctx(level) };
-    match unsafe {
-        levact::check_encroachment(ctx, actor, *test_location, *test_rotation, touch_notify != 0)
-    } {
+    match unsafe { levact::check_encroachment(ctx, actor, *test_location, *test_rotation, touch_notify != 0) }
+    {
         Ok(v) => {
             unsafe { *result = i32::from(v) };
             0
@@ -757,16 +694,8 @@ fn services() -> LevActServices {
 /// `FCheckResult Hit(3.f)` with the sentinel fields the harness writes.
 fn sentinel_hit() -> FCheckResult {
     let mut h = blank(3.0);
-    h.location = FVector {
-        x: 7.0,
-        y: 8.0,
-        z: 9.0,
-    };
-    h.normal = FVector {
-        x: -7.0,
-        y: -8.0,
-        z: -9.0,
-    };
+    h.location = FVector { x: 7.0, y: 8.0, z: 9.0 };
+    h.normal = FVector { x: -7.0, y: -8.0, z: -9.0 };
     h.item = -3;
     h
 }
@@ -774,23 +703,11 @@ fn sentinel_hit() -> FCheckResult {
 /// Checks one hit against `[time, loc xyz, normal xyz, actor, item]` (9 tokens).
 fn expect_hit(h: &FCheckResult, t: &[&str], line: &str) {
     assert_eq!(t.len(), 9, "hit tokens: {line}");
-    let floats = [
-        h.time,
-        h.location.x,
-        h.location.y,
-        h.location.z,
-        h.normal.x,
-        h.normal.y,
-        h.normal.z,
-    ];
+    let floats = [h.time, h.location.x, h.location.y, h.location.z, h.normal.x, h.normal.y, h.normal.z];
     for (k, got) in floats.iter().enumerate() {
         assert_eq!(got.to_bits(), f(t[k]).to_bits(), "float {k}: {line}");
     }
-    assert_eq!(
-        pool_index(h.actor),
-        t[7].parse::<i32>().unwrap(),
-        "actor: {line}"
-    );
+    assert_eq!(pool_index(h.actor), t[7].parse::<i32>().unwrap(), "actor: {line}");
     assert_eq!(h.item, t[8].parse::<i32>().unwrap(), "item: {line}");
 }
 
@@ -837,26 +754,17 @@ fn levact_check_fixtures_bit_exact() {
         ulevel.hash = token(HASH_SLOT);
         let mut level_actors = [token(POOL_LEVEL)];
         unsafe {
-            ptr::addr_of_mut!(ulevel.base.actors)
-                .cast::<TArrayRaw>()
-                .write_unaligned(TArrayRaw {
-                    data: level_actors.as_mut_ptr().cast(),
-                    num: level_actors.len() as i32,
-                    max: level_actors.len() as i32,
-                });
+            ptr::addr_of_mut!(ulevel.base.actors).cast::<TArrayRaw>().write_unaligned(TArrayRaw {
+                data: level_actors.as_mut_ptr().cast(),
+                num: level_actors.len() as i32,
+                max: level_actors.len() as i32,
+            });
         }
         let mut mem_stack: FMemStack = unsafe { std::mem::zeroed() };
-        let ctx = LevelCtx {
-            svc: &svc,
-            gmem: (&mut mem_stack as *mut FMemStack).cast(),
-            ulevel: &mut ulevel,
-        };
+        let ctx =
+            LevelCtx { svc: &svc, gmem: (&mut mem_stack as *mut FMemStack).cast(), ulevel: &mut ulevel };
         set_active_levact(&svc, ctx.gmem);
-        let level = if with_level {
-            token(POOL_LEVEL)
-        } else {
-            ptr::null_mut()
-        };
+        let level = if with_level { token(POOL_LEVEL) } else { ptr::null_mut() };
         let out = &t[29..];
         match kind {
             0 => {
@@ -866,11 +774,7 @@ fn levact_check_fixtures_bit_exact() {
                     levact::single_point_check(ctx, &mut hit, level, loc, ext, flags, check_actors)
                         .expect("successful fixture callback")
                 };
-                assert_eq!(
-                    i32::from(ret),
-                    out[0].parse::<i32>().unwrap(),
-                    "ret: {line}"
-                );
+                assert_eq!(i32::from(ret), out[0].parse::<i32>().unwrap(), "ret: {line}");
                 expect_hit(&hit, &out[1..10], line);
             }
             1 => {
@@ -883,33 +787,17 @@ fn levact_check_fixtures_bit_exact() {
             2 => {
                 assert_eq!(out.len(), 10, "sl length: {line}");
                 let mut hit = sentinel_hit();
-                let source = if src >= 0 {
-                    token(src as usize)
-                } else {
-                    ptr::null_mut()
-                };
-                let seg = LineQuery {
-                    end,
-                    start,
-                    extent: ext,
-                };
+                let source = if src >= 0 { token(src as usize) } else { ptr::null_mut() };
+                let seg = LineQuery { end, start, extent: ext };
                 let ret = unsafe {
                     levact::single_line_check(ctx, &mut hit, source, seg, flags, node as u8)
                         .expect("successful fixture callback")
                 };
-                assert_eq!(
-                    i32::from(ret),
-                    out[0].parse::<i32>().unwrap(),
-                    "ret: {line}"
-                );
+                assert_eq!(i32::from(ret), out[0].parse::<i32>().unwrap(), "ret: {line}");
                 expect_hit(&hit, &out[1..10], line);
             }
             3 => {
-                let seg = LineQuery {
-                    end,
-                    start,
-                    extent: ext,
-                };
+                let seg = LineQuery { end, start, extent: ext };
                 let head = unsafe {
                     levact::multi_line_check(ctx, ctx.gmem, level, seg, check_actors, node)
                         .expect("successful fixture callback")
@@ -1007,11 +895,7 @@ fn init_actor(row: ActorRow, actor: &mut APawn, ptrs: &[*mut c_void]) {
     a.location = row.location;
     a.old_location = row.old_location;
     a.set_b_just_teleported(row.just_teleported);
-    a.rotation = FRotator {
-        pitch: row.rotation[2],
-        yaw: row.rotation[0],
-        roll: row.rotation[1],
-    };
+    a.rotation = FRotator { pitch: row.rotation[2], yaw: row.rotation[0], roll: row.rotation[1] };
     a.velocity = row.velocity;
     a.collision_radius = row.collision[0];
     a.collision_width = row.collision[1];
@@ -1034,19 +918,11 @@ fn init_actor(row: ActorRow, actor: &mut APawn, ptrs: &[*mut c_void]) {
 }
 
 fn ptr_index(ptrs: &[*mut c_void], ptr: *mut c_void) -> i32 {
-    if ptr.is_null() {
-        -1
-    } else {
-        ptrs.iter().position(|p| *p == ptr).map_or(-2, |i| i as i32)
-    }
+    if ptr.is_null() { -1 } else { ptrs.iter().position(|p| *p == ptr).map_or(-2, |i| i as i32) }
 }
 
 fn region_row(region: FPointRegion, ptrs: &[*mut c_void]) -> [i32; 3] {
-    [
-        ptr_index(ptrs, region.zone),
-        region.i_leaf,
-        i32::from(region.zone_number),
-    ]
+    [ptr_index(ptrs, region.zone), region.i_leaf, i32::from(region.zone_number)]
 }
 
 fn actor_flags(actor: &AActor) -> u32 {
@@ -1066,98 +942,26 @@ fn assert_actor_row(row: ActorRow, actor: &APawn, ptrs: &[*mut c_void], line: &s
     assert_eq!(ptr_index(ptrs, a.owner), row.owner, "owner: {line}");
     assert_eq!(ptr_index(ptrs, a.base), row.base, "base: {line}");
     assert_eq!(region_row(a.region, ptrs), row.region, "region: {line}");
-    assert_eq!(
-        actor_flags(a) | (row.flags & 128),
-        row.flags,
-        "flags: {line}"
-    );
+    assert_eq!(actor_flags(a) | (row.flags & 128), row.flags, "flags: {line}");
     assert_eq!(u32::from_ne_bytes(a.tag), row.tag, "tag: {line}");
-    assert_eq!(
-        a.location.x.to_bits(),
-        row.location.x.to_bits(),
-        "location.x: {line}"
-    );
-    assert_eq!(
-        a.location.y.to_bits(),
-        row.location.y.to_bits(),
-        "location.y: {line}"
-    );
-    assert_eq!(
-        a.location.z.to_bits(),
-        row.location.z.to_bits(),
-        "location.z: {line}"
-    );
-    assert_eq!(
-        a.old_location.x.to_bits(),
-        row.old_location.x.to_bits(),
-        "old_location.x: {line}"
-    );
-    assert_eq!(
-        a.old_location.y.to_bits(),
-        row.old_location.y.to_bits(),
-        "old_location.y: {line}"
-    );
-    assert_eq!(
-        a.old_location.z.to_bits(),
-        row.old_location.z.to_bits(),
-        "old_location.z: {line}"
-    );
-    assert_eq!(
-        a.b_just_teleported(),
-        row.just_teleported,
-        "just_teleported: {line}"
-    );
-    assert_eq!(
-        [a.rotation.yaw, a.rotation.roll, a.rotation.pitch],
-        row.rotation,
-        "rotation: {line}"
-    );
-    assert_eq!(
-        a.velocity.x.to_bits(),
-        row.velocity.x.to_bits(),
-        "velocity.x: {line}"
-    );
-    assert_eq!(
-        a.velocity.y.to_bits(),
-        row.velocity.y.to_bits(),
-        "velocity.y: {line}"
-    );
-    assert_eq!(
-        a.velocity.z.to_bits(),
-        row.velocity.z.to_bits(),
-        "velocity.z: {line}"
-    );
-    assert_eq!(
-        a.collision_radius.to_bits(),
-        row.collision[0].to_bits(),
-        "radius: {line}"
-    );
-    assert_eq!(
-        a.collision_width.to_bits(),
-        row.collision[1].to_bits(),
-        "width: {line}"
-    );
-    assert_eq!(
-        a.collision_height.to_bits(),
-        row.collision[2].to_bits(),
-        "height: {line}"
-    );
+    assert_eq!(a.location.x.to_bits(), row.location.x.to_bits(), "location.x: {line}");
+    assert_eq!(a.location.y.to_bits(), row.location.y.to_bits(), "location.y: {line}");
+    assert_eq!(a.location.z.to_bits(), row.location.z.to_bits(), "location.z: {line}");
+    assert_eq!(a.old_location.x.to_bits(), row.old_location.x.to_bits(), "old_location.x: {line}");
+    assert_eq!(a.old_location.y.to_bits(), row.old_location.y.to_bits(), "old_location.y: {line}");
+    assert_eq!(a.old_location.z.to_bits(), row.old_location.z.to_bits(), "old_location.z: {line}");
+    assert_eq!(a.b_just_teleported(), row.just_teleported, "just_teleported: {line}");
+    assert_eq!([a.rotation.yaw, a.rotation.roll, a.rotation.pitch], row.rotation, "rotation: {line}");
+    assert_eq!(a.velocity.x.to_bits(), row.velocity.x.to_bits(), "velocity.x: {line}");
+    assert_eq!(a.velocity.y.to_bits(), row.velocity.y.to_bits(), "velocity.y: {line}");
+    assert_eq!(a.velocity.z.to_bits(), row.velocity.z.to_bits(), "velocity.z: {line}");
+    assert_eq!(a.collision_radius.to_bits(), row.collision[0].to_bits(), "radius: {line}");
+    assert_eq!(a.collision_width.to_bits(), row.collision[1].to_bits(), "width: {line}");
+    assert_eq!(a.collision_height.to_bits(), row.collision[2].to_bits(), "height: {line}");
     assert_eq!(a.standing_count, row.standing, "standing: {line}");
-    assert_eq!(
-        region_row(actor.foot_region, ptrs),
-        row.foot,
-        "foot region: {line}"
-    );
-    assert_eq!(
-        region_row(actor.head_region, ptrs),
-        row.head,
-        "head region: {line}"
-    );
-    assert_eq!(
-        actor.eye_height.to_bits(),
-        row.eye_height.to_bits(),
-        "eye height: {line}"
-    );
+    assert_eq!(region_row(actor.foot_region, ptrs), row.foot, "foot region: {line}");
+    assert_eq!(region_row(actor.head_region, ptrs), row.head, "head region: {line}");
+    assert_eq!(actor.eye_height.to_bits(), row.eye_height.to_bits(), "eye height: {line}");
 }
 
 struct ActorOpWorld {
@@ -1178,16 +982,8 @@ fn actor_op_world<R>(f: impl FnOnce(&mut ActorOpWorld) -> R) -> R {
 
 fn next_actor_hook(name: &str) -> Vec<String> {
     actor_op_world(|world| {
-        let row = world
-            .hooks
-            .get(world.next_hook)
-            .unwrap_or_else(|| panic!("unexpected hook {name}"));
-        assert_eq!(
-            row.first().map(String::as_str),
-            Some(name),
-            "hook order at {}",
-            world.next_hook
-        );
+        let row = world.hooks.get(world.next_hook).unwrap_or_else(|| panic!("unexpected hook {name}"));
+        assert_eq!(row.first().map(String::as_str), Some(name), "hook order at {}", world.next_hook);
         world.next_hook += 1;
         row.clone()
     })
@@ -1239,16 +1035,8 @@ fn expect_actor_hit(hit: &FCheckResult, t: &[&str], actors: &[*mut c_void], line
         hit.normal.z.to_bits(),
     ];
     assert_eq!(actual, expected, "actor hit values: {line}");
-    assert_eq!(
-        ptr_index(actors, hit.actor),
-        t[7].parse::<i32>().unwrap(),
-        "actor hit actor: {line}"
-    );
-    assert_eq!(
-        hit.item,
-        t[8].parse::<i32>().unwrap(),
-        "actor hit item: {line}"
-    );
+    assert_eq!(ptr_index(actors, hit.actor), t[7].parse::<i32>().unwrap(), "actor hit actor: {line}");
+    assert_eq!(hit.item, t[8].parse::<i32>().unwrap(), "actor hit item: {line}");
 }
 
 fn op_actor_kind(actor: *const c_void) -> (usize, ActorRow) {
@@ -1328,11 +1116,7 @@ unsafe extern "C" fn op_model_line(
     hook_vec(&row, 1, unsafe { *end });
     hook_vec(&row, 4, unsafe { *start });
     hook_vec(&row, 7, unsafe { *extent });
-    assert_eq!(
-        u32::from_str_radix(&row[10], 16).unwrap(),
-        flags,
-        "line-check flags"
-    );
+    assert_eq!(u32::from_str_radix(&row[10], 16).unwrap(), flags, "line-check flags");
     assert_eq!(
         actor_op_world(|world| ptr_index(&world.actors, level)),
         actor_op_world(|world| world.level_info),
@@ -1345,12 +1129,7 @@ unsafe extern "C" fn op_model_line(
     answer
 }
 
-fn hook_hit_list(
-    row: &[String],
-    at: usize,
-    count: usize,
-    actors: &[*mut c_void],
-) -> *mut FCheckResult {
+fn hook_hit_list(row: &[String], at: usize, count: usize, actors: &[*mut c_void]) -> *mut FCheckResult {
     if count == 0 {
         assert_eq!(at, row.len(), "empty hit-list row arity");
         return ptr::null_mut();
@@ -1359,11 +1138,7 @@ fn hook_hit_list(
     let head = alloc(count);
     for n in 0..count {
         let (mut hit, next) = hit_from_tokens(row, at + n * 9, actors);
-        hit.next = if n + 1 == count {
-            ptr::null_mut()
-        } else {
-            unsafe { head.add(n + 1).cast() }
-        };
+        hit.next = if n + 1 == count { ptr::null_mut() } else { unsafe { head.add(n + 1).cast() } };
         unsafe { head.add(n).write(hit) };
         debug_assert_eq!(next, at + (n + 1) * 9);
     }
@@ -1397,11 +1172,7 @@ unsafe extern "C" fn op_hash_line(
     hook_vec(&row, 1, unsafe { *end });
     hook_vec(&row, 4, unsafe { *start });
     hook_vec(&row, 7, unsafe { *extent });
-    assert_eq!(
-        u32::from_str_radix(&row[10], 16).unwrap(),
-        flags,
-        "AL flags"
-    );
+    assert_eq!(u32::from_str_radix(&row[10], 16).unwrap(), flags, "AL flags");
     let count: usize = row[11].parse().unwrap();
     actor_op_world(|world| hook_hit_list(&row, 12, count, &world.actors))
 }
@@ -1419,11 +1190,7 @@ unsafe extern "C" fn op_hash_encroachment(
     hook_vec(&row, 2, unsafe { *location });
     let rotation = unsafe { *rotation };
     assert_eq!(
-        [
-            row[5].parse::<i32>().unwrap(),
-            row[6].parse::<i32>().unwrap(),
-            row[7].parse::<i32>().unwrap(),
-        ],
+        [row[5].parse::<i32>().unwrap(), row[6].parse::<i32>().unwrap(), row[7].parse::<i32>().unwrap(),],
         [rotation.yaw, rotation.roll, rotation.pitch],
         "EC rotation"
     );
@@ -1443,11 +1210,7 @@ unsafe extern "C" fn op_model_region(
     hook_vec(&row, 2, unsafe { *location });
     let region = point_region(
         &actor_op_world(|world| world.actors.clone()),
-        [
-            row[5].parse().unwrap(),
-            row[6].parse().unwrap(),
-            u8::from_str_radix(&row[7], 16).unwrap() as i32,
-        ],
+        [row[5].parse().unwrap(), row[6].parse().unwrap(), u8::from_str_radix(&row[7], 16).unwrap() as i32],
     );
     unsafe { out.write(region) };
 }
@@ -1554,7 +1317,6 @@ unsafe extern "C" fn op_hash_remove(hash: *mut c_void, actor: *mut c_void) {
     assert_eq!(row.len(), 3, "HR row arity");
 }
 
-
 fn actor_op_services() -> LevActServices {
     let mut svc = services();
     svc.model_point_check = checked_op_model_point;
@@ -1620,14 +1382,8 @@ fn levact_actor_ops_fixtures_bit_exact() {
         let mut t: Vec<&str> = line.split_whitespace().collect();
         let far_actor =
             (t[0] == "far_move").then(|| t.remove(3).parse::<i32>().expect("far_move actor index"));
-        let arrow = t
-            .iter()
-            .position(|word| *word == "->")
-            .expect("record arrow");
-        let bar = t
-            .iter()
-            .position(|word| *word == "|")
-            .expect("hook separator");
+        let arrow = t.iter().position(|word| *word == "->").expect("record arrow");
+        let bar = t.iter().position(|word| *word == "|").expect("hook separator");
         assert!(arrow < bar, "malformed actor-op record: {line}");
         let op = t[0];
         let op_index = match op {
@@ -1646,18 +1402,15 @@ fn levact_actor_ops_fixtures_bit_exact() {
         let level_idx: i32 = t[4].parse().expect("level actor index");
         assert!((0..6).contains(&level_idx), "level actor index: {line}");
         let level_actor_count: usize = t[5].parse().expect("level actor array count");
-        let level_actor_indices: Vec<i32> = (0..level_actor_count)
-            .map(|i| t[6 + i].parse().expect("level actor array index"))
-            .collect();
+        let level_actor_indices: Vec<i32> =
+            (0..level_actor_count).map(|i| t[6 + i].parse().expect("level actor array index")).collect();
         assert_eq!(
             level_actor_indices.first().copied(),
             Some(level_idx),
             "level actor must be Actors(0): {line}"
         );
         assert!(
-            level_actor_indices
-                .iter()
-                .all(|index| (0..6).contains(index)),
+            level_actor_indices.iter().all(|index| (0..6).contains(index)),
             "invalid level actor array index: {line}"
         );
         let mut initial_rows = Vec::with_capacity(actor_count);
@@ -1667,10 +1420,7 @@ fn levact_actor_ops_fixtures_bit_exact() {
             initial_rows.push(row);
             at = next;
         }
-        assert_eq!(
-            initial_rows[level_idx as usize].class, 3,
-            "level actor class: {line}"
-        );
+        assert_eq!(initial_rows[level_idx as usize].class, 3, "level actor class: {line}");
         let op_inputs = &t[at..arrow];
         let result_at = arrow + 1;
         let expected_hook_count: usize = t[bar + 1].parse().expect("hook count");
@@ -1679,13 +1429,10 @@ fn levact_actor_ops_fixtures_bit_exact() {
         let mvcenter_hooks = if mvcenter { Some(hooks.clone()) } else { None };
 
         let slot_count = 6;
-        let mut objects: Vec<APawn> = std::iter::repeat_with(|| unsafe { std::mem::zeroed() })
-            .take(slot_count)
-            .collect();
-        let actor_ptrs: Vec<*mut c_void> = objects
-            .iter_mut()
-            .map(|a| ptr::addr_of_mut!(a.base).cast())
-            .collect();
+        let mut objects: Vec<APawn> =
+            std::iter::repeat_with(|| unsafe { std::mem::zeroed() }).take(slot_count).collect();
+        let actor_ptrs: Vec<*mut c_void> =
+            objects.iter_mut().map(|a| ptr::addr_of_mut!(a.base).cast()).collect();
         let world_rows = initial_rows.clone();
         for (index, row) in world_rows.iter().copied().enumerate() {
             init_actor(row, &mut objects[index], &actor_ptrs);
@@ -1701,29 +1448,22 @@ fn levact_actor_ops_fixtures_bit_exact() {
         });
         reset_world([-1; 5], [false; 5]);
 
-        let mut level_actors: Vec<*mut c_void> = level_actor_indices
-            .iter()
-            .map(|index| actor_handle(&actor_ptrs, *index))
-            .collect();
+        let mut level_actors: Vec<*mut c_void> =
+            level_actor_indices.iter().map(|index| actor_handle(&actor_ptrs, *index)).collect();
         let mut ulevel: ULevel = unsafe { std::mem::zeroed() };
         ulevel.hash = token(HASH_SLOT);
         unsafe {
-            ptr::addr_of_mut!(ulevel.base.actors)
-                .cast::<TArrayRaw>()
-                .write_unaligned(TArrayRaw {
-                    data: level_actors.as_mut_ptr().cast(),
-                    num: level_actors.len() as i32,
-                    max: level_actors.len() as i32,
-                });
+            ptr::addr_of_mut!(ulevel.base.actors).cast::<TArrayRaw>().write_unaligned(TArrayRaw {
+                data: level_actors.as_mut_ptr().cast(),
+                num: level_actors.len() as i32,
+                max: level_actors.len() as i32,
+            });
         }
         ulevel.model = token(2);
         ulevel.brush_tracker = token(3);
         let mut mem_stack: FMemStack = unsafe { std::mem::zeroed() };
-        let ctx = LevelCtx {
-            svc: &svc,
-            gmem: (&mut mem_stack as *mut FMemStack).cast(),
-            ulevel: &mut ulevel,
-        };
+        let ctx =
+            LevelCtx { svc: &svc, gmem: (&mut mem_stack as *mut FMemStack).cast(), ulevel: &mut ulevel };
         set_active_levact(&svc, ctx.gmem);
         let mut final_hit = sentinel_hit();
         match op {
@@ -1736,10 +1476,7 @@ fn levact_actor_ops_fixtures_bit_exact() {
                     pitch: op_inputs[6].parse().unwrap(),
                 };
                 let (mut hit, _) = hit_from_tokens(
-                    &op_inputs
-                        .iter()
-                        .map(|s| (*s).to_string())
-                        .collect::<Vec<_>>(),
+                    &op_inputs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>(),
                     7,
                     &actor_ptrs,
                 );
@@ -1762,17 +1499,8 @@ fn levact_actor_ops_fixtures_bit_exact() {
                     .expect("successful fixture callback")
                 };
                 final_hit = hit;
-                assert_eq!(
-                    moved,
-                    t[result_at].parse::<i32>().unwrap() != 0,
-                    "MoveActor return: {line}"
-                );
-                expect_actor_hit(
-                    &final_hit,
-                    &t[result_at + 1..result_at + 10],
-                    &actor_ptrs,
-                    line,
-                );
+                assert_eq!(moved, t[result_at].parse::<i32>().unwrap() != 0, "MoveActor return: {line}");
+                expect_actor_hit(&final_hit, &t[result_at + 1..result_at + 10], &actor_ptrs, line);
             }
             "check_encroachment" => {
                 let actor_idx: i32 = op_inputs[0].parse().unwrap();
@@ -1808,27 +1536,11 @@ fn levact_actor_ops_fixtures_bit_exact() {
                     levact::find_spot(ctx, extent, &mut location, check_actors, assume_fit)
                         .expect("successful fixture callback")
                 };
-                assert_eq!(
-                    found,
-                    t[result_at].parse::<i32>().unwrap() != 0,
-                    "FindSpot return: {line}"
-                );
+                assert_eq!(found, t[result_at].parse::<i32>().unwrap() != 0, "FindSpot return: {line}");
                 let expected_location = v(&t[result_at + 1..result_at + 4]);
-                assert_eq!(
-                    location.x.to_bits(),
-                    expected_location.x.to_bits(),
-                    "FindSpot x: {line}"
-                );
-                assert_eq!(
-                    location.y.to_bits(),
-                    expected_location.y.to_bits(),
-                    "FindSpot y: {line}"
-                );
-                assert_eq!(
-                    location.z.to_bits(),
-                    expected_location.z.to_bits(),
-                    "FindSpot z: {line}"
-                );
+                assert_eq!(location.x.to_bits(), expected_location.x.to_bits(), "FindSpot x: {line}");
+                assert_eq!(location.y.to_bits(), expected_location.y.to_bits(), "FindSpot y: {line}");
+                assert_eq!(location.z.to_bits(), expected_location.z.to_bits(), "FindSpot z: {line}");
             }
             "set_actor_zone" => {
                 let actor_idx: i32 = op_inputs[0].parse().unwrap();
@@ -1850,14 +1562,8 @@ fn levact_actor_ops_fixtures_bit_exact() {
                 let test = op_inputs[3] == "1";
                 let no_check = op_inputs[4] == "1";
                 let moved_ok = unsafe {
-                    levact::far_move_actor(
-                        ctx,
-                        actor_handle(&actor_ptrs, moved),
-                        dest,
-                        test,
-                        no_check,
-                    )
-                    .expect("successful fixture callback")
+                    levact::far_move_actor(ctx, actor_handle(&actor_ptrs, moved), dest, test, no_check)
+                        .expect("successful fixture callback")
                 };
                 assert_eq!(
                     moved_ok,
@@ -1888,11 +1594,7 @@ fn levact_actor_ops_fixtures_bit_exact() {
         if let Some(hooks) = mvcenter_hooks {
             assert!(hooks.len() >= 3, "mvcenter hook count: {line}");
             assert_eq!(
-                [
-                    hooks[0][0].as_str(),
-                    hooks[1][0].as_str(),
-                    hooks[2][0].as_str()
-                ],
+                [hooks[0][0].as_str(), hooks[1][0].as_str(), hooks[2][0].as_str()],
                 ["GP", "CB", "LC"],
                 "mvcenter callback order: {line}"
             );
@@ -1900,37 +1602,17 @@ fn levact_actor_ops_fixtures_bit_exact() {
             let trace_start = v(&[&hooks[2][4], &hooks[2][5], &hooks[2][6]]);
             let actor_start = initial_rows[actor_idx].location;
             assert_ne!(
-                [
-                    trace_start.x.to_bits(),
-                    trace_start.y.to_bits(),
-                    trace_start.z.to_bits()
-                ],
-                [
-                    actor_start.x.to_bits(),
-                    actor_start.y.to_bits(),
-                    actor_start.z.to_bits()
-                ],
+                [trace_start.x.to_bits(), trace_start.y.to_bits(), trace_start.z.to_bits()],
+                [actor_start.x.to_bits(), actor_start.y.to_bits(), actor_start.z.to_bits()],
                 "mvcenter must trace from primitive center, not actor location: {line}"
             );
-            assert_eq!(
-                hooks.len(),
-                expected_hook_count,
-                "mvcenter event count: {line}"
-            );
-            assert_eq!(
-                final_hit.time.to_bits(),
-                f(t[result_at + 1]).to_bits(),
-                "mvcenter Hit.Time: {line}"
-            );
+            assert_eq!(hooks.len(), expected_hook_count, "mvcenter event count: {line}");
+            assert_eq!(final_hit.time.to_bits(), f(t[result_at + 1]).to_bits(), "mvcenter Hit.Time: {line}");
         }
         ACTOR_OP_WORLD.with(|world| {
             let world = world.borrow();
             let world = world.as_ref().unwrap();
-            assert_eq!(
-                world.next_hook,
-                world.hooks.len(),
-                "unconsumed hooks: {line}"
-            );
+            assert_eq!(world.next_hook, world.hooks.len(), "unconsumed hooks: {line}");
         });
     }
 
@@ -1939,11 +1621,7 @@ fn levact_actor_ops_fixtures_bit_exact() {
         [7, 2, 4, 5, 2],
         "expected 7 MoveActor, 2 CheckEncroachment, 4 FindSpot, 5 SetActorZone, 2 FarMoveActor records; observed branches {branch_counts:?}"
     );
-    assert_eq!(
-        op_counts.iter().sum::<usize>(),
-        20,
-        "total actor-op fixture records"
-    );
+    assert_eq!(op_counts.iter().sum::<usize>(), 20, "total actor-op fixture records");
     let required_branches = [
         "move_actor/static",
         "move_actor/zero_same",
@@ -1982,31 +1660,19 @@ unsafe extern "C" fn checked_op_begin_touch(a0: *mut c_void, a1: *mut c_void) ->
     }
     0
 }
-unsafe extern "C" fn checked_op_blocked(
-    a0: *const c_void,
-    a1: *const c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_op_blocked(a0: *const c_void, a1: *const c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(op_blocked(a0, a1));
     }
     0
 }
-unsafe extern "C" fn checked_op_collision_box(
-    a0: *mut c_void,
-    a1: *mut FVector,
-    a2: *mut FVector,
-) -> i32 {
+unsafe extern "C" fn checked_op_collision_box(a0: *mut c_void, a1: *mut FVector, a2: *mut FVector) -> i32 {
     unsafe {
         op_collision_box(a0, a1, a2);
     }
     0
 }
-unsafe extern "C" fn checked_op_encroaching(
-    a0: *mut c_void,
-    a1: *mut c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_op_encroaching(a0: *mut c_void, a1: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(op_encroaching(a0, a1));
     }
@@ -2126,21 +1792,13 @@ unsafe extern "C" fn checked_op_model_region(
     }
     0
 }
-unsafe extern "C" fn checked_op_move_smooth(
-    a0: *mut c_void,
-    a1: *const FVector,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_op_move_smooth(a0: *mut c_void, a1: *const FVector, result: *mut i32) -> i32 {
     unsafe {
         result.write(op_move_smooth(a0, a1));
     }
     0
 }
-unsafe extern "C" fn checked_op_owned(
-    a0: *const c_void,
-    a1: *const c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_op_owned(a0: *const c_void, a1: *const c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(op_owned(a0, a1));
     }
@@ -2164,31 +1822,19 @@ unsafe extern "C" fn checked_op_zone_leaving(a0: *mut c_void, a1: *mut c_void) -
     }
     0
 }
-unsafe extern "C" fn checked_svc_alloc(
-    a0: *mut c_void,
-    a1: i32,
-    result: *mut *mut FCheckResult,
-) -> i32 {
+unsafe extern "C" fn checked_svc_alloc(a0: *mut c_void, a1: i32, result: *mut *mut FCheckResult) -> i32 {
     unsafe {
         result.write(svc_alloc(a0, a1));
     }
     0
 }
-unsafe extern "C" fn checked_svc_blocked(
-    a0: *const c_void,
-    a1: *const c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_svc_blocked(a0: *const c_void, a1: *const c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(svc_blocked(a0, a1));
     }
     0
 }
-unsafe extern "C" fn checked_svc_collision_box(
-    a0: *mut c_void,
-    a1: *mut FVector,
-    a2: *mut FVector,
-) -> i32 {
+unsafe extern "C" fn checked_svc_collision_box(a0: *mut c_void, a1: *mut FVector, a2: *mut FVector) -> i32 {
     unsafe {
         svc_collision_box(a0, a1, a2);
     }
@@ -2293,11 +1939,7 @@ unsafe extern "C" fn checked_svc_model_point(
     }
     0
 }
-unsafe extern "C" fn checked_svc_move_smooth(
-    a0: *mut c_void,
-    a1: *const FVector,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_svc_move_smooth(a0: *mut c_void, a1: *const FVector, result: *mut i32) -> i32 {
     unsafe {
         result.write(svc_move_smooth(a0, a1));
     }
@@ -2309,21 +1951,13 @@ unsafe extern "C" fn checked_svc_net_mode(a0: *mut c_void, result: *mut u8) -> i
     }
     0
 }
-unsafe extern "C" fn checked_svc_overlap(
-    a0: *mut c_void,
-    a1: *mut c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_svc_overlap(a0: *mut c_void, a1: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(svc_overlap(a0, a1));
     }
     0
 }
-unsafe extern "C" fn checked_svc_owned(
-    a0: *const c_void,
-    a1: *const c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_svc_owned(a0: *const c_void, a1: *const c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(svc_owned(a0, a1));
     }

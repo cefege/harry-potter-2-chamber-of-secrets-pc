@@ -13,7 +13,10 @@ use std::mem::zeroed;
 use std::ptr::null_mut;
 use std::sync::LazyLock;
 
-use hp2_abi::engine::generated::{FArchive, FBitWriter, FInBunch, FOutBunch, UChannel, UChannelDownload, UDownload, UFileChannel, UNetConnection};
+use hp2_abi::engine::generated::{
+    FArchive, FBitWriter, FInBunch, FOutBunch, UChannel, UChannelDownload, UDownload, UFileChannel,
+    UNetConnection,
+};
 use hp2_engine::net_demo::Hp2NetDemoServices;
 use hp2_engine::net_download::{
     PKG_CLIENT_OPTIONAL, chdl_destroy, chdl_receive_file as chdl_receive_file_with_options,
@@ -84,10 +87,8 @@ const FAMILY_COUNTS: &[(&str, usize)] = &[
 /// Temp path written by `appCreateTempFilename` under the `/cache` system path.
 const TEMP: &str = "/cache/tmp0001.tmp";
 /// Package GUID destinations (`demo_fixture.cpp` `make_package_map`, GUIDs at lines 493 and 498).
-const DEST: [&str; 2] = [
-    "/cache/11111111222222223333333344444444.uxx",
-    "/cache/55555555666666667777777788888888.uxx",
-];
+const DEST: [&str; 2] =
+    ["/cache/11111111222222223333333344444444.uxx", "/cache/55555555666666667777777788888888.uxx"];
 /// Package sizes and flags (`demo_fixture.cpp` `make_package_map`, lines 491 and 495-496).
 const PKG_SIZE: [i32; 2] = [4096, 1000];
 const PKG_FLAGS: [u32; 2] = [0, PKG_CLIENT_OPTIONAL];
@@ -258,10 +259,7 @@ unsafe extern "C" fn mock_ar_serialize(ar: *mut c_void, _data: *mut c_void, coun
 
 /// `UNetConnection::CreateChannel(CHTYPE_File, 1, INDEX_NONE)`: records the call, then picks the first free
 /// slot from 1 (`demo_fixture.cpp` lines 425-441, UnConn.cpp 603-614, 622-623).
-unsafe extern "C" fn mock_conn_create_file_channel(
-    conn: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn mock_conn_create_file_channel(conn: *mut c_void, out: *mut *mut c_void) -> i32 {
     emit("create_channel type=3 local=1 index=-1");
     if with_mock(|m| m.channel_fails) {
         unsafe { *out = null_mut() };
@@ -269,11 +267,12 @@ unsafe extern "C" fn mock_conn_create_file_channel(
     }
     unsafe {
         let conn = &mut *conn.cast::<UNetConnection>();
-        let slot = (1..conn.channels.len())
-            .find(|&i| conn.channels[i].is_null())
-            .expect("a free channel slot");
+        let slot =
+            (1..conn.channels.len()).find(|&i| conn.channels[i].is_null()).expect("a free channel slot");
         emit(format!("create_channel_slot index={slot}"));
-        if conn.max_packet == 0 { conn.max_packet = 512; }
+        if conn.max_packet == 0 {
+            conn.max_packet = 512;
+        }
         let connection = conn as *mut UNetConnection;
         let mut channel = Box::new(zeroed::<Channel>());
         channel.package_index = -1;
@@ -451,11 +450,7 @@ unsafe fn state_line(label: &str, d: *const UDownload) -> String {
             d.transfered,
             d.skipped_file,
             d.is_compressed,
-            if d.recv_file_ar.is_null() {
-                "null"
-            } else {
-                "set"
-            },
+            if d.recv_file_ar.is_null() { "null" } else { "set" },
             read_text(&d.error),
             read_text(&d.temp_filename),
         )
@@ -468,10 +463,7 @@ unsafe fn state_line(label: &str, d: *const UDownload) -> String {
 /// `c` is a live `UChannelDownload`.
 unsafe fn chdl_line(label: &str, c: *const UChannelDownload) -> String {
     let ch = unsafe { (*c).ch };
-    format!(
-        "{label} chdl ch={}",
-        if ch.is_null() { "null" } else { "set" }
-    )
+    format!("{label} chdl ch={}", if ch.is_null() { "null" } else { "set" })
 }
 
 #[test]
@@ -580,16 +572,8 @@ fn net_demo_fixture_matches_cpp() {
         download_destroy(svc, d10.cast()).expect("Destroy does not throw");
         emit(format!(
             "destroy_with_writer connection={} download={}",
-            if (*d10).connection.is_null() {
-                "null"
-            } else {
-                "set"
-            },
-            if (*conn).download.is_null() {
-                "null"
-            } else {
-                "set"
-            },
+            if (*d10).connection.is_null() { "null" } else { "set" },
+            if (*conn).download.is_null() { "null" } else { "set" },
         ));
 
         // Case 13: UChannelDownload::ReceiveFile creates the file channel and sends the guid request.
@@ -620,10 +604,7 @@ fn net_demo_fixture_matches_cpp() {
         begin_case("chdl_destroy", conn);
         chdl_destroy(svc, c1.cast()).expect("Destroy does not throw");
         let ch = (*c1).ch;
-        emit(format!(
-            "chdl_destroy ch={}",
-            if ch.is_null() { "null" } else { "set" }
-        ));
+        emit(format!("chdl_destroy ch={}", if ch.is_null() { "null" } else { "set" }));
 
         emit("download fixture ends");
     }

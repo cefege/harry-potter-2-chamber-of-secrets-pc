@@ -55,10 +55,8 @@ thread_local! {
 }
 
 static TRIG: LazyLock<Vec<f32>> = LazyLock::new(|| {
-    let table: Vec<f32> = TRIG_FIXTURE
-        .lines()
-        .map(|l| f32::from_bits(u32::from_str_radix(l, 16).expect("trig hex")))
-        .collect();
+    let table: Vec<f32> =
+        TRIG_FIXTURE.lines().map(|l| f32::from_bits(u32::from_str_radix(l, 16).expect("trig hex"))).collect();
     assert_eq!(table.len(), TRIG_ENTRIES, "trig fixture entry count");
     table
 });
@@ -80,19 +78,11 @@ fn i(hex: &str) -> i32 {
 }
 
 fn v(xs: &[&str]) -> FVector {
-    FVector {
-        x: f(xs[0]),
-        y: f(xs[1]),
-        z: f(xs[2]),
-    }
+    FVector { x: f(xs[0]), y: f(xs[1]), z: f(xs[2]) }
 }
 
 fn rot(xs: &[&str]) -> FRotator {
-    FRotator {
-        pitch: i(xs[0]),
-        yaw: i(xs[1]),
-        roll: i(xs[2]),
-    }
+    FRotator { pitch: i(xs[0]), yaw: i(xs[1]), roll: i(xs[2]) }
 }
 
 fn words(ts: &[&str]) -> [u32; PARTICLE_WORDS] {
@@ -116,10 +106,7 @@ fn particle_words(p: &UParticle) -> [u32; PARTICLE_WORDS] {
 
 unsafe extern "C" fn mock_frand() -> f32 {
     FRAND_STATE.with(|s| {
-        let next = s
-            .get()
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
+        let next = s.get().wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         s.set(next);
         ((next >> 40) as u32) as f32 * (1.0f32 / 16_777_216.0f32)
     })
@@ -137,11 +124,7 @@ unsafe extern "C" fn mock_total_wind(_level: *mut c_void, loc: *const c_void, ou
     // SAFETY: see the module note.
     let loc = unsafe { *loc.cast::<FVector>() };
     unsafe {
-        *out.cast::<FVector>() = FVector {
-            x: loc.y * 0.5,
-            y: -loc.x * 0.25,
-            z: 3.0,
-        };
+        *out.cast::<FVector>() = FVector { x: loc.y * 0.5, y: -loc.x * 0.25, z: 3.0 };
     }
 }
 
@@ -169,34 +152,14 @@ unsafe extern "C" fn mock_trace_level_hit(
         return 0;
     }
     let n = match (end.x as i32) & 3 {
-        0 => FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-        },
-        1 => FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        },
-        2 => FVector {
-            x: 0.0,
-            y: -1.0,
-            z: 0.0,
-        },
-        _ => FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -1.0,
-        },
+        0 => FVector { x: 0.0, y: 0.0, z: 1.0 },
+        1 => FVector { x: 1.0, y: 0.0, z: 0.0 },
+        2 => FVector { x: 0.0, y: -1.0, z: 0.0 },
+        _ => FVector { x: 0.0, y: 0.0, z: -1.0 },
     };
     unsafe {
         *normal.cast::<FVector>() = n;
-        *location.cast::<FVector>() = FVector {
-            x: end.x * 0.5,
-            y: end.y * 0.5,
-            z: end.z * 0.5,
-        };
+        *location.cast::<FVector>() = FVector { x: end.x * 0.5, y: end.y * 0.5, z: end.z * 0.5 };
     }
     1
 }
@@ -211,19 +174,9 @@ unsafe extern "C" fn mock_palette_plane(
     if color_palette as usize == TEXTURE_WITHOUT_PALETTE {
         return;
     }
-    assert_eq!(
-        color_palette as usize, TEXTURE_WITH_PALETTE,
-        "unexpected palette pointer"
-    );
-    let index = if lifetime > 0.0 && age > color_delay {
-        ((age / lifetime) * 255.0f32) as i32
-    } else {
-        0
-    };
-    assert!(
-        (0..256).contains(&index),
-        "palette index {index} out of range"
-    );
+    assert_eq!(color_palette as usize, TEXTURE_WITH_PALETTE, "unexpected palette pointer");
+    let index = if lifetime > 0.0 && age > color_delay { ((age / lifetime) * 255.0f32) as i32 } else { 0 };
+    assert!((0..256).contains(&index), "palette index {index} out of range");
     let k = index as u32;
     let plane = FPlane {
         x: (7 * k) as u8 as f32 / 255.0,
@@ -308,11 +261,7 @@ fn particle_update_fixtures_bit_exact() {
         };
 
         assert_eq!(ret, ret_expect, "return value: {line}");
-        assert_eq!(
-            particle_words(&particle),
-            words(&t[75..110]),
-            "particle_out: {line}"
-        );
+        assert_eq!(particle_words(&particle), words(&t[75..110]), "particle_out: {line}");
 
         cases += 1;
         returned_true += usize::from(ret);
@@ -320,14 +269,8 @@ fn particle_update_fixtures_bit_exact() {
     }
 
     assert_eq!(cases, CASES, "update record count");
-    assert!(
-        returned_true > 0 && returned_true < CASES,
-        "both outcomes covered"
-    );
-    assert!(
-        palette_modes.iter().all(|&n| n > 0),
-        "every palette mode covered"
-    );
+    assert!(returned_true > 0 && returned_true < CASES, "both outcomes covered");
+    assert!(palette_modes.iter().all(|&n| n > 0), "every palette mode covered");
 }
 
 // Checked adapters retain the original deterministic oracle hook behavior.
@@ -360,11 +303,7 @@ unsafe extern "C" fn checked_mock_palette_plane(
     }
     0
 }
-unsafe extern "C" fn checked_mock_total_wind(
-    a0: *mut c_void,
-    a1: *const c_void,
-    a2: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_mock_total_wind(a0: *mut c_void, a1: *const c_void, a2: *mut c_void) -> i32 {
     unsafe {
         mock_total_wind(a0, a1, a2);
     }
@@ -409,17 +348,9 @@ fn first_checked_rng_error_preserves_partial_particle_state() {
     let result = unsafe {
         particle::update(
             &mut particle,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
             1.0,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
             ptr::null_mut(),
             0.25,
             ptr::from_mut(&mut sys).cast(),
@@ -427,10 +358,7 @@ fn first_checked_rng_error_preserves_partial_particle_state() {
         )
     };
     assert_eq!(result, Err(91));
-    assert_eq!(
-        FAILING_RNG_CALLS.load(std::sync::atomic::Ordering::Relaxed),
-        1
-    );
+    assert_eq!(FAILING_RNG_CALLS.load(std::sync::atomic::Ordering::Relaxed), 1);
     assert_eq!(particle.position.x.to_bits(), 0.5_f32.to_bits());
     assert_eq!(particle.age.to_bits(), 0.0_f32.to_bits());
 }

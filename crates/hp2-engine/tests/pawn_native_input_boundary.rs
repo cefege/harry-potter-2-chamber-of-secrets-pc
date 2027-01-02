@@ -112,11 +112,7 @@ fn checkpoint(name: &str) -> i32 {
 }
 
 // Checked fault-return unit adapters; these are not native consumer evidence.
-unsafe extern "C" fn find_bool(
-    klass: *mut c_void,
-    name: *const c_char,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_bool(klass: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> i32 {
     if checkpoint("find_bool") != 0 {
         return 71;
     }
@@ -131,11 +127,7 @@ unsafe extern "C" fn find_bool(
             .position(|&n| n == name)
             .unwrap_or_else(|| panic!("unknown bool property {name}"));
         let missing = with(|w| klass == HARRY2 && (w.missing_mask >> idx) & 1 != 0);
-        if missing {
-            std::ptr::null_mut()
-        } else {
-            (PROP_BASE + idx) as *mut c_void
-        }
+        if missing { std::ptr::null_mut() } else { (PROP_BASE + idx) as *mut c_void }
     })();
     unsafe {
         *out = value;
@@ -143,11 +135,7 @@ unsafe extern "C" fn find_bool(
     0
 }
 
-unsafe extern "C" fn find_object(
-    klass: *mut c_void,
-    name: *const c_char,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_object(klass: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> i32 {
     if checkpoint("find_object") != 0 {
         return 71;
     }
@@ -205,13 +193,7 @@ unsafe extern "C" fn class_super(klass: *mut c_void, out: *mut *mut c_void) -> i
     if checkpoint("class_super") != 0 {
         return 71;
     }
-    let value = with(|w| {
-            if klass as usize == BASE {
-                w.base_super
-            } else {
-                0
-            }
-        }) as *mut c_void;
+    let value = with(|w| if klass as usize == BASE { w.base_super } else { 0 }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -229,11 +211,7 @@ unsafe extern "C" fn is_a(_obj: *mut c_void, klass: *mut c_void, out: *mut i32) 
     0
 }
 
-unsafe extern "C" fn class_path_equals(
-    klass: *mut c_void,
-    path: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn class_path_equals(klass: *mut c_void, path: *const c_char, out: *mut i32) -> i32 {
     if checkpoint("class_path_equals") != 0 {
         return 71;
     }
@@ -252,15 +230,15 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
         return 71;
     }
     let value = with(|w| {
-            let obj = obj as usize;
-            if obj == w.pawn {
-                if w.walk { STATE_WALK } else { 0 }
-            } else if obj == w.view {
-                if w.cam { STATE_CAM } else { 0 }
-            } else {
-                0
-            }
-        }) as *mut c_void;
+        let obj = obj as usize;
+        if obj == w.pawn {
+            if w.walk { STATE_WALK } else { 0 }
+        } else if obj == w.view {
+            if w.cam { STATE_CAM } else { 0 }
+        } else {
+            0
+        }
+    }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -271,22 +249,14 @@ unsafe extern "C" fn state_super(state: *mut c_void, out: *mut *mut c_void) -> i
     if checkpoint("state_super") != 0 {
         return 71;
     }
-    let value = (if state as usize == STATE_WALK {
-            STATE_BASE
-        } else {
-            0
-        }) as *mut c_void;
+    let value = (if state as usize == STATE_WALK { STATE_BASE } else { 0 }) as *mut c_void;
     unsafe {
         *out = value;
     }
     0
 }
 
-unsafe extern "C" fn state_name_equals(
-    state: *mut c_void,
-    name: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn state_name_equals(state: *mut c_void, name: *const c_char, out: *mut i32) -> i32 {
     if checkpoint("state_name_equals") != 0 {
         return 71;
     }
@@ -368,12 +338,7 @@ impl Rig {
             w.pawn = pawn as usize;
             w.view = view_ptr as usize;
         });
-        Self {
-            _buf: buf,
-            _view: view,
-            pawn,
-            view_ptr,
-        }
+        Self { _buf: buf, _view: view, pawn, view_ptr }
     }
 
     fn bool_off(i: usize) -> usize {
@@ -382,11 +347,7 @@ impl Rig {
 
     fn write_u32(&mut self, off: usize, value: u32) {
         // SAFETY: offsets lie inside the buffer allocated in `new`.
-        unsafe {
-            (self.pawn.cast::<u8>().add(off))
-                .cast::<u32>()
-                .write_unaligned(value)
-        }
+        unsafe { (self.pawn.cast::<u8>().add(off)).cast::<u32>().write_unaligned(value) }
     }
 
     fn configure(&mut self, klass: usize, bits: u32, state: usize, modern: bool) {
@@ -422,9 +383,7 @@ impl Rig {
             let off = Self::bool_off(BOSS_IDX);
             // SAFETY: the boss slot is a pointer-sized field in the tail.
             unsafe {
-                (self.pawn.cast::<u8>().add(off))
-                    .cast::<usize>()
-                    .write_unaligned(self.view_ptr as usize)
+                (self.pawn.cast::<u8>().add(off)).cast::<usize>().write_unaligned(self.view_ptr as usize)
             };
         }
     }
@@ -438,11 +397,7 @@ fn checked_native_input_first_failure() {
             let executable = std::env::current_exe().unwrap();
             for target in CALLBACK_FAILURES {
                 let output = std::process::Command::new(&executable)
-                    .args([
-                        "--exact",
-                        "checked_native_input_first_failure",
-                        "--nocapture",
-                    ])
+                    .args(["--exact", "checked_native_input_first_failure", "--nocapture"])
                     .env("HP2_INPUT_UNIT_FAULT", target)
                     .output()
                     .unwrap();
@@ -499,29 +454,14 @@ fn checked_native_input_first_failure() {
             raw.as_mut_ptr().add(3),
         )
     };
-    assert_eq!(
-        result,
-        Err(71),
-        "first checked failure propagates: {target}"
-    );
-    assert_eq!(
-        raw,
-        [0.75, -0.5, 0.25, -0.125],
-        "pre-reflection native argument assignments retained"
-    );
+    assert_eq!(result, Err(71), "first checked failure propagates: {target}");
+    assert_eq!(raw, [0.75, -0.5, 0.25, -0.125], "pre-reflection native argument assignments retained");
     with(|w| {
         assert_eq!(w.fault_hits, 1, "requested fault reached: {target}");
         assert_eq!(w.after_fault, 0, "no callback after failure: {target}");
         let current = unsafe {
-            std::slice::from_raw_parts(
-                w.pawn as *const u8,
-                std::mem::size_of::<APlayerPawn>() + PAWN_TAIL,
-            )
+            std::slice::from_raw_parts(w.pawn as *const u8, std::mem::size_of::<APlayerPawn>() + PAWN_TAIL)
         };
-        assert_eq!(
-            current,
-            w.failed_bytes.as_slice(),
-            "no policy writes after failure: {target}"
-        );
+        assert_eq!(current, w.failed_bytes.as_slice(), "no policy writes after failure: {target}");
     });
 }

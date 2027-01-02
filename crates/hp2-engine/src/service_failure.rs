@@ -29,8 +29,7 @@ pub(crate) unsafe fn scoped<T>(
     invoke: impl FnOnce(*mut core::ffi::c_void, hp2_core::native_text::NativeScopeContinuation) -> i32,
     body: impl FnOnce(*mut core::ffi::c_void) -> Result<T, ServiceFailure>,
 ) -> Result<T, ServiceFailure> {
-    let result = unsafe {
-        hp2_core::native_text::scoped(invoke, |local| body(local).map_err(|ServiceFailure| ()))
-    };
+    let result =
+        unsafe { hp2_core::native_text::scoped(invoke, |local| body(local).map_err(|ServiceFailure| ())) };
     result.map_err(|()| ServiceFailure)
 }

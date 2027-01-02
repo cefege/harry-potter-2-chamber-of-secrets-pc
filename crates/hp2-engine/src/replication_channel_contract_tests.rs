@@ -12,9 +12,8 @@
 use std::{fmt::Write as _, path::Path, ptr};
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, FFieldNetCache, TArrayRaw, UActorChannel, UChannel, UClass,
-    UField, UFunction, ULevel, UNetConnection, UNetDriver, UObject, UPackageMap, UProperty, UStruct,
-    UStructProperty,
+    AActor, ALevelInfo, APlayerPawn, FFieldNetCache, TArrayRaw, UActorChannel, UChannel, UClass, UField,
+    UFunction, ULevel, UNetConnection, UNetDriver, UObject, UPackageMap, UProperty, UStruct, UStructProperty,
 };
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
@@ -22,7 +21,7 @@ use hp2_core::{
 };
 
 use crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS;
-use crate::replication_contract_tests::{apply, hex, load, states, text, State, LOGS};
+use crate::replication_contract_tests::{LOGS, State, apply, hex, load, states, text};
 
 const FUNC_NET: u32 = 0x40;
 /// Concrete frozen classes with script-declared replicated variables. Probed: Mover, PlayerReplicationInfo,
@@ -94,7 +93,11 @@ unsafe fn connect(
             .cast::<UNetConnection>();
         let clients = ptr::addr_of_mut!((*driver).client_connections);
         let index = array_storage::add(
-            Hp2ArraySlots { data: &raw mut (*clients).data, num: &raw mut (*clients).num, max: &raw mut (*clients).max },
+            Hp2ArraySlots {
+                data: &raw mut (*clients).data,
+                num: &raw mut (*clients).num,
+                max: &raw mut (*clients).max,
+            },
             1,
             size_of::<*mut UNetConnection>() as i32,
             ptr::null(),
@@ -121,11 +124,23 @@ unsafe fn build(access: CoreAccess<'_>, root: &Path, serial: usize, actor_class:
         let class = load(access, actor_class);
         let is_pawn = actor_class == "Engine.PlayerPawn";
         let level = access
-            .construct_object(access.native_class("Engine.Level").unwrap(), access.transient_package(), 0, 0, ptr::null_mut())
+            .construct_object(
+                access.native_class("Engine.Level").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
             .expect("construct level")
             .cast::<ULevel>();
         let info = access
-            .construct_object(access.native_class("Engine.LevelInfo").unwrap(), level.cast(), 0, 0, ptr::null_mut())
+            .construct_object(
+                access.native_class("Engine.LevelInfo").unwrap(),
+                level.cast(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
             .expect("construct LevelInfo")
             .cast::<ALevelInfo>();
         let make_actor = |of: *mut UClass| {
@@ -144,10 +159,16 @@ unsafe fn build(access: CoreAccess<'_>, root: &Path, serial: usize, actor_class:
             pair
         };
         let mut actors = vec![info.cast::<AActor>(), sender_pawn, receiver_pawn];
-        if !is_pawn { actors.extend([sender_actor, receiver_actor]); }
+        if !is_pawn {
+            actors.extend([sender_actor, receiver_actor]);
+        }
         let array = ptr::addr_of_mut!((*level).base.actors).cast::<TArrayRaw>();
         array_storage::set(
-            Hp2ArraySlots { data: &raw mut (*array).data, num: &raw mut (*array).num, max: &raw mut (*array).max },
+            Hp2ArraySlots {
+                data: &raw mut (*array).data,
+                num: &raw mut (*array).num,
+                max: &raw mut (*array).max,
+            },
             actors.len() as i32,
             size_of::<*mut AActor>() as i32,
             ptr::null(),
@@ -161,7 +182,13 @@ unsafe fn build(access: CoreAccess<'_>, root: &Path, serial: usize, actor_class:
             (*member).region.zone = info.cast();
         }
         let driver = access
-            .construct_object(access.native_class("Engine.DemoRecDriver").unwrap(), access.transient_package(), 0, 0, ptr::null_mut())
+            .construct_object(
+                access.native_class("Engine.DemoRecDriver").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
             .expect("construct canonical demo driver")
             .cast::<UNetDriver>();
         super::open_archive(driver.cast(), &root.join(format!("channel-differential-{serial}.dem")), true)
@@ -220,15 +247,22 @@ unsafe fn build(access: CoreAccess<'_>, root: &Path, serial: usize, actor_class:
             current = (*current).super_.cast();
         }
 
-        let make = |connection: *mut UNetConnection, opened_locally: i32, actor: *mut AActor, pawn: *mut AActor| {
-            let channel = crate::connection_owner::create_channel(access, connection, crate::level_net::CHTYPE_ACTOR, opened_locally, 1)
+        let make =
+            |connection: *mut UNetConnection, opened_locally: i32, actor: *mut AActor, pawn: *mut AActor| {
+                let channel = crate::connection_owner::create_channel(
+                    access,
+                    connection,
+                    crate::level_net::CHTYPE_ACTOR,
+                    opened_locally,
+                    1,
+                )
                 .expect("create published actor channel")
                 .cast::<UActorChannel>();
-            assert!(!channel.is_null());
-            crate::actor_channel_owner::set_actor(access, channel, actor).expect("attach real actor");
-            (*channel.cast::<UChannel>()).open_packet_id = 0;
-            Side { connection, channel, actor, pawn }
-        };
+                assert!(!channel.is_null());
+                crate::actor_channel_owner::set_actor(access, channel, actor).expect("attach real actor");
+                (*channel.cast::<UChannel>()).open_packet_id = 0;
+                Side { connection, channel, actor, pawn }
+            };
         let sender = make(sender_connection, 1, sender_actor, sender_pawn);
         let receiver = make(receiver_connection, 0, receiver_actor, receiver_pawn);
         Rig { info, level, marker: level.cast(), class, is_pawn, sender, receiver, props, functions }
@@ -253,7 +287,13 @@ unsafe fn roles(actor: *mut AActor) -> String {
 unsafe fn flags(actor: *mut AActor) -> String {
     // SAFETY: live actor.
     unsafe {
-        format!("{}/{} o{} i{}", (*actor).role, (*actor).remote_role, u8::from((*actor).b_net_owner()), u8::from((*actor).b_net_initial()))
+        format!(
+            "{}/{} o{} i{}",
+            (*actor).role,
+            (*actor).remote_role,
+            u8::from((*actor).b_net_owner()),
+            u8::from((*actor).b_net_initial())
+        )
     }
 }
 
@@ -274,7 +314,9 @@ unsafe fn dump(props: &[NetProp], base: *const u8) -> String {
 }
 
 unsafe fn bytes_of(array: &TArrayRaw) -> String {
-    if array.num <= 0 { return String::new(); }
+    if array.num <= 0 {
+        return String::new();
+    }
     // SAFETY: the array owns `num` bytes.
     unsafe { hex(std::slice::from_raw_parts(array.data.cast::<u8>(), array.num as usize)) }
 }
@@ -284,9 +326,12 @@ unsafe fn datagram(connection: *mut UNetConnection) -> Option<Vec<u8>> {
     // SAFETY: Out is the connection's live packet writer.
     unsafe {
         let bits = (*connection).out.num;
-        if bits <= 0 { return None; }
+        if bits <= 0 {
+            return None;
+        }
         let bytes = ((bits + 7) / 8) as usize;
-        let mut packet = std::slice::from_raw_parts((*connection).out.buffer.data.cast::<u8>(), bytes).to_vec();
+        let mut packet =
+            std::slice::from_raw_parts((*connection).out.buffer.data.cast::<u8>(), bytes).to_vec();
         let tail = (bits % 8) as u32;
         if tail == 0 {
             packet.push(1);
@@ -300,11 +345,20 @@ unsafe fn datagram(connection: *mut UNetConnection) -> Option<Vec<u8>> {
 }
 
 fn logs() -> String {
-    LOGS.with(|logs| logs.borrow_mut().drain(..).map(|(category, message)| format!("{category}:{message}")).collect::<Vec<_>>().join(";"))
+    LOGS.with(|logs| {
+        logs.borrow_mut()
+            .drain(..)
+            .map(|(category, message)| format!("{category}:{message}"))
+            .collect::<Vec<_>>()
+            .join(";")
+    })
 }
 
 fn outcome<T>(result: &Result<T, hp2_core::core_access::RuntimeError>) -> String {
-    match result { Ok(_) => "ok".to_owned(), Err(error) => format!("err:{error}") }
+    match result {
+        Ok(_) => "ok".to_owned(),
+        Err(error) => format!("err:{error}"),
+    }
 }
 
 /// Parameter storage handed to `send_remote_function`; `perturb` writes a nonzero byte at that offset.
@@ -321,14 +375,20 @@ impl Params {
 
     fn storage(self, parms_size: usize) -> Vec<u64> {
         let (mut storage, perturb) = match self {
-            Self::Tight { perturb } => (vec![0xA5A5_A5A5_A5A5_A5A5_u64; (parms_size + 64).div_ceil(8)], perturb),
+            Self::Tight { perturb } => {
+                (vec![0xA5A5_A5A5_A5A5_A5A5_u64; (parms_size + 64).div_ceil(8)], perturb)
+            }
             Self::Padded { perturb } => (vec![0u64; parms_size / 4 + 16], perturb),
         };
         let bytes = storage.as_mut_ptr().cast::<u8>();
         // SAFETY: the allocation is at least `parms_size + 64` bytes.
         unsafe {
-            if matches!(self, Self::Tight { .. }) { ptr::write_bytes(bytes, 0, parms_size); }
-            if let Some(offset) = perturb { *bytes.add(offset) = 1; }
+            if matches!(self, Self::Tight { .. }) {
+                ptr::write_bytes(bytes, 0, parms_size);
+            }
+            if let Some(offset) = perturb {
+                *bytes.add(offset) = 1;
+            }
         }
         storage
     }
@@ -336,16 +396,24 @@ impl Params {
 
 /// Sends one scenario from the sender side, returning the datagram when bytes were queued.
 unsafe fn send(
-    access: CoreAccess<'_>, rig: &Rig, index: usize, state: State, rpc: Option<*mut UFunction>, params: Params, line: &mut String,
+    access: CoreAccess<'_>,
+    rig: &Rig,
+    index: usize,
+    state: State,
+    rpc: Option<*mut UFunction>,
+    params: Params,
+    line: &mut String,
 ) -> (Option<Vec<u8>>, bool, String) {
     let sender = rig.sender;
     // SAFETY: rig records are live canonical allocations.
     unsafe {
         let initial = state.bits & 2 != 0 && rpc.is_none();
         apply(state, sender.actor, rig.info, rig.is_pawn, rig.marker);
-        (*sender.pawn.cast::<APlayerPawn>()).player = if state.bits & 1 != 0 { sender.connection.cast() } else { ptr::null_mut() };
+        (*sender.pawn.cast::<APlayerPawn>()).player =
+            if state.bits & 1 != 0 { sender.connection.cast() } else { ptr::null_mut() };
         reset_recent(sender.channel, rig.class);
-        (*sender.channel.cast::<UChannel>()).open_packet_id = if initial { crate::prim::INDEX_NONE } else { 0 };
+        (*sender.channel.cast::<UChannel>()).open_packet_id =
+            if initial { crate::prim::INDEX_NONE } else { 0 };
         (*sender.connection).out_packet_id = index as i32 + 1;
         crate::connection_owner::init_out(access, sender.connection).expect("reset sender packet writer");
         if rpc.is_none() {
@@ -354,7 +422,8 @@ unsafe fn send(
             // Bool properties share one storage word, so each distinct storage is perturbed at most once.
             let mut perturbed = Vec::new();
             for (position, property) in rig.props.iter().enumerate() {
-                if property.plain && ((state.bits >> (position % 16)) ^ (index as u32 >> position)) & 1 == 1
+                if property.plain
+                    && ((state.bits >> (position % 16)) ^ (index as u32 >> position)) & 1 == 1
                     && !perturbed.contains(&property.offset)
                 {
                     perturbed.push(property.offset);
@@ -362,18 +431,31 @@ unsafe fn send(
                     if property.float_like {
                         *first ^= 1;
                     } else {
-                        for byte in 0..property.size.min(4) { *first.add(byte) ^= 0xff; }
+                        for byte in 0..property.size.min(4) {
+                            *first.add(byte) ^= 0xff;
+                        }
                     }
                 }
             }
         }
-        let differing = rig.props.iter().filter(|property| {
-            std::slice::from_raw_parts(sender.actor.cast::<u8>().add(property.offset), property.size)
-                != std::slice::from_raw_parts((*sender.channel).recent.data.cast::<u8>().add(property.offset), property.size)
-        }).count();
+        let differing = rig
+            .props
+            .iter()
+            .filter(|property| {
+                std::slice::from_raw_parts(sender.actor.cast::<u8>().add(property.offset), property.size)
+                    != std::slice::from_raw_parts(
+                        (*sender.channel).recent.data.cast::<u8>().add(property.offset),
+                        property.size,
+                    )
+            })
+            .count();
         let _ = write!(
-            line, "|D {differing}/{} pre={} pre-recent={} rnum={}", rig.props.len(),
-            dump(&rig.props, sender.actor.cast()), dump(&rig.props, (*sender.channel).recent.data.cast()), (*sender.channel).recent.num,
+            line,
+            "|D {differing}/{} pre={} pre-recent={} rnum={}",
+            rig.props.len(),
+            dump(&rig.props, sender.actor.cast()),
+            dump(&rig.props, (*sender.channel).recent.data.cast()),
+            (*sender.channel).recent.num,
         );
         logs();
         let result = match rpc {
@@ -381,7 +463,12 @@ unsafe fn send(
             Some(function) => {
                 let mut parameters = params.storage((*function).parms_size as usize);
                 crate::actor_channel_owner::send_remote_function(
-                    access, sender.actor, sender.connection, function, parameters.as_mut_ptr().cast(), true,
+                    access,
+                    sender.actor,
+                    sender.connection,
+                    function,
+                    parameters.as_mut_ptr().cast(),
+                    true,
                 )
             }
         };
@@ -406,19 +493,29 @@ unsafe fn send(
 }
 
 unsafe fn receive(
-    access: CoreAccess<'_>, rig: &Rig, state: State, packet: &[u8], line: &mut String,
+    access: CoreAccess<'_>,
+    rig: &Rig,
+    state: State,
+    packet: &[u8],
+    line: &mut String,
 ) -> (bool, bool, String) {
     let receiver = rig.receiver;
     // SAFETY: rig records are live canonical allocations.
     unsafe {
         apply(state, receiver.actor, rig.info, rig.is_pawn, rig.marker);
         let owned = state.bits & (1 << 12) != 0;
-        (*receiver.pawn.cast::<APlayerPawn>()).player = if owned { receiver.connection.cast() } else { ptr::null_mut() };
+        (*receiver.pawn.cast::<APlayerPawn>()).player =
+            if owned { receiver.connection.cast() } else { ptr::null_mut() };
         reset_recent(receiver.channel, rig.class);
         (*receiver.channel.cast::<UChannel>()).open_packet_id = 0;
         crate::connection_owner::init_out(access, receiver.connection).expect("reset receiver packet writer");
         logs();
-        let result = crate::connection_owner::received_raw_packet(access, receiver.connection, packet.as_ptr(), packet.len() as i32);
+        let result = crate::connection_owner::received_raw_packet(
+            access,
+            receiver.connection,
+            packet.as_ptr(),
+            packet.len() as i32,
+        );
         let _ = write!(
             line,
             "|R {} flags={} props={} recent={} ackbits={} log={}",
@@ -434,7 +531,17 @@ unsafe fn receive(
 }
 
 fn describe(state: State) -> String {
-    format!("{}/{}/{}/{}/{}/{}/{:x}/{}", state.role, state.remote, state.draw, state.physics, state.light, u8::from(state.ambient), state.bits, state.level)
+    format!(
+        "{}/{}/{}/{}/{}/{}/{:x}/{}",
+        state.role,
+        state.remote,
+        state.draw,
+        state.physics,
+        state.light,
+        u8::from(state.ambient),
+        state.bits,
+        state.level
+    )
 }
 
 /// Every property and RPC scenario through real channels on the given owner.
@@ -457,8 +564,10 @@ pub(crate) fn differential(access: CoreAccess<'_>, root: &Path) -> Vec<Row> {
             for &index in chunk {
                 let sender = chosen[index];
                 let receiver = chosen[(index * 7 + 3) % chosen.len()];
-                let mut line = format!("prop|{class_name}|{index}|s={}|r={}", describe(sender), describe(receiver));
-                let (packet, initial, status) = send(access, &rig, index, sender, None, Params::TIGHT, &mut line);
+                let mut line =
+                    format!("prop|{class_name}|{index}|s={}|r={}", describe(sender), describe(receiver));
+                let (packet, initial, status) =
+                    send(access, &rig, index, sender, None, Params::TIGHT, &mut line);
                 let _ = write!(line, "|SE {status}");
                 let (mut delivered, mut accepted, mut owned) = (false, false, false);
                 match (&packet, initial) {
@@ -487,7 +596,8 @@ pub(crate) fn differential(access: CoreAccess<'_>, root: &Path) -> Vec<Row> {
                 let sender = chosen[index];
                 let receiver = chosen[(index * 5 + 11) % chosen.len()];
                 let mut line = format!("rpc|{name}|{index}|s={}|r={}", describe(sender), describe(receiver));
-                let (packet, _, status) = send(access, &rig, index, sender, Some(function), Params::TIGHT, &mut line);
+                let (packet, _, status) =
+                    send(access, &rig, index, sender, Some(function), Params::TIGHT, &mut line);
                 let _ = write!(line, "|SE {status}");
                 let (mut delivered, mut accepted, mut owned) = (false, false, false);
                 match &packet {
@@ -524,7 +634,11 @@ struct Restore(Vec<(*mut u8, u8)>);
 impl Drop for Restore {
     fn drop(&mut self) {
         // SAFETY: each pointer addresses live frozen script or export-row storage of a loaded class.
-        for (location, value) in self.0.drain(..) { unsafe { *location = value; } }
+        for (location, value) in self.0.drain(..) {
+            unsafe {
+                *location = value;
+            }
+        }
     }
 }
 
@@ -532,7 +646,11 @@ struct RowRestore(Vec<(*mut UObject, i32)>);
 impl Drop for RowRestore {
     fn drop(&mut self) {
         // SAFETY: the classes remain live until shutdown.
-        for (object, row) in self.0.drain(..) { unsafe { (*object)._linker_index = row; } }
+        for (object, row) in self.0.drain(..) {
+            unsafe {
+                (*object)._linker_index = row;
+            }
+        }
     }
 }
 
@@ -548,22 +666,32 @@ unsafe fn tamper(access: CoreAccess<'_>, mode: Tamper) -> Box<dyn std::any::Any>
                     let object = load(access, name).cast::<UObject>();
                     saved.push((object, (*object)._linker_index));
                 }
-                for (object, row) in &saved { (**object)._linker_index = row.checked_add(1).expect("export row fits"); }
+                for (object, row) in &saved {
+                    (**object)._linker_index = row.checked_add(1).expect("export row fits");
+                }
                 Box::new(RowRestore(saved))
             }
             Tamper::Expression => {
                 let mut saved = Vec::new();
                 for descriptor in REPLICATION_BINDINGS.iter().filter(|d| DECLARING.contains(&d.identity)) {
                     let class = load(access, descriptor.identity);
-                    let original = hp2_core::replication_binding::condition_fingerprint(access, class, descriptor.rep_offset)
-                        .expect("untampered audited region");
+                    let original = hp2_core::replication_binding::condition_fingerprint(
+                        access,
+                        class,
+                        descriptor.rep_offset,
+                    )
+                    .expect("untampered audited region");
                     let script = ptr::addr_of!((*class.cast::<UStruct>()).script).read_unaligned();
                     let bytes = script.data.cast::<u8>().add(descriptor.rep_offset as usize);
                     let mut altered = false;
                     for position in 0..original.expression_len as usize {
                         let value = *bytes.add(position);
                         *bytes.add(position) = value ^ 1;
-                        match hp2_core::replication_binding::condition_fingerprint(access, class, descriptor.rep_offset) {
+                        match hp2_core::replication_binding::condition_fingerprint(
+                            access,
+                            class,
+                            descriptor.rep_offset,
+                        ) {
                             Ok(now) if now.expression_sha256 != original.expression_sha256 => {
                                 saved.push((bytes.add(position), value));
                                 altered = true;
@@ -572,7 +700,11 @@ unsafe fn tamper(access: CoreAccess<'_>, mode: Tamper) -> Box<dyn std::any::Any>
                             _ => *bytes.add(position) = value,
                         }
                     }
-                    assert!(altered, "{}@{} has an alterable in-bounds byte", descriptor.identity, descriptor.rep_offset);
+                    assert!(
+                        altered,
+                        "{}@{} has an alterable in-bounds byte",
+                        descriptor.identity, descriptor.rep_offset
+                    );
                 }
                 Box::new(Restore(saved))
             }
@@ -594,14 +726,34 @@ pub(crate) enum Leg {
 /// Order: tamper → sender step (fails for properties, unaffected for RPC) → receiver rejects the
 /// wire → restore → sender emits the genuine wire → receiver accepts it. `packet` is the genuine
 /// untampered wire; when absent a prelude rig on this same owner produces it.
-pub(crate) fn error_run(access: CoreAccess<'_>, root: &Path, mode: Tamper, leg: Leg, packet: Option<Vec<u8>>) -> ErrorRun {
-    let sender_state = State { role: 4, remote: 3, draw: 3, physics: 2, light: 2, ambient: true, bits: 0xffff & !0b110, level: 2 };
-    let receiver_state = State { role: 3, remote: 4, draw: 2, physics: 5, light: 1, ambient: false, bits: 1 << 12, level: 2 };
+pub(crate) fn error_run(
+    access: CoreAccess<'_>,
+    root: &Path,
+    mode: Tamper,
+    leg: Leg,
+    packet: Option<Vec<u8>>,
+) -> ErrorRun {
+    let sender_state = State {
+        role: 4,
+        remote: 3,
+        draw: 3,
+        physics: 2,
+        light: 2,
+        ambient: true,
+        bits: 0xffff & !0b110,
+        level: 2,
+    };
+    let receiver_state =
+        State { role: 3, remote: 4, draw: 2, physics: 5, light: 1, ambient: false, bits: 1 << 12, level: 2 };
     let (class, name) = match leg {
         Leg::Property => ("Engine.Teleporter", None),
         Leg::Rpc => ("Engine.PlayerPawn", Some("Engine.PlayerPawn.Suicide")),
     };
-    let function_of = |rig: &Rig| name.map(|name| rig.functions.iter().find(|(candidate, _)| candidate == name).expect("net function in cache").1);
+    let function_of = |rig: &Rig| {
+        name.map(|name| {
+            rig.functions.iter().find(|(candidate, _)| candidate == name).expect("net function in cache").1
+        })
+    };
     // SAFETY: objects are canonical and live until owner shutdown.
     unsafe {
         let packet = match packet {
@@ -609,7 +761,9 @@ pub(crate) fn error_run(access: CoreAccess<'_>, root: &Path, mode: Tamper, leg: 
             None => {
                 let prelude = build(access, root, 900, class);
                 let mut scratch = String::new();
-                send(access, &prelude, 0, sender_state, function_of(&prelude), Params::TIGHT, &mut scratch).0.expect("untampered prelude emits bytes")
+                send(access, &prelude, 0, sender_state, function_of(&prelude), Params::TIGHT, &mut scratch)
+                    .0
+                    .expect("untampered prelude emits bytes")
             }
         };
         let rig = build(access, root, 901, class);
@@ -621,27 +775,44 @@ pub(crate) fn error_run(access: CoreAccess<'_>, root: &Path, mode: Tamper, leg: 
         // failed send leaves it incremented; the counter is part of the wire, so reset it to compare equal bytes.
         let reps_before = (*rig.sender.channel).num_reps;
         let mut line = String::new();
-        let (during, _, sender_status) = send(access, &rig, 0, sender_state, function, Params::TIGHT, &mut line);
+        let (during, _, sender_status) =
+            send(access, &rig, 0, sender_state, function, Params::TIGHT, &mut line);
         match leg {
             Leg::Property => {
-                assert!(sender_status.starts_with("err:"), "tampered sender condition must fail: {sender_status}: {line}");
+                assert!(
+                    sender_status.starts_with("err:"),
+                    "tampered sender condition must fail: {sender_status}: {line}"
+                );
                 // The sender's demo-recording RemoteRole substitution is undone before the error propagates.
-                assert_eq!(roles(rig.sender.actor), format!("{}/{}", sender_state.role, sender_state.remote),
-                    "sender Role/RemoteRole restored after the predicate error");
+                assert_eq!(
+                    roles(rig.sender.actor),
+                    format!("{}/{}", sender_state.role, sender_state.remote),
+                    "sender Role/RemoteRole restored after the predicate error"
+                );
             }
             Leg::Rpc => {
                 assert_eq!(sender_status, "ok", "RPC send evaluates no condition");
-                assert_eq!(during.as_deref(), Some(packet.as_slice()), "RPC wire is independent of condition failure");
+                assert_eq!(
+                    during.as_deref(),
+                    Some(packet.as_slice()),
+                    "RPC wire is independent of condition failure"
+                );
             }
         }
         rows.push(strip_logs(&line));
 
         let mut line = String::new();
         let receiver_error = receive(access, &rig, receiver_state, &packet, &mut line).2;
-        assert!(receiver_error.starts_with("err:"), "tampered receiver condition must fail: {receiver_error}");
+        assert!(
+            receiver_error.starts_with("err:"),
+            "tampered receiver condition must fail: {receiver_error}"
+        );
         // The receive path swaps Role/RemoteRole around the predicate; both are restored before the error propagates.
-        assert_eq!(roles(rig.receiver.actor), format!("{}/{}", receiver_state.role, receiver_state.remote),
-            "receiver Role/RemoteRole restored after the predicate error");
+        assert_eq!(
+            roles(rig.receiver.actor),
+            format!("{}/{}", receiver_state.role, receiver_state.remote),
+            "receiver Role/RemoteRole restored after the predicate error"
+        );
         rows.push(strip_logs(&line));
         drop(guard);
 
@@ -653,7 +824,9 @@ pub(crate) fn error_run(access: CoreAccess<'_>, root: &Path, mode: Tamper, leg: 
         assert_eq!(status, "ok", "restored sender succeeds");
         let emitted = emitted.expect("restored sender emits bytes");
         match leg {
-            Leg::Property => assert_eq!(emitted, packet, "restored sender wire equals the genuine untampered wire"),
+            Leg::Property => {
+                assert_eq!(emitted, packet, "restored sender wire equals the genuine untampered wire")
+            }
             // The tampered RPC send already succeeded and consumed the channel's reliable sequence, so this
             // second bunch legitimately differs from `packet`; the sender-side equality is the `during` check above.
             Leg::Rpc => assert!(!emitted.is_empty(), "restored RPC sender emits a bunch"),
@@ -670,7 +843,11 @@ pub(crate) fn error_run(access: CoreAccess<'_>, root: &Path, mode: Tamper, leg: 
 
 /// Logs name per-object text; the error text itself is compared separately.
 fn strip_logs(line: &str) -> String {
-    line.split('|').filter(|part| !part.is_empty()).map(|part| part.split(" log=").next().unwrap_or(part)).collect::<Vec<_>>().join("|")
+    line.split('|')
+        .filter(|part| !part.is_empty())
+        .map(|part| part.split(" log=").next().unwrap_or(part))
+        .collect::<Vec<_>>()
+        .join("|")
 }
 
 /// Offset of the function's last parameter when it is a scalar (byte/int/float) stored in the upper half of
@@ -685,7 +862,9 @@ unsafe fn tail_scalar_parameter(access: CoreAccess<'_>, function: *mut UFunction
             if hp2_core::object_model::is_a(field.cast(), property_class.cast()) {
                 let property = field.cast::<UProperty>();
                 let flags = (*property).property_flags;
-                if flags & (hp2_core::class_metadata::METADATA_CPF_PARM | hp2_core::class_metadata::METADATA_CPF_RETURN)
+                if flags
+                    & (hp2_core::class_metadata::METADATA_CPF_PARM
+                        | hp2_core::class_metadata::METADATA_CPF_RETURN)
                     == hp2_core::class_metadata::METADATA_CPF_PARM
                 {
                     last = Some(property);
@@ -697,7 +876,8 @@ unsafe fn tail_scalar_parameter(access: CoreAccess<'_>, function: *mut UFunction
         let kind = text(access.object_path_text((*property.cast::<UObject>()).class.cast()).unwrap());
         let scalar = matches!(kind.as_str(), "Core.ByteProperty" | "Core.IntProperty" | "Core.FloatProperty");
         let offset = (*property).offset as usize;
-        (scalar && (*property).array_dim == 1 && offset * 2 >= (*function).parms_size as usize).then_some(offset)
+        (scalar && (*property).array_dim == 1 && offset * 2 >= (*function).parms_size as usize)
+            .then_some(offset)
     }
 }
 
@@ -707,25 +887,45 @@ unsafe fn tail_scalar_parameter(access: CoreAccess<'_>, function: *mut UFunction
 /// default parameter. For each qualifying RPC the tight-buffer wire must equal the zero-padded wire, a
 /// default last parameter sends bit 0 and a non-default one sends bit 1 plus its serialized value.
 pub(crate) fn tight_parameter_regression(access: CoreAccess<'_>, root: &Path) -> String {
-    let sender_state = State { role: 4, remote: 3, draw: 3, physics: 2, light: 2, ambient: true, bits: 0xffff & !0b110, level: 2 };
+    let sender_state = State {
+        role: 4,
+        remote: 3,
+        draw: 3,
+        physics: 2,
+        light: 2,
+        ambient: true,
+        bits: 0xffff & !0b110,
+        level: 2,
+    };
     // SAFETY: rigs and functions are canonical objects retained until owner shutdown.
     unsafe {
         let probe = build(access, root, 3000, "Engine.PlayerPawn");
         let mut qualifying: Vec<(String, usize)> = probe
             .functions
             .iter()
-            .filter_map(|(name, function)| tail_scalar_parameter(access, *function).map(|offset| (name.clone(), offset)))
+            .filter_map(|(name, function)| {
+                tail_scalar_parameter(access, *function).map(|offset| (name.clone(), offset))
+            })
             .collect();
         qualifying.sort();
         qualifying.dedup();
-        assert!(qualifying.len() >= 3, "frozen PlayerPawn net functions with a tail scalar parameter: {qualifying:?}");
+        assert!(
+            qualifying.len() >= 3,
+            "frozen PlayerPawn net functions with a tail scalar parameter: {qualifying:?}"
+        );
         let mut report = String::new();
         for (serial, (name, offset)) in qualifying.iter().enumerate() {
             let run = |params: Params, slot: usize| {
                 let rig = build(access, root, 3001 + serial * 4 + slot, "Engine.PlayerPawn");
-                let function = rig.functions.iter().find(|(candidate, _)| candidate == name).expect("net function in cache").1;
+                let function = rig
+                    .functions
+                    .iter()
+                    .find(|(candidate, _)| candidate == name)
+                    .expect("net function in cache")
+                    .1;
                 let mut line = String::new();
-                let (packet, _, status) = send(access, &rig, 0, sender_state, Some(function), params, &mut line);
+                let (packet, _, status) =
+                    send(access, &rig, 0, sender_state, Some(function), params, &mut line);
                 assert_eq!(status, "ok", "{name}: {line}");
                 (packet.expect("RPC emitted bytes"), (*rig.sender.connection).out.num)
             };
@@ -733,15 +933,27 @@ pub(crate) fn tight_parameter_regression(access: CoreAccess<'_>, root: &Path) ->
             let (padded_default, padded_default_bits) = run(Params::Padded { perturb: None }, 1);
             let (tight_set, tight_set_bits) = run(Params::Tight { perturb: Some(*offset) }, 2);
             let (padded_set, padded_set_bits) = run(Params::Padded { perturb: Some(*offset) }, 3);
-            assert_eq!((&tight_default, tight_default_bits), (&padded_default, padded_default_bits),
-                "{name}: default tail parameter depends on bytes beyond the parameter block");
-            assert_eq!((&tight_set, tight_set_bits), (&padded_set, padded_set_bits),
-                "{name}: non-default tail parameter depends on bytes beyond the parameter block");
-            assert!(tight_set_bits >= tight_default_bits + 2,
-                "{name}: non-default tail parameter sends bit 1 and its value ({tight_default_bits} -> {tight_set_bits})");
+            assert_eq!(
+                (&tight_default, tight_default_bits),
+                (&padded_default, padded_default_bits),
+                "{name}: default tail parameter depends on bytes beyond the parameter block"
+            );
+            assert_eq!(
+                (&tight_set, tight_set_bits),
+                (&padded_set, padded_set_bits),
+                "{name}: non-default tail parameter depends on bytes beyond the parameter block"
+            );
+            assert!(
+                tight_set_bits >= tight_default_bits + 2,
+                "{name}: non-default tail parameter sends bit 1 and its value ({tight_default_bits} -> {tight_set_bits})"
+            );
             assert_ne!(tight_default, tight_set, "{name}: wire reflects the parameter value");
-            let _ = writeln!(report, "{name} tail@{offset} default bits={tight_default_bits} pkt={} nondefault bits={tight_set_bits} pkt={}",
-                hex(&tight_default), hex(&tight_set));
+            let _ = writeln!(
+                report,
+                "{name} tail@{offset} default bits={tight_default_bits} pkt={} nondefault bits={tight_set_bits} pkt={}",
+                hex(&tight_default),
+                hex(&tight_set)
+            );
         }
         report
     }

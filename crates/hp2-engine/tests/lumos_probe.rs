@@ -12,7 +12,11 @@ use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeRes
 use hp2_core::name_owner::FindName;
 use hp2_core::object_model::is_a;
 use hp2_engine::EngineOwner;
-use std::{fs, path::{Path, PathBuf}, ptr};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    ptr,
+};
 
 fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
     Ok(())
@@ -105,21 +109,15 @@ fn lumos_bool_round_trip_reaches_native_struct_bit() {
         let linker = unsafe { access.load_package(&root.join("System").join(package), 1) };
         assert!(linker.is_ok(), "load {}", package);
     }
-    let player_pawn = access
-        .native_class("Engine.PlayerPawn")
-        .expect("Engine.PlayerPawn native class");
-    let harry = unsafe {
-        access.static_load_class(player_pawn, ptr::null_mut(), &utf32("HGame.Harry"), 2)
-    }
-    .ok()
-    .filter(|class| !class.is_null())
-    .expect("HGame.Harry class available")
-    .cast::<UClass>();
+    let player_pawn = access.native_class("Engine.PlayerPawn").expect("Engine.PlayerPawn native class");
+    let harry = unsafe { access.static_load_class(player_pawn, ptr::null_mut(), &utf32("HGame.Harry"), 2) }
+        .ok()
+        .filter(|class| !class.is_null())
+        .expect("HGame.Harry class available")
+        .cast::<UClass>();
 
     // Construct a scratch Harry object (as spawn does) to write into.
-    let name = access
-        .intern_str("LumosProbeHarry", FindName::Add)
-        .expect("intern scratch name");
+    let name = access.intern_str("LumosProbeHarry", FindName::Add).expect("intern scratch name");
     let scratch = unsafe {
         access.construct_object(harry, harry.cast(), name, 0x0000_0004 /* PUBLIC */, ptr::null_mut())
     }
@@ -127,31 +125,20 @@ fn lumos_bool_round_trip_reaches_native_struct_bit() {
     assert!(unsafe { is_a(scratch.cast(), harry.cast()) });
     let pawn = { scratch.cast::<APlayerPawn>() };
 
-    let bool_property = access
-        .native_class("Core.BoolProperty")
-        .expect("Core.BoolProperty native class");
-    let name_index = access
-        .intern_str("bLumosOn", FindName::Find)
-        .expect("intern bLumosOn");
+    let bool_property = access.native_class("Core.BoolProperty").expect("Core.BoolProperty native class");
+    let name_index = access.intern_str("bLumosOn", FindName::Find).expect("intern bLumosOn");
     let property = unsafe { access.find_field(harry.cast(), name_index, bool_property) };
-    assert!(
-        !property.is_null(),
-        "PlayerPawn.bLumosOn property is not found on HGame.Harry"
-    );
+    assert!(!property.is_null(), "PlayerPawn.bLumosOn property is not found on HGame.Harry");
 
     let prop = unsafe { &*property.cast::<UProperty>() };
     let bit_mask = unsafe { (*property.cast::<UBoolProperty>()).bit_mask };
-    let address = unsafe { access.property_address(scratch, property.cast()) }
-        .expect("bLumosOn property address");
+    let address =
+        unsafe { access.property_address(scratch, property.cast()) }.expect("bLumosOn property address");
     let struct_addr = (pawn as *mut APlayerPawn as usize) + 2912;
     let struct_value_before = unsafe { (*pawn).b_lumos_on() };
     eprintln!(
         "PROBE bLumosOn offset={} bit_mask={} prop_addr=0x{:x} struct_bits_addr=0x{:x} before={}",
-        prop.offset,
-        bit_mask,
-        address as usize,
-        struct_addr,
-        struct_value_before
+        prop.offset, bit_mask, address as usize, struct_addr, struct_value_before
     );
 
     // VM-style write: OR the bit into the property byte.
@@ -167,12 +154,8 @@ fn lumos_bool_round_trip_reaches_native_struct_bit() {
     );
 
     // Same round trip for fLumosRadius (the lumos surface-fade radius read).
-    let float_property = access
-        .native_class("Core.FloatProperty")
-        .expect("Core.FloatProperty native class");
-    let radius_index = access
-        .intern_str("fLumosRadius", FindName::Find)
-        .expect("intern fLumosRadius");
+    let float_property = access.native_class("Core.FloatProperty").expect("Core.FloatProperty native class");
+    let radius_index = access.intern_str("fLumosRadius", FindName::Find).expect("intern fLumosRadius");
     let radius_prop = unsafe { access.find_field(harry.cast(), radius_index, float_property) };
     assert!(!radius_prop.is_null(), "fLumosRadius property missing");
     let radius_addr = unsafe { access.property_address(scratch, radius_prop.cast()) }
@@ -182,10 +165,7 @@ fn lumos_bool_round_trip_reaches_native_struct_bit() {
     }
     let struct_radius = unsafe { (*pawn).f_lumos_radius };
     let reflected_radius = unsafe { *radius_addr.cast::<f32>() };
-    eprintln!(
-        "PROBE fLumosRadius struct={} reflected={}",
-        struct_radius, reflected_radius
-    );
+    eprintln!("PROBE fLumosRadius struct={} reflected={}", struct_radius, reflected_radius);
 
     assert!(
         struct_after,

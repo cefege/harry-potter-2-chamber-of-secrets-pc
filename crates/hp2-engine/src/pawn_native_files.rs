@@ -132,8 +132,7 @@ pub struct Hp2PawnNativeFilesServices {
     pub handle_special: unsafe extern "C" fn(this_: *mut c_void, path: *mut *mut c_void) -> i32,
     /// `Cast<UViewport>(Player)`, then `Viewport->Input->GetClass()`. Null when
     /// either is missing.
-    pub keyboard_config_class:
-        unsafe extern "C" fn(this_: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub keyboard_config_class: unsafe extern "C" fn(this_: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `ResetConfig(klass)`.
     pub reset_config: unsafe extern "C" fn(klass: *mut c_void) -> i32,
     /// `Player->Exec(command, StrOut)`; returns `StrOut`.
@@ -143,21 +142,14 @@ pub struct Hp2PawnNativeFilesServices {
     pub engine_exec:
         unsafe extern "C" fn(this_: *mut c_void, command: *const u16, out: *mut *const u16) -> i32,
     /// `Client->Viewports(0)->SizeX/SizeY`.
-    pub viewport_size:
-        unsafe extern "C" fn(this_: *mut c_void, size_x: *mut i32, size_y: *mut i32) -> i32,
+    pub viewport_size: unsafe extern "C" fn(this_: *mut c_void, size_x: *mut i32, size_y: *mut i32) -> i32,
     /// `Client->MaintainVerticalFOV`.
     pub maintain_vertical_fov: unsafe extern "C" fn(this_: *mut c_void, out: *mut i32) -> i32,
     /// `UClient::GetEffectiveFovAngle(fov, size_x, size_y, maintain)`.
-    pub effective_fov: unsafe extern "C" fn(
-        fov: f32,
-        size_x: i32,
-        size_y: i32,
-        maintain: i32,
-        out: *mut f32,
-    ) -> i32,
+    pub effective_fov:
+        unsafe extern "C" fn(fov: f32, size_x: i32, size_y: i32, maintain: i32, out: *mut f32) -> i32,
     /// `eventPlayerCalcView(ViewActor=this, loc, rot)`.
-    pub calc_view:
-        unsafe extern "C" fn(this_: *mut c_void, loc: *mut c_void, rot: *mut c_void) -> i32,
+    pub calc_view: unsafe extern "C" fn(this_: *mut c_void, loc: *mut c_void, rot: *mut c_void) -> i32,
     /// `AActor::execGetURLMap`: `Engine.LastURL.Map` as a NUL-terminated UNICHAR
     /// buffer. Valid until the next string-returning call.
     pub last_url_map: unsafe extern "C" fn(this_: *mut c_void, out: *mut *const u16) -> i32,
@@ -175,11 +167,8 @@ pub struct Hp2PawnNativeFilesServices {
     /// `Results(i).Object`/`.Description` from the last `registry_classes`/
     /// `registry_textures` snapshot. Both outputs stay valid simultaneously
     /// until the next `registry_object_at`/`registry_classes`/`registry_textures` call.
-    pub registry_object_at: unsafe extern "C" fn(
-        i: i32,
-        out_object: *mut *const u16,
-        out_description: *mut *const u16,
-    ) -> i32,
+    pub registry_object_at:
+        unsafe extern "C" fn(i: i32, out_object: *mut *const u16, out_description: *mut *const u16) -> i32,
     /// `FConfigCacheIni::GetSectionPrivate("Cache", 0, 1, IniName)` iterated into
     /// key/value snapshots; 0 when the section is missing. Returns the count.
     pub cache_entries: unsafe extern "C" fn(out: *mut i32) -> i32,
@@ -273,19 +262,11 @@ fn lit(s: &str) -> Vec<u16> {
 
 /// ASCII fold (`appToUpper`/`appToLower` in the C locale).
 fn fold(c: u16) -> u16 {
-    if (b'a' as u16..=b'z' as u16).contains(&c) {
-        c - 32
-    } else {
-        c
-    }
+    if (b'a' as u16..=b'z' as u16).contains(&c) { c - 32 } else { c }
 }
 
 fn lower(c: u16) -> u16 {
-    if (b'A' as u16..=b'Z' as u16).contains(&c) {
-        c + 32
-    } else {
-        c
-    }
+    if (b'A' as u16..=b'Z' as u16).contains(&c) { c + 32 } else { c }
 }
 
 /// `FString::Caps()`: uppercases every unit.
@@ -319,9 +300,7 @@ fn instr(hay: &[u16], needle: &[u16]) -> i32 {
     if needle.is_empty() {
         return 0;
     }
-    hay.windows(needle.len())
-        .position(|w| w == needle)
-        .map_or(-1, |p| p as i32)
+    hay.windows(needle.len()).position(|w| w == needle).map_or(-1, |p| p as i32)
 }
 
 /// Text after the last `sep` (`FString` strip loop with `InStr`/`Mid`).
@@ -342,11 +321,7 @@ fn ends_with(s: &[u16], suffix: &[u16]) -> bool {
 /// Negative `CurrentInt` reads `List` out of bounds in the oracle (UB). It maps
 /// to `-1`, the empty result.
 pub fn registry_index(count: i32, current: i32) -> i32 {
-    if current >= 0 && current < count {
-        current
-    } else {
-        -1
-    }
+    if current >= 0 && current < count { current } else { -1 }
 }
 
 /// `GetCacheEntry` index: the `num`-th entry whose value is non-empty, in the
@@ -370,12 +345,7 @@ pub fn cache_entry_index(num: i32, empty: &[bool]) -> i32 {
 ///
 /// `dir == -1` takes the previous match, `dir == 0` takes the current match,
 /// and any other value takes the next match (wrapping to the first).
-pub fn next_skin_index(
-    objects: &[Vec<u16>],
-    prefix: &[u16],
-    current: &[u16],
-    dir: i32,
-) -> Option<usize> {
+pub fn next_skin_index(objects: &[Vec<u16>], prefix: &[u16], current: &[u16], dir: i32) -> Option<usize> {
     let n = prefix.len();
     let mut use_skin: i32 = -1;
     let mut first_skin: i32 = -1;
@@ -412,11 +382,7 @@ pub fn next_skin_index(
     if use_skin == -1 {
         use_skin = prev_skin;
     }
-    if use_skin >= 0 && (use_skin as usize) < objects.len() {
-        Some(use_skin as usize)
-    } else {
-        None
-    }
+    if use_skin >= 0 && (use_skin as usize) < objects.len() { Some(use_skin as usize) } else { None }
 }
 
 /// `CheckValidSkinPackage(Pkg, MeshName)`. Returns the oracle's `!bProscribed`.
@@ -443,7 +409,8 @@ pub unsafe fn check_valid_skin_package(
 
 /// Preserves the source's folding/search rules using the real CDO property export.
 pub(crate) fn check_valid_skin_package_with<E>(
-    pkg: &[u16], mesh: &[u16],
+    pkg: &[u16],
+    mesh: &[u16],
     server_packages: impl FnOnce() -> Result<Option<Vec<u16>>, E>,
 ) -> Result<bool, E> {
     let pkg = caps(pkg);
@@ -461,10 +428,7 @@ pub(crate) fn check_valid_skin_package_with<E>(
         let mut legal = mesh.to_vec();
         legal.extend(lit("SKINS"));
         let legal = caps(&legal);
-        instr(&pkg, &legal) == -1
-            && SKIN_PACKS
-                .into_iter()
-                .any(|pack| instr(&pkg, &lit(pack)) != -1)
+        instr(&pkg, &legal) == -1 && SKIN_PACKS.into_iter().any(|pack| instr(&pkg, &lit(pack)) != -1)
     };
     Ok(!proscribed)
 }
@@ -531,10 +495,7 @@ pub unsafe fn update_url(
 ///
 /// # Safety
 /// The services must return valid NUL-terminated buffers.
-pub unsafe fn get_default_url(
-    svc: &Hp2PawnNativeFilesServices,
-    option: &[u16],
-) -> PawnResult<Vec<u16>> {
+pub unsafe fn get_default_url(svc: &Hp2PawnNativeFilesServices, option: &[u16]) -> PawnResult<Vec<u16>> {
     let mut key = option.to_vec();
     key.extend(lit("="));
     // SAFETY: `key` is NUL-terminated for the call.
@@ -546,10 +507,7 @@ pub unsafe fn get_default_url(
 ///
 /// # Safety
 /// `svc` must be a valid services table and `this` a live `AActor`.
-pub unsafe fn url_map(
-    svc: &Hp2PawnNativeFilesServices,
-    this: *mut c_void,
-) -> PawnResult<*const u16> {
+pub unsafe fn url_map(svc: &Hp2PawnNativeFilesServices, this: *mut c_void) -> PawnResult<*const u16> {
     // SAFETY: the services return a buffer the caller copies before the next call.
     Ok(unsafe { native_value!(svc.last_url_map, this) })
 }
@@ -559,10 +517,7 @@ pub unsafe fn url_map(
 ///
 /// # Safety
 /// `svc` must be a valid services table and `this` a live `APlayerPawn`.
-pub unsafe fn entry_level(
-    svc: &Hp2PawnNativeFilesServices,
-    this: *mut c_void,
-) -> PawnResult<*mut c_void> {
+pub unsafe fn entry_level(svc: &Hp2PawnNativeFilesServices, this: *mut c_void) -> PawnResult<*mut c_void> {
     // SAFETY: the services are called with the pawn that the native was invoked on.
     Ok(unsafe { native_value!(svc.entry_level, this) })
 }
@@ -644,16 +599,11 @@ pub fn move_cache_entry_with<O: MoveCacheEntryOps>(
     guid: &[u16],
     new_filename: &[u16],
 ) -> Result<bool, O::Error> {
-    let Some(orig) = ops.cached_filename()? else { return Ok(false); };
-    let name = if new_filename.is_empty() {
-        orig
-    } else {
-        new_filename.to_vec()
+    let Some(orig) = ops.cached_filename()? else {
+        return Ok(false);
     };
-    let name = after_last(
-        &after_last(&after_last(&name, b'/' as u16), b'\\' as u16),
-        b':' as u16,
-    );
+    let name = if new_filename.is_empty() { orig } else { new_filename.to_vec() };
+    let name = after_last(&after_last(&after_last(&name, b'/' as u16), b'\\' as u16), b':' as u16);
     let Some(dot) = name.iter().rposition(|&c| c == b'.' as u16) else {
         let p = nul(&name);
         ops.log_no_extension(&p)?;
@@ -670,13 +620,11 @@ pub fn move_cache_entry_with<O: MoveCacheEntryOps>(
             continue;
         }
         // SeparatorIndex: last `/`, `\` or `:`; DestPath = Left(SeparatorIndex+1).
-        let dest_path: &[u16] = match path
-            .iter()
-            .rposition(|&c| c == b'/' as u16 || c == b'\\' as u16 || c == b':' as u16)
-        {
-            Some(p) => &path[..=p],
-            None => &[],
-        };
+        let dest_path: &[u16] =
+            match path.iter().rposition(|&c| c == b'/' as u16 || c == b'\\' as u16 || c == b':' as u16) {
+                Some(p) => &path[..=p],
+                None => &[],
+            };
         let src = cache_source_with(ops, guid)?;
         let mut dest = dest_path.to_vec();
         dest.extend_from_slice(&name);
@@ -716,7 +664,9 @@ pub unsafe fn console_command(
     command: &[u16],
 ) -> PawnResult<Vec<u16>> {
     let cmd = nul(command);
-    unsafe { console_command_with(&mut NativeConsoleCommand { svc, this, command: cmd.as_ptr() }, this.cast()) }
+    unsafe {
+        console_command_with(&mut NativeConsoleCommand { svc, this, command: cmd.as_ptr() }, this.cast())
+    }
 }
 
 /// Typed console targets retain their own text representation and output storage.
@@ -732,11 +682,10 @@ pub(crate) trait ConsoleCommandOps {
 /// # Safety
 /// Pawn and both target providers remain live through synchronous command dispatch.
 pub(crate) unsafe fn console_command_with<O: ConsoleCommandOps>(
-    ops: &mut O, pawn: *mut APlayerPawn,
+    ops: &mut O,
+    pawn: *mut APlayerPawn,
 ) -> Result<O::Output, O::Error> {
-    unsafe {
-        if !(*pawn).player.is_null() { ops.player_exec() } else { ops.engine_exec() }
-    }
+    unsafe { if !(*pawn).player.is_null() { ops.player_exec() } else { ops.engine_exec() } }
 }
 
 struct NativeConsoleCommand<'a> {
@@ -759,10 +708,7 @@ impl ConsoleCommandOps for NativeConsoleCommand<'_> {
 ///
 /// # Safety
 /// `this` must be valid for the services.
-pub unsafe fn reset_keyboard(
-    svc: &Hp2PawnNativeFilesServices,
-    this: *mut c_void,
-) -> PawnResult<()> {
+pub unsafe fn reset_keyboard(svc: &Hp2PawnNativeFilesServices, this: *mut c_void) -> PawnResult<()> {
     reset_keyboard_with(
         || unsafe { Ok(native_value!(svc.keyboard_config_class, this)) },
         |klass| unsafe { checked((svc.reset_config)(klass)) },
@@ -795,12 +741,19 @@ pub unsafe fn find_best_inventory_path(
     predict: bool,
     weight_out: *mut f32,
 ) -> PawnResult<*mut c_void> {
-    unsafe { find_best_inventory_path_with(
-        this, weight, predict, weight_out,
-        |weight, predict, path| Ok(native_value!(svc.find_path_toward_best, this, weight, i32::from(predict), path)),
-        |path| Ok(native_value!(svc.is_probing_special, path) != 0),
-        |path| checked((svc.handle_special)(this, path)),
-    ) }
+    unsafe {
+        find_best_inventory_path_with(
+            this,
+            weight,
+            predict,
+            weight_out,
+            |weight, predict, path| {
+                Ok(native_value!(svc.find_path_toward_best, this, weight, i32::from(predict), path))
+            },
+            |path| Ok(native_value!(svc.is_probing_special, path) != 0),
+            |path| checked((svc.handle_special)(this, path)),
+        )
+    }
 }
 
 /// Shared inventory-selection/Weight policy over graph-owned search and event callbacks.
@@ -808,7 +761,10 @@ pub unsafe fn find_best_inventory_path(
 /// # Safety
 /// Same live Pawn and caller-owned Weight-reference contract as `find_best_inventory_path`.
 pub unsafe fn find_best_inventory_path_with<E>(
-    this: *mut c_void, weight: f32, predict: bool, weight_out: *mut f32,
+    this: *mut c_void,
+    weight: f32,
+    predict: bool,
+    weight_out: *mut f32,
     search: impl FnOnce(f32, bool, *mut *mut c_void) -> Result<f32, E>,
     probing: impl FnOnce(*mut c_void) -> Result<bool, E>,
     special: impl FnOnce(*mut *mut c_void) -> Result<(), E>,
@@ -841,7 +797,10 @@ pub unsafe fn find_best_inventory_path_with<E>(
 /// # Safety
 /// Pawn, output and immutable services remain live through dispatch.
 pub unsafe fn screen_to_world(
-    svc: &Hp2PawnNativeFilesServices, this: *mut c_void, s: FVector, out: *mut FVector,
+    svc: &Hp2PawnNativeFilesServices,
+    this: *mut c_void,
+    s: FVector,
+    out: *mut FVector,
 ) -> PawnResult<()> {
     unsafe { screen_to_world_with(&mut NativeScreenToWorld(svc), this, s, out) }
 }
@@ -900,10 +859,7 @@ pub(crate) unsafe fn screen_to_world_with<O: ScreenToWorldOps>(
         let i = cosine_index.replace(cosine_index.get() + 1);
         samples[i].0
     };
-    let trig = Trig {
-        sin: &sin,
-        cos: &cos,
-    };
+    let trig = Trig { sin: &sin, cos: &cos };
     // `GMath.UnitCoords * ViewRotation`.
     let mut frame = coords::unit_coords();
     coords::mul_rot(&mut frame, rot, &trig);
@@ -928,9 +884,7 @@ pub unsafe fn object_names(objects: *const *const u16, count: i32) -> Vec<Vec<u1
         return Vec::new();
     }
     // SAFETY: the caller guarantees `count` readable entries.
-    (0..count as usize)
-        .map(|i| unsafe { units(*objects.add(i)) })
-        .collect()
+    (0..count as usize).map(|i| unsafe { units(*objects.add(i)) }).collect()
 }
 
 /// Backend operations shared by native `GFileManager` and canonical Core paths.
@@ -1006,11 +960,7 @@ pub(crate) fn get_map_name_with<O: GetMapNameOps>(
             return Ok(names.swap_remove(index as usize));
         }
     }
-    Ok(if names.is_empty() {
-        Vec::new()
-    } else {
-        names.swap_remove(0)
-    })
+    Ok(if names.is_empty() { Vec::new() } else { names.swap_remove(0) })
 }
 
 struct NativeGetMapNameOps<'a>(&'a Hp2PawnNativeFilesServices);
@@ -1040,9 +990,7 @@ impl GetMapNameOps for NativeGetMapNameOps<'_> {
 
     fn find_files(&mut self, pattern: &[u16]) -> Result<Vec<Vec<u16>>, Self::Error> {
         let count = unsafe { native_value!(self.0.find_files, pattern.as_ptr()) };
-        (0..count)
-            .map(|index| Ok(unsafe { units(native_value!(self.0.found_file_at, index)) }))
-            .collect()
+        (0..count).map(|index| Ok(unsafe { units(native_value!(self.0.found_file_at, index)) })).collect()
     }
 }
 
@@ -1075,7 +1023,9 @@ pub(crate) fn get_next_int_with<O: RegistryLookupOps>(
 ) -> Result<Vec<u16>, O::Error> {
     let count = ops.classes(class_name)?;
     let index = registry_index(count, current_int);
-    if index < 0 { return Ok(lit("")); }
+    if index < 0 {
+        return Ok(lit(""));
+    }
     Ok(ops.object_at(index)?.0)
 }
 
@@ -1086,7 +1036,9 @@ pub(crate) fn get_next_int_desc_with<O: RegistryLookupOps>(
 ) -> Result<(Vec<u16>, Vec<u16>), O::Error> {
     let count = ops.classes(class_name)?;
     let index = registry_index(count, current_int);
-    if index < 0 { return Ok((lit(""), lit(""))); }
+    if index < 0 {
+        return Ok((lit(""), lit("")));
+    }
     ops.object_at(index)
 }
 
@@ -1233,14 +1185,22 @@ pub(crate) trait ScreenToWorldOps {
     unsafe fn viewport_size(&mut self, pawn: *mut c_void) -> Result<(i32, i32), Self::Error>;
     unsafe fn maintain_vertical_fov(&mut self, pawn: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn effective_fov(&mut self, fov: f32, x: i32, y: i32, maintain: i32) -> Result<f32, Self::Error>;
-    unsafe fn calc_view(&mut self, pawn: *mut c_void, location: &mut FVector, rotation: &mut FRotator) -> Result<(), Self::Error>;
+    unsafe fn calc_view(
+        &mut self,
+        pawn: *mut c_void,
+        location: &mut FVector,
+        rotation: &mut FRotator,
+    ) -> Result<(), Self::Error>;
 }
 struct NativeScreenToWorld<'a>(&'a Hp2PawnNativeFilesServices);
 impl ScreenToWorldOps for NativeScreenToWorld<'_> {
     type Error = i32;
     unsafe fn viewport_size(&mut self, pawn: *mut c_void) -> PawnResult<(i32, i32)> {
-        let mut x = 0; let mut y = 0;
-        unsafe { checked((self.0.viewport_size)(pawn, &mut x, &mut y))?; }
+        let mut x = 0;
+        let mut y = 0;
+        unsafe {
+            checked((self.0.viewport_size)(pawn, &mut x, &mut y))?;
+        }
         Ok((x, y))
     }
     unsafe fn maintain_vertical_fov(&mut self, pawn: *mut c_void) -> PawnResult<i32> {
@@ -1249,7 +1209,14 @@ impl ScreenToWorldOps for NativeScreenToWorld<'_> {
     unsafe fn effective_fov(&mut self, fov: f32, x: i32, y: i32, maintain: i32) -> PawnResult<f32> {
         unsafe { Ok(native_value!(self.0.effective_fov, fov, x, y, maintain)) }
     }
-    unsafe fn calc_view(&mut self, pawn: *mut c_void, location: &mut FVector, rotation: &mut FRotator) -> PawnResult<()> {
-        unsafe { checked((self.0.calc_view)(pawn, ptr::from_mut(location).cast(), ptr::from_mut(rotation).cast())) }
+    unsafe fn calc_view(
+        &mut self,
+        pawn: *mut c_void,
+        location: &mut FVector,
+        rotation: &mut FRotator,
+    ) -> PawnResult<()> {
+        unsafe {
+            checked((self.0.calc_view)(pawn, ptr::from_mut(location).cast(), ptr::from_mut(rotation).cast()))
+        }
     }
 }

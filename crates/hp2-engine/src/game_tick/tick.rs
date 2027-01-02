@@ -37,11 +37,18 @@ pub(crate) trait MaxTickRateOps {
 pub(crate) trait TickOps {
     type Error;
     unsafe fn replay_paused(&self, engine: *mut c_void) -> Result<i32, Self::Error>;
-    unsafe fn replay_serialize_frame_tick(&self, engine: *mut c_void, delta: f32) -> Result<f32, Self::Error>;
+    unsafe fn replay_serialize_frame_tick(&self, engine: *mut c_void, delta: f32)
+    -> Result<f32, Self::Error>;
     unsafe fn app_cycles(&self) -> Result<u32, Self::Error>;
     unsafe fn log_all_windows_closed(&self) -> Result<(), Self::Error>;
     unsafe fn app_request_exit(&self, code: i32) -> Result<(), Self::Error>;
-    unsafe fn viewport_set_mouse_capture(&self, viewport: *mut c_void, capture: i32, clip: i32, focus_only: i32) -> Result<(), Self::Error>;
+    unsafe fn viewport_set_mouse_capture(
+        &self,
+        viewport: *mut c_void,
+        capture: i32,
+        clip: i32,
+        focus_only: i32,
+    ) -> Result<(), Self::Error>;
     unsafe fn static_tick(&self) -> Result<(), Self::Error>;
     unsafe fn gcache_tick(&self) -> Result<(), Self::Error>;
     unsafe fn level_tick_all(&self, level: *mut c_void, delta: f32) -> Result<(), Self::Error>;
@@ -58,21 +65,52 @@ pub(crate) trait TickOps {
     unsafe fn engine_exec_restart_sounds(&self, engine: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn engine_flush(&self, engine: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn server_switch_travel(&self, engine: *mut c_void, mode: i32) -> Result<(), Self::Error>;
-    unsafe fn client_travel_browse(&self, engine: *mut c_void, viewport: *mut c_void, mode: i32) -> Result<(), Self::Error>;
+    unsafe fn client_travel_browse(
+        &self,
+        engine: *mut c_void,
+        viewport: *mut c_void,
+        mode: i32,
+    ) -> Result<(), Self::Error>;
     unsafe fn level_info_next_url_is_restart(&self, info: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn viewport_travel_is_restart(&self, viewport: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn pending_tick(&self, pending: *mut c_void, delta: f32) -> Result<(), Self::Error>;
-    unsafe fn pending_set_failure_progress(&self, engine: *mut c_void, pending: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn pending_set_failure_progress(
+        &self,
+        engine: *mut c_void,
+        pending: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn pending_log_failure(&self, pending: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn console_connect_failure(&self, console: *mut c_void, pending: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn console_connect_failure(
+        &self,
+        console: *mut c_void,
+        pending: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn pending_level_delete(&self, pending: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn pending_load_scope(&self, engine: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn client_tick(&self, client: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn viewport_event_view_flash(&self, viewport: *mut c_void, delta: f32) -> Result<(), Self::Error>;
     unsafe fn replay_replaying(&self, engine: *mut c_void) -> Result<i32, Self::Error>;
-    unsafe fn replay_serialize_frame_input(&self, engine: *mut c_void, key: &mut i32, state: &mut i32, delta: &mut f32) -> Result<i32, Self::Error>;
-    unsafe fn engine_key(&self, engine: *mut c_void, viewport: *mut c_void, key: i32) -> Result<(), Self::Error>;
-    unsafe fn engine_input_event(&self, engine: *mut c_void, viewport: *mut c_void, key: i32, state: i32, delta: f32) -> Result<(), Self::Error>;
+    unsafe fn replay_serialize_frame_input(
+        &self,
+        engine: *mut c_void,
+        key: &mut i32,
+        state: &mut i32,
+        delta: &mut f32,
+    ) -> Result<i32, Self::Error>;
+    unsafe fn engine_key(
+        &self,
+        engine: *mut c_void,
+        viewport: *mut c_void,
+        key: i32,
+    ) -> Result<(), Self::Error>;
+    unsafe fn engine_input_event(
+        &self,
+        engine: *mut c_void,
+        viewport: *mut c_void,
+        key: i32,
+        state: i32,
+        delta: f32,
+    ) -> Result<(), Self::Error>;
     unsafe fn g_ticks_increment(&self) -> Result<(), Self::Error>;
     unsafe fn level_info_pauser_nonempty(&self, info: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn pending_error_nonempty(&self, pending: *mut c_void) -> Result<i32, Self::Error>;
@@ -82,53 +120,159 @@ pub(crate) trait TickOps {
     unsafe fn level_info(&self, level: *mut c_void) -> Result<*mut c_void, Self::Error>;
 }
 
-
 impl TickOps for S {
     type Error = i32;
-    unsafe fn level_info_pauser_nonempty(&self, info: *mut c_void) -> Result<i32, i32> { unsafe { super::level_info_pauser_nonempty(self, info) } }
-    unsafe fn pending_error_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> { unsafe { super::pending_error_nonempty(self, pending) } }
-    unsafe fn pending_fail_code_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> { unsafe { super::pending_fail_code_nonempty(self, pending) } }
-    unsafe fn level_info_next_url_nonempty(&self, info: *mut c_void) -> Result<i32, i32> { unsafe { super::level_info_next_url_nonempty(self, info) } }
-    unsafe fn viewport_travel_url_nonempty(&self, viewport: *mut c_void) -> Result<i32, i32> { unsafe { super::viewport_travel_url_nonempty(self, viewport) } }
-    unsafe fn replay_paused(&self, e: *mut c_void) -> Result<i32, i32> { unsafe { S::replay_paused(self, e) } }
-    unsafe fn replay_serialize_frame_tick(&self, e: *mut c_void, dt: f32) -> Result<f32, i32> { unsafe { S::replay_serialize_frame_tick(self, e, dt) } }
-    unsafe fn app_cycles(&self) -> Result<u32, i32> { unsafe { S::app_cycles(self) } }
-    unsafe fn log_all_windows_closed(&self) -> Result<(), i32> { unsafe { S::log_all_windows_closed(self) } }
-    unsafe fn app_request_exit(&self, code: i32) -> Result<(), i32> { unsafe { S::app_request_exit(self, code) } }
-    unsafe fn viewport_set_mouse_capture(&self, vp: *mut c_void, c: i32, clip: i32, focus: i32) -> Result<(), i32> { unsafe { S::viewport_set_mouse_capture(self, vp, c, clip, focus) } }
-    unsafe fn static_tick(&self) -> Result<(), i32> { unsafe { S::static_tick(self) } }
-    unsafe fn gcache_tick(&self) -> Result<(), i32> { unsafe { S::gcache_tick(self) } }
-    unsafe fn level_tick_all(&self, level: *mut c_void, dt: f32) -> Result<(), i32> { unsafe { S::level_tick_all(self, level, dt) } }
-    unsafe fn g_repair_save_pending(&self) -> Result<i32, i32> { unsafe { S::g_repair_save_pending(self) } }
-    unsafe fn g_repair_save_slot(&self) -> Result<i32, i32> { unsafe { S::g_repair_save_slot(self) } }
-    unsafe fn set_g_repair_save_pending(&self, value: i32) -> Result<(), i32> { unsafe { S::set_g_repair_save_pending(self, value) } }
-    unsafe fn set_g_repair_save_slot(&self, value: i32) -> Result<(), i32> { unsafe { S::set_g_repair_save_slot(self, value) } }
-    unsafe fn engine_save_game(&self, e: *mut c_void, slot: i32) -> Result<(), i32> { unsafe { S::engine_save_game(self, e, slot) } }
-    unsafe fn log_save_repair(&self, slot: i32) -> Result<(), i32> { unsafe { S::log_save_repair(self, slot) } }
-    unsafe fn make_directory(&self, path: *const c_void, tree: i32) -> Result<(), i32> { unsafe { S::make_directory(self, path, tree) } }
-    unsafe fn system_save_path(&self) -> Result<*const c_void, i32> { unsafe { S::system_save_path(self) } }
-    unsafe fn system_save_slot_path(&self) -> Result<*const c_void, i32> { unsafe { S::system_save_slot_path(self) } }
-    unsafe fn log_saving_game(&self, filename: *const c_void) -> Result<(), i32> { unsafe { S::log_saving_game(self, filename) } }
-    unsafe fn engine_exec_restart_sounds(&self, e: *mut c_void) -> Result<(), i32> { unsafe { S::engine_exec_restart_sounds(self, e) } }
-    unsafe fn engine_flush(&self, e: *mut c_void) -> Result<(), i32> { unsafe { S::engine_flush(self, e) } }
-    unsafe fn server_switch_travel(&self, e: *mut c_void, mode: i32) -> Result<(), i32> { unsafe { S::server_switch_travel(self, e, mode) } }
-    unsafe fn client_travel_browse(&self, e: *mut c_void, vp: *mut c_void, mode: i32) -> Result<(), i32> { unsafe { S::client_travel_browse(self, e, vp, mode) } }
-    unsafe fn level_info_next_url_is_restart(&self, li: *mut c_void) -> Result<i32, i32> { unsafe { S::level_info_next_url_is_restart(self, li) } }
-    unsafe fn viewport_travel_is_restart(&self, vp: *mut c_void) -> Result<i32, i32> { unsafe { S::viewport_travel_is_restart(self, vp) } }
-    unsafe fn pending_tick(&self, p: *mut c_void, dt: f32) -> Result<(), i32> { unsafe { S::pending_tick(self, p, dt) } }
-    unsafe fn pending_set_failure_progress(&self, e: *mut c_void, p: *mut c_void) -> Result<(), i32> { unsafe { S::pending_set_failure_progress(self, e, p) } }
-    unsafe fn pending_log_failure(&self, p: *mut c_void) -> Result<(), i32> { unsafe { S::pending_log_failure(self, p) } }
-    unsafe fn console_connect_failure(&self, c: *mut c_void, p: *mut c_void) -> Result<(), i32> { unsafe { S::console_connect_failure(self, c, p) } }
-    unsafe fn pending_level_delete(&self, p: *mut c_void) -> Result<(), i32> { unsafe { S::pending_level_delete(self, p) } }
-    unsafe fn pending_load_scope(&self, e: *mut c_void) -> Result<(), i32> { unsafe { S::pending_load_scope(self, self, e) } }
-    unsafe fn level_info(&self, level: *mut c_void) -> Result<*mut c_void, i32> { unsafe { S::level_info(self, level) } }
-    unsafe fn client_tick(&self, c: *mut c_void) -> Result<(), i32> { unsafe { S::client_tick(self, c) } }
-    unsafe fn viewport_event_view_flash(&self, vp: *mut c_void, dt: f32) -> Result<(), i32> { unsafe { S::viewport_event_view_flash(self, vp, dt) } }
-    unsafe fn replay_replaying(&self, e: *mut c_void) -> Result<i32, i32> { unsafe { S::replay_replaying(self, e) } }
-    unsafe fn replay_serialize_frame_input(&self, e: *mut c_void, key: &mut i32, state: &mut i32, dt: &mut f32) -> Result<i32, i32> { unsafe { S::replay_serialize_frame_input(self, e, key, state, dt) } }
-    unsafe fn engine_key(&self, e: *mut c_void, vp: *mut c_void, key: i32) -> Result<(), i32> { unsafe { S::engine_key(self, e, vp, key) } }
-    unsafe fn engine_input_event(&self, e: *mut c_void, vp: *mut c_void, key: i32, state: i32, dt: f32) -> Result<(), i32> { unsafe { S::engine_input_event(self, e, vp, key, state, dt) } }
-    unsafe fn g_ticks_increment(&self) -> Result<(), i32> { unsafe { S::g_ticks_increment(self) } }
+    unsafe fn level_info_pauser_nonempty(&self, info: *mut c_void) -> Result<i32, i32> {
+        unsafe { super::level_info_pauser_nonempty(self, info) }
+    }
+    unsafe fn pending_error_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> {
+        unsafe { super::pending_error_nonempty(self, pending) }
+    }
+    unsafe fn pending_fail_code_nonempty(&self, pending: *mut c_void) -> Result<i32, i32> {
+        unsafe { super::pending_fail_code_nonempty(self, pending) }
+    }
+    unsafe fn level_info_next_url_nonempty(&self, info: *mut c_void) -> Result<i32, i32> {
+        unsafe { super::level_info_next_url_nonempty(self, info) }
+    }
+    unsafe fn viewport_travel_url_nonempty(&self, viewport: *mut c_void) -> Result<i32, i32> {
+        unsafe { super::viewport_travel_url_nonempty(self, viewport) }
+    }
+    unsafe fn replay_paused(&self, e: *mut c_void) -> Result<i32, i32> {
+        unsafe { S::replay_paused(self, e) }
+    }
+    unsafe fn replay_serialize_frame_tick(&self, e: *mut c_void, dt: f32) -> Result<f32, i32> {
+        unsafe { S::replay_serialize_frame_tick(self, e, dt) }
+    }
+    unsafe fn app_cycles(&self) -> Result<u32, i32> {
+        unsafe { S::app_cycles(self) }
+    }
+    unsafe fn log_all_windows_closed(&self) -> Result<(), i32> {
+        unsafe { S::log_all_windows_closed(self) }
+    }
+    unsafe fn app_request_exit(&self, code: i32) -> Result<(), i32> {
+        unsafe { S::app_request_exit(self, code) }
+    }
+    unsafe fn viewport_set_mouse_capture(
+        &self,
+        vp: *mut c_void,
+        c: i32,
+        clip: i32,
+        focus: i32,
+    ) -> Result<(), i32> {
+        unsafe { S::viewport_set_mouse_capture(self, vp, c, clip, focus) }
+    }
+    unsafe fn static_tick(&self) -> Result<(), i32> {
+        unsafe { S::static_tick(self) }
+    }
+    unsafe fn gcache_tick(&self) -> Result<(), i32> {
+        unsafe { S::gcache_tick(self) }
+    }
+    unsafe fn level_tick_all(&self, level: *mut c_void, dt: f32) -> Result<(), i32> {
+        unsafe { S::level_tick_all(self, level, dt) }
+    }
+    unsafe fn g_repair_save_pending(&self) -> Result<i32, i32> {
+        unsafe { S::g_repair_save_pending(self) }
+    }
+    unsafe fn g_repair_save_slot(&self) -> Result<i32, i32> {
+        unsafe { S::g_repair_save_slot(self) }
+    }
+    unsafe fn set_g_repair_save_pending(&self, value: i32) -> Result<(), i32> {
+        unsafe { S::set_g_repair_save_pending(self, value) }
+    }
+    unsafe fn set_g_repair_save_slot(&self, value: i32) -> Result<(), i32> {
+        unsafe { S::set_g_repair_save_slot(self, value) }
+    }
+    unsafe fn engine_save_game(&self, e: *mut c_void, slot: i32) -> Result<(), i32> {
+        unsafe { S::engine_save_game(self, e, slot) }
+    }
+    unsafe fn log_save_repair(&self, slot: i32) -> Result<(), i32> {
+        unsafe { S::log_save_repair(self, slot) }
+    }
+    unsafe fn make_directory(&self, path: *const c_void, tree: i32) -> Result<(), i32> {
+        unsafe { S::make_directory(self, path, tree) }
+    }
+    unsafe fn system_save_path(&self) -> Result<*const c_void, i32> {
+        unsafe { S::system_save_path(self) }
+    }
+    unsafe fn system_save_slot_path(&self) -> Result<*const c_void, i32> {
+        unsafe { S::system_save_slot_path(self) }
+    }
+    unsafe fn log_saving_game(&self, filename: *const c_void) -> Result<(), i32> {
+        unsafe { S::log_saving_game(self, filename) }
+    }
+    unsafe fn engine_exec_restart_sounds(&self, e: *mut c_void) -> Result<(), i32> {
+        unsafe { S::engine_exec_restart_sounds(self, e) }
+    }
+    unsafe fn engine_flush(&self, e: *mut c_void) -> Result<(), i32> {
+        unsafe { S::engine_flush(self, e) }
+    }
+    unsafe fn server_switch_travel(&self, e: *mut c_void, mode: i32) -> Result<(), i32> {
+        unsafe { S::server_switch_travel(self, e, mode) }
+    }
+    unsafe fn client_travel_browse(&self, e: *mut c_void, vp: *mut c_void, mode: i32) -> Result<(), i32> {
+        unsafe { S::client_travel_browse(self, e, vp, mode) }
+    }
+    unsafe fn level_info_next_url_is_restart(&self, li: *mut c_void) -> Result<i32, i32> {
+        unsafe { S::level_info_next_url_is_restart(self, li) }
+    }
+    unsafe fn viewport_travel_is_restart(&self, vp: *mut c_void) -> Result<i32, i32> {
+        unsafe { S::viewport_travel_is_restart(self, vp) }
+    }
+    unsafe fn pending_tick(&self, p: *mut c_void, dt: f32) -> Result<(), i32> {
+        unsafe { S::pending_tick(self, p, dt) }
+    }
+    unsafe fn pending_set_failure_progress(&self, e: *mut c_void, p: *mut c_void) -> Result<(), i32> {
+        unsafe { S::pending_set_failure_progress(self, e, p) }
+    }
+    unsafe fn pending_log_failure(&self, p: *mut c_void) -> Result<(), i32> {
+        unsafe { S::pending_log_failure(self, p) }
+    }
+    unsafe fn console_connect_failure(&self, c: *mut c_void, p: *mut c_void) -> Result<(), i32> {
+        unsafe { S::console_connect_failure(self, c, p) }
+    }
+    unsafe fn pending_level_delete(&self, p: *mut c_void) -> Result<(), i32> {
+        unsafe { S::pending_level_delete(self, p) }
+    }
+    unsafe fn pending_load_scope(&self, e: *mut c_void) -> Result<(), i32> {
+        unsafe { S::pending_load_scope(self, self, e) }
+    }
+    unsafe fn level_info(&self, level: *mut c_void) -> Result<*mut c_void, i32> {
+        unsafe { S::level_info(self, level) }
+    }
+    unsafe fn client_tick(&self, c: *mut c_void) -> Result<(), i32> {
+        unsafe { S::client_tick(self, c) }
+    }
+    unsafe fn viewport_event_view_flash(&self, vp: *mut c_void, dt: f32) -> Result<(), i32> {
+        unsafe { S::viewport_event_view_flash(self, vp, dt) }
+    }
+    unsafe fn replay_replaying(&self, e: *mut c_void) -> Result<i32, i32> {
+        unsafe { S::replay_replaying(self, e) }
+    }
+    unsafe fn replay_serialize_frame_input(
+        &self,
+        e: *mut c_void,
+        key: &mut i32,
+        state: &mut i32,
+        dt: &mut f32,
+    ) -> Result<i32, i32> {
+        unsafe { S::replay_serialize_frame_input(self, e, key, state, dt) }
+    }
+    unsafe fn engine_key(&self, e: *mut c_void, vp: *mut c_void, key: i32) -> Result<(), i32> {
+        unsafe { S::engine_key(self, e, vp, key) }
+    }
+    unsafe fn engine_input_event(
+        &self,
+        e: *mut c_void,
+        vp: *mut c_void,
+        key: i32,
+        state: i32,
+        dt: f32,
+    ) -> Result<(), i32> {
+        unsafe { S::engine_input_event(self, e, vp, key, state, dt) }
+    }
+    unsafe fn g_ticks_increment(&self) -> Result<(), i32> {
+        unsafe { S::g_ticks_increment(self) }
+    }
 }
 
 /// Process-wide cached `LanPlay` flag and body of `GetMaxTickRate`.
@@ -234,19 +378,16 @@ pub(crate) unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Re
             && !{ super::g_level(e) }.is_null()
         {
             let vp0 = { super::client_viewport(client, 0) };
-            let menu_mode = { super::actor_show_menu(super::viewport_actor(vp0)) } != 0
-                || { super::viewport_show_windows_mouse(vp0) } != 0;
+            let menu_mode = { super::actor_show_menu(super::viewport_actor(vp0)) } != 0 || {
+                super::viewport_show_windows_mouse(vp0)
+            } != 0;
             hp2_platform::game_controller::set_menu_mode(menu_mode);
-            let is_paused = ({
-                s.level_info_pauser_nonempty(s.level_info(super::g_level(e))?)?
-            } != 0 || menu_mode) as i32;
+            let is_paused = ({ s.level_info_pauser_nonempty(s.level_info(super::g_level(e))?)? } != 0
+                || menu_mode) as i32;
             let was_paused = WAS_PAUSED.load(Ordering::Relaxed);
             if is_paused != 0 && was_paused == 0 {
                 s.viewport_set_mouse_capture(vp0, 0, 0, 0)?;
-            } else if was_paused != 0
-                && is_paused == 0
-                && { super::client_capture_mouse(client) } != 0
-            {
+            } else if was_paused != 0 && is_paused == 0 && { super::client_capture_mouse(client) } != 0 {
                 s.viewport_set_mouse_capture(vp0, 1, 1, 1)?;
             }
             WAS_PAUSED.store(is_paused, Ordering::Relaxed);
@@ -284,10 +425,8 @@ pub(crate) unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Re
         if s.g_repair_save_pending()? != 0 && s.g_repair_save_slot()? != -1 {
             let repair_client = { super::engine_client(e) };
             if !repair_client.is_null() && { super::client_viewport_count(repair_client) } != 0 {
-                let repair_player =
-                    { super::viewport_actor(super::client_viewport(repair_client, 0)) };
-                if !repair_player.is_null()
-                    && { super::actor_level(repair_player) } == { super::g_level(e) }
+                let repair_player = { super::viewport_actor(super::client_viewport(repair_client, 0)) };
+                if !repair_player.is_null() && { super::actor_level(repair_player) } == { super::g_level(e) }
                 {
                     let repair_slot = s.g_repair_save_slot()?;
                     super::set_player_queued_save(repair_player, 0);
@@ -304,9 +443,9 @@ pub(crate) unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Re
         // PlayerSaving. The player is read before the Client test (oracle order).
         let client = { super::engine_client(e) };
         let player = { super::viewport_actor(super::client_viewport(client, 0)) };
-        if !client.is_null()
-            && { super::client_viewport_count(client) } != 0
-            && { super::player_queued_save(player) } != 0
+        if !client.is_null() && { super::client_viewport_count(client) } != 0 && {
+            super::player_queued_save(player)
+        } != 0
         {
             s.make_directory(s.system_save_path()?, 0)?;
             let slot_path = s.system_save_slot_path()? as *const u32;
@@ -320,20 +459,14 @@ pub(crate) unsafe fn tick_with<O: TickOps>(s: &O, e: *mut c_void, dt: f32) -> Re
                 if ch == 0 {
                     break;
                 }
-                assert!(
-                    len < filename.len() - 12,
-                    "SaveSlotPath exceeds Tick filename buffer"
-                );
+                assert!(len < filename.len() - 12, "SaveSlotPath exceeds Tick filename buffer");
                 filename[len] = ch;
                 len += 1;
             }
             filename[len] = std::path::MAIN_SEPARATOR as u32;
             len += 1;
             for &ch in b"Save0.usa" {
-                assert!(
-                    len < filename.len() - 1,
-                    "Tick save filename exceeds buffer"
-                );
+                assert!(len < filename.len() - 1, "Tick save filename exceeds buffer");
                 filename[len] = u32::from(ch);
                 len += 1;
             }
@@ -476,12 +609,7 @@ pub unsafe fn pending_load(s: &S, e: *mut c_void, error: *mut c_void) -> Result<
     unsafe {
         s.pending_load_map(e, super::g_pending(e), error)?;
         if s.string_nonempty(error)? != 0 {
-            s.set_progress(
-                e,
-                s.localize_connection_failed()?,
-                s.string_data(error)?,
-                4.0,
-            )?;
+            s.set_progress(e, s.localize_connection_failed()?, s.string_data(error)?, 4.0)?;
         } else if { super::pending_lone_player(super::g_pending(e)) } == 0 {
             super::level_info_set_action(s.level_info(super::g_level(e))?, 1);
             super::level_info_set_action(s.level_info(super::g_entry(e))?, 1);

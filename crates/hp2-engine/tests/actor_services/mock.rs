@@ -82,12 +82,7 @@ unsafe extern "C" fn stub_12() -> i32 {
     0
 }
 
-unsafe extern "C" fn stub_14(
-    _a0: *mut c_void,
-    _a1: *mut c_void,
-    _a2: *mut c_void,
-    _a3: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn stub_14(_a0: *mut c_void, _a1: *mut c_void, _a2: *mut c_void, _a3: *mut c_void) -> i32 {
     0
 }
 
@@ -95,12 +90,7 @@ unsafe extern "C" fn stub_15(_a0: *mut c_void, _a1: *mut c_void, _a2: *mut c_voi
     0
 }
 
-unsafe extern "C" fn stub_16(
-    _a0: *mut c_void,
-    _a1: *mut c_void,
-    _a2: i32,
-    _a3: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn stub_16(_a0: *mut c_void, _a1: *mut c_void, _a2: i32, _a3: *mut c_void) -> i32 {
     0
 }
 

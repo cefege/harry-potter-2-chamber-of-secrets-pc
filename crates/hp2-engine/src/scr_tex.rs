@@ -177,29 +177,75 @@ pub trait ScrTexNativeHost {
 }
 
 impl<T: ScrTexHost> ScrTexNativeHost for T {
-    fn font_chars_per_page(&self, f: ObjPtr) -> i32 { ScrTexHost::font_chars_per_page(self, f) }
-    fn font_remap_char(&self, f: ObjPtr, c: i32) -> i32 { ScrTexHost::font_remap_char(self, f, c) }
-    fn font_page_count(&self, f: ObjPtr) -> i32 { ScrTexHost::font_page_count(self, f) }
-    fn font_page_texture(&self, f: ObjPtr, p: i32) -> ObjPtr { ScrTexHost::font_page_texture(self, f, p) }
-    fn font_page_char_count(&self, f: ObjPtr, p: i32) -> i32 { ScrTexHost::font_page_char_count(self, f, p) }
-    fn font_page_char(&self, f: ObjPtr, p: i32, i: i32) -> Hp2FontChar { ScrTexHost::font_page_char(self, f, p, i) }
-    fn text_char(&self, t: ObjPtr, i: i32) -> i32 { ScrTexHost::text_char(self, t, i) }
-    fn tex_usize(&self, t: ObjPtr) -> i32 { ScrTexHost::tex_usize(self, t) }
-    fn tex_vsize(&self, t: ObjPtr) -> i32 { ScrTexHost::tex_vsize(self, t) }
-    fn tex_get_local(&self, t: ObjPtr) -> ObjPtr { ScrTexHost::tex_get_local(self, t) }
-    fn tex_lock_local(&mut self, t: ObjPtr) { ScrTexHost::tex_lock_local(self, t) }
-    fn tex_lock_now(&mut self, t: ObjPtr) { ScrTexHost::tex_lock_now(self, t) }
-    fn tex_unlock(&mut self, t: ObjPtr) { ScrTexHost::tex_unlock(self, t) }
-    fn info_mip0(&self) -> ObjPtr { ScrTexHost::info_mip0(self) }
-    fn self_usize(&self) -> i32 { ScrTexHost::self_usize(self) }
-    fn self_vsize(&self) -> i32 { ScrTexHost::self_vsize(self) }
-    fn self_mip0(&self) -> ObjPtr { ScrTexHost::self_mip0(self) }
-    fn tex_palette_colors(&self, t: ObjPtr, o: &mut [FColor; NUM_PAL_COLORS]) { ScrTexHost::tex_palette_colors(self, t, o) }
-    fn self_palette_colors(&self, o: &mut [FColor; NUM_PAL_COLORS]) { ScrTexHost::self_palette_colors(self, o) }
-    fn self_palette_best_match(&self, c: u32) -> u8 { ScrTexHost::self_palette_best_match(self, c) }
-    fn palette_map_lookup(&self, m: ObjPtr, i: u8) -> u8 { ScrTexHost::palette_map_lookup(self, m, i) }
-    fn palette_cache(&mut self) -> &mut PaletteCache { ScrTexHost::palette_cache(self) }
-    fn log(&mut self, c: u32) { ScrTexHost::log(self, c) }
+    fn font_chars_per_page(&self, f: ObjPtr) -> i32 {
+        ScrTexHost::font_chars_per_page(self, f)
+    }
+    fn font_remap_char(&self, f: ObjPtr, c: i32) -> i32 {
+        ScrTexHost::font_remap_char(self, f, c)
+    }
+    fn font_page_count(&self, f: ObjPtr) -> i32 {
+        ScrTexHost::font_page_count(self, f)
+    }
+    fn font_page_texture(&self, f: ObjPtr, p: i32) -> ObjPtr {
+        ScrTexHost::font_page_texture(self, f, p)
+    }
+    fn font_page_char_count(&self, f: ObjPtr, p: i32) -> i32 {
+        ScrTexHost::font_page_char_count(self, f, p)
+    }
+    fn font_page_char(&self, f: ObjPtr, p: i32, i: i32) -> Hp2FontChar {
+        ScrTexHost::font_page_char(self, f, p, i)
+    }
+    fn text_char(&self, t: ObjPtr, i: i32) -> i32 {
+        ScrTexHost::text_char(self, t, i)
+    }
+    fn tex_usize(&self, t: ObjPtr) -> i32 {
+        ScrTexHost::tex_usize(self, t)
+    }
+    fn tex_vsize(&self, t: ObjPtr) -> i32 {
+        ScrTexHost::tex_vsize(self, t)
+    }
+    fn tex_get_local(&self, t: ObjPtr) -> ObjPtr {
+        ScrTexHost::tex_get_local(self, t)
+    }
+    fn tex_lock_local(&mut self, t: ObjPtr) {
+        ScrTexHost::tex_lock_local(self, t)
+    }
+    fn tex_lock_now(&mut self, t: ObjPtr) {
+        ScrTexHost::tex_lock_now(self, t)
+    }
+    fn tex_unlock(&mut self, t: ObjPtr) {
+        ScrTexHost::tex_unlock(self, t)
+    }
+    fn info_mip0(&self) -> ObjPtr {
+        ScrTexHost::info_mip0(self)
+    }
+    fn self_usize(&self) -> i32 {
+        ScrTexHost::self_usize(self)
+    }
+    fn self_vsize(&self) -> i32 {
+        ScrTexHost::self_vsize(self)
+    }
+    fn self_mip0(&self) -> ObjPtr {
+        ScrTexHost::self_mip0(self)
+    }
+    fn tex_palette_colors(&self, t: ObjPtr, o: &mut [FColor; NUM_PAL_COLORS]) {
+        ScrTexHost::tex_palette_colors(self, t, o)
+    }
+    fn self_palette_colors(&self, o: &mut [FColor; NUM_PAL_COLORS]) {
+        ScrTexHost::self_palette_colors(self, o)
+    }
+    fn self_palette_best_match(&self, c: u32) -> u8 {
+        ScrTexHost::self_palette_best_match(self, c)
+    }
+    fn palette_map_lookup(&self, m: ObjPtr, i: u8) -> u8 {
+        ScrTexHost::palette_map_lookup(self, m, i)
+    }
+    fn palette_cache(&mut self) -> &mut PaletteCache {
+        ScrTexHost::palette_cache(self)
+    }
+    fn log(&mut self, c: u32) {
+        ScrTexHost::log(self, c)
+    }
 }
 
 /// C++ `Hp2ScrTexServices` (defined in `Src/Hp2ScrTexServices.cpp`). Field order and
@@ -212,8 +258,7 @@ pub struct Hp2ScrTexServices {
     pub font_page_count: unsafe extern "C" fn(font: *mut c_void) -> i32,
     pub font_page_texture: unsafe extern "C" fn(font: *mut c_void, page: i32) -> *mut c_void,
     pub font_page_char_count: unsafe extern "C" fn(font: *mut c_void, page: i32) -> i32,
-    pub font_page_char:
-        unsafe extern "C" fn(font: *mut c_void, page: i32, index: i32) -> Hp2FontChar,
+    pub font_page_char: unsafe extern "C" fn(font: *mut c_void, page: i32, index: i32) -> Hp2FontChar,
     pub text_char: unsafe extern "C" fn(text: *const c_void, index: i32) -> i32,
     pub tex_usize: unsafe extern "C" fn(tex: *mut c_void) -> i32,
     pub tex_vsize: unsafe extern "C" fn(tex: *mut c_void) -> i32,
@@ -553,16 +598,7 @@ pub fn draw_tile<H: ScrTexNativeHost>(
     use_color: bool,
     color_index: u8,
 ) {
-    let TileRect {
-        x,
-        y,
-        xl,
-        yl,
-        mut u,
-        mut v,
-        ul,
-        vl,
-    } = rect;
+    let TileRect { x, y, xl, yl, mut u, mut v, ul, vl } = rect;
     let usize_ = h.self_usize();
     let vsize = h.self_vsize();
     let src = h.info_mip0();
@@ -571,11 +607,7 @@ pub fn draw_tile<H: ScrTexNativeHost>(
         return;
     }
 
-    let pal = if use_color {
-        None
-    } else {
-        Some(palette_for(h, tex))
-    };
+    let pal = if use_color { None } else { Some(palette_for(h, tex)) };
 
     let dx1 = app_round(x).max(0).min(usize_ - 1);
     // `U += (DX1 - X) * (UL / XL)` is one `fmadd` in the original (UnScrTex.cpp:243).
@@ -817,9 +849,7 @@ pub fn post_load<H: ScrTexHost>(h: &mut H) {
     for v in 0..vsize {
         for u in 0..usize_ {
             let a = u.wrapping_shr(uscaler as u32);
-            let b = v
-                .wrapping_shr(vscaler as u32)
-                .wrapping_shl(src_ubits as u32);
+            let b = v.wrapping_shr(vscaler as u32).wrapping_shl(src_ubits as u32);
             // `a + b` is a 32-bit wrapping `int` (C++ `sxtw`); `as isize` sign-extends it.
             let idx = a.wrapping_add(b) as isize;
             let s = read_src(src_map, idx);

@@ -6,8 +6,8 @@
 use std::{collections::HashMap, rc::Rc};
 
 use hp2_abi::engine::generated::{
-    AActor, FStateFrame, TArrayRaw, UArrayProperty, UBoolProperty, UClass, UClassProperty, UFixedArrayProperty, UFunction,
-    UObject, UObjectProperty, UProperty, UStruct, UStructProperty,
+    AActor, FStateFrame, TArrayRaw, UArrayProperty, UBoolProperty, UClass, UClassProperty,
+    UFixedArrayProperty, UFunction, UObject, UObjectProperty, UProperty, UStruct, UStructProperty,
 };
 use hp2_core::core_access::CoreAccess;
 
@@ -76,7 +76,9 @@ impl Reflect {
     /// when the record is not a property.
     unsafe fn property_kind(&mut self, access: CoreAccess<'_>, field: *mut UObject) -> Option<String> {
         let class = unsafe { (*field).class };
-        if let Some(found) = self.kinds.get(&(class as usize)) { return found.clone(); }
+        if let Some(found) = self.kinds.get(&(class as usize)) {
+            return found.clone();
+        }
         let property = access.native_class("Core.Property").expect("Core.Property");
         let is_property = unsafe { hp2_core::object_model::is_child_of(class, property.cast()) };
         let result = is_property.then(|| {
@@ -90,7 +92,8 @@ impl Reflect {
     unsafe fn property(&mut self, access: CoreAccess<'_>, field: *mut UObject) -> Option<Prop> {
         let kind_name = unsafe { self.property_kind(access, field)? };
         let raw = field.cast::<UProperty>();
-        let name = text(&access.name_text(i32::from_ne_bytes(unsafe { (*field).name })).expect("property name"));
+        let name =
+            text(&access.name_text(i32::from_ne_bytes(unsafe { (*field).name })).expect("property name"));
         let offset = unsafe { (*raw).offset } as usize;
         let size = unsafe { (*raw).element_size } as usize;
         let dim = unsafe { (*raw).array_dim }.max(1) as usize;
@@ -122,7 +125,10 @@ impl Reflect {
             "Core.FixedArrayProperty" => {
                 let inner = unsafe { (*field.cast::<UFixedArrayProperty>()).inner }.cast::<UObject>();
                 let count = unsafe { (*field.cast::<UFixedArrayProperty>()).count } as usize;
-                Kind::Fixed(Box::new(unsafe { self.property(access, inner) }.expect("fixed-array inner property")), count)
+                Kind::Fixed(
+                    Box::new(unsafe { self.property(access, inner) }.expect("fixed-array inner property")),
+                    count,
+                )
             }
             other => {
                 self.opaque.insert(other.to_owned());
@@ -135,7 +141,9 @@ impl Reflect {
     /// Properties of a struct or class: ancestors first, each declaring record's
     /// children in declaration order.
     pub unsafe fn struct_props(&mut self, access: CoreAccess<'_>, record: *mut UStruct) -> Rc<Vec<Prop>> {
-        if let Some(found) = self.classes.get(&(record as usize)) { return found.clone(); }
+        if let Some(found) = self.classes.get(&(record as usize)) {
+            return found.clone();
+        }
         let mut chain = Vec::new();
         let mut at = record.cast::<UObject>();
         while !at.is_null() {
@@ -146,7 +154,9 @@ impl Reflect {
         for declaring in chain.into_iter().rev() {
             let mut child = unsafe { (*declaring.cast::<UStruct>()).children }.cast::<UObject>();
             while !child.is_null() {
-                if let Some(prop) = unsafe { self.property(access, child) } { props.push(prop); }
+                if let Some(prop) = unsafe { self.property(access, child) } {
+                    props.push(prop);
+                }
                 child = unsafe { (*child.cast::<hp2_abi::engine::generated::UField>()).next }.cast();
             }
         }
@@ -156,15 +166,24 @@ impl Reflect {
     }
 
     /// Parameters and return property of a function from its own reflected children.
-    pub unsafe fn function_layout(&mut self, access: CoreAccess<'_>, function: *mut UFunction) -> Rc<FuncLayout> {
-        if let Some(found) = self.functions.get(&(function as usize)) { return found.clone(); }
+    pub unsafe fn function_layout(
+        &mut self,
+        access: CoreAccess<'_>,
+        function: *mut UFunction,
+    ) -> Rc<FuncLayout> {
+        if let Some(found) = self.functions.get(&(function as usize)) {
+            return found.clone();
+        }
         let mut params = Vec::new();
         let mut ret = None;
         let mut child = unsafe { (*function.cast::<UStruct>()).children }.cast::<UObject>();
         while !child.is_null() {
             if let Some(prop) = unsafe { self.property(access, child) } {
-                if prop.flags & CPF_RETURN_PARM != 0 { ret = Some(prop); }
-                else if prop.flags & CPF_PARM != 0 { params.push(prop); }
+                if prop.flags & CPF_RETURN_PARM != 0 {
+                    ret = Some(prop);
+                } else if prop.flags & CPF_PARM != 0 {
+                    params.push(prop);
+                }
             }
             child = unsafe { (*child.cast::<hp2_abi::engine::generated::UField>()).next }.cast();
         }
@@ -181,17 +200,25 @@ pub struct Labels<'a> {
 }
 
 impl<'a> Labels<'a> {
-    pub fn new(access: CoreAccess<'a>) -> Self { Self { access, cache: HashMap::new() } }
+    pub fn new(access: CoreAccess<'a>) -> Self {
+        Self { access, cache: HashMap::new() }
+    }
 
     pub fn label(&mut self, object: *const UObject) -> String {
-        if object.is_null() { return "None".into(); }
-        if let Some(found) = self.cache.get(&(object as usize)) { return found.clone(); }
+        if object.is_null() {
+            return "None".into();
+        }
+        if let Some(found) = self.cache.get(&(object as usize)) {
+            return found.clone();
+        }
         let label = if self.access.contains_object(object) {
             match unsafe { self.access.object_path_text(object.cast_mut()) } {
                 Ok(path) => text(&path),
                 Err(error) => format!("<path error {error}>"),
             }
-        } else { "<noncanonical reference>".into() };
+        } else {
+            "<noncanonical reference>".into()
+        };
         self.cache.insert(object as usize, label.clone());
         label
     }
@@ -219,7 +246,11 @@ impl Digest<'_, '_, '_> {
     pub unsafe fn property(&mut self, out: &mut Fields, prefix: &str, base: *const u8, prop: &Prop) {
         for index in 0..prop.dim {
             let address = unsafe { base.add(prop.offset + index * prop.size) };
-            let key = if prop.dim > 1 { format!("{prefix}{}[{index}]", prop.name) } else { format!("{prefix}{}", prop.name) };
+            let key = if prop.dim > 1 {
+                format!("{prefix}{}[{index}]", prop.name)
+            } else {
+                format!("{prefix}{}", prop.name)
+            };
             unsafe { self.element(out, &key, address, prop) };
         }
     }
@@ -239,11 +270,15 @@ impl Digest<'_, '_, '_> {
                 if value.num < 0 || value.max < value.num || (value.num > 0 && value.data.is_null()) {
                     format!("<corrupt FString num={} max={}>", value.num, value.max)
                 } else {
-                    let units: Vec<u32> = (0..value.num as usize).map(|i| unsafe { value.data.cast::<u32>().add(i).read_unaligned() }).collect();
+                    let units: Vec<u32> = (0..value.num as usize)
+                        .map(|i| unsafe { value.data.cast::<u32>().add(i).read_unaligned() })
+                        .collect();
                     let rendered = format!("{:?}", text(&units));
                     if units.iter().any(|unit| char::from_u32(*unit).is_none() || *unit > 0x7e) {
                         format!("{rendered} {:x?}", units)
-                    } else { rendered }
+                    } else {
+                        rendered
+                    }
                 }
             }
             Kind::Object | Kind::Class => {
@@ -253,7 +288,9 @@ impl Digest<'_, '_, '_> {
             Kind::Struct(members) => {
                 let members = members.clone();
                 let nested = format!("{key}.");
-                for member in members.iter() { unsafe { self.property(out, &nested, address, member) }; }
+                for member in members.iter() {
+                    unsafe { self.property(out, &nested, address, member) };
+                }
                 return;
             }
             Kind::Fixed(inner, count) => {
@@ -266,7 +303,10 @@ impl Digest<'_, '_, '_> {
             Kind::Dyn(inner) => {
                 let array = unsafe { address.cast::<TArrayRaw>().read_unaligned() };
                 if array.num < 0 || array.max < array.num || (array.num > 0 && array.data.is_null()) {
-                    out.push((key.to_owned(), format!("<corrupt array num={} max={}>", array.num, array.max)));
+                    out.push((
+                        key.to_owned(),
+                        format!("<corrupt array num={} max={}>", array.num, array.max),
+                    ));
                     return;
                 }
                 out.push((format!("{key}.Num"), array.num.to_string()));
@@ -277,7 +317,8 @@ impl Digest<'_, '_, '_> {
                 return;
             }
             Kind::Opaque(kind) => {
-                let bytes: Vec<String> = (0..prop.size).map(|i| format!("{:02x}", unsafe { address.add(i).read() })).collect();
+                let bytes: Vec<String> =
+                    (0..prop.size).map(|i| format!("{:02x}", unsafe { address.add(i).read() })).collect();
                 format!("{kind}:{}", bytes.join(""))
             }
         };
@@ -301,7 +342,14 @@ impl Digest<'_, '_, '_> {
         } else {
             let node = self.labels.label(unsafe { (*frame).node }.cast());
             let state = self.labels.label(unsafe { (*frame).state_node }.cast());
-            out.push((format!("{prefix}.state"), format!("node={node} state={state} probe={:016x} latent={}", unsafe { (*frame).probe_mask }, unsafe { (*frame).latent_action })));
+            out.push((
+                format!("{prefix}.state"),
+                format!(
+                    "node={node} state={state} probe={:016x} latent={}",
+                    unsafe { (*frame).probe_mask },
+                    unsafe { (*frame).latent_action }
+                ),
+            ));
         }
         let props = unsafe { self.reflect.struct_props(access, class.cast()) };
         let nested = format!("{prefix}.");
@@ -309,14 +357,25 @@ impl Digest<'_, '_, '_> {
         // hold process-internal pointers and indices (hash link, state frame, linker).
         // Their observable content (class, outer, flags, state frame, name) is
         // rendered explicitly above; the raw words differ between owners by construction.
-        for prop in props.iter().filter(|prop| prop.offset >= UOBJECT_HEADER_SIZE) { unsafe { self.property(out, &nested, object.cast::<u8>(), prop) }; }
+        for prop in props.iter().filter(|prop| prop.offset >= UOBJECT_HEADER_SIZE) {
+            unsafe { self.property(out, &nested, object.cast::<u8>(), prop) };
+        }
     }
 
     /// Parameter and return storage of a call, by the function's reflected layout.
-    pub unsafe fn call_storage(&mut self, out: &mut Fields, prefix: &str, function: *mut UFunction, params: *const u8, result: *const u8) {
+    pub unsafe fn call_storage(
+        &mut self,
+        out: &mut Fields,
+        prefix: &str,
+        function: *mut UFunction,
+        params: *const u8,
+        result: *const u8,
+    ) {
         let access = self.labels.access;
         let layout = unsafe { self.reflect.function_layout(access, function) };
-        for prop in &layout.params { unsafe { self.property(out, &format!("{prefix}."), params, prop) }; }
+        for prop in &layout.params {
+            unsafe { self.property(out, &format!("{prefix}."), params, prop) };
+        }
         if let Some(ret) = &layout.ret {
             if !result.is_null() {
                 let mut at_zero = ret.clone();
@@ -329,7 +388,9 @@ impl Digest<'_, '_, '_> {
     }
 }
 
-pub fn actor_deleted(actor: *mut UObject) -> bool { unsafe { (*actor.cast::<AActor>()).b_delete_me() } }
+pub fn actor_deleted(actor: *mut UObject) -> bool {
+    unsafe { (*actor.cast::<AActor>()).b_delete_me() }
+}
 
 /// Compares two ordered observations. The first entry names the first differing field in
 /// observation order; further entries are key-aligned (so one inserted event does not make
@@ -339,16 +400,24 @@ pub fn diff(reference: &Fields, production: &Fields, limit: usize) -> Vec<String
     let length = reference.len().max(production.len());
     let Some(first) = (0..length).find(|&i| reference.get(i) != production.get(i)) else { return diffs };
     diffs.push(match (reference.get(first), production.get(first)) {
-        (Some((rk, rv)), Some((pk, pv))) if rk == pk => format!("field `{rk}`: reference={rv} production={pv}"),
-        (Some((rk, rv)), Some((pk, pv))) => format!("sequence diverges at entry {first}: reference `{rk}`={rv} / production `{pk}`={pv}"),
+        (Some((rk, rv)), Some((pk, pv))) if rk == pk => {
+            format!("field `{rk}`: reference={rv} production={pv}")
+        }
+        (Some((rk, rv)), Some((pk, pv))) => {
+            format!("sequence diverges at entry {first}: reference `{rk}`={rv} / production `{pk}`={pv}")
+        }
         (Some((rk, rv)), None) => format!("field `{rk}`={rv} present only in reference"),
         (None, Some((pk, pv))) => format!("field `{pk}`={pv} present only in production"),
         (None, None) => unreachable!(),
     });
-    let production_by_key: HashMap<&str, &str> = production.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
-    let reference_by_key: HashMap<&str, &str> = reference.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let production_by_key: HashMap<&str, &str> =
+        production.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let reference_by_key: HashMap<&str, &str> =
+        reference.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     for (key, value) in reference.iter().skip(first) {
-        if diffs.len() >= limit { break; }
+        if diffs.len() >= limit {
+            break;
+        }
         match production_by_key.get(key.as_str()) {
             Some(other) if other == value => {}
             Some(other) => diffs.push(format!("field `{key}`: reference={value} production={other}")),
@@ -356,8 +425,12 @@ pub fn diff(reference: &Fields, production: &Fields, limit: usize) -> Vec<String
         }
     }
     for (key, value) in production.iter().skip(first) {
-        if diffs.len() >= limit { break; }
-        if !reference_by_key.contains_key(key.as_str()) { diffs.push(format!("field `{key}`={value} present only in production")); }
+        if diffs.len() >= limit {
+            break;
+        }
+        if !reference_by_key.contains_key(key.as_str()) {
+            diffs.push(format!("field `{key}`={value} present only in production"));
+        }
     }
     diffs
 }

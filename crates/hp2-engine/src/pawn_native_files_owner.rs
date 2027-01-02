@@ -2,13 +2,12 @@
 
 use crate::pawn_native_files::{self, GetMapNameOps};
 use hp2_abi::engine::generated::{TArrayRaw, UObject};
+use hp2_core::native_path::{from_utf16_units, from_utf32, path_from_units, path_to_units, to_utf16};
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     name_owner::FindName,
 };
-use hp2_core::native_path::{from_utf32, from_utf16_units, path_from_units, path_to_units, to_utf16};
 use std::ptr;
-
 
 struct CoreMapNameOps<'a> {
     access: CoreAccess<'a>,
@@ -88,10 +87,11 @@ impl GetMapNameOps for CoreMapNameOps<'_> {
     fn find_files(&mut self, pattern: &[u16]) -> RuntimeResult<Vec<Vec<u16>>> {
         let path = hp2_core::native_path::path_from_utf16(pattern)?;
         hp2_core::unix_file_manager_owner::find_files(self.access, &path)?
-            .into_iter().map(|name| to_utf16(&name)).collect()
+            .into_iter()
+            .map(|name| to_utf16(&name))
+            .collect()
     }
 }
-
 
 /// Runs the shared `AActor.GetMapName` policy over the canonical System paths.
 pub(crate) fn get_map_name(
@@ -114,14 +114,20 @@ pub(crate) fn get_default_url(access: CoreAccess<'_>, option: &[u32]) -> Runtime
 
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
     let mut storage = MaybeUninit::<FURL>::uninit();
-    unsafe { crate::url_owner::UrlOwner::construct_default(access, &defaults, storage.as_mut_ptr())?; }
+    unsafe {
+        crate::url_owner::UrlOwner::construct_default(access, &defaults, storage.as_mut_ptr())?;
+    }
     let url = unsafe { storage.assume_init_mut() };
     let result = (|| {
         let section = wide("DefaultPlayer");
         let filename = wide("User");
         unsafe {
             crate::url_owner::UrlOwner::load_config(
-                access, &defaults, url, section.as_ptr(), filename.as_ptr(),
+                access,
+                &defaults,
+                url,
+                section.as_ptr(),
+                filename.as_ptr(),
             )?;
         }
         let mut key = option.iter().copied().take_while(|&unit| unit != 0).collect::<Vec<_>>();
@@ -129,9 +135,7 @@ pub(crate) fn get_default_url(access: CoreAccess<'_>, option: &[u32]) -> Runtime
         key.push(0);
         let empty = wide("");
         let value = unsafe {
-            crate::url_owner::UrlOwner::get_option(
-                access, &defaults, url, key.as_ptr(), empty.as_ptr(),
-            )?
+            crate::url_owner::UrlOwner::get_option(access, &defaults, url, key.as_ptr(), empty.as_ptr())?
         };
         unsafe { tchar_units(value.cast()) }
     })();
@@ -150,11 +154,17 @@ pub(crate) fn update_url(
     use hp2_abi::engine::generated::{APlayerPawn, UGameEngine, ULevel};
 
     let pawn = player.cast::<APlayerPawn>();
-    if pawn.is_null() { return Err(RuntimeError::new("UpdateURL received a null canonical PlayerPawn")); }
+    if pawn.is_null() {
+        return Err(RuntimeError::new("UpdateURL received a null canonical PlayerPawn"));
+    }
     let level = unsafe { (*pawn).base.base.x_level.cast::<ULevel>() };
-    if level.is_null() { return Err(RuntimeError::new("UpdateURL PlayerPawn has no canonical Level")); }
+    if level.is_null() {
+        return Err(RuntimeError::new("UpdateURL PlayerPawn has no canonical Level"));
+    }
     let engine = unsafe { (*level).base.engine.cast::<UGameEngine>() };
-    if engine.is_null() { return Err(RuntimeError::new("UpdateURL Level has no canonical GameEngine")); }
+    if engine.is_null() {
+        return Err(RuntimeError::new("UpdateURL Level has no canonical GameEngine"));
+    }
     let url = unsafe { ptr::addr_of_mut!((*engine).last_url) };
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
     let mut ops = CoreUpdateUrlOps { access, defaults: &defaults, url };
@@ -219,7 +229,8 @@ impl pawn_native_files::RegistryLookupOps for CoreRegistryLookup<'_> {
     }
 
     fn object_at(&mut self, index: i32) -> RuntimeResult<(Vec<u16>, Vec<u16>)> {
-        self.rows.get(usize::try_from(index).unwrap_or(usize::MAX))
+        self.rows
+            .get(usize::try_from(index).unwrap_or(usize::MAX))
             .cloned()
             .ok_or_else(|| RuntimeError::new("Registry result index is out of range"))
     }
@@ -243,8 +254,7 @@ pub(crate) fn get_next_int_desc(
 ) -> RuntimeResult<(Vec<u32>, Vec<u32>)> {
     let mut ops = CoreRegistryLookup { access, rows: Vec::new() };
     let class_name = to_utf16(class_name)?;
-    let (object, description) =
-        pawn_native_files::get_next_int_desc_with(&mut ops, &class_name, index)?;
+    let (object, description) = pawn_native_files::get_next_int_desc_with(&mut ops, &class_name, index)?;
     Ok((from_utf16_units(&object)?, from_utf16_units(&description)?))
 }
 
@@ -270,13 +280,12 @@ fn core_registry_objects(
     use hp2_core::object_registry::{
         self, Hp2ObjectRegistryArgs, Hp2ObjectRegistryOperation, Hp2ObjectRegistryServices,
     };
-    let mut language = access.language_text()?
-        .into_iter()
-        .map(|unit| unit as hp2_core::ansi::Tchar)
-        .collect::<Vec<_>>();
+    let mut language =
+        access.language_text()?.into_iter().map(|unit| unit as hp2_core::ansi::Tchar).collect::<Vec<_>>();
     language.push(0);
-    hp2_core::object_registry::synchronize_language(&language)
-        .map_err(|status| RuntimeError::new("Unable to synchronize object registry language").with_context(&status.to_string()))?;
+    hp2_core::object_registry::synchronize_language(&language).map_err(|status| {
+        RuntimeError::new("Unable to synchronize object registry language").with_context(&status.to_string())
+    })?;
 
     let class_object = if classes {
         access.native_class("Core.Class")?.cast()
@@ -286,7 +295,8 @@ fn core_registry_objects(
     let meta_class = if classes {
         let class_class = access.native_class("Core.Class")?;
         Some(unsafe {
-            access.find_object_by_name(class_class, meta_name)?
+            access
+                .find_object_by_name(class_class, meta_name)?
                 .ok_or_else(|| RuntimeError::new("Registry metaclass not found"))?
         })
     } else {
@@ -321,19 +331,27 @@ fn core_registry_objects(
         Ok(()) => (|| {
             let count = usize::try_from(result.num)
                 .map_err(|_| RuntimeError::new("Invalid registry result count"))?;
-            if count == 0 { return Ok(Vec::new()); }
-            if result.data.is_null() { return Err(RuntimeError::new("Null registry result storage")); }
+            if count == 0 {
+                return Ok(Vec::new());
+            }
+            if result.data.is_null() {
+                return Err(RuntimeError::new("Null registry result storage"));
+            }
             let entries = unsafe {
                 std::slice::from_raw_parts(
                     result.data.cast::<hp2_abi::engine::generated::FRegistryObjectInfo>(),
                     count,
                 )
             };
-            entries.iter().map(|entry| {
-                let object = fstring_units(unsafe { ptr::read_unaligned(ptr::addr_of!(entry.object)) })?;
-                let description = fstring_units(unsafe { ptr::read_unaligned(ptr::addr_of!(entry.description)) })?;
-                Ok((to_utf16(&object)?, to_utf16(&description)?))
-            }).collect::<RuntimeResult<Vec<_>>>()
+            entries
+                .iter()
+                .map(|entry| {
+                    let object = fstring_units(unsafe { ptr::read_unaligned(ptr::addr_of!(entry.object)) })?;
+                    let description =
+                        fstring_units(unsafe { ptr::read_unaligned(ptr::addr_of!(entry.description)) })?;
+                    Ok((to_utf16(&object)?, to_utf16(&description)?))
+                })
+                .collect::<RuntimeResult<Vec<_>>>()
         })(),
         Err(status) => Err(context.failure.take().unwrap_or_else(|| {
             RuntimeError::new("Canonical object registry failed").with_context(&status.to_string())
@@ -348,7 +366,9 @@ fn core_registry_objects(
 }
 
 fn canonical_object_path_name(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<Vec<u32>> {
-    if object.is_null() { return Err(RuntimeError::new("Null object in canonical path lookup")); }
+    if object.is_null() {
+        return Err(RuntimeError::new("Null object in canonical path lookup"));
+    }
     let mut segments = Vec::new();
     let mut current = object;
     while !current.is_null() {
@@ -358,7 +378,9 @@ fn canonical_object_path_name(access: CoreAccess<'_>, object: *mut UObject) -> R
     }
     let mut path = Vec::new();
     for (index, segment) in segments.iter().rev().enumerate() {
-        if index != 0 { path.push(u32::from(b'.')); }
+        if index != 0 {
+            path.push(u32::from(b'.'));
+        }
         path.extend_from_slice(segment);
     }
     Ok(path)
@@ -384,7 +406,9 @@ unsafe extern "C" fn core_registry_leaf(
     match unsafe { core_registry_leaf_impl(context, operation, first, second, output) } {
         Ok(()) => 0,
         Err(error) => {
-            if context.failure.is_none() { context.failure = Some(error); }
+            if context.failure.is_none() {
+                context.failure = Some(error);
+            }
             1
         }
     }
@@ -406,7 +430,9 @@ unsafe fn core_registry_leaf_impl(
             if paths.num < 0 || (paths.num > 0 && paths.data.is_null()) {
                 return Err(RuntimeError::new("Invalid canonical System.Paths storage"));
             }
-            unsafe { output.write(paths.num as usize); }
+            unsafe {
+                output.write(paths.num as usize);
+            }
         }
         L::Path => {
             let paths = unsafe { ptr::read_unaligned(ptr::addr_of!((*context.system).paths)) };
@@ -417,7 +443,9 @@ unsafe fn core_registry_leaf_impl(
             let path = unsafe { paths.data.cast::<TArrayRaw>().add(index as usize).read_unaligned() };
             context.scratch = fstring_units(path)?;
             context.scratch.push(0);
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         L::BaseDir => {
             context.scratch = path_to_units(&context.access.data_root().join("System"))?;
@@ -425,7 +453,9 @@ unsafe fn core_registry_leaf_impl(
                 context.scratch.push(u32::from(b'/'));
             }
             context.scratch.push(0);
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         L::FindFiles => {
             let pattern = unsafe { tchar_units(first as *const std::ffi::c_void) }?;
@@ -435,11 +465,13 @@ unsafe fn core_registry_leaf_impl(
                 pattern
             };
             let files = hp2_core::unix_file_manager_owner::find_files(
-                context.access, &path_from_units(&full_pattern)?,
+                context.access,
+                &path_from_units(&full_pattern)?,
             )?;
             let destination = second as *mut TArrayRaw;
-            let arrays = unsafe { hp2_core::array_storage::published_allocator() }
-                .map_err(|status| RuntimeError::new("Core array allocator is unavailable").with_context(&status.to_string()))?;
+            let arrays = unsafe { hp2_core::array_storage::published_allocator() }.map_err(|status| {
+                RuntimeError::new("Core array allocator is unavailable").with_context(&status.to_string())
+            })?;
             for mut units in files {
                 let slots = hp2_core::array_storage::Hp2ArraySlots {
                     data: unsafe { ptr::addr_of_mut!((*destination).data) },
@@ -454,15 +486,21 @@ unsafe fn core_registry_leaf_impl(
                         ptr::null(),
                         arrays,
                     )
-                }.map_err(|status| RuntimeError::new("Unable to grow registry file array").with_context(&status.to_string()))?;
+                }
+                .map_err(|status| {
+                    RuntimeError::new("Unable to grow registry file array").with_context(&status.to_string())
+                })?;
                 let field = unsafe { (*destination).data.cast::<TArrayRaw>().add(index as usize) };
                 units.push(0);
-                unsafe { context.access.assign_fstring(field, &units)?; }
+                unsafe {
+                    context.access.assign_fstring(field, &units)?;
+                }
             }
         }
         L::ReadPublic => {
             let filename = unsafe { tchar_units(first as *const std::ffi::c_void) }?;
-            let request = unsafe { &mut *(second as *mut hp2_core::object_registry::Hp2ObjectRegistrySection) };
+            let request =
+                unsafe { &mut *(second as *mut hp2_core::object_registry::Hp2ObjectRegistrySection) };
             let section = wide("Public");
             let present = context.access.config_has_section_units(&section, Some(&filename))?;
             if present {
@@ -476,14 +514,23 @@ unsafe fn core_registry_leaf_impl(
                 let mut at = 0;
                 'pairs: for (key, value) in pairs {
                     for unit in key.into_iter().chain([u32::from(b'=')]).chain(value).chain([0]) {
-                        if at + 1 >= capacity { break 'pairs; }
-                        unsafe { buffer.add(at).write(unit); }
+                        if at + 1 >= capacity {
+                            break 'pairs;
+                        }
+                        unsafe {
+                            buffer.add(at).write(unit);
+                        }
                         at += 1;
                     }
                 }
-                unsafe { buffer.add(at).write(0); output.write(1); }
+                unsafe {
+                    buffer.add(at).write(0);
+                    output.write(1);
+                }
             } else {
-                unsafe { output.write(0); }
+                unsafe {
+                    output.write(0);
+                }
             }
         }
         L::ParseDriverField => {
@@ -491,14 +538,17 @@ unsafe fn core_registry_leaf_impl(
             let mut value = unsafe { tchar_units(first as *const std::ffi::c_void) }?;
             value.push(0);
             const KEYS: [&str; 5] = ["Name=", "Class=", "MetaClass=", "Description=", "Autodetect="];
-            let key = wide(KEYS.get(field.field).ok_or_else(|| RuntimeError::new("Invalid registry driver field"))?);
+            let key = wide(
+                KEYS.get(field.field).ok_or_else(|| RuntimeError::new("Invalid registry driver field"))?,
+            );
             let mut parsed = vec![0_u32; value.len()];
             unsafe {
                 hp2_core::text_parse::parse_string(
                     hp2_core::native_text::tchar_units(&value).as_ptr(),
                     hp2_core::native_text::tchar_units(&key).as_ptr(),
                     parsed.as_mut_ptr().cast::<hp2_core::ansi::Tchar>(),
-                    i32::try_from(parsed.len()).map_err(|_| RuntimeError::new("Registry field exceeds INT32"))?,
+                    i32::try_from(parsed.len())
+                        .map_err(|_| RuntimeError::new("Registry field exceeds INT32"))?,
                 );
                 context.access.assign_fstring(field.output.cast(), &parsed)?;
             }
@@ -533,14 +583,21 @@ unsafe fn core_registry_leaf_impl(
                             parsed.len() as i32,
                         );
                     }
-                    let category = if parsed[0] == 0 { 0 } else { context.access.intern_str(&from_utf32(&parsed)?, FindName::Add)? };
-                    unsafe { (field.output.cast::<i32>()).write_unaligned(category); }
+                    let category = if parsed[0] == 0 {
+                        0
+                    } else {
+                        context.access.intern_str(&from_utf32(&parsed)?, FindName::Add)?
+                    };
+                    unsafe {
+                        (field.output.cast::<i32>()).write_unaligned(category);
+                    }
                 }
                 4 => {
                     let section = wide("General");
                     let key = wide("True");
                     let package = wide("Core");
-                    let mut localized_true = context.access.localize_text(&section, &key, Some(&package), None, false)?;
+                    let mut localized_true =
+                        context.access.localize_text(&section, &key, Some(&package), None, false)?;
                     localized_true.push(0);
                     let key = wide("Immediate=");
                     unsafe {
@@ -561,23 +618,33 @@ unsafe fn core_registry_leaf_impl(
             let text = context.access.name_text(index)?;
             let name = from_utf32(&text)?;
             let native = context.access.intern_str(&name, FindName::Intrinsic)?;
-            unsafe { index_ptr.write_unaligned(native); }
+            unsafe {
+                index_ptr.write_unaligned(native);
+            }
         }
         L::DllExtension => {
             context.scratch = wide(if cfg!(target_os = "macos") { ".dylib" } else { ".so" });
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         L::LanguageMetaClass => {
             let class = context.access.native_class("Core.Language")?;
             context.scratch = canonical_object_path_name(context.access, class.cast())?;
             context.scratch.push(0);
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         L::CheckClass => {
-            if context.class_object.is_null() { return Err(RuntimeError::new("GetRegistryObjects received a null class")); }
+            if context.class_object.is_null() {
+                return Err(RuntimeError::new("GetRegistryObjects received a null class"));
+            }
         }
         L::CheckMetaClass => {
-            if context.class_object == context.access.native_class("Core.Class")?.cast() && context.meta_class.is_null() {
+            if context.class_object == context.access.native_class("Core.Class")?.cast()
+                && context.meta_class.is_null()
+            {
                 return Err(RuntimeError::new("GetRegistryObjects requires a metaclass for Class"));
             }
         }
@@ -586,7 +653,9 @@ unsafe fn core_registry_leaf_impl(
             let name = i32::from_ne_bytes(unsafe { (*class).name });
             context.scratch = context.access.name_text(name)?;
             context.scratch.push(0);
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         L::MetaClassName => {
             if context.meta_class.is_null() {
@@ -595,7 +664,9 @@ unsafe fn core_registry_leaf_impl(
                 context.scratch = canonical_object_path_name(context.access, context.meta_class.cast())?;
                 context.scratch.push(0);
             }
-            unsafe { output.write(context.scratch.as_ptr() as usize); }
+            unsafe {
+                output.write(context.scratch.as_ptr() as usize);
+            }
         }
         _ => return Err(RuntimeError::new("Unexpected canonical object registry leaf")),
     }
@@ -608,7 +679,9 @@ unsafe fn destroy_registry_result(access: CoreAccess<'_>, result: &mut TArrayRaw
         return Err(RuntimeError::new("Null registry result storage during cleanup"));
     }
     for index in 0..result.num.max(0) {
-        let row = unsafe { result.data.cast::<hp2_abi::engine::generated::FRegistryObjectInfo>().add(index as usize) };
+        let row = unsafe {
+            result.data.cast::<hp2_abi::engine::generated::FRegistryObjectInfo>().add(index as usize)
+        };
         for offset in [0, 16, 32, 48, 64] {
             let field = unsafe { row.cast::<u8>().add(offset).cast::<TArrayRaw>() };
             if let Err(error) = unsafe { access.destroy_owned_fstring_array(field) } {
@@ -617,15 +690,18 @@ unsafe fn destroy_registry_result(access: CoreAccess<'_>, result: &mut TArrayRaw
         }
     }
     if !result.data.is_null() {
-        let arrays = unsafe { hp2_core::array_storage::published_allocator() }
-            .map_err(|status| RuntimeError::new("Core array allocator is unavailable").with_context(&status.to_string()))?;
+        let arrays = unsafe { hp2_core::array_storage::published_allocator() }.map_err(|status| {
+            RuntimeError::new("Core array allocator is unavailable").with_context(&status.to_string())
+        })?;
         let slots = hp2_core::array_storage::Hp2ArraySlots {
             data: ptr::addr_of_mut!(result.data),
             num: ptr::addr_of_mut!(result.num),
             max: ptr::addr_of_mut!(result.max),
         };
         if let Err(status) = unsafe { hp2_core::array_storage::release(slots, arrays) } {
-            first_error.get_or_insert_with(|| RuntimeError::new("Unable to release registry result array").with_context(&status.to_string()));
+            first_error.get_or_insert_with(|| {
+                RuntimeError::new("Unable to release registry result array").with_context(&status.to_string())
+            });
         }
     }
     first_error.map_or(Ok(()), Err)
@@ -680,10 +756,14 @@ fn command_line_cd_path(access: CoreAccess<'_>) -> RuntimeResult<Option<Vec<u32>
 }
 
 unsafe fn tchar_units(text: *const std::ffi::c_void) -> RuntimeResult<Vec<u32>> {
-    if text.is_null() { return Err(RuntimeError::new("Null filesystem text")); }
+    if text.is_null() {
+        return Err(RuntimeError::new("Null filesystem text"));
+    }
     let native = text.cast::<hp2_core::ansi::Tchar>();
     let mut length = 0;
-    while unsafe { *native.add(length) } != 0 { length += 1; }
+    while unsafe { *native.add(length) } != 0 {
+        length += 1;
+    }
     let units = unsafe { std::slice::from_raw_parts(native, length) };
     Ok(hp2_core::native_text::code_units(units).to_vec())
 }
@@ -692,7 +772,9 @@ fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid canonical System.Paths FString storage"));
     }
-    if value.num <= 1 { return Ok(Vec::new()); }
+    if value.num <= 1 {
+        return Ok(Vec::new());
+    }
     let units = unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize - 1) };
     Ok(units.to_vec())
 }
@@ -701,15 +783,14 @@ fn wide(value: &str) -> Vec<u32> {
     value.chars().map(u32::from).chain([0]).collect()
 }
 
-
-
 /// Resets the live local viewport input class's configuration in source order.
 ///
 /// # Safety
 /// `pawn` is a live canonical PlayerPawn; any Player/Input records remain live
 /// through the config reset and its reentrant default/instance updates.
 pub(crate) unsafe fn reset_keyboard(
-    access: CoreAccess<'_>, pawn: *mut hp2_abi::engine::generated::APlayerPawn,
+    access: CoreAccess<'_>,
+    pawn: *mut hp2_abi::engine::generated::APlayerPawn,
 ) -> RuntimeResult<()> {
     pawn_native_files::reset_keyboard_with(
         || unsafe {
@@ -720,7 +801,9 @@ pub(crate) unsafe fn reset_keyboard(
             }
             let viewport = player.cast::<hp2_abi::engine::generated::UViewport>();
             let input = ptr::addr_of!((*viewport).input).read_unaligned();
-            if input.is_null() { return Ok(ptr::null_mut()); }
+            if input.is_null() {
+                return Ok(ptr::null_mut());
+            }
             Ok(ptr::addr_of!((*input.cast::<UObject>()).class).read_unaligned())
         },
         |class| unsafe { access.reset_config(class.cast()) },
@@ -729,7 +812,9 @@ pub(crate) unsafe fn reset_keyboard(
 
 /// Uses GameEngine's default ServerPackages property, not the live instance array.
 pub(crate) fn check_valid_skin_package(
-    access: CoreAccess<'_>, package: &[u32], mesh: &[u32],
+    access: CoreAccess<'_>,
+    package: &[u32],
+    mesh: &[u32],
 ) -> RuntimeResult<bool> {
     let package = to_utf16(package)?;
     let mesh = to_utf16(mesh)?;
@@ -738,8 +823,12 @@ pub(crate) fn check_valid_skin_package(
         let property_class = access.native_class("Core.Property")?;
         let name = access.intern_str("ServerPackages", FindName::Find)?;
         let property = access.find_field(class.cast(), name, property_class);
-        if property.is_null() { return Ok(None); }
-        if (*class).defaults.num == 0 { return Ok(Some(Vec::new())); }
+        if property.is_null() {
+            return Ok(None);
+        }
+        if (*class).defaults.num == 0 {
+            return Ok(Some(Vec::new()));
+        }
         let default = access.default_object(class)?;
         // UnType.h: PPF_Localized=1; source ExportText passes the same default twice.
         let text = access.property_export_text_indexed(property.cast(), default, default, 0, 1)?;
@@ -747,15 +836,25 @@ pub(crate) fn check_valid_skin_package(
     })
 }
 
-struct CoreScreenToWorld<'a> { access: CoreAccess<'a> }
-unsafe fn screen_client(pawn: *mut std::ffi::c_void) -> RuntimeResult<*mut hp2_abi::engine::generated::UClient> {
+struct CoreScreenToWorld<'a> {
+    access: CoreAccess<'a>,
+}
+unsafe fn screen_client(
+    pawn: *mut std::ffi::c_void,
+) -> RuntimeResult<*mut hp2_abi::engine::generated::UClient> {
     use hp2_abi::engine::generated::{AActor, UEngine, ULevelBase};
     let level = unsafe { (*pawn.cast::<AActor>()).x_level.cast::<ULevelBase>() };
-    if level.is_null() { return Err(RuntimeError::new("ScreenToWorld pawn has no Level")); }
+    if level.is_null() {
+        return Err(RuntimeError::new("ScreenToWorld pawn has no Level"));
+    }
     let engine = unsafe { (*level).engine.cast::<UEngine>() };
-    if engine.is_null() { return Err(RuntimeError::new("ScreenToWorld Level has no Engine")); }
+    if engine.is_null() {
+        return Err(RuntimeError::new("ScreenToWorld Level has no Engine"));
+    }
     let client = unsafe { (*engine).client.cast::<hp2_abi::engine::generated::UClient>() };
-    if client.is_null() { return Err(RuntimeError::new("ScreenToWorld Engine has no Client")); }
+    if client.is_null() {
+        return Err(RuntimeError::new("ScreenToWorld Engine has no Client"));
+    }
     Ok(client)
 }
 impl pawn_native_files::ScreenToWorldOps for CoreScreenToWorld<'_> {
@@ -766,8 +865,11 @@ impl pawn_native_files::ScreenToWorldOps for CoreScreenToWorld<'_> {
         if viewports.num <= 0 || viewports.max < viewports.num || viewports.data.is_null() {
             return Err(RuntimeError::new("ScreenToWorld Client has no first viewport"));
         }
-        let viewport = unsafe { viewports.data.cast::<*mut hp2_abi::engine::generated::UViewport>().read_unaligned() };
-        if viewport.is_null() { return Err(RuntimeError::new("ScreenToWorld first viewport is null")); }
+        let viewport =
+            unsafe { viewports.data.cast::<*mut hp2_abi::engine::generated::UViewport>().read_unaligned() };
+        if viewport.is_null() {
+            return Err(RuntimeError::new("ScreenToWorld first viewport is null"));
+        }
         Ok(unsafe { ((*viewport).size_x, (*viewport).size_y) })
     }
     unsafe fn maintain_vertical_fov(&mut self, pawn: *mut std::ffi::c_void) -> RuntimeResult<i32> {
@@ -778,22 +880,33 @@ impl pawn_native_files::ScreenToWorldOps for CoreScreenToWorld<'_> {
         Ok(crate::cam_mgr::get_effective_fov_angle(fov, x, y, maintain))
     }
     unsafe fn calc_view(
-        &mut self, pawn: *mut std::ffi::c_void, location: &mut hp2_abi::FVector,
+        &mut self,
+        pawn: *mut std::ffi::c_void,
+        location: &mut hp2_abi::FVector,
         rotation: &mut hp2_abi::engine::generated::FRotator,
     ) -> RuntimeResult<()> {
         let mut params = crate::game_draw_owner::PlayerCalcViewParams {
-            view_actor: pawn.cast(), camera_location: *location, camera_rotation: *rotation,
+            view_actor: pawn.cast(),
+            camera_location: *location,
+            camera_rotation: *rotation,
         };
-        unsafe { crate::game_draw_owner::player_calc_view_params(self.access, pawn.cast(), &mut params)?; }
-        *location = params.camera_location; *rotation = params.camera_rotation;
+        unsafe {
+            crate::game_draw_owner::player_calc_view_params(self.access, pawn.cast(), &mut params)?;
+        }
+        *location = params.camera_location;
+        *rotation = params.camera_rotation;
         Ok(())
     }
 }
 pub(crate) unsafe fn screen_to_world(
-    access: CoreAccess<'_>, pawn: *mut hp2_abi::engine::generated::APlayerPawn,
-    screen: hp2_abi::FVector, out: *mut hp2_abi::FVector,
+    access: CoreAccess<'_>,
+    pawn: *mut hp2_abi::engine::generated::APlayerPawn,
+    screen: hp2_abi::FVector,
+    out: *mut hp2_abi::FVector,
 ) -> RuntimeResult<()> {
-    unsafe { pawn_native_files::screen_to_world_with(&mut CoreScreenToWorld { access }, pawn.cast(), screen, out) }
+    unsafe {
+        pawn_native_files::screen_to_world_with(&mut CoreScreenToWorld { access }, pawn.cast(), screen, out)
+    }
 }
 
 const CACHE_SECTION: &[u32] = &[67, 97, 99, 104, 101];
@@ -815,7 +928,8 @@ fn system_paths(system: *mut hp2_core::core_records::SystemRecord) -> RuntimeRes
 }
 
 fn system_path_text(
-    system: *mut hp2_core::core_records::SystemRecord, index: i32,
+    system: *mut hp2_core::core_records::SystemRecord,
+    index: i32,
 ) -> RuntimeResult<Vec<u16>> {
     let paths = system_paths(system)?;
     if index < 0 || index >= paths.num {
@@ -826,35 +940,47 @@ fn system_path_text(
 }
 
 fn cache_move_log(
-    access: CoreAccess<'_>, prefix: &str, source: &[u16], destination: Option<&[u16]>,
+    access: CoreAccess<'_>,
+    prefix: &str,
+    source: &[u16],
+    destination: Option<&[u16]>,
 ) -> RuntimeResult<()> {
     let category = access.intern_str("Log", FindName::Add)?;
-    if access.name_suppressed(category) { return Ok(()); }
-    let mut message = Vec::with_capacity(prefix.len() + source.len()
-        + destination.map_or(0, |text| text.len() + 4));
+    if access.name_suppressed(category) {
+        return Ok(());
+    }
+    let mut message =
+        Vec::with_capacity(prefix.len() + source.len() + destination.map_or(0, |text| text.len() + 4));
     message.extend(prefix.bytes().map(u32::from));
     for (index, units) in [Some(source), destination].into_iter().enumerate() {
         let Some(units) = units else { break };
-        if index != 0 { message.extend(" -> ".bytes().map(u32::from)); }
+        if index != 0 {
+            message.extend(" -> ".bytes().map(u32::from));
+        }
         for character in char::decode_utf16(units.iter().copied().take_while(|&unit| unit != 0)) {
-            message.push(u32::from(character
-                .map_err(|_| RuntimeError::new("Canonical cache log contains invalid UTF-16"))?));
+            message.push(u32::from(
+                character.map_err(|_| RuntimeError::new("Canonical cache log contains invalid UTF-16"))?,
+            ));
         }
     }
     // debugf uses Logf's fixed 4096-TCHAR buffer, not unformatted Log.
-    if message.len() >= 4096 { message.clear(); }
+    if message.len() >= 4096 {
+        message.clear();
+    }
     access.emit_log(category, &message)
 }
 
 impl pawn_native_files::MoveCacheEntryOps for CoreCacheMove<'_, '_> {
     type Error = RuntimeError;
     fn cached_filename(&mut self) -> RuntimeResult<Option<Vec<u16>>> {
-        self.cache.get(Some(&self.ini_name), CACHE_SECTION, self.guid)?
+        self.cache
+            .get(Some(&self.ini_name), CACHE_SECTION, self.guid)?
             .map(|mut value| {
                 // Native Cache.GetString writes into TCHAR OrigFilename[256].
                 value.truncate(255);
                 to_utf16(&value)
-            }).transpose()
+            })
+            .transpose()
     }
     fn cache_path(&mut self) -> RuntimeResult<Vec<u16>> {
         to_utf16(&fstring_units(unsafe { ptr::addr_of!((*self.system).cache_path).read_unaligned() })?)
@@ -865,7 +991,9 @@ impl pawn_native_files::MoveCacheEntryOps for CoreCacheMove<'_, '_> {
     fn path_separator(&mut self) -> RuntimeResult<Vec<u16>> {
         Ok(vec![std::path::MAIN_SEPARATOR as u16])
     }
-    fn paths_count(&mut self) -> RuntimeResult<i32> { Ok(system_paths(self.system)?.num) }
+    fn paths_count(&mut self) -> RuntimeResult<i32> {
+        Ok(system_paths(self.system)?.num)
+    }
     fn path_at(&mut self, index: i32) -> RuntimeResult<Vec<u16>> {
         system_path_text(self.system, index)
     }
@@ -880,7 +1008,12 @@ impl pawn_native_files::MoveCacheEntryOps for CoreCacheMove<'_, '_> {
         let source = hp2_core::native_path::path_from_utf16(source)?;
         // FFileManagerUnix::Move defaults: Replace=1, EvenIfReadOnly=0, Attributes=0.
         hp2_core::unix_file_manager_owner::move_file_paths(
-            self.access, &destination, &source, true, false, false,
+            self.access,
+            &destination,
+            &source,
+            true,
+            false,
+            false,
         )
     }
     fn clear_cache_entry(&mut self) -> RuntimeResult<()> {
@@ -889,21 +1022,23 @@ impl pawn_native_files::MoveCacheEntryOps for CoreCacheMove<'_, '_> {
 }
 
 pub(crate) fn move_cache_entry(
-    access: CoreAccess<'_>, guid: &[u32], new_filename: &[u32],
+    access: CoreAccess<'_>,
+    guid: &[u32],
+    new_filename: &[u32],
 ) -> RuntimeResult<bool> {
     let system = access.system()?;
     let mut ini_name = fstring_units(unsafe { ptr::addr_of!((*system).cache_path).read_unaligned() })?;
     ini_name.reserve(10);
     ini_name.push(std::path::MAIN_SEPARATOR as u32);
     ini_name.extend("cache.ini".bytes().map(u32::from));
-    let mut ops = CoreCacheMove {
-        access, system, cache: access.new_config_cache(), ini_name, guid,
-    };
-    let operation = pawn_native_files::move_cache_entry_with(
-        &mut ops, &to_utf16(guid)?, &to_utf16(new_filename)?,
-    );
+    let mut ops = CoreCacheMove { access, system, cache: access.new_config_cache(), ini_name, guid };
+    let operation =
+        pawn_native_files::move_cache_entry_with(&mut ops, &to_utf16(guid)?, &to_utf16(new_filename)?);
     // The native stack-local FConfigCacheIni flushes during destruction, even
     // when the policy exits through an error. Preserve the first error.
     let flush = ops.cache.flush(None, false);
-    match operation { Err(error) => Err(error), Ok(value) => flush.map(|()| value) }
+    match operation {
+        Err(error) => Err(error),
+        Ok(value) => flush.map(|()| value),
+    }
 }

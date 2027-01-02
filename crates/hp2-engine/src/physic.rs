@@ -15,8 +15,7 @@ pub mod walk;
 use std::ffi::c_void;
 
 use hp2_abi::engine::generated::{
-    AActor, ACarcass, ADecoration, AInterpolationPoint, APawn, AProjectile, AZoneInfo,
-    FCheckResult, FRotator,
+    AActor, ACarcass, ADecoration, AInterpolationPoint, APawn, AProjectile, AZoneInfo, FCheckResult, FRotator,
 };
 use hp2_abi::{FCoords, FVector};
 
@@ -46,11 +45,7 @@ pub struct PhysicsError(pub i32);
 pub type PhysicsResult<T> = Result<T, PhysicsError>;
 
 fn physics_status(status: i32) -> PhysicsResult<()> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(PhysicsError(status))
-    }
+    if status == 0 { Ok(()) } else { Err(PhysicsError(status)) }
 }
 
 /// Checked engine leaves and qualified native member routes.
@@ -80,29 +75,19 @@ pub struct Hp2PhysicServices {
         result: *mut i32,
     ) -> i32,
     pub event_mount: unsafe extern "C" fn(actor: *mut c_void, dir: *const FVector) -> i32,
-    pub event_hit_wall: unsafe extern "C" fn(
-        actor: *mut c_void,
-        normal: *const FVector,
-        hit_actor: *mut c_void,
-    ) -> i32,
+    pub event_hit_wall:
+        unsafe extern "C" fn(actor: *mut c_void, normal: *const FVector, hit_actor: *mut c_void) -> i32,
     pub event_landed: unsafe extern "C" fn(actor: *mut c_void, normal: *const FVector) -> i32,
-    pub point_region_zone: unsafe extern "C" fn(
-        actor: *mut c_void,
-        location: *const FVector,
-        result: *mut *mut c_void,
-    ) -> i32,
+    pub point_region_zone:
+        unsafe extern "C" fn(actor: *mut c_void, location: *const FVector, result: *mut *mut c_void) -> i32,
     pub debugf_flew_out: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub destroy_actor: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub event_falling: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub log_fell_out_of_world: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub event_fell_out_of_world: unsafe extern "C" fn(actor: *mut c_void) -> i32,
-    pub rotation_from_vector:
-        unsafe extern "C" fn(vector: *const FVector, out: *mut FRotator) -> i32,
-    pub find_view_target: unsafe extern "C" fn(
-        actor: *mut c_void,
-        tag: *const [u8; 4],
-        result: *mut *mut c_void,
-    ) -> i32,
+    pub rotation_from_vector: unsafe extern "C" fn(vector: *const FVector, out: *mut FRotator) -> i32,
+    pub find_view_target:
+        unsafe extern "C" fn(actor: *mut c_void, tag: *const [u8; 4], result: *mut *mut c_void) -> i32,
     pub event_update_camera: unsafe extern "C" fn(manager: *mut c_void, old_alpha: f32) -> i32,
     pub event_interpolate_end:
         unsafe extern "C" fn(point: *mut c_void, manager: *mut c_void, forward: i32) -> i32,
@@ -116,8 +101,7 @@ pub struct Hp2PhysicServices {
         hit_actor: *mut c_void,
     ) -> i32,
     pub event_post_touch: unsafe extern "C" fn(touched: *mut c_void, toucher: *mut c_void) -> i32,
-    pub is_probing_ended_rotation:
-        unsafe extern "C" fn(actor: *mut c_void, result: *mut i32) -> i32,
+    pub is_probing_ended_rotation: unsafe extern "C" fn(actor: *mut c_void, result: *mut i32) -> i32,
     pub event_ended_rotation: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub sin_tab: unsafe extern "C" fn(i: i32) -> f32,
     pub cos_tab: unsafe extern "C" fn(i: i32) -> f32,
@@ -135,14 +119,9 @@ pub struct Hp2PhysicServices {
         extent: *const FVector,
         result: *mut i32,
     ) -> i32,
-    pub mesh_bone_coords: unsafe extern "C" fn(
-        mesh: *mut c_void,
-        owner: *mut c_void,
-        bone: i32,
-        out: *mut c_void,
-    ) -> i32,
-    pub trailer_far_move_actor:
-        unsafe extern "C" fn(actor: *mut c_void, location: *const FVector) -> i32,
+    pub mesh_bone_coords:
+        unsafe extern "C" fn(mesh: *mut c_void, owner: *mut c_void, bone: i32, out: *mut c_void) -> i32,
+    pub trailer_far_move_actor: unsafe extern "C" fn(actor: *mut c_void, location: *const FVector) -> i32,
     pub call_calc_velocity: unsafe extern "C" fn(
         pawn: *mut APawn,
         accel_dir: *const FVector,
@@ -183,23 +162,13 @@ pub struct Hp2PhysicServices {
         iterations: i32,
         services: *const Hp2PhysicServices,
     ) -> i32,
-    pub call_find_base:
-        unsafe extern "C" fn(this: *mut AActor, services: *const Hp2PhysicServices) -> i32,
-    pub call_phys_trailer: unsafe extern "C" fn(
-        this: *mut AActor,
-        _delta_time: f32,
-        services: *const Hp2PhysicServices,
-    ) -> i32,
-    pub call_phys_moving_brush: unsafe extern "C" fn(
-        this: *mut AActor,
-        delta_time: f32,
-        services: *const Hp2PhysicServices,
-    ) -> i32,
-    pub call_physics_rotation_actor: unsafe extern "C" fn(
-        this: *mut AActor,
-        delta_time: f32,
-        services: *const Hp2PhysicServices,
-    ) -> i32,
+    pub call_find_base: unsafe extern "C" fn(this: *mut AActor, services: *const Hp2PhysicServices) -> i32,
+    pub call_phys_trailer:
+        unsafe extern "C" fn(this: *mut AActor, _delta_time: f32, services: *const Hp2PhysicServices) -> i32,
+    pub call_phys_moving_brush:
+        unsafe extern "C" fn(this: *mut AActor, delta_time: f32, services: *const Hp2PhysicServices) -> i32,
+    pub call_physics_rotation_actor:
+        unsafe extern "C" fn(this: *mut AActor, delta_time: f32, services: *const Hp2PhysicServices) -> i32,
     pub call_physics_rotation_pawn: unsafe extern "C" fn(
         this: *mut APawn,
         delta_time: f32,
@@ -358,13 +327,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<i32> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<i32>::uninit();
-            physics_status((self.move_actor)(
-                actor,
-                delta,
-                rot,
-                hit,
-                result.as_mut_ptr(),
-            ))?;
+            physics_status((self.move_actor)(actor, delta, rot, hit, result.as_mut_ptr()))?;
             Ok(result.assume_init())
         }
     }
@@ -417,11 +380,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<*mut c_void> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<*mut c_void>::uninit();
-            physics_status((self.point_region_zone)(
-                actor,
-                location,
-                result.as_mut_ptr(),
-            ))?;
+            physics_status((self.point_region_zone)(actor, location, result.as_mut_ptr()))?;
             Ok(result.assume_init())
         }
     }
@@ -450,19 +409,11 @@ impl Hp2PhysicServices {
         unsafe { physics_status((self.event_fell_out_of_world)(actor)) }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn rotation_from_vector(
-        &self,
-        vector: *const FVector,
-        out: *mut FRotator,
-    ) -> PhysicsResult<()> {
+    unsafe fn rotation_from_vector(&self, vector: *const FVector, out: *mut FRotator) -> PhysicsResult<()> {
         unsafe { physics_status((self.rotation_from_vector)(vector, out)) }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn find_view_target(
-        &self,
-        actor: *mut c_void,
-        tag: *const [u8; 4],
-    ) -> PhysicsResult<*mut c_void> {
+    unsafe fn find_view_target(&self, actor: *mut c_void, tag: *const [u8; 4]) -> PhysicsResult<*mut c_void> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<*mut c_void>::uninit();
             physics_status((self.find_view_target)(actor, tag, result.as_mut_ptr()))?;
@@ -470,11 +421,7 @@ impl Hp2PhysicServices {
         }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn event_update_camera(
-        &self,
-        manager: *mut c_void,
-        old_alpha: f32,
-    ) -> PhysicsResult<()> {
+    unsafe fn event_update_camera(&self, manager: *mut c_void, old_alpha: f32) -> PhysicsResult<()> {
         unsafe { physics_status((self.event_update_camera)(manager, old_alpha)) }
     }
     #[allow(clippy::too_many_arguments)]
@@ -504,21 +451,11 @@ impl Hp2PhysicServices {
         hit_actor: *mut c_void,
     ) -> PhysicsResult<()> {
         unsafe {
-            physics_status((self.mover_freeze_log)(
-                actor,
-                phys_alpha,
-                prev_key_num,
-                key_num,
-                hit_actor,
-            ))
+            physics_status((self.mover_freeze_log)(actor, phys_alpha, prev_key_num, key_num, hit_actor))
         }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn event_post_touch(
-        &self,
-        touched: *mut c_void,
-        toucher: *mut c_void,
-    ) -> PhysicsResult<()> {
+    unsafe fn event_post_touch(&self, touched: *mut c_void, toucher: *mut c_void) -> PhysicsResult<()> {
         unsafe { physics_status((self.event_post_touch)(touched, toucher)) }
     }
     #[allow(clippy::too_many_arguments)]
@@ -550,11 +487,7 @@ impl Hp2PhysicServices {
         unsafe { physics_status((self.event_do_jump)(actor, value)) }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn far_move_actor(
-        &self,
-        actor: *mut c_void,
-        location: *const FVector,
-    ) -> PhysicsResult<()> {
+    unsafe fn far_move_actor(&self, actor: *mut c_void, location: *const FVector) -> PhysicsResult<()> {
         unsafe { physics_status((self.far_move_actor)(actor, location)) }
     }
     #[allow(clippy::too_many_arguments)]
@@ -591,11 +524,7 @@ impl Hp2PhysicServices {
             let a = &*actor.cast::<AActor>();
             let s = &mut *out.cast::<TrailerState>();
             s.owner = a.owner;
-            s.mesh = if a.owner.is_null() {
-                core::ptr::null_mut()
-            } else {
-                (*a.owner.cast::<AActor>()).mesh
-            };
+            s.mesh = if a.owner.is_null() { core::ptr::null_mut() } else { (*a.owner.cast::<AActor>()).mesh };
             s.pre_pivot = [a.pre_pivot.x, a.pre_pivot.y, a.pre_pivot.z];
             s.mass = a.mass;
             s.draw_type = i32::from(a.draw_type);
@@ -636,8 +565,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<()> {
         unsafe {
             physics_status((self.call_calc_velocity)(
-                pawn, &accel_dir, delta_time, max_speed, friction, b_fluid, b_brake, b_buoyant,
-                self,
+                pawn, &accel_dir, delta_time, max_speed, friction, b_fluid, b_brake, b_buoyant, self,
             ))
         }
     }
@@ -650,13 +578,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<bool> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<i32>::uninit();
-            physics_status((self.call_mount)(
-                pawn,
-                &mount_dir,
-                hit,
-                self,
-                result.as_mut_ptr(),
-            ))?;
+            physics_status((self.call_mount)(pawn, &mount_dir, hit, self, result.as_mut_ptr()))?;
             Ok(result.assume_init() != 0)
         }
     }
@@ -669,16 +591,7 @@ impl Hp2PhysicServices {
         delta: FVector,
         hit: *mut FCheckResult,
     ) -> PhysicsResult<()> {
-        unsafe {
-            physics_status((self.call_step_up)(
-                pawn,
-                &grav_dir,
-                &desired_dir,
-                &delta,
-                hit,
-                self,
-            ))
-        }
+        unsafe { physics_status((self.call_step_up)(pawn, &grav_dir, &desired_dir, &delta, hit, self)) }
     }
     #[allow(clippy::too_many_arguments)]
     unsafe fn call_process_hit_wall(
@@ -687,14 +600,7 @@ impl Hp2PhysicServices {
         hit_normal: FVector,
         hit_actor: *mut c_void,
     ) -> PhysicsResult<()> {
-        unsafe {
-            physics_status((self.call_process_hit_wall)(
-                this,
-                &hit_normal,
-                hit_actor,
-                self,
-            ))
-        }
+        unsafe { physics_status((self.call_process_hit_wall)(this, &hit_normal, hit_actor, self)) }
     }
     #[allow(clippy::too_many_arguments)]
     unsafe fn call_process_landed(
@@ -728,11 +634,7 @@ impl Hp2PhysicServices {
         new_floor: *mut AActor,
     ) -> PhysicsResult<()> {
         if let Some(result) = unsafe {
-            crate::actor_physics_owner::canonical_set_physics_if_active(
-                this,
-                new_physics,
-                new_floor,
-            )
+            crate::actor_physics_owner::canonical_set_physics_if_active(this, new_physics, new_floor)
         } {
             return result;
         }
@@ -743,19 +645,11 @@ impl Hp2PhysicServices {
         unsafe { physics_status((self.call_phys_trailer)(this, _delta_time, self)) }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn call_phys_moving_brush(
-        &self,
-        this: *mut AActor,
-        delta_time: f32,
-    ) -> PhysicsResult<()> {
+    unsafe fn call_phys_moving_brush(&self, this: *mut AActor, delta_time: f32) -> PhysicsResult<()> {
         unsafe { physics_status((self.call_phys_moving_brush)(this, delta_time, self)) }
     }
     #[allow(clippy::too_many_arguments)]
-    unsafe fn call_physics_rotation_actor(
-        &self,
-        this: *mut AActor,
-        delta_time: f32,
-    ) -> PhysicsResult<()> {
+    unsafe fn call_physics_rotation_actor(&self, this: *mut AActor, delta_time: f32) -> PhysicsResult<()> {
         unsafe { physics_status((self.call_physics_rotation_actor)(this, delta_time, self)) }
     }
     #[allow(clippy::too_many_arguments)]
@@ -765,14 +659,7 @@ impl Hp2PhysicServices {
         delta_time: f32,
         old_velocity: FVector,
     ) -> PhysicsResult<()> {
-        unsafe {
-            physics_status((self.call_physics_rotation_pawn)(
-                this,
-                delta_time,
-                &old_velocity,
-                self,
-            ))
-        }
+        unsafe { physics_status((self.call_physics_rotation_pawn)(this, delta_time, &old_velocity, self)) }
     }
     #[allow(clippy::too_many_arguments)]
     unsafe fn call_get_desired_rotation_at_pause(
@@ -875,13 +762,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<f32> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<f32>::uninit();
-            physics_status((self.call_swim)(
-                this,
-                &delta,
-                hit,
-                self,
-                result.as_mut_ptr(),
-            ))?;
+            physics_status((self.call_swim)(this, &delta, hit, self, result.as_mut_ptr()))?;
             Ok(result.assume_init())
         }
     }
@@ -901,11 +782,7 @@ impl Hp2PhysicServices {
         delta_time: f32,
         iterations: i32,
     ) -> PhysicsResult<()> {
-        unsafe {
-            physics_status((self.call_phys_swimming)(
-                this, delta_time, iterations, self,
-            ))
-        }
+        unsafe { physics_status((self.call_phys_swimming)(this, delta_time, iterations, self)) }
     }
     #[allow(clippy::too_many_arguments)]
     unsafe fn call_phys_falling(
@@ -923,11 +800,7 @@ impl Hp2PhysicServices {
         delta_time: f32,
         iterations: i32,
     ) -> PhysicsResult<()> {
-        unsafe {
-            physics_status((self.call_phys_projectile)(
-                this, delta_time, iterations, self,
-            ))
-        }
+        unsafe { physics_status((self.call_phys_projectile)(this, delta_time, iterations, self)) }
     }
     #[allow(clippy::too_many_arguments)]
     unsafe fn call_phys_rolling(
@@ -947,13 +820,7 @@ impl Hp2PhysicServices {
     ) -> PhysicsResult<i32> {
         unsafe {
             let mut result = core::mem::MaybeUninit::<i32>::uninit();
-            physics_status((self.call_check_floor)(
-                this,
-                &dir,
-                hit,
-                self,
-                result.as_mut_ptr(),
-            ))?;
+            physics_status((self.call_check_floor)(this, &dir, hit, self, result.as_mut_ptr()))?;
             Ok(result.assume_init())
         }
     }
@@ -1052,11 +919,7 @@ fn dot(a: FVector, b: FVector) -> f32 {
 /// `A ^ B` (`UnMath.h` cross product).
 fn cross(a: FVector, b: FVector) -> FVector {
     // `-ffp-contract=on`: each `P*Q - R*S` fuses the left product into an FMA.
-    v3(
-        a.y.mul_add(b.z, -(a.z * b.y)),
-        a.z.mul_add(b.x, -(a.x * b.z)),
-        a.x.mul_add(b.y, -(a.y * b.x)),
-    )
+    v3(a.y.mul_add(b.z, -(a.z * b.y)), a.z.mul_add(b.x, -(a.x * b.z)), a.x.mul_add(b.y, -(a.y * b.x)))
 }
 
 /// `SizeSquared()`.
@@ -1137,11 +1000,7 @@ fn blank_hit(time: f32) -> FCheckResult {
 }
 
 /// `Obj->IsA(class)` through the services table.
-unsafe fn is_a(
-    svc: &Hp2PhysicServices,
-    obj: *mut c_void,
-    class: i32,
-) -> crate::physic::PhysicsResult<bool> {
+unsafe fn is_a(svc: &Hp2PhysicServices, obj: *mut c_void, class: i32) -> crate::physic::PhysicsResult<bool> {
     Ok(unsafe { svc.is_a(obj, class)? != 0 })
 }
 
@@ -1180,9 +1039,7 @@ unsafe fn set_base(
         return result.map_err(|_| PhysicsError(1));
     }
     let actor_svc = actor_svc.ok_or(PhysicsError(1))?;
-    unsafe {
-        crate::actor::set_base(actor_svc, actor.cast(), base.cast(), true).map_err(PhysicsError)
-    }
+    unsafe { crate::actor::set_base(actor_svc, actor.cast(), base.cast(), true).map_err(PhysicsError) }
 }
 
 /// `GetLevel()->MoveActor(this, delta, Rotation, hit)`.
@@ -1192,16 +1049,7 @@ unsafe fn move_actor(
     delta: FVector,
     hit: *mut FCheckResult,
 ) -> crate::physic::PhysicsResult<i32> {
-    Ok({
-        unsafe {
-            svc.move_actor(
-                pawn as *mut c_void,
-                &delta,
-                &raw const (*pawn).base.rotation,
-                hit,
-            )?
-        }
-    })
+    Ok(unsafe { svc.move_actor(pawn as *mut c_void, &delta, &raw const (*pawn).base.rotation, hit)? })
 }
 
 /// `APawn::calcVelocity(AccelDir, deltaTime, maxSpeed, friction, bFluid, bBrake, bBuoyant)`.
@@ -1243,10 +1091,7 @@ pub unsafe fn calc_velocity(
                     }
                     remaining_time -= 0.03;
                 }
-                let brake = scale(
-                    scale(scale(velocity, 2.0), remaining_time),
-                    effective_friction,
-                );
+                let brake = scale(scale(scale(velocity, 2.0), remaining_time), effective_friction);
                 velocity = sub(velocity, brake);
                 if dot(velocity, old_vel) > 0.0 {
                     sum_vel = add(sum_vel, div(scale(velocity, remaining_time), delta_time));
@@ -1266,10 +1111,7 @@ pub unsafe fn calc_velocity(
                     acceleration = scale(accel_dir, accel_rate);
                 }
                 let drift = sub(velocity, scale(accel_dir, vel_size));
-                velocity = sub(
-                    velocity,
-                    scale(scale(drift, delta_time), effective_friction),
-                );
+                velocity = sub(velocity, scale(scale(drift, delta_time), effective_friction));
             }
 
             let damp = (-(b_fluid as f32 * friction)).mul_add(delta_time, 1.0);
@@ -1289,10 +1131,8 @@ pub unsafe fn calc_velocity(
             if walking_player && size_sq(velocity) > 0.09 * max_speed * max_speed {
                 let speed = size(velocity);
                 velocity = div(velocity, speed);
-                let cap = max_f(
-                    0.3 * max_speed,
-                    speed * (-(delta_time * 2.0)).mul_add(effective_friction, 1.0),
-                );
+                let cap =
+                    max_f(0.3 * max_speed, speed * (-(delta_time * 2.0)).mul_add(effective_friction, 1.0));
                 velocity = scale(velocity, cap);
             } else if size_sq(velocity) > max_speed * max_speed {
                 velocity = safe_normal(velocity);
@@ -1459,13 +1299,7 @@ pub unsafe fn step_up(
                         return Ok(());
                     }
                 } else if abs_f(hit_normal.z) < 0.2 && (*hit).time * size_sq(delta) > 144.0 {
-                    svc.call_step_up(
-                        pawn,
-                        grav_dir,
-                        desired_dir,
-                        scale(delta, 1.0 - (*hit).time),
-                        hit,
-                    )?;
+                    svc.call_step_up(pawn, grav_dir, desired_dir, scale(delta, 1.0 - (*hit).time), hit)?;
                     if (*pawn).base.physics == PHYS_FALLING {
                         return Ok(());
                     }
@@ -1551,7 +1385,6 @@ pub unsafe fn process_hit_wall(
     Ok(())
 }
 
-
 /// `AActor::moveSmooth(Delta)`. Returns the first `MoveActor` result.
 ///
 /// # Safety
@@ -1562,11 +1395,7 @@ pub unsafe fn move_smooth(
     delta: FVector,
 ) -> crate::physic::PhysicsResult<i32> {
     Ok(unsafe {
-        crate::actor_physics_owner::move_smooth_with_ops(
-            &mut NativeMoveSmoothOps(svc),
-            this,
-            delta,
-        )? as i32
+        crate::actor_physics_owner::move_smooth_with_ops(&mut NativeMoveSmoothOps(svc), this, delta)? as i32
     })
 }
 
@@ -1649,14 +1478,7 @@ pub unsafe fn process_landed(
                     let mut hit = blank_hit(1.0);
                     let end = sub(loc, v3(0.0, 0.0, ch + cr + 8.0));
                     let start = sub(loc, v3(0.0, 0.0, 0.8 * ch));
-                    svc.single_line_check(
-                        this_v,
-                        &mut hit,
-                        &end,
-                        &start,
-                        TRACE_ALL_BLOCKING,
-                        &ZERO,
-                    )?;
+                    svc.single_line_check(this_v, &mut hit, &end, &start, TRACE_ALL_BLOCKING, &ZERO)?;
                     if hit.actor.is_null() {
                         let mut extent = ZERO;
                         cylinder_extent(actor_svc.as_ref(), this_v, &mut extent)?;
@@ -1666,14 +1488,12 @@ pub unsafe fn process_landed(
                         let hit_ptr: *mut FCheckResult = &mut hit;
                         let q1 = landing_quad(svc, this_v, hit_ptr, loc, (1.0, 1.0), half, &part)?;
                         let q2 = landing_quad(svc, this_v, hit_ptr, loc, (-1.0, 1.0), half, &part)?;
-                        let q3 =
-                            landing_quad(svc, this_v, hit_ptr, loc, (-1.0, -1.0), half, &part)?;
+                        let q3 = landing_quad(svc, this_v, hit_ptr, loc, (-1.0, -1.0), half, &part)?;
                         let q4 = landing_quad(svc, this_v, hit_ptr, loc, (1.0, -1.0), half, &part)?;
                         if q1 + q2 + q3 + q4 > 1 && q1 + q3 != 0 && q2 + q4 != 0 {
                             (*dec).num_landings += 1;
                             let speed = 2.0 * clamp_f(-(*this).velocity.z, 30.0, 30.0 + cr);
-                            let dir =
-                                v3((q1 + q4 - q2 - q3) as f32, (q1 + q2 - q3 - q4) as f32, 0.5);
+                            let dir = v3((q1 + q4 - q2 - q3) as f32, (q1 + q2 - q3 - q4) as f32, 0.5);
                             (*this).velocity = scale(dir, speed);
                             return Ok(());
                         }
@@ -1766,14 +1586,12 @@ pub fn fixed_turn(
             if current - desired < 32768 {
                 result = result.wrapping_sub(min_i(current - desired, delta_rate.wrapping_abs()));
             } else {
-                result = result
-                    .wrapping_add(min_i(desired + 65536 - current, delta_rate.wrapping_abs()));
+                result = result.wrapping_add(min_i(desired + 65536 - current, delta_rate.wrapping_abs()));
             }
         } else if desired - current < 32768 {
             result = result.wrapping_add(min_i(desired - current, delta_rate.wrapping_abs()));
         } else {
-            result =
-                result.wrapping_sub(min_i(current + 65536 - desired, delta_rate.wrapping_abs()));
+            result = result.wrapping_sub(min_i(current + 65536 - desired, delta_rate.wrapping_abs()));
         }
     }
 
@@ -1795,9 +1613,7 @@ pub unsafe fn exec_move_smooth(
 ) -> PhysicsResult<u32> {
     unsafe {
         (*actor).set_b_just_teleported(false);
-        let did_hit = svc
-            .actor_move_smooth(actor.cast(), delta.cast())
-            .map_err(PhysicsError)?;
+        let did_hit = svc.actor_move_smooth(actor.cast(), delta.cast()).map_err(PhysicsError)?;
         Ok(did_hit as u32)
     }
 }
@@ -1811,10 +1627,7 @@ pub unsafe fn exec_set_physics(
     actor: *mut AActor,
     new_physics: u8,
 ) -> PhysicsResult<()> {
-    unsafe {
-        svc.actor_set_physics(actor.cast(), new_physics)
-            .map_err(PhysicsError)
-    }
+    unsafe { svc.actor_set_physics(actor.cast(), new_physics).map_err(PhysicsError) }
 }
 
 /// `AActor::execAutonomousPhysics` body after `P_FINISH` (`Engine/Src/UnPhysic.cpp`).
@@ -1830,9 +1643,11 @@ pub unsafe fn exec_autonomous_physics(
     actor: *mut AActor,
     delta_seconds: f32,
 ) -> PhysicsResult<()> {
-    unsafe { exec_autonomous_physics_with(actor, delta_seconds, |actor, delta| {
-        svc.actor_perform_physics(actor.cast(), delta).map_err(PhysicsError)
-    }) }
+    unsafe {
+        exec_autonomous_physics_with(actor, delta_seconds, |actor, delta| {
+            svc.actor_perform_physics(actor.cast(), delta).map_err(PhysicsError)
+        })
+    }
 }
 
 /// Shared rounding-before-dispatch policy for autonomous script physics.
@@ -1840,12 +1655,15 @@ pub unsafe fn exec_autonomous_physics(
 /// # Safety
 /// Actor and its physics provider remain live through synchronous dispatch.
 pub(crate) unsafe fn exec_autonomous_physics_with<E>(
-    actor: *mut AActor, delta: f32,
+    actor: *mut AActor,
+    delta: f32,
     perform: impl FnOnce(*mut AActor, f32) -> Result<(), E>,
 ) -> Result<(), E> {
     unsafe {
         dispatch::round_acceleration(actor);
-        if (*actor).physics != PHYS_NONE { perform(actor, delta)?; }
+        if (*actor).physics != PHYS_NONE {
+            perform(actor, delta)?;
+        }
         Ok(())
     }
 }

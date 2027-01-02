@@ -111,11 +111,7 @@ pub struct FBoxRaw {
 
 impl From<FBoxRaw> for Aabb {
     fn from(b: FBoxRaw) -> Aabb {
-        Aabb {
-            min: b.min,
-            max: b.max,
-            valid: b.is_valid != 0,
-        }
+        Aabb { min: b.min, max: b.max, valid: b.is_valid != 0 }
     }
 }
 
@@ -227,11 +223,7 @@ pub fn decode_vert(raw: u32) -> FVector {
     let x = ((raw << 21) as i32) >> 21;
     let y = (((raw >> 11) << 21) as i32) >> 21;
     let z = (raw as i32) >> 22;
-    FVector {
-        x: x as f32,
-        y: y as f32,
-        z: z as f32,
-    }
+    FVector { x: x as f32, y: y as f32, z: z as f32 }
 }
 
 /// `UMesh::GetAnimSeq` (`UnMesh.h:255`): the first sequence named `name`.
@@ -248,9 +240,7 @@ pub fn render_bounding_box(mesh: &MeshView, owner: &OwnerView, trig: &Trig) -> F
             // Animating: the box enclosing two frames' bounds.
             let i_frame = app_floor((owner.anim.frame + 1.0) * s.num_frames as f32);
             let f1 = s.start_frame.wrapping_add(frame_mod(i_frame, s.num_frames));
-            let f2 = s
-                .start_frame
-                .wrapping_add(frame_mod(i_frame.wrapping_add(1), s.num_frames));
+            let f2 = s.start_frame.wrapping_add(frame_mod(i_frame.wrapping_add(1), s.num_frames));
             let mut b = Aabb::from(bounding_box_at(mesh, f1));
             b.add_box(&Aabb::from(bounding_box_at(mesh, f2)));
             b
@@ -271,12 +261,7 @@ pub fn render_bounding_box(mesh: &MeshView, owner: &OwnerView, trig: &Trig) -> F
 }
 
 /// `UMesh::GetCollisionBoundingBox` (`UnMesh.cpp:104`).
-pub fn collision_bounding_box(
-    mesh: &CollisionView,
-    pose: &ActorPose,
-    world: bool,
-    trig: &Trig,
-) -> Aabb {
+pub fn collision_bounding_box(mesh: &CollisionView, pose: &ActorPose, world: bool, trig: &Trig) -> Aabb {
     let box_scale = prim::scale(mesh.scale, pose.draw_scale);
     let bb = mesh.bounding_box;
     let bound = Aabb::from_min_max(
@@ -297,11 +282,7 @@ pub fn collision_bounding_box(
 /// `UMesh::GetCollisionExtent` (`UnMesh.cpp:126`).
 pub fn collision_extent(mesh: &CollisionView, pose: &ActorPose, trig: &Trig) -> FVector {
     let b = collision_bounding_box(mesh, pose, false, trig);
-    prim::v3(
-        prim::max_f(-b.min.x, b.max.x),
-        prim::max_f(-b.min.y, b.max.y),
-        prim::max_f(-b.min.z, b.max.z),
-    )
+    prim::v3(prim::max_f(-b.min.x, b.max.x), prim::max_f(-b.min.y, b.max.y), prim::max_f(-b.min.z, b.max.z))
 }
 
 /// `UMesh::GetBoneCoords` (`UnMesh.cpp:136`). `Bone` is unused in the original.
@@ -388,12 +369,7 @@ pub fn get_frame(
 
 /// The owner-relative coords chain (`UnMesh.cpp:513`, `UnMeshLOD` shares it):
 /// `Coords * (Location+PrePivot) * Rotation * RotOrigin * FScale(Scale*DrawScale)`.
-pub(crate) fn pose_coords(
-    coords: FCoords,
-    owner: &OwnerView,
-    mesh: &MeshView,
-    trig: &Trig,
-) -> FCoords {
+pub(crate) fn pose_coords(coords: FCoords, owner: &OwnerView, mesh: &MeshView, trig: &Trig) -> FCoords {
     let mut c = coords;
     coords::mul_vec(&mut c, prim::add(owner.pose.location, owner.pose.pre_pivot));
     coords::mul_rot(&mut c, owner.pose.rotation, trig);
@@ -421,10 +397,7 @@ pub(crate) fn interp_offsets(
             let frame = prim::max_f(anim_frame, 0.0) * s.num_frames as f32;
             let i_frame = app_floor(frame);
             let alpha = frame - i_frame as f32;
-            let off1 = s
-                .start_frame
-                .wrapping_add(frame_mod(i_frame, s.num_frames))
-                .wrapping_mul(frame_verts);
+            let off1 = s.start_frame.wrapping_add(frame_mod(i_frame, s.num_frames)).wrapping_mul(frame_verts);
             let off2 = s
                 .start_frame
                 .wrapping_add(frame_mod(i_frame.wrapping_add(1), s.num_frames))

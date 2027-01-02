@@ -13,8 +13,7 @@ use hp2_abi::render_scene::{FBspNode, FBspSurf, FVert, TArrayRaw as SceneArrayRa
 use hp2_abi::{
     FVector,
     engine::generated::{
-        self, AActor, ADecal, FCheckResult, TArrayRaw, UClient, UEngine, ULevel, UModel, UObject,
-        UTexture,
+        self, AActor, ADecal, FCheckResult, TArrayRaw, UClient, UEngine, ULevel, UModel, UObject, UTexture,
     },
 };
 use hp2_core::{
@@ -209,19 +208,11 @@ unsafe fn actor_level(actor: *mut ADecal) -> RuntimeResult<*mut ULevel> {
     if actor.is_null() {
         return Err(invalid("receiver"));
     }
-    let info = unsafe {
-        ptr::addr_of!((*actor).base.level)
-            .read_unaligned()
-            .cast::<AActor>()
-    };
+    let info = unsafe { ptr::addr_of!((*actor).base.level).read_unaligned().cast::<AActor>() };
     if info.is_null() {
         return Err(invalid("receiver Level"));
     }
-    let level = unsafe {
-        ptr::addr_of!((*info).x_level)
-            .read_unaligned()
-            .cast::<ULevel>()
-    };
+    let level = unsafe { ptr::addr_of!((*info).x_level).read_unaligned().cast::<ULevel>() };
     if level.is_null() {
         return Err(invalid("receiver XLevel"));
     }
@@ -230,11 +221,7 @@ unsafe fn actor_level(actor: *mut ADecal) -> RuntimeResult<*mut ULevel> {
 
 unsafe fn actor_model(actor: *mut ADecal) -> RuntimeResult<*mut UModel> {
     let level = unsafe { actor_level(actor)? };
-    let model = unsafe {
-        ptr::addr_of!((*level).model)
-            .read_unaligned()
-            .cast::<UModel>()
-    };
+    let model = unsafe { ptr::addr_of!((*level).model).read_unaligned().cast::<UModel>() };
     if model.is_null() {
         return Err(invalid("level Model"));
     }
@@ -248,22 +235,12 @@ unsafe extern "C" fn enabled(raw: *mut c_void, out: *mut i32) -> i32 {
     let context = unsafe { context(raw) };
     let result = (|| {
         let level = unsafe { actor_level(context.actor)? };
-        let engine = unsafe {
-            ptr::addr_of!((*level).base.engine)
-                .read_unaligned()
-                .cast::<UEngine>()
-        };
+        let engine = unsafe { ptr::addr_of!((*level).base.engine).read_unaligned().cast::<UEngine>() };
         if engine.is_null() {
             return Err(invalid("level Engine"));
         }
-        let client = unsafe {
-            ptr::addr_of!((*engine).client)
-                .read_unaligned()
-                .cast::<UClient>()
-        };
-        Ok(i32::from(
-            !client.is_null() && unsafe { (*client).decals() },
-        ))
+        let client = unsafe { ptr::addr_of!((*engine).client).read_unaligned().cast::<UClient>() };
+        Ok(i32::from(!client.is_null() && unsafe { (*client).decals() }))
     })();
     unsafe { context.output(out, result) }
 }
@@ -317,9 +294,7 @@ unsafe extern "C" fn no_texture(raw: *mut c_void) -> i32 {
     let context = unsafe { context(raw) };
     let result = (|| {
         let category = context.access.intern_str("Dev", FindName::Add)?;
-        context
-            .access
-            .emit_log(category, hp2_core::lit!("AttachDecal: No Texture"))
+        context.access.emit_log(category, hp2_core::lit!("AttachDecal: No Texture"))
     })();
     context.status(result)
 }
@@ -333,11 +308,7 @@ unsafe extern "C" fn random(raw: *mut c_void, out: *mut FVector) -> i32 {
     let result = {
         let value = loop {
             let unit = || access.rand_range_float(0.0, 1.0) * 2.0 - 1.0;
-            let value = FVector {
-                x: unit(),
-                y: unit(),
-                z: unit(),
-            };
+            let value = FVector { x: unit(), y: unit(), z: unit() };
             if crate::vec::size_squared(value) <= 1.0 {
                 break value;
             }
@@ -374,11 +345,7 @@ unsafe extern "C" fn line(
                 &mut hit,
                 end,
                 start,
-                FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
+                FVector { x: 0.0, y: 0.0, z: 0.0 },
                 TRACE_VIS_BLOCKING,
             )?
         };
@@ -397,11 +364,9 @@ unsafe extern "C" fn surface(raw: *mut c_void, index: i32, out: *mut Hp2DecalSur
         let surface = unsafe { surface_ptr(model, index)? };
         let base_index = unsafe { ptr::addr_of!((*surface).p_base).read_unaligned() };
         let normal_index = unsafe { ptr::addr_of!((*surface).v_normal).read_unaligned() };
-        let base =
-            unsafe { model_item::<FVector>(model, ModelField::Points, base_index, "point array")? };
-        let normal = unsafe {
-            model_item::<FVector>(model, ModelField::Vectors, normal_index, "vector array")?
-        };
+        let base = unsafe { model_item::<FVector>(model, ModelField::Points, base_index, "point array")? };
+        let normal =
+            unsafe { model_item::<FVector>(model, ModelField::Vectors, normal_index, "vector array")? };
         let count = unsafe { array_count(surface_nodes(surface), "surface node array")? };
         Ok(Hp2DecalSurface {
             base,
@@ -421,8 +386,7 @@ unsafe extern "C" fn node(raw: *mut c_void, index: i32, out: *mut Hp2DecalNode) 
     let context = unsafe { context(raw) };
     let result = (|| {
         let model = unsafe { actor_model(context.actor)? };
-        let node =
-            unsafe { model_item::<FBspNode>(model, ModelField::Nodes, index, "node array")? };
+        let node = unsafe { model_item::<FBspNode>(model, ModelField::Nodes, index, "node array")? };
         Ok(Hp2DecalNode {
             surface: node.i_surf,
             next_plane: node.i_plane,
@@ -432,40 +396,25 @@ unsafe extern "C" fn node(raw: *mut c_void, index: i32, out: *mut Hp2DecalNode) 
     unsafe { context.output(out, result) }
 }
 
-unsafe extern "C" fn vertex(
-    raw: *mut c_void,
-    node_index: i32,
-    index: i32,
-    out: *mut FVector,
-) -> i32 {
+unsafe extern "C" fn vertex(raw: *mut c_void, node_index: i32, index: i32, out: *mut FVector) -> i32 {
     if raw.is_null() {
         return 1;
     }
     let context = unsafe { context(raw) };
     let result = (|| {
         let model = unsafe { actor_model(context.actor)? };
-        let node =
-            unsafe { model_item::<FBspNode>(model, ModelField::Nodes, node_index, "node array")? };
+        let node = unsafe { model_item::<FBspNode>(model, ModelField::Nodes, node_index, "node array")? };
         if index < 0 || index >= i32::from(node.num_vertices) {
             return Err(invalid("node vertex index"));
         }
-        let vert_index = node
-            .i_vert_pool
-            .checked_add(index)
-            .ok_or_else(|| invalid("vertex index"))?;
-        let vert =
-            unsafe { model_item::<FVert>(model, ModelField::Verts, vert_index, "vertex array")? };
+        let vert_index = node.i_vert_pool.checked_add(index).ok_or_else(|| invalid("vertex index"))?;
+        let vert = unsafe { model_item::<FVert>(model, ModelField::Verts, vert_index, "vertex array")? };
         unsafe { model_item::<FVector>(model, ModelField::Points, vert.p_vertex, "point array") }
     })();
     unsafe { context.output(out, result) }
 }
 
-unsafe extern "C" fn surface_node(
-    raw: *mut c_void,
-    surface_index: i32,
-    index: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn surface_node(raw: *mut c_void, surface_index: i32, index: i32, out: *mut i32) -> i32 {
     if raw.is_null() {
         return 1;
     }
@@ -519,11 +468,7 @@ unsafe extern "C" fn decal_texture(
     let result = (|| {
         let model = unsafe { actor_model(context.actor)? };
         let decal = unsafe { surface_decal(model, surface_index, index)? };
-        let actor = unsafe {
-            ptr::addr_of!((*decal).actor)
-                .read_unaligned()
-                .cast::<AActor>()
-        };
+        let actor = unsafe { ptr::addr_of!((*decal).actor).read_unaligned().cast::<AActor>() };
         if actor.is_null() {
             return Err(invalid("surface decal Actor"));
         }
@@ -608,16 +553,9 @@ unsafe extern "C" fn add_node(
         let model = unsafe { actor_model(context.actor)? };
         let decal = unsafe { surface_decal(model, surface_index, decal_index)? };
         let nodes = unsafe { array_slots(ptr::addr_of_mut!((*decal).nodes)) };
-        let index = unsafe {
-            array_storage::add(
-                nodes,
-                1,
-                size_of::<i32>() as i32,
-                ptr::null(),
-                ARRAY_SERVICES,
-            )
-        }
-        .map_err(|_| RuntimeError::new("Unable to append canonical FDecal node"))?;
+        let index =
+            unsafe { array_storage::add(nodes, 1, size_of::<i32>() as i32, ptr::null(), ARRAY_SERVICES) }
+                .map_err(|_| RuntimeError::new("Unable to append canonical FDecal node"))?;
         // Re-resolve after possible relocation, then publish the new scalar.
         let model = unsafe { actor_model(context.actor)? };
         let decal = unsafe { surface_decal(model, surface_index, decal_index)? };
@@ -628,9 +566,7 @@ unsafe extern "C" fn add_node(
         }
         let data = unsafe { nodes.data.read_unaligned() };
         unsafe {
-            data.cast::<i32>()
-                .add(index as usize)
-                .write_unaligned(node_index);
+            data.cast::<i32>().add(index as usize).write_unaligned(node_index);
         }
         Ok(())
     })();
@@ -674,16 +610,8 @@ unsafe extern "C" fn list_add(raw: *mut c_void, surface: i32) -> i32 {
         }
         let slots = unsafe { decal_slots(context.actor) };
         let index = unsafe { array_count(slots, "SurfList")? };
-        unsafe {
-            array_storage::add(
-                slots,
-                1,
-                size_of::<i32>() as i32,
-                ptr::null(),
-                ARRAY_SERVICES,
-            )
-        }
-        .map_err(|_| RuntimeError::new("Unable to append canonical ADecal SurfList"))?;
+        unsafe { array_storage::add(slots, 1, size_of::<i32>() as i32, ptr::null(), ARRAY_SERVICES) }
+            .map_err(|_| RuntimeError::new("Unable to append canonical ADecal SurfList"))?;
         // Only the append index crosses realloc; reacquire the current header.
         let slots = unsafe { decal_slots(context.actor) };
         let count = unsafe { array_count(slots, "SurfList")? };
@@ -692,9 +620,7 @@ unsafe extern "C" fn list_add(raw: *mut c_void, surface: i32) -> i32 {
         }
         let data = unsafe { slots.data.read_unaligned() };
         unsafe {
-            data.cast::<i32>()
-                .add(index as usize)
-                .write_unaligned(surface);
+            data.cast::<i32>().add(index as usize).write_unaligned(surface);
         }
         Ok(())
     })();
@@ -716,26 +642,14 @@ unsafe extern "C" fn list_remove(raw: *mut c_void, index: i32) -> i32 {
             return Err(invalid("SurfList index"));
         }
         unsafe {
-            array_storage::remove(
-                slots,
-                index,
-                1,
-                size_of::<i32>() as i32,
-                ptr::null(),
-                ARRAY_SERVICES,
-            )
+            array_storage::remove(slots, index, 1, size_of::<i32>() as i32, ptr::null(), ARRAY_SERVICES)
         }
         .map_err(|_| RuntimeError::new("Unable to remove canonical ADecal SurfList entry"))
     })();
     context.status(result)
 }
 
-unsafe extern "C" fn is_owner(
-    raw: *mut c_void,
-    surface_index: i32,
-    index: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn is_owner(raw: *mut c_void, surface_index: i32, index: i32, out: *mut i32) -> i32 {
     if raw.is_null() {
         return 1;
     }
@@ -757,10 +671,8 @@ unsafe extern "C" fn remove(raw: *mut c_void, surface_index: i32, index: i32) ->
     let result = (|| {
         let model = unsafe { actor_model(context.actor)? };
         let decal = unsafe { surface_decal(model, surface_index, index)? };
-        unsafe {
-            model::destroy_model_element(ModelArrayKind::FDecal, decal.cast(), ARRAY_SERVICES)
-        }
-        .map_err(|_| RuntimeError::new("Unable to destroy canonical FDecal node storage"))?;
+        unsafe { model::destroy_model_element(ModelArrayKind::FDecal, decal.cast(), ARRAY_SERVICES) }
+            .map_err(|_| RuntimeError::new("Unable to destroy canonical FDecal node storage"))?;
         // FDecal's node array is destroyed before TArray<FDecal>::Remove; refresh
         // surface storage and use the original index after that mutation.
         let model = unsafe { actor_model(context.actor)? };
@@ -810,11 +722,7 @@ const SERVICES: Hp2DecalServices = Hp2DecalServices {
     remove,
 };
 
-fn finish(
-    context: &mut DecalContext<'_>,
-    result: Result<(), i32>,
-    operation: &str,
-) -> RuntimeResult<()> {
+fn finish(context: &mut DecalContext<'_>, result: Result<(), i32>, operation: &str) -> RuntimeResult<()> {
     if let Some(error) = context.error.take() {
         return Err(error);
     }
@@ -832,11 +740,7 @@ pub(crate) unsafe fn attach(
     distance: f32,
     direction: FVector,
 ) -> RuntimeResult<*mut c_void> {
-    let mut context = DecalContext {
-        access,
-        actor,
-        error: None,
-    };
+    let mut context = DecalContext { access, actor, error: None };
     let raw = (&mut context as *mut DecalContext<'_>).cast();
     let result = unsafe { decal::attach(&SERVICES, raw, distance, direction) };
     if let Some(error) = context.error.take() {
@@ -851,11 +755,7 @@ pub(crate) unsafe fn attach(
 /// `actor` is a live canonical `ADecal`; all referenced model storage is owned
 /// by this CoreAccess graph throughout the call.
 pub(crate) unsafe fn detach(access: CoreAccess<'_>, actor: *mut ADecal) -> RuntimeResult<()> {
-    let mut context = DecalContext {
-        access,
-        actor,
-        error: None,
-    };
+    let mut context = DecalContext { access, actor, error: None };
     let raw = (&mut context as *mut DecalContext<'_>).cast();
     let result = unsafe { decal::detach(&SERVICES, raw) };
     finish(&mut context, result, "detach")

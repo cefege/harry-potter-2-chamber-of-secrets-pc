@@ -11,9 +11,9 @@
 use std::ffi::c_void;
 use std::sync::{LazyLock, Once, OnceLock};
 
-use hp2_engine::level_spawn_actor::{self, Hp2LevelSpawnActorServices, Hp2SpawnActorContext, Op};
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{FName, FRotator};
+use hp2_engine::level_spawn_actor::{self, Hp2LevelSpawnActorServices, Hp2SpawnActorContext, Op};
 
 pub type Construct = unsafe extern "C" fn(*const Hp2SpawnActorContext, usize, *mut usize) -> i32;
 
@@ -22,12 +22,8 @@ static CONSTRUCT: OnceLock<Construct> = OnceLock::new();
 /// Publish once per test binary; the first caller's `construct` callback
 /// serves every test, like the `pawn_moves::publish` pilot.
 pub fn publish(construct: Construct) {
-    static TABLE: LazyLock<Hp2LevelSpawnActorServices> = LazyLock::new(|| {
-        Hp2LevelSpawnActorServices {
-            call,
-            virtual_spawn_actor,
-        }
-    });
+    static TABLE: LazyLock<Hp2LevelSpawnActorServices> =
+        LazyLock::new(|| Hp2LevelSpawnActorServices { call, virtual_spawn_actor });
     static PUBLISHED: Once = Once::new();
     CONSTRUCT.set(construct).ok();
     PUBLISHED.call_once(|| {
@@ -36,18 +32,10 @@ pub fn publish(construct: Construct) {
     });
 }
 
-unsafe extern "C" fn call(
-    context: *mut c_void,
-    op: u32,
-    a: usize,
-    _b: usize,
-    out: *mut usize,
-) -> i32 {
+unsafe extern "C" fn call(context: *mut c_void, op: u32, a: usize, _b: usize, out: *mut usize) -> i32 {
     let ctx = context.cast::<Hp2SpawnActorContext>();
     if op == Op::Construct as u32 {
-        let construct = CONSTRUCT
-            .get()
-            .expect("level_spawn_actor_mock::publish first");
+        let construct = CONSTRUCT.get().expect("level_spawn_actor_mock::publish first");
         return unsafe { construct(ctx, a, out) };
     }
     let value: usize = if op == Op::Class as u32 {

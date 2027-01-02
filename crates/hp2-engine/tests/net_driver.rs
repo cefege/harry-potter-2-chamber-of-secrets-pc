@@ -14,8 +14,8 @@ use std::mem::zeroed;
 use std::ptr::null_mut;
 
 use hp2_abi::engine::generated::{
-    AActor, FArchive, TArrayRaw, UActorChannel, UArrayProperty, UChannel, UNetConnection,
-    UNetDriver, UObject, UPackageMapLevel,
+    AActor, FArchive, TArrayRaw, UActorChannel, UArrayProperty, UChannel, UNetConnection, UNetDriver,
+    UObject, UPackageMapLevel,
 };
 use hp2_engine::net_driver::{self, Thrown};
 use hp2_engine::net_driver_abi::Hp2NetDriverServices;
@@ -88,11 +88,7 @@ fn obj<R>(ptr: *mut c_void, f: impl FnOnce(&Obj) -> R) -> R {
 }
 
 fn name_of(ptr: *mut c_void) -> String {
-    if ptr.is_null() {
-        "NULL".to_string()
-    } else {
-        obj(ptr, |o| o.name.clone())
-    }
+    if ptr.is_null() { "NULL".to_string() } else { obj(ptr, |o| o.name.clone()) }
 }
 
 fn class_of(ptr: *mut c_void) -> String {
@@ -105,28 +101,14 @@ fn full_of(ptr: *mut c_void) -> String {
 
 fn find_latest(name: &str, class: Option<&str>) -> Option<usize> {
     with(|e| {
-        e.objects
-            .iter()
-            .rev()
-            .find(|o| o.name == name && class.is_none_or(|c| o.class == c))
-            .map(|o| o.ptr)
+        e.objects.iter().rev().find(|o| o.name == name && class.is_none_or(|c| o.class == c)).map(|o| o.ptr)
     })
 }
 
 fn register(ptr: usize, name: &str, class: &str) {
-    let full = if class == "UClass" {
-        format!("Engine.Class {name}")
-    } else {
-        format!("Engine.Other {name}")
-    };
-    with(|e| {
-        e.objects.push(Obj {
-            ptr,
-            name: name.to_string(),
-            class: class.to_string(),
-            full,
-        })
-    });
+    let full =
+        if class == "UClass" { format!("Engine.Class {name}") } else { format!("Engine.Other {name}") };
+    with(|e| e.objects.push(Obj { ptr, name: name.to_string(), class: class.to_string(), full }));
 }
 
 fn own<T: 'static>(value: T) -> *mut T {
@@ -190,20 +172,8 @@ struct ChannelSetup {
 }
 
 impl ChannelSetup {
-    const fn new(
-        ch_index: i32,
-        ch_type: i32,
-        closing: i32,
-        open_acked: i32,
-        opened_locally: i32,
-    ) -> Self {
-        Self {
-            ch_index,
-            ch_type,
-            closing,
-            open_acked,
-            opened_locally,
-        }
+    const fn new(ch_index: i32, ch_type: i32, closing: i32, open_acked: i32, opened_locally: i32) -> Self {
+        Self { ch_index, ch_type, closing, open_acked, opened_locally }
     }
 }
 
@@ -225,10 +195,7 @@ fn new_channel(
         (*conn).channels[setup.ch_index as usize] = ch.cast();
         (*full).actor = actor;
     }
-    with(|e| {
-        e.actor_channels
-            .push((conn as usize, actor as usize, ch as usize))
-    });
+    with(|e| e.actor_channels.push((conn as usize, actor as usize, ch as usize)));
     ch
 }
 
@@ -237,17 +204,11 @@ fn tarray(items: &[*mut c_void]) -> TArrayRaw {
     let len = storage.len() as i32;
     let data = storage.as_mut_ptr().cast::<c_void>();
     with(|e| e.arrays.push(storage));
-    TArrayRaw {
-        data,
-        num: len,
-        max: len,
-    }
+    TArrayRaw { data, num: len, max: len }
 }
 
 unsafe fn tarray_items(arr: TArrayRaw) -> Vec<*mut c_void> {
-    (0..arr.num as usize)
-        .map(|i| unsafe { *arr.data.cast::<*mut c_void>().add(i) })
-        .collect()
+    (0..arr.num as usize).map(|i| unsafe { *arr.data.cast::<*mut c_void>().add(i) }).collect()
 }
 
 unsafe fn tarray_remove(arr: *mut TArrayRaw, item: *mut c_void) {
@@ -278,10 +239,7 @@ unsafe fn wstr(p: *const u32) -> String {
 }
 
 fn wide_z(text: &str) -> Vec<u32> {
-    text.chars()
-        .map(|c| c as u32)
-        .chain(std::iter::once(0))
-        .collect()
+    text.chars().map(|c| c as u32).chain(std::iter::once(0)).collect()
 }
 
 fn archive() -> *mut c_void {
@@ -349,10 +307,7 @@ unsafe extern "C" fn drv_ar_serialize_bits(_ar: *mut c_void, b: *mut u8, bits: i
         }
         *b
     };
-    rec(format!(
-        "serialize_bits bits={bits} value={value} loading={}",
-        loading as i32
-    ));
+    rec(format!("serialize_bits bits={bits} value={value} loading={}", loading as i32));
     0
 }
 
@@ -364,10 +319,7 @@ unsafe extern "C" fn drv_ar_serialize_int(_ar: *mut c_void, v: *mut u32, max: i3
         }
         *v
     };
-    rec(format!(
-        "serialize_int max={max} value={value} loading={}",
-        loading as i32
-    ));
+    rec(format!("serialize_int max={max} value={value} loading={}", loading as i32));
     0
 }
 
@@ -388,10 +340,7 @@ unsafe extern "C" fn drv_serialize_references(_ar: *mut c_void, driver: *mut c_v
             (*d).remote_role_property,
         )
     };
-    rec(format!(
-        "serialize_bytes len=1 first={} loading={loading}",
-        clients.len()
-    ));
+    rec(format!("serialize_bytes len=1 first={} loading={loading}", clients.len()));
     for c in clients {
         rec(format!("serialize_object obj={}", name_of(c)));
     }
@@ -416,24 +365,14 @@ unsafe extern "C" fn drv_index_to_object(
 ) -> i32 {
     let want = format!("idx{index}");
     let ptr = find_latest(&want, None).unwrap_or(0) as *mut c_void;
-    rec(format!(
-        "index_to_object index={index} load={load} -> {}",
-        name_of(ptr)
-    ));
+    rec(format!("index_to_object index={index} load={load} -> {}", name_of(ptr)));
     unsafe { *out = ptr };
     0
 }
 
-unsafe extern "C" fn drv_object_to_index(
-    _map: *mut c_void,
-    object: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn drv_object_to_index(_map: *mut c_void, object: *mut c_void, out: *mut i32) -> i32 {
     let name = name_of(object);
-    let index = name
-        .strip_prefix("idx")
-        .and_then(|n| n.parse::<i32>().ok())
-        .unwrap_or(-1);
+    let index = name.strip_prefix("idx").and_then(|n| n.parse::<i32>().ok()).unwrap_or(-1);
     rec(format!("object_to_index obj={name} -> {index}"));
     unsafe { *out = index };
     0
@@ -448,32 +387,19 @@ unsafe extern "C" fn drv_log_forged_object(object: *mut c_void, class: *mut c_vo
     let (cname, cfull) = (name_of(class), full_of(class));
     rec(format!("full_name obj={oname} -> {ofull}"));
     rec(format!("full_name obj={cname} -> {cfull}"));
-    rec(format!(
-        "logf 'Forged object: got {ofull}, expecting {cfull}'"
-    ));
+    rec(format!("logf 'Forged object: got {ofull}, expecting {cfull}'"));
     0
 }
 
 // ---- Actor / channel mocks -----------------------------------------------
 
 unsafe extern "C" fn drv_cast_actor(object: *mut c_void) -> *mut c_void {
-    if object.is_null() || class_of(object) != "AActor" {
-        null_mut()
-    } else {
-        object
-    }
+    if object.is_null() || class_of(object) != "AActor" { null_mut() } else { object }
 }
 
-unsafe extern "C" fn drv_conn_find_actor_channel(
-    conn: *mut c_void,
-    actor: *mut c_void,
-) -> *mut c_void {
+unsafe extern "C" fn drv_conn_find_actor_channel(conn: *mut c_void, actor: *mut c_void) -> *mut c_void {
     with(|e| {
-        e.actor_channels
-            .iter()
-            .rev()
-            .find(|t| t.0 == conn as usize && t.1 == actor as usize)
-            .map(|t| t.2)
+        e.actor_channels.iter().rev().find(|t| t.0 == conn as usize && t.1 == actor as usize).map(|t| t.2)
     })
     .unwrap_or(0) as *mut c_void
 }
@@ -487,10 +413,7 @@ unsafe extern "C" fn drv_channel_close_checked(channel: *mut c_void) -> i32 {
     0
 }
 
-unsafe extern "C" fn drv_conn_remove_sent_temporary(
-    _conn: *mut c_void,
-    _actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn drv_conn_remove_sent_temporary(_conn: *mut c_void, _actor: *mut c_void) -> i32 {
     0
 }
 
@@ -537,12 +460,8 @@ unsafe extern "C" fn drv_new_package_map(out: *mut *mut c_void) -> i32 {
 unsafe extern "C" fn drv_find_actor_property(name: *const u32, out: *mut *mut c_void) -> i32 {
     let n = unsafe { wstr(name) };
     let p = find_latest(&n, Some("UProperty"))
-        .unwrap_or_else(|| panic!("net_driver fixture: property {n} not found"))
-        as *mut c_void;
-    rec(format!(
-        "find_object_checked class=UProperty name={n} -> {}",
-        name_of(p)
-    ));
+        .unwrap_or_else(|| panic!("net_driver fixture: property {n} not found")) as *mut c_void;
+    rec(format!("find_object_checked class=UProperty name={n} -> {}", name_of(p)));
     unsafe { *out = p };
     0
 }
@@ -565,9 +484,7 @@ unsafe extern "C" fn drv_parse_command(stream: *mut *const u32, command: *const 
     let cur = unsafe { *stream };
     let s = unsafe { wstr(cur) };
     let want = unsafe { wstr(command) };
-    let prefix_ok = s
-        .get(..want.len())
-        .is_some_and(|h| h.eq_ignore_ascii_case(&want));
+    let prefix_ok = s.get(..want.len()).is_some_and(|h| h.eq_ignore_ascii_case(&want));
     let boundary_ok = s.len() == want.len() || s.as_bytes().get(want.len()) == Some(&b' ');
     let matched = prefix_ok && boundary_ok;
     if matched {
@@ -593,10 +510,7 @@ unsafe fn static_prop(
     out: *mut *mut c_void,
 ) -> i32 {
     let n = unsafe { wstr(name) };
-    rec(format!(
-        "static_allocate class={class} outer={} name={n} flags={flags}",
-        name_of(outer)
-    ));
+    rec(format!("static_allocate class={class} outer={} name={n} flags={flags}", name_of(outer)));
     let p = if class == "UArrayProperty" {
         alloc_struct::<UArrayProperty>(&n, class).cast::<c_void>()
     } else {
@@ -684,19 +598,13 @@ unsafe extern "C" fn drv_exec_logf(_out: *mut c_void, text: *const u32) -> i32 {
 }
 
 unsafe extern "C" fn drv_exec_log_server(_out: *mut c_void, conn: *mut c_void) -> i32 {
-    rec(format!(
-        "connection_low_level_describe conn={}",
-        name_of(conn)
-    ));
+    rec(format!("connection_low_level_describe conn={}", name_of(conn)));
     rec("logf '   Server conn'".to_string());
     0
 }
 
 unsafe extern "C" fn drv_exec_log_client(_out: *mut c_void, conn: *mut c_void) -> i32 {
-    rec(format!(
-        "connection_low_level_describe conn={}",
-        name_of(conn)
-    ));
+    rec(format!("connection_low_level_describe conn={}", name_of(conn)));
     rec("logf '   Client conn'".to_string());
     0
 }
@@ -755,17 +663,13 @@ fn case_can_serialize(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
         ("null", |_| null_mut()),
         ("nonactor", |_| new_obj("plain_obj", "UObject")),
         ("static", |_| new_actor("actor_static", true, false, false)),
-        ("nodelete", |_| {
-            new_actor("actor_nodelete", false, true, false)
-        }),
+        ("nodelete", |_| new_actor("actor_nodelete", false, true, false)),
         ("channel", |c| {
             let a = new_actor("actor_ch", false, false, false);
             new_channel("ch", c, ChannelSetup::new(2, CHTYPE_ACTOR, 0, 1, 1), a);
             a
         }),
-        ("no_channel", |_| {
-            new_actor("actor_free", false, false, false)
-        }),
+        ("no_channel", |_| new_actor("actor_free", false, false, false)),
     ];
     for (name, setup) in scenarios {
         begin(lines, &format!("can_serialize_{name}"));
@@ -793,14 +697,9 @@ fn load_case(
     set_ar(true, is_error, script, max_object_index);
     let class = new_obj("AActor", "UClass");
     let mut object: *mut c_void = null_mut();
-    let result =
-        ok(unsafe { net_driver::serialize_object(s, map.cast(), archive(), class, &mut object) });
+    let result = ok(unsafe { net_driver::serialize_object(s, map.cast(), archive(), class, &mut object) });
     flush(lines);
-    lines.push(format!(
-        "result={} object={}",
-        result as i32,
-        name_of(object)
-    ));
+    lines.push(format!("result={} object={}", result as i32, name_of(object)));
 }
 
 fn case_serialize_load(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
@@ -822,24 +721,11 @@ fn case_serialize_load(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
         new_channel("ch3", c, ChannelSetup::new(3, CHTYPE_ACTOR, 1, 1, 1), a);
     });
     load_case(s, lines, "dynamic_nonactor", &[1, 4], false, 0, |c| {
-        new_channel(
-            "ch4",
-            c,
-            ChannelSetup::new(4, CHTYPE_CONTROL, 0, 1, 1),
-            null_mut(),
-        );
+        new_channel("ch4", c, ChannelSetup::new(4, CHTYPE_CONTROL, 0, 1, 1), null_mut());
     });
     load_case(s, lines, "dynamic_empty", &[1, 5], false, 0, |_| {});
     load_case(s, lines, "dynamic_range", &[1, 1023], false, 0, |_| {});
-    load_case(
-        s,
-        lines,
-        "dynamic_wrapped",
-        &[1, 0xFFFF_FFFF],
-        false,
-        0,
-        |_| {},
-    );
+    load_case(s, lines, "dynamic_wrapped", &[1, 0xFFFF_FFFF], false, 0, |_| {});
     load_case(s, lines, "dynamic_error", &[1, 2], true, 0, |c| {
         let a = new_actor("actor_ch2", false, false, false);
         new_channel("ch2", c, ChannelSetup::new(2, CHTYPE_ACTOR, 0, 1, 1), a);
@@ -859,8 +745,7 @@ fn save_case(
     let map = new_map("map", conn);
     set_ar(false, false, &[], max_object_index);
     let class = new_obj("AActor", "UClass");
-    let result =
-        ok(unsafe { net_driver::serialize_object(s, map.cast(), archive(), class, &mut object) });
+    let result = ok(unsafe { net_driver::serialize_object(s, map.cast(), archive(), class, &mut object) });
     finish_result(lines, result as i32);
 }
 
@@ -872,27 +757,14 @@ fn case_serialize_save(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
     });
     save_case(s, lines, "dynamic_pending", 0, |c| {
         let a = new_actor("actor_pending", false, false, false);
-        new_channel(
-            "ch_pending",
-            c,
-            ChannelSetup::new(8, CHTYPE_ACTOR, 0, 0, 1),
-            a,
-        );
+        new_channel("ch_pending", c, ChannelSetup::new(8, CHTYPE_ACTOR, 0, 0, 1), a);
         a
     });
-    save_case(s, lines, "dynamic_unmapped", 0, |_| {
-        new_actor("actor_unmapped", false, false, false)
-    });
-    save_case(s, lines, "static_actor_nonindexed", 0, |_| {
-        new_actor("actor_static_save", true, false, false)
-    });
+    save_case(s, lines, "dynamic_unmapped", 0, |_| new_actor("actor_unmapped", false, false, false));
+    save_case(s, lines, "static_actor_nonindexed", 0, |_| new_actor("actor_static_save", true, false, false));
     save_case(s, lines, "null", 0, |_| null_mut());
-    save_case(s, lines, "nonactor_nonindexed", 0, |_| {
-        new_obj("plain_obj", "UObject")
-    });
-    save_case(s, lines, "nonactor_indexed", 100, |_| {
-        new_obj("idx9", "UObject")
-    });
+    save_case(s, lines, "nonactor_nonindexed", 0, |_| new_obj("plain_obj", "UObject"));
+    save_case(s, lines, "nonactor_indexed", 100, |_| new_obj("idx9", "UObject"));
 }
 
 fn case_driver_ctor(s: &Hp2NetDriverServices, lines: &mut Vec<String>, name: &str, cmdline: &str) {
@@ -908,11 +780,7 @@ fn case_driver_ctor(s: &Hp2NetDriverServices, lines: &mut Vec<String>, name: &st
             "role={} remote={} master={} profile={}",
             name_of((*driver).role_property),
             name_of((*driver).remote_role_property),
-            if (*driver).master_map.is_null() {
-                "NULL"
-            } else {
-                "set"
-            },
+            if (*driver).master_map.is_null() { "NULL" } else { "set" },
             (*driver).profile_stats
         )
     };
@@ -942,10 +810,7 @@ fn case_tick_flush(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
             let srv = new_conn("srv", driver, USOCK_OPEN);
             unsafe { (*driver).server_connection = srv.cast() };
         }
-        let list: Vec<*mut c_void> = clients
-            .iter()
-            .map(|n| new_conn(n, driver, USOCK_OPEN).cast())
-            .collect();
+        let list: Vec<*mut c_void> = clients.iter().map(|n| new_conn(n, driver, USOCK_OPEN).cast()).collect();
         unsafe { (*driver).client_connections = tarray(&list) };
         ok(unsafe { net_driver::tick_flush(s, driver) });
         flush(lines);
@@ -959,10 +824,7 @@ fn case_init(lines: &mut Vec<String>, name: &str) {
     let accepted = unsafe { net_driver::init_notify(driver, notify) };
     let notify_set = unsafe { (*driver).notify == notify };
     flush(lines);
-    lines.push(format!(
-        "result={} notify_set={}",
-        accepted as i32, notify_set as i32
-    ));
+    lines.push(format!("result={} notify_set={}", accepted as i32, notify_set as i32));
 }
 
 fn case_tick_dispatch(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
@@ -1040,24 +902,13 @@ fn case_destroy(s: &Hp2NetDriverServices, lines: &mut Vec<String>) {
     flush(lines);
 }
 
-fn case_exec(
-    s: &Hp2NetDriverServices,
-    lines: &mut Vec<String>,
-    name: &str,
-    command: &str,
-    populated: bool,
-) {
+fn case_exec(s: &Hp2NetDriverServices, lines: &mut Vec<String>, name: &str, command: &str, populated: bool) {
     begin(lines, name);
     let driver = new_driver();
     if populated {
         let srv = new_conn("srv", driver, USOCK_OPEN);
         let cli0 = new_conn("cli0", driver, USOCK_OPEN);
-        let ch = new_channel(
-            "srv_chan",
-            srv,
-            ChannelSetup::new(1, CHTYPE_ACTOR, 0, 1, 1),
-            null_mut(),
-        );
+        let ch = new_channel("srv_chan", srv, ChannelSetup::new(1, CHTYPE_ACTOR, 0, 1, 1), null_mut());
         unsafe {
             (*driver).server_connection = srv.cast();
             (*driver).client_connections = tarray(&[cli0.cast()]);
@@ -1083,12 +934,7 @@ fn case_notify_actor_destroyed(s: &Hp2NetDriverServices, lines: &mut Vec<String>
     let cli0 = new_conn("cli0", driver, USOCK_OPEN);
     let cli1 = new_conn("cli1", driver, USOCK_OPEN);
     let live = new_actor("actor_live", false, false, false);
-    new_channel(
-        "chan_live",
-        cli1,
-        ChannelSetup::new(4, CHTYPE_ACTOR, 0, 1, 1),
-        live,
-    );
+    new_channel("chan_live", cli1, ChannelSetup::new(4, CHTYPE_ACTOR, 0, 1, 1), live);
     unsafe { (*driver).client_connections = tarray(&[cli0.cast(), cli1.cast()]) };
     ok(unsafe { net_driver::notify_actor_destroyed(s, driver, live) });
     flush(lines);

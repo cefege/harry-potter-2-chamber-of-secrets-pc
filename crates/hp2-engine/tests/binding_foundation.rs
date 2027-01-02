@@ -5,7 +5,10 @@ use std::collections::BTreeMap;
 fn complete_commands_and_quoted_pipes_are_preserved() {
     let source = " button Jump |Say \"A|B\"|Button JumpHigher|OnRelease Button Jump";
     assert!(b::contains(source, "BUTTON jump").unwrap());
-    assert_eq!(b::remove(source, "button jump").unwrap(), "Say \"A|B\"|Button JumpHigher|OnRelease Button Jump");
+    assert_eq!(
+        b::remove(source, "button jump").unwrap(),
+        "Say \"A|B\"|Button JumpHigher|OnRelease Button Jump"
+    );
     assert_eq!(b::remove(source, "jump").unwrap(), source);
     assert_eq!(b::add(source, "BUTTON JUMP").unwrap(), source);
     assert_eq!(b::add(source, "Axis aForward Speed=2").unwrap(), format!("{source}|Axis aForward Speed=2"));
@@ -24,9 +27,14 @@ fn exact_edits_preserve_case_sensitive_arguments_and_reject_duplicates() {
 fn unsafe_or_ambiguous_syntax_fails_without_mutation() {
     let mut bindings = BTreeMap::from([("A".into(), "Button Jump|Say \"unterminated".into())]);
     let before = bindings.clone();
-    assert_eq!(b::edit_key(&mut bindings, "A", &["Button Jump"], &["New"]), Err(BindingError::UnsupportedSyntax));
+    assert_eq!(
+        b::edit_key(&mut bindings, "A", &["Button Jump"], &["New"]),
+        Err(BindingError::UnsupportedSyntax)
+    );
     assert_eq!(bindings, before);
-    for text in ["A//comment|B", "A\nB", "A\0B"] { assert!(b::remove(text, "A").is_err()); }
+    for text in ["A//comment|B", "A\nB", "A\0B"] {
+        assert!(b::remove(text, "A").is_err());
+    }
     assert!(b::add("A", "B|C").is_err());
     // Failure in a later operation must also leave the original map intact.
     let mut map = BTreeMap::from([("A".into(), "Jump|Other".into())]);
@@ -37,7 +45,10 @@ fn unsafe_or_ambiguous_syntax_fails_without_mutation() {
 
 #[test]
 fn edits_leave_hidden_keys_and_other_commands_alone() {
-    let mut map = BTreeMap::from([("A".into(), "Jump|custom arg|JumpHigher".into()), ("Hidden".into(), "Jump|Secret".into())]);
+    let mut map = BTreeMap::from([
+        ("A".into(), "Jump|custom arg|JumpHigher".into()),
+        ("Hidden".into(), "Jump|Secret".into()),
+    ]);
     b::edit_key(&mut map, "A", &["Jump"], &["Duck"]).unwrap();
     assert_eq!(map["A"], "custom arg|JumpHigher|Duck");
     assert_eq!(map["Hidden"], "Jump|Secret");

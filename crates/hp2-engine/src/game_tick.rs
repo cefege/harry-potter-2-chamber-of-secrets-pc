@@ -11,8 +11,8 @@
 use std::ffi::{c_char, c_void};
 
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APlayerPawn, FSceneNode, UCanvas, UClient, UGameEngine, ULevel,
-    UNetConnection, UNetDriver, UPendingLevel, URenderDevice, UViewport,
+    AActor, ALevelInfo, APlayerPawn, FSceneNode, UCanvas, UClient, UGameEngine, ULevel, UNetConnection,
+    UNetDriver, UPendingLevel, URenderDevice, UViewport,
 };
 
 pub mod draw;
@@ -39,8 +39,7 @@ pub const AXIS_Y: i32 = 1;
 #[repr(C)]
 pub struct Hp2GameTickServices {
     pub app_cycles: unsafe extern "C" fn(out: *mut u32) -> i32,
-    pub fail_assert:
-        unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
+    pub fail_assert: unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
     pub app_request_exit: unsafe extern "C" fn(code: i32) -> i32,
     pub g_ticks_increment: unsafe extern "C" fn() -> i32,
     pub static_tick: unsafe extern "C" fn() -> i32,
@@ -48,24 +47,17 @@ pub struct Hp2GameTickServices {
     pub log_all_windows_closed: unsafe extern "C" fn() -> i32,
     pub update_connecting_message: unsafe extern "C" fn(e: *mut c_void) -> i32,
     pub engine_key: unsafe extern "C" fn(e: *mut c_void, vp: *mut c_void, key: i32) -> i32,
-    pub engine_input_event: unsafe extern "C" fn(
-        e: *mut c_void,
-        vp: *mut c_void,
-        key: i32,
-        state: i32,
-        delta: f32,
-    ) -> i32,
+    pub engine_input_event:
+        unsafe extern "C" fn(e: *mut c_void, vp: *mut c_void, key: i32, state: i32, delta: f32) -> i32,
     pub engine_save_game: unsafe extern "C" fn(e: *mut c_void, slot: i32) -> i32,
     pub engine_exec_restart_sounds: unsafe extern "C" fn(e: *mut c_void) -> i32,
     pub engine_flush: unsafe extern "C" fn(e: *mut c_void) -> i32,
     pub server_switch_travel: unsafe extern "C" fn(e: *mut c_void, mode: i32) -> i32,
-    pub client_travel_browse:
-        unsafe extern "C" fn(e: *mut c_void, vp: *mut c_void, mode: i32) -> i32,
+    pub client_travel_browse: unsafe extern "C" fn(e: *mut c_void, vp: *mut c_void, mode: i32) -> i32,
     pub replay_paused: unsafe extern "C" fn(e: *mut c_void, out: *mut i32) -> i32,
     pub replay_replaying: unsafe extern "C" fn(e: *mut c_void, out: *mut i32) -> i32,
     pub replay_recording: unsafe extern "C" fn(e: *mut c_void, out: *mut i32) -> i32,
-    pub replay_serialize_frame_tick:
-        unsafe extern "C" fn(e: *mut c_void, dt: f32, out: *mut f32) -> i32,
+    pub replay_serialize_frame_tick: unsafe extern "C" fn(e: *mut c_void, dt: f32, out: *mut f32) -> i32,
     pub replay_serialize_frame_input: unsafe extern "C" fn(
         e: *mut c_void,
         key: *mut i32,
@@ -73,8 +65,7 @@ pub struct Hp2GameTickServices {
         delta: *mut f32,
         out: *mut i32,
     ) -> i32,
-    pub canvas_replay_text:
-        unsafe extern "C" fn(e: *mut c_void, canvas: *mut c_void, recording: i32) -> i32,
+    pub canvas_replay_text: unsafe extern "C" fn(e: *mut c_void, canvas: *mut c_void, recording: i32) -> i32,
     pub client_tick: unsafe extern "C" fn(client: *mut c_void) -> i32,
     pub viewport_set_mouse_capture:
         unsafe extern "C" fn(vp: *mut c_void, capture: i32, clip: i32, focus_only: i32) -> i32,
@@ -92,16 +83,10 @@ pub struct Hp2GameTickServices {
     pub viewport_ui_scale: unsafe extern "C" fn(vp: *mut c_void, out: *mut f32) -> i32,
     pub viewport_event_view_flash: unsafe extern "C" fn(vp: *mut c_void, dt: f32) -> i32,
     pub viewport_travel_is_restart: unsafe extern "C" fn(vp: *mut c_void, out: *mut i32) -> i32,
-    pub view_calc: unsafe extern "C" fn(
-        vp: *mut c_void,
-        loc: *mut f32,
-        rot: *mut i32,
-        out: *mut *mut c_void,
-    ) -> i32,
-    pub actor_event_pre_render:
-        unsafe extern "C" fn(actor: *mut c_void, canvas: *mut c_void) -> i32,
-    pub actor_event_post_render:
-        unsafe extern "C" fn(actor: *mut c_void, canvas: *mut c_void) -> i32,
+    pub view_calc:
+        unsafe extern "C" fn(vp: *mut c_void, loc: *mut f32, rot: *mut i32, out: *mut *mut c_void) -> i32,
+    pub actor_event_pre_render: unsafe extern "C" fn(actor: *mut c_void, canvas: *mut c_void) -> i32,
+    pub actor_event_post_render: unsafe extern "C" fn(actor: *mut c_void, canvas: *mut c_void) -> i32,
     pub level_info: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
     pub level_info_next_url_is_restart: unsafe extern "C" fn(li: *mut c_void, out: *mut i32) -> i32,
     pub level_tick_all: unsafe extern "C" fn(level: *mut c_void, dt: f32) -> i32,
@@ -124,21 +109,15 @@ pub struct Hp2GameTickServices {
     pub audio_update: unsafe extern "C" fn(audio: *mut c_void, frame: *mut c_void) -> i32,
     pub audio_post_render: unsafe extern "C" fn(audio: *mut c_void, frame: *mut c_void) -> i32,
     pub canvas_update: unsafe extern "C" fn(canvas: *mut c_void, frame: *mut c_void) -> i32,
-    pub canvas_strlen_fps: unsafe extern "C" fn(
-        canvas: *mut c_void,
-        fps: i32,
-        width: *mut i32,
-        height: *mut i32,
-    ) -> i32,
+    pub canvas_strlen_fps:
+        unsafe extern "C" fn(canvas: *mut c_void, fps: i32, width: *mut i32, height: *mut i32) -> i32,
     pub canvas_printf_fps: unsafe extern "C" fn(canvas: *mut c_void, fps: i32) -> i32,
     pub console_pre_render: unsafe extern "C" fn(console: *mut c_void, frame: *mut c_void) -> i32,
     pub console_post_render: unsafe extern "C" fn(console: *mut c_void, frame: *mut c_void) -> i32,
-    pub console_event_post_render:
-        unsafe extern "C" fn(console: *mut c_void, canvas: *mut c_void) -> i32,
+    pub console_event_post_render: unsafe extern "C" fn(console: *mut c_void, canvas: *mut c_void) -> i32,
     pub console_get_draw_world: unsafe extern "C" fn(console: *mut c_void, out: *mut i32) -> i32,
     pub console_root: unsafe extern "C" fn(console: *mut c_void, out: *mut *mut c_void) -> i32,
-    pub root_scale_props:
-        unsafe extern "C" fn(root: *mut c_void, out: *mut f32, result_out: *mut i32) -> i32,
+    pub root_scale_props: unsafe extern "C" fn(root: *mut c_void, out: *mut f32, result_out: *mut i32) -> i32,
     pub root_set_scale: unsafe extern "C" fn(root: *mut c_void, scale: f32) -> i32,
     pub pending_tick: unsafe extern "C" fn(p: *mut c_void, dt: f32) -> i32,
     pub console_connect_failure: unsafe extern "C" fn(console: *mut c_void, p: *mut c_void) -> i32,
@@ -157,20 +136,19 @@ pub struct Hp2GameTickServices {
     pub pending_log_failure: unsafe extern "C" fn(p: *mut c_void) -> i32,
     pub string_nonempty: unsafe extern "C" fn(value: *mut c_void, out: *mut i32) -> i32,
     pub string_data: unsafe extern "C" fn(value: *mut c_void, out: *mut *const c_void) -> i32,
-    pub pending_load_map:
-        unsafe extern "C" fn(e: *mut c_void, p: *mut c_void, error: *mut c_void) -> i32,
+    pub pending_load_map: unsafe extern "C" fn(e: *mut c_void, p: *mut c_void, error: *mut c_void) -> i32,
     pub localize_connection_failed: unsafe extern "C" fn(out: *mut *const c_void) -> i32,
     pub set_progress:
         unsafe extern "C" fn(e: *mut c_void, a: *const c_void, b: *const c_void, sec: f32) -> i32,
     pub pending_send_join: unsafe extern "C" fn(p: *mut c_void) -> i32,
     pub pending_level_delete: unsafe extern "C" fn(p: *mut c_void) -> i32,
-    pub pending_load_scope:
-        unsafe extern "C" fn(services: *const Hp2GameTickServices, e: *mut c_void) -> i32,
+    pub pending_load_scope: unsafe extern "C" fn(services: *const Hp2GameTickServices, e: *mut c_void) -> i32,
 }
 
 // All native leaves capture before returning. Never inspect an out value after failure.
 macro_rules! checked_method {
-    ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty) => {
+    // `$(,)?`: rustfmt puts a trailing comma after a wrapped argument list.
+    ($name:ident($($arg:ident: $ty:ty),* $(,)?) -> $ret:ty) => {
         /// Calls the native leaf of the same name and returns its out value.
         ///
         /// # Safety
@@ -184,7 +162,7 @@ macro_rules! checked_method {
             if status == 0 { Ok(unsafe { out.assume_init() }) } else { Err(status) }
         }
     };
-    ($name:ident($($arg:ident: $ty:ty),*)) => {
+    ($name:ident($($arg:ident: $ty:ty),* $(,)?)) => {
         /// Calls the native leaf of the same name.
         ///
         /// # Safety
@@ -219,11 +197,23 @@ impl Hp2GameTickServices {
     checked_method!(replay_replaying(e: *mut c_void) -> i32);
     checked_method!(replay_recording(e: *mut c_void) -> i32);
     checked_method!(replay_serialize_frame_tick(e: *mut c_void, dt: f32) -> f32);
-    checked_method!(replay_serialize_frame_input(e: *mut c_void, key: *mut i32, state: *mut i32, delta: *mut f32) -> i32);
+    checked_method!(
+        replay_serialize_frame_input(e: *mut c_void, key: *mut i32, state: *mut i32, delta: *mut f32) -> i32
+    );
     checked_method!(canvas_replay_text(e: *mut c_void, canvas: *mut c_void, recording: i32));
     checked_method!(client_tick(client: *mut c_void));
     checked_method!(viewport_set_mouse_capture(vp: *mut c_void, capture: i32, clip: i32, focus_only: i32));
-    checked_method!(viewport_lock(vp: *mut c_void, flash_scale: *const f32, flash_fog: *const f32, screen_clear: *const f32, flags: u32, hit_data: *mut u8, hit_size: *mut i32) -> i32);
+    checked_method!(
+        viewport_lock(
+            vp: *mut c_void,
+            flash_scale: *const f32,
+            flash_fog: *const f32,
+            screen_clear: *const f32,
+            flags: u32,
+            hit_data: *mut u8,
+            hit_size: *mut i32,
+        ) -> i32
+    );
     checked_method!(viewport_unlock(vp: *mut c_void, blit: i32));
     checked_method!(viewport_ui_scale(vp: *mut c_void) -> f32);
     checked_method!(viewport_event_view_flash(vp: *mut c_void, dt: f32));
@@ -238,7 +228,14 @@ impl Hp2GameTickServices {
     checked_method!(renderdev_end_flash(rd: *mut c_void));
     checked_method!(renderdev_begin_ui(rd: *mut c_void, frame: *mut c_void));
     checked_method!(render_precache(render: *mut c_void, vp: *mut c_void));
-    checked_method!(render_create_master_frame(render: *mut c_void, vp: *mut c_void, loc: *const f32, rot: *const i32) -> *mut c_void);
+    checked_method!(
+        render_create_master_frame(
+            render: *mut c_void,
+            vp: *mut c_void,
+            loc: *const f32,
+            rot: *const i32,
+        ) -> *mut c_void
+    );
     checked_method!(render_pre_render(render: *mut c_void, frame: *mut c_void));
     checked_method!(render_draw_world(render: *mut c_void, frame: *mut c_void));
     checked_method!(render_post_render(render: *mut c_void, frame: *mut c_void));

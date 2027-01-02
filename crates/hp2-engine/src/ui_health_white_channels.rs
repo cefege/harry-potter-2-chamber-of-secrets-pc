@@ -6,10 +6,10 @@ use std::{ffi::c_void, mem::MaybeUninit, ptr};
 
 use hp2_abi::engine::generated::FFrame;
 use hp2_core::{
+    ScriptCallArguments,
     core_access::{CoreAccess, RuntimeResult},
     core_native_catalog::CoreNative,
     object_owner::CanonicalNativeBinding,
-    ScriptCallArguments,
 };
 
 const INT_TO_BYTE: u8 = 0x3e;
@@ -30,7 +30,9 @@ unsafe fn dispatch_current(
     let code = unsafe { cursor.read() };
     let opcode = unsafe { code.read() };
     // SAFETY: consume precisely the current opcode, as Core's step does.
-    unsafe { cursor.write(code.add(1)); }
+    unsafe {
+        cursor.write(code.add(1));
+    }
     unsafe { args.dispatch_operand(opcode, context, frame, destination) }
 }
 
@@ -70,7 +72,9 @@ unsafe fn white_channel(
 
     // SAFETY: this is the exact current admitted conversion opcode, not a
     // predicted child or successor. Core owns the live continuation after it.
-    unsafe { cursor.write(code.add(1)); }
+    unsafe {
+        cursor.write(code.add(1));
+    }
     let mut integer = MaybeUninit::<i32>::uninit();
     // SAFETY: the actual live child fully writes this aligned i32 on success.
     // The raw staging address is borrowed only during the synchronous step.
@@ -83,7 +87,9 @@ unsafe fn white_channel(
     })?;
     // SAFETY: the child succeeded and initialized integer. The original Let
     // supplies its actual one-byte writable lvalue or canonical sink.
-    unsafe { destination.cast::<u8>().write_unaligned(integer.assume_init() as u8); }
+    unsafe {
+        destination.cast::<u8>().write_unaligned(integer.assume_init() as u8);
+    }
     Ok(())
 }
 
@@ -92,8 +98,11 @@ unsafe fn white_channel(
 /// # Safety
 /// The admitted current Let and its operands satisfy `white_channel`.
 pub(super) unsafe fn white_red(
-    _: CoreAccess<'_>, args: &ScriptCallArguments<'_>, frame: *mut FFrame,
-    context: *mut c_void, destination: *mut c_void,
+    _: CoreAccess<'_>,
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    context: *mut c_void,
+    destination: *mut c_void,
 ) -> RuntimeResult<()> {
     unsafe { white_channel(args, frame, context, destination, 0x12e) }
 }
@@ -103,8 +112,11 @@ pub(super) unsafe fn white_red(
 /// # Safety
 /// The admitted current Let and its operands satisfy `white_channel`.
 pub(super) unsafe fn white_green(
-    _: CoreAccess<'_>, args: &ScriptCallArguments<'_>, frame: *mut FFrame,
-    context: *mut c_void, destination: *mut c_void,
+    _: CoreAccess<'_>,
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    context: *mut c_void,
+    destination: *mut c_void,
 ) -> RuntimeResult<()> {
     unsafe { white_channel(args, frame, context, destination, 0x145) }
 }
@@ -114,8 +126,11 @@ pub(super) unsafe fn white_green(
 /// # Safety
 /// The admitted current Let and its operands satisfy `white_channel`.
 pub(super) unsafe fn white_blue(
-    _: CoreAccess<'_>, args: &ScriptCallArguments<'_>, frame: *mut FFrame,
-    context: *mut c_void, destination: *mut c_void,
+    _: CoreAccess<'_>,
+    args: &ScriptCallArguments<'_>,
+    frame: *mut FFrame,
+    context: *mut c_void,
+    destination: *mut c_void,
 ) -> RuntimeResult<()> {
     unsafe { white_channel(args, frame, context, destination, 0x15c) }
 }

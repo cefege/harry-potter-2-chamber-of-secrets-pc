@@ -20,8 +20,7 @@ pub struct Hp2EngineServices {
         out: *mut i32,
     ) -> i32,
     /// `APawn::pointReachable(aPoint, 0)`.
-    pub point_reachable:
-        unsafe extern "C" fn(pawn: *mut c_void, point: *const c_void, out: *mut i32) -> i32,
+    pub point_reachable: unsafe extern "C" fn(pawn: *mut c_void, point: *const c_void, out: *mut i32) -> i32,
     /// `UModel::FastLineCheck(end, start)`: returns the BYTE result.
     pub model_fast_line_check:
         unsafe extern "C" fn(model: *mut c_void, end: *const c_void, start: *const c_void) -> u8,
@@ -35,13 +34,8 @@ pub struct Hp2EngineServices {
     /// Preserve the nested public native guards for reach-spec policy calls.
     pub reach_define_for:
         unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void, *mut i32) -> i32,
-    pub reach_find_best: unsafe extern "C" fn(
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-        *mut c_void,
-        *mut i32,
-    ) -> i32,
+    pub reach_find_best:
+        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *mut c_void, *mut i32) -> i32,
 }
 
 static mut SERVICES: Option<Hp2EngineServices> = None;
@@ -70,9 +64,5 @@ pub struct EngineThrown(pub i32);
 
 #[inline]
 pub fn checked(status: i32) -> Result<(), EngineThrown> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(EngineThrown(status))
-    }
+    if status == 0 { Ok(()) } else { Err(EngineThrown(status)) }
 }

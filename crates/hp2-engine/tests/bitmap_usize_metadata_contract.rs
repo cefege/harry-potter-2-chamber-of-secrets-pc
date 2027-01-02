@@ -62,19 +62,12 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn copy_pinned(source: &Path, destination: &Path, expected: &str, journal: &Path) {
-    let bytes = fs::read(source).unwrap_or_else(|error| {
-        panic!("read prototype package {}: {error}", source.display())
-    });
+    let bytes = fs::read(source)
+        .unwrap_or_else(|error| panic!("read prototype package {}: {error}", source.display()));
     let actual = sha256_hex(&bytes);
     append(
         journal,
-        &format!(
-            "source={} bytes={} sha256={} expected={}",
-            source.display(),
-            bytes.len(),
-            actual,
-            expected
-        ),
+        &format!("source={} bytes={} sha256={} expected={}", source.display(), bytes.len(), actual, expected),
     )
     .expect("record source package provenance");
     assert_eq!(actual, expected, "prototype package identity: {}", source.display());
@@ -89,11 +82,8 @@ fn copy_pinned(source: &Path, destination: &Path, expected: &str, journal: &Path
     drop(file);
     let copied = fs::read(destination).expect("read back package copy");
     let copy_hash = sha256_hex(&copied);
-    append(
-        journal,
-        &format!("copy={} bytes={} sha256={copy_hash}", destination.display(), copied.len()),
-    )
-    .expect("record copied package provenance");
+    append(journal, &format!("copy={} bytes={} sha256={copy_hash}", destination.display(), copied.len()))
+        .expect("record copied package provenance");
     assert_eq!(copy_hash, expected, "copied package identity: {}", destination.display());
 }
 
@@ -110,8 +100,7 @@ impl OwnerGuard {
     fn finish(mut self) {
         let owner = self.owner.take().expect("EngineOwner remains live for shutdown");
         match owner.shutdown() {
-            Ok(()) => append(&self.journal, "owner_shutdown=ok")
-                .expect("record successful owner shutdown"),
+            Ok(()) => append(&self.journal, "owner_shutdown=ok").expect("record successful owner shutdown"),
             Err(error) => {
                 append_secondary(&self.journal, &format!("owner_shutdown=error {error}"));
                 panic!("EngineOwner shutdown failed: {error}");
@@ -157,21 +146,19 @@ unsafe fn assert_loaded(object: *mut UObject, label: &str) {
 #[test]
 #[ignore = "requires isolated HP2_ARTIFACT_DIR and prototype HP2_CORE_DATA_ROOT"]
 fn prototype_engine_bitmap_usize_descriptor_contract() {
-    let artifacts = PathBuf::from(
-        std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR is required"),
-    );
+    let artifacts =
+        PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR is required"));
     assert!(artifacts.is_dir(), "artifact parent exists: {}", artifacts.display());
-    let data = fs::canonicalize(
-        PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype data root is required")),
-    )
+    let data = fs::canonicalize(PathBuf::from(
+        std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype data root is required"),
+    ))
     .expect("resolve prototype data root");
     let root = artifacts.join(format!("bitmap-usize-metadata-{}", std::process::id()));
     fs::create_dir(&root).expect("create a fresh artifact root without deleting any existing data");
     let system = root.join("System");
     fs::create_dir(&system).expect("create isolated System");
     let journal = root.join("contract.txt");
-    OpenOptions::new().write(true).create_new(true).open(&journal)
-        .expect("create contract journal");
+    OpenOptions::new().write(true).create_new(true).open(&journal).expect("create contract journal");
     append(&journal, &format!("profile=data-prototype source_root={}", data.display()))
         .expect("record prototype root");
     for (name, hash) in [("Core.u", CORE_SHA256), ("Engine.u", ENGINE_SHA256)] {
@@ -180,7 +167,10 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
     fs::write(system.join("Default.ini"), "[Core.System]\nPaths=../System/*.u\n")
         .expect("write isolated system configuration");
     fs::write(system.join("DefUser.ini"), "").expect("write isolated user configuration");
-    let mut log = OpenOptions::new().write(true).create_new(true).open(root.join("runtime.log"))
+    let mut log = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(root.join("runtime.log"))
         .expect("create isolated runtime log");
     log.write_all(&[0xff, 0xfe]).expect("write UTF-16LE runtime log marker");
     log.flush().expect("flush runtime log marker");
@@ -203,10 +193,9 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
         .expect("record Core linker acquisition");
     // SAFETY: bootstrap is complete, the parent is null, and the engine-thread
     // owner has compatible declarations for every class the linker constructs.
-    let core_linker = unsafe {
-        access.get_package_linker(&system.join("Core.u"), LOAD_NO_FAIL, ptr::null_mut(), None)
-    }
-    .expect("acquire prototype Core.u linker in this owner");
+    let core_linker =
+        unsafe { access.get_package_linker(&system.join("Core.u"), LOAD_NO_FAIL, ptr::null_mut(), None) }
+            .expect("acquire prototype Core.u linker in this owner");
     let core_package = access.core_package();
     // SAFETY: the linker and Core package are live canonical records in this owner.
     let (core_linker_index, core_package_index) = unsafe {
@@ -216,12 +205,14 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
         )
     };
     // SAFETY: the returned linker has the canonical ULinkerLoad prefix.
-    let core_root = unsafe {
-        ptr::addr_of!((*core_linker.cast::<ULinkerLoad>()).base.linker_root).read_unaligned()
-    };
+    let core_root =
+        unsafe { ptr::addr_of!((*core_linker.cast::<ULinkerLoad>()).base.linker_root).read_unaligned() };
     assert_eq!(core_root, core_package.cast(), "Core.u binds this owner's Core package");
-    append(&journal, &format!("core_linker_index={core_linker_index} core_package_index={core_package_index}"))
-        .expect("record Core linker identity");
+    append(
+        &journal,
+        &format!("core_linker_index={core_linker_index} core_package_index={core_package_index}"),
+    )
+    .expect("record Core linker identity");
     append(&journal, "loading=System/Engine.u flags=LOAD_NoFail").expect("record Engine package load");
     // SAFETY: owner bootstrap is complete. This uses the existing prototype
     // package-loading pattern and the engine-thread capability.
@@ -231,10 +222,9 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
     let linker_index = unsafe { checked_index(access, linker, "Engine linker") };
     let base = access.native_class("Core.Object").expect("Core.Object class");
     // SAFETY: base belongs to this owner; the name resolves through its loaded linker.
-    let bitmap = unsafe {
-        access.static_load_class(base, ptr::null_mut(), &units("Engine.Bitmap"), LOAD_NO_FAIL)
-    }
-    .expect("materialize prototype Engine.Bitmap class");
+    let bitmap =
+        unsafe { access.static_load_class(base, ptr::null_mut(), &units("Engine.Bitmap"), LOAD_NO_FAIL) }
+            .expect("materialize prototype Engine.Bitmap class");
     assert!(!bitmap.is_null(), "Engine.Bitmap class is present");
     assert_eq!(bitmap, access.native_class("Engine.Bitmap").expect("native Bitmap identity"));
     let int_class = access.native_class("Core.IntProperty").expect("Core.IntProperty class");
@@ -308,7 +298,9 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
     let bitmap_size = unsafe { ptr::addr_of!((*bitmap).properties_size).read_unaligned() };
     append(
         &journal,
-        &format!("array_dim={dim} element_size={element_size} offset={offset} bitmap_properties_size={bitmap_size}"),
+        &format!(
+            "array_dim={dim} element_size={element_size} offset={offset} bitmap_properties_size={bitmap_size}"
+        ),
     )
     .expect("record live descriptor ABI before assertions");
     let native_offset = i32::try_from(offset_of!(UBitmap, u_size)).expect("native offset fits i32");
@@ -322,10 +314,14 @@ fn prototype_engine_bitmap_usize_descriptor_contract() {
 
     // SAFETY: load_package returned this live ULinkerLoad and its exported array.
     let exports = unsafe { ptr::addr_of!((*linker.cast::<ULinkerLoad>()).base.export_map).read_unaligned() };
-    assert!(exports.num > 0 && exports.max >= exports.num && !exports.data.is_null(), "Engine export map is valid");
+    assert!(
+        exports.num > 0 && exports.max >= exports.num && !exports.data.is_null(),
+        "Engine export map is valid"
+    );
     assert!(export_row >= 0 && export_row < exports.num, "USize export row {export_row} is in range");
     // SAFETY: the checked row indexes the live export map owned by this linker.
-    let export = unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(export_row as usize)) };
+    let export =
+        unsafe { ptr::read_unaligned(exports.data.cast::<FObjectExport>().add(export_row as usize)) };
     assert_eq!(export._object, object.cast(), "Engine export points to the descriptor");
     assert_eq!(i32::from_ne_bytes(export.object_name), name, "Engine export has the USize name");
     append(&journal, "metadata_assertions=ok").expect("record successful metadata assertions");

@@ -11,9 +11,9 @@ use std::mem::zeroed;
 use hp2_abi::engine::generated::{FWaveModInfo, USound};
 use hp2_abi::render_scene::TArrayRaw;
 use hp2_engine::audio::{
-    Hp2AudioServices, LipSyncDataRaw, SampleWindow, halve_data, halve_reduce_16_to_8,
-    lip_mouth_pos, noise_gate_filter, read_wave_info, reduce_16_to_8, sample_window_amplitude,
-    update_wave_data, wave_mod_info_new,
+    Hp2AudioServices, LipSyncDataRaw, SampleWindow, halve_data, halve_reduce_16_to_8, lip_mouth_pos,
+    noise_gate_filter, read_wave_info, reduce_16_to_8, sample_window_amplitude, update_wave_data,
+    wave_mod_info_new,
 };
 
 const FIXTURE: &str = include_str!("fixtures/audio_fixtures.txt");
@@ -30,10 +30,7 @@ fn unhex(s: &str) -> Vec<u8> {
     if s == "-" {
         return Vec::new();
     }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
-        .collect()
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
 /// The live part of the array: `array_num` bytes from the buffer start.
@@ -44,13 +41,7 @@ fn live<'a>(arr: &'a [u8], raw: &TArrayRaw) -> &'a [u8] {
 /// Field values in the order the harness `dump` prints them. Offsets are byte offsets
 /// from `base`, or -1 for null.
 fn dump(w: &FWaveModInfo, base: *const u8) -> String {
-    let off = |p: *mut c_void| -> i64 {
-        if p.is_null() {
-            -1
-        } else {
-            (p as isize - base as isize) as i64
-        }
-    };
+    let off = |p: *mut c_void| -> i64 { if p.is_null() { -1 } else { (p as isize - base as isize) as i64 } };
     // SAFETY: `w` holds valid pointers from a successful `read_wave_info` on the array
     // whose buffer starts at `base`, so each dereference reads a field inside it.
     unsafe {
@@ -61,11 +52,7 @@ fn dump(w: &FWaveModInfo, base: *const u8) -> String {
         let ch = *(w.p_channels as *const u16);
         let wdsz = *(w.p_wave_data_size as *const u32);
         let msz = *(w.p_master_size as *const u32);
-        let sloop = if w.sample_loops_num > 0 {
-            off(w.p_sample_loop)
-        } else {
-            -1
-        };
+        let sloop = if w.sample_loops_num > 0 { off(w.p_sample_loop) } else { -1 };
         format!(
             "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             w.sample_data_size,
@@ -107,13 +94,7 @@ fn replay_mouth(input: &[u8], t: &mut std::str::Split<'_, char>) -> String {
     };
     // SAFETY: `lip` and its owner are alive, and the array backs `data`, which is unmoved.
     let r = unsafe { lip_mouth_pos(&mut lip, f32::from_bits(time)) };
-    format!(
-        "mouth {} {:08x} {:08x} {:08x}",
-        hex(input),
-        dur,
-        time,
-        r.to_bits()
-    )
+    format!("mouth {} {:08x} {:08x} {:08x}", hex(input), dur, time, r.to_bits())
 }
 
 /// A service the replayed path never calls. Reaching it aborts the test.
@@ -136,11 +117,7 @@ unsafe extern "C" fn remove_tail(arr: *mut c_void, index: i32, count: i32) {
     // SAFETY: `arr` is the `&mut TArrayRaw` passed to `update_wave_data`.
     unsafe {
         let a = arr.cast::<TArrayRaw>();
-        assert_eq!(
-            index + count,
-            (*a).array_num,
-            "removal is not a tail removal"
-        );
+        assert_eq!(index + count, (*a).array_num, "removal is not a tail removal");
         (*a).array_num -= count;
     }
 }
@@ -203,32 +180,16 @@ fn replay(line: &str, svc: &Hp2AudioServices) -> String {
 
     match op {
         "read" => {
-            let fields = if ok {
-                dump(&w, arr.as_ptr())
-            } else {
-                "-".to_string()
-            };
-            format!(
-                "read {} {} {} {}",
-                hex(&input),
-                ok as i32,
-                fields,
-                hex(live(&arr, &raw))
-            )
+            let fields = if ok { dump(&w, arr.as_ptr()) } else { "-".to_string() };
+            format!("read {} {} {} {}", hex(&input), ok as i32, fields, hex(live(&arr, &raw)))
         }
         "win" => {
             let tb = u32::from_str_radix(t.next().unwrap(), 16).unwrap();
             let sb = u32::from_str_radix(t.next().unwrap(), 16).unwrap();
             let mode: usize = t.next().unwrap().parse().unwrap();
-            let window = [
-                SampleWindow::Trailing,
-                SampleWindow::Leading,
-                SampleWindow::Centered,
-            ][mode];
+            let window = [SampleWindow::Trailing, SampleWindow::Leading, SampleWindow::Centered][mode];
             // SAFETY: `w` is valid from the successful read above.
-            let r = unsafe {
-                sample_window_amplitude(&w, f32::from_bits(tb), f32::from_bits(sb), window)
-            };
+            let r = unsafe { sample_window_amplitude(&w, f32::from_bits(tb), f32::from_bits(sb), window) };
             format!("win {} {:08x} {:08x} {} {}", hex(&input), tb, sb, mode, r)
         }
         "noise" | "halve" | "reduce" | "halvereduce" => {
@@ -241,13 +202,7 @@ fn replay(line: &str, svc: &Hp2AudioServices) -> String {
                     _ => halve_reduce_16_to_8(&mut w),
                 }
             }
-            format!(
-                "{} {} 1 {} {}",
-                op,
-                hex(&input),
-                dump(&w, arr.as_ptr()),
-                hex(live(&arr, &raw))
-            )
+            format!("{} {} 1 {} {}", op, hex(&input), dump(&w, arr.as_ptr()), hex(live(&arr, &raw)))
         }
         "halveupd" | "reduceupd" | "halvereduceupd" => {
             // SAFETY: `w` and `raw` are valid from the successful read; the update only

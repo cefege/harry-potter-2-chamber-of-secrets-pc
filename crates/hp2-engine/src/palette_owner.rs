@@ -41,11 +41,7 @@ unsafe fn construct_palette(access: CoreAccess<'_>, object: *mut UObject) -> Run
     let colors = unsafe { ptr::addr_of_mut!((*object.cast::<UPalette>()).colors) };
     // SAFETY: this is the live palette's compiler-probed member header.
     unsafe {
-        colors.write_unaligned(TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        });
+        colors.write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
     }
     Ok(())
 }
@@ -88,10 +84,7 @@ unsafe fn serialize_palette(
     Ok(())
 }
 
-unsafe fn serialize_color(
-    archive: &ObjectArchive<'_>,
-    element: *mut std::ffi::c_void,
-) -> RuntimeResult<()> {
+unsafe fn serialize_color(archive: &ObjectArchive<'_>, element: *mut std::ffi::c_void) -> RuntimeResult<()> {
     let color = unsafe { &mut *element.cast::<FColor>() };
     archive.serialize_u8(&mut color.r)?;
     archive.serialize_u8(&mut color.g)?;

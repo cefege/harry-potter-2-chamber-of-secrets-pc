@@ -1,13 +1,17 @@
 //! Canonical actor foreach arguments and live world-query leaves.
 
-use std::{cell::RefCell, ffi::c_void, ptr};
-use hp2_abi::{FVector, engine::generated::{AActor, ULevel, UObject}, render_span::FMemMark};
+use crate::actor_iterator::{self, Hp2ActorIteratorServices};
+use hp2_abi::{
+    FVector,
+    engine::generated::{AActor, ULevel, UObject},
+    render_span::FMemMark,
+};
 use hp2_core::{
     canonical_vm_native::FrameFreeNativeSpec,
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     script_call::{CallValue, IterationHost, NativeCall},
 };
-use crate::actor_iterator::{self, Hp2ActorIteratorServices};
+use std::{cell::RefCell, ffi::c_void, ptr};
 
 struct Context<'a> {
     access: CoreAccess<'a>,
@@ -16,24 +20,41 @@ struct Context<'a> {
 impl Context<'_> {
     unsafe fn output<T>(&self, out: *mut T, value: RuntimeResult<T>) -> i32 {
         match value {
-            Ok(value) => { unsafe { out.write_unaligned(value); } 0 }
+            Ok(value) => {
+                unsafe {
+                    out.write_unaligned(value);
+                }
+                0
+            }
             Err(error) => {
                 let mut first = self.error.borrow_mut();
-                if first.is_none() { *first = Some(error); }
+                if first.is_none() {
+                    *first = Some(error);
+                }
                 1
             }
         }
     }
     fn checked(&self, value: Result<(), i32>) -> RuntimeResult<()> {
-        value.map_err(|_| self.error.borrow_mut().take()
-            .unwrap_or_else(|| RuntimeError::new("Canonical actor iterator selection failed")))
+        value.map_err(|_| {
+            self.error
+                .borrow_mut()
+                .take()
+                .unwrap_or_else(|| RuntimeError::new("Canonical actor iterator selection failed"))
+        })
     }
 }
-unsafe fn context<'a>(raw: *mut c_void) -> &'a Context<'a> { unsafe { &*raw.cast() } }
+unsafe fn context<'a>(raw: *mut c_void) -> &'a Context<'a> {
+    unsafe { &*raw.cast() }
+}
 unsafe fn level(actor: *mut c_void) -> RuntimeResult<*mut ULevel> {
-    if actor.is_null() { return Err(RuntimeError::new("Null canonical iterator receiver")); }
+    if actor.is_null() {
+        return Err(RuntimeError::new("Null canonical iterator receiver"));
+    }
     let level = unsafe { ptr::addr_of!((*actor.cast::<AActor>()).x_level).read_unaligned().cast::<ULevel>() };
-    if level.is_null() { return Err(RuntimeError::new("Canonical iterator receiver has no Level")); }
+    if level.is_null() {
+        return Err(RuntimeError::new("Canonical iterator receiver has no Level"));
+    }
     Ok(level)
 }
 unsafe extern "C" fn count(raw: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32 {
@@ -43,7 +64,9 @@ unsafe extern "C" fn at(raw: *mut c_void, actor: *mut c_void, index: i32, out: *
     let value = (|| unsafe {
         let level = level(actor)?;
         let count = crate::level_owner::actor_count(level)?;
-        if index < 0 || index >= count { return Err(RuntimeError::new("Canonical iterator actor index is outside Level")); }
+        if index < 0 || index >= count {
+            return Err(RuntimeError::new("Canonical iterator actor index is outside Level"));
+        }
         Ok(crate::level_owner::actor_at(level, index).cast())
     })();
     unsafe { context(raw).output(out, value) }
@@ -58,7 +81,13 @@ unsafe extern "C" fn is_a(raw: *mut c_void, actor: *mut c_void, class: *mut c_vo
 unsafe extern "C" fn hidden(raw: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32 {
     unsafe { context(raw).output(out, Ok(i32::from((*actor.cast::<AActor>()).b_hidden()))) }
 }
-unsafe extern "C" fn fast_line(raw: *mut c_void, actor: *mut c_void, candidate: *mut c_void, trace: *const c_void, out: *mut i32) -> i32 {
+unsafe extern "C" fn fast_line(
+    raw: *mut c_void,
+    actor: *mut c_void,
+    candidate: *mut c_void,
+    trace: *const c_void,
+    out: *mut i32,
+) -> i32 {
     let value = (|| unsafe {
         let level = level(actor)?;
         let model = ptr::addr_of!((*level).model).read_unaligned().cast();
@@ -71,7 +100,12 @@ unsafe extern "C" fn fast_line(raw: *mut c_void, actor: *mut c_void, candidate: 
 unsafe extern "C" fn tag_none(raw: *mut c_void, tag: *const c_void, out: *mut i32) -> i32 {
     unsafe { context(raw).output(out, Ok(i32::from(tag.cast::<i32>().read_unaligned() == 0))) }
 }
-unsafe extern "C" fn tag_matches(raw: *mut c_void, actor: *mut c_void, tag: *const c_void, out: *mut i32) -> i32 {
+unsafe extern "C" fn tag_matches(
+    raw: *mut c_void,
+    actor: *mut c_void,
+    tag: *const c_void,
+    out: *mut i32,
+) -> i32 {
     unsafe {
         let actual = ptr::addr_of!((*actor.cast::<AActor>()).tag).cast::<i32>().read_unaligned();
         context(raw).output(out, Ok(i32::from(actual == tag.cast::<i32>().read_unaligned())))
@@ -83,14 +117,27 @@ unsafe extern "C" fn in_zone(raw: *mut c_void, actor: *mut c_void, zone: *mut c_
 fn services(context: &mut Context<'_>) -> Hp2ActorIteratorServices {
     Hp2ActorIteratorServices {
         context: (context as *mut Context<'_>).cast(),
-        actor_count: count, actor_at: at, default_actor_class: default_class,
-        actor_is_a: is_a, actor_is_hidden: hidden, actor_fast_line_check: fast_line,
-        tag_is_none: tag_none, actor_tag_matches: tag_matches, actor_is_in_zone: in_zone,
+        actor_count: count,
+        actor_at: at,
+        default_actor_class: default_class,
+        actor_is_a: is_a,
+        actor_is_hidden: hidden,
+        actor_fast_line_check: fast_line,
+        tag_is_none: tag_none,
+        actor_tag_matches: tag_matches,
+        actor_is_in_zone: in_zone,
     }
 }
 
 #[derive(Clone, Copy)]
-enum Scan { Child, Based, Touching, Zone, Radius { radius: f32, location: FVector }, Visible { radius: f32, location: FVector } }
+enum Scan {
+    Child,
+    Based,
+    Touching,
+    Zone,
+    Radius { radius: f32, location: FVector },
+    Visible { radius: f32, location: FVector },
+}
 
 /// Live level-array scan for `ChildActors`, `BasedActors`, `TouchingActors`, `ZoneActors`,
 /// `RadiusActors` and `VisibleActors`, yielding in the same order as the script iterators.
@@ -129,13 +176,23 @@ impl ActorCursor {
     }
 
     /// `RadiusActors`: actors within `radius` of `location`, widened by their collision radius.
-    pub fn radius_actors(requestor: std::ptr::NonNull<AActor>, base_class: *mut c_void, radius: f32, location: FVector) -> Self {
+    pub fn radius_actors(
+        requestor: std::ptr::NonNull<AActor>,
+        base_class: *mut c_void,
+        radius: f32,
+        location: FVector,
+    ) -> Self {
         Self::new(requestor, base_class, Scan::Radius { radius, location })
     }
 
     /// `VisibleActors`: visible, non-hidden actors; a zero radius disables the range test.
     /// An omitted script location is the requestor's `Location`.
-    pub fn visible_actors(requestor: std::ptr::NonNull<AActor>, base_class: *mut c_void, radius: f32, location: FVector) -> Self {
+    pub fn visible_actors(
+        requestor: std::ptr::NonNull<AActor>,
+        base_class: *mut c_void,
+        radius: f32,
+        location: FVector,
+    ) -> Self {
         Self::new(requestor, base_class, Scan::Visible { radius, location })
     }
 
@@ -150,14 +207,60 @@ impl ActorCursor {
         let services = services(&mut context);
         let object = self.requestor.as_ptr().cast::<c_void>();
         let mut index = -1;
-        let selected = unsafe { match self.scan {
-            Scan::Child => actor_iterator::child_actors_next(object, &raw mut self.base_class, &raw mut self.cursor, out, &raw mut index, &services),
-            Scan::Based => actor_iterator::based_actors_next(object, &raw mut self.base_class, &raw mut self.cursor, out, &raw mut index, &services),
-            Scan::Touching => actor_iterator::touching_actors_next(object, &raw mut self.base_class, &raw mut self.cursor, out, &services),
-            Scan::Zone => actor_iterator::zone_actors_next(object, &raw mut self.base_class, &raw mut self.cursor, out, &services),
-            Scan::Radius { radius, ref location } => actor_iterator::radius_actors_next(object, &raw mut self.base_class, radius, location, &raw mut self.cursor, out, &raw mut index, &services),
-            Scan::Visible { radius, ref location } => actor_iterator::visible_actors_next(object, &raw mut self.base_class, radius, location, &raw mut self.cursor, out, &raw mut index, &services),
-        } };
+        let selected = unsafe {
+            match self.scan {
+                Scan::Child => actor_iterator::child_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    &raw mut self.cursor,
+                    out,
+                    &raw mut index,
+                    &services,
+                ),
+                Scan::Based => actor_iterator::based_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    &raw mut self.cursor,
+                    out,
+                    &raw mut index,
+                    &services,
+                ),
+                Scan::Touching => actor_iterator::touching_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    &raw mut self.cursor,
+                    out,
+                    &services,
+                ),
+                Scan::Zone => actor_iterator::zone_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    &raw mut self.cursor,
+                    out,
+                    &services,
+                ),
+                Scan::Radius { radius, ref location } => actor_iterator::radius_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    radius,
+                    location,
+                    &raw mut self.cursor,
+                    out,
+                    &raw mut index,
+                    &services,
+                ),
+                Scan::Visible { radius, ref location } => actor_iterator::visible_actors_next(
+                    object,
+                    &raw mut self.base_class,
+                    radius,
+                    location,
+                    &raw mut self.cursor,
+                    out,
+                    &raw mut index,
+                    &services,
+                ),
+            }
+        };
         context.checked(selected)?;
         Ok(!unsafe { out.read_unaligned() }.is_null())
     }
@@ -177,12 +280,21 @@ impl TraceActorsCursor {
     ///
     /// # Safety
     /// The requestor and its level must be live canonical objects owned by `access`.
-    pub unsafe fn begin(access: CoreAccess<'_>, requestor: std::ptr::NonNull<AActor>, end: FVector, start: FVector, extent: FVector) -> RuntimeResult<Self> {
+    pub unsafe fn begin(
+        access: CoreAccess<'_>,
+        requestor: std::ptr::NonNull<AActor>,
+        end: FVector,
+        start: FVector,
+        extent: FVector,
+    ) -> RuntimeResult<Self> {
         unsafe {
             let level = level(requestor.as_ptr().cast())?;
             let level_info = ptr::addr_of!((*requestor.as_ptr()).level).read_unaligned().cast();
             let mark = access.scratch_memory().mark();
-            let hit = crate::level_trace_owner::multi_line_check(access, level, level_info, end, start, extent, true, 0)?.cast::<c_void>();
+            let hit = crate::level_trace_owner::multi_line_check(
+                access, level, level_info, end, start, extent, true, 0,
+            )?
+            .cast::<c_void>();
             Ok(Self { hit, mark })
         }
     }
@@ -192,7 +304,12 @@ impl TraceActorsCursor {
     ///
     /// # Safety
     /// The three outputs must be writable and the hit chain still allocated.
-    pub unsafe fn next(&mut self, out_actor: *mut *mut c_void, out_location: *mut FVector, out_normal: *mut FVector) -> RuntimeResult<bool> {
+    pub unsafe fn next(
+        &mut self,
+        out_actor: *mut *mut c_void,
+        out_location: *mut FVector,
+        out_normal: *mut FVector,
+    ) -> RuntimeResult<bool> {
         let has_hit = !self.hit.is_null();
         unsafe { actor_iterator::trace_actors_next(&raw mut self.hit, out_actor, out_location, out_normal) }
             .map_err(|_| RuntimeError::new("Canonical TraceActors selection failed"))?;
@@ -225,12 +342,22 @@ impl VisibleCollidingCursor {
     ///
     /// # Safety
     /// The requestor, class and the requestor's level must be live objects owned by `access`.
-    pub unsafe fn begin(access: CoreAccess<'_>, requestor: std::ptr::NonNull<AActor>, base_class: *mut c_void, mut radius: f32, location: FVector, ignore_hidden: bool) -> RuntimeResult<Self> {
-        if radius == 0. { radius = 1000.; }
+    pub unsafe fn begin(
+        access: CoreAccess<'_>,
+        requestor: std::ptr::NonNull<AActor>,
+        base_class: *mut c_void,
+        mut radius: f32,
+        location: FVector,
+        ignore_hidden: bool,
+    ) -> RuntimeResult<Self> {
+        if radius == 0. {
+            radius = 1000.;
+        }
         unsafe {
             let level = level(requestor.as_ptr().cast())?;
             let mark = access.scratch_memory().mark();
-            let link = crate::level_owner::hash_radius_check(access, level, location, radius)?.cast::<c_void>();
+            let link =
+                crate::level_owner::hash_radius_check(access, level, location, radius)?.cast::<c_void>();
             Ok(Self { link, requestor, base_class, ignore_hidden: i32::from(ignore_hidden), location, mark })
         }
     }
@@ -244,8 +371,13 @@ impl VisibleCollidingCursor {
         let services = services(&mut context);
         unsafe {
             context.checked(actor_iterator::visible_colliding_actors_next(
-                &raw mut self.link, self.requestor.as_ptr().cast(), &raw mut self.base_class, self.ignore_hidden,
-                &self.location, out, &services,
+                &raw mut self.link,
+                self.requestor.as_ptr().cast(),
+                &raw mut self.base_class,
+                self.ignore_hidden,
+                &self.location,
+                out,
+                &services,
             ))?;
             Ok(!out.read_unaligned().is_null())
         }
@@ -289,29 +421,46 @@ impl AllActorsCursor {
         let mut slot = -1;
         unsafe {
             context.checked(actor_iterator::all_actors_next(
-                self.requestor.as_ptr().cast(), &raw mut self.base_class, (&raw const self.tag).cast(),
-                &raw mut self.cursor, out, &raw mut slot, &services,
+                self.requestor.as_ptr().cast(),
+                &raw mut self.base_class,
+                (&raw const self.tag).cast(),
+                &raw mut self.cursor,
+                out,
+                &raw mut slot,
+                &services,
             ))?;
             let exhausted = out.read_unaligned().is_null();
             if !exhausted {
                 let current_order = self.order;
                 self.order = self.order.wrapping_add(1);
                 hp2_core::ansi_trace_patrol::record_point_iterator_owned(
-                    access, self.requestor.as_ptr().cast(), self.base_class.cast(), self.tag, slot,
-                    out.read_unaligned().cast(), current_order,
+                    access,
+                    self.requestor.as_ptr().cast(),
+                    self.base_class.cast(),
+                    self.tag,
+                    slot,
+                    out.read_unaligned().cast(),
+                    current_order,
                 )?;
             }
-            let state = access.owner_context::<EngineState>()
+            let state = access
+                .owner_context::<EngineState>()
                 .ok_or_else(|| RuntimeError::new("AllActors has no canonical Engine owner"))?;
             let observer = state.actor_all_actors_observer.get();
             if let Some(observer) = observer {
                 let requested_class = std::ptr::NonNull::new(self.base_class.cast())
                     .ok_or_else(|| RuntimeError::new("AllActors has no resolved requested class"))?;
-                observer(access, ActorAllActorsEvent {
-                    requestor: self.requestor, requested_class, tag: self.tag,
-                    yielded: std::ptr::NonNull::new(out.read_unaligned().cast()),
-                    slot, exhausted,
-                })?;
+                observer(
+                    access,
+                    ActorAllActorsEvent {
+                        requestor: self.requestor,
+                        requested_class,
+                        tag: self.tag,
+                        yielded: std::ptr::NonNull::new(out.read_unaligned().cast()),
+                        slot,
+                        exhausted,
+                    },
+                )?;
             }
             Ok(!exhausted)
         }
@@ -333,37 +482,72 @@ fn base_class(call: &NativeCall<'_>) -> RuntimeResult<*mut c_void> {
     Ok(call.object(CallValue::Argument(0), 0)?.cast())
 }
 
-unsafe fn scan_native(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>, scan: Scan) -> RuntimeResult<()> {
+unsafe fn scan_native(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+    scan: Scan,
+) -> RuntimeResult<()> {
     let requestor = std::ptr::NonNull::new(object.cast::<AActor>())
         .ok_or_else(|| RuntimeError::new("Null canonical actor iterator receiver"))?;
     let base = base_class(call)?;
     let out = out_actor(call)?;
-    let mut cursor = ActorCursor::new(requestor, base, match scan {
-        Scan::Radius { .. } => Scan::Radius { radius: call.float(CallValue::Argument(2), 0)?, location: call.vector(CallValue::Argument(3), 0)? },
-        Scan::Visible { .. } => Scan::Visible { radius: call.float(CallValue::Argument(2), 0)?, location: call.vector(CallValue::Argument(3), 0)? },
-        other => other,
-    });
+    let mut cursor = ActorCursor::new(
+        requestor,
+        base,
+        match scan {
+            Scan::Radius { .. } => Scan::Radius {
+                radius: call.float(CallValue::Argument(2), 0)?,
+                location: call.vector(CallValue::Argument(3), 0)?,
+            },
+            Scan::Visible { .. } => Scan::Visible {
+                radius: call.float(CallValue::Argument(2), 0)?,
+                location: call.vector(CallValue::Argument(3), 0)?,
+            },
+            other => other,
+        },
+    );
     let host = foreach_host(call)?;
     host(&mut || unsafe { cursor.next(access, out) })
 }
 
-unsafe fn child(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn child(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     unsafe { scan_native(access, object, call, Scan::Child) }
 }
-unsafe fn based(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn based(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     unsafe { scan_native(access, object, call, Scan::Based) }
 }
-unsafe fn touching(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn touching(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     unsafe { scan_native(access, object, call, Scan::Touching) }
 }
 unsafe fn zone(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
     unsafe { scan_native(access, object, call, Scan::Zone) }
 }
-unsafe fn radius(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn radius(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     let zero = FVector { x: 0., y: 0., z: 0. };
     unsafe { scan_native(access, object, call, Scan::Radius { radius: 0., location: zero }) }
 }
-unsafe fn visible(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn visible(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     let zero = FVector { x: 0., y: 0., z: 0. };
     unsafe { scan_native(access, object, call, Scan::Visible { radius: 0., location: zero }) }
 }
@@ -373,7 +557,11 @@ unsafe fn visible(access: CoreAccess<'_>, object: *mut UObject, call: &mut Nativ
 ///
 /// `BaseClass` is evaluated by the source but does not filter hits. The scratch mark is popped
 /// only when the loop ends normally.
-unsafe fn trace_actors(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn trace_actors(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     let requestor = std::ptr::NonNull::new(object.cast::<AActor>())
         .ok_or_else(|| RuntimeError::new("Null canonical TraceActors receiver"))?;
     let out = out_actor(call)?;
@@ -393,7 +581,11 @@ unsafe fn trace_actors(access: CoreAccess<'_>, object: *mut UObject, call: &mut 
 
 /// `VisibleCollidingActors(class BaseClass, out Actor, optional float Radius, optional vector Loc,
 /// optional bool bIgnoreHidden)`.
-unsafe fn visible_colliding(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn visible_colliding(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     let requestor = std::ptr::NonNull::new(object.cast::<AActor>())
         .ok_or_else(|| RuntimeError::new("Null canonical VisibleCollidingActors receiver"))?;
     let base = base_class(call)?;
@@ -402,7 +594,8 @@ unsafe fn visible_colliding(access: CoreAccess<'_>, object: *mut UObject, call: 
     let location = call.vector(CallValue::Argument(3), 0)?;
     let ignore_hidden = call.boolean(CallValue::Argument(4), 0)?;
     unsafe {
-        let mut cursor = VisibleCollidingCursor::begin(access, requestor, base, radius, location, ignore_hidden)?;
+        let mut cursor =
+            VisibleCollidingCursor::begin(access, requestor, base, radius, location, ignore_hidden)?;
         let host = foreach_host(call)?;
         host(&mut || cursor.next(access, out))?;
         cursor.finish(access);
@@ -410,7 +603,11 @@ unsafe fn visible_colliding(access: CoreAccess<'_>, object: *mut UObject, call: 
     Ok(())
 }
 
-unsafe fn all_actors(access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn all_actors(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     let requestor = std::ptr::NonNull::new(object.cast::<AActor>())
         .ok_or_else(|| RuntimeError::new("Null canonical AllActors receiver"))?;
     let base = base_class(call)?;
@@ -423,29 +620,99 @@ unsafe fn all_actors(access: CoreAccess<'_>, object: *mut UObject, call: &mut Na
 
 /// An omitted `Loc` resolves to the receiver's `Location` after earlier arguments ran
 /// (original `P_GET_VECTOR_OPTX(Loc, Location)`); other omitted optionals stay zero.
-unsafe fn location_at_three(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+unsafe fn location_at_three(
+    _access: CoreAccess<'_>,
+    object: *mut UObject,
+    argument: usize,
+    slot: *mut u8,
+) -> RuntimeResult<()> {
     if argument == 3 {
-        unsafe { slot.cast::<FVector>().write_unaligned(ptr::addr_of!((*object.cast::<AActor>()).location).read_unaligned()); }
+        unsafe {
+            slot.cast::<FVector>()
+                .write_unaligned(ptr::addr_of!((*object.cast::<AActor>()).location).read_unaligned());
+        }
     }
     Ok(())
 }
 
 /// `TraceActors`' omitted `Start` is the receiver's `Location`, read at the omission point.
-unsafe fn location_at_five(_access: CoreAccess<'_>, object: *mut UObject, argument: usize, slot: *mut u8) -> RuntimeResult<()> {
+unsafe fn location_at_five(
+    _access: CoreAccess<'_>,
+    object: *mut UObject,
+    argument: usize,
+    slot: *mut u8,
+) -> RuntimeResult<()> {
     if argument == 5 {
-        unsafe { slot.cast::<FVector>().write_unaligned(ptr::addr_of!((*object.cast::<AActor>()).location).read_unaligned()); }
+        unsafe {
+            slot.cast::<FVector>()
+                .write_unaligned(ptr::addr_of!((*object.cast::<AActor>()).location).read_unaligned());
+        }
     }
     Ok(())
 }
 
 pub(crate) static FRAME_FREE_NATIVES: [FrameFreeNativeSpec; 9] = [
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "ChildActors", native_index: Some(305), handler: child, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "BasedActors", native_index: Some(306), handler: based, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "TouchingActors", native_index: Some(307), handler: touching, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.ZoneInfo", function_name: "ZoneActors", native_index: Some(308), handler: zone, default_for: None },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "RadiusActors", native_index: Some(310), handler: radius, default_for: Some(location_at_three) },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "VisibleActors", native_index: Some(311), handler: visible, default_for: Some(location_at_three) },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "TraceActors", native_index: Some(309), handler: trace_actors, default_for: Some(location_at_five) },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "VisibleCollidingActors", native_index: Some(312), handler: visible_colliding, default_for: Some(location_at_three) },
-    FrameFreeNativeSpec { class_name: "Engine.Actor", function_name: "AllActors", native_index: Some(304), handler: all_actors, default_for: None },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "ChildActors",
+        native_index: Some(305),
+        handler: child,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "BasedActors",
+        native_index: Some(306),
+        handler: based,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "TouchingActors",
+        native_index: Some(307),
+        handler: touching,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.ZoneInfo",
+        function_name: "ZoneActors",
+        native_index: Some(308),
+        handler: zone,
+        default_for: None,
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "RadiusActors",
+        native_index: Some(310),
+        handler: radius,
+        default_for: Some(location_at_three),
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "VisibleActors",
+        native_index: Some(311),
+        handler: visible,
+        default_for: Some(location_at_three),
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "TraceActors",
+        native_index: Some(309),
+        handler: trace_actors,
+        default_for: Some(location_at_five),
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "VisibleCollidingActors",
+        native_index: Some(312),
+        handler: visible_colliding,
+        default_for: Some(location_at_three),
+    },
+    FrameFreeNativeSpec {
+        class_name: "Engine.Actor",
+        function_name: "AllActors",
+        native_index: Some(304),
+        handler: all_actors,
+        default_for: None,
+    },
 ];

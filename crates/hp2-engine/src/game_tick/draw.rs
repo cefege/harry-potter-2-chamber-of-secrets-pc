@@ -6,7 +6,8 @@
 use std::ffi::{c_char, c_void};
 
 use super::{
-    AXIS_X, AXIS_Y, Hp2GameTickServices as S, LEVACT_NONE, LOCKR_CLEAR_SCREEN, clamp, get_console_ui_scale, max, min,
+    AXIS_X, AXIS_Y, Hp2GameTickServices as S, LEVACT_NONE, LOCKR_CLEAR_SCREEN, clamp, get_console_ui_scale,
+    max, min,
 };
 use crate::math::app_round;
 
@@ -30,8 +31,7 @@ pub(crate) trait DrawOps {
         file: *const c_char,
         line: i32,
     ) -> Result<(), Self::Error>;
-    unsafe fn render_precache(&self, render: *mut c_void, viewport: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn render_precache(&self, render: *mut c_void, viewport: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn level_point_check_viewer(
         &self,
         level: *mut c_void,
@@ -55,25 +55,23 @@ pub(crate) trait DrawOps {
         rotation: *const i32,
     ) -> Result<*mut c_void, Self::Error>;
     unsafe fn app_cycles(&self) -> Result<u32, Self::Error>;
-    unsafe fn audio_update(&self, audio: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn render_pre_render(&self, render: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn audio_update(&self, audio: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn render_pre_render(&self, render: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn console_pre_render(
         &self,
         console: *mut c_void,
         frame: *mut c_void,
         viewport: *mut c_void,
     ) -> Result<(), Self::Error>;
-    unsafe fn canvas_update(&self, canvas: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn canvas_set_render(&self, canvas: *mut c_void, render: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn actor_event_pre_render(&self, actor: *mut c_void, canvas: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn canvas_update(&self, canvas: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn canvas_set_render(&self, canvas: *mut c_void, render: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn actor_event_pre_render(
+        &self,
+        actor: *mut c_void,
+        canvas: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn console_get_draw_world(&self, console: *mut c_void) -> Result<i32, Self::Error>;
-    unsafe fn render_draw_world(&self, render: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn render_draw_world(&self, render: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn renderdev_end_flash(&self, device: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn renderdev_begin_ui(
         &self,
@@ -83,14 +81,20 @@ pub(crate) trait DrawOps {
         // URenderDevice::BeginUI is the inherited empty source implementation.
         Ok(())
     }
-    unsafe fn actor_event_post_render(&self, actor: *mut c_void, canvas: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn actor_event_post_render(
+        &self,
+        actor: *mut c_void,
+        canvas: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn viewport_ui_scale(&self, viewport: *mut c_void) -> Result<f32, Self::Error>;
     unsafe fn apply_console_ui_scale(&self, viewport: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn console_post_render(&self, console: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn console_event_post_render(&self, console: *mut c_void, canvas: *mut c_void)
-        -> Result<(), Self::Error>;
+    -> Result<(), Self::Error>;
+    unsafe fn console_event_post_render(
+        &self,
+        console: *mut c_void,
+        canvas: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn replay_replaying(&self, engine: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn replay_recording(&self, engine: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn canvas_replay_text(
@@ -99,8 +103,7 @@ pub(crate) trait DrawOps {
         canvas: *mut c_void,
         recording: i32,
     ) -> Result<(), Self::Error>;
-    unsafe fn audio_post_render(&self, audio: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
+    unsafe fn audio_post_render(&self, audio: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn canvas_strlen_fps(
         &self,
         canvas: *mut c_void,
@@ -108,12 +111,9 @@ pub(crate) trait DrawOps {
         width: *mut i32,
         height: *mut i32,
     ) -> Result<(), Self::Error>;
-    unsafe fn canvas_printf_fps(&self, canvas: *mut c_void, fps: i32)
-        -> Result<(), Self::Error>;
-    unsafe fn render_post_render(&self, render: *mut c_void, frame: *mut c_void)
-        -> Result<(), Self::Error>;
-    unsafe fn viewport_unlock(&self, viewport: *mut c_void, blit: i32)
-        -> Result<(), Self::Error>;
+    unsafe fn canvas_printf_fps(&self, canvas: *mut c_void, fps: i32) -> Result<(), Self::Error>;
+    unsafe fn render_post_render(&self, render: *mut c_void, frame: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn viewport_unlock(&self, viewport: *mut c_void, blit: i32) -> Result<(), Self::Error>;
     unsafe fn render_finish_master_frame(
         &self,
         render: *mut c_void,
@@ -139,13 +139,30 @@ impl DrawOps for S {
     unsafe fn level_point_check_viewer(&self, level: *mut c_void, loc: *const f32) -> Result<i32, i32> {
         unsafe { S::level_point_check_viewer(self, level, loc) }
     }
-    unsafe fn viewport_lock(&self, vp: *mut c_void, scale: *const f32, fog: *const f32, clear: *const f32, flags: u32, data: *mut u8, size: *mut i32) -> Result<i32, i32> {
+    unsafe fn viewport_lock(
+        &self,
+        vp: *mut c_void,
+        scale: *const f32,
+        fog: *const f32,
+        clear: *const f32,
+        flags: u32,
+        data: *mut u8,
+        size: *mut i32,
+    ) -> Result<i32, i32> {
         unsafe { S::viewport_lock(self, vp, scale, fog, clear, flags, data, size) }
     }
-    unsafe fn render_create_master_frame(&self, render: *mut c_void, vp: *mut c_void, loc: *const f32, rot: *const i32) -> Result<*mut c_void, i32> {
+    unsafe fn render_create_master_frame(
+        &self,
+        render: *mut c_void,
+        vp: *mut c_void,
+        loc: *const f32,
+        rot: *const i32,
+    ) -> Result<*mut c_void, i32> {
         unsafe { S::render_create_master_frame(self, render, vp, loc, rot) }
     }
-    unsafe fn app_cycles(&self) -> Result<u32, i32> { unsafe { S::app_cycles(self) } }
+    unsafe fn app_cycles(&self) -> Result<u32, i32> {
+        unsafe { S::app_cycles(self) }
+    }
     unsafe fn audio_update(&self, audio: *mut c_void, frame: *mut c_void) -> Result<(), i32> {
         unsafe { S::audio_update(self, audio, frame) }
     }
@@ -164,7 +181,9 @@ impl DrawOps for S {
         unsafe { S::canvas_update(self, canvas, frame) }
     }
     unsafe fn canvas_set_render(&self, canvas: *mut c_void, render: *mut c_void) -> Result<(), i32> {
-        unsafe { super::canvas_set_render(canvas, render); }
+        unsafe {
+            super::canvas_set_render(canvas, render);
+        }
         Ok(())
     }
     unsafe fn actor_event_pre_render(&self, actor: *mut c_void, canvas: *mut c_void) -> Result<(), i32> {
@@ -203,13 +222,24 @@ impl DrawOps for S {
     unsafe fn replay_recording(&self, e: *mut c_void) -> Result<i32, i32> {
         unsafe { S::replay_recording(self, e) }
     }
-    unsafe fn canvas_replay_text(&self, e: *mut c_void, canvas: *mut c_void, recording: i32) -> Result<(), i32> {
+    unsafe fn canvas_replay_text(
+        &self,
+        e: *mut c_void,
+        canvas: *mut c_void,
+        recording: i32,
+    ) -> Result<(), i32> {
         unsafe { S::canvas_replay_text(self, e, canvas, recording) }
     }
     unsafe fn audio_post_render(&self, audio: *mut c_void, frame: *mut c_void) -> Result<(), i32> {
         unsafe { S::audio_post_render(self, audio, frame) }
     }
-    unsafe fn canvas_strlen_fps(&self, canvas: *mut c_void, fps: i32, width: *mut i32, height: *mut i32) -> Result<(), i32> {
+    unsafe fn canvas_strlen_fps(
+        &self,
+        canvas: *mut c_void,
+        fps: i32,
+        width: *mut i32,
+        height: *mut i32,
+    ) -> Result<(), i32> {
         unsafe { S::canvas_strlen_fps(self, canvas, fps, width, height) }
     }
     unsafe fn canvas_printf_fps(&self, canvas: *mut c_void, fps: i32) -> Result<(), i32> {
@@ -263,11 +293,7 @@ pub(crate) unsafe fn draw_with<O: DrawOps>(
         let mut view_location = [0f32; 3];
         let mut view_rotation = [0i32; 3];
         // eventPlayerCalcView takes ViewActor by reference; use the updated actor.
-        let view_actor = s.view_calc(
-            viewport,
-            view_location.as_mut_ptr(),
-            view_rotation.as_mut_ptr(),
-        )?;
+        let view_actor = s.view_calc(viewport, view_location.as_mut_ptr(), view_rotation.as_mut_ptr())?;
         if view_actor.is_null() {
             s.fail_assert(c"ViewActor".as_ptr(), source_file, 1694)?;
         }
@@ -323,12 +349,7 @@ pub(crate) unsafe fn draw_with<O: DrawOps>(
             hit_size,
         )? != 0
         {
-            let mut viewport_guard = ActiveViewportLock {
-                ops: s,
-                viewport,
-                blit,
-                active: true,
-            };
+            let mut viewport_guard = ActiveViewportLock { ops: s, viewport, blit, active: true };
             draw_locked(
                 s,
                 e,
@@ -364,18 +385,9 @@ unsafe fn draw_locked<O: DrawOps>(
     viewport_guard: &mut ActiveViewportLock<'_, O>,
 ) -> Result<(), O::Error> {
     unsafe {
-        let frame = s.render_create_master_frame(
-            render,
-            viewport,
-            view_location.as_ptr(),
-            view_rotation.as_ptr(),
-        )?;
-        let mut frame_guard = ActiveMasterFrame {
-            ops: s,
-            render,
-            frame,
-            active: true,
-        };
+        let frame =
+            s.render_create_master_frame(render, viewport, view_location.as_ptr(), view_rotation.as_ptr())?;
+        let mut frame_guard = ActiveMasterFrame { ops: s, render, frame, active: true };
 
         // Audio update, clocked against GLevel->AudioTickCycles.
         let audio = { super::engine_audio(e) };
@@ -398,10 +410,7 @@ unsafe fn draw_locked<O: DrawOps>(
             s.console_pre_render(console, frame, viewport)?;
         }
         s.canvas_update(super::viewport_canvas(viewport), frame)?;
-        s.actor_event_pre_render(
-            super::viewport_actor(viewport),
-            super::viewport_canvas(viewport),
-        )?;
+        s.actor_event_pre_render(super::viewport_actor(viewport), super::viewport_canvas(viewport))?;
         if { super::frame_x(frame) } > 0
             && { super::frame_y(frame) } > 0
             && (console.is_null() || s.console_get_draw_world(console)? != 0)
@@ -411,9 +420,7 @@ unsafe fn draw_locked<O: DrawOps>(
 
         s.renderdev_end_flash(rd)?;
         s.renderdev_begin_ui(rd, frame)?;
-        s.actor_event_post_render(super::viewport_actor(viewport), {
-            super::viewport_canvas(viewport)
-        })?;
+        s.actor_event_post_render(super::viewport_actor(viewport), super::viewport_canvas(viewport))?;
 
         // Console UI scale block (oracle 1764–1800).
         if !console.is_null() {
@@ -589,8 +596,7 @@ unsafe fn console_block<O: DrawOps>(
             active: true,
         };
 
-        let scale =
-            get_console_ui_scale(saved_clip_x, saved_clip_y, s.viewport_ui_scale(viewport)?);
+        let scale = get_console_ui_scale(saved_clip_x, saved_clip_y, s.viewport_ui_scale(viewport)?);
         let ui_width = min(saved_clip_x, 640.0 * scale);
         let ui_height = min(saved_clip_y, 480.0 * scale);
         let offset_x = max(0.0, (saved_clip_x - ui_width) * 0.5);
@@ -617,11 +623,7 @@ unsafe fn console_block<O: DrawOps>(
 ///
 /// # Safety
 /// As [`draw`].
-unsafe fn fps_block<O: DrawOps>(
-    s: &O,
-    e: *mut c_void,
-    viewport: *mut c_void,
-) -> Result<(), O::Error> {
+unsafe fn fps_block<O: DrawOps>(s: &O, e: *mut c_void, viewport: *mut c_void) -> Result<(), O::Error> {
     unsafe {
         let fps = app_round(super::engine_current_tick_rate(e));
         if { super::client_show_fps(super::engine_client(e)) } == 0 || fps <= 0 {

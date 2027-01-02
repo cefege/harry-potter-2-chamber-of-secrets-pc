@@ -55,11 +55,7 @@ impl World {
             state: Hp2DecalState {
                 texture: token(1),
                 location: v(20., 0., 0.),
-                rotation: FRotator {
-                    pitch: 0,
-                    yaw: 0,
-                    roll: 0,
-                },
+                rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
                 draw_scale: 1.,
                 texture_u_size: 32,
                 multi: 0,
@@ -124,17 +120,11 @@ unsafe extern "C" fn random(c: *mut c_void, p: *mut FVector) -> i32 {
     0
 }
 unsafe extern "C" fn trig() -> *const f32 {
-    static TRIG: LazyLock<[f32; 16384]> = LazyLock::new(|| {
-        std::array::from_fn(|i| ((i as f64) * std::f64::consts::TAU / 16384.).sin() as f32)
-    });
+    static TRIG: LazyLock<[f32; 16384]> =
+        LazyLock::new(|| std::array::from_fn(|i| ((i as f64) * std::f64::consts::TAU / 16384.).sin() as f32));
     TRIG.as_ptr()
 }
-unsafe extern "C" fn line(
-    c: *mut c_void,
-    _: *const FVector,
-    _: *const FVector,
-    p: *mut i32,
-) -> i32 {
+unsafe extern "C" fn line(c: *mut c_void, _: *const FVector, _: *const FVector, p: *mut i32) -> i32 {
     let w = world!(c);
     unsafe { *p = if w.traces == 0 { 0 } else { w.secondary } };
     w.traces += 1;
@@ -314,38 +304,19 @@ fn coplanar_chain_zeros_winding_and_edges_preserve_legacy_signs() {
         assert_eq!(find_coplanar(&SERVICES, c, 0, v(10., 9., 0.)), Ok(-1));
     }
     w.surfaces[0].polygon.reverse();
-    assert_eq!(
-        unsafe { find_coplanar(&SERVICES, w.context(), 0, v(10., 0., 0.)) },
-        Ok(0)
-    );
+    assert_eq!(unsafe { find_coplanar(&SERVICES, w.context(), 0, v(10., 0., 0.)) }, Ok(0));
     // Bow-tie signs are [zero, positive, zero, negative]. Zero resets the
     // previous sign, and the original does not compare the last to the first.
-    w.surfaces[0].polygon = vec![
-        v(10., 1., 1.),
-        v(10., -1., 1.),
-        v(10., 1., -1.),
-        v(10., -1., -1.),
-    ];
-    assert_eq!(
-        unsafe { find_coplanar(&SERVICES, w.context(), 0, v(10., 0., 0.)) },
-        Ok(0)
-    );
+    w.surfaces[0].polygon = vec![v(10., 1., 1.), v(10., -1., 1.), v(10., 1., -1.), v(10., -1., -1.)];
+    assert_eq!(unsafe { find_coplanar(&SERVICES, w.context(), 0, v(10., 0., 0.)) }, Ok(0));
     w.surfaces[0].polygon.clear();
     w.next_plane = 1;
-    assert_eq!(
-        unsafe { find_coplanar(&SERVICES, w.context(), 0, v(12., 0., 0.)) },
-        Ok(1)
-    );
+    assert_eq!(unsafe { find_coplanar(&SERVICES, w.context(), 0, v(12., 0., 0.)) }, Ok(1));
 }
 #[test]
 fn clipping_keeps_boundary_points_and_rejects_negative_halfspace() {
     let mut p = [v(0., 0., 0.); MAX_FINAL_VERTICES];
-    p[..4].copy_from_slice(&[
-        v(-1., -1., 0.),
-        v(1., -1., 0.),
-        v(1., 1., 0.),
-        v(-1., 1., 0.),
-    ]);
+    p[..4].copy_from_slice(&[v(-1., -1., 0.), v(1., -1., 0.), v(1., 1., 0.), v(-1., 1., 0.)]);
     let mut n = 4;
     clip_edge(&mut p, &mut n, v(0., 0., 0.), v(1., 0., 0.));
     assert_eq!(n, 4);
@@ -422,27 +393,15 @@ fn autopan_and_secondary_cosine_rejections_happen_before_insertion() {
             v(10. - 8. * z, 8., 8. * cosine),
             v(10. - 8. * z, -8., 8. * cosine),
         ];
-        assert_eq!(
-            unsafe { find_coplanar(&SERVICES, w.context(), 1, v(10., 0., 0.)) },
-            Ok(1)
-        );
+        assert_eq!(unsafe { find_coplanar(&SERVICES, w.context(), 1, v(10., 0., 0.)) }, Ok(1));
         w.attach(v(0., 1., 0.)).unwrap();
-        assert_eq!(
-            w.list,
-            if accepted { vec![0, 1] } else { vec![0] },
-            "cosine {cosine}"
-        );
+        assert_eq!(w.list, if accepted { vec![0, 1] } else { vec![0] }, "cosine {cosine}");
     }
 }
 #[test]
 fn insertion_precedes_first_matching_texture_and_detach_removes_only_first_owner() {
     let mut w = World::new();
-    let stored = |owner, texture| Stored {
-        owner,
-        texture,
-        vertices: [v(0., 0., 0.); 4],
-        nodes: vec![],
-    };
+    let stored = |owner, texture| Stored { owner, texture, vertices: [v(0., 0., 0.); 4], nodes: vec![] };
     w.surfaces[0].decals = vec![stored(false, 2), stored(false, 1), stored(false, 1)];
     w.attach(v(0., 1., 0.)).unwrap();
     assert!(!w.surfaces[0].decals[0].owner);

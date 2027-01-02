@@ -99,8 +99,7 @@ pub struct Hp2InputServices {
     /// `Viewport->UpdateInput(Reset)`.
     pub viewport_update_input: unsafe extern "C" fn(viewport: *mut c_void, reset: i32) -> i32,
     /// `Viewport->Exec(Cmd, Ar)`; the `UBOOL` result is unused by `UnIn.cpp`.
-    pub viewport_exec:
-        unsafe extern "C" fn(viewport: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32,
+    pub viewport_exec: unsafe extern "C" fn(viewport: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32,
     /// `debugf(NAME_Init, "Input system initialized for %s", Viewport->GetName())`.
     pub log_initialized: unsafe extern "C" fn(viewport: *mut c_void) -> i32,
     /// `Cast<UViewport>(Cast<APlayerPawn>(actor)->Player)`, or null.
@@ -117,15 +116,10 @@ pub struct Hp2InputServices {
     /// `Ar.Logf(text)` for literal text with no arguments.
     pub output_logf: unsafe extern "C" fn(ar: *mut c_void, text: *const u32) -> i32,
     /// `ParseLine(stream, out, max)`. Returns `UBOOL`.
-    pub parse_line: unsafe extern "C" fn(
-        stream: *mut *const u32,
-        out: *mut u32,
-        max: i32,
-        result_out: *mut i32,
-    ) -> i32,
+    pub parse_line:
+        unsafe extern "C" fn(stream: *mut *const u32, out: *mut u32, max: i32, result_out: *mut i32) -> i32,
     /// `ParseCommand(stream, match)`. Returns `UBOOL`.
-    pub parse_command:
-        unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
+    pub parse_command: unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
     /// `ParseToken(stream, out, max, use_escape)`. Returns `UBOOL`.
     pub parse_token: unsafe extern "C" fn(
         stream: *mut *const u32,
@@ -135,12 +129,8 @@ pub struct Hp2InputServices {
         result_out: *mut i32,
     ) -> i32,
     /// `Parse(stream, match, FLOAT& out)`. Returns `UBOOL`.
-    pub parse_float: unsafe extern "C" fn(
-        stream: *const u32,
-        m: *const u32,
-        out: *mut f32,
-        result_out: *mut i32,
-    ) -> i32,
+    pub parse_float:
+        unsafe extern "C" fn(stream: *const u32, m: *const u32, out: *mut f32, result_out: *mut i32) -> i32,
     /// `appAtoi(s)`.
     pub app_atoi: unsafe extern "C" fn(s: *const u32, out: *mut i32) -> i32,
     /// `appStrlen(s)`.
@@ -152,13 +142,11 @@ pub struct Hp2InputServices {
     /// `Aliases[index].Alias.GetIndex()`.
     pub alias_name_index: unsafe extern "C" fn(obj: *mut c_void, index: i32, out: *mut i32) -> i32,
     /// `*Aliases[index].Command`.
-    pub alias_command:
-        unsafe extern "C" fn(obj: *mut c_void, index: i32, out: *mut *const u32) -> i32,
+    pub alias_command: unsafe extern "C" fn(obj: *mut c_void, index: i32, out: *mut *const u32) -> i32,
     /// `Bindings[key].Len()`.
     pub binding_len: unsafe extern "C" fn(obj: *mut c_void, key: i32, out: *mut i32) -> i32,
     /// `*Bindings[key]`.
-    pub binding_chars:
-        unsafe extern "C" fn(obj: *mut c_void, key: i32, out: *mut *const u32) -> i32,
+    pub binding_chars: unsafe extern "C" fn(obj: *mut c_void, key: i32, out: *mut *const u32) -> i32,
     /// Native FString lifetime spanning the checked Rust axis continuation.
     pub direct_axis_scope: unsafe extern "C" fn(
         obj: *mut c_void,
@@ -168,8 +156,7 @@ pub struct Hp2InputServices {
         run: unsafe extern "C" fn(*mut c_void, *const u32) -> i32,
     ) -> i32,
     /// `*InputKeys->Names(key)`.
-    pub key_name_chars:
-        unsafe extern "C" fn(input_keys: *mut c_void, key: i32, out: *mut *const u32) -> i32,
+    pub key_name_chars: unsafe extern "C" fn(input_keys: *mut c_void, key: i32, out: *mut *const u32) -> i32,
     /// `FName N(text, FNAME_Find); if (N != NAME_None) return InputKeys->Names.FindItem(N, *out); return 0`.
     /// `FName` has no public index constructor, so the lookup stays in the adapter. Returns `UBOOL`.
     pub key_name_find_item: unsafe extern "C" fn(
@@ -192,11 +179,8 @@ pub struct Hp2InputServices {
     /// `Cast<UFloatProperty>(prop) != NULL`. Returns `UBOOL`.
     pub property_is_float: unsafe extern "C" fn(prop: *mut c_void, out: *mut i32) -> i32,
     /// `GCache.Get(id(klass), item)`. Returns null on a miss.
-    pub cache_get: unsafe extern "C" fn(
-        klass: *mut c_void,
-        item: *mut *mut c_void,
-        out: *mut *mut c_void,
-    ) -> i32,
+    pub cache_get:
+        unsafe extern "C" fn(klass: *mut c_void, item: *mut *mut c_void, out: *mut *mut c_void) -> i32,
     /// `GCache.Create(id(klass), item, appCheckedIntSize(size))`. Returns the block.
     pub cache_create: unsafe extern "C" fn(
         klass: *mut c_void,
@@ -215,14 +199,9 @@ pub struct Hp2InputServices {
         delta: f32,
         out: *mut i32,
     ) -> i32,
-    pub input_exec: unsafe extern "C" fn(
-        obj: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
-    pub input_exec_commands:
-        unsafe extern "C" fn(obj: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32,
+    pub input_exec:
+        unsafe extern "C" fn(obj: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
+    pub input_exec_commands: unsafe extern "C" fn(obj: *mut c_void, cmd: *const u32, ar: *mut c_void) -> i32,
     pub input_reset: unsafe extern "C" fn(obj: *mut c_void) -> i32,
     pub input_find_button: unsafe extern "C" fn(
         obj: *mut c_void,
@@ -236,19 +215,12 @@ pub struct Hp2InputServices {
         name: *const u32,
         out: *mut *mut f32,
     ) -> i32,
-    pub input_key_name:
-        unsafe extern "C" fn(obj: *mut c_void, key: i32, out: *mut *const u32) -> i32,
-    pub input_find_key: unsafe extern "C" fn(
-        obj: *mut c_void,
-        name: *const u32,
-        key: *mut i32,
-        out: *mut i32,
-    ) -> i32,
+    pub input_key_name: unsafe extern "C" fn(obj: *mut c_void, key: i32, out: *mut *const u32) -> i32,
+    pub input_find_key:
+        unsafe extern "C" fn(obj: *mut c_void, name: *const u32, key: *mut i32, out: *mut i32) -> i32,
     /// The original inner guard(ExecAlias), including the non-restored failure state.
-    pub alias_scope: unsafe extern "C" fn(
-        context: *mut c_void,
-        run: unsafe extern "C" fn(*mut c_void) -> i32,
-    ) -> i32,
+    pub alias_scope:
+        unsafe extern "C" fn(context: *mut c_void, run: unsafe extern "C" fn(*mut c_void) -> i32) -> i32,
 }
 
 static mut INPUT_SERVICES: Option<Hp2InputServices> = None;
@@ -297,17 +269,9 @@ unsafe fn for_each_property<F: FnMut(*mut c_void) -> Res<()>>(
             result.map_or_else(|status| -status, |()| 0)
         }
     }
-    let mut context = Context {
-        svc,
-        visit: &raw mut visit,
-    };
+    let mut context = Context { svc, visit: &raw mut visit };
     unsafe {
-        checked_unit!((svc.property_scope)(
-            klass,
-            kind,
-            (&raw mut context).cast(),
-            run::<F>
-        ));
+        checked_unit!((svc.property_scope)(klass, kind, (&raw mut context).cast(), run::<F>));
     }
     Ok(())
 }
@@ -425,11 +389,7 @@ pub unsafe fn find_button_name(
         let button = checked_value!((svc.fname_find)(name));
         if button != NAME_NONE {
             let mut item: *mut c_void = ptr::null_mut();
-            let cache = input_var_cache_get(
-                svc,
-                (*(actor as *mut UObject)).class,
-                &raw mut item,
-            )?;
+            let cache = input_var_cache_get(svc, (*(actor as *mut UObject)).class, &raw mut item)?;
             let count = cache_count(cache);
             let mut i = 0;
             while i < count {
@@ -444,9 +404,9 @@ pub unsafe fn find_button_name(
             checked_unit!((svc.cache_unlock)(item));
             if i < count {
                 let prop = cache_property(cache, i);
-                return Ok(actor.cast::<u8>().offset(
-                    isize::try_from((*(prop as *mut UProperty)).offset).unwrap_or(0),
-                ));
+                return Ok(actor
+                    .cast::<u8>()
+                    .offset(isize::try_from((*(prop as *mut UProperty)).offset).unwrap_or(0)));
             }
         }
         ptr::null_mut()
@@ -470,11 +430,7 @@ pub unsafe fn find_axis_name(
         let axis = checked_value!((svc.fname_find)(name));
         if axis != NAME_NONE {
             let mut item: *mut c_void = ptr::null_mut();
-            let cache = input_var_cache_get(
-                svc,
-                (*(actor as *mut UObject)).class,
-                &raw mut item,
-            )?;
+            let cache = input_var_cache_get(svc, (*(actor as *mut UObject)).class, &raw mut item)?;
             let count = cache_count(cache);
             let mut i = 0;
             while i < count {
@@ -491,9 +447,7 @@ pub unsafe fn find_axis_name(
                 let prop = cache_property(cache, i);
                 return Ok(actor
                     .cast::<u8>()
-                    .offset(
-                        isize::try_from((*(prop as *mut UProperty)).offset).unwrap_or(0),
-                    )
+                    .offset(isize::try_from((*(prop as *mut UProperty)).offset).unwrap_or(0))
                     .cast::<f32>());
             }
         }
@@ -518,12 +472,8 @@ pub unsafe fn exec_input_commands(
         exec_input_commands_with(
             this,
             cmd,
-            |cursor, line, len| {
-                Ok(checked_value!((svc.parse_line)(cursor.cast(), line.cast(), len)) != 0)
-            },
-            |cursor, token| {
-                Ok(checked_value!((svc.parse_command)(cursor.cast(), token.cast())) != 0)
-            },
+            |cursor, line, len| Ok(checked_value!((svc.parse_line)(cursor.cast(), line.cast(), len)) != 0),
+            |cursor, token| Ok(checked_value!((svc.parse_command)(cursor.cast(), token.cast())) != 0),
             |viewport, line| {
                 checked_unit!((svc.viewport_exec)(viewport.cast(), line, ar));
                 Ok(())
@@ -552,9 +502,7 @@ pub unsafe fn exec_input_commands_with<E>(
     while parse_line(&mut cmd, line.as_mut_ptr(), TEXT_BUF_LEN)? {
         let mut cursor = line.as_ptr();
         let action = unsafe { (*this).action };
-        if action == IST_PRESS
-            || (action == IST_RELEASE && parse_command(&mut cursor, w!("OnRelease"))?)
-        {
+        if action == IST_PRESS || (action == IST_RELEASE && parse_command(&mut cursor, w!("OnRelease"))?) {
             let viewport = unsafe { (*this).viewport };
             viewport_exec(viewport, cursor)?;
         } else {
@@ -697,22 +645,15 @@ pub unsafe fn exec(
             return Ok(1);
         } else if checked_value!((svc.parse_command)(&raw mut s, w!("KEYNAME"))) != 0 {
             let key_no = checked_value!((svc.app_atoi)(s));
-            checked_unit!((svc.output_log)(
-                ar,
-                checked_value!((svc.input_key_name)(this.cast(), key_no))
-            ));
+            checked_unit!((svc.output_log)(ar, checked_value!((svc.input_key_name)(this.cast(), key_no))));
             return Ok(1);
         } else if checked_value!((svc.parse_command)(&raw mut s, w!("KEYBINDING"))) != 0 {
             let mut i_key: i32 = 0;
             if checked_value!((svc.input_find_key)(this.cast(), s, &raw mut i_key)) != 0 {
-                checked_unit!((svc.output_log)(
-                    ar,
-                    checked_value!((svc.binding_chars)(this.cast(), i_key))
-                ));
+                checked_unit!((svc.output_log)(ar, checked_value!((svc.binding_chars)(this.cast(), i_key))));
             }
             return Ok(1);
-        } else if !in_alias()
-            && checked_value!((svc.parse_token)(&raw mut s, temp_ptr, TEXT_BUF_LEN, 0)) != 0
+        } else if !in_alias() && checked_value!((svc.parse_token)(&raw mut s, temp_ptr, TEXT_BUF_LEN, 0)) != 0
         {
             let name = checked_value!((svc.fname_find)(temp_ptr));
             if name != NAME_NONE {
@@ -728,12 +669,7 @@ pub unsafe fn exec(
     })
 }
 
-unsafe fn exec_alias(
-    svc: &Hp2InputServices,
-    this: *mut UInput,
-    index: i32,
-    ar: *mut c_void,
-) -> Res<()> {
+unsafe fn exec_alias(svc: &Hp2InputServices, this: *mut UInput, index: i32, ar: *mut c_void) -> Res<()> {
     struct Context {
         svc: *const Hp2InputServices,
         input: *mut UInput,
@@ -746,22 +682,13 @@ unsafe fn exec_alias(
             let svc = &*(*c).svc;
             let result = with_alias_scope(|| -> Res<()> {
                 let command = checked_value!((svc.alias_command)((*c).input.cast(), (*c).index));
-                checked_unit!((svc.input_exec_commands)(
-                    (*c).input.cast(),
-                    command,
-                    (*c).ar
-                ));
+                checked_unit!((svc.input_exec_commands)((*c).input.cast(), command, (*c).ar));
                 Ok(())
             });
             result.map_or_else(|status| -status, |()| 0)
         }
     }
-    let mut context = Context {
-        svc,
-        input: this,
-        index,
-        ar,
-    };
+    let mut context = Context { svc, input: this, index, ar };
     unsafe {
         checked_unit!((svc.alias_scope)((&raw mut context).cast(), run));
     }
@@ -806,10 +733,16 @@ pub unsafe fn process_binding_with<E>(
     has_binding: bool,
     execute: impl FnOnce() -> Result<(), E>,
 ) -> Result<i32, E> {
-    if !has_binding { return Ok(0); }
-    unsafe { set_input_action(this, state, delta); }
+    if !has_binding {
+        return Ok(0);
+    }
+    unsafe {
+        set_input_action(this, state, delta);
+    }
     execute()?;
-    unsafe { set_input_action(this, IST_NONE, 0.0); }
+    unsafe {
+        set_input_action(this, IST_NONE, 0.0);
+    }
     Ok(1)
 }
 
@@ -867,30 +800,16 @@ pub unsafe fn direct_axis(
             let this = (*context).input;
             let result = (|| -> Res<()> {
                 set_input_action(this, IST_HOLD, (*context).delta);
-                checked_unit!((svc.input_exec_commands)(
-                    this.cast(),
-                    command,
-                    checked_value!((svc.glog)())
-                ));
+                checked_unit!((svc.input_exec_commands)(this.cast(), command, checked_value!((svc.glog)())));
                 set_input_action(this, IST_NONE, 0.0);
                 Ok(())
             })();
             result.map_or_else(|status| -status, |()| 0)
         }
     }
-    let mut context = AxisContext {
-        svc,
-        input: this,
-        delta,
-    };
+    let mut context = AxisContext { svc, input: this, delta };
     unsafe {
-        checked_unit!((svc.direct_axis_scope)(
-            this.cast(),
-            key,
-            length,
-            (&raw mut context).cast(),
-            run
-        ));
+        checked_unit!((svc.direct_axis_scope)(this.cast(), key, length, (&raw mut context).cast(), run));
     }
     Ok(())
 }
@@ -923,17 +842,14 @@ pub unsafe fn read_input(svc: &Hp2InputServices, this: *mut UInput, delta_second
                 }
             }
         }
-        let scale = if delta_seconds != -1.0 {
-            20.0_f32 / delta_seconds
-        } else {
-            0.0
-        };
+        let scale = if delta_seconds != -1.0 { 20.0_f32 / delta_seconds } else { 0.0 };
         let mut i = 0;
         while i < cache_count(cache) {
             let prop = cache_property(cache, i);
             if checked_value!((svc.property_is_float)(prop)) != 0 {
                 let offset = (*(prop as *mut UProperty)).offset;
-                let axis = (*((*this).viewport as *mut UViewport)).actor
+                let axis = (*((*this).viewport as *mut UViewport))
+                    .actor
                     .cast::<u8>()
                     .offset(isize::try_from(offset).unwrap_or(0))
                     .cast::<f32>();
@@ -1037,11 +953,7 @@ pub unsafe fn find_key_name(
     Ok(unsafe {
         let mut temp = [0u32; TEXT_BUF_LEN as usize];
         checked_unit!((svc.app_sprintf_ik)(temp.as_mut_ptr(), key_name));
-        checked_value!((svc.key_name_find_item)(
-            (*this).input_keys,
-            temp.as_ptr(),
-            i_key
-        ))
+        checked_value!((svc.key_name_find_item)((*this).input_keys, temp.as_ptr(), i_key))
     })
 }
 
@@ -1059,12 +971,17 @@ pub unsafe fn current_key_state(svc: &Hp2InputServices, actor: *mut c_void, key:
 /// # Safety
 /// The provider returns a live canonical or native viewport for the receiver.
 pub(crate) unsafe fn current_key_state_with<E>(
-    key: u8, viewport: impl FnOnce() -> Result<*mut UViewport, E>,
+    key: u8,
+    viewport: impl FnOnce() -> Result<*mut UViewport, E>,
 ) -> Result<i32, E> {
     unsafe {
-        if i32::from(key) >= IK_MAX { return Ok(0); }
+        if i32::from(key) >= IK_MAX {
+            return Ok(0);
+        }
         let viewport = viewport()?;
-        if viewport.is_null() { return Ok(0); }
+        if viewport.is_null() {
+            return Ok(0);
+        }
         let input = (*viewport).input;
         Ok(if input.is_null() { 0 } else { i32::from(key_down(input.cast(), i32::from(key)) != 0) })
     }

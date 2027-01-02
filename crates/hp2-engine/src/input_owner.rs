@@ -1,5 +1,7 @@
 //! Core-owned adapter for `UInput` behavior.
-use hp2_abi::engine::generated::{AActor, FAlias, FName, TArrayRaw, UEnum, UField, UInput, UObject, UProperty, UViewport, UStruct};
+use hp2_abi::engine::generated::{
+    AActor, FAlias, FName, TArrayRaw, UEnum, UField, UInput, UObject, UProperty, UStruct, UViewport,
+};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use std::{ffi::c_void, mem, ptr};
@@ -19,25 +21,33 @@ const ALIAS_MAX: usize = 40;
 pub(crate) unsafe fn static_init_input(access: CoreAccess<'_>) -> RuntimeResult<()> {
     let class = access.native_class("Engine.Input")?;
     let alias_name = access.intern_str("Alias", FindName::Add)?;
-    let alias_struct = unsafe {
-        access.create_cpp_struct(
-            class.cast(),
-            alias_name,
-            mem::size_of::<FAlias>(),
-            RF_PUBLIC,
-        )?
-    };
+    let alias_struct =
+        unsafe { access.create_cpp_struct(class.cast(), alias_name, mem::size_of::<FAlias>(), RF_PUBLIC)? };
     let empty_category = access.intern_str("", FindName::Find)?;
     let alias_field = access.intern_str("Alias", FindName::Add)?;
     let command_field = access.intern_str("Command", FindName::Add)?;
     unsafe {
         access.add_cpp_property(
-            alias_struct, "NameProperty", alias_field, empty_category,
-            mem::offset_of!(FAlias, alias), 1, CPF_CONFIG, RF_PUBLIC, ptr::null_mut(),
+            alias_struct,
+            "NameProperty",
+            alias_field,
+            empty_category,
+            mem::offset_of!(FAlias, alias),
+            1,
+            CPF_CONFIG,
+            RF_PUBLIC,
+            ptr::null_mut(),
         )?;
         access.add_cpp_property(
-            alias_struct, "StrProperty", command_field, empty_category,
-            mem::offset_of!(FAlias, command), 1, CPF_CONFIG, RF_PUBLIC, ptr::null_mut(),
+            alias_struct,
+            "StrProperty",
+            command_field,
+            empty_category,
+            mem::offset_of!(FAlias, command),
+            1,
+            CPF_CONFIG,
+            RF_PUBLIC,
+            ptr::null_mut(),
         )?;
         access.link_cpp_struct(alias_struct)?;
     }
@@ -45,17 +55,26 @@ pub(crate) unsafe fn static_init_input(access: CoreAccess<'_>) -> RuntimeResult<
     let aliases_category = access.intern_str("Aliases", FindName::Add)?;
     unsafe {
         access.add_cpp_property(
-            class.cast(), "StructProperty", aliases_name, aliases_category,
-            mem::offset_of!(UInput, aliases), ALIAS_MAX, CPF_CONFIG, RF_PUBLIC, alias_struct,
+            class.cast(),
+            "StructProperty",
+            aliases_name,
+            aliases_category,
+            mem::offset_of!(UInput, aliases),
+            ALIAS_MAX,
+            CPF_CONFIG,
+            RF_PUBLIC,
+            alias_struct,
         )?;
     }
 
     let actor_class = access.native_class("Engine.Actor")?;
     let enum_class = access.native_class("Core.Enum")?;
     let enum_name = access.intern_str("EInputKey", FindName::Find)?;
-    let input_keys = unsafe { access.find_object(enum_class, actor_class.cast(), enum_name, false) }
-        .cast::<UEnum>();
-    if input_keys.is_null() { return Err(RuntimeError::new("Compiled AActor.EInputKey metadata is unavailable")); }
+    let input_keys =
+        unsafe { access.find_object(enum_class, actor_class.cast(), enum_name, false) }.cast::<UEnum>();
+    if input_keys.is_null() {
+        return Err(RuntimeError::new("Compiled AActor.EInputKey metadata is unavailable"));
+    }
     let names = unsafe { ptr::addr_of!((*input_keys).names).read_unaligned() };
     if names.num != 255 || names.max < names.num || names.data.is_null() {
         return Err(RuntimeError::new("Compiled EInputKey names do not match IK_MAX"));
@@ -63,20 +82,33 @@ pub(crate) unsafe fn static_init_input(access: CoreAccess<'_>) -> RuntimeResult<
     let raw_keys = access.intern_str("RawKeys", FindName::Add)?;
     for index in 0..255usize {
         let key = unsafe { names.data.cast::<FName>().add(index).read_unaligned() };
-        if key.index == 0 { continue; }
+        if key.index == 0 {
+            continue;
+        }
         let text = access.name_text(key.index)?;
         // StaticInitInput uses Str + 3, including source keys spelled UK_*.
-        let suffix = text.get(3..)
-            .ok_or_else(|| RuntimeError::new("Compiled EInputKey name is shorter than its three-character prefix"))?;
+        let suffix = text.get(3..).ok_or_else(|| {
+            RuntimeError::new("Compiled EInputKey name is shorter than its three-character prefix")
+        })?;
         let property_name = access.intern(suffix, FindName::Add)?;
         let offset = mem::offset_of!(UInput, bindings)
-            .checked_add(index.checked_mul(mem::size_of::<TArrayRaw>())
-                .ok_or_else(|| RuntimeError::new("UInput binding offset overflow"))?)
+            .checked_add(
+                index
+                    .checked_mul(mem::size_of::<TArrayRaw>())
+                    .ok_or_else(|| RuntimeError::new("UInput binding offset overflow"))?,
+            )
             .ok_or_else(|| RuntimeError::new("UInput binding offset overflow"))?;
         unsafe {
             access.add_cpp_property(
-                class.cast(), "StrProperty", property_name, raw_keys, offset, 1,
-                CPF_CONFIG, RF_PUBLIC, ptr::null_mut(),
+                class.cast(),
+                "StrProperty",
+                property_name,
+                raw_keys,
+                offset,
+                1,
+                CPF_CONFIG,
+                RF_PUBLIC,
+                ptr::null_mut(),
             )?;
         }
     }
@@ -101,11 +133,18 @@ pub(crate) unsafe fn init(
     if input.is_null() || viewport.is_null() {
         return Err(RuntimeError::new("UInput::Init requires live input and viewport objects"));
     }
-    unsafe { (*input).viewport = viewport.cast(); }
-    unsafe { reset_input(access, input)?; }
+    unsafe {
+        (*input).viewport = viewport.cast();
+    }
+    unsafe {
+        reset_input(access, input)?;
+    }
     let name_index = i32::from_ne_bytes(unsafe { (*viewport.cast::<UObject>()).name });
     let name = access.name_text(name_index)?;
-    let mut message = vec![73, 110, 112, 117, 116, 32, 115, 121, 115, 116, 101, 109, 32, 105, 110, 105, 116, 105, 97, 108, 105, 122, 101, 100, 32, 102, 111, 114, 32];
+    let mut message = vec![
+        73, 110, 112, 117, 116, 32, 115, 121, 115, 116, 101, 109, 32, 105, 110, 105, 116, 105, 97, 108, 105,
+        122, 101, 100, 32, 102, 111, 114, 32,
+    ];
     message.extend(name);
     let category = access.intern_str("Init", FindName::Add)?;
     access.emit_log(category, &message)
@@ -122,10 +161,16 @@ pub(crate) unsafe fn process(
     delta: f32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<i32> {
-    if input.is_null() { return Err(RuntimeError::new("Null canonical UInput")); }
-    if !(0..255).contains(&key) { return Err(RuntimeError::new("UInput key is outside IK_MAX")); }
+    if input.is_null() {
+        return Err(RuntimeError::new("Null canonical UInput"));
+    }
+    if !(0..255).contains(&key) {
+        return Err(RuntimeError::new("UInput key is outside IK_MAX"));
+    }
     let viewport = unsafe { (*input).viewport };
-    if viewport.is_null() { return Err(RuntimeError::new("UInput has no viewport")); }
+    if viewport.is_null() {
+        return Err(RuntimeError::new("UInput has no viewport"));
+    }
     let binding = unsafe { ptr::addr_of!((*input).bindings[key as usize]).read_unaligned() };
     if binding.num < 0 || (binding.num > 0 && binding.data.is_null()) {
         return Err(RuntimeError::new("UInput binding has invalid FString storage"));
@@ -141,9 +186,7 @@ pub(crate) unsafe fn process(
                 |cursor, line, max| {
                     // SAFETY: command buffers are NUL-terminated TCHAR arrays and have
                     // the source fixed 256-unit output capacity.
-                    Ok({
-                        hp2_core::tokenize::parse_line(cursor.cast(), line.cast(), max, false)
-                    })
+                    Ok(hp2_core::tokenize::parse_line(cursor.cast(), line.cast(), max, false))
                 },
                 |cursor, token| {
                     // SAFETY: both command pointers are NUL-terminated TCHAR arrays.
@@ -155,14 +198,14 @@ pub(crate) unsafe fn process(
                         viewport.cast::<UViewport>(),
                         command,
                         &mut **output.borrow_mut(),
-                    ).map(|_| ())
+                    )
+                    .map(|_| ())
                 },
-                |input, command| { exec(access, input, command, &mut **output.borrow_mut()).map(|_| ()) },
+                |input, command| exec(access, input, command, &mut **output.borrow_mut()).map(|_| ()),
             )
         })
     }
 }
-
 
 const fn ascii_token<const N: usize>(text: &[u8]) -> [hp2_core::ansi::Tchar; N] {
     assert!(text.len() == N);
@@ -176,26 +219,37 @@ const fn ascii_token<const N: usize>(text: &[u8]) -> [hp2_core::ansi::Tchar; N] 
 }
 
 fn eq_ascii_case(units: &[u32], ascii: &[u8]) -> bool {
-    units.len() == ascii.len() && units.iter().zip(ascii).all(|(&a, &b)| {
-        a <= 127 && (a as u8).eq_ignore_ascii_case(&b)
-    })
+    units.len() == ascii.len()
+        && units.iter().zip(ascii).all(|(&a, &b)| a <= 127 && (a as u8).eq_ignore_ascii_case(&b))
 }
 
-unsafe fn find_key(access: CoreAccess<'_>, input: *mut UInput, wanted: &[u32]) -> RuntimeResult<Option<(usize, Vec<u32>)>> {
+unsafe fn find_key(
+    access: CoreAccess<'_>,
+    input: *mut UInput,
+    wanted: &[u32],
+) -> RuntimeResult<Option<(usize, Vec<u32>)>> {
     let enum_object = unsafe { (*input).input_keys.cast::<UEnum>() };
-    if enum_object.is_null() { return Err(RuntimeError::new("UInput key enum metadata is unavailable")); }
+    if enum_object.is_null() {
+        return Err(RuntimeError::new("UInput key enum metadata is unavailable"));
+    }
     let names = unsafe { (*enum_object).names };
     if names.num < 0 || names.max < names.num || (names.num > 0 && names.data.is_null()) {
         return Err(RuntimeError::new("UInput key enum names have invalid storage"));
     }
     for index in 0..names.num.min(255) as usize {
         let name = unsafe { names.data.cast::<FName>().add(index).read_unaligned() };
-        if name.index == 0 { continue; }
+        if name.index == 0 {
+            continue;
+        }
         let text = access.name_text(name.index)?;
-        let Some(suffix) = text.get(3..) else { continue; };
-        if suffix.len() == wanted.len() && suffix.iter().zip(wanted).all(|(&a, &b)| {
-            if a <= 127 && b <= 127 { (a as u8).eq_ignore_ascii_case(&(b as u8)) } else { a == b }
-        }) {
+        let Some(suffix) = text.get(3..) else {
+            continue;
+        };
+        if suffix.len() == wanted.len()
+            && suffix.iter().zip(wanted).all(|(&a, &b)| {
+                if a <= 127 && b <= 127 { (a as u8).eq_ignore_ascii_case(&(b as u8)) } else { a == b }
+            })
+        {
             return Ok(Some((index, suffix.to_vec())));
         }
     }
@@ -212,9 +266,13 @@ pub(crate) unsafe fn exec(
     mut command: *const u32,
     output: &mut crate::exec_output::ExecOutput<'_>,
 ) -> RuntimeResult<bool> {
-    if input.is_null() { return Err(RuntimeError::new("Null canonical UInput")); }
+    if input.is_null() {
+        return Err(RuntimeError::new("Null canonical UInput"));
+    }
     let viewport = unsafe { (*input).viewport.cast::<UViewport>() };
-    if viewport.is_null() { return Err(RuntimeError::new("UInput has no viewport")); }
+    if viewport.is_null() {
+        return Err(RuntimeError::new("UInput has no viewport"));
+    }
     let actor = unsafe { (*viewport).actor };
     let mut token = [0u32; 256];
 
@@ -232,49 +290,81 @@ pub(crate) unsafe fn exec(
     // through the ordinary viewport/engine command chain.
     {
         let mut cursor = command;
-        if unsafe { hp2_core::command::parse_command((&mut cursor as *mut *const u32).cast(), hp2_core::lit!("SET").as_ptr().cast()) } != 0 {
+        if unsafe {
+            hp2_core::command::parse_command(
+                (&mut cursor as *mut *const u32).cast(),
+                hp2_core::lit!("SET").as_ptr().cast(),
+            )
+        } != 0
+        {
             let mut class = [0u32; 256];
             let mut key = [0u32; 256];
-            let has_class = unsafe { hp2_core::tokenize::parse_token((&mut cursor as *mut *const u32).cast(), class.as_mut_ptr().cast(), 256, true) };
-            if has_class && eq_ascii_case(trim_nul(&class), b"Input")
-                && unsafe { hp2_core::tokenize::parse_token((&mut cursor as *mut *const u32).cast(), key.as_mut_ptr().cast(), 256, true) }
-                && let Some((index, canonical)) = unsafe { find_key(access, input, trim_nul(&key))? } {
-                    while unsafe { *cursor } == b' ' as u32 { cursor = unsafe { cursor.add(1) }; }
-                    let mut value = Vec::new();
-                    while unsafe { *cursor } != 0 {
-                        value.push(unsafe { *cursor });
-                        cursor = unsafe { cursor.add(1) };
-                    }
-                    // Allocate first, then publish through the canonical User cache.
-                    // On publication failure the live binding stays unchanged.
-                    let class = unsafe { (*input.cast::<UObject>()).class };
-                    let defaults = unsafe { access.default_object(class.cast())? }.cast::<UInput>();
-                    if defaults == input { return Err(RuntimeError::new("Cannot rebind an input class default")); }
-                    let mut replacement: TArrayRaw = unsafe { mem::zeroed() };
-                    let mut default_replacement: TArrayRaw = unsafe { mem::zeroed() };
-                    let mut terminated = value.clone();
-                    terminated.push(0);
-                    unsafe { access.assign_fstring(&raw mut replacement, &terminated)?; }
-                    if let Err(error) = unsafe { access.assign_fstring(&raw mut default_replacement, &terminated) } {
-                        unsafe { access.destroy_owned_fstring(&raw mut replacement)?; }
-                        return Err(error);
-                    }
-                    let changes = vec![("Engine.Input".chars().map(u32::from).collect(), canonical, value)];
-                    if let Err(error) = access.config_update_user_staged(&changes) {
-                        unsafe {
-                            access.destroy_owned_fstring(&raw mut replacement)?;
-                            access.destroy_owned_fstring(&raw mut default_replacement)?;
-                        }
-                        return Err(error);
-                    }
+            let has_class = unsafe {
+                hp2_core::tokenize::parse_token(
+                    (&mut cursor as *mut *const u32).cast(),
+                    class.as_mut_ptr().cast(),
+                    256,
+                    true,
+                )
+            };
+            if has_class
+                && eq_ascii_case(trim_nul(&class), b"Input")
+                && unsafe {
+                    hp2_core::tokenize::parse_token(
+                        (&mut cursor as *mut *const u32).cast(),
+                        key.as_mut_ptr().cast(),
+                        256,
+                        true,
+                    )
+                }
+                && let Some((index, canonical)) = unsafe { find_key(access, input, trim_nul(&key))? }
+            {
+                while unsafe { *cursor } == b' ' as u32 {
+                    cursor = unsafe { cursor.add(1) };
+                }
+                let mut value = Vec::new();
+                while unsafe { *cursor } != 0 {
+                    value.push(unsafe { *cursor });
+                    cursor = unsafe { cursor.add(1) };
+                }
+                // Allocate first, then publish through the canonical User cache.
+                // On publication failure the live binding stays unchanged.
+                let class = unsafe { (*input.cast::<UObject>()).class };
+                let defaults = unsafe { access.default_object(class.cast())? }.cast::<UInput>();
+                if defaults == input {
+                    return Err(RuntimeError::new("Cannot rebind an input class default"));
+                }
+                let mut replacement: TArrayRaw = unsafe { mem::zeroed() };
+                let mut default_replacement: TArrayRaw = unsafe { mem::zeroed() };
+                let mut terminated = value.clone();
+                terminated.push(0);
+                unsafe {
+                    access.assign_fstring(&raw mut replacement, &terminated)?;
+                }
+                if let Err(error) =
+                    unsafe { access.assign_fstring(&raw mut default_replacement, &terminated) }
+                {
                     unsafe {
-                        mem::swap(&mut (*input).bindings[index], &mut replacement);
-                        mem::swap(&mut (*defaults).bindings[index], &mut default_replacement);
+                        access.destroy_owned_fstring(&raw mut replacement)?;
+                    }
+                    return Err(error);
+                }
+                let changes = vec![("Engine.Input".chars().map(u32::from).collect(), canonical, value)];
+                if let Err(error) = access.config_update_user_staged(&changes) {
+                    unsafe {
                         access.destroy_owned_fstring(&raw mut replacement)?;
                         access.destroy_owned_fstring(&raw mut default_replacement)?;
                     }
-                    return Ok(true);
+                    return Err(error);
                 }
+                unsafe {
+                    mem::swap(&mut (*input).bindings[index], &mut replacement);
+                    mem::swap(&mut (*defaults).bindings[index], &mut default_replacement);
+                    access.destroy_owned_fstring(&raw mut replacement)?;
+                    access.destroy_owned_fstring(&raw mut default_replacement)?;
+                }
+                return Ok(true);
+            }
         }
     }
 
@@ -300,17 +390,25 @@ pub(crate) unsafe fn exec(
             };
         let property = if found {
             unsafe { find_input_property(access, actor, &token, "ByteProperty")? }
-        } else { ptr::null_mut() };
+        } else {
+            ptr::null_mut()
+        };
         if property.is_null() {
             return emit(output, b"Bad Button command");
         }
         let value = property.cast::<u8>();
         if action == 1 && binding_mode == 2 {
-            unsafe { *value ^= 0x80; }
+            unsafe {
+                *value ^= 0x80;
+            }
         } else if action == 1 {
-            unsafe { *value = 1; }
+            unsafe {
+                *value = 1;
+            }
         } else if action == 3 && binding_mode == 0 && unsafe { *value != 0 } {
-            unsafe { *value = 0; }
+            unsafe {
+                *value = 0;
+            }
         }
         return Ok(true);
     }
@@ -326,8 +424,12 @@ pub(crate) unsafe fn exec(
             };
         let property = if found {
             unsafe { find_input_property(access, actor, &token, "FloatProperty")? }
-        } else { ptr::null_mut() };
-        if property.is_null() { return emit(output, b"Bad Axis command"); }
+        } else {
+            ptr::null_mut()
+        };
+        if property.is_null() {
+            return emit(output, b"Bad Axis command");
+        }
         let mut speed = 1.0_f32;
         let mut speed_base = 0.0_f32;
         parse_float(command, hp2_core::lit!("SPEED="), &mut speed);
@@ -336,18 +438,26 @@ pub(crate) unsafe fn exec(
         let delta = unsafe { (*input).delta };
         let action = unsafe { (*input).action };
         if speed_base > 0.0 {
-            unsafe { *axis = (delta * speed_base).mul_add(speed, *axis); }
+            unsafe {
+                *axis = (delta * speed_base).mul_add(speed, *axis);
+            }
         } else if action == 4 {
-            unsafe { *axis = (0.01 * delta).mul_add(speed, *axis); }
+            unsafe {
+                *axis = (0.01 * delta).mul_add(speed, *axis);
+            }
         } else if action == 2 {
-            unsafe { *axis = delta.mul_add(speed, *axis); }
+            unsafe {
+                *axis = delta.mul_add(speed, *axis);
+            }
         }
         return Ok(true);
     }
     if matched!("KEYNAME") {
         let key = unsafe { hp2_core::ansi::atoi_checked(command.cast()).unwrap_or(0) };
         let enum_object = unsafe { (*input).input_keys.cast::<UEnum>() };
-        if enum_object.is_null() { return Err(RuntimeError::new("UInput key enum metadata is unavailable")); }
+        if enum_object.is_null() {
+            return Err(RuntimeError::new("UInput key enum metadata is unavailable"));
+        }
         let names = unsafe { (*enum_object).names };
         if key >= 0 && key < names.num && !names.data.is_null() {
             let name = unsafe { names.data.cast::<FName>().add(key as usize).read_unaligned() };
@@ -394,7 +504,9 @@ pub(crate) unsafe fn exec(
         if alias_name != 0 {
             for index in 0..40usize {
                 let alias = unsafe { &(*input).aliases[index] };
-                if i32::from_ne_bytes(alias.alias) != alias_name { continue; }
+                if i32::from_ne_bytes(alias.alias) != alias_name {
+                    continue;
+                }
                 if alias.command.num < 0 || (alias.command.num > 0 && alias.command.data.is_null()) {
                     return Err(RuntimeError::new("UInput alias has invalid command storage"));
                 }
@@ -403,11 +515,22 @@ pub(crate) unsafe fn exec(
                     crate::input::exec_input_commands_with(
                         input,
                         alias.command.data.cast(),
-                        |cursor, line, max| Ok(hp2_core::tokenize::parse_line(cursor.cast(), line.cast(), max, false)),
+                        |cursor, line, max| {
+                            Ok(hp2_core::tokenize::parse_line(cursor.cast(), line.cast(), max, false))
+                        },
                         |cursor, text| Ok(hp2_core::command::parse_command(cursor.cast(), text.cast()) != 0),
-                        |viewport, text| crate::camera_owner::exec(access, viewport.cast(), text, &mut **output.borrow_mut()).map(|_| ()),
+                        |viewport, text| {
+                            crate::camera_owner::exec(
+                                access,
+                                viewport.cast(),
+                                text,
+                                &mut **output.borrow_mut(),
+                            )
+                            .map(|_| ())
+                        },
                         |input, text| exec(access, input, text, &mut **output.borrow_mut()).map(|_| ()),
-                    ).map(|_| true)
+                    )
+                    .map(|_| true)
                 });
             }
         }
@@ -421,26 +544,34 @@ unsafe fn find_input_property(
     name: &[u32],
     class_name: &str,
 ) -> RuntimeResult<*mut u8> {
-    if actor.is_null() { return Ok(ptr::null_mut()); }
+    if actor.is_null() {
+        return Ok(ptr::null_mut());
+    }
     let actor_object = actor.cast::<UObject>();
     let actor_class = unsafe { (*actor_object).class };
     let name = access.intern(trim_nul(name), FindName::Find)?;
-    if name == 0 { return Ok(ptr::null_mut()); }
+    if name == 0 {
+        return Ok(ptr::null_mut());
+    }
     let property_class = access.native_class(class_name)?;
-    unsafe { with_input_variables(access, actor_class.cast(), |variables| {
-        let properties = ptr::addr_of!((*variables).properties).cast::<*mut UProperty>();
-        for index in 0..(*variables).count {
-            let property = properties.add(index as usize).read();
-            if i32::from_ne_bytes((*property.cast::<UObject>()).name) == name
-                && hp2_core::object_model::is_a(property.cast(), property_class.cast())
-            {
-                let offset = (*property).offset;
-                if offset < 0 { return Err(RuntimeError::new("Input actor property has a negative offset")); }
-                return Ok(actor.cast::<u8>().add(offset as usize));
+    unsafe {
+        with_input_variables(access, actor_class.cast(), |variables| {
+            let properties = ptr::addr_of!((*variables).properties).cast::<*mut UProperty>();
+            for index in 0..(*variables).count {
+                let property = properties.add(index as usize).read();
+                if i32::from_ne_bytes((*property.cast::<UObject>()).name) == name
+                    && hp2_core::object_model::is_a(property.cast(), property_class.cast())
+                {
+                    let offset = (*property).offset;
+                    if offset < 0 {
+                        return Err(RuntimeError::new("Input actor property has a negative offset"));
+                    }
+                    return Ok(actor.cast::<u8>().add(offset as usize));
+                }
             }
-        }
-        Ok(ptr::null_mut())
-    }) }
+            Ok(ptr::null_mut())
+        })
+    }
 }
 
 fn trim_nul(text: &[u32]) -> &[u32] {
@@ -448,8 +579,12 @@ fn trim_nul(text: &[u32]) -> &[u32] {
 }
 fn emit(output: &mut crate::exec_output::ExecOutput<'_>, text: &[u8]) -> RuntimeResult<bool> {
     let mut wide = [0u32; 64];
-    if text.len() > wide.len() { return Err(RuntimeError::new("Input Exec log message exceeds its fixed buffer")); }
-    for (target, byte) in wide.iter_mut().zip(text.iter()) { *target = u32::from(*byte); }
+    if text.len() > wide.len() {
+        return Err(RuntimeError::new("Input Exec log message exceeds its fixed buffer"));
+    }
+    for (target, byte) in wide.iter_mut().zip(text.iter()) {
+        *target = u32::from(*byte);
+    }
     output(&wide[..text.len()])?;
     Ok(true)
 }
@@ -461,13 +596,18 @@ fn emit_units(output: &mut crate::exec_output::ExecOutput<'_>, text: &[u32]) -> 
 }
 
 fn emit_wide(output: &mut crate::exec_output::ExecOutput<'_>, text: *const u32) -> RuntimeResult<bool> {
-    if text.is_null() { return Ok(true); }
+    if text.is_null() {
+        return Ok(true);
+    }
     let mut length = 0usize;
-    unsafe { while *text.add(length) != 0 { length += 1; } }
+    unsafe {
+        while *text.add(length) != 0 {
+            length += 1;
+        }
+    }
     output(unsafe { std::slice::from_raw_parts(text, length) })?;
     Ok(true)
 }
-
 
 fn parse_float(command: *const u32, key: &[u32], value: &mut f32) {
     let length = |_| Ok::<_, std::convert::Infallible>(key.len() - 1);
@@ -483,7 +623,6 @@ fn parse_float(command: *const u32, key: &[u32], value: &mut f32) {
         Err(never) => match never {},
     }
 }
-
 
 /// Runs the source `UInput::ResetInput` sequence against canonical Core records.
 ///
@@ -511,11 +650,7 @@ pub unsafe fn reset_input(access: CoreAccess<'_>, input: *mut UInput) -> Runtime
     }
 }
 
-unsafe fn reset_input_properties(
-    access: CoreAccess<'_>,
-    actor: *mut c_void,
-    kind: i32,
-) -> RuntimeResult<()> {
+unsafe fn reset_input_properties(access: CoreAccess<'_>, actor: *mut c_void, kind: i32) -> RuntimeResult<()> {
     if actor.is_null() {
         return Err(RuntimeError::new("UInput viewport has no actor"));
     }
@@ -629,14 +764,17 @@ unsafe fn with_input_variables<T>(
     if class.is_null() {
         return Err(RuntimeError::new("Input actor has no reflected class"));
     }
-    let state = access.owner_context::<crate::core_owner::EngineState>()
+    let state = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Canonical input has no Engine cache owner"))?;
     let id = hp2_core::cache_id::frame(0x1f, unsafe { (*class.cast::<UObject>()).index } as u32);
     let cached = {
-        let mut cache = state.cache.try_borrow_mut()
+        let mut cache = state
+            .cache
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("Canonical input cache is already borrowed"))?;
-        let cache = cache.as_mut()
-            .ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
+        let cache =
+            cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
         unsafe { cache.get(access, id, 16) }
     };
     let (data, item) = if let Some(cached) = cached {
@@ -644,21 +782,30 @@ unsafe fn with_input_variables<T>(
     } else {
         let property_class = access.native_class("Core.Property")?;
         let mut count = 0usize;
-        unsafe { for_each_input_property(class.cast(), property_class, |_| count += 1); }
+        unsafe {
+            for_each_input_property(class.cast(), property_class, |_| count += 1);
+        }
         let size = mem::size_of::<crate::input::InputVarCache>()
-            .checked_add(count.checked_mul(mem::size_of::<*mut c_void>())
-                .ok_or_else(|| RuntimeError::new("Canonical input cache size overflow"))?)
+            .checked_add(
+                count
+                    .checked_mul(mem::size_of::<*mut c_void>())
+                    .ok_or_else(|| RuntimeError::new("Canonical input cache size overflow"))?,
+            )
             .and_then(|size| i32::try_from(size).ok())
             .ok_or_else(|| RuntimeError::new("Canonical input cache exceeds INT size"))?;
         let (data, item) = {
-            let mut cache = state.cache.try_borrow_mut()
+            let mut cache = state
+                .cache
+                .try_borrow_mut()
                 .map_err(|_| RuntimeError::new("Canonical input cache is already borrowed"))?;
-            let cache = cache.as_mut()
-                .ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
+            let cache =
+                cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
             unsafe { cache.create(access, id, size, 16, 0)? }
         };
         let variables = data.cast::<crate::input::InputVarCache>();
-        unsafe { (*variables).count = count as i32; }
+        unsafe {
+            (*variables).count = count as i32;
+        }
         let properties = unsafe { ptr::addr_of_mut!((*variables).properties).cast::<*mut c_void>() };
         let mut index = 0;
         unsafe {
@@ -673,10 +820,12 @@ unsafe fn with_input_variables<T>(
     // Keep the item locked, not the RefCell borrowed, through that execution.
     let result = operation(data.cast());
     let unlock = (|| {
-        let mut cache = state.cache.try_borrow_mut()
+        let mut cache = state
+            .cache
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("Canonical input cache is already borrowed"))?;
-        let cache = cache.as_mut()
-            .ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
+        let cache =
+            cache.as_mut().ok_or_else(|| RuntimeError::new("Canonical input cache is unavailable"))?;
         unsafe { cache.unlock(access, item) }
     })();
     result.and_then(|value| unlock.map(|()| value))
@@ -710,38 +859,33 @@ pub(crate) unsafe fn read_input(
 
     let class = unsafe { (*actor.cast::<UObject>()).class };
     let float_class = access.native_class("Core.FloatProperty")?;
-    unsafe { with_input_variables(access, class.cast(), |variables| {
-        if delta_seconds != -1.0 {
-            let category = access.intern_str("Log", FindName::Add)?;
-            let mut output = |text: &[u32]| access.emit_log(category, text);
-            for key in 0..crate::input::IK_MAX {
-                if (*input).key_down_table[key as usize] != 0 {
-                    process(
-                        access,
-                        input,
-                        key,
-                        crate::input::IST_HOLD,
-                        delta_seconds,
-                        &mut output,
-                    )?;
+    unsafe {
+        with_input_variables(access, class.cast(), |variables| {
+            if delta_seconds != -1.0 {
+                let category = access.intern_str("Log", FindName::Add)?;
+                let mut output = |text: &[u32]| access.emit_log(category, text);
+                for key in 0..crate::input::IK_MAX {
+                    if (*input).key_down_table[key as usize] != 0 {
+                        process(access, input, key, crate::input::IST_HOLD, delta_seconds, &mut output)?;
+                    }
                 }
             }
-        }
 
-        let properties = ptr::addr_of!((*variables).properties).cast::<*mut UProperty>();
-        let scale = if delta_seconds != -1.0 { 20.0_f32 / delta_seconds } else { 0.0 };
-        for index in 0..(*variables).count {
-            let property = properties.add(index as usize).read();
-            if hp2_core::object_model::is_a(property.cast(), float_class.cast()) {
-                let offset = (*property).offset;
-                let actor = (*viewport).actor;
-                let axis = actor.cast::<u8>().offset(offset as isize).cast::<f32>();
-                let value = axis.read_unaligned();
-                axis.write_unaligned(value * scale);
+            let properties = ptr::addr_of!((*variables).properties).cast::<*mut UProperty>();
+            let scale = if delta_seconds != -1.0 { 20.0_f32 / delta_seconds } else { 0.0 };
+            for index in 0..(*variables).count {
+                let property = properties.add(index as usize).read();
+                if hp2_core::object_model::is_a(property.cast(), float_class.cast()) {
+                    let offset = (*property).offset;
+                    let actor = (*viewport).actor;
+                    let axis = actor.cast::<u8>().offset(offset as isize).cast::<f32>();
+                    let value = axis.read_unaligned();
+                    axis.write_unaligned(value * scale);
+                }
             }
-        }
-        Ok(())
-    }) }
+            Ok(())
+        })
+    }
 }
 
 /// Implements `APlayerPawn::ZeroInputFloats` over Core's reflected class chain.
@@ -749,10 +893,7 @@ pub(crate) unsafe fn read_input(
 /// # Safety
 /// `pawn` is a live canonical AActor whose reflected class metadata and
 /// property offsets remain valid for this call.
-pub(crate) unsafe fn zero_input_floats(
-    access: CoreAccess<'_>,
-    pawn: *mut AActor,
-) -> RuntimeResult<()> {
+pub(crate) unsafe fn zero_input_floats(access: CoreAccess<'_>, pawn: *mut AActor) -> RuntimeResult<()> {
     if pawn.is_null() {
         return Err(RuntimeError::new("Null canonical pawn in ZeroInputFloats"));
     }
@@ -771,22 +912,22 @@ pub(crate) unsafe fn zero_input_floats(
                 {
                     let offset = unsafe { ptr::addr_of!((*property).offset).read_unaligned() };
                     let value = { pawn.cast::<u8>().wrapping_offset(offset as isize).cast::<f32>() };
-                    unsafe { value.write_unaligned(0.0); }
+                    unsafe {
+                        value.write_unaligned(0.0);
+                    }
                 }
             }
             field = unsafe { ptr::addr_of!((*field.cast::<UField>()).next).read_unaligned() };
         }
-        structure = unsafe { ptr::addr_of!((*structure.cast::<hp2_abi::engine::generated::UField>()).super_field).read_unaligned().cast() };
+        structure = unsafe {
+            ptr::addr_of!((*structure.cast::<hp2_abi::engine::generated::UField>()).super_field)
+                .read_unaligned()
+                .cast()
+        };
     }
     Ok(())
 }
 
-#[cfg(all(test, feature = "compiled-script-catalog"))]
-#[path = "input_owner_set_binding_tests.rs"]
-mod set_binding_tests;
-#[cfg(all(test, feature = "compiled-script-catalog"))]
-#[path = "input_owner_vm_binding_tests.rs"]
-mod vm_binding_tests;
 #[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_gameplay_tests.rs"]
 mod gameplay_tests;
@@ -796,6 +937,12 @@ mod inversion_tests;
 #[cfg(all(test, feature = "compiled-script-catalog"))]
 #[path = "input_owner_inversion_vm_tests.rs"]
 mod inversion_vm_tests;
+#[cfg(all(test, feature = "compiled-script-catalog"))]
+#[path = "input_owner_set_binding_tests.rs"]
+mod set_binding_tests;
+#[cfg(all(test, feature = "compiled-script-catalog"))]
+#[path = "input_owner_vm_binding_tests.rs"]
+mod vm_binding_tests;
 
 #[cfg(all(test, feature = "compiled-script-catalog"))]
 mod render_host_contracts {
@@ -807,14 +954,13 @@ mod render_host_contracts {
         let owner = crate::render_owner::render_test_support::owner("input-variable-cache");
         let access = owner.access();
         let state = access.owner_context::<crate::core_owner::EngineState>().unwrap();
-        state.cache.borrow_mut().as_mut().unwrap()
-            .initialize_in_place(access, 1024 * 1024, 512, 0).unwrap();
+        state.cache.borrow_mut().as_mut().unwrap().initialize_in_place(access, 1024 * 1024, 512, 0).unwrap();
         let actor = crate::render_owner::render_test_support::construct(access, "Engine.Camera")
             .cast::<APlayerPawn>();
         let mut viewport_storage: UViewport = unsafe { mem::zeroed() };
         let viewport = &raw mut viewport_storage;
-        let input = crate::render_owner::render_test_support::construct(access, "Engine.Input")
-            .cast::<UInput>();
+        let input =
+            crate::render_owner::render_test_support::construct(access, "Engine.Input").cast::<UInput>();
         unsafe {
             (*viewport).actor = actor.cast();
             (*viewport).input = input.cast();
@@ -835,7 +981,8 @@ mod render_host_contracts {
                 assert_eq!(axis.cast::<f32>(), ptr::addr_of_mut!((*actor).a_forward));
                 axis.cast::<f32>().write(4.0);
                 Ok(())
-            }).unwrap();
+            })
+            .unwrap();
             let failed: RuntimeResult<()> = with_input_variables(access, class.cast(), |_| {
                 Err(RuntimeError::new("input binding failure"))
             });

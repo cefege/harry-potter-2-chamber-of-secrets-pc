@@ -10,9 +10,7 @@ use std::ffi::c_void;
 use std::ptr;
 
 use hp2_abi::FVector;
-use hp2_abi::engine::generated::{
-    AActor, ANavigationPoint, APawn, FName, FReachSpec, FRotator, ULevel,
-};
+use hp2_abi::engine::generated::{AActor, ANavigationPoint, APawn, FName, FReachSpec, FRotator, ULevel};
 
 use crate::actor;
 use crate::reach::{bot_only_path, combine, less_equal, monster_path};
@@ -72,18 +70,11 @@ pub unsafe fn spec_for(level: *mut ULevel, start: *mut ANavigationPoint, end: *m
 /// # Safety
 /// `level` must be live. `spec_array` must have 16 writable entries, each -1
 /// or a valid reach-spec index of `level`.
-pub unsafe fn insert_reach_spec(
-    level: *mut ULevel,
-    spec_array: *mut i32,
-    spec: *const FReachSpec,
-) -> i32 {
+pub unsafe fn insert_reach_spec(level: *mut ULevel, spec_array: *mut i32, spec: *const FReachSpec) -> i32 {
     unsafe {
         let arr = std::slice::from_raw_parts_mut(spec_array, PATH_SLOTS);
         let mut n = 0usize;
-        while n < PATH_SLOTS
-            && arr[n] != -1
-            && (*spec_at(level, arr[n])).distance > (*spec).distance
-        {
+        while n < PATH_SLOTS && arr[n] != -1 && (*spec_at(level, arr[n])).distance > (*spec).distance {
             n += 1;
         }
         let mut pos = n as i32;
@@ -139,8 +130,7 @@ pub unsafe fn prune(level: *mut ULevel, node: *mut ANavigationPoint) -> i32 {
                     let mut storage = std::mem::MaybeUninit::<FReachSpec>::uninit();
                     let alternate_path = storage.as_mut_ptr();
                     combine(part1, part2, alternate_path);
-                    if ((*straight_path).distance as f32 * 1.2f32
-                        >= (*alternate_path).distance as f32)
+                    if ((*straight_path).distance as f32 * 1.2f32 >= (*alternate_path).distance as f32)
                         && (less_equal(alternate_path, straight_path) != 0
                             || bot_only_path(straight_path) != 0
                             || monster_path(alternate_path) != 0)
@@ -231,8 +221,7 @@ pub struct Hp2PathServices {
         out: *mut *mut c_void,
     ) -> i32,
     /// `ULevel::GetLevelInfo()->NavigationPointList`.
-    pub navigation_point_list:
-        unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub navigation_point_list: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `ULevel::Actors.Num()`.
     pub actor_count: unsafe extern "C" fn(level: *mut c_void) -> i32,
     /// `ULevel::Actors(i)`.
@@ -244,17 +233,14 @@ pub struct Hp2PathServices {
     /// Read the FName index (kind 1: LiftCenter, kind 2: LiftExit).
     pub lift_tag: unsafe extern "C" fn(actor: *mut c_void, kind: i32) -> i32,
     /// `((ATeleporter*)node)->URL == *actor->Tag`.
-    pub teleporter_match:
-        unsafe extern "C" fn(node: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
+    pub teleporter_match: unsafe extern "C" fn(node: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
     /// `((AWarpZoneMarker*)node)->markedWarpZone->OtherSideURL ==
     /// *((AWarpZoneMarker*)actor)->markedWarpZone->ThisTag`.
-    pub warp_zone_match:
-        unsafe extern "C" fn(node: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
+    pub warp_zone_match: unsafe extern "C" fn(node: *mut c_void, actor: *mut c_void, out: *mut i32) -> i32,
     /// `node->bOneWayPath`.
     pub node_one_way: unsafe extern "C" fn(node: *mut c_void) -> i32,
     /// `ULevel::ReachSpecs.AddItem(spec)`; returns the new index.
-    pub reach_spec_add:
-        unsafe extern "C" fn(level: *mut c_void, spec: *const c_void, out: *mut i32) -> i32,
+    pub reach_spec_add: unsafe extern "C" fn(level: *mut c_void, spec: *const c_void, out: *mut i32) -> i32,
     /// `debugf(TEXT("WARNING: %s and %s may be too close!"), actor, node)`.
     pub warn_too_close: unsafe extern "C" fn(actor: *mut c_void, node: *mut c_void) -> i32,
 }
@@ -271,8 +257,7 @@ pub struct Hp2PathScoutServices {
     pub set_actor_zone: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
     pub far_move_actor:
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, i32, i32, *mut i32) -> i32,
-    pub move_actor:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void) -> i32,
+    pub move_actor: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void) -> i32,
     pub point_reachable: unsafe extern "C" fn(*mut c_void, *const c_void, *mut i32) -> i32,
     pub single_line_check: unsafe extern "C" fn(
         *mut c_void,
@@ -512,18 +497,13 @@ pub unsafe fn build_paths(
 }
 
 /// Fallible traversal callback retained for the C++ member entry point.
-pub type Hp2PathPass2From =
-    unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, f32) -> i32;
+pub type Hp2PathPass2From = unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, f32) -> i32;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct PathScoutThrown(pub i32);
 
 fn scout_status(status: i32) -> Result<(), PathScoutThrown> {
-    if status == 0 {
-        Ok(())
-    } else {
-        Err(PathScoutThrown(status))
-    }
+    if status == 0 { Ok(()) } else { Err(PathScoutThrown(status)) }
 }
 
 unsafe fn actor_services() -> Result<actor::Hp2ActorServices, PathScoutThrown> {
@@ -549,14 +529,7 @@ unsafe fn scout_far_move(
 ) -> Result<i32, PathScoutThrown> {
     let mut result = 0;
     scout_status(unsafe {
-        (svc.far_move_actor)(
-            level,
-            scout.cast(),
-            ptr::from_ref(&dest).cast(),
-            0,
-            no_check,
-            &mut result,
-        )
+        (svc.far_move_actor)(level, scout.cast(), ptr::from_ref(&dest).cast(), 0, no_check, &mut result)
     })?;
     Ok(result)
 }
@@ -630,11 +603,7 @@ pub unsafe fn find_scout_start(
             scout_status((svc.placement_failed)(1))?;
             return Ok(0);
         }
-        let down = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -50.0,
-        };
+        let down = FVector { x: 0.0, y: 0.0, z: -50.0 };
         let mut hit = scout_hit();
         hit.normal.z = 0.0;
         let mut iterations = 0;
@@ -647,10 +616,8 @@ pub unsafe fn find_scout_start(
             ))?;
             if hit.time < 1.0 && hit.normal.z < 0.7 {
                 let old_normal = hit.normal;
-                let mut delta = vec::scale(
-                    vec::sub(down, vec::scale(hit.normal, dot(down, hit.normal))),
-                    1.0 - hit.time,
-                );
+                let mut delta =
+                    vec::scale(vec::sub(down, vec::scale(hit.normal, dot(down, hit.normal))), 1.0 - hit.time);
                 if dot(delta, down) >= 0.0 {
                     scout_status((svc.move_actor)(
                         level,
@@ -701,12 +668,7 @@ pub unsafe fn test_paths_from(
 ) -> Result<(), PathScoutThrown> {
     unsafe {
         test_paths_from_with(svc, level, scout, start, |start, direction, turn| {
-            scout_status(pass2(
-                builder,
-                ptr::from_ref(&start).cast(),
-                ptr::from_ref(&direction).cast(),
-                turn,
-            ))
+            scout_status(pass2(builder, ptr::from_ref(&start).cast(), ptr::from_ref(&direction).cast(), turn))
         })
     }
 }
@@ -721,27 +683,11 @@ unsafe fn test_paths_from_with(
     unsafe {
         if (find_scout_start(svc, level, scout, start)? == 0
             || ((*scout).base.location.z - start.z).abs() > (*scout).base.collision_height)
-            && find_scout_start(
-                svc,
-                level,
-                scout,
-                vec::add(
-                    start,
-                    FVector {
-                        x: 0.0,
-                        y: 0.0,
-                        z: 20.0,
-                    },
-                ),
-            )? == 0
+            && find_scout_start(svc, level, scout, vec::add(start, FVector { x: 0.0, y: 0.0, z: 20.0 }))? == 0
         {
             return Ok(());
         }
-        let mut direction = FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut direction = FVector { x: 1.0, y: 0.0, z: 0.0 };
         let mut turn = 1.0;
         let mut radius = 18.0;
         while radius >= 18.0 {
@@ -791,9 +737,7 @@ pub unsafe fn test_reach(
         scout_far_move(svc, level, scout, start, 0)?;
         (*scout).base.physics = 1; // PHYS_Walking
         let mut result = 0;
-        scout_status({
-            (svc.point_reachable)(scout.cast(), ptr::from_ref(&end).cast(), &mut result)
-        })?;
+        scout_status((svc.point_reachable)(scout.cast(), ptr::from_ref(&end).cast(), &mut result))?;
         scout_far_move(svc, level, scout, old_location, 1)?;
         Ok(result)
     }
@@ -815,16 +759,9 @@ pub unsafe fn test_walk(
     unsafe {
         let old_location = (*scout).base.location;
         let reach = crate::pawn_reach::published_services().map_err(PathScoutThrown)?;
-        let result = crate::pawn::walk_move(
-            &reach.pawn,
-            scout,
-            direction,
-            hit,
-            ptr::null_mut(),
-            threshold,
-            adjust,
-        )
-        .map_err(PathScoutThrown)?;
+        let result =
+            crate::pawn::walk_move(&reach.pawn, scout, direction, hit, ptr::null_mut(), threshold, adjust)
+                .map_err(PathScoutThrown)?;
         if result == 1 {
             let start = (*scout).base.location;
             let end = vec::sub(
@@ -835,11 +772,7 @@ pub unsafe fn test_walk(
                     z: (*scout).base.collision_height + (*scout).max_step_height + 4.0,
                 },
             );
-            let extent = FVector {
-                x: 16.0,
-                y: 16.0,
-                z: 1.0,
-            };
+            let extent = FVector { x: 16.0, y: 16.0, z: 1.0 };
             scout_status((svc.single_line_check)(
                 level,
                 scout.cast(),
@@ -872,12 +805,8 @@ pub unsafe fn find_blocking_normal(
     unsafe {
         let mut hit = scout_hit();
         let mut extent = vec::zero();
-        actor::get_cylinder_extent(
-            &actor_services()?,
-            scout.cast(),
-            ptr::from_mut(&mut extent).cast(),
-        )
-        .map_err(PathScoutThrown)?;
+        actor::get_cylinder_extent(&actor_services()?, scout.cast(), ptr::from_mut(&mut extent).cast())
+            .map_err(PathScoutThrown)?;
         let start = (*scout).base.location;
         let end = vec::sub(start, vec::scale(*normal, 16.0));
         scout_status((svc.single_line_check)(
@@ -893,18 +822,10 @@ pub unsafe fn find_blocking_normal(
             return Ok(());
         }
         let destination = vec::sub((*scout).base.location, vec::scale(*normal, 16.0));
-        let down = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: -(*scout).max_step_height,
-        };
+        let down = FVector { x: 0.0, y: 0.0, z: -(*scout).max_step_height };
         let end = vec::add(destination, down);
-        actor::get_cylinder_extent(
-            &actor_services()?,
-            scout.cast(),
-            ptr::from_mut(&mut extent).cast(),
-        )
-        .map_err(PathScoutThrown)?;
+        actor::get_cylinder_extent(&actor_services()?, scout.cast(), ptr::from_mut(&mut extent).cast())
+            .map_err(PathScoutThrown)?;
         scout_status((svc.single_line_check)(
             level,
             scout.cast(),
@@ -917,12 +838,8 @@ pub unsafe fn find_blocking_normal(
             return Ok(());
         }
         let start = vec::add(destination, down);
-        actor::get_cylinder_extent(
-            &actor_services()?,
-            scout.cast(),
-            ptr::from_mut(&mut extent).cast(),
-        )
-        .map_err(PathScoutThrown)?;
+        actor::get_cylinder_extent(&actor_services()?, scout.cast(), ptr::from_mut(&mut extent).cast())
+            .map_err(PathScoutThrown)?;
         let end = vec::add((*scout).base.location, down);
         scout_status((svc.single_line_check)(
             level,
@@ -986,19 +903,12 @@ pub unsafe fn define_paths(
                     continue;
                 }
                 let mut same_class = 0;
-                scout_status((svc.actor_same_class)(
-                    actor2.cast(),
-                    actor1.cast(),
-                    &mut same_class,
-                ))?;
-                if same_class == 0
-                    && !definition_class(svc, actor2.cast(), PCLASS_BASE_STATION, true)?
-                {
+                scout_status((svc.actor_same_class)(actor2.cast(), actor1.cast(), &mut same_class))?;
+                if same_class == 0 && !definition_class(svc, actor2.cast(), PCLASS_BASE_STATION, true)? {
                     continue;
                 }
 
-                let distance =
-                    vec::size_squared(vec::sub((*actor2).location, (*actor1).location)).sqrt();
+                let distance = vec::size_squared(vec::sub((*actor2).location, (*actor1).location)).sqrt();
                 if current_actor.is_null() {
                     current_actor = actor2;
                     current_distance = distance;
@@ -1063,11 +973,7 @@ unsafe fn definition_class(
     by_name: bool,
 ) -> Result<bool, PathScoutThrown> {
     let mut result = 0;
-    let query = if by_name {
-        svc.actor_class_name_is
-    } else {
-        svc.actor_is_a
-    };
+    let query = if by_name { svc.actor_class_name_is } else { svc.actor_is_a };
     scout_status(unsafe { query(actor, kind, &mut result) })?;
     Ok(result != 0)
 }
@@ -1099,11 +1005,7 @@ unsafe fn unsafe_add_path_spec(
 ///
 /// # Safety
 /// `actor` must be non-null and live.
-unsafe fn is_a<T>(
-    svc: &Hp2PathServices,
-    actor: *mut T,
-    kind: i32,
-) -> Result<bool, PathScoutThrown> {
+unsafe fn is_a<T>(svc: &Hp2PathServices, actor: *mut T, kind: i32) -> Result<bool, PathScoutThrown> {
     let mut result = 0;
     scout_status(unsafe { (svc.actor_is_a)(actor.cast(), kind, &mut result) })?;
     Ok(result != 0)
@@ -1163,8 +1065,7 @@ pub unsafe fn add_vis_no_reach(
         let mut path = first.cast::<ANavigationPoint>();
         while !path.is_null() {
             let distsq = vec::size_squared(vec::sub((*start).location, (*path).base.location));
-            if !is_a(svc, path, PCLASS_LIFT_CENTER)? && path != node && distsq < 4000000.0 && i < 16
-            {
+            if !is_a(svc, path, PCLASS_LIFT_CENTER)? && path != node && distsq < 4000000.0 && i < 16 {
                 let mut hit = ptr::null_mut();
                 scout_status((svc.single_line_hit_actor)(
                     lvl,
@@ -1277,16 +1178,9 @@ pub unsafe fn add_reach_specs(
                 let actor = graph_actor(svc, lvl, i)?;
                 i += 1;
                 if is_a(svc, start, PCLASS_TELEPORTER)? {
-                    if !actor.is_null()
-                        && is_a(svc, actor, PCLASS_TELEPORTER)?
-                        && actor != start.cast()
-                    {
+                    if !actor.is_null() && is_a(svc, actor, PCLASS_TELEPORTER)? && actor != start.cast() {
                         let mut matched = 0;
-                        scout_status((svc.teleporter_match)(
-                            start.cast(),
-                            actor.cast(),
-                            &mut matched,
-                        ))?;
+                        scout_status((svc.teleporter_match)(start.cast(), actor.cast(), &mut matched))?;
                         found = matched != 0;
                     }
                 } else if !actor.is_null()
@@ -1294,11 +1188,7 @@ pub unsafe fn add_reach_specs(
                     && actor != start.cast()
                 {
                     let mut matched = 0;
-                    scout_status((svc.warp_zone_match)(
-                        start.cast(),
-                        actor.cast(),
-                        &mut matched,
-                    ))?;
+                    scout_status((svc.warp_zone_match)(start.cast(), actor.cast(), &mut matched))?;
                     found = matched != 0;
                 }
 
@@ -1361,11 +1251,7 @@ pub unsafe fn add_reach_specs(
 
 /// `FRotator::Vector()` through the engine services table.
 fn rotator_vector(engine: &Hp2EngineServices, rot: *const FRotator) -> FVector {
-    let mut out = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let mut out = FVector { x: 0.0, y: 0.0, z: 0.0 };
     // SAFETY: `rot` is a live FRotator; `out` is a valid FVector destination.
     unsafe { (engine.rotator_vector)(rot.cast(), ptr::addr_of_mut!(out).cast()) };
     out
@@ -1406,10 +1292,7 @@ unsafe fn creation_actor(
     Ok(actor.cast())
 }
 
-unsafe fn live_nav(
-    svc: &Hp2PathScoutServices,
-    node: *mut ANavigationPoint,
-) -> Result<bool, PathScoutThrown> {
+unsafe fn live_nav(svc: &Hp2PathScoutServices, node: *mut ANavigationPoint) -> Result<bool, PathScoutThrown> {
     unsafe {
         Ok(!node.is_null()
             && !(*node.cast::<AActor>()).b_delete_me()
@@ -1443,12 +1326,7 @@ unsafe fn creation_line(
 ) -> Result<bool, PathScoutThrown> {
     let mut result = 0;
     scout_status(unsafe {
-        (svc.fast_line)(
-            level,
-            ptr::from_ref(&a).cast(),
-            ptr::from_ref(&b).cast(),
-            &mut result,
-        )
+        (svc.fast_line)(level, ptr::from_ref(&a).cast(), ptr::from_ref(&b).cast(), &mut result)
     })?;
     Ok(result != 0)
 }
@@ -1463,10 +1341,7 @@ unsafe fn forward_path(
             return Ok(true);
         }
         let mut direction = vec::zero();
-        scout_status((svc.rotation_vector)(
-            node.cast(),
-            ptr::from_mut(&mut direction).cast(),
-        ))?;
+        scout_status((svc.rotation_vector)(node.cast(), ptr::from_mut(&mut direction).cast()))?;
         Ok(dot(vec::sub(end, (*node).base.location), direction) > 0.0)
     }
 }
@@ -1484,11 +1359,7 @@ unsafe fn creation_reachable(
     unsafe {
         (*scout).base.physics = 1;
         let mut result = 0;
-        scout_status((svc.point_reachable)(
-            scout.cast(),
-            ptr::from_ref(&end).cast(),
-            &mut result,
-        ))?;
+        scout_status((svc.point_reachable)(scout.cast(), ptr::from_ref(&end).cast(), &mut result))?;
         Ok(result != 0)
     }
 }
@@ -1508,25 +1379,13 @@ pub unsafe fn new_path(
             spot.z = spot.z + 48.0 - (*scout).base.collision_height;
         }
         let mut actor = ptr::null_mut();
-        scout_status((svc.spawn_path)(
-            level,
-            ptr::from_ref(&spot).cast(),
-            &mut actor,
-        ))?;
+        scout_status((svc.spawn_path)(level, ptr::from_ref(&spot).cast(), &mut actor))?;
         let node = actor.cast::<ANavigationPoint>();
         if node.is_null() {
             creation_log(svc, 0, node, ptr::null_mut(), 0.0, 0.0, 0.0)?;
             return Ok(node);
         }
-        creation_log(
-            svc,
-            1,
-            node,
-            ptr::null_mut(),
-            (*node).base.location.x,
-            (*node).base.location.y,
-            0.0,
-        )?;
+        creation_log(svc, 1, node, ptr::null_mut(), (*node).base.location.x, (*node).base.location.y, 0.0)?;
         (svc.set_auto_built)(node.cast());
         (*node).paths.fill(-1);
         (*node).upstream_paths.fill(-1);
@@ -1552,8 +1411,7 @@ pub unsafe fn create_paths(
         while i < (svc.actor_count)(level) {
             let node = creation_actor(svc, level, i)?;
             if !node.is_null()
-                && (scout_is_a(svc, node.cast(), 8)?
-                    || scout_is_a(svc, node.cast(), PCLASS_PLAYER_START)?)
+                && (scout_is_a(svc, node.cast(), 8)? || scout_is_a(svc, node.cast(), PCLASS_PLAYER_START)?)
             {
                 creation_log(creation, 2, node, ptr::null_mut(), 0.0, 0.0, 0.0)?;
                 if !(*node).b_end_point() {
@@ -1572,8 +1430,7 @@ pub unsafe fn create_paths(
             }
             i += 1;
         }
-        actor::set_collision_size(&actor_services()?, scout.cast(), 18.0, 39.0)
-            .map_err(PathScoutThrown)?;
+        actor::set_collision_size(&actor_services()?, scout.cast(), 18.0, 39.0).map_err(PathScoutThrown)?;
         i = 0;
         while i < (svc.actor_count)(level) {
             let node = creation_actor(svc, level, i)?;
@@ -1584,45 +1441,25 @@ pub unsafe fn create_paths(
                     if valid_node(svc, node.cast(), node2.cast())? != 0
                         && distance_sq((*node).base.location, (*node2).base.location) < 16384.0
                         && forward_path(creation, node, (*node2).base.location)?
-                        && creation_line(
-                            creation,
-                            level,
-                            (*node).base.location,
-                            (*node2).base.location,
-                        )?
+                        && creation_line(creation, level, (*node).base.location, (*node2).base.location)?
                     {
                         creation_log(creation, 4, node, node2, 0.0, 0.0, 0.0)?;
-                        if test_reach(
-                            svc,
-                            level,
-                            scout,
-                            (*node).base.location,
-                            (*node2).base.location,
-                        )? != 0
+                        if test_reach(svc, level, scout, (*node).base.location, (*node2).base.location)? != 0
                         {
                             let mut found_diff = false;
                             let mut must_not_avg = false;
-                            let avg = vec::scale(
-                                vec::add((*node).base.location, (*node2).base.location),
-                                0.5,
-                            );
+                            let avg =
+                                vec::scale(vec::add((*node).base.location, (*node2).base.location), 0.5);
                             let mut k = 0;
                             while k < (svc.actor_count)(level) {
                                 let node3 = creation_actor(svc, level, k)?;
                                 if valid_node(svc, node.cast(), node3.cast())? != 0
                                     && node3 != node2
-                                    && distance_sq((*node).base.location, (*node3).base.location)
-                                        < 640000.0
-                                    && distance_sq((*node2).base.location, (*node3).base.location)
-                                        < 640000.0
+                                    && distance_sq((*node).base.location, (*node3).base.location) < 640000.0
+                                    && distance_sq((*node2).base.location, (*node3).base.location) < 640000.0
                                 {
-                                    actor::set_collision_size(
-                                        &actor_services()?,
-                                        scout.cast(),
-                                        18.0,
-                                        39.0,
-                                    )
-                                    .map_err(PathScoutThrown)?;
+                                    actor::set_collision_size(&actor_services()?, scout.cast(), 18.0, 39.0)
+                                        .map_err(PathScoutThrown)?;
                                     if creation_line(
                                         creation,
                                         level,
@@ -1658,22 +1495,11 @@ pub unsafe fn create_paths(
                                             }
                                         }
                                     }
-                                    if found_diff
-                                        && (creation.auto_built)(node2.cast()) != 0
-                                        && !must_not_avg
+                                    if found_diff && (creation.auto_built)(node2.cast()) != 0 && !must_not_avg
                                     {
-                                        if creation_line(
-                                            creation,
-                                            level,
-                                            avg,
-                                            (*node3).base.location,
-                                        )? && test_reach(
-                                            svc,
-                                            level,
-                                            scout,
-                                            avg,
-                                            (*node3).base.location,
-                                        )? != 0
+                                        if creation_line(creation, level, avg, (*node3).base.location)?
+                                            && test_reach(svc, level, scout, avg, (*node3).base.location)?
+                                                != 0
                                         {
                                             found_diff = false;
                                         }
@@ -1706,24 +1532,12 @@ pub unsafe fn create_paths(
                             }
                             if !found_diff {
                                 let break_out = (creation.auto_built)(node2.cast()) == 0;
-                                let (keeper, removed) = if break_out {
-                                    (node2, node)
-                                } else {
-                                    (node, node2)
-                                };
+                                let (keeper, removed) = if break_out { (node2, node) } else { (node, node2) };
                                 creation_log(creation, 5, removed, ptr::null_mut(), 0.0, 0.0, 0.0)?;
                                 scout_status((creation.destroy_actor)(level, removed.cast()))?;
                                 if !must_not_avg {
                                     (*keeper).base.location = avg;
-                                    creation_log(
-                                        creation,
-                                        6,
-                                        keeper,
-                                        ptr::null_mut(),
-                                        avg.x,
-                                        avg.y,
-                                        0.0,
-                                    )?;
+                                    creation_log(creation, 6, keeper, ptr::null_mut(), avg.x, avg.y, 0.0)?;
                                 }
                                 if break_out {
                                     break;
@@ -1748,29 +1562,21 @@ pub unsafe fn create_paths(
                     if valid_node(svc, node.cast(), node2.cast())? != 0
                         && distance_sq((*node).base.location, (*node2).base.location) > 360000.0
                         && forward_path(creation, node, (*node2).base.location)?
-                        && creation_line(
-                            creation,
-                            level,
-                            (*node).base.location,
-                            (*node2).base.location,
-                        )?
+                        && creation_line(creation, level, (*node).base.location, (*node2).base.location)?
                     {
                         creation_log(creation, 7, node, node2, 0.0, 0.0, 0.0)?;
                         scout_far_move(svc, level, scout, (*node).base.location, 0)?;
                         if creation_reachable(svc, scout, (*node2).base.location)? {
                             let mut found = false;
-                            let total =
-                                distance_sq((*node).base.location, (*node2).base.location).sqrt();
+                            let total = distance_sq((*node).base.location, (*node2).base.location).sqrt();
                             let total_sq = total * total;
                             let mut k = 0;
                             while k < (svc.actor_count)(level) {
                                 let node3 = creation_actor(svc, level, k)?;
                                 if valid_node(svc, node.cast(), node3.cast())? != 0
                                     && node3 != node2
-                                    && distance_sq((*node).base.location, (*node3).base.location)
-                                        < total_sq
-                                    && distance_sq((*node2).base.location, (*node3).base.location)
-                                        < total_sq
+                                    && distance_sq((*node).base.location, (*node3).base.location) < total_sq
+                                    && distance_sq((*node2).base.location, (*node3).base.location) < total_sq
                                     && forward_path(creation, node3, (*node2).base.location)?
                                     && creation_line(
                                         creation,
@@ -1786,41 +1592,15 @@ pub unsafe fn create_paths(
                                     )?
                                 {
                                     let d13 =
-                                        distance_sq((*node).base.location, (*node3).base.location)
-                                            .sqrt();
+                                        distance_sq((*node).base.location, (*node3).base.location).sqrt();
                                     let d32 =
-                                        distance_sq((*node3).base.location, (*node2).base.location)
-                                            .sqrt();
-                                    creation_log(
-                                        creation,
-                                        8,
-                                        node3,
-                                        ptr::null_mut(),
-                                        total,
-                                        d13,
-                                        d32,
-                                    )?;
+                                        distance_sq((*node3).base.location, (*node2).base.location).sqrt();
+                                    creation_log(creation, 8, node3, ptr::null_mut(), total, d13, d32)?;
                                     if ((d13 + d32) as f64) < 1.3 * total as f64 {
-                                        scout_far_move(
-                                            svc,
-                                            level,
-                                            scout,
-                                            (*node).base.location,
-                                            0,
-                                        )?;
+                                        scout_far_move(svc, level, scout, (*node).base.location, 0)?;
                                         if creation_reachable(svc, scout, (*node3).base.location)? {
-                                            scout_far_move(
-                                                svc,
-                                                level,
-                                                scout,
-                                                (*node3).base.location,
-                                                0,
-                                            )?;
-                                            if creation_reachable(
-                                                svc,
-                                                scout,
-                                                (*node2).base.location,
-                                            )? {
+                                            scout_far_move(svc, level, scout, (*node3).base.location, 0)?;
+                                            if creation_reachable(svc, scout, (*node2).base.location)? {
                                                 creation_log(
                                                     creation,
                                                     9,
@@ -1843,10 +1623,7 @@ pub unsafe fn create_paths(
                                     svc,
                                     level,
                                     scout,
-                                    vec::scale(
-                                        vec::add((*node).base.location, (*node2).base.location),
-                                        0.5,
-                                    ),
+                                    vec::scale(vec::add((*node).base.location, (*node2).base.location), 0.5),
                                     0,
                                 )? != 0
                             {
@@ -1907,31 +1684,16 @@ pub unsafe fn pass2_from(
         let mut hit = scout_hit();
         // TestWalk takes FCheckResult by value; its modifications must not leak
         // into the caller's later floor check or the next TestWalk.
-        while test_walk(
-            svc,
-            level,
-            scout,
-            vec::scale(direction, 16.0),
-            &mut { hit },
-            4.1,
-            0,
-        )? == 1
-        {}
+        while test_walk(svc, level, scout, vec::scale(direction, 16.0), &mut { hit }, 4.1, 0)? == 1 {}
         let mut normal = vec::scale(direction, -1.0);
         find_blocking_normal(svc, level, scout, &mut normal)?;
-        direction = FVector {
-            x: normal.y,
-            y: -normal.x,
-            z: 0.0,
-        };
+        direction = FVector { x: normal.y, y: -normal.x, z: 0.0 };
         let mut anchor: *mut ANavigationPoint = ptr::null_mut();
         let mut best = 640000.0;
         let mut i = 0;
         while i < (svc.actor_count)(level) {
             let nav = creation_actor(svc, level, i)?;
-            if live_nav(svc, nav)?
-                && distance_sq((*nav).base.location, (*scout).base.location) < best
-            {
+            if live_nav(svc, nav)? && distance_sq((*nav).base.location, (*scout).base.location) < best {
                 let real = (*scout).base.location;
                 if test_reach(svc, level, scout, (*nav).base.location, real)? != 0 {
                     creation_log(creation, 11, nav, ptr::null_mut(), 0.0, 0.0, 0.0)?;
@@ -1958,44 +1720,16 @@ pub unsafe fn pass2_from(
             }
             total += 1;
             if total > 200 {
-                creation_log(
-                    creation,
-                    12,
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                    0.0,
-                    0.0,
-                    0.0,
-                )?;
+                creation_log(creation, 12, ptr::null_mut(), ptr::null_mut(), 0.0, 0.0, 0.0)?;
                 steps = 2000;
             }
             let old_pos = (*scout).base.location;
-            let right = FVector {
-                x: -turn * direction.y,
-                y: turn * direction.x,
-                z: 0.0,
-            };
-            let try_turn = test_walk(
-                svc,
-                level,
-                scout,
-                vec::scale(right, 16.0),
-                &mut { hit },
-                12.0,
-                0,
-            )?;
+            let right = FVector { x: -turn * direction.y, y: turn * direction.x, z: 0.0 };
+            let try_turn = test_walk(svc, level, scout, vec::scale(right, 16.0), &mut { hit }, 12.0, 0)?;
             let still_moving = if try_turn == 1 {
                 1
             } else {
-                test_walk(
-                    svc,
-                    level,
-                    scout,
-                    vec::scale(direction, 16.0),
-                    &mut { hit },
-                    4.1,
-                    0,
-                )?
+                test_walk(svc, level, scout, vec::scale(direction, 16.0), &mut { hit }, 4.1, 0)?
             };
             let start = (*scout).base.location;
             let end = vec::sub(
@@ -2006,11 +1740,7 @@ pub unsafe fn pass2_from(
                     z: (*scout).base.collision_height + (*scout).max_step_height + 4.0,
                 },
             );
-            let extent = FVector {
-                x: 16.0,
-                y: 16.0,
-                z: 1.0,
-            };
+            let extent = FVector { x: 16.0, y: 16.0, z: 1.0 };
             scout_status((svc.single_line_check)(
                 level,
                 scout.cast(),
@@ -2044,27 +1774,12 @@ pub unsafe fn pass2_from(
                                         (*old_anchor).base.location,
                                         (*nav).base.location,
                                     )? != 0
-                                        && test_reach(
-                                            svc,
-                                            level,
-                                            scout,
-                                            old_pos,
-                                            (*nav).base.location,
-                                        )? != 0
+                                        && test_reach(svc, level, scout, old_pos, (*nav).base.location)? != 0
                                     {
-                                        creation_log(
-                                            creation,
-                                            13,
-                                            nav,
-                                            ptr::null_mut(),
-                                            0.0,
-                                            0.0,
-                                            0.0,
-                                        )?;
+                                        creation_log(creation, 13, nav, ptr::null_mut(), 0.0, 0.0, 0.0)?;
                                         anchor = nav;
                                         if (*anchor).b_end_point()
-                                            && (dot((*anchor).base.velocity, direction) as f64)
-                                                > 0.9
+                                            && (dot((*anchor).base.velocity, direction) as f64) > 0.9
                                         {
                                             complete += 1;
                                         } else {
@@ -2073,10 +1788,7 @@ pub unsafe fn pass2_from(
                                         (*anchor).base.velocity = direction;
                                         (*anchor).set_b_end_point(true);
                                         scout_far_move(svc, level, scout, real, 0)?;
-                                        best = distance_sq(
-                                            (*anchor).base.location,
-                                            (*scout).base.location,
-                                        );
+                                        best = distance_sq((*anchor).base.location, (*scout).base.location);
                                     }
                                 }
                                 scout_far_move(svc, level, scout, real, 0)?;
@@ -2086,15 +1798,7 @@ pub unsafe fn pass2_from(
                     }
                     if anchor == old_anchor {
                         let mut adjusted = false;
-                        creation_log(
-                            creation,
-                            14,
-                            ptr::null_mut(),
-                            ptr::null_mut(),
-                            0.0,
-                            0.0,
-                            0.0,
-                        )?;
+                        creation_log(creation, 14, ptr::null_mut(), ptr::null_mut(), 0.0, 0.0, 0.0)?;
                         if closest_dist < 2500.0 {
                             let mut new = true;
                             let mut avg_ok = true;
@@ -2105,41 +1809,18 @@ pub unsafe fn pass2_from(
                             while i < (svc.actor_count)(level) {
                                 let nav = creation_actor(svc, level, i)?;
                                 if valid_node(svc, closest.cast(), nav.cast())? != 0
-                                    && distance_sq((*closest).base.location, (*nav).base.location)
-                                        < 640000.0
+                                    && distance_sq((*closest).base.location, (*nav).base.location) < 640000.0
                                     && creation_reachable(svc, scout, (*nav).base.location)?
                                 {
                                     if new {
-                                        new = test_reach(
-                                            svc,
-                                            level,
-                                            scout,
-                                            old_pos,
-                                            (*nav).base.location,
-                                        )? != 0;
-                                        scout_far_move(
-                                            svc,
-                                            level,
-                                            scout,
-                                            (*closest).base.location,
-                                            0,
-                                        )?;
+                                        new = test_reach(svc, level, scout, old_pos, (*nav).base.location)?
+                                            != 0;
+                                        scout_far_move(svc, level, scout, (*closest).base.location, 0)?;
                                     }
                                     if avg_ok {
-                                        avg_ok = test_reach(
-                                            svc,
-                                            level,
-                                            scout,
-                                            avg,
-                                            (*nav).base.location,
-                                        )? != 0;
-                                        scout_far_move(
-                                            svc,
-                                            level,
-                                            scout,
-                                            (*closest).base.location,
-                                            0,
-                                        )?;
+                                        avg_ok =
+                                            test_reach(svc, level, scout, avg, (*nav).base.location)? != 0;
+                                        scout_far_move(svc, level, scout, (*closest).base.location, 0)?;
                                     }
                                     if !new && !avg_ok {
                                         break;
@@ -2164,14 +1845,11 @@ pub unsafe fn pass2_from(
                             if anchor.is_null() {
                                 return Ok(());
                             }
-                            if distance_sq((*old_anchor).base.location, (*anchor).base.location)
-                                < 1000.0
-                            {
+                            if distance_sq((*old_anchor).base.location, (*anchor).base.location) < 1000.0 {
                                 scout_status((creation.destroy_actor)(level, anchor.cast()))?;
                                 anchor = old_anchor;
                             } else if !closest.is_null()
-                                && distance_sq((*closest).base.location, (*anchor).base.location)
-                                    < 1000.0
+                                && distance_sq((*closest).base.location, (*anchor).base.location) < 1000.0
                             {
                                 scout_status((creation.destroy_actor)(level, anchor.cast()))?;
                                 anchor = closest;
@@ -2182,10 +1860,7 @@ pub unsafe fn pass2_from(
                                     if !nav.is_null()
                                         && nav != anchor
                                         && live_nav(svc, nav)?
-                                        && distance_sq(
-                                            (*anchor).base.location,
-                                            (*nav).base.location,
-                                        ) < 1000.0
+                                        && distance_sq((*anchor).base.location, (*nav).base.location) < 1000.0
                                         && creation_line(
                                             creation,
                                             level,
@@ -2193,10 +1868,7 @@ pub unsafe fn pass2_from(
                                             (*nav).base.location,
                                         )?
                                     {
-                                        scout_status((creation.destroy_actor)(
-                                            level,
-                                            anchor.cast(),
-                                        ))?;
+                                        scout_status((creation.destroy_actor)(level, anchor.cast()))?;
                                         anchor = nav;
                                         break;
                                     }
@@ -2241,24 +1913,12 @@ pub unsafe fn pass2_from(
                 right_turns = 4;
                 normal = vec::scale(direction, -1.0);
                 find_blocking_normal(svc, level, scout, &mut normal)?;
-                direction = FVector {
-                    x: -turn * normal.y,
-                    y: turn * normal.x,
-                    z: 0.0,
-                };
+                direction = FVector { x: -turn * normal.y, y: turn * normal.x, z: 0.0 };
             } else {
                 right_turns = 0;
             }
         }
-        creation_log(
-            creation,
-            17,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            steps as f32,
-            0.0,
-            0.0,
-        )
+        creation_log(creation, 17, ptr::null_mut(), ptr::null_mut(), steps as f32, 0.0, 0.0)
     }
 }
 
@@ -2440,11 +2100,7 @@ mod tests {
         unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
             2
         }
-        unsafe extern "C" fn actor_at(
-            level: *mut c_void,
-            index: i32,
-            out: *mut *mut c_void,
-        ) -> i32 {
+        unsafe extern "C" fn actor_at(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
             unsafe {
                 *out = (*(level.cast::<Fixture>())).actors[index as usize].cast();
             }
@@ -2474,11 +2130,7 @@ mod tests {
         unsafe extern "C" fn node_one_way(_: *mut c_void) -> i32 {
             0
         }
-        unsafe extern "C" fn add_spec(
-            level: *mut c_void,
-            spec: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
+        unsafe extern "C" fn add_spec(level: *mut c_void, spec: *const c_void, out: *mut i32) -> i32 {
             unsafe {
                 let fixture = &mut *level.cast::<Fixture>();
                 let index = fixture.spec_count;
@@ -2522,11 +2174,7 @@ mod tests {
             }
             0
         }
-        unsafe extern "C" fn point_reachable_mock(
-            _: *mut c_void,
-            _: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
+        unsafe extern "C" fn point_reachable_mock(_: *mut c_void, _: *const c_void, out: *mut i32) -> i32 {
             unsafe {
                 *out = 0;
             }
@@ -2624,14 +2272,8 @@ mod tests {
 
         // SAFETY: the fixture owns the engine objects and callback storage.
         unsafe {
-            add_reach_specs(
-                &path_services,
-                &engine_services,
-                &mut fixture.level,
-                &mut scout,
-                center_actor,
-            )
-            .unwrap();
+            add_reach_specs(&path_services, &engine_services, &mut fixture.level, &mut scout, center_actor)
+                .unwrap();
         }
 
         assert_eq!(fixture.spec_count, 2);
@@ -2639,14 +2281,8 @@ mod tests {
         assert_eq!(fixture.specs[0].end, exit_actor.cast());
         assert_eq!(fixture.specs[1].start, exit_actor.cast());
         assert_eq!(fixture.specs[1].end, center_actor.cast());
-        assert_eq!(
-            (fixture.specs[0].distance, fixture.specs[1].distance),
-            (500, 500)
-        );
-        assert_eq!(
-            (fixture.specs[0].reach_flags, fixture.specs[1].reach_flags),
-            (R_SPECIAL, R_SPECIAL)
-        );
+        assert_eq!((fixture.specs[0].distance, fixture.specs[1].distance), (500, 500));
+        assert_eq!((fixture.specs[0].reach_flags, fixture.specs[1].reach_flags), (R_SPECIAL, R_SPECIAL));
         assert_eq!(center.paths[0], 0);
         assert_eq!(exit.upstream_paths[0], 0);
         assert_eq!(exit.paths[0], 1);
@@ -2676,11 +2312,7 @@ mod tests {
         unsafe extern "C" fn actor_count(_: *mut c_void) -> i32 {
             3
         }
-        unsafe extern "C" fn actor_at(
-            level: *mut c_void,
-            index: i32,
-            out: *mut *mut c_void,
-        ) -> i32 {
+        unsafe extern "C" fn actor_at(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
             unsafe { *out = (*level.cast::<Fixture>()).actors[index as usize].cast() };
             0
         }
@@ -2690,38 +2322,26 @@ mod tests {
                 SECOND.load(Ordering::Relaxed),
                 PLAYER_START.load(Ordering::Relaxed),
             ];
-            unsafe {
-                *out = (kind == PCLASS_NAVIGATION_POINT && known.contains(&(actor as usize))) as i32
-            };
+            unsafe { *out = (kind == PCLASS_NAVIGATION_POINT && known.contains(&(actor as usize))) as i32 };
             0
         }
         unsafe extern "C" fn class_name_is(actor: *mut c_void, kind: i32, out: *mut i32) -> i32 {
             unsafe {
-                *out = (kind == PCLASS_PLAYER_START
-                    && actor as usize == PLAYER_START.load(Ordering::Relaxed))
+                *out = (kind == PCLASS_PLAYER_START && actor as usize == PLAYER_START.load(Ordering::Relaxed))
                     as i32;
             }
             0
         }
-        unsafe extern "C" fn same_class(
-            actor1: *mut c_void,
-            actor2: *mut c_void,
-            out: *mut i32,
-        ) -> i32 {
+        unsafe extern "C" fn same_class(actor1: *mut c_void, actor2: *mut c_void, out: *mut i32) -> i32 {
             let first = FIRST.load(Ordering::Relaxed);
             let second = SECOND.load(Ordering::Relaxed);
             unsafe {
                 *out = ((actor1 as usize == first && actor2 as usize == second)
-                    || (actor1 as usize == second && actor2 as usize == first))
-                    as i32;
+                    || (actor1 as usize == second && actor2 as usize == first)) as i32;
             }
             0
         }
-        unsafe extern "C" fn add_spec(
-            level: *mut c_void,
-            spec: *const c_void,
-            out: *mut i32,
-        ) -> i32 {
+        unsafe extern "C" fn add_spec(level: *mut c_void, spec: *const c_void, out: *mut i32) -> i32 {
             unsafe {
                 let fixture = &mut *level.cast::<Fixture>();
                 let index = fixture.spec_count;
@@ -2748,21 +2368,9 @@ mod tests {
         first.paths = [-1; PATH_SLOTS];
         second.paths = [-1; PATH_SLOTS];
         player_start.paths = [-1; PATH_SLOTS];
-        first.base.location = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        second.base.location = FVector {
-            x: 100.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        player_start.base.location = FVector {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        first.base.location = FVector { x: 0.0, y: 0.0, z: 0.0 };
+        second.base.location = FVector { x: 100.0, y: 0.0, z: 0.0 };
+        player_start.base.location = FVector { x: 1.0, y: 0.0, z: 0.0 };
         let first_actor = ptr::addr_of_mut!(first.base);
         let second_actor = ptr::addr_of_mut!(second.base);
         let player_start_actor = ptr::addr_of_mut!(player_start.base);
@@ -2779,10 +2387,7 @@ mod tests {
         };
         fixture.level.reach_specs.data = fixture.specs.as_mut_ptr().cast();
 
-        assert_eq!(
-            unsafe { define_paths(&path_services, &mut fixture.level) },
-            Ok(())
-        );
+        assert_eq!(unsafe { define_paths(&path_services, &mut fixture.level) }, Ok(()));
 
         assert!(fixture.navigation_list_cleared);
         assert_eq!(fixture.spec_count, 4);

@@ -9,10 +9,9 @@ use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AActor, APawn, APlayerPawn, AZoneInfo, FCheckResult};
 
 use super::{
-    CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, PHYS_WALKING,
-    TRACE_ALL_BLOCKING, TRACE_VIS_BLOCKING, ZERO, add, app_sqrt, blank_hit, cylinder_extent, div,
-    dot, is_a, is_zero, max_f, max_val, move_actor, neg, safe_normal, scale, set_base, size,
-    size_sq, sub, v3,
+    CLASS_PAWN, CLASS_PLAYER_PAWN, Hp2PhysicServices, PHYS_FALLING, PHYS_WALKING, TRACE_ALL_BLOCKING,
+    TRACE_VIS_BLOCKING, ZERO, add, app_sqrt, blank_hit, cylinder_extent, div, dot, is_a, is_zero, max_f,
+    max_val, move_actor, neg, safe_normal, scale, set_base, size, size_sq, sub, v3,
 };
 
 /// `EPhysics` values not defined in `physic.rs` (`EngineClasses.h`).
@@ -41,9 +40,7 @@ fn min_f(a: f32, b: f32) -> f32 {
 
 /// `IsNearlyZero()`: every component below `KINDA_SMALL_NUMBER` in magnitude.
 fn is_nearly_zero(a: FVector) -> bool {
-    a.x.abs() < KINDA_SMALL_NUMBER
-        && a.y.abs() < KINDA_SMALL_NUMBER
-        && a.z.abs() < KINDA_SMALL_NUMBER
+    a.x.abs() < KINDA_SMALL_NUMBER && a.y.abs() < KINDA_SMALL_NUMBER && a.z.abs() < KINDA_SMALL_NUMBER
 }
 
 /// `Size2D()`: `appSqrt(X*X + Y*Y)` narrowed to `FLOAT`.
@@ -179,18 +176,10 @@ pub unsafe fn phys_walking(
 
             (*actor).acceleration.z = 0.0;
             let accel = (*actor).acceleration;
-            let accel_dir = if is_zero(accel) {
-                accel
-            } else {
-                safe_normal(accel)
-            };
+            let accel_dir = if is_zero(accel) { accel } else { safe_normal(accel) };
 
-            let ground_friction = (*zone(this)).zone_ground_friction
-                * if (*this).b_no_zone_friction() {
-                    0.0
-                } else {
-                    1.0
-                };
+            let ground_friction =
+                (*zone(this)).zone_ground_friction * if (*this).b_no_zone_friction() { 0.0 } else { 1.0 };
             svc.call_calc_velocity(
                 this,
                 accel_dir,
@@ -203,16 +192,11 @@ pub unsafe fn phys_walking(
             )?;
 
             let mut desired_move = (*actor).velocity;
-            if is_a(svc, this_v, CLASS_PLAYER_PAWN)?
-                || size_sq((*zone(this)).zone_velocity) > 90000.0
-            {
+            if is_a(svc, this_v, CLASS_PLAYER_PAWN)? || size_sq((*zone(this)).zone_velocity) > 90000.0 {
                 // Add effect of velocity zone. Rather than constant velocity, hacked to make sure
                 // that velocity being clamped when walking doesn't cause the zone velocity to have
                 // too much of an effect at fast frame rates.
-                desired_move = add(
-                    desired_move,
-                    scale(scale((*zone(this)).zone_velocity, 25.0), delta_time),
-                );
+                desired_move = add(desired_move, scale(scale((*zone(this)).zone_velocity, 25.0), delta_time));
             }
 
             //-------------------------------------------------------------------------------------------
@@ -277,9 +261,7 @@ pub unsafe fn phys_walking(
                             // check down enough to catch either step or slope
                             let test_down = max_f(
                                 4.0 + (*this).max_step_height + (*actor).collision_height,
-                                4.0 + (*actor).collision_height
-                                    + (*actor).collision_radius
-                                    + desired_dist,
+                                4.0 + (*actor).collision_height + (*actor).collision_radius + desired_dist,
                             );
                             // try a point trace
                             line_check(
@@ -330,10 +312,7 @@ pub unsafe fn phys_walking(
                                     svc,
                                     this_v,
                                     &mut hit,
-                                    sub(
-                                        add((*actor).location, ledge_down),
-                                        scale(accel_dir, 2.0 * cr),
-                                    ),
+                                    sub(add((*actor).location, ledge_down), scale(accel_dir, 2.0 * cr)),
                                     add(destn, ledge_down),
                                     TRACE_VIS_BLOCKING,
                                     &ZERO,
@@ -349,9 +328,7 @@ pub unsafe fn phys_walking(
                                         ledge_dir.z = 0.0;
                                         delta = scale(
                                             ledge_dir,
-                                            -(*this).desired_speed
-                                                * (*this).ground_speed
-                                                * time_tick,
+                                            -(*this).desired_speed * (*this).ground_speed * time_tick,
                                         );
                                         move_forward = false;
                                         if (*this).b_stop_at_ledges() {
@@ -368,8 +345,8 @@ pub unsafe fn phys_walking(
                                             ledge_dir = scale(ledge_dir, -1.0);
                                         }
                                         let dp = dot(ledge_dir, accel_dir);
-                                        move_forward = (dp as f64) < 0.5
-                                            || ((*this).b_can_jump() && (dp as f64) < 0.7);
+                                        move_forward =
+                                            (dp as f64) < 0.5 || ((*this).b_can_jump() && (dp as f64) < 0.7);
                                         if (dp as f64) < 0.7 {
                                             delta = scale(
                                                 ledge_dir,
@@ -380,9 +357,7 @@ pub unsafe fn phys_walking(
                                         } else {
                                             delta = scale(
                                                 ledge_dir,
-                                                (*this).desired_speed
-                                                    * (*this).ground_speed
-                                                    * time_tick,
+                                                (*this).desired_speed * (*this).ground_speed * time_tick,
                                             );
                                         }
                                     }
@@ -393,9 +368,7 @@ pub unsafe fn phys_walking(
                                     move_forward = true;
                                     delta = scale(
                                         ledge_dir,
-                                        min_f(0.8, (*this).desired_speed)
-                                            * (*this).ground_speed
-                                            * time_tick,
+                                        min_f(0.8, (*this).desired_speed) * (*this).ground_speed * time_tick,
                                     );
                                     destn = add((*actor).location, delta);
                                     line_check(
@@ -474,10 +447,7 @@ pub unsafe fn phys_walking(
                                     // if can't jump, make sure this is valid
                                     if move_forward {
                                         // check if should just move forward
-                                        destn = add(
-                                            (*actor).location,
-                                            scale(desired_dir, desired_dist + cr),
-                                        );
+                                        destn = add((*actor).location, scale(desired_dir, desired_dist + cr));
                                         line_check(
                                             svc,
                                             this_v,
@@ -498,10 +468,8 @@ pub unsafe fn phys_walking(
                                                 &extent,
                                             )?;
                                             if hit.time < 1.0 {
-                                                destn = add(
-                                                    (*actor).location,
-                                                    scale(desired_dir, desired_dist),
-                                                );
+                                                destn =
+                                                    add((*actor).location, scale(desired_dir, desired_dist));
                                                 line_check(
                                                     svc,
                                                     this_v,
@@ -545,9 +513,7 @@ pub unsafe fn phys_walking(
                                                 TRACE_VIS_BLOCKING,
                                                 &extent,
                                             )?;
-                                        } else if dot(hit.normal, desired_dir)
-                                            < (*this).min_hit_wall
-                                        {
+                                        } else if dot(hit.normal, desired_dir) < (*this).min_hit_wall {
                                             (*this).move_timer = -1.0;
                                         }
                                         if hit.time == 1.0 {
@@ -564,10 +530,7 @@ pub unsafe fn phys_walking(
                                             (*this).move_timer = -1.0;
                                             (*this).base.acceleration = ZERO;
                                             if hit.time == 1.0 {
-                                                delta = scale(
-                                                    desired_dir,
-                                                    -(*this).ground_speed * time_tick,
-                                                );
+                                                delta = scale(desired_dir, -(*this).ground_speed * time_tick);
                                             } else {
                                                 delta = ZERO;
                                             }
@@ -602,9 +565,8 @@ pub unsafe fn phys_walking(
                         } else if is_a(svc, this_v, CLASS_PLAYER_PAWN)? {
                             // make sure really done with sloped wall
                             let mut check_loc = (*actor).location;
-                            check_loc.z = check_loc.z - (*actor).collision_height
-                                + (*this).max_step_height
-                                + 4.0;
+                            check_loc.z =
+                                check_loc.z - (*actor).collision_height + (*this).max_step_height + 4.0;
                             line_check(
                                 svc,
                                 this_v,
@@ -616,10 +578,8 @@ pub unsafe fn phys_walking(
                             )?;
                             let mut hit_slope = is_slope(&hit);
                             if !hit_slope {
-                                let left_dir = safe_normal(add(
-                                    v3(desired_dir.y, -desired_dir.x, 0.0),
-                                    desired_dir,
-                                ));
+                                let left_dir =
+                                    safe_normal(add(v3(desired_dir.y, -desired_dir.x, 0.0), desired_dir));
                                 line_check(
                                     svc,
                                     this_v,
@@ -632,10 +592,8 @@ pub unsafe fn phys_walking(
                                 hit_slope = is_slope(&hit);
                             }
                             if !hit_slope {
-                                let left_dir = safe_normal(add(
-                                    v3(-desired_dir.y, desired_dir.x, 0.0),
-                                    desired_dir,
-                                ));
+                                let left_dir =
+                                    safe_normal(add(v3(-desired_dir.y, desired_dir.x, 0.0), desired_dir));
                                 line_check(
                                     svc,
                                     this_v,
@@ -672,10 +630,8 @@ pub unsafe fn phys_walking(
                             // pawn decided to jump up
                             let desired_dist = size(sub_move);
                             let actual_dist = size_2d(sub((*actor).location, sub_loc));
-                            remaining_time = time_tick.mul_add(
-                                1.0 - min_f(1.0, actual_dist / desired_dist),
-                                remaining_time,
-                            );
+                            remaining_time = time_tick
+                                .mul_add(1.0 - min_f(1.0, actual_dist / desired_dist), remaining_time);
                             svc.event_falling(this_v)?;
                             if (*actor).physics == PHYS_FALLING {
                                 if remaining_time > 0.01 {
@@ -730,10 +686,7 @@ pub unsafe fn phys_walking(
                         )? != 0
                     {
                         // Find exact location of ledge.
-                        let back = sub(
-                            (*actor).location,
-                            scale(accel_dir, (*actor).collision_radius * 1.5),
-                        );
+                        let back = sub((*actor).location, scale(accel_dir, (*actor).collision_radius * 1.5));
                         if line_check(
                             svc,
                             this_v,
@@ -749,23 +702,12 @@ pub unsafe fn phys_walking(
                                 // Crossed ledge this tick. See whether we'd really fall on ledge
                                 // edge. Move player out to ledge location.
                                 let t = hit.time;
-                                let edge_loc =
-                                    add(scale(back, t), scale((*actor).location, 1.0 - t));
+                                let edge_loc = add(scale(back, t), scale((*actor).location, 1.0 - t));
 
                                 // Find where we fall, and where we jump.
-                                let start = add(
-                                    edge_loc,
-                                    scale(accel_dir, (*actor).collision_radius * 1.5 / cos),
-                                );
-                                predict(
-                                    &mut hit,
-                                    this,
-                                    svc,
-                                    start,
-                                    (*actor).velocity,
-                                    &extent,
-                                    2.0,
-                                )?;
+                                let start =
+                                    add(edge_loc, scale(accel_dir, (*actor).collision_radius * 1.5 / cos));
+                                predict(&mut hit, this, svc, start, (*actor).velocity, &extent, 2.0)?;
                                 let fall_loc = hit.location;
 
                                 predict(
@@ -781,12 +723,7 @@ pub unsafe fn phys_walking(
 
                                 if jump_loc.z - fall_loc.z > AUTO_JUMP_THRESHOLD {
                                     // Jumping is better. Move back to edge location, then jump.
-                                    move_actor(
-                                        this,
-                                        svc,
-                                        sub(edge_loc, (*actor).location),
-                                        &mut hit,
-                                    )?;
+                                    move_actor(this, svc, sub(edge_loc, (*actor).location), &mut hit)?;
                                     svc.event_do_jump(this_v, 1.0)?;
                                     remaining_time = time_tick.mul_add(t, remaining_time);
                                     svc.call_phys_falling(actor, remaining_time, iterations)?;
@@ -852,9 +789,7 @@ pub unsafe fn phys_walking(
 
                     if !must_jump && hit.time < 1.0 && hit.normal.z >= 0.7 {
                         // slide down slope, depending on friction and gravity
-                        if hit.normal.z < 1.0
-                            && (hit.normal.z * (*zone(this)).zone_ground_friction) < 3.3
-                        {
+                        if hit.normal.z < 1.0 && (hit.normal.z * (*zone(this)).zone_ground_friction) < 3.3 {
                             let slide = scale(
                                 div(
                                     scale((*zone(this)).zone_gravity, delta_time),
@@ -904,10 +839,8 @@ pub unsafe fn phys_walking(
                             if desired_dist == 0.0 {
                                 remaining_time = 0.0;
                             } else {
-                                remaining_time = time_tick.mul_add(
-                                    1.0 - min_f(1.0, actual_dist / desired_dist),
-                                    remaining_time,
-                                );
+                                remaining_time = time_tick
+                                    .mul_add(1.0 - min_f(1.0, actual_dist / desired_dist), remaining_time);
                             }
                             (*actor).velocity.z = 0.0;
                             svc.event_falling(this_v)?;

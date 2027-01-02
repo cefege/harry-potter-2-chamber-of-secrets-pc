@@ -32,30 +32,21 @@ thread_local! {
     static ACTORSEE_FAST: Cell<i32> = const { Cell::new(0) };
 }
 
-
 unsafe extern "C" fn net_clock(level: *mut c_void, which: i32) {
     NET_SERVICES.with(|calls| {
-        calls
-            .borrow_mut()
-            .push(format!("clock {} {which}", oid(level)));
+        calls.borrow_mut().push(format!("clock {} {which}", oid(level)));
     });
 }
 
 unsafe extern "C" fn net_unclock(level: *mut c_void, which: i32) {
     NET_SERVICES.with(|calls| {
-        calls
-            .borrow_mut()
-            .push(format!("unclock {} {which}", oid(level)));
+        calls.borrow_mut().push(format!("unclock {} {which}", oid(level)));
     });
 }
 
-
-
 unsafe extern "C" fn net_replicate_player_channels(connection: *mut c_void) {
     NET_SERVICES.with(|calls| {
-        calls
-            .borrow_mut()
-            .push(format!("replicate_channels {}", oid(connection)));
+        calls.borrow_mut().push(format!("replicate_channels {}", oid(connection)));
     });
 }
 
@@ -68,15 +59,9 @@ unsafe extern "C" fn net_viewports_num(level: *mut c_void) -> i32 {
 
 unsafe extern "C" fn net_client_travel(level: *mut c_void, url: i32) {
     NET_SERVICES.with(|calls| {
-        calls
-            .borrow_mut()
-            .push(format!("client_travel {} {url}", oid(level)));
+        calls.borrow_mut().push(format!("client_travel {} {url}", oid(level)));
     });
-    NET_HOOKS.with(|hooks| {
-        hooks
-            .borrow_mut()
-            .push("hook SetClientTravel ENGINE".to_owned())
-    });
+    NET_HOOKS.with(|hooks| hooks.borrow_mut().push("hook SetClientTravel ENGINE".to_owned()));
 }
 
 unsafe extern "C" fn net_check_enabled() -> i32 {
@@ -88,8 +73,7 @@ fn netclient_services() -> Hp2LevTicServices {
     let mut svc = all_never();
     svc.level_cycles_clock = checked_level_cycles_clock_net_clock;
     svc.level_cycles_unclock = checked_level_cycles_unclock_net_unclock;
-    svc.conn_replicate_player_channels =
-        checked_conn_replicate_player_channels_net_replicate_player_channels;
+    svc.conn_replicate_player_channels = checked_conn_replicate_player_channels_net_replicate_player_channels;
     svc.level_client_viewports_num = checked_level_client_viewports_num_net_viewports_num;
     svc.level_engine_client_travel = checked_level_engine_client_travel_net_client_travel;
     svc.check_enabled = checked_check_enabled_net_check_enabled;
@@ -106,14 +90,9 @@ unsafe extern "C" fn never() {
 /// Builds a services table in which every slot is `never`.
 fn all_never() -> Hp2LevTicServices {
     let bytes = size_of::<Hp2LevTicServices>();
-    assert_eq!(
-        bytes % size_of::<usize>(),
-        0,
-        "services table must hold only pointer slots"
-    );
-    let slots: Vec<unsafe extern "C" fn()> = (0..bytes / size_of::<usize>())
-        .map(|_| never as unsafe extern "C" fn())
-        .collect();
+    assert_eq!(bytes % size_of::<usize>(), 0, "services table must hold only pointer slots");
+    let slots: Vec<unsafe extern "C" fn()> =
+        (0..bytes / size_of::<usize>()).map(|_| never as unsafe extern "C" fn()).collect();
     unsafe { std::ptr::read_unaligned(slots.as_ptr().cast::<Hp2LevTicServices>()) }
 }
 
@@ -152,12 +131,7 @@ fn oid(p: *const c_void) -> i32 {
     if p.is_null() {
         return -1;
     }
-    IDS.with(|ids| {
-        ids.borrow()
-            .iter()
-            .position(|&q| q == p as usize)
-            .map_or(-2, |i| i as i32)
-    })
+    IDS.with(|ids| ids.borrow().iter().position(|&q| q == p as usize).map_or(-2, |i| i as i32))
 }
 
 unsafe extern "C" fn mock_is_probing(_actor: *mut c_void, _probe: i32) -> i32 {
@@ -182,11 +156,7 @@ unsafe extern "C" fn mock_level_is_editor() -> i32 {
     EDITOR.with(|e| *e.borrow())
 }
 unsafe extern "C" fn actorsee_fast_line(_: *mut c_void, _: *const f32, _: *const f32) -> i32 {
-    NET_HOOKS.with(|hooks| {
-        hooks
-            .borrow_mut()
-            .push("hook FastLineCheck MODEL".to_owned())
-    });
+    NET_HOOKS.with(|hooks| hooks.borrow_mut().push("hook FastLineCheck MODEL".to_owned()));
     ACTORSEE_FAST.with(Cell::get)
 }
 
@@ -203,8 +173,7 @@ fn services() -> Hp2LevTicServices {
     svc.actor_event = checked_actor_event_mock_actor_event;
     svc.actor_process_state = checked_actor_process_state_mock_process_state;
     svc.level_is_editor = checked_level_is_editor_mock_level_is_editor;
-    svc.level_zone_time_since_render =
-        checked_level_zone_time_since_render_mock_zone_time_since_render;
+    svc.level_zone_time_since_render = checked_level_zone_time_since_render_mock_zone_time_since_render;
     svc.actor_creature_trace_tick = checked_actor_creature_trace_tick_mock_creature_trace_tick;
     svc.guard_scope = fixture_guard_scope;
     svc
@@ -212,8 +181,6 @@ fn services() -> Hp2LevTicServices {
 unsafe extern "C" fn mock_priority_channel(_: *mut c_void, _: *mut c_void) -> *mut c_void {
     std::ptr::null_mut()
 }
-
-
 
 unsafe extern "C" fn mock_net_priority(_: *mut c_void, _: *mut c_void, _: f32, _: f32) -> f32 {
     1.0
@@ -358,71 +325,40 @@ fn lev_tic_actor_fixture_replays_recorded_results() {
                     ("A0", "bTicked") => (*actor).set_b_ticked(value == "1"),
                     ("A0", "bStasis") => (*actor).set_b_stasis(value == "1"),
                     ("A0", "TweenRate") => {
-                        (*actor).tween_rate =
-                            f32::from_bits(u32::from_str_radix(value, 16).unwrap())
+                        (*actor).tween_rate = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "TweenAlpha") => {
-                        (*actor).tween_alpha =
-                            f32::from_bits(u32::from_str_radix(value, 16).unwrap())
+                        (*actor).tween_alpha = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "AnimFrame") => {
-                        (*actor).anim_frame =
-                            f32::from_bits(u32::from_str_radix(value, 16).unwrap())
+                        (*actor).anim_frame = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "AnimLast") => {
                         (*actor).anim_last = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "TimerRate") => {
-                        (*actor).timer_rate =
-                            f32::from_bits(u32::from_str_radix(value, 16).unwrap())
+                        (*actor).timer_rate = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "TimerCounter") => {
-                        (*actor).timer_counter =
-                            f32::from_bits(u32::from_str_radix(value, 16).unwrap())
+                        (*actor).timer_counter = f32::from_bits(u32::from_str_radix(value, 16).unwrap())
                     }
                     ("A0", "bTimerLoop") => (*actor).set_b_timer_loop(value == "1"),
                     other => panic!("unexpected actor fixture input: {other:?}"),
                 }
             }
             let dt = u32::from_str_radix(
-                case.call
-                    .split("dt=")
-                    .nth(1)
-                    .unwrap()
-                    .split_whitespace()
-                    .next()
-                    .unwrap(),
+                case.call.split("dt=").nth(1).unwrap().split_whitespace().next().unwrap(),
                 16,
             )
             .unwrap();
-            let mode: i32 = case
-                .call
-                .split("mode=")
-                .nth(1)
-                .unwrap()
-                .split_whitespace()
-                .next()
-                .unwrap()
-                .parse()
-                .unwrap();
+            let mode: i32 =
+                case.call.split("mode=").nth(1).unwrap().split_whitespace().next().unwrap().parse().unwrap();
             assert_eq!(case.call.split_whitespace().last(), Some("actor=A0"));
-            assert_eq!(
-                actor_tick(&svc, actor.cast(), f32::from_bits(dt), mode),
-                case.result.0
-            );
+            assert_eq!(actor_tick(&svc, actor.cast(), f32::from_bits(dt), mode), case.result.0);
             assert_eq!((*actor).b_ticked(), case.result.1, "case {}", case.index);
-            assert!(
-                case.output.is_empty(),
-                "case {} output: {:?}",
-                case.index,
-                case.output
-            );
+            assert!(case.output.is_empty(), "case {} output: {:?}", case.index, case.output);
         }
-        assert!(
-            OUT.with(|out| out.borrow().is_empty()),
-            "case {} unexpectedly called a service",
-            case.index
-        );
+        assert!(OUT.with(|out| out.borrow().is_empty()), "case {} unexpectedly called a service", case.index);
     }
 }
 
@@ -506,16 +442,8 @@ fn lev_tic_netclient_fixture_replays_services_and_results() {
         }
         expected_services.push(format!("unclock {level_id} 1"));
         let services = NET_SERVICES.with(|value| std::mem::take(&mut *value.borrow_mut()));
-        assert_eq!(
-            services, expected_services,
-            "case {} service order",
-            case.index
-        );
-        assert_eq!(
-            connection.state, case.result_state,
-            "case {} result state",
-            case.index
-        );
+        assert_eq!(services, expected_services, "case {} service order", case.index);
+        assert_eq!(connection.state, case.result_state, "case {} result state", case.index);
         assert!(case.call.starts_with("dt="));
     }
 }
@@ -618,9 +546,7 @@ fn lev_tic_actorsee_fixture_replays_records_and_results() {
                     ("A0", "bHidden") => (*actor).set_b_hidden(value == "1"),
                     ("A0", "bOnlyOwnerSee") => (*actor).set_b_only_owner_see(value == "1"),
                     ("A4", "Owner") => (*weapon).owner = pointer(value),
-                    ("PP0", "bIsPawn") => {
-                        (*real_viewer.cast::<AActor>()).set_b_is_pawn(value == "1")
-                    }
+                    ("PP0", "bIsPawn") => (*real_viewer.cast::<AActor>()).set_b_is_pawn(value == "1"),
                     ("PP0", "Weapon") => (*player).base.weapon = pointer(value),
                     _ => panic!("unexpected actorsee input {object}.{field}={value}"),
                 }
@@ -638,20 +564,11 @@ fn lev_tic_actorsee_fixture_replays_records_and_results() {
                 actor.cast(),
                 real_viewer,
                 viewer.cast(),
-                FVector {
-                    x: coords[0],
-                    y: coords[1],
-                    z: coords[2],
-                },
+                FVector { x: coords[0], y: coords[1], z: coords[2] },
             )
             .unwrap();
             assert_eq!(got, case.result, "case {}", case.index);
-            assert!(
-                case.output.is_empty(),
-                "case {} output: {:?}",
-                case.index,
-                case.output
-            );
+            assert!(case.output.is_empty(), "case {} output: {:?}", case.index, case.output);
         }
         let hooks = NET_HOOKS.with(|value| std::mem::take(&mut *value.borrow_mut()));
         assert_eq!(hooks, case.hooks, "case {} services", case.index);
@@ -676,11 +593,7 @@ fn lev_tic_priority_sort_replays_recorded_pointer_arrays() {
         let priority: i32 = fields.next().expect("priority value").parse().unwrap();
         if index == -1 {
             assert!(matches!(phase, "before" | "after"));
-            groups.push(Group {
-                phase: phase.to_owned(),
-                count: priority as usize,
-                entries: Vec::new(),
-            });
+            groups.push(Group { phase: phase.to_owned(), count: priority as usize, entries: Vec::new() });
         } else {
             let group = groups.last_mut().expect("priority trace header");
             assert_eq!(group.phase, phase);
@@ -695,11 +608,7 @@ fn lev_tic_priority_sort_replays_recorded_pointer_arrays() {
     assert_eq!(before.len(), after.len(), "sort trace group count");
     for (input, expected) in before.into_iter().zip(after) {
         assert_eq!(input.count, input.entries.len(), "input record count");
-        assert_eq!(
-            expected.count,
-            expected.entries.len(),
-            "output record count"
-        );
+        assert_eq!(expected.count, expected.entries.len(), "output record count");
         assert_eq!(input.count, expected.count, "sort pointer count");
 
         let mut values: Vec<ActorPriority> = input
@@ -773,24 +682,15 @@ fn lev_tic_replication_replays_sorted_priority_order() {
         cases.push(trace);
     }
 
-    let sorted_cases: Vec<_> = cases
-        .iter()
-        .filter(|case| !case.sorted.is_empty())
-        .collect();
-    assert!(
-        !sorted_cases.is_empty(),
-        "fixture contains sorted server cases"
-    );
+    let sorted_cases: Vec<_> = cases.iter().filter(|case| !case.sorted.is_empty()).collect();
+    assert!(!sorted_cases.is_empty(), "fixture contains sorted server cases");
     for case in sorted_cases {
         let mut next = 0;
         for actor in &case.replications {
             while next < case.sorted.len() && case.sorted[next] != *actor {
                 next += 1;
             }
-            assert!(
-                next < case.sorted.len(),
-                "replication order must be a subsequence of sorted priorities"
-            );
+            assert!(next < case.sorted.len(), "replication order must be a subsequence of sorted priorities");
             next += 1;
         }
     }
@@ -875,16 +775,8 @@ fn priority_uses_weapon_dot() {
         (*viewer).base.weapon = actor.cast();
         let result = make_priority(
             &svc,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            FVector {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
+            FVector { x: 1.0, y: 0.0, z: 0.0 },
             std::ptr::from_mut(&mut conn).cast(),
             actor.cast(),
         )
@@ -960,20 +852,13 @@ unsafe extern "C" fn checked_actor_is_probing_mock_is_probing(
     }
     0
 }
-unsafe extern "C" fn checked_actor_event_mock_actor_event(
-    arg0: *mut c_void,
-    arg1: i32,
-    arg2: f32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_event_mock_actor_event(arg0: *mut c_void, arg1: i32, arg2: f32) -> i32 {
     unsafe {
         mock_actor_event(arg0, arg1, arg2);
     }
     0
 }
-unsafe extern "C" fn checked_actor_process_state_mock_process_state(
-    arg0: *mut c_void,
-    arg1: f32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_process_state_mock_process_state(arg0: *mut c_void, arg1: f32) -> i32 {
     unsafe {
         mock_process_state(arg0, arg1);
     }
@@ -1033,12 +918,7 @@ unsafe extern "C" fn fixture_guard_scope(
 ) -> i32 {
     unsafe { continuation(context) }
 }
-unsafe fn actor_tick(
-    svc: &Hp2LevTicServices,
-    actor: *mut c_void,
-    delta: f32,
-    tick_type: i32,
-) -> i32 {
+unsafe fn actor_tick(svc: &Hp2LevTicServices, actor: *mut c_void, delta: f32, tick_type: i32) -> i32 {
     let mut dispatch = hp2_engine::lev_tic::Hp2TickDispatch {
         token: u64::MAX,
         skip_reason: c"skip_no_event".as_ptr(),

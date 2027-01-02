@@ -17,9 +17,9 @@ use crate::native_guard::guarded;
 use crate::prim;
 use crate::vec::size_squared;
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, AMover, APawn, APlayerPawn, APlayerReplicationInfo, FArchive, FBox,
-    FBspSurf, FCheckResult, FDecal, FRotator, UClass, UDemoRecDriver, UGameEngine, ULevel,
-    UModel, UNetConnection, UNetDriver, UObject, UPlayer, USkeletalMesh, UTexture,
+    AActor, ALevelInfo, AMover, APawn, APlayerPawn, APlayerReplicationInfo, FArchive, FBox, FBspSurf,
+    FCheckResult, FDecal, FRotator, UClass, UDemoRecDriver, UGameEngine, ULevel, UModel, UNetConnection,
+    UNetDriver, UObject, UPlayer, USkeletalMesh, UTexture,
 };
 use hp2_abi::{FCoords, FPlane, FVector};
 use hp2_core::math;
@@ -118,11 +118,7 @@ pub fn world_volumetric_radius(actor: &AActor) -> f32 {
 
 /// `AActor::WorldLightRadius`.
 pub fn world_light_radius(actor: &AActor) -> f32 {
-    let scale = if actor.draw_scale > 1.0 {
-        actor.draw_scale
-    } else {
-        1.0
-    };
+    let scale = if actor.draw_scale > 1.0 { actor.draw_scale } else { 1.0 };
     scale * 25.0 * (f32::from(actor.light_radius) + 1.0)
 }
 
@@ -158,10 +154,8 @@ const CLASS_LOCALIZED: u32 = 0x0000_0020;
 #[derive(Clone, Copy)]
 pub struct Hp2ActorServices {
     pub level_hash_add_actor: unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void) -> i32,
-    pub level_hash_remove_actor:
-        unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void) -> i32,
-    pub actor_is_a:
-        unsafe extern "C" fn(obj: *const c_void, class_id: u32, out_value: *mut i32) -> i32,
+    pub level_hash_remove_actor: unsafe extern "C" fn(level: *mut c_void, actor: *mut c_void) -> i32,
+    pub actor_is_a: unsafe extern "C" fn(obj: *const c_void, class_id: u32, out_value: *mut i32) -> i32,
     pub level_far_move_actor: unsafe extern "C" fn(
         level: *mut c_void,
         actor: *mut c_void,
@@ -180,8 +174,7 @@ pub struct Hp2ActorServices {
     pub actor_event_attach: unsafe extern "C" fn(base: *mut c_void, actor: *mut c_void) -> i32,
     pub actor_event_base_change: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub actor_event_lost_child: unsafe extern "C" fn(owner: *mut c_void, actor: *mut c_void) -> i32,
-    pub actor_event_gained_child:
-        unsafe extern "C" fn(owner: *mut c_void, actor: *mut c_void) -> i32,
+    pub actor_event_gained_child: unsafe extern "C" fn(owner: *mut c_void, actor: *mut c_void) -> i32,
     pub level_viewport0_actor_pri:
         unsafe extern "C" fn(level: *mut c_void, out_value: *mut *mut c_void) -> i32,
     pub check_failed: unsafe extern "C" fn(expr: *const c_char, line: i32) -> i32,
@@ -189,8 +182,7 @@ pub struct Hp2ActorServices {
     pub actor_event_untouch: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void) -> i32,
     pub is_editor: unsafe extern "C" fn(out_value: *mut i32) -> i32,
     pub gcache_flush: unsafe extern "C" fn() -> i32,
-    pub primitive_validate_actor:
-        unsafe extern "C" fn(prim: *mut c_void, actor: *mut c_void) -> i32,
+    pub primitive_validate_actor: unsafe extern "C" fn(prim: *mut c_void, actor: *mut c_void) -> i32,
     pub uobject_process_event: unsafe extern "C" fn(
         obj: *mut c_void,
         func: *mut c_void,
@@ -208,22 +200,13 @@ pub struct Hp2ActorServices {
         unsafe extern "C" fn(mesh: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32,
     pub brush_collision_extent:
         unsafe extern "C" fn(brush: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32,
-    pub mesh_render_bounding_box: unsafe extern "C" fn(
-        mesh: *mut c_void,
-        actor: *mut c_void,
-        exact: i32,
-        out: *mut c_void,
-    ) -> i32,
-    pub brush_render_bounding_box_coords: unsafe extern "C" fn(
-        brush: *mut c_void,
-        actor: *mut c_void,
-        exact: i32,
-        out: *mut c_void,
-    ) -> i32,
+    pub mesh_render_bounding_box:
+        unsafe extern "C" fn(mesh: *mut c_void, actor: *mut c_void, exact: i32, out: *mut c_void) -> i32,
+    pub brush_render_bounding_box_coords:
+        unsafe extern "C" fn(brush: *mut c_void, actor: *mut c_void, exact: i32, out: *mut c_void) -> i32,
     pub class_is_uclass_static: unsafe extern "C" fn(cls: *mut c_void, out_value: *mut i32) -> i32,
     pub archive_preload: unsafe extern "C" fn(ar: *mut c_void, obj: *mut c_void) -> i32,
-    pub object_serialize_tagged_persistent:
-        unsafe extern "C" fn(obj: *mut c_void, ar: *mut c_void) -> i32,
+    pub object_serialize_tagged_persistent: unsafe extern "C" fn(obj: *mut c_void, ar: *mut c_void) -> i32,
     pub object_serialize_bin: unsafe extern "C" fn(obj: *mut c_void, ar: *mut c_void) -> i32,
     pub archive_count_bytes: unsafe extern "C" fn(ar: *mut c_void, size: usize) -> i32,
     pub trace_line_texture_hit: unsafe extern "C" fn(
@@ -240,11 +223,9 @@ pub struct Hp2ActorServices {
         unsafe extern "C" fn(model: *mut c_void, index: i32, out_value: *mut *const c_void) -> i32,
     pub bsp_surf_decal:
         unsafe extern "C" fn(surf: *mut c_void, index: i32, out_value: *mut *mut c_void) -> i32,
-    pub actor_get_primitive:
-        unsafe extern "C" fn(actor: *mut c_void, out_value: *mut *mut c_void) -> i32,
+    pub actor_get_primitive: unsafe extern "C" fn(actor: *mut c_void, out_value: *mut *mut c_void) -> i32,
     pub object_is_valid: unsafe extern "C" fn(obj: *mut c_void, out_value: *mut i32) -> i32,
-    pub actor_end_touch:
-        unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32,
+    pub actor_end_touch: unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, no_notify: i32) -> i32,
     pub actor_touch_to:
         unsafe extern "C" fn(actor: *mut c_void, other: *mut c_void, out_value: *mut i32) -> i32,
     pub render_interface_remove_root: unsafe extern "C" fn(ri: *mut c_void) -> i32,
@@ -256,22 +237,14 @@ impl Hp2ActorServices {
     unsafe fn level_has_hash(&self, level: *mut c_void) -> Result<i32, i32> {
         Ok(unsafe { i32::from(!(*level.cast::<ULevel>()).hash.is_null()) })
     }
-    unsafe fn level_hash_add_actor(
-        &self,
-        level: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn level_hash_add_actor(&self, level: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.level_hash_add_actor)(level, actor) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    unsafe fn level_hash_remove_actor(
-        &self,
-        level: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn level_hash_remove_actor(&self, level: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.level_hash_remove_actor)(level, actor) };
         if status != 0 {
             return Err(status);
@@ -295,9 +268,8 @@ impl Hp2ActorServices {
         no_check: i32,
     ) -> Result<i32, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
-        let status = unsafe {
-            (self.level_far_move_actor)(level, actor, dest, test, no_check, out.as_mut_ptr())
-        };
+        let status =
+            unsafe { (self.level_far_move_actor)(level, actor, dest, test, no_check, out.as_mut_ptr()) };
         if status != 0 {
             return Err(status);
         }
@@ -362,22 +334,14 @@ impl Hp2ActorServices {
         }
         Ok(())
     }
-    unsafe fn actor_event_lost_child(
-        &self,
-        owner: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn actor_event_lost_child(&self, owner: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.actor_event_lost_child)(owner, actor) };
         if status != 0 {
             return Err(status);
         }
         Ok(())
     }
-    unsafe fn actor_event_gained_child(
-        &self,
-        owner: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn actor_event_gained_child(&self, owner: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.actor_event_gained_child)(owner, actor) };
         if status != 0 {
             return Err(status);
@@ -386,8 +350,7 @@ impl Hp2ActorServices {
     }
     unsafe fn level_demo_rec_has_server_connection(&self, level: *mut c_void) -> Result<i32, i32> {
         Ok(unsafe {
-            let demo_rec_driver = (*level.cast::<ULevel>()).base.demo_rec_driver
-                .cast::<UDemoRecDriver>();
+            let demo_rec_driver = (*level.cast::<ULevel>()).base.demo_rec_driver.cast::<UDemoRecDriver>();
             i32::from(!(*demo_rec_driver).base.server_connection.is_null())
         })
     }
@@ -420,11 +383,7 @@ impl Hp2ActorServices {
         }
         Ok(())
     }
-    unsafe fn actor_event_untouch(
-        &self,
-        actor: *mut c_void,
-        other: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn actor_event_untouch(&self, actor: *mut c_void, other: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.actor_event_untouch)(actor, other) };
         if status != 0 {
             return Err(status);
@@ -446,11 +405,7 @@ impl Hp2ActorServices {
         }
         Ok(())
     }
-    unsafe fn level_engine_primitive(
-        &self,
-        level: *mut c_void,
-        slot: u8,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn level_engine_primitive(&self, level: *mut c_void, slot: u8) -> Result<*mut c_void, i32> {
         Ok(unsafe {
             let engine = (*level.cast::<ULevel>()).base.engine.cast::<UGameEngine>();
             match slot {
@@ -462,11 +417,7 @@ impl Hp2ActorServices {
             }
         })
     }
-    unsafe fn primitive_validate_actor(
-        &self,
-        prim: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn primitive_validate_actor(&self, prim: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         let status = unsafe { (self.primitive_validate_actor)(prim, actor) };
         if status != 0 {
             return Err(status);
@@ -685,13 +636,7 @@ impl Hp2ActorServices {
     ) -> Result<*mut c_void, i32> {
         let mut out = std::mem::MaybeUninit::uninit();
         let status = unsafe {
-            (self.trace_line_texture_hit)(
-                actor,
-                trace_end,
-                trace_start,
-                out_location,
-                out.as_mut_ptr(),
-            )
+            (self.trace_line_texture_hit)(actor, trace_end, trace_start, out_location, out.as_mut_ptr())
         };
         if status != 0 {
             return Err(status);
@@ -848,7 +793,9 @@ pub(crate) unsafe fn touch_to_with_ops<O: ActorTouchOps>(
     actor: *mut AActor,
     other: *mut AActor,
 ) -> Result<bool, O::Error> {
-    unsafe { ops.validate_pair(actor, other)?; }
+    unsafe {
+        ops.validate_pair(actor, other)?;
+    }
     let other_object = other.cast::<c_void>();
     let mut available = -1i32;
     for index in 0..4 {
@@ -862,9 +809,13 @@ pub(crate) unsafe fn touch_to_with_ops<O: ActorTouchOps>(
     if available == -1 {
         for index in 0..4 {
             let touching = unsafe { (*actor).touching[index] };
-            unsafe { ops.validate_touch(touching)?; }
+            unsafe {
+                ops.validate_touch(touching)?;
+            }
             if unsafe { (*touching.cast::<AActor>()).physics } == PHYS_NONE {
-                unsafe { ops.end_touch(actor, touching.cast())?; }
+                unsafe {
+                    ops.end_touch(actor, touching.cast())?;
+                }
                 available = index as i32;
             }
         }
@@ -872,7 +823,9 @@ pub(crate) unsafe fn touch_to_with_ops<O: ActorTouchOps>(
             for index in 0..4 {
                 let touching = unsafe { (*actor).touching[index].cast::<AActor>() };
                 if !unsafe { ops.is_a(touching, class::APAWN)? } {
-                    unsafe { ops.end_touch(actor, touching)?; }
+                    unsafe {
+                        ops.end_touch(actor, touching)?;
+                    }
                     available = index as i32;
                     break;
                 }
@@ -880,10 +833,10 @@ pub(crate) unsafe fn touch_to_with_ops<O: ActorTouchOps>(
             if available == -1 && unsafe { ops.is_player(other)? } {
                 for index in 0..4 {
                     let touching = unsafe { (*actor).touching[index].cast::<AActor>() };
-                    if !unsafe { ops.is_a(touching, class::APAWN)? }
-                        || !unsafe { ops.is_player(touching)? }
-                    {
-                        unsafe { ops.end_touch(actor, touching)?; }
+                    if !unsafe { ops.is_a(touching, class::APAWN)? } || !unsafe { ops.is_player(touching)? } {
+                        unsafe {
+                            ops.end_touch(actor, touching)?;
+                        }
                         available = index as i32;
                         break;
                     }
@@ -892,8 +845,12 @@ pub(crate) unsafe fn touch_to_with_ops<O: ActorTouchOps>(
         }
     }
     if available >= 0 {
-        unsafe { (*actor).touching[available as usize] = other_object; }
-        unsafe { ops.event_touch(actor, other)?; }
+        unsafe {
+            (*actor).touching[available as usize] = other_object;
+        }
+        unsafe {
+            ops.event_touch(actor, other)?;
+        }
         if unsafe { (*actor).touching[available as usize] } != other_object {
             return Ok(false);
         }
@@ -910,22 +867,29 @@ pub(crate) unsafe fn begin_touch_with_ops<O: ActorTouchOps>(
     actor: *mut AActor,
     other: *mut AActor,
 ) -> Result<(), O::Error> {
-    if unsafe { ops.is_a(actor, class::APROJECTILE)? }
-        && unsafe { ops.is_a(other, class::ATRIGGER)? }
-    {
-        unsafe { touch_to_with_ops(ops, other, actor)?; }
-        if !unsafe { (*actor).b_delete_me() } && !unsafe { (*other).b_delete_me() } {
-            unsafe { touch_to_with_ops(ops, actor, other)?; }
+    if unsafe { ops.is_a(actor, class::APROJECTILE)? } && unsafe { ops.is_a(other, class::ATRIGGER)? } {
+        unsafe {
+            touch_to_with_ops(ops, other, actor)?;
         }
-    } else if unsafe { ops.is_a(other, class::APROJECTILE)? }
-        && unsafe { ops.is_a(actor, class::ATRIGGER)? }
-    {
-        unsafe { touch_to_with_ops(ops, actor, other)?; }
         if !unsafe { (*actor).b_delete_me() } && !unsafe { (*other).b_delete_me() } {
-            unsafe { touch_to_with_ops(ops, other, actor)?; }
+            unsafe {
+                touch_to_with_ops(ops, actor, other)?;
+            }
+        }
+    } else if unsafe { ops.is_a(other, class::APROJECTILE)? } && unsafe { ops.is_a(actor, class::ATRIGGER)? }
+    {
+        unsafe {
+            touch_to_with_ops(ops, actor, other)?;
+        }
+        if !unsafe { (*actor).b_delete_me() } && !unsafe { (*other).b_delete_me() } {
+            unsafe {
+                touch_to_with_ops(ops, other, actor)?;
+            }
         }
     } else if unsafe { touch_to_with_ops(ops, actor, other)? } {
-        unsafe { touch_to_with_ops(ops, other, actor)?; }
+        unsafe {
+            touch_to_with_ops(ops, other, actor)?;
+        }
     }
     Ok(())
 }
@@ -938,15 +902,9 @@ pub(crate) unsafe fn begin_touch_with_ops<O: ActorTouchOps>(
 ///
 /// # Safety
 /// `actor` and `other` must be live `AActor`s.
-pub unsafe fn touch_to(
-    svc: &Hp2ActorServices,
-    actor: *mut AActor,
-    other: *mut AActor,
-) -> Result<i32, i32> {
+pub unsafe fn touch_to(svc: &Hp2ActorServices, actor: *mut AActor, other: *mut AActor) -> Result<i32, i32> {
     let mut ops = NativeActorTouchOps { svc };
-    unsafe {
-        touch_to_with_ops(&mut ops, actor, other).map(|touched| if touched { 1 } else { 0 })
-    }
+    unsafe { touch_to_with_ops(&mut ops, actor, other).map(|touched| if touched { 1 } else { 0 }) }
 }
 
 struct NativeActorTouchOps<'a> {
@@ -966,7 +924,14 @@ impl ActorTouchOps for NativeActorTouchOps<'_> {
     }
 
     unsafe fn validate_touch(&mut self, object: *mut c_void) -> Result<(), i32> {
-        unsafe { touch_check(self.svc, self.svc.object_is_valid(object)? != 0, c"Actor->Touching[i]->IsValid()", 1313) }
+        unsafe {
+            touch_check(
+                self.svc,
+                self.svc.object_is_valid(object)? != 0,
+                c"Actor->Touching[i]->IsValid()",
+                1313,
+            )
+        }
     }
 
     unsafe fn is_a(&mut self, actor: *mut AActor, class_id: u32) -> Result<bool, i32> {
@@ -1001,63 +966,32 @@ struct SavedNet {
 }
 
 static mut SAVED: SavedNet = SavedNet {
-    location: FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    },
-    rotation: FRotator {
-        pitch: 0,
-        yaw: 0,
-        roll: 0,
-    },
+    location: FVector { x: 0.0, y: 0.0, z: 0.0 },
+    rotation: FRotator { pitch: 0, yaw: 0, roll: 0 },
     base: 0,
     collision: false,
     radius: 0.0,
     height: 0.0,
-    sim_anim: FPlane {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-        w: 0.0,
-    },
-    sim_interpolate: FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    },
+    sim_anim: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
+    sim_interpolate: FVector { x: 0.0, y: 0.0, z: 0.0 },
 };
 
 fn sub_vec(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 fn add_vec(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 fn scale_vec(s: f32, a: FVector) -> FVector {
-    FVector {
-        x: s * a.x,
-        y: s * a.y,
-        z: s * a.z,
-    }
+    FVector { x: s * a.x, y: s * a.y, z: s * a.z }
 }
 
 /// `FVector::IsNearlyZero` with `KINDA_SMALL_NUMBER`.
 fn is_nearly_zero(a: FVector) -> bool {
     const KINDA_SMALL_NUMBER: f32 = 1.0e-4;
-    a.x.abs() < KINDA_SMALL_NUMBER
-        && a.y.abs() < KINDA_SMALL_NUMBER
-        && a.z.abs() < KINDA_SMALL_NUMBER
+    a.x.abs() < KINDA_SMALL_NUMBER && a.y.abs() < KINDA_SMALL_NUMBER && a.z.abs() < KINDA_SMALL_NUMBER
 }
 
 /// Backend operations shared by native actor collision policy and canonical Core adapters.
@@ -1081,7 +1015,9 @@ pub(crate) unsafe fn set_collision_with_ops<O: ActorCollisionOps>(
 ) -> Result<(), O::Error> {
     let level = unsafe { (*actor).x_level };
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_remove(level, actor)?; }
+        unsafe {
+            ops.hash_remove(level, actor)?;
+        }
     }
     unsafe {
         (*actor).set_b_collide_actors(new_collide_actors);
@@ -1089,7 +1025,9 @@ pub(crate) unsafe fn set_collision_with_ops<O: ActorCollisionOps>(
         (*actor).set_b_block_players(new_block_players);
     }
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_add(level, actor)?; }
+        unsafe {
+            ops.hash_add(level, actor)?;
+        }
     }
     Ok(())
 }
@@ -1106,14 +1044,18 @@ pub(crate) unsafe fn set_collision_size_with_ops<O: ActorCollisionOps>(
 ) -> Result<(), O::Error> {
     let level = unsafe { (*actor).x_level };
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_remove(level, actor)?; }
+        unsafe {
+            ops.hash_remove(level, actor)?;
+        }
     }
     unsafe {
         (*actor).collision_radius = new_radius;
         (*actor).collision_height = new_height;
     }
     if unsafe { (*actor).b_collide_actors() } && unsafe { ops.has_hash(level)? } {
-        unsafe { ops.hash_add(level, actor)?; }
+        unsafe {
+            ops.hash_add(level, actor)?;
+        }
     }
     Ok(())
 }
@@ -1208,15 +1150,9 @@ pub unsafe fn exec_set_location(
 ) -> Result<i32, i32> {
     Ok(unsafe {
         let (lsvc, gmem) = crate::levact::published_services()?;
-        let ctx = crate::levact::LevelCtx {
-            svc: lsvc,
-            gmem,
-            ulevel: (*actor).x_level.cast(),
-        };
+        let ctx = crate::levact::LevelCtx { svc: lsvc, gmem, ulevel: (*actor).x_level.cast() };
         let destination_v = *destination;
-        let moved =
-            ctx.svc
-                .virtual_far_move_actor(ctx.ulevel.cast(), actor.cast(), &destination_v, 0, 0)?;
+        let moved = ctx.svc.virtual_far_move_actor(ctx.ulevel.cast(), actor.cast(), &destination_v, 0, 0)?;
         out_result.write_unaligned((moved != 0) as u32);
         0
     })
@@ -1227,27 +1163,15 @@ pub unsafe fn exec_set_location(
 ///
 /// # Safety
 /// `actor` and `out_result` must be live pointers for this call.
-pub unsafe fn exec_set_rotation(
-    actor: *mut AActor,
-    rotation: FRotator,
-    out_result: *mut c_void,
-) -> i32 {
+pub unsafe fn exec_set_rotation(actor: *mut AActor, rotation: FRotator, out_result: *mut c_void) -> i32 {
     unsafe {
         let (lsvc, gmem) = match crate::levact::published_services() {
             Ok(value) => value,
             Err(status) => return status,
         };
-        let ctx = crate::levact::LevelCtx {
-            svc: lsvc,
-            gmem,
-            ulevel: (*actor).x_level.cast(),
-        };
+        let ctx = crate::levact::LevelCtx { svc: lsvc, gmem, ulevel: (*actor).x_level.cast() };
         let mut hit: FCheckResult = std::mem::zeroed();
-        let zero = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
         match ctx.svc.virtual_move_actor(
             ctx.ulevel.cast(),
             actor.cast(),
@@ -1278,11 +1202,7 @@ pub unsafe fn exec_move(actor: *mut AActor, delta: FVector, out_result: *mut c_v
             Ok(value) => value,
             Err(status) => return status,
         };
-        let ctx = crate::levact::LevelCtx {
-            svc: lsvc,
-            gmem,
-            ulevel: (*actor).x_level.cast(),
-        };
+        let ctx = crate::levact::LevelCtx { svc: lsvc, gmem, ulevel: (*actor).x_level.cast() };
         let rotation = std::ptr::addr_of!((*actor).rotation).read_unaligned();
         let mut hit: FCheckResult = std::mem::zeroed();
         match ctx.svc.virtual_move_actor(
@@ -1344,11 +1264,8 @@ pub unsafe fn exec_fast_trace(
 #[repr(C)]
 pub struct Hp2ActorSoundDurationServices {
     pub context: *mut c_void,
-    pub get_duration: unsafe extern "C" fn(
-        context: *mut c_void,
-        sound: *mut c_void,
-        out_duration: *mut c_void,
-    ) -> i32,
+    pub get_duration:
+        unsafe extern "C" fn(context: *mut c_void, sound: *mut c_void, out_duration: *mut c_void) -> i32,
 }
 
 /// `AActor::execGetSoundDuration`: return zero for no sound, else its duration.
@@ -1394,18 +1311,10 @@ pub unsafe fn exec_trace(
             Ok(value) => value,
             Err(status) => return status,
         };
-        let ctx = crate::levact::LevelCtx {
-            svc,
-            gmem,
-            ulevel: get_level(actor).cast(),
-        };
+        let ctx = crate::levact::LevelCtx { svc, gmem, ulevel: get_level(actor).cast() };
         let mut hit: FCheckResult = std::mem::zeroed();
         hit.time = 1.0;
-        let query = crate::levact::LineQuery {
-            end: trace_end,
-            start: trace_start,
-            extent: trace_extent,
-        };
+        let query = crate::levact::LineQuery { end: trace_end, start: trace_start, extent: trace_extent };
         match ctx.svc.virtual_single_line_check(
             ctx.ulevel.cast(),
             &mut hit,
@@ -1418,9 +1327,7 @@ pub unsafe fn exec_trace(
         ) {
             Ok(_) => {
                 out_hit_actor.cast::<*mut c_void>().write_unaligned(hit.actor);
-                out_hit_location
-                    .cast::<FVector>()
-                    .write_unaligned(hit.location);
+                out_hit_location.cast::<FVector>().write_unaligned(hit.location);
                 out_hit_normal.cast::<FVector>().write_unaligned(hit.normal);
                 0
             }
@@ -1445,8 +1352,7 @@ pub unsafe fn exec_set_timer(actor: *mut AActor, timer_rate: f32, looping: i32) 
 #[repr(C)]
 pub struct Hp2ActorLatentServices {
     pub context: *mut c_void,
-    pub set_latent_action:
-        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, action: i32) -> i32,
+    pub set_latent_action: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, action: i32) -> i32,
 }
 
 /// `AActor::execSleep`: set the latent action and countdown.
@@ -1469,11 +1375,7 @@ pub unsafe fn exec_sleep(
 ///
 /// # Safety
 /// `actor` and `services` must remain valid for the call.
-pub unsafe fn poll_sleep(
-    actor: *mut AActor,
-    delta_seconds: f32,
-    services: &Hp2ActorLatentServices,
-) -> i32 {
+pub unsafe fn poll_sleep(actor: *mut AActor, delta_seconds: f32, services: &Hp2ActorLatentServices) -> i32 {
     unsafe {
         (*actor).latent_float -= delta_seconds;
         if (*actor).latent_float < 0.5 * delta_seconds {
@@ -1501,10 +1403,7 @@ pub unsafe fn exec_finish_interpolation(
 ///
 /// # Safety
 /// `actor` and `services` must remain valid for the call.
-pub unsafe fn poll_finish_interpolation(
-    actor: *mut AActor,
-    services: &Hp2ActorLatentServices,
-) -> i32 {
+pub unsafe fn poll_finish_interpolation(actor: *mut AActor, services: &Hp2ActorLatentServices) -> i32 {
     unsafe {
         if !(*actor).b_interpolating() {
             (services.set_latent_action)(services.context, actor.cast(), 0)
@@ -1644,7 +1543,9 @@ pub(crate) unsafe fn set_base_with_ops<O: ActorRelationOps>(
     unsafe {
         let mut lp = new_base;
         while !lp.is_null() {
-            if lp == actor { return Ok(()); }
+            if lp == actor {
+                return Ok(());
+            }
             lp = (*lp).base.cast();
         }
         if new_base != (*actor).base.cast() {
@@ -1682,7 +1583,6 @@ pub unsafe fn set_base(
         })
     }
 }
-
 
 /// `AActor::PreNetReceive`. Saves the replicated state and pulls the actor out
 /// of the level hash.
@@ -1753,8 +1653,7 @@ pub unsafe fn post_net_receive(svc: &Hp2ActorServices, actor: *mut AActor) -> Re
             }
         }
         if svc.actor_is_a(actor.cast(), class::APLAYERPAWN)? != 0
-            && !(*(*actor).x_level.cast::<ULevel>()).base.demo_rec_driver
-                .is_null()
+            && !(*(*actor).x_level.cast::<ULevel>()).base.demo_rec_driver.is_null()
             && svc.level_demo_rec_has_server_connection((*actor).x_level)? != 0
         {
             let pp = actor.cast::<APlayerPawn>();
@@ -1770,9 +1669,7 @@ pub unsafe fn post_net_receive(svc: &Hp2ActorServices, actor: *mut AActor) -> Re
             if (*actor).anim_last < 0.0 {
                 (*actor).anim_last *= -1.0;
                 (*actor).set_b_anim_loop(true);
-                if svc.actor_is_a(actor.cast(), class::APAWN)? != 0
-                    && (*actor).anim_min_rate < 0.5_f32
-                {
+                if svc.actor_is_a(actor.cast(), class::APAWN)? != 0 && (*actor).anim_min_rate < 0.5_f32 {
                     (*actor).anim_min_rate = 0.5_f32;
                 }
             } else {
@@ -1791,19 +1688,15 @@ pub unsafe fn post_net_receive(svc: &Hp2ActorServices, actor: *mut AActor) -> Re
                 if start_error > 1600.0_f32 {
                     let d = scale_vec(0.35_f32, sub_vec((*s).location, (*actor).location));
                     svc.actor_move_smooth(actor.cast(), (&d as *const FVector).cast())?;
-                    if size_squared(sub_vec((*actor).location, (*s).location))
-                        > 0.75_f32 * start_error
-                    {
+                    if size_squared(sub_vec((*actor).location, (*s).location)) > 0.75_f32 * start_error {
                         new_location = add_vec(
                             new_location,
                             scale_vec(0.5_f32, sub_vec((*s).location, (*actor).location)),
                         );
                     }
                 } else {
-                    new_location = add_vec(
-                        new_location,
-                        scale_vec(0.15_f32, sub_vec((*s).location, (*actor).location)),
-                    );
+                    new_location =
+                        add_vec(new_location, scale_vec(0.15_f32, sub_vec((*s).location, (*actor).location)));
                 }
                 svc.level_far_move_actor(
                     (*actor).x_level,
@@ -1838,13 +1731,7 @@ pub unsafe fn post_net_receive(svc: &Hp2ActorServices, actor: *mut AActor) -> Re
         if (*actor).b_collide_actors() != (*s).collision {
             let block_actors = (*actor).b_block_actors();
             let block_players = (*actor).b_block_players();
-            set_collision(
-                svc,
-                actor,
-                (*s).collision,
-                block_actors,
-                block_players,
-            )?;
+            set_collision(svc, actor, (*s).collision, block_actors, block_players)?;
         }
         if (*actor).base != ((*s).base as *mut AActor).cast() {
             svc.actor_event_bump(actor.cast(), ((*s).base as *mut AActor).cast())?;
@@ -1914,11 +1801,7 @@ pub unsafe fn get_net_priority(actor: *const AActor, time: f32) -> f32 {
 ///
 /// # Safety
 /// `actor` and `other` must be live `AActor`s.
-pub unsafe fn begin_touch(
-    svc: &Hp2ActorServices,
-    actor: *mut AActor,
-    other: *mut AActor,
-) -> Result<(), i32> {
+pub unsafe fn begin_touch(svc: &Hp2ActorServices, actor: *mut AActor, other: *mut AActor) -> Result<(), i32> {
     let mut ops = NativeActorTouchOps { svc };
     unsafe { begin_touch_with_ops(&mut ops, actor, other) }
 }
@@ -1977,11 +1860,7 @@ pub unsafe fn end_touch(
 /// # Safety
 /// `actor` must point to a live `AActor` whose class chain is valid for `IsA`.
 pub unsafe fn is_brush(svc: &Hp2ActorServices, actor: *const AActor) -> Result<bool, i32> {
-    unsafe {
-        is_brush_with(actor, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+    unsafe { is_brush_with(actor, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 unsafe fn is_brush_with(
@@ -2004,11 +1883,7 @@ pub unsafe fn is_static_brush(svc: &Hp2ActorServices, actor: *const AActor) -> R
 /// # Safety
 /// `actor` must point to a live `AActor` whose class chain is valid for `IsA`.
 pub unsafe fn is_moving_brush(svc: &Hp2ActorServices, actor: *const AActor) -> Result<bool, i32> {
-    unsafe {
-        is_moving_brush_with(actor, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+    unsafe { is_moving_brush_with(actor, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 /// Shared moving-brush policy; class identity is resolved by the owning runtime.
@@ -2026,15 +1901,8 @@ pub(crate) unsafe fn is_moving_brush_with(
 ///
 /// # Safety
 /// `actor` must point to a live `AActor` whose class chain is valid for `IsA`.
-pub unsafe fn get_player_pawn(
-    svc: &Hp2ActorServices,
-    actor: *const AActor,
-) -> Result<*mut c_void, i32> {
-    unsafe {
-        get_player_pawn_with(actor, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+pub unsafe fn get_player_pawn(svc: &Hp2ActorServices, actor: *const AActor) -> Result<*mut c_void, i32> {
+    unsafe { get_player_pawn_with(actor, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 unsafe fn get_player_pawn_with(
@@ -2042,9 +1910,7 @@ unsafe fn get_player_pawn_with(
     is_a: impl Fn(*const c_void, u32) -> Result<bool, i32>,
 ) -> Result<*mut c_void, i32> {
     unsafe {
-        if !is_a(actor.cast(), class::APLAYERPAWN)?
-            || (*actor.cast::<APlayerPawn>()).player.is_null()
-        {
+        if !is_a(actor.cast(), class::APLAYERPAWN)? || (*actor.cast::<APlayerPawn>()).player.is_null() {
             return Ok(std::ptr::null_mut());
         }
         Ok(actor.cast_mut().cast())
@@ -2056,11 +1922,7 @@ unsafe fn get_player_pawn_with(
 /// # Safety
 /// `actor` must point to a live `AActor` whose class chain is valid for `IsA`.
 pub unsafe fn is_player(svc: &Hp2ActorServices, actor: *const AActor) -> Result<bool, i32> {
-    unsafe {
-        is_player_with(actor, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+    unsafe { is_player_with(actor, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 pub(crate) unsafe fn is_player_with(
@@ -2074,15 +1936,8 @@ pub(crate) unsafe fn is_player_with(
 ///
 /// # Safety
 /// `actor` must point to a live `AActor` whose class chain is valid for `IsA`.
-pub unsafe fn get_view_rotation(
-    svc: &Hp2ActorServices,
-    actor: *const AActor,
-) -> Result<FRotator, i32> {
-    unsafe {
-        get_view_rotation_with(actor, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+pub unsafe fn get_view_rotation(svc: &Hp2ActorServices, actor: *const AActor) -> Result<FRotator, i32> {
+    unsafe { get_view_rotation_with(actor, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 unsafe fn get_view_rotation_with(
@@ -2142,11 +1997,7 @@ pub unsafe fn is_blocked_by(
     actor: *const AActor,
     other: *const AActor,
 ) -> Result<bool, i32> {
-    unsafe {
-        is_blocked_by_with(actor, other, |value, class| {
-            svc.actor_is_a(value, class).map(|v| v != 0)
-        })
-    }
+    unsafe { is_blocked_by_with(actor, other, |value, class| svc.actor_is_a(value, class).map(|v| v != 0)) }
 }
 
 pub(crate) unsafe fn is_blocked_by_with<E>(
@@ -2162,42 +2013,24 @@ pub(crate) unsafe fn is_blocked_by_with<E>(
             Ok(!(*value).brush.is_null() && is_a(value.cast(), class::ABRUSH)?)
         };
         let player_pawn = |value: *const AActor| -> Result<bool, E> {
-            Ok(is_a(value.cast(), class::APLAYERPAWN)?
-                && !(*value.cast::<APlayerPawn>()).player.is_null())
+            Ok(is_a(value.cast(), class::APLAYERPAWN)? && !(*value.cast::<APlayerPawn>()).player.is_null())
         };
         if is_brush(other)? {
             return Ok((*actor).b_collide_world()
-                && if player_pawn(actor)? {
-                    (*other).b_block_players()
-                } else {
-                    (*other).b_block_actors()
-                });
+                && if player_pawn(actor)? { (*other).b_block_players() } else { (*other).b_block_actors() });
         }
         if is_brush(actor)? {
             return Ok((*other).b_collide_world()
-                && if player_pawn(other)? {
-                    (*actor).b_block_players()
-                } else {
-                    (*actor).b_block_actors()
-                });
+                && if player_pawn(other)? { (*actor).b_block_players() } else { (*actor).b_block_actors() });
         }
-        let actor_player_or_projectile =
-            player_pawn(actor)? || is_a(actor.cast(), class::APROJECTILE)?;
-        let first_blocks = if actor_player_or_projectile {
-            (*other).b_block_players()
-        } else {
-            (*other).b_block_actors()
-        };
+        let actor_player_or_projectile = player_pawn(actor)? || is_a(actor.cast(), class::APROJECTILE)?;
+        let first_blocks =
+            if actor_player_or_projectile { (*other).b_block_players() } else { (*other).b_block_actors() };
         if !first_blocks {
             return Ok(false);
         }
-        let other_player_or_projectile =
-            player_pawn(other)? || is_a(other.cast(), class::APROJECTILE)?;
-        Ok(if other_player_or_projectile {
-            (*actor).b_block_players()
-        } else {
-            (*actor).b_block_actors()
-        })
+        let other_player_or_projectile = player_pawn(other)? || is_a(other.cast(), class::APROJECTILE)?;
+        Ok(if other_player_or_projectile { (*actor).b_block_players() } else { (*actor).b_block_actors() })
     }
 }
 
@@ -2211,11 +2044,7 @@ pub unsafe fn is_overlapping(
     actor: *const AActor,
     other: *const AActor,
 ) -> Result<i32, i32> {
-    unsafe {
-        is_overlapping_with(actor, other, |value| {
-            is_brush(svc, value)
-        })
-    }
+    unsafe { is_overlapping_with(actor, other, |value| is_brush(svc, value)) }
 }
 
 pub(crate) unsafe fn is_overlapping_with<E>(
@@ -2246,11 +2075,7 @@ pub(crate) unsafe fn is_overlapping_with<E>(
 pub unsafe fn get_visibility_box(actor: *const AActor) -> FBox {
     unsafe {
         let r = (*actor).visibility_radius + 1.0_f32;
-        let extent = FVector {
-            x: r,
-            y: r,
-            z: (*actor).visibility_height + 1.0_f32,
-        };
+        let extent = FVector { x: r, y: r, z: (*actor).visibility_height + 1.0_f32 };
         let loc = (*actor).location;
         let mut bx: FBox = std::mem::zeroed();
         bx.min = sub_vec(loc, extent);
@@ -2397,10 +2222,7 @@ pub fn decal_texture_override(
 ///
 /// # Safety
 /// `actor` must be a live `AActor`.
-pub unsafe fn actor_post_edit_change(
-    svc: &Hp2ActorServices,
-    actor: *mut AActor,
-) -> Result<(), i32> {
+pub unsafe fn actor_post_edit_change(svc: &Hp2ActorServices, actor: *mut AActor) -> Result<(), i32> {
     if unsafe { svc.is_editor()? } != 0 {
         unsafe { (*actor).set_b_light_changed(true) };
     }
@@ -2431,10 +2253,7 @@ pub const CT_ORIENTED_OVAL_CYLINDER: u8 = 5;
 ///
 /// # Safety
 /// `actor` must be a live `AActor`.
-pub unsafe fn get_primitive(
-    svc: &Hp2ActorServices,
-    actor: *const AActor,
-) -> Result<*mut c_void, i32> {
+pub unsafe fn get_primitive(svc: &Hp2ActorServices, actor: *const AActor) -> Result<*mut c_void, i32> {
     unsafe { get_primitive_with(actor, |level, slot| svc.level_engine_primitive(level, slot)) }
 }
 
@@ -2448,9 +2267,13 @@ pub(crate) unsafe fn get_primitive_with<E>(
 ) -> Result<*mut c_void, E> {
     if unsafe { (*actor).collide_type } == CT_SHAPE {
         let mesh = unsafe { (*actor).mesh };
-        if !mesh.is_null() { return Ok(mesh); }
+        if !mesh.is_null() {
+            return Ok(mesh);
+        }
         let brush = unsafe { (*actor).brush };
-        if !brush.is_null() { return Ok(brush); }
+        if !brush.is_null() {
+            return Ok(brush);
+        }
     }
     let slot = match unsafe { (*actor).collide_type } {
         CT_ORIENTED_CYLINDER => CT_ORIENTED_CYLINDER,
@@ -2466,8 +2289,7 @@ pub(crate) unsafe fn get_primitive_with<E>(
 #[repr(C)]
 pub struct Hp2ActorWorldCollisionBoxServices {
     pub context: *mut c_void,
-    pub mesh_is_skeletal:
-        unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
+    pub mesh_is_skeletal: unsafe extern "C" fn(context: *mut c_void, mesh: *mut c_void, out: *mut i32) -> i32,
     pub primitive_collision_bounding_box: unsafe extern "C" fn(
         context: *mut c_void,
         primitive: *mut c_void,
@@ -2532,11 +2354,8 @@ pub unsafe fn get_render_extent(
     unsafe {
         let mut is_skeletal = 0;
         if !(*actor).mesh.is_null() {
-            let status = (box_services.mesh_is_skeletal)(
-                box_services.context,
-                (*actor).mesh,
-                &raw mut is_skeletal,
-            );
+            let status =
+                (box_services.mesh_is_skeletal)(box_services.context, (*actor).mesh, &raw mut is_skeletal);
             if status != 0 {
                 return Err(status);
             }
@@ -2605,9 +2424,12 @@ pub unsafe fn process_event(
 /// AActor's virtual ProcessEvent gate; the supplied operation is UObject's
 /// implementation, not virtual dispatch back into this guard.
 pub(crate) fn process_event_with<E>(
-    begun_play: bool, execute: impl FnOnce() -> Result<(), E>,
+    begun_play: bool,
+    execute: impl FnOnce() -> Result<(), E>,
 ) -> Result<(), E> {
-    if begun_play { execute()?; }
+    if begun_play {
+        execute()?;
+    }
     Ok(())
 }
 
@@ -2626,11 +2448,7 @@ pub unsafe fn destroy(svc: &Hp2ActorServices, actor: *mut AActor) -> Result<(), 
         }
         let mut i: i32 = 0;
         while i < (*actor).aux_anims.num {
-            let elem = *(*actor)
-                .aux_anims
-                .data
-                .cast::<*mut c_void>()
-                .add(i as usize);
+            let elem = *(*actor).aux_anims.data.cast::<*mut c_void>().add(i as usize);
             if !elem.is_null() {
                 svc.object_conditional_destroy(elem)?;
             }
@@ -2660,9 +2478,7 @@ pub unsafe fn post_load(svc: &Hp2ActorServices, actor: *mut AActor) -> Result<()
                 svc.object_set_transactional(polys)?;
             }
         }
-        if (*actor).collide_type == CT_SHAPE
-            && (!(*actor).brush.is_null() || !(*actor).mesh.is_null())
-        {
+        if (*actor).collide_type == CT_SHAPE && (!(*actor).brush.is_null() || !(*actor).mesh.is_null()) {
             let prim = svc.actor_get_primitive(actor.cast())?;
             svc.primitive_validate_actor(prim, actor.cast())?;
         }
@@ -2696,7 +2512,9 @@ pub unsafe fn get_cylinder_extent(
     unsafe {
         guarded(c"AActor::GetCylinderExtent", || {
             get_cylinder_extent_with(
-                actor, (*actor).collision_width, out,
+                actor,
+                (*actor).collision_width,
+                out,
                 |mesh, owner, out| svc.mesh_collision_extent(mesh, owner, out),
                 |brush, owner, out| svc.brush_collision_extent(brush, owner, out),
             )
@@ -2725,11 +2543,8 @@ pub(crate) unsafe fn get_cylinder_extent_with<E>(
             }
         }
         let radius = (*actor).collision_radius;
-        let width = if (*actor).collide_type == CT_BOX && collision_width != 0.0 {
-            collision_width
-        } else {
-            radius
-        };
+        let width =
+            if (*actor).collide_type == CT_BOX && collision_width != 0.0 { collision_width } else { radius };
         out.write(FVector { x: radius, y: width, z: (*actor).collision_height });
         Ok(())
     }
@@ -2779,8 +2594,7 @@ pub unsafe fn serialize_persistence(
         }
         let is_uclass_props = svc.class_is_uclass_static(the_class)? != 0;
         if !is_uclass_props {
-            let loading_or_saving =
-                svc.archive_is_loading(ar)? != 0 || svc.archive_is_saving(ar)? != 0;
+            let loading_or_saving = svc.archive_is_loading(ar)? != 0 || svc.archive_is_saving(ar)? != 0;
             if loading_or_saving && svc.archive_is_trans(ar)? == 0 {
                 svc.object_serialize_tagged_persistent(obj, ar)?;
             } else {
@@ -2801,7 +2615,12 @@ pub trait TraceTextureOps {
     ///
     /// # Safety
     /// `actor` must be a live actor whose `XLevel` is a live level.
-    unsafe fn trace_texture_hit(&mut self, actor: *mut AActor, end: FVector, start: FVector) -> Result<(*mut FBspSurf, FVector), Self::Error>;
+    unsafe fn trace_texture_hit(
+        &mut self,
+        actor: *mut AActor,
+        end: FVector,
+        start: FVector,
+    ) -> Result<(*mut FBspSurf, FVector), Self::Error>;
     /// Returns the BSP model of the actor's level.
     ///
     /// # Safety
@@ -2874,13 +2693,20 @@ pub trait TraceTextureOps {
 /// must be a writable `i32`. Every pointer `ops` returns (surfaces, model
 /// vectors/points, decals and their vertex arrays) must be valid to read for the call.
 pub unsafe fn trace_texture_with_ops<O: TraceTextureOps>(
-    ops: &mut O, actor: *mut AActor, flags: *mut i32, end: FVector, start: FVector, trace_decals: bool,
+    ops: &mut O,
+    actor: *mut AActor,
+    flags: *mut i32,
+    end: FVector,
+    start: FVector,
+    trace_decals: bool,
 ) -> Result<*mut c_void, O::Error> {
     unsafe {
         let (surf, hit_location) = ops.trace_texture_hit(actor, end, start)?;
         let model = ops.actor_level_model(actor)?;
         *flags = 0;
-        if surf.is_null() { return Ok(ptr::null_mut()); }
+        if surf.is_null() {
+            return Ok(ptr::null_mut());
+        }
         let mut texture = ops.surface_texture(surf)?;
         let texture_flags = if texture.is_null() { 0 } else { ops.texture_flags(texture)? };
         *flags = (ops.surface_flags(surf)? | texture_flags) as i32;
@@ -2893,8 +2719,14 @@ pub unsafe fn trace_texture_with_ops<O: TraceTextureOps>(
             while index < ops.decal_count(surf)? {
                 let decal = ops.decal_at(surf, index)?;
                 let vertices = ops.decal_vertices(decal)?;
-                if point_inside_quad(sub_vec(hit_location, *base.cast::<FVector>()), &*vertices, *normal.cast::<FVector>())
-                    && !ops.decal_texture(decal)?.is_null() { texture = ops.decal_texture(decal)?; }
+                if point_inside_quad(
+                    sub_vec(hit_location, *base.cast::<FVector>()),
+                    &*vertices,
+                    *normal.cast::<FVector>(),
+                ) && !ops.decal_texture(decal)?.is_null()
+                {
+                    texture = ops.decal_texture(decal)?;
+                }
                 index += 1;
             }
         }
@@ -2909,29 +2741,69 @@ pub unsafe fn trace_texture_with_ops<O: TraceTextureOps>(
 /// `trace_start` must be readable `FVector`s, and `flags` must be a writable `i32`.
 /// `svc` must hold the engine's valid native thunks.
 pub unsafe fn trace_texture(
-    svc: &Hp2ActorServices, actor: *mut AActor, trace_end: *const FVector, trace_start: *const FVector,
-    flags: *mut i32, trace_decals: bool,
+    svc: &Hp2ActorServices,
+    actor: *mut AActor,
+    trace_end: *const FVector,
+    trace_start: *const FVector,
+    flags: *mut i32,
+    trace_decals: bool,
 ) -> Result<*mut c_void, i32> {
     struct Ops<'a>(&'a Hp2ActorServices);
     impl TraceTextureOps for Ops<'_> {
         type Error = i32;
-        unsafe fn trace_texture_hit(&mut self, actor: *mut AActor, end: FVector, start: FVector) -> Result<(*mut FBspSurf, FVector), i32> {
+        unsafe fn trace_texture_hit(
+            &mut self,
+            actor: *mut AActor,
+            end: FVector,
+            start: FVector,
+        ) -> Result<(*mut FBspSurf, FVector), i32> {
             let mut location = FVector { x: 0.0, y: 0.0, z: 0.0 };
-            let surf = unsafe { self.0.trace_line_texture_hit(actor.cast(), (&end as *const FVector).cast(), (&start as *const FVector).cast(), (&mut location as *mut FVector).cast())? };
+            let surf = unsafe {
+                self.0.trace_line_texture_hit(
+                    actor.cast(),
+                    (&end as *const FVector).cast(),
+                    (&start as *const FVector).cast(),
+                    (&mut location as *mut FVector).cast(),
+                )?
+            };
             Ok((surf.cast(), location))
         }
-        unsafe fn actor_level_model(&mut self, actor: *mut AActor) -> Result<*mut UModel, i32> { unsafe { self.0.actor_x_level_model(actor.cast()).map(|p| p.cast()) } }
-        unsafe fn surface_texture(&mut self, surf: *mut FBspSurf) -> Result<*mut c_void, i32> { unsafe { self.0.bsp_surf_texture(surf.cast()) } }
-        unsafe fn surface_flags(&mut self, surf: *mut FBspSurf) -> Result<u32, i32> { unsafe { self.0.bsp_surf_poly_flags(surf.cast()) } }
-        unsafe fn texture_flags(&mut self, texture: *mut c_void) -> Result<u32, i32> { unsafe { self.0.texture_poly_flags(texture) } }
-        unsafe fn decal_count(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> { unsafe { self.0.bsp_surf_decal_count(surf.cast()) } }
-        unsafe fn surface_normal_index(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> { unsafe { self.0.bsp_surf_v_normal(surf.cast()) } }
-        unsafe fn surface_base_index(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> { unsafe { self.0.bsp_surf_p_base(surf.cast()) } }
-        unsafe fn model_vector(&mut self, model: *mut UModel, index: i32) -> Result<*const c_void, i32> { unsafe { self.0.model_vector(model.cast(), index) } }
-        unsafe fn model_point(&mut self, model: *mut UModel, index: i32) -> Result<*const c_void, i32> { unsafe { self.0.model_point(model.cast(), index) } }
-        unsafe fn decal_at(&mut self, surf: *mut FBspSurf, index: i32) -> Result<*mut FDecal, i32> { unsafe { self.0.bsp_surf_decal(surf.cast(), index).map(|p| p.cast()) } }
-        unsafe fn decal_vertices(&mut self, decal: *mut FDecal) -> Result<*const [FVector; 4], i32> { unsafe { self.0.decal_vertices(decal.cast()).map(|p| p.cast()) } }
-        unsafe fn decal_texture(&mut self, decal: *mut FDecal) -> Result<*mut c_void, i32> { unsafe { self.0.decal_actor_texture(decal.cast()) } }
+        unsafe fn actor_level_model(&mut self, actor: *mut AActor) -> Result<*mut UModel, i32> {
+            unsafe { self.0.actor_x_level_model(actor.cast()).map(|p| p.cast()) }
+        }
+        unsafe fn surface_texture(&mut self, surf: *mut FBspSurf) -> Result<*mut c_void, i32> {
+            unsafe { self.0.bsp_surf_texture(surf.cast()) }
+        }
+        unsafe fn surface_flags(&mut self, surf: *mut FBspSurf) -> Result<u32, i32> {
+            unsafe { self.0.bsp_surf_poly_flags(surf.cast()) }
+        }
+        unsafe fn texture_flags(&mut self, texture: *mut c_void) -> Result<u32, i32> {
+            unsafe { self.0.texture_poly_flags(texture) }
+        }
+        unsafe fn decal_count(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> {
+            unsafe { self.0.bsp_surf_decal_count(surf.cast()) }
+        }
+        unsafe fn surface_normal_index(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> {
+            unsafe { self.0.bsp_surf_v_normal(surf.cast()) }
+        }
+        unsafe fn surface_base_index(&mut self, surf: *mut FBspSurf) -> Result<i32, i32> {
+            unsafe { self.0.bsp_surf_p_base(surf.cast()) }
+        }
+        unsafe fn model_vector(&mut self, model: *mut UModel, index: i32) -> Result<*const c_void, i32> {
+            unsafe { self.0.model_vector(model.cast(), index) }
+        }
+        unsafe fn model_point(&mut self, model: *mut UModel, index: i32) -> Result<*const c_void, i32> {
+            unsafe { self.0.model_point(model.cast(), index) }
+        }
+        unsafe fn decal_at(&mut self, surf: *mut FBspSurf, index: i32) -> Result<*mut FDecal, i32> {
+            unsafe { self.0.bsp_surf_decal(surf.cast(), index).map(|p| p.cast()) }
+        }
+        unsafe fn decal_vertices(&mut self, decal: *mut FDecal) -> Result<*const [FVector; 4], i32> {
+            unsafe { self.0.decal_vertices(decal.cast()).map(|p| p.cast()) }
+        }
+        unsafe fn decal_texture(&mut self, decal: *mut FDecal) -> Result<*mut c_void, i32> {
+            unsafe { self.0.decal_actor_texture(decal.cast()) }
+        }
     }
     unsafe { trace_texture_with_ops(&mut Ops(svc), actor, flags, *trace_end, *trace_start, trace_decals) }
 }
@@ -2976,10 +2848,7 @@ mod actor_inline_tests {
         middle.owner = (&mut root as *mut AActor).cast();
         leaf.owner = (&mut middle as *mut AActor).cast();
 
-        assert_eq!(
-            unsafe { get_top_owner(&mut leaf) },
-            &mut root as *mut AActor
-        );
+        assert_eq!(unsafe { get_top_owner(&mut leaf) }, &mut root as *mut AActor);
     }
 
     #[test]
@@ -3064,10 +2933,7 @@ mod actor_inline_tests {
             }
             .unwrap()
         );
-        assert_eq!(
-            classes.into_inner(),
-            vec![class::APLAYERPAWN, class::APROJECTILE]
-        );
+        assert_eq!(classes.into_inner(), vec![class::APLAYERPAWN, class::APROJECTILE]);
     }
 
     #[test]
@@ -3123,11 +2989,7 @@ mod actor_inline_tests {
     #[test]
     fn view_rotation_uses_actor_rotation_without_pawn_class() {
         let mut actor: AActor = unsafe { std::mem::zeroed() };
-        actor.rotation = FRotator {
-            pitch: 100,
-            yaw: 200,
-            roll: 300,
-        };
+        actor.rotation = FRotator { pitch: 100, yaw: 200, roll: 300 };
         let rotation = unsafe {
             get_view_rotation_with(&actor, |_, class| {
                 assert_eq!(class, class::APAWN);
@@ -3214,8 +3076,7 @@ pub unsafe fn publish_world_collision_box_services(value: Hp2ActorWorldCollision
 
 /// # Safety
 /// Call only after `publish_world_collision_box_services` has run.
-pub unsafe fn published_world_collision_box_services()
--> Result<Hp2ActorWorldCollisionBoxServices, i32> {
+pub unsafe fn published_world_collision_box_services() -> Result<Hp2ActorWorldCollisionBoxServices, i32> {
     unsafe { (&raw const WORLD_COLLISION_BOX_SERVICES).read().ok_or(1) }
 }
 
@@ -3223,8 +3084,7 @@ pub unsafe fn published_world_collision_box_services()
 #[repr(C)]
 pub struct Hp2ActorWarpServices {
     pub context: *mut c_void,
-    pub warp_coords:
-        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32,
+    pub warp_coords: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut c_void) -> i32,
 }
 
 /// `AWarpZoneInfo::execWarp`: transform `WarpLocation`/`WarpVelocity` by the
@@ -3243,18 +3103,11 @@ pub unsafe fn exec_warp(
 ) -> i32 {
     unsafe {
         let mut warp_coords = std::mem::MaybeUninit::<FCoords>::zeroed();
-        let status =
-            (services.warp_coords)(services.context, actor, warp_coords.as_mut_ptr().cast());
+        let status = (services.warp_coords)(services.context, actor, warp_coords.as_mut_ptr().cast());
         if status != 0 {
             return status;
         }
-        exec_warp_with_coords(
-            warp_coords.assume_init(),
-            warp_location,
-            warp_velocity,
-            warp_rotation,
-            true,
-        );
+        exec_warp_with_coords(warp_coords.assume_init(), warp_location, warp_velocity, warp_rotation, true);
         0
     }
 }
@@ -3282,11 +3135,8 @@ pub(crate) unsafe fn exec_warp_with_coords(
         };
         let divided = math::coords_div_rotator(&math::unit_coords(), in_rotation, trig);
         let out_rotation = math::coords_ortho_rotation(&math::coords_mul(divided, coords), trig);
-        *warp_rotation = FRotator {
-            pitch: out_rotation.pitch,
-            yaw: out_rotation.yaw,
-            roll: out_rotation.roll,
-        };
+        *warp_rotation =
+            FRotator { pitch: out_rotation.pitch, yaw: out_rotation.yaw, roll: out_rotation.roll };
     }
 }
 
@@ -3309,8 +3159,7 @@ pub unsafe fn published_warp_services() -> Result<Hp2ActorWarpServices, i32> {
 #[repr(C)]
 pub struct Hp2ActorSaveGameServices {
     pub context: *mut c_void,
-    pub save_slot_file_size:
-        unsafe extern "C" fn(context: *mut c_void, slot: i32, out: *mut i32) -> i32,
+    pub save_slot_file_size: unsafe extern "C" fn(context: *mut c_void, slot: i32, out: *mut i32) -> i32,
 }
 
 /// `AActor::execSaveGameExists`: query save slot 9's file size (the original
@@ -3318,10 +3167,7 @@ pub struct Hp2ActorSaveGameServices {
 ///
 /// # Safety
 /// `out_result` and `services` must remain valid for this call.
-pub unsafe fn exec_save_game_exists(
-    out_result: *mut u32,
-    services: &Hp2ActorSaveGameServices,
-) -> i32 {
+pub unsafe fn exec_save_game_exists(out_result: *mut u32, services: &Hp2ActorSaveGameServices) -> i32 {
     unsafe {
         let mut file_size = 0;
         let status = (services.save_slot_file_size)(services.context, 9, &raw mut file_size);
@@ -3362,7 +3208,9 @@ pub(crate) trait SetPlayerOps {
 /// # Safety
 /// Pawn and non-null player are live records in the adapter's ownership domain.
 pub(crate) unsafe fn set_player_with<O: SetPlayerOps>(
-    ops: &mut O, pawn: *mut APlayerPawn, player: *mut c_void,
+    ops: &mut O,
+    pawn: *mut APlayerPawn,
+    player: *mut c_void,
 ) -> Result<(), O::Error> {
     ops.check_player(!player.is_null())?;
     unsafe {

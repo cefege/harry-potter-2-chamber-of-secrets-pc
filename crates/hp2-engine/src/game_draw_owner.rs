@@ -3,8 +3,8 @@
 use hp2_abi::{
     FPlane, FVector,
     engine::generated::{
-        AActor, FCheckResult, FRotator, UFunction, UProperty, UObject, URender,
-        URenderDevice, USDLClient, UViewport, UGameEngine, ULevel, FSceneNode,
+        AActor, FCheckResult, FRotator, FSceneNode, UFunction, UGameEngine, ULevel, UObject, UProperty,
+        URender, URenderDevice, USDLClient, UViewport,
     },
 };
 use hp2_core::{
@@ -48,7 +48,9 @@ unsafe fn player_calc_view(
         camera_location: unsafe { (*actor).location },
         camera_rotation: unsafe { (*actor).rotation },
     };
-    unsafe { player_calc_view_params(access, actor, &mut params)?; }
+    unsafe {
+        player_calc_view_params(access, actor, &mut params)?;
+    }
     Ok(params)
 }
 
@@ -57,13 +59,23 @@ unsafe fn player_calc_view(
 /// # Safety
 /// Actor, reflected function and caller-owned parameter frame remain live through script.
 pub(crate) unsafe fn player_calc_view_params(
-    access: CoreAccess<'_>, actor: *mut AActor, params: &mut PlayerCalcViewParams,
+    access: CoreAccess<'_>,
+    actor: *mut AActor,
+    params: &mut PlayerCalcViewParams,
 ) -> RuntimeResult<()> {
     let function = unsafe { event_function(access, actor.cast(), "PlayerCalcView")? };
     if unsafe { (*function).parms_size as usize } != std::mem::size_of::<PlayerCalcViewParams>() {
         return Err(RuntimeError::new("Canonical PlayerCalcView parameters have an unexpected layout"));
     }
-    unsafe { crate::actor_owner::process_event(access, actor, function, ptr::from_mut(params).cast(), ptr::null_mut()) }
+    unsafe {
+        crate::actor_owner::process_event(
+            access,
+            actor,
+            function,
+            ptr::from_mut(params).cast(),
+            ptr::null_mut(),
+        )
+    }
 }
 
 #[repr(C)]
@@ -152,11 +164,7 @@ unsafe fn lock_viewport(
     hit_data: *mut u8,
     hit_size: *mut i32,
 ) -> RuntimeResult<bool> {
-    if viewport.is_null()
-        || flash_scale.is_null()
-        || flash_fog.is_null()
-        || screen_clear.is_null()
-    {
+    if viewport.is_null() || flash_scale.is_null() || flash_fog.is_null() || screen_clear.is_null() {
         return Err(RuntimeError::new("Invalid canonical Viewport::Lock input"));
     }
     unsafe {
@@ -173,18 +181,11 @@ unsafe fn lock_viewport(
     }
 }
 
-unsafe fn compute_render_size(
-    access: CoreAccess<'_>,
-    frame: *mut FSceneNode,
-) -> RuntimeResult<()> {
+unsafe fn compute_render_size(access: CoreAccess<'_>, frame: *mut FSceneNode) -> RuntimeResult<()> {
     let mut leaf_error = None;
     let result = unsafe {
         crate::camera::compute_render_size_with(frame, |viewport, frame| {
-            let device = {
-                std::ptr::addr_of!((*viewport).ren_dev)
-                    .read_unaligned()
-                    .cast::<URenderDevice>()
-            };
+            let device = { std::ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
             match crate::render_device_owner::set_scene_node(access, device, frame) {
                 Ok(()) => Ok(()),
                 Err(error) => {
@@ -202,14 +203,9 @@ unsafe fn compute_render_size(
     })
 }
 
-unsafe fn unlock_viewport(
-    access: CoreAccess<'_>,
-    viewport: *mut UViewport,
-    blit: i32,
-) -> RuntimeResult<()> {
+unsafe fn unlock_viewport(access: CoreAccess<'_>, viewport: *mut UViewport, blit: i32) -> RuntimeResult<()> {
     unsafe { crate::platform_owner::unlock_viewport(access, viewport, blit != 0) }
 }
-
 
 unsafe fn reflected_property(
     access: CoreAccess<'_>,
@@ -235,13 +231,7 @@ unsafe fn console_root(access: CoreAccess<'_>, console: *mut UObject) -> Runtime
     if offset < 0 {
         return Err(RuntimeError::new("Canonical Console Root property has a negative offset"));
     }
-    let root = unsafe {
-        console
-            .cast::<u8>()
-            .add(offset as usize)
-            .cast::<*mut UObject>()
-            .read_unaligned()
-    };
+    let root = unsafe { console.cast::<u8>().add(offset as usize).cast::<*mut UObject>().read_unaligned() };
     Ok(root)
 }
 
@@ -263,12 +253,7 @@ unsafe fn root_scale_props(
         if offset < 0 {
             return Err(RuntimeError::new("Canonical Console root scale property has a negative offset"));
         }
-        *value = unsafe {
-            root.cast::<u8>()
-                .add(offset as usize)
-                .cast::<f32>()
-                .read_unaligned()
-        };
+        *value = unsafe { root.cast::<u8>().add(offset as usize).cast::<f32>().read_unaligned() };
     }
     Ok(1)
 }
@@ -309,10 +294,7 @@ unsafe fn viewport_ui_scale(viewport: *mut UViewport) -> RuntimeResult<f32> {
     Ok(unsafe { std::ptr::addr_of!((*client).ui_scale).read_unaligned() })
 }
 
-unsafe fn apply_console_ui_scale(
-    access: CoreAccess<'_>,
-    viewport: *mut UViewport,
-) -> RuntimeResult<()> {
+unsafe fn apply_console_ui_scale(access: CoreAccess<'_>, viewport: *mut UViewport) -> RuntimeResult<()> {
     unsafe {
         crate::game_tick::apply_console_ui_scale_with(
             viewport.cast(),
@@ -359,20 +341,14 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         let expression = if expression.is_null() {
             "canonical Draw check failed".to_owned()
         } else {
-            unsafe { std::ffi::CStr::from_ptr(expression) }
-                .to_string_lossy()
-                .into_owned()
+            unsafe { std::ffi::CStr::from_ptr(expression) }.to_string_lossy().into_owned()
         };
         let file = if file.is_null() {
             "UnGame.cpp".to_owned()
         } else {
-            unsafe { std::ffi::CStr::from_ptr(file) }
-                .to_string_lossy()
-                .into_owned()
+            unsafe { std::ffi::CStr::from_ptr(file) }.to_string_lossy().into_owned()
         };
-        Err(RuntimeError::new(&format!(
-            "Draw check failed: {expression} ({file}:{line})"
-        )))
+        Err(RuntimeError::new(&format!("Draw check failed: {expression} ({file}:{line})")))
     }
 
     unsafe fn render_precache(
@@ -381,9 +357,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         viewport: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_precache");
-        unsafe {
-            crate::render_owner::precache(self.access, render.cast(), viewport.cast())
-        }
+        unsafe { crate::render_owner::precache(self.access, render.cast(), viewport.cast()) }
     }
 
     unsafe fn level_point_check_viewer(
@@ -391,10 +365,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         level: *mut std::ffi::c_void,
         location: *const f32,
     ) -> RuntimeResult<i32> {
-        unsafe {
-            level_point_check_viewer(self.access, level.cast(), location)
-                .map(i32::from)
-        }
+        unsafe { level_point_check_viewer(self.access, level.cast(), location).map(i32::from) }
     }
 
     unsafe fn viewport_lock(
@@ -431,14 +402,8 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         rotation: *const i32,
     ) -> RuntimeResult<*mut std::ffi::c_void> {
         unsafe {
-            create_master_frame(
-                self.access,
-                render.cast(),
-                viewport.cast(),
-                location,
-                rotation,
-            )
-            .map(|frame| frame.cast())
+            create_master_frame(self.access, render.cast(), viewport.cast(), location, rotation)
+                .map(|frame| frame.cast())
         }
     }
 
@@ -466,13 +431,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_render_pre");
-        unsafe {
-            crate::render_owner::pre_render(
-                self.access,
-                render.cast(),
-                frame.cast(),
-            )
-        }
+        unsafe { crate::render_owner::pre_render(self.access, render.cast(), frame.cast()) }
     }
 
     unsafe fn console_pre_render(
@@ -497,9 +456,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         canvas: *mut std::ffi::c_void,
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
-        unsafe {
-            crate::canvas_owner::update(self.access, canvas.cast(), frame.cast())
-        }
+        unsafe { crate::canvas_owner::update(self.access, canvas.cast(), frame.cast()) }
     }
 
     unsafe fn canvas_set_render(
@@ -519,10 +476,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         unsafe { actor_canvas_event(self.access, actor.cast(), canvas.cast(), "PreRender") }
     }
 
-    unsafe fn console_get_draw_world(
-        &self,
-        console: *mut std::ffi::c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn console_get_draw_world(&self, console: *mut std::ffi::c_void) -> RuntimeResult<i32> {
         unsafe { crate::console_owner::get_draw_world(console.cast()) }
     }
 
@@ -561,10 +515,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         unsafe { viewport_ui_scale(viewport.cast()) }
     }
 
-    unsafe fn apply_console_ui_scale(
-        &self,
-        viewport: *mut std::ffi::c_void,
-    ) -> RuntimeResult<()> {
+    unsafe fn apply_console_ui_scale(&self, viewport: *mut std::ffi::c_void) -> RuntimeResult<()> {
         unsafe { apply_console_ui_scale(self.access, viewport.cast()) }
     }
 
@@ -574,9 +525,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_console_post");
-        unsafe {
-            crate::console_owner::post_render(self.access, console.cast(), frame.cast())
-        }
+        unsafe { crate::console_owner::post_render(self.access, console.cast(), frame.cast()) }
     }
 
     unsafe fn console_event_post_render(
@@ -627,13 +576,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         let time_raw = unsafe { std::ptr::addr_of!((*level).time_seconds).read_unaligned() };
         let time = hp2_core::time::get_float(i64::from_ne_bytes(time_raw));
         unsafe {
-            crate::canvas_owner::canvas_replay_text(
-                self.access,
-                canvas.cast(),
-                recording != 0,
-                frame,
-                time,
-            )
+            crate::canvas_owner::canvas_replay_text(self.access, canvas.cast(), recording != 0, frame, time)
         }
     }
 
@@ -665,11 +608,7 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         Ok(())
     }
 
-    unsafe fn canvas_printf_fps(
-        &self,
-        canvas: *mut std::ffi::c_void,
-        fps: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn canvas_printf_fps(&self, canvas: *mut std::ffi::c_void, fps: i32) -> RuntimeResult<()> {
         unsafe { crate::canvas_owner::canvas_printf_fps(self.access, canvas.cast(), fps) }
     }
 
@@ -679,20 +618,10 @@ impl crate::game_tick::draw::DrawOps for CoreDrawOps<'_> {
         frame: *mut std::ffi::c_void,
     ) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_render_post");
-        unsafe {
-            crate::render_owner::post_render(
-                self.access,
-                render.cast(),
-                frame.cast(),
-            )
-        }
+        unsafe { crate::render_owner::post_render(self.access, render.cast(), frame.cast()) }
     }
 
-    unsafe fn viewport_unlock(
-        &self,
-        viewport: *mut std::ffi::c_void,
-        blit: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn viewport_unlock(&self, viewport: *mut std::ffi::c_void, blit: i32) -> RuntimeResult<()> {
         let _phase = crate::game_engine_owner::cold_tick_trace::phase("draw_unlock");
         unsafe { unlock_viewport(self.access, viewport.cast(), blit) }
     }
@@ -728,11 +657,21 @@ pub unsafe fn draw(
     let _drawing = DrawingFlag(game);
     // HPMessageBox timeout closes during AfterPaint, including outside tick.
     #[cfg(feature = "native-window")]
-    let _resolution_lifecycle = unsafe { crate::stock_resolution_lifecycle::install(access, crate::stock_resolution_transaction::callback)? };
+    let _resolution_lifecycle = unsafe {
+        crate::stock_resolution_lifecycle::install(access, crate::stock_resolution_transaction::callback)?
+    };
     // Draw can run outside the input tick. Give paint observers the same
     // validated stock-hook scope without replacing an already active hook.
-    let _draw_stock_hook = if !crate::stock_menu_extensions::active() { unsafe { crate::stock_fps_menu::install(access) } } else { None };
-    let _draw_stock_tick = if !crate::stock_menu_extensions::active() && _draw_stock_hook.is_some() { Some(crate::stock_menu_extensions::begin_tick()?) } else { None };
+    let _draw_stock_hook = if !crate::stock_menu_extensions::active() {
+        unsafe { crate::stock_fps_menu::install(access) }
+    } else {
+        None
+    };
+    let _draw_stock_tick = if !crate::stock_menu_extensions::active() && _draw_stock_hook.is_some() {
+        Some(crate::stock_menu_extensions::begin_tick()?)
+    } else {
+        None
+    };
     let _retail_frontend = if crate::retail_frontend::active() {
         None
     } else {
@@ -742,7 +681,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Graphics paint observer: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Graphics paint observer: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }
@@ -751,7 +693,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Rust menu mirror paint: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Rust menu mirror paint: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }
@@ -760,7 +705,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Rust menu mirror controls: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Rust menu mirror controls: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }
@@ -769,7 +717,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Rust HUD hooks: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Rust HUD hooks: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }
@@ -778,7 +729,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Rust menu paint observer: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Rust menu paint observer: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }
@@ -787,7 +741,10 @@ pub unsafe fn draw(
         Ok(guard) => guard,
         Err(error) => {
             if let Ok(category) = access.intern_str("Warning", FindName::Add) {
-                let _ = access.emit_log(category, &format!("Stock resolution popup: {error}").chars().map(u32::from).collect::<Vec<_>>());
+                let _ = access.emit_log(
+                    category,
+                    &format!("Stock resolution popup: {error}").chars().map(u32::from).collect::<Vec<_>>(),
+                );
             }
             None
         }

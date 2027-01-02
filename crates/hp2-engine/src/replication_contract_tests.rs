@@ -1,24 +1,37 @@
 //! Frozen retail replication conditions: original inventory, compiled predicates versus the
 //! bytecode reference, and explicit rejection of unregistered or altered conditions.
-use std::{collections::BTreeMap, fmt::Write as _, fs, path::PathBuf, ptr};
-use hp2_abi::engine::generated::{UClass, UField, UFunction, UObject, UProperty, UStruct};
-use hp2_core::{core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult}, name_owner::FindName,
-    array_storage::{self, Hp2ArraySlots}, sha256::{self, Sha256Context}};
 use hp2_abi::engine::generated::TArrayRaw;
+use hp2_abi::engine::generated::{UClass, UField, UFunction, UObject, UProperty, UStruct};
+use hp2_core::{
+    array_storage::{self, Hp2ArraySlots},
+    core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult},
+    name_owner::FindName,
+    sha256::{self, Sha256Context},
+};
+use std::{collections::BTreeMap, fmt::Write as _, fs, path::PathBuf, ptr};
 
 const CPF_NET: u32 = 0x20;
 const FUNC_NET: u32 = 0x40;
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| { let _ = write!(text, "{byte:02x}"); text })
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
 }
 
-pub(crate) fn text(units: Vec<u32>) -> String { units.into_iter().take_while(|unit| *unit != 0).filter_map(char::from_u32).collect() }
+pub(crate) fn text(units: Vec<u32>) -> String {
+    units.into_iter().take_while(|unit| *unit != 0).filter_map(char::from_u32).collect()
+}
 
 /// Every `(declaring class, serialized rep offset)` reachable from a CPF_Net property or a
 /// FUNC_Net function of every class export of every frozen retail package, with the audited
 /// fingerprint of its linked expression and the names it governs.
-fn inventory(access: CoreAccess<'_>, class: *mut UClass, found: &mut BTreeMap<(String, i32), Region>) -> RuntimeResult<()> {
+fn inventory(
+    access: CoreAccess<'_>,
+    class: *mut UClass,
+    found: &mut BTreeMap<(String, i32), Region>,
+) -> RuntimeResult<()> {
     // SAFETY: the visitor roots this canonical class; fields are read without callbacks.
     unsafe {
         let property_class = access.native_class("Core.Property")?;
@@ -54,8 +67,11 @@ struct Region {
 }
 
 unsafe fn record(
-    access: CoreAccess<'_>, found: &mut BTreeMap<(String, i32), Region>,
-    owner: *mut UClass, offset: i32, user: String,
+    access: CoreAccess<'_>,
+    found: &mut BTreeMap<(String, i32), Region>,
+    owner: *mut UClass,
+    offset: i32,
+    user: String,
 ) -> RuntimeResult<()> {
     // SAFETY: the owner is a live canonical class rooted by the visitor.
     let identity = text(unsafe { access.object_path_text(owner.cast())? });
@@ -66,9 +82,13 @@ unsafe fn record(
     }
     // SAFETY: as above; metadata is stable for the fingerprint.
     // A serialized offset of 0xFFFF names no expression; both evaluators reject it identically.
-    let fingerprint = if offset == i32::from(u16::MAX) { None } else {
-        Some(unsafe { hp2_core::replication_binding::condition_fingerprint(access, owner, offset) }
-            .inspect_err(|_| eprintln!("fingerprint failed: {identity} offset {offset} user {user}"))?)
+    let fingerprint = if offset == i32::from(u16::MAX) {
+        None
+    } else {
+        Some(
+            unsafe { hp2_core::replication_binding::condition_fingerprint(access, owner, offset) }
+                .inspect_err(|_| eprintln!("fingerprint failed: {identity} offset {offset} user {user}"))?,
+        )
     };
     found.insert(key, Region { identity, fingerprint, users: vec![user] });
     Ok(())
@@ -106,11 +126,27 @@ pub(crate) fn stage(label: &str) -> PathBuf {
 }
 
 fn open(root: &std::path::Path, reference: bool) -> crate::EngineOwner {
-    let options = CoreOptions { content_profile: None, data_root: root.to_path_buf(), system_ini: root.join("System/Default.ini"),
-        user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None };
-    let owner = if reference { unsafe { crate::EngineOwner::new_for_script_reference(options) } } else { crate::EngineOwner::new(options) }
-        .expect("frozen retail owner");
-    owner.access().set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_scriptable: true, ..CoreProcessMode::default() });
+    let options = CoreOptions {
+        content_profile: None,
+        data_root: root.to_path_buf(),
+        system_ini: root.join("System/Default.ini"),
+        user_ini: root.join("System/DefUser.ini"),
+        command_line: Vec::new(),
+        output,
+        log_file: None,
+    };
+    let owner = if reference {
+        unsafe { crate::EngineOwner::new_for_script_reference(options) }
+    } else {
+        crate::EngineOwner::new(options)
+    }
+    .expect("frozen retail owner");
+    owner.access().set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_server: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
     owner
 }
 
@@ -128,7 +164,13 @@ fn dump_retail_replication_inventory() {
     for item in &classes {
         // SAFETY: the production owner is live; loaded classes stay canonical until shutdown.
         unsafe {
-            let class = access.static_load_class(access.native_class("Core.Object").unwrap(), ptr::null_mut(), &item.identity, 1)
+            let class = access
+                .static_load_class(
+                    access.native_class("Core.Object").unwrap(),
+                    ptr::null_mut(),
+                    &item.identity,
+                    1,
+                )
                 .expect("class export loads");
             assert!(!class.is_null());
             inventory(access, class, &mut found).expect("complete retail replication inventory");
@@ -140,8 +182,16 @@ fn dump_retail_replication_inventory() {
             let _ = writeln!(report, "{identity}\t-\t-\t{offset}\t-\t-\t-\t{}", region.users.join(","));
             continue;
         };
-        let _ = writeln!(report, "{identity}\t{}\t{}\t{offset}\t{}\t{}\t{}\t{}", hex(&f.package_sha256), f.class_export_index,
-            f.class_script_size, f.expression_len, hex(&f.expression_sha256), region.users.join(","));
+        let _ = writeln!(
+            report,
+            "{identity}\t{}\t{}\t{offset}\t{}\t{}\t{}\t{}",
+            hex(&f.package_sha256),
+            f.class_export_index,
+            f.class_script_size,
+            f.expression_len,
+            hex(&f.expression_sha256),
+            region.users.join(",")
+        );
         assert_eq!(region.identity, *identity);
     }
     fs::write(artifacts.join("replication-inventory.tsv"), report).unwrap();
@@ -151,9 +201,12 @@ fn dump_retail_replication_inventory() {
 // ---------------------------------------------------------------------------------------------
 // Acceptance: compiled predicates versus the bytecode reference on genuine frozen actors.
 // ---------------------------------------------------------------------------------------------
-use std::{cell::RefCell, collections::{BTreeSet, HashMap}};
-use hp2_abi::engine::generated::{AActor, ALevelInfo, APawn, ULevel};
 use crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS;
+use hp2_abi::engine::generated::{AActor, ALevelInfo, APawn, ULevel};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, HashMap},
+};
 
 thread_local! {
     pub(crate) static LOGS: RefCell<Vec<(i32, String)>> = const { RefCell::new(Vec::new()) };
@@ -165,20 +218,40 @@ fn record_log(_: CoreAccess<'_>, category: i32, message: &[u32]) -> RuntimeResul
 }
 
 pub(crate) fn open_logged(root: &std::path::Path, reference: bool) -> crate::EngineOwner {
-    let options = CoreOptions { content_profile: None, data_root: root.to_path_buf(), system_ini: root.join("System/Default.ini"),
-        user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output: record_log, log_file: None };
-    let owner = if reference { unsafe { crate::EngineOwner::new_for_script_reference(options) } } else { crate::EngineOwner::new(options) }
-        .expect("frozen retail owner");
-    owner.access().set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_scriptable: true, ..CoreProcessMode::default() });
+    let options = CoreOptions {
+        content_profile: None,
+        data_root: root.to_path_buf(),
+        system_ini: root.join("System/Default.ini"),
+        user_ini: root.join("System/DefUser.ini"),
+        command_line: Vec::new(),
+        output: record_log,
+        log_file: None,
+    };
+    let owner = if reference {
+        unsafe { crate::EngineOwner::new_for_script_reference(options) }
+    } else {
+        crate::EngineOwner::new(options)
+    }
+    .expect("frozen retail owner");
+    owner.access().set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_server: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
     owner
 }
 
-fn wide(name: &str) -> Vec<u32> { name.chars().map(u32::from).chain([0]).collect() }
+fn wide(name: &str) -> Vec<u32> {
+    name.chars().map(u32::from).chain([0]).collect()
+}
 
 pub(crate) unsafe fn load(access: CoreAccess<'_>, name: &str) -> *mut UClass {
     // SAFETY: the owner is live and the class stays canonical until shutdown.
-    let class = unsafe { access.static_load_class(access.native_class("Core.Object").unwrap(), ptr::null_mut(), &wide(name), 1) }
-        .unwrap_or_else(|error| panic!("load {name}: {error}"));
+    let class = unsafe {
+        access.static_load_class(access.native_class("Core.Object").unwrap(), ptr::null_mut(), &wide(name), 1)
+    }
+    .unwrap_or_else(|error| panic!("load {name}: {error}"));
     assert!(!class.is_null(), "{name} resolves");
     class
 }
@@ -186,8 +259,14 @@ pub(crate) unsafe fn load(access: CoreAccess<'_>, name: &str) -> *mut UClass {
 /// One deterministic receiver/world state.
 #[derive(Clone, Copy)]
 pub(crate) struct State {
-    pub(crate) role: u8, pub(crate) remote: u8, pub(crate) draw: u8, pub(crate) physics: u8, pub(crate) light: u8,
-    pub(crate) ambient: bool, pub(crate) bits: u32, pub(crate) level: u8,
+    pub(crate) role: u8,
+    pub(crate) remote: u8,
+    pub(crate) draw: u8,
+    pub(crate) physics: u8,
+    pub(crate) light: u8,
+    pub(crate) ambient: bool,
+    pub(crate) bits: u32,
+    pub(crate) level: u8,
 }
 
 const BIT_COUNT: u32 = 16;
@@ -196,50 +275,94 @@ pub(crate) fn states() -> Vec<State> {
     let base = State { role: 4, remote: 2, draw: 2, physics: 5, light: 1, ambient: true, bits: 0, level: 1 };
     let all = (1u32 << BIT_COUNT) - 1;
     let mut list = Vec::new();
-    for role in 0..6 { for remote in 0..6 {
-        list.push(State { role, remote, bits: 0, ..base });
-        list.push(State { role, remote, bits: all, ..base });
-        list.push(State { role, remote, bits: all & !(1 << 2), ..base });
-    } }
+    for role in 0..6 {
+        for remote in 0..6 {
+            list.push(State { role, remote, bits: 0, ..base });
+            list.push(State { role, remote, bits: all, ..base });
+            list.push(State { role, remote, bits: all & !(1 << 2), ..base });
+        }
+    }
     for bit in 0..BIT_COUNT {
         for (role, remote) in [(4, 2), (3, 3), (2, 2), (1, 0)] {
             list.push(State { role, remote, bits: 1 << bit, ..base });
             list.push(State { role, remote, bits: all & !(1 << bit), ..base });
         }
     }
-    for draw in 0..5 { for light in 0..3 { for physics in [0, 1, 5, 8] { for ambient in [false, true] {
-        list.push(State { draw, light, physics, ambient, bits: 0, ..base });
-        list.push(State { draw, light, physics, ambient, bits: all & !(1 << 2), ..base });
-    } } } }
-    for level in 0..5 { for demo in 0..8u32 { for role in [3, 4] {
-        list.push(State { level, role, bits: demo << 2, ..base });
-        list.push(State { level, role, bits: (demo << 2) | (1 << 15), ..base });
-    } } }
+    for draw in 0..5 {
+        for light in 0..3 {
+            for physics in [0, 1, 5, 8] {
+                for ambient in [false, true] {
+                    list.push(State { draw, light, physics, ambient, bits: 0, ..base });
+                    list.push(State { draw, light, physics, ambient, bits: all & !(1 << 2), ..base });
+                }
+            }
+        }
+    }
+    for level in 0..5 {
+        for demo in 0..8u32 {
+            for role in [3, 4] {
+                list.push(State { level, role, bits: demo << 2, ..base });
+                list.push(State { level, role, bits: (demo << 2) | (1 << 15), ..base });
+            }
+        }
+    }
     let mut seed = 0x9e37_79b9_7f4a_7c15u64;
-    let mut next = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
     for _ in 0..700 {
         let word = next();
-        list.push(State { role: (next() % 6) as u8, remote: (next() % 6) as u8, draw: (next() % 5) as u8,
-            physics: (next() % 9) as u8, light: (next() % 4) as u8, ambient: word & 1 != 0,
-            bits: (word >> 8) as u32 & all, level: (next() % 5) as u8 });
+        list.push(State {
+            role: (next() % 6) as u8,
+            remote: (next() % 6) as u8,
+            draw: (next() % 5) as u8,
+            physics: (next() % 9) as u8,
+            light: (next() % 4) as u8,
+            ambient: word & 1 != 0,
+            bits: (word >> 8) as u32 & all,
+            level: (next() % 5) as u8,
+        });
     }
     list
 }
 
-pub(crate) unsafe fn apply(state: State, actor: *mut AActor, level: *mut ALevelInfo, is_pawn: bool, marker: *mut UObject) {
+pub(crate) unsafe fn apply(
+    state: State,
+    actor: *mut AActor,
+    level: *mut ALevelInfo,
+    is_pawn: bool,
+    marker: *mut UObject,
+) {
     let bit = |index: u32| state.bits & (1 << index) != 0;
     // SAFETY: the actor is a live canonical instance; setters touch only reflected bitfields.
     unsafe {
-        (*actor).role = state.role; (*actor).remote_role = state.remote; (*actor).draw_type = state.draw;
-        (*actor).physics = state.physics; (*actor).light_type = state.light;
+        (*actor).role = state.role;
+        (*actor).remote_role = state.remote;
+        (*actor).draw_type = state.draw;
+        (*actor).physics = state.physics;
+        (*actor).light_type = state.light;
         (*actor).ambient_sound = if state.ambient { marker.cast() } else { ptr::null_mut() };
-        (*actor).set_b_net_owner(bit(0)); (*actor).set_b_net_initial(bit(1)); (*actor).set_b_demo_recording(bit(2));
-        (*actor).set_b_client_demo_recording(bit(3)); (*actor).set_b_client_demo_net_func(bit(4));
-        (*actor).set_b_simulated_pawn(bit(5)); (*actor).set_b_is_mover(bit(6)); (*actor).set_b_sim_fall(bit(7));
-        (*actor).set_b_carried_item(bit(8)); (*actor).set_b_replicate_instigator(bit(9)); (*actor).set_b_client_anim(bit(10));
-        (*actor).set_b_collide_actors(bit(11)); (*actor).set_b_collide_world(bit(12)); (*actor).set_b_hidden(bit(13));
+        (*actor).set_b_net_owner(bit(0));
+        (*actor).set_b_net_initial(bit(1));
+        (*actor).set_b_demo_recording(bit(2));
+        (*actor).set_b_client_demo_recording(bit(3));
+        (*actor).set_b_client_demo_net_func(bit(4));
+        (*actor).set_b_simulated_pawn(bit(5));
+        (*actor).set_b_is_mover(bit(6));
+        (*actor).set_b_sim_fall(bit(7));
+        (*actor).set_b_carried_item(bit(8));
+        (*actor).set_b_replicate_instigator(bit(9));
+        (*actor).set_b_client_anim(bit(10));
+        (*actor).set_b_collide_actors(bit(11));
+        (*actor).set_b_collide_world(bit(12));
+        (*actor).set_b_hidden(bit(13));
         (*actor).set_b_only_owner_see(bit(14));
-        if is_pawn { (*actor.cast::<APawn>()).set_b_is_player(bit(15)); }
+        if is_pawn {
+            (*actor.cast::<APawn>()).set_b_is_player(bit(15));
+        }
         if state.level == 0 {
             (*actor).level = ptr::null_mut();
         } else {
@@ -266,8 +389,19 @@ struct Fixture {
 unsafe fn fixture(access: CoreAccess<'_>, names: &BTreeSet<String>) -> Fixture {
     // SAFETY: all objects are canonical allocations retained by the owner.
     unsafe {
-        let world = access.construct_object(access.native_class("Engine.Level").unwrap(), access.transient_package(), 0, 0, ptr::null_mut()).unwrap();
-        let level = access.construct_object(access.native_class("Engine.LevelInfo").unwrap(), world, 0, 0, ptr::null_mut()).unwrap().cast::<ALevelInfo>();
+        let world = access
+            .construct_object(
+                access.native_class("Engine.Level").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap();
+        let level = access
+            .construct_object(access.native_class("Engine.LevelInfo").unwrap(), world, 0, 0, ptr::null_mut())
+            .unwrap()
+            .cast::<ALevelInfo>();
         let pawn_class = access.native_class("Engine.Pawn").unwrap();
         let mut instances = HashMap::new();
         for name in names {
@@ -292,8 +426,11 @@ unsafe fn fixture(access: CoreAccess<'_>, names: &BTreeSet<String>) -> Fixture {
 
 /// Results of evaluating every catalog region over every deterministic state.
 fn sweep(access: CoreAccess<'_>, regions: &[(String, i32, Vec<String>)]) -> Vec<String> {
-    let names: BTreeSet<String> = regions.iter().flat_map(|(_, _, classes)| classes.iter().cloned())
-        .chain(["Engine.LevelInfo".to_owned()]).collect();
+    let names: BTreeSet<String> = regions
+        .iter()
+        .flat_map(|(_, _, classes)| classes.iter().cloned())
+        .chain(["Engine.LevelInfo".to_owned()])
+        .collect();
     let mut observed = Vec::new();
     // SAFETY: fixture objects and loaded classes live until owner shutdown.
     unsafe {
@@ -308,8 +445,10 @@ fn sweep(access: CoreAccess<'_>, regions: &[(String, i32, Vec<String>)]) -> Vec<
                     LOGS.with(|logs| logs.borrow_mut().clear());
                     let result = access.eval_rep_condition(object, owner_class, *offset, ptr::null_mut());
                     let logs = LOGS.with(|logs| logs.borrow().clone());
-                    observed.push(format!("{identity}@{offset}|{class_name}|{index}|{}|{logs:?}",
-                        result.map_or_else(|error| format!("error:{error}"), |value| value.to_string())));
+                    observed.push(format!(
+                        "{identity}@{offset}|{class_name}|{index}|{}|{logs:?}",
+                        result.map_or_else(|error| format!("error:{error}"), |value| value.to_string())
+                    ));
                 }
             }
         }
@@ -317,21 +456,39 @@ fn sweep(access: CoreAccess<'_>, regions: &[(String, i32, Vec<String>)]) -> Vec<
     observed
 }
 
-fn regions(access: CoreAccess<'_>, found: &BTreeMap<(String, i32), Region>) -> Vec<(String, i32, Vec<String>)> {
+fn regions(
+    access: CoreAccess<'_>,
+    found: &BTreeMap<(String, i32), Region>,
+) -> Vec<(String, i32, Vec<String>)> {
     let _ = access;
-    found.iter().map(|((identity, offset), _)| {
-        let classes = if *offset == i32::from(u16::MAX) { vec!["Engine.LevelInfo".to_owned()] }
-            else { instance_classes(identity).into_iter().map(str::to_owned).collect() };
-        (identity.clone(), *offset, classes)
-    }).collect()
+    found
+        .iter()
+        .map(|((identity, offset), _)| {
+            let classes = if *offset == i32::from(u16::MAX) {
+                vec!["Engine.LevelInfo".to_owned()]
+            } else {
+                instance_classes(identity).into_iter().map(str::to_owned).collect()
+            };
+            (identity.clone(), *offset, classes)
+        })
+        .collect()
 }
 
-fn discover(access: CoreAccess<'_>, classes: &[crate::script_layout::ClassExport]) -> BTreeMap<(String, i32), Region> {
+fn discover(
+    access: CoreAccess<'_>,
+    classes: &[crate::script_layout::ClassExport],
+) -> BTreeMap<(String, i32), Region> {
     let mut found = BTreeMap::new();
     for item in classes {
         // SAFETY: the owner is live; loaded classes stay canonical until shutdown.
         unsafe {
-            let class = access.static_load_class(access.native_class("Core.Object").unwrap(), ptr::null_mut(), &item.identity, 1)
+            let class = access
+                .static_load_class(
+                    access.native_class("Core.Object").unwrap(),
+                    ptr::null_mut(),
+                    &item.identity,
+                    1,
+                )
                 .expect("class export loads");
             assert!(!class.is_null());
             inventory(access, class, &mut found).expect("complete retail replication inventory");
@@ -373,20 +530,43 @@ fn retail_replication_contracts() {
         let mut expected = BTreeSet::new();
         for ((identity, offset), region) in &compiled_found {
             let Some(f) = &region.fingerprint else { continue };
-            expected.insert((identity.clone(), f.class_export_index, *offset, f.class_script_size, f.expression_len,
-                f.package_sha256, f.expression_sha256));
+            expected.insert((
+                identity.clone(),
+                f.class_export_index,
+                *offset,
+                f.class_script_size,
+                f.expression_len,
+                f.package_sha256,
+                f.expression_sha256,
+            ));
         }
-        let catalog: BTreeSet<_> = REPLICATION_BINDINGS.iter().map(|d| (d.identity.to_owned(), d.class_export_index, d.rep_offset,
-            d.class_script_size, d.expression_len, d.package_sha256, d.expression_sha256)).collect();
+        let catalog: BTreeSet<_> = REPLICATION_BINDINGS
+            .iter()
+            .map(|d| {
+                (
+                    d.identity.to_owned(),
+                    d.class_export_index,
+                    d.rep_offset,
+                    d.class_script_size,
+                    d.expression_len,
+                    d.package_sha256,
+                    d.expression_sha256,
+                )
+            })
+            .collect();
         assert_eq!(catalog.len(), REPLICATION_BINDINGS.len(), "no duplicate catalog descriptors");
         assert_eq!(expected, catalog, "catalog equals the declared original replication regions");
         assert!(REPLICATION_BINDINGS.iter().all(|d| hex(&d.package_sha256).len() == 64));
         let engine = fs::read(root.join("System/Engine.u")).unwrap();
         let digest = sha256_of(&engine);
         assert_eq!(hex(&digest), ENGINE_U_SHA256, "frozen Engine.u identity");
-        assert!(REPLICATION_BINDINGS.iter().all(|d| d.package_sha256 == digest), "every region belongs to frozen Engine.u");
+        assert!(
+            REPLICATION_BINDINGS.iter().all(|d| d.package_sha256 == digest),
+            "every region belongs to frozen Engine.u"
+        );
         // Every replicated property's RepOwner resolves to a registered declaring region.
-        let registered: BTreeSet<_> = REPLICATION_BINDINGS.iter().map(|d| (d.identity, d.rep_offset)).collect();
+        let registered: BTreeSet<_> =
+            REPLICATION_BINDINGS.iter().map(|d| (d.identity, d.rep_offset)).collect();
         // SAFETY: loaded canonical classes and properties.
         unsafe {
             let property_class = access.native_class("Core.Property").unwrap();
@@ -397,13 +577,20 @@ fn retail_replication_contracts() {
                 let mut field = (*class.cast::<UStruct>()).children.cast::<UField>();
                 while !field.is_null() {
                     let object = field.cast::<UObject>();
-                    if hp2_core::object_model::is_a(object.cast(), property_class.cast()) && (*field.cast::<UProperty>()).property_flags & CPF_NET != 0 {
+                    if hp2_core::object_model::is_a(object.cast(), property_class.cast())
+                        && (*field.cast::<UProperty>()).property_flags & CPF_NET != 0
+                    {
                         let rep_owner = (*field.cast::<UProperty>()).rep_owner.cast::<UProperty>();
                         let mut outer = (*rep_owner.cast::<UObject>()).outer.cast::<UObject>();
-                        while !hp2_core::object_model::is_a(outer.cast(), class_class.cast()) { outer = (*outer).outer.cast(); }
+                        while !hp2_core::object_model::is_a(outer.cast(), class_class.cast()) {
+                            outer = (*outer).outer.cast();
+                        }
                         let identity = text(access.object_path_text(outer).unwrap());
-                        assert!(registered.contains(&(identity.as_str(), i32::from((*rep_owner).rep_offset))),
-                            "RepOwner region {identity}@{} is registered", (*rep_owner).rep_offset);
+                        assert!(
+                            registered.contains(&(identity.as_str(), i32::from((*rep_owner).rep_offset))),
+                            "RepOwner region {identity}@{} is registered",
+                            (*rep_owner).rep_offset
+                        );
                         checked += 1;
                     }
                     field = (*field).next.cast();
@@ -432,7 +619,10 @@ fn retail_replication_contracts() {
     let compiled = COMPILED.with(|slot| slot.take());
     assert_eq!(compiled.len(), reference.len(), "same evaluations");
     if let Some(index) = (0..compiled.len()).find(|index| compiled[*index] != reference[*index]) {
-        panic!("first difference at {index}:\n compiled  {}\n reference {}", compiled[index], reference[index]);
+        panic!(
+            "first difference at {index}:\n compiled  {}\n reference {}",
+            compiled[index], reference[index]
+        );
     }
     // Coverage: every expression region produced both outcomes in the reference, with no error.
     let mut outcomes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -443,15 +633,25 @@ fn retail_replication_contracts() {
     for descriptor in REPLICATION_BINDINGS {
         let key = format!("{}@{}", descriptor.identity, descriptor.rep_offset);
         let seen = &outcomes[&key];
-        assert!(seen.contains("0") && seen.iter().any(|value| value != "0" && !value.starts_with("error")), "{key} outcomes {seen:?}");
+        assert!(
+            seen.contains("0") && seen.iter().any(|value| value != "0" && !value.starts_with("error")),
+            "{key} outcomes {seen:?}"
+        );
         assert!(!seen.iter().any(|value| value.starts_with("error")), "{key} errored: {seen:?}");
     }
     let warned = reference.iter().filter(|line| line.contains("Accessed None")).count();
     assert!(warned > 0, "null Level context warnings were exercised");
     for (key, seen) in &outcomes {
-        if key.ends_with("@65535") { assert!(seen.iter().all(|value| value.starts_with("error:")), "{key} {seen:?}"); }
+        if key.ends_with("@65535") {
+            assert!(seen.iter().all(|value| value.starts_with("error:")), "{key} {seen:?}");
+        }
     }
-    let mut summary = format!("regions {}\nevaluations {}\nnull-level warnings {}\n", REPLICATION_BINDINGS.len(), compiled.len(), warned);
+    let mut summary = format!(
+        "regions {}\nevaluations {}\nnull-level warnings {}\n",
+        REPLICATION_BINDINGS.len(),
+        compiled.len(),
+        warned
+    );
 
     // 3. Byte-level differential through real actor channels: emitted packet bytes, the
     //    condition cache and every received property byte, reference owner versus catalog owner.
@@ -468,20 +668,48 @@ fn retail_replication_contracts() {
     let reference_rows = channel_rows(true, "channel-reference");
     // Baseline: the reference path must reproduce itself before it can arbitrate the catalog.
     let reference_again = channel_rows(true, "channel-reference-repeat");
-    if let Some(index) = (0..reference_rows.len()).find(|index| reference_rows[*index].line != reference_again[*index].line) {
-        fs::write(artifacts.join("channel-reference-repeat-observations.txt"), reference_again.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n")).unwrap();
-        fs::write(artifacts.join("channel-reference-observations.txt"), reference_rows.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n")).unwrap();
-        panic!("reference channel path is not self-deterministic at {index}:\n first  {}\n repeat {}", reference_rows[index].line, reference_again[index].line);
+    if let Some(index) =
+        (0..reference_rows.len()).find(|index| reference_rows[*index].line != reference_again[*index].line)
+    {
+        fs::write(
+            artifacts.join("channel-reference-repeat-observations.txt"),
+            reference_again.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n"),
+        )
+        .unwrap();
+        fs::write(
+            artifacts.join("channel-reference-observations.txt"),
+            reference_rows.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n"),
+        )
+        .unwrap();
+        panic!(
+            "reference channel path is not self-deterministic at {index}:\n first  {}\n repeat {}",
+            reference_rows[index].line, reference_again[index].line
+        );
     }
-    let lines = |rows: &[channel::Row]| rows.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n");
+    let lines =
+        |rows: &[channel::Row]| rows.iter().map(|row| row.line.clone()).collect::<Vec<_>>().join("\n");
     fs::write(artifacts.join("channel-compiled-observations.txt"), lines(&production_rows)).unwrap();
     fs::write(artifacts.join("channel-reference-observations.txt"), lines(&reference_rows)).unwrap();
     assert_eq!(production_rows.len(), reference_rows.len(), "same channel scenarios");
-    if let Some(index) = (0..production_rows.len()).find(|index| production_rows[*index].line != reference_rows[*index].line) {
-        panic!("first channel difference at {index}:\n compiled  {}\n reference {}", production_rows[index].line, reference_rows[index].line);
+    if let Some(index) =
+        (0..production_rows.len()).find(|index| production_rows[*index].line != reference_rows[*index].line)
+    {
+        panic!(
+            "first channel difference at {index}:\n compiled  {}\n reference {}",
+            production_rows[index].line, reference_rows[index].line
+        );
     }
-    let count = |rows: &[channel::Row], keep: &dyn Fn(&channel::Row) -> bool| rows.iter().filter(|row| keep(row)).count();
-    let (property_sent, property_accepted_owned, property_accepted_unowned, rpc_sent, rpc_accepted_owned, rpc_accepted_unowned) = (
+    let count = |rows: &[channel::Row], keep: &dyn Fn(&channel::Row) -> bool| {
+        rows.iter().filter(|row| keep(row)).count()
+    };
+    let (
+        property_sent,
+        property_accepted_owned,
+        property_accepted_unowned,
+        rpc_sent,
+        rpc_accepted_owned,
+        rpc_accepted_unowned,
+    ) = (
         count(&reference_rows, &|row| !row.rpc && row.sent),
         count(&reference_rows, &|row| !row.rpc && row.accepted && row.owned),
         count(&reference_rows, &|row| !row.rpc && row.accepted && !row.owned),
@@ -492,16 +720,40 @@ fn retail_replication_contracts() {
     let initial_only = count(&reference_rows, &|row| !row.rpc && row.sent && !row.delivered);
     // Floors from the first observed fixture sizes (sent 177, accepted 42 owned / 43 unowned, 92 initial send-only):
     // Teleporter is the only concrete frozen class with script-declared replicated variables.
-    assert!(property_sent >= 100 && property_accepted_owned >= 25 && property_accepted_unowned >= 25 && initial_only >= 10,
-        "property channel coverage sent={property_sent} owned={property_accepted_owned} unowned={property_accepted_unowned} initial={initial_only}");
-    let evaluated = |digit: char| reference_rows.iter().filter(|row| !row.rpc).filter(|row| {
-        row.line.split("eval=").nth(1).and_then(|rest| rest.split(' ').next()).is_some_and(|cache| cache.ends_with(digit))
-    }).count();
+    assert!(
+        property_sent >= 100
+            && property_accepted_owned >= 25
+            && property_accepted_unowned >= 25
+            && initial_only >= 10,
+        "property channel coverage sent={property_sent} owned={property_accepted_owned} unowned={property_accepted_unowned} initial={initial_only}"
+    );
+    let evaluated = |digit: char| {
+        reference_rows
+            .iter()
+            .filter(|row| !row.rpc)
+            .filter(|row| {
+                row.line
+                    .split("eval=")
+                    .nth(1)
+                    .and_then(|rest| rest.split(' ').next())
+                    .is_some_and(|cache| cache.ends_with(digit))
+            })
+            .count()
+    };
     let (evaluated_false, evaluated_true) = (evaluated('2'), evaluated('3'));
-    assert!(evaluated_false >= 10 && evaluated_true >= 5, "script conditions evaluated false={evaluated_false} true={evaluated_true}");
-    assert!(rpc_sent >= 50 && rpc_accepted_owned >= 20 && rpc_accepted_unowned >= 20,
-        "rpc channel coverage sent={rpc_sent} owned={rpc_accepted_owned} unowned={rpc_accepted_unowned}");
-    let _ = write!(summary, "channel scenarios {}\nproperty packets {property_sent} (accepted owned {property_accepted_owned}, unowned {property_accepted_unowned}, initial send-only {initial_only}, conditions evaluated false {evaluated_false} true {evaluated_true})\nrpc packets {rpc_sent} (accepted owned {rpc_accepted_owned}, unowned {rpc_accepted_unowned})\n", reference_rows.len());
+    assert!(
+        evaluated_false >= 10 && evaluated_true >= 5,
+        "script conditions evaluated false={evaluated_false} true={evaluated_true}"
+    );
+    assert!(
+        rpc_sent >= 50 && rpc_accepted_owned >= 20 && rpc_accepted_unowned >= 20,
+        "rpc channel coverage sent={rpc_sent} owned={rpc_accepted_owned} unowned={rpc_accepted_unowned}"
+    );
+    let _ = write!(
+        summary,
+        "channel scenarios {}\nproperty packets {property_sent} (accepted owned {property_accepted_owned}, unowned {property_accepted_unowned}, initial send-only {initial_only}, conditions evaluated false {evaluated_false} true {evaluated_true})\nrpc packets {rpc_sent} (accepted owned {rpc_accepted_owned}, unowned {rpc_accepted_unowned})\n",
+        reference_rows.len()
+    );
 
     // 4. Forced condition failure on both real channel paths, then the identical wire again.
     use channel::{Leg, Tamper};
@@ -515,20 +767,48 @@ fn retail_replication_contracts() {
     };
     let mut error_report = String::new();
     for (leg, tag) in [(Leg::Property, "property"), (Leg::Rpc, "rpc")] {
-        let reference_error = error_runs(true, Tamper::LinkerRow, leg, None, &format!("channel-error-reference-{tag}"));
-        let production_linker = error_runs(false, Tamper::LinkerRow, leg, None, &format!("channel-error-linker-{tag}"));
-        let production_expression =
-            error_runs(false, Tamper::Expression, leg, Some(reference_error.packet.clone()), &format!("channel-error-expression-{tag}"));
-        assert_eq!(production_linker.packet, reference_error.packet, "{tag}: genuine untampered wire is owner independent");
-        assert_eq!(production_linker.rows, reference_error.rows, "{tag}: linker failure leaves identical state in both owners");
+        let reference_error =
+            error_runs(true, Tamper::LinkerRow, leg, None, &format!("channel-error-reference-{tag}"));
+        let production_linker =
+            error_runs(false, Tamper::LinkerRow, leg, None, &format!("channel-error-linker-{tag}"));
+        let production_expression = error_runs(
+            false,
+            Tamper::Expression,
+            leg,
+            Some(reference_error.packet.clone()),
+            &format!("channel-error-expression-{tag}"),
+        );
+        assert_eq!(
+            production_linker.packet, reference_error.packet,
+            "{tag}: genuine untampered wire is owner independent"
+        );
+        assert_eq!(
+            production_linker.rows, reference_error.rows,
+            "{tag}: linker failure leaves identical state in both owners"
+        );
         assert_eq!(production_linker.errors, reference_error.errors, "{tag}");
-        assert!(reference_error.errors[1].contains("Frozen export linker identity mismatch"), "{tag}: {:?}", reference_error.errors);
-        assert_eq!(production_expression.rows, reference_error.rows, "{tag}: a failed compiled predicate leaves exactly the reference failure state");
-        assert!(production_expression.errors[1].contains("Compiled replication condition differs from its audited original"),
-            "{tag}: {:?}", production_expression.errors);
+        assert!(
+            reference_error.errors[1].contains("Frozen export linker identity mismatch"),
+            "{tag}: {:?}",
+            reference_error.errors
+        );
+        assert_eq!(
+            production_expression.rows, reference_error.rows,
+            "{tag}: a failed compiled predicate leaves exactly the reference failure state"
+        );
+        assert!(
+            production_expression.errors[1]
+                .contains("Compiled replication condition differs from its audited original"),
+            "{tag}: {:?}",
+            production_expression.errors
+        );
         let _ = write!(
-            error_report, "{tag} reference-linker errors {:?}\n{}\n{tag} production-expression errors {:?}\n{}\n",
-            reference_error.errors, reference_error.rows.join("\n"), production_expression.errors, production_expression.rows.join("\n"),
+            error_report,
+            "{tag} reference-linker errors {:?}\n{}\n{tag} production-expression errors {:?}\n{}\n",
+            reference_error.errors,
+            reference_error.rows.join("\n"),
+            production_expression.errors,
+            production_expression.rows.join("\n"),
         );
     }
     fs::write(artifacts.join("channel-error-observations.txt"), error_report).unwrap();
@@ -562,19 +842,50 @@ fn tamper_and_roles(access: CoreAccess<'_>) {
     // SAFETY: all records are canonical allocations retained by the owner.
     unsafe {
         let class = load(access, "Engine.Actor");
-        let function = access.find_field(class.cast(), access.intern_str("BroadcastMessage", FindName::Find).unwrap(),
-            access.native_class("Core.Function").unwrap()).cast::<UFunction>();
+        let function = access
+            .find_field(
+                class.cast(),
+                access.intern_str("BroadcastMessage", FindName::Find).unwrap(),
+                access.native_class("Core.Function").unwrap(),
+            )
+            .cast::<UFunction>();
         assert!(!function.is_null());
         let offset = i32::from((*function).rep_offset);
         assert_eq!(offset, 756, "Actor.BroadcastMessage replicates under Role < Authority");
-        let level = access.construct_object(access.native_class("Engine.Level").unwrap(), access.transient_package(), 0, 0, ptr::null_mut())
-            .unwrap().cast::<ULevel>();
-        let info = access.construct_object(access.native_class("Engine.LevelInfo").unwrap(), level.cast(), 0, 0, ptr::null_mut())
-            .unwrap().cast::<ALevelInfo>();
+        let level = access
+            .construct_object(
+                access.native_class("Engine.Level").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<ULevel>();
+        let info = access
+            .construct_object(
+                access.native_class("Engine.LevelInfo").unwrap(),
+                level.cast(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<ALevelInfo>();
         let actor = info.cast::<AActor>();
         let actors = ptr::addr_of_mut!((*level).base.actors).cast::<TArrayRaw>();
-        array_storage::set(Hp2ArraySlots { data: &raw mut (*actors).data, num: &raw mut (*actors).num, max: &raw mut (*actors).max },
-            1, size_of::<*mut AActor>() as i32, ptr::null(), array_storage::system_allocator()).unwrap();
+        array_storage::set(
+            Hp2ArraySlots {
+                data: &raw mut (*actors).data,
+                num: &raw mut (*actors).num,
+                max: &raw mut (*actors).max,
+            },
+            1,
+            size_of::<*mut AActor>() as i32,
+            ptr::null(),
+            array_storage::system_allocator(),
+        )
+        .unwrap();
         (*actors).data.cast::<*mut AActor>().write(actor);
         (*actor).x_level = level.cast();
         (*actor).level = info.cast();
@@ -583,11 +894,13 @@ fn tamper_and_roles(access: CoreAccess<'_>) {
         (*actor).remote_role = 4;
         (*info).net_mode = 3;
 
-        let fingerprint = hp2_core::replication_binding::condition_fingerprint(access, class, offset).unwrap();
+        let fingerprint =
+            hp2_core::replication_binding::condition_fingerprint(access, class, offset).unwrap();
         let script = (*class.cast::<UStruct>()).script;
         let bytes = script.data.cast::<u8>().add(offset as usize);
         let length = fingerprint.expression_len as usize;
-        let position = (0..length).rev().find(|index| *bytes.add(*index) == 4).expect("Authority byte constant");
+        let position =
+            (0..length).rev().find(|index| *bytes.add(*index) == 4).expect("Authority byte constant");
         let original = *bytes.add(position);
         *bytes.add(position) = 3;
         let direct = access.eval_rep_condition(actor.cast(), class, offset, ptr::null_mut());
@@ -595,31 +908,49 @@ fn tamper_and_roles(access: CoreAccess<'_>) {
         *bytes.add(position) = original;
         for (route, outcome) in [("direct", direct.map(|_| false)), ("rpc", routed)] {
             let error = outcome.expect_err("altered original condition must be rejected");
-            assert!(error.to_string().contains("Compiled replication condition differs from its audited original"), "{route}: {error}");
+            assert!(
+                error
+                    .to_string()
+                    .contains("Compiled replication condition differs from its audited original"),
+                "{route}: {error}"
+            );
         }
         assert_eq!(((*actor).role, (*actor).remote_role), (2, 4), "failed RPC route restores roles");
         assert_eq!((*info).net_mode, 3);
         assert!((*level).base.net_driver.is_null() && (*level).base.demo_rec_driver.is_null());
-        assert_eq!(access.eval_rep_condition(actor.cast(), class, offset, ptr::null_mut()).unwrap(), 1,
-            "restored original: a simulated proxy is below Authority");
-        let demo = access.find_field(class.cast(), access.intern_str("DemoPlaySound", FindName::Find).unwrap(),
-            access.native_class("Core.Function").unwrap()).cast::<UFunction>();
-        assert!(!crate::actor_rpc_owner::process_remote(access, actor, demo, ptr::null_mut()).unwrap(),
-            "restored route reaches the false bDemoRecording condition");
+        assert_eq!(
+            access.eval_rep_condition(actor.cast(), class, offset, ptr::null_mut()).unwrap(),
+            1,
+            "restored original: a simulated proxy is below Authority"
+        );
+        let demo = access
+            .find_field(
+                class.cast(),
+                access.intern_str("DemoPlaySound", FindName::Find).unwrap(),
+                access.native_class("Core.Function").unwrap(),
+            )
+            .cast::<UFunction>();
+        assert!(
+            !crate::actor_rpc_owner::process_remote(access, actor, demo, ptr::null_mut()).unwrap(),
+            "restored route reaches the false bDemoRecording condition"
+        );
         assert_eq!(((*actor).role, (*actor).remote_role), (2, 4));
 
         // An in-bounds expression boundary that no audited region starts at is not executable.
-        let inner = access.eval_rep_condition(actor.cast(), class, 730, ptr::null_mut())
+        let inner = access
+            .eval_rep_condition(actor.cast(), class, 730, ptr::null_mut())
             .expect_err("unregistered region must be rejected");
         assert!(inner.to_string().contains("Unregistered compiled replication condition"), "{inner}");
         // A receiver that is not an instance of the declaring class never reaches a predicate.
         let pawn = load(access, "Engine.Pawn");
-        let foreign = access.eval_rep_condition(actor.cast(), pawn, 303, ptr::null_mut())
+        let foreign = access
+            .eval_rep_condition(actor.cast(), pawn, 303, ptr::null_mut())
             .expect_err("non-instance receiver must be rejected");
         assert!(foreign.to_string().contains("not an instance of the declaring class"), "{foreign}");
         // Compiled conditions address no locals.
         let mut local = [0u8; 8];
-        let locals = access.eval_rep_condition(actor.cast(), class, offset, local.as_mut_ptr())
+        let locals = access
+            .eval_rep_condition(actor.cast(), class, offset, local.as_mut_ptr())
             .expect_err("compiled conditions take no locals");
         assert!(locals.to_string().contains("address no locals"), "{locals}");
     }

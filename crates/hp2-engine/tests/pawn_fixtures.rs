@@ -50,11 +50,7 @@ fn next_f() -> f32 {
 }
 
 fn next_vec() -> FVector {
-    FVector {
-        x: next_f(),
-        y: next_f(),
-        z: next_f(),
-    }
+    FVector { x: next_f(), y: next_f(), z: next_f() }
 }
 
 fn bits(v: FVector) -> [u32; 3] {
@@ -87,10 +83,7 @@ unsafe extern "C" fn move_actor(
         assert_eq!(next_word(), rot.yaw as u32);
         assert_eq!(next_word(), rot.roll as u32);
         // Test=1, IgnorePawns=1, bIgnoreBases=0, bNoFail=0 pinned by the C++ shell.
-        assert_eq!(
-            [next_word(), next_word(), next_word(), next_word()],
-            [1, 1, 0, 0]
-        );
+        assert_eq!([next_word(), next_word(), next_word(), next_word()], [1, 1, 0, 0]);
         let ret = next_word() as i32;
         let time = next_f();
         let normal = next_vec();
@@ -101,11 +94,8 @@ unsafe extern "C" fn move_actor(
             (*a).location = new_loc;
             (*hit).time = time;
             (*hit).normal = normal;
-            (*hit).actor = if is_goal {
-                REPLAY.with(|r| r.borrow().goal).cast()
-            } else {
-                OTHER_ACTOR as *mut c_void
-            };
+            (*hit).actor =
+                if is_goal { REPLAY.with(|r| r.borrow().goal).cast() } else { OTHER_ACTOR as *mut c_void };
         }
         ret
     };
@@ -136,11 +126,7 @@ unsafe extern "C" fn far_move_actor(
     0
 }
 
-unsafe extern "C" fn find_water_line(
-    pawn: *mut c_void,
-    start: *const c_void,
-    end: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_water_line(pawn: *mut c_void, start: *const c_void, end: *mut c_void) -> i32 {
     {
         expect_kind(2);
         let _ = pawn;
@@ -168,12 +154,7 @@ unsafe extern "C" fn with_hit(context: *mut c_void, body: hp2_engine::pawn::Pawn
 }
 
 fn services() -> Hp2PawnServices {
-    Hp2PawnServices {
-        move_actor,
-        far_move_actor,
-        find_water_line,
-        with_hit,
-    }
+    Hp2PawnServices { move_actor, far_move_actor, find_water_line, with_hit }
 }
 
 fn hex(tok: &str) -> u32 {
@@ -181,11 +162,7 @@ fn hex(tok: &str) -> u32 {
 }
 
 fn fvec(t: &[&str]) -> FVector {
-    FVector {
-        x: f32::from_bits(hex(t[0])),
-        y: f32::from_bits(hex(t[1])),
-        z: f32::from_bits(hex(t[2])),
-    }
+    FVector { x: f32::from_bits(hex(t[0])), y: f32::from_bits(hex(t[1])), z: f32::from_bits(hex(t[2])) }
 }
 
 #[test]
@@ -198,11 +175,8 @@ fn pawn_move_fixtures_replay_bit_exact() {
         let toks: Vec<&str> = line.split_whitespace().filter(|t| *t != "|").collect();
         let f = hex(toks[0]) as usize;
         let loc = fvec(&toks[1..4]);
-        let rot = FRotator {
-            pitch: hex(toks[4]) as i32,
-            yaw: hex(toks[5]) as i32,
-            roll: hex(toks[6]) as i32,
-        };
+        let rot =
+            FRotator { pitch: hex(toks[4]) as i32, yaw: hex(toks[5]) as i32, roll: hex(toks[6]) as i32 };
         let max_step = f32::from_bits(hex(toks[7]));
         let zg = fvec(&toks[8..11]);
         let water = hex(toks[11]) != 0;
@@ -226,17 +200,9 @@ fn pawn_move_fixtures_replay_bit_exact() {
         pawn.base.region.zone = (&mut zone as *mut AZoneInfo).cast();
         pawn.max_step_height = max_step;
         let mut goal_obj: AActor = unsafe { std::mem::zeroed() };
-        let goal = if goal_on {
-            &mut goal_obj as *mut AActor
-        } else {
-            std::ptr::null_mut()
-        };
+        let goal = if goal_on { &mut goal_obj as *mut AActor } else { std::ptr::null_mut() };
         REPLAY.with(|r| {
-            *r.borrow_mut() = Replay {
-                words: log,
-                pos: 0,
-                goal,
-            };
+            *r.borrow_mut() = Replay { words: log, pos: 0, goal };
         });
         let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
         hit.time = 1.0;
@@ -253,11 +219,7 @@ fn pawn_move_fixtures_replay_bit_exact() {
         let consumed = REPLAY.with(|r| r.borrow().pos);
         assert_eq!(consumed, n, "call count mismatch in case {total}");
         assert_eq!(ret, ret_want, "return value in case {total} (fn {f})");
-        assert_eq!(
-            bits(pawn.base.location),
-            bits(end_loc),
-            "final location in case {total} (fn {f})"
-        );
+        assert_eq!(bits(pawn.base.location), bits(end_loc), "final location in case {total} (fn {f})");
         per_fn[f] += 1;
         *seen.entry((f, ret)).or_default() += 1;
         total += 1;

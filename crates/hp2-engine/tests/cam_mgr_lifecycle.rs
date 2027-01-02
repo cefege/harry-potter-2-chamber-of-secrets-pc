@@ -102,9 +102,6 @@ fn client_lifecycle_preserves_constructor_default_and_teardown_order() {
 #[test]
 fn default_failure_stops_before_later_publication() {
     let svc = services(native_text_failure);
-    assert_eq!(
-        unsafe { cam_mgr::set_static_defaults(&svc, 0x1000usize as *mut c_void) },
-        Err(-9)
-    );
+    assert_eq!(unsafe { cam_mgr::set_static_defaults(&svc, 0x1000usize as *mut c_void) }, Err(-9));
     assert_eq!(take_events(), ["maintain:1", "native:1"]);
 }

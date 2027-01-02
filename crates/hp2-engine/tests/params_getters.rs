@@ -16,8 +16,7 @@ use std::ffi::c_char;
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::FRotator;
 use hp2_engine::params::{
-    ParamsServices, TChar, get_frotator, get_frotator_stream, get_fvector, get_fvector_stream,
-    get_substring,
+    ParamsServices, TChar, get_frotator, get_frotator_stream, get_fvector, get_fvector_stream, get_substring,
 };
 
 const FIXTURE: &str = include_str!("fixtures/params_getters.txt");
@@ -111,11 +110,7 @@ unsafe extern "C" fn app_strfind(s: *const TChar, find: *const TChar) -> *const 
     unsafe {
         let mut alnum = false;
         let fv = *find as i32;
-        let f = if !(97..=122).contains(&fv) {
-            fv
-        } else {
-            fv - 32
-        };
+        let f = if !(97..=122).contains(&fv) { fv } else { fv - 32 };
         let length = tlen(find) - 1;
         let find1 = find.add(1);
         let mut sp = s.add(1);
@@ -150,11 +145,7 @@ unsafe extern "C" fn app_atof(s: *const TChar) -> f32 {
 }
 
 /// `UBOOL Parse(Stream, Match, FLOAT& Value)` (params_harness.cpp, verbatim port).
-unsafe extern "C" fn parse_float(
-    stream: *const TChar,
-    matchp: *const TChar,
-    value: *mut f32,
-) -> i32 {
+unsafe extern "C" fn parse_float(stream: *const TChar, matchp: *const TChar, value: *mut f32) -> i32 {
     unsafe {
         let temp = app_strfind(stream, matchp);
         if temp.is_null() {
@@ -165,14 +156,8 @@ unsafe extern "C" fn parse_float(
     }
 }
 
-static SERVICES: ParamsServices = ParamsServices {
-    parse_float,
-    app_atof,
-    app_strchr,
-    app_strfind,
-    app_strlen,
-    app_strncpy,
-};
+static SERVICES: ParamsServices =
+    ParamsServices { parse_float, app_atof, app_strchr, app_strfind, app_strlen, app_strncpy };
 
 /// `toTChar` in the harness: `(TCHAR)(unsigned char)s[i]`, truncated to `cap - 1` units.
 fn to_tchars(s: &str, cap: usize) -> Vec<TChar> {
@@ -182,19 +167,11 @@ fn to_tchars(s: &str, cap: usize) -> Vec<TChar> {
 }
 
 fn sentinel_vec() -> FVector {
-    FVector {
-        x: 1.25,
-        y: -2.5,
-        z: 3.75,
-    }
+    FVector { x: 1.25, y: -2.5, z: 3.75 }
 }
 
 fn sentinel_rot() -> FRotator {
-    FRotator {
-        pitch: 111,
-        yaw: -222,
-        roll: 333,
-    }
+    FRotator { pitch: 111, yaw: -222, roll: 333 }
 }
 
 fn bits(s: &str) -> u32 {
@@ -230,8 +207,7 @@ fn params_getters_replay_matches_original() {
                 let stream = to_tchars(f[1], 1024);
                 let matchp = to_tchars(f[2], 64);
                 let mut v = sentinel_vec();
-                let ret =
-                    unsafe { get_fvector(&SERVICES, stream.as_ptr(), matchp.as_ptr(), &mut v) };
+                let ret = unsafe { get_fvector(&SERVICES, stream.as_ptr(), matchp.as_ptr(), &mut v) };
                 assert_eq!(ret.to_string(), f[4], "{line}");
                 assert_eq!(v.x.to_bits(), bits(f[5]), "{line}");
                 assert_eq!(v.y.to_bits(), bits(f[6]), "{line}");
@@ -245,13 +221,7 @@ fn params_getters_replay_matches_original() {
                 let max_len: i32 = f[3].parse().expect("maxLen");
                 let mut buf = [SUBSTRING_PREFILL; 80];
                 let ret = unsafe {
-                    get_substring(
-                        &SERVICES,
-                        stream.as_ptr(),
-                        matchp.as_ptr(),
-                        buf.as_mut_ptr(),
-                        max_len,
-                    )
+                    get_substring(&SERVICES, stream.as_ptr(), matchp.as_ptr(), buf.as_mut_ptr(), max_len)
                 };
                 assert_eq!(ret.to_string(), f[4], "{line}");
                 let expected: Vec<i32> = f[5].split(',').map(|x| x.parse().unwrap()).collect();
@@ -279,9 +249,7 @@ fn params_getters_replay_matches_original() {
                 let matchp = to_tchars(f[2], 64);
                 let scale: i32 = f[3].parse().unwrap();
                 let mut r = sentinel_rot();
-                let ret = unsafe {
-                    get_frotator(&SERVICES, stream.as_ptr(), matchp.as_ptr(), &mut r, scale)
-                };
+                let ret = unsafe { get_frotator(&SERVICES, stream.as_ptr(), matchp.as_ptr(), &mut r, scale) };
                 assert_eq!(ret.to_string(), f[4], "{line}");
                 assert_eq!(r.pitch.to_string(), f[5], "{line}");
                 assert_eq!(r.yaw.to_string(), f[6], "{line}");

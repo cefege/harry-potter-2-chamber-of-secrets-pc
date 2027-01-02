@@ -3,11 +3,7 @@ use std::collections::BTreeMap;
 use hp2_engine::settings_policy::{ApplyMode, ConfigFile, SettingsPatch};
 
 fn key(section: &str, key: &str) -> (ConfigFile, String, String) {
-    let file = if section == "Engine.PlayerPawn" {
-        ConfigFile::User
-    } else {
-        ConfigFile::System
-    };
+    let file = if section == "Engine.PlayerPawn" { ConfigFile::User } else { ConfigFile::System };
     (file, section.to_owned(), key.to_owned())
 }
 
@@ -25,13 +21,9 @@ fn patch_merges_only_changed_keys_and_classifies_them() {
         (user.clone(), "3".to_string()),
         (vsync.clone(), "Off".to_string()),
     ]);
-    let plan = SettingsPatch {
-        brightness: Some(0.7),
-        vertical_sync: Some(true),
-        ..Default::default()
-    }
-    .plan()
-    .unwrap();
+    let plan = SettingsPatch { brightness: Some(0.7), vertical_sync: Some(true), ..Default::default() }
+        .plan()
+        .unwrap();
     assert_eq!(plan.changes().len(), 2);
     assert_eq!(plan.changes()[0].mode, ApplyMode::RestartRequired);
     assert_eq!(plan.changes()[1].mode, ApplyMode::RestartRequired);
@@ -47,63 +39,24 @@ fn patch_merges_only_changed_keys_and_classifies_them() {
 #[test]
 fn validation_rejects_entire_patch_and_checks_boundaries() {
     for value in [f64::NAN, f64::INFINITY, 0.09, 1.01] {
-        let patch = SettingsPatch {
-            brightness: Some(value),
-            show_fps: Some(true),
-            ..Default::default()
-        };
+        let patch = SettingsPatch { brightness: Some(value), show_fps: Some(true), ..Default::default() };
         assert_eq!(patch.plan().unwrap_err().field, "brightness");
     }
     for value in [0.1, 1.0] {
-        assert!(
-            SettingsPatch {
-                brightness: Some(value),
-                ..Default::default()
-            }
-            .plan()
-            .is_ok()
-        );
+        assert!(SettingsPatch { brightness: Some(value), ..Default::default() }.plan().is_ok());
     }
     for value in [0, 30, 60, 120, 144] {
-        assert!(
-            SettingsPatch {
-                frame_rate_limit: Some(value),
-                ..Default::default()
-            }
-            .plan()
-            .is_ok()
-        );
+        assert!(SettingsPatch { frame_rate_limit: Some(value), ..Default::default() }.plan().is_ok());
     }
     for patch in [
+        SettingsPatch { sound_volume: Some(f64::NAN), ..Default::default() },
+        SettingsPatch { mouse_sensitivity: Some(0.19), ..Default::default() },
+        SettingsPatch { ui_scale: Some(1.1), ..Default::default() },
+        SettingsPatch { render_scale: Some(0.61), ..Default::default() },
+        SettingsPatch { anti_aliasing_samples: Some(3), ..Default::default() },
+        SettingsPatch { anisotropy: Some(2), ..Default::default() },
         SettingsPatch {
-            sound_volume: Some(f64::NAN),
-            ..Default::default()
-        },
-        SettingsPatch {
-            mouse_sensitivity: Some(0.19),
-            ..Default::default()
-        },
-        SettingsPatch {
-            ui_scale: Some(1.1),
-            ..Default::default()
-        },
-        SettingsPatch {
-            render_scale: Some(0.61),
-            ..Default::default()
-        },
-        SettingsPatch {
-            anti_aliasing_samples: Some(3),
-            ..Default::default()
-        },
-        SettingsPatch {
-            anisotropy: Some(2),
-            ..Default::default()
-        },
-        SettingsPatch {
-            resolution: Some(hp2_engine::settings_policy::Resolution {
-                width: 319,
-                height: 600,
-            }),
+            resolution: Some(hp2_engine::settings_policy::Resolution { width: 319, height: 600 }),
             ..Default::default()
         },
     ] {
@@ -111,13 +64,7 @@ fn validation_rejects_entire_patch_and_checks_boundaries() {
     }
     for value in [-1, 50, 145] {
         assert_eq!(
-            SettingsPatch {
-                frame_rate_limit: Some(value),
-                ..Default::default()
-            }
-            .plan()
-            .unwrap_err()
-            .field,
+            SettingsPatch { frame_rate_limit: Some(value), ..Default::default() }.plan().unwrap_err().field,
             "frame_rate_limit"
         );
     }
@@ -126,7 +73,9 @@ fn validation_rejects_entire_patch_and_checks_boundaries() {
 #[test]
 fn render_scale_accepts_slider_steps_and_legacy_choice() {
     for percent in (50..=100).step_by(5) {
-        assert!(SettingsPatch { render_scale: Some(percent as f64 / 100.0), ..Default::default() }.plan().is_ok());
+        assert!(
+            SettingsPatch { render_scale: Some(percent as f64 / 100.0), ..Default::default() }.plan().is_ok()
+        );
     }
     assert!(SettingsPatch { render_scale: Some(0.67), ..Default::default() }.plan().is_ok());
     for value in [0.49, 0.51, 0.68, 1.01, f64::NAN, f64::INFINITY] {
@@ -136,13 +85,7 @@ fn render_scale_accepts_slider_steps_and_legacy_choice() {
 
 #[test]
 fn empty_patch_is_noop_and_live_candidates_are_not_claimed_applied() {
-    assert!(
-        SettingsPatch::default()
-            .plan()
-            .unwrap()
-            .changes()
-            .is_empty()
-    );
+    assert!(SettingsPatch::default().plan().unwrap().changes().is_empty());
     let plan = SettingsPatch {
         show_fps: Some(false),
         native_text: Some(true),
@@ -152,10 +95,7 @@ fn empty_patch_is_noop_and_live_candidates_are_not_claimed_applied() {
     .plan()
     .unwrap();
     assert_eq!(
-        plan.changes()
-            .iter()
-            .map(|c| (c.key.key, c.value.as_str(), c.mode))
-            .collect::<Vec<_>>(),
+        plan.changes().iter().map(|c| (c.key.key, c.value.as_str(), c.mode)).collect::<Vec<_>>(),
         vec![
             ("ShowFPS", "False", ApplyMode::RestartRequired),
             ("NativeText", "True", ApplyMode::RestartRequired),

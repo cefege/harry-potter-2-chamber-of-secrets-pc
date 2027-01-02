@@ -2,9 +2,11 @@
 //! SDK bunches are four-byte packed; their archive bases and buffer headers
 //! must not acquire the standalone types' eight-byte alignment assumptions.
 use crate::net_chan::{Hp2NetChanServices, Thrown};
-use hp2_abi::engine::generated::{FBitReader, FBitWriter, FInBunch, FOutBunch, TArrayRaw, UChannel, UNetConnection};
-use hp2_core::{archive_state, array_storage as array, bits, string_storage, vm_string};
+use hp2_abi::engine::generated::{
+    FBitReader, FBitWriter, FInBunch, FOutBunch, TArrayRaw, UChannel, UNetConnection,
+};
 use hp2_core::array_storage::Hp2ArrayServices;
+use hp2_core::{archive_state, array_storage as array, bits, string_storage, vm_string};
 use std::{ffi::c_void, mem::MaybeUninit, ptr};
 
 /// Placement lifetime leaves for native shipping archive identities.
@@ -37,7 +39,10 @@ fn core_allocator() -> Hp2ArrayServices {
 /// The header remains live during allocator reentry.
 pub unsafe fn resize_buffer(buffer: *mut TArrayRaw, count: i32) -> Result<(), Thrown> {
     // SAFETY: the caller supplies a live native header.
-    unsafe { array::set_exact(vm_string::slots(buffer), count, 1, TAG.as_ptr().cast(), allocator()?).map_err(|_| Thrown) }
+    unsafe {
+        array::set_exact(vm_string::slots(buffer), count, 1, TAG.as_ptr().cast(), allocator()?)
+            .map_err(|_| Thrown)
+    }
 }
 
 /// Release an initialized native byte/string buffer.
@@ -56,10 +61,7 @@ pub unsafe fn release_core_buffer(buffer: *mut TArrayRaw) -> Result<(), Thrown> 
     unsafe { release_buffer_with(buffer, core_allocator()) }
 }
 
-unsafe fn release_buffer_with(
-    buffer: *mut TArrayRaw,
-    services: Hp2ArrayServices,
-) -> Result<(), Thrown> {
+unsafe fn release_buffer_with(buffer: *mut TArrayRaw, services: Hp2ArrayServices) -> Result<(), Thrown> {
     unsafe {
         let mut retired = buffer.read_unaligned();
         buffer.write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
@@ -125,9 +127,7 @@ pub unsafe fn initialize_reader(reader: *mut FBitReader, data: *const u8, count:
 pub unsafe fn construct_in_core(bunch: *mut FInBunch) -> Result<(), Thrown> {
     unsafe {
         ptr::write_bytes(bunch.cast::<u8>(), 0, std::mem::size_of::<usize>());
-        ptr::addr_of_mut!((*bunch).base.buffer).write(TArrayRaw {
-            data: ptr::null_mut(), num: 0, max: 0,
-        });
+        ptr::addr_of_mut!((*bunch).base.buffer).write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
         archive_state::initialize_scalar_state(bunch.cast());
         if bits::reader_init(bunch.cast(), ptr::null(), 0, core_allocator()).is_err() {
             let _ = release_core_buffer(&raw mut (*bunch).base.buffer);
@@ -146,12 +146,16 @@ pub unsafe fn destruct_in_core(bunch: *mut FInBunch) -> Result<(), Thrown> {
     unsafe { release_core_buffer(&raw mut (*bunch).base.buffer) }
 }
 
-
 /// Initialize the scalar prefix and buffer of an SDK channel bunch.
 ///
 /// # Safety
 /// `b` is an empty, constructed SDK bunch and `channel` is live.
-pub unsafe fn initialize_out(s: &Hp2NetBunchServices, b: *mut FOutBunch, channel: *mut UChannel, close: i32) -> Result<(), Thrown> {
+pub unsafe fn initialize_out(
+    s: &Hp2NetBunchServices,
+    b: *mut FOutBunch,
+    channel: *mut UChannel,
+    close: i32,
+) -> Result<(), Thrown> {
     unsafe {
         let capacity = initialize_out_fields(b, channel, close);
         initialize_writer(b.cast(), capacity)?;
@@ -164,7 +168,11 @@ pub unsafe fn initialize_out(s: &Hp2NetBunchServices, b: *mut FOutBunch, channel
 /// # Safety
 /// `b` is Core-constructed and `channel` is live; channel-slot and closing
 /// preconditions have already been enforced by the caller.
-pub unsafe fn initialize_out_core(b: *mut FOutBunch, channel: *mut UChannel, close: i32) -> Result<(), Thrown> {
+pub unsafe fn initialize_out_core(
+    b: *mut FOutBunch,
+    channel: *mut UChannel,
+    close: i32,
+) -> Result<(), Thrown> {
     unsafe {
         let capacity = initialize_out_fields(b, channel, close);
         initialize_core_writer(b.cast(), capacity)?;
@@ -219,47 +227,87 @@ unsafe fn copy_writer(
     // initialized fields are read; buffers are resolved again after allocation.
     unsafe {
         ptr::addr_of_mut!((*dst).ar_ver).write_unaligned(ptr::addr_of!((*src).ar_ver).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_net_ver).write_unaligned(ptr::addr_of!((*src).ar_net_ver).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_licensee_ver).write_unaligned(ptr::addr_of!((*src).ar_licensee_ver).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_is_loading).write_unaligned(ptr::addr_of!((*src).ar_is_loading).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_is_saving).write_unaligned(ptr::addr_of!((*src).ar_is_saving).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_is_trans).write_unaligned(ptr::addr_of!((*src).ar_is_trans).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_is_persistent).write_unaligned(ptr::addr_of!((*src).ar_is_persistent).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_for_edit).write_unaligned(ptr::addr_of!((*src).ar_for_edit).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_for_client).write_unaligned(ptr::addr_of!((*src).ar_for_client).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_for_server).write_unaligned(ptr::addr_of!((*src).ar_for_server).read_unaligned());
-        ptr::addr_of_mut!((*dst).ar_is_error).write_unaligned(ptr::addr_of!((*src).ar_is_error).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_net_ver)
+            .write_unaligned(ptr::addr_of!((*src).ar_net_ver).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_licensee_ver)
+            .write_unaligned(ptr::addr_of!((*src).ar_licensee_ver).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_is_loading)
+            .write_unaligned(ptr::addr_of!((*src).ar_is_loading).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_is_saving)
+            .write_unaligned(ptr::addr_of!((*src).ar_is_saving).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_is_trans)
+            .write_unaligned(ptr::addr_of!((*src).ar_is_trans).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_is_persistent)
+            .write_unaligned(ptr::addr_of!((*src).ar_is_persistent).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_for_edit)
+            .write_unaligned(ptr::addr_of!((*src).ar_for_edit).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_for_client)
+            .write_unaligned(ptr::addr_of!((*src).ar_for_client).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_for_server)
+            .write_unaligned(ptr::addr_of!((*src).ar_for_server).read_unaligned());
+        ptr::addr_of_mut!((*dst).ar_is_error)
+            .write_unaligned(ptr::addr_of!((*src).ar_is_error).read_unaligned());
         let count = ptr::addr_of!((*src).buffer.num).read_unaligned();
         if constructing {
             // TArray<BYTE>'s copy constructor publishes the original count
             // before Realloc and memcpy uses that snapshot, not Other.Num().
-            array::set_exact(vm_string::slots(&raw mut (*dst).buffer), count, 1, TAG.as_ptr().cast(), services).map_err(|_| Thrown)?;
+            array::set_exact(
+                vm_string::slots(&raw mut (*dst).buffer),
+                count,
+                1,
+                TAG.as_ptr().cast(),
+                services,
+            )
+            .map_err(|_| Thrown)?;
             if count > 0 {
-                ptr::copy_nonoverlapping(ptr::addr_of!((*src).buffer.data).read_unaligned().cast::<u8>(), ptr::addr_of!((*dst).buffer.data).read_unaligned().cast::<u8>(), count as usize);
+                ptr::copy_nonoverlapping(
+                    ptr::addr_of!((*src).buffer.data).read_unaligned().cast::<u8>(),
+                    ptr::addr_of!((*dst).buffer.data).read_unaligned().cast::<u8>(),
+                    count as usize,
+                );
             }
         } else {
             // Assignment reserves the old count, then its placement loop tests
             // the live source count. Batch only spans that cannot call out.
-            array::empty(vm_string::slots(&raw mut (*dst).buffer), count, 1, TAG.as_ptr().cast(), services).map_err(|_| Thrown)?;
+            array::empty(vm_string::slots(&raw mut (*dst).buffer), count, 1, TAG.as_ptr().cast(), services)
+                .map_err(|_| Thrown)?;
             let mut source_index = 0;
             while source_index < ptr::addr_of!((*src).buffer.num).read_unaligned() {
                 let destination_index = ptr::addr_of!((*dst).buffer.num).read_unaligned();
-                let available = ptr::addr_of!((*dst).buffer.max).read_unaligned().wrapping_sub(destination_index);
+                let available =
+                    ptr::addr_of!((*dst).buffer.max).read_unaligned().wrapping_sub(destination_index);
                 if available > 0 {
-                    let amount = (ptr::addr_of!((*src).buffer.num).read_unaligned() - source_index).min(available);
+                    let amount =
+                        (ptr::addr_of!((*src).buffer.num).read_unaligned() - source_index).min(available);
                     ptr::copy_nonoverlapping(
-                        ptr::addr_of!((*src).buffer.data).read_unaligned().cast::<u8>().add(source_index as usize),
-                        ptr::addr_of!((*dst).buffer.data).read_unaligned().cast::<u8>().add(destination_index as usize),
+                        ptr::addr_of!((*src).buffer.data)
+                            .read_unaligned()
+                            .cast::<u8>()
+                            .add(source_index as usize),
+                        ptr::addr_of!((*dst).buffer.data)
+                            .read_unaligned()
+                            .cast::<u8>()
+                            .add(destination_index as usize),
                         amount as usize,
                     );
                     ptr::addr_of!((*dst).buffer.num).cast_mut().write_unaligned(destination_index + amount);
                     source_index += amount;
                 } else {
-                    let index = array::add(vm_string::slots(&raw mut (*dst).buffer), 1, 1, TAG.as_ptr().cast(), services).map_err(|_| Thrown)?;
+                    let index = array::add(
+                        vm_string::slots(&raw mut (*dst).buffer),
+                        1,
+                        1,
+                        TAG.as_ptr().cast(),
+                        services,
+                    )
+                    .map_err(|_| Thrown)?;
                     // SDK placement-new evaluates Other(i) after Add. A
                     // callback may relocate either buffer; reload both here.
                     ptr::copy_nonoverlapping(
-                        ptr::addr_of!((*src).buffer.data).read_unaligned().cast::<u8>().add(source_index as usize),
+                        ptr::addr_of!((*src).buffer.data)
+                            .read_unaligned()
+                            .cast::<u8>()
+                            .add(source_index as usize),
                         ptr::addr_of!((*dst).buffer.data).read_unaligned().cast::<u8>().add(index as usize),
                         1,
                     );
@@ -315,7 +363,9 @@ unsafe fn copy_out_fields(
     constructing: bool,
     services: Hp2ArrayServices,
 ) -> Result<(), Thrown> {
-    if ptr::eq(dst, src) { return Ok(()); }
+    if ptr::eq(dst, src) {
+        return Ok(());
+    }
     unsafe {
         copy_writer(dst.cast(), src.cast(), constructing, services)?;
         (*dst).next = (*src).next;
@@ -352,7 +402,9 @@ pub unsafe fn copy_into_in(dst: *mut FInBunch, src: *const FInBunch) -> Result<(
 }
 
 unsafe fn copy_in_fields(dst: *mut FInBunch, src: *const FInBunch, constructing: bool) -> Result<(), Thrown> {
-    if ptr::eq(dst, src) { return Ok(()); }
+    if ptr::eq(dst, src) {
+        return Ok(());
+    }
     // SAFETY: the archive base is copied through its named reader-compatible
     // slots; reader Num/Pos remain in FBitReader::base.
     unsafe {
@@ -465,7 +517,9 @@ unsafe fn core_copy_in_fields(
     constructing: bool,
     services: Hp2ArrayServices,
 ) -> Result<(), Thrown> {
-    if ptr::eq(dst, src) { return Ok(()); }
+    if ptr::eq(dst, src) {
+        return Ok(());
+    }
     unsafe {
         copy_writer(dst.cast(), src.cast(), constructing, services)?;
         (*dst).packet_id = (*src).packet_id;
@@ -590,7 +644,17 @@ pub unsafe fn with_string<T>(body: impl FnOnce(*mut c_void) -> Result<T, Thrown>
 /// Destination is an initialized FString header and text remains readable.
 pub unsafe fn assign_string(value: *mut c_void, text: *const u32) -> Result<(), Thrown> {
     // SAFETY: the native FString header is addressed only through raw slots.
-    unsafe { string_storage::assign_with_allocator(vm_string::slots(value.cast()), None, text.cast(), false, allocator()?, TAG.as_ptr().cast()).map_err(|_| Thrown) }
+    unsafe {
+        string_storage::assign_with_allocator(
+            vm_string::slots(value.cast()),
+            None,
+            text.cast(),
+            false,
+            allocator()?,
+            TAG.as_ptr().cast(),
+        )
+        .map_err(|_| Thrown)
+    }
 }
 
 /// FInBunch object serialization delegates to PackageMap and propagates its
@@ -671,11 +735,7 @@ pub unsafe fn out_serialize_name(
 
 /// `FOutBunch`'s `FBitWriter` capacity, preserving signed 32-bit arithmetic.
 pub const fn out_bunch_capacity(max_packet: i32) -> i32 {
-    max_packet
-        .wrapping_mul(8)
-        .wrapping_sub(64)
-        .wrapping_sub(1)
-        .wrapping_sub(16)
+    max_packet.wrapping_mul(8).wrapping_sub(64).wrapping_sub(1).wrapping_sub(16)
 }
 
 unsafe fn validate_out(s: &Hp2NetBunchServices, b: *mut FOutBunch) -> Result<(), Thrown> {
@@ -683,8 +743,7 @@ unsafe fn validate_out(s: &Hp2NetBunchServices, b: *mut FOutBunch) -> Result<(),
         let ch = (*b).channel.cast::<UChannel>();
         let c = (*ch).connection.cast::<UNetConnection>();
         if (*ch).closing != 0
-            && (s.check_failed)(c"!Channel->Closing".as_ptr(), c"UnBunch.cpp".as_ptr(), 59)
-                != 0
+            && (s.check_failed)(c"!Channel->Closing".as_ptr(), c"UnBunch.cpp".as_ptr(), 59) != 0
         {
             return Err(Thrown);
         }

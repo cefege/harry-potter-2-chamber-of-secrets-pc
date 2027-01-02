@@ -24,12 +24,11 @@ use std::ptr;
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, APlayerPawn, FCheckResult, FName, FRotator, FStateFrame, UNetConnection, UObject,
-    UViewport,
+    AActor, APlayerPawn, FCheckResult, FName, FRotator, FStateFrame, UNetConnection, UObject, UViewport,
 };
 
-use crate::level_spawn_actor;
 use crate::levact::{self, LevelCtx, check};
+use crate::level_spawn_actor;
 use crate::native_guard::guarded;
 
 /// `ENetRole::ROLE_Authority` (`EngineClasses.h`).
@@ -69,7 +68,9 @@ pub(crate) trait DestroyActorRuleOps {
 }
 
 pub(crate) unsafe fn destroy_actor_early_rules<O: DestroyActorRuleOps>(
-    ops: &mut O, actor: *mut c_void, net_force: bool,
+    ops: &mut O,
+    actor: *mut c_void,
+    net_force: bool,
 ) -> Result<Option<bool>, O::Error> {
     if !unsafe { ops.is_editor()? } {
         if unsafe { ops.is_static(actor)? } || unsafe { ops.is_no_delete(actor)? } {
@@ -85,7 +86,9 @@ pub(crate) unsafe fn destroy_actor_early_rules<O: DestroyActorRuleOps>(
             return Ok(Some(false));
         }
         if unsafe { ops.connected_player_channel(actor)? } {
-            unsafe { ops.close_player_channel(actor)?; }
+            unsafe {
+                ops.close_player_channel(actor)?;
+            }
             return Ok(Some(false));
         }
     }
@@ -114,9 +117,7 @@ pub(crate) trait DestroyActorOps {
     unsafe fn stage(&mut self, stage: DestroyActorStage) -> Result<Option<bool>, Self::Error>;
 }
 
-pub(crate) unsafe fn destroy_actor_with_ops<O: DestroyActorOps>(
-    ops: &mut O,
-) -> Result<bool, O::Error> {
+pub(crate) unsafe fn destroy_actor_with_ops<O: DestroyActorOps>(ops: &mut O) -> Result<bool, O::Error> {
     if let Some(early) = unsafe { ops.early_result()? } {
         return Ok(early);
     }
@@ -161,8 +162,10 @@ pub struct Hp2LevelLifecycleServices {
     pub set_owner_null: unsafe extern "C" fn(actor: *mut c_void) -> i32,
     pub end_touch: unsafe extern "C" fn(this_actor: *mut c_void, other: *mut c_void) -> i32,
     pub event_lost_child: unsafe extern "C" fn(owner: *mut c_void, child: *mut c_void) -> i32,
-    pub net_driver_notify_actor_destroyed: unsafe extern "C" fn(driver: *mut c_void, actor: *mut c_void) -> i32,
-    pub demo_rec_driver_server_connection: unsafe extern "C" fn(driver: *mut c_void, result: *mut *mut c_void) -> i32,
+    pub net_driver_notify_actor_destroyed:
+        unsafe extern "C" fn(driver: *mut c_void, actor: *mut c_void) -> i32,
+    pub demo_rec_driver_server_connection:
+        unsafe extern "C" fn(driver: *mut c_void, result: *mut *mut c_void) -> i32,
     pub actor_lifecycle_observer: unsafe extern "C" fn(result: *mut *mut c_void) -> i32,
     pub observer_on_actor_destroying: unsafe extern "C" fn(observer: *mut c_void, actor: *mut c_void) -> i32,
     pub engine_client: unsafe extern "C" fn(engine: *mut c_void, result: *mut *mut c_void) -> i32,
@@ -227,7 +230,11 @@ impl Hp2LevelLifecycleServices {
         let status = unsafe { (self.hash_remove_actor_thorough)(hash, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn hash_check_actor_not_referenced(&self, hash: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
+    unsafe fn hash_check_actor_not_referenced(
+        &self,
+        hash: *mut c_void,
+        actor: *mut c_void,
+    ) -> Result<(), i32> {
         let status = unsafe { (self.hash_check_actor_not_referenced)(hash, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -239,7 +246,11 @@ impl Hp2LevelLifecycleServices {
         let status = unsafe { (self.event_lost_child)(owner, child) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    unsafe fn net_driver_notify_actor_destroyed(&self, driver: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
+    unsafe fn net_driver_notify_actor_destroyed(
+        &self,
+        driver: *mut c_void,
+        actor: *mut c_void,
+    ) -> Result<(), i32> {
         let status = unsafe { (self.net_driver_notify_actor_destroyed)(driver, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -253,7 +264,11 @@ impl Hp2LevelLifecycleServices {
         let status = unsafe { (self.actor_lifecycle_observer)(result.as_mut_ptr()) };
         if status == 0 { Ok(unsafe { result.assume_init() }) } else { Err(status) }
     }
-    unsafe fn observer_on_actor_destroying(&self, observer: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
+    unsafe fn observer_on_actor_destroying(
+        &self,
+        observer: *mut c_void,
+        actor: *mut c_void,
+    ) -> Result<(), i32> {
         let status = unsafe { (self.observer_on_actor_destroying)(observer, actor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -424,11 +439,8 @@ impl DestroyActorRuleOps for NativeDestroyActorRules<'_> {
     unsafe fn connected_player_channel(&mut self, actor: *mut c_void) -> Result<bool, i32> {
         self.channel = ptr::null_mut();
         let pawn = unsafe { self.services.cast_player_pawn(actor)? };
-        let player = if pawn.is_null() {
-            ptr::null_mut()
-        } else {
-            unsafe { (*pawn.cast::<APlayerPawn>()).player }
-        };
+        let player =
+            if pawn.is_null() { ptr::null_mut() } else { unsafe { (*pawn.cast::<APlayerPawn>()).player } };
         let connection = unsafe { self.services.cast_net_connection(player)? };
         if connection.is_null() {
             return Ok(false);
@@ -439,7 +451,9 @@ impl DestroyActorRuleOps for NativeDestroyActorRules<'_> {
     }
     unsafe fn close_player_channel(&mut self, _actor: *mut c_void) -> Result<(), i32> {
         if !self.channel.is_null() {
-            unsafe { self.services.channel_close(self.channel)?; }
+            unsafe {
+                self.services.channel_close(self.channel)?;
+            }
         }
         Ok(())
     }
@@ -456,114 +470,104 @@ struct NativeDestroyActorOps<'a> {
 impl DestroyActorOps for NativeDestroyActorOps<'_> {
     type Error = i32;
 
-    unsafe fn early_result(&mut self) -> Result<Option<bool>, i32> { unsafe {
-        let mut rules = NativeDestroyActorRules {
-            ctx: self.ctx,
-            services: self.services,
-            channel: ptr::null_mut(),
-        };
-        guarded(c"DestroyRules", || {
-            destroy_actor_early_rules(&mut rules, self.actor, self.net_force)
-        })
-    }}
+    unsafe fn early_result(&mut self) -> Result<Option<bool>, i32> {
+        unsafe {
+            let mut rules =
+                NativeDestroyActorRules { ctx: self.ctx, services: self.services, channel: ptr::null_mut() };
+            guarded(c"DestroyRules", || destroy_actor_early_rules(&mut rules, self.actor, self.net_force))
+        }
+    }
 
-    unsafe fn stage(&mut self, stage: DestroyActorStage) -> Result<Option<bool>, i32> { unsafe {
-        let actor = self.actor;
-        let context = self.ctx;
-        let services = self.services;
-        match stage {
-            DestroyActorStage::ModifyActor => {
-                self.actor_index = actor_index_of(context, services, actor)?;
-                guarded(c"ModifyActor", || -> Result<(), i32> {
-                    services.actors_modify_item(
-                        context.ulevel.cast(),
-                        self.actor_index as i32,
-                    )?;
-                    services.actor_modify(actor)?;
-                    Ok(())
-                })?;
-            }
-            DestroyActorStage::EndState => {
-                if let Some(early) = guarded(c"EndState", || -> Result<Option<bool>, i32> {
-                    let object = actor.cast::<UObject>();
-                    let state_frame = (*object).state_frame;
-                    let has_state_node = !state_frame.is_null()
-                        && !(*state_frame.cast::<FStateFrame>()).state_node.is_null();
-                    if has_state_node && services.actor_is_probing_end_state(actor)? != 0 {
-                        services.event_end_state(actor)?;
-                        if (*actor.cast::<AActor>()).b_delete_me() {
-                            return Ok(Some(true));
-                        }
-                    }
-                    Ok(None)
-                })? {
-                    return Ok(Some(early));
+    unsafe fn stage(&mut self, stage: DestroyActorStage) -> Result<Option<bool>, i32> {
+        unsafe {
+            let actor = self.actor;
+            let context = self.ctx;
+            let services = self.services;
+            match stage {
+                DestroyActorStage::ModifyActor => {
+                    self.actor_index = actor_index_of(context, services, actor)?;
+                    guarded(c"ModifyActor", || -> Result<(), i32> {
+                        services.actors_modify_item(context.ulevel.cast(), self.actor_index as i32)?;
+                        services.actor_modify(actor)?;
+                        Ok(())
+                    })?;
                 }
-            }
-            DestroyActorStage::Debase => {
-                if let Some(early) = guarded(c"Debase", || -> Result<Option<bool>, i32> {
-                    let current = actor.cast::<AActor>();
-                    if !(*current).base.is_null() {
-                        crate::actor::set_base(
-                            &crate::actor::published_services()?,
-                            current,
-                            ptr::null_mut(),
-                            true,
-                        )?;
-                        if (*current).b_delete_me() {
-                            return Ok(Some(true));
-                        }
-                    }
-                    if (*current).standing_count > 0 {
-                        let mut index = 0usize;
-                        while index < levact::actor_count(context) {
-                            let other = levact::actor_at(context, index);
-                            if !other.is_null()
-                                && (*other.cast::<AActor>()).base == actor
-                            {
-                                crate::actor::set_base(
-                                    &crate::actor::published_services()?,
-                                    other.cast(),
-                                    ptr::null_mut(),
-                                    true,
-                                )?;
+                DestroyActorStage::EndState => {
+                    if let Some(early) = guarded(c"EndState", || -> Result<Option<bool>, i32> {
+                        let object = actor.cast::<UObject>();
+                        let state_frame = (*object).state_frame;
+                        let has_state_node = !state_frame.is_null()
+                            && !(*state_frame.cast::<FStateFrame>()).state_node.is_null();
+                        if has_state_node && services.actor_is_probing_end_state(actor)? != 0 {
+                            services.event_end_state(actor)?;
+                            if (*actor.cast::<AActor>()).b_delete_me() {
+                                return Ok(Some(true));
                             }
-                            index += 1;
                         }
+                        Ok(None)
+                    })? {
+                        return Ok(Some(early));
                     }
-                    Ok(None)
-                })? {
-                    return Ok(Some(early));
                 }
-            }
-            DestroyActorStage::Unhash => {
-                guarded(c"Unhash", || -> Result<(), i32> {
-                    let hash = levact::level_hash(context);
-                    if !hash.is_null() {
-                        if (*actor.cast::<AActor>()).b_collide_actors() {
-                            services.hash_remove_actor_thorough(hash, actor)?;
+                DestroyActorStage::Debase => {
+                    if let Some(early) = guarded(c"Debase", || -> Result<Option<bool>, i32> {
+                        let current = actor.cast::<AActor>();
+                        if !(*current).base.is_null() {
+                            crate::actor::set_base(
+                                &crate::actor::published_services()?,
+                                current,
+                                ptr::null_mut(),
+                                true,
+                            )?;
+                            if (*current).b_delete_me() {
+                                return Ok(Some(true));
+                            }
                         }
-                        services.hash_check_actor_not_referenced(hash, actor)?;
+                        if (*current).standing_count > 0 {
+                            let mut index = 0usize;
+                            while index < levact::actor_count(context) {
+                                let other = levact::actor_at(context, index);
+                                if !other.is_null() && (*other.cast::<AActor>()).base == actor {
+                                    crate::actor::set_base(
+                                        &crate::actor::published_services()?,
+                                        other.cast(),
+                                        ptr::null_mut(),
+                                        true,
+                                    )?;
+                                }
+                                index += 1;
+                            }
+                        }
+                        Ok(None)
+                    })? {
+                        return Ok(Some(early));
                     }
-                    Ok(())
-                })?;
-            }
-            DestroyActorStage::ProcessDestroyed => {
-                if let Some(early) =
-                    guarded(c"ProcessDestroyed", || -> Result<Option<bool>, i32> {
+                }
+                DestroyActorStage::Unhash => {
+                    guarded(c"Unhash", || -> Result<(), i32> {
+                        let hash = levact::level_hash(context);
+                        if !hash.is_null() {
+                            if (*actor.cast::<AActor>()).b_collide_actors() {
+                                services.hash_remove_actor_thorough(hash, actor)?;
+                            }
+                            services.hash_check_actor_not_referenced(hash, actor)?;
+                        }
+                        Ok(())
+                    })?;
+                }
+                DestroyActorStage::ProcessDestroyed => {
+                    if let Some(early) = guarded(c"ProcessDestroyed", || -> Result<Option<bool>, i32> {
                         services.event_destroyed(actor)?;
                         if (*actor.cast::<AActor>()).b_delete_me() {
                             return Ok(Some(true));
                         }
                         Ok(None)
-                    })?
-                {
-                    return Ok(Some(early));
+                    })? {
+                        return Ok(Some(early));
+                    }
                 }
-            }
-            DestroyActorStage::CleanupStandardRefs => {
-                if let Some(early) =
-                    guarded(c"CleanupStandardRefs", || -> Result<Option<bool>, i32> {
+                DestroyActorStage::CleanupStandardRefs => {
+                    if let Some(early) = guarded(c"CleanupStandardRefs", || -> Result<Option<bool>, i32> {
                         let mut index = 0usize;
                         while index < levact::actor_count(context) {
                             let other = levact::actor_at(context, index);
@@ -585,8 +589,7 @@ impl DestroyActorOps for NativeDestroyActorOps<'_> {
                                         return Ok(Some(true));
                                     }
                                 } else {
-                                    let touching =
-                                        ptr::addr_of!((*other_actor).touching).read_unaligned();
+                                    let touching = ptr::addr_of!((*other_actor).touching).read_unaligned();
                                     for touched in touching {
                                         if touched == actor {
                                             crate::actor::end_touch(
@@ -605,85 +608,81 @@ impl DestroyActorOps for NativeDestroyActorOps<'_> {
                             index += 1;
                         }
                         Ok(None)
-                    })?
-                {
-                    return Ok(Some(early));
+                    })? {
+                        return Ok(Some(early));
+                    }
                 }
-            }
-            DestroyActorStage::Disown => {
-                if let Some(early) = guarded(c"Disown", || -> Result<Option<bool>, i32> {
-                    let current = actor.cast::<AActor>();
-                    if !(*current).owner.is_null() {
-                        services.event_lost_child((*current).owner, actor)?;
-                        if (*current).b_delete_me() {
-                            return Ok(Some(true));
+                DestroyActorStage::Disown => {
+                    if let Some(early) = guarded(c"Disown", || -> Result<Option<bool>, i32> {
+                        let current = actor.cast::<AActor>();
+                        if !(*current).owner.is_null() {
+                            services.event_lost_child((*current).owner, actor)?;
+                            if (*current).b_delete_me() {
+                                return Ok(Some(true));
+                            }
+                        }
+                        Ok(None)
+                    })? {
+                        return Ok(Some(early));
+                    }
+                }
+                DestroyActorStage::NotifyDrivers => {
+                    let net_driver = ptr::addr_of!((*context.ulevel).base.net_driver).read_unaligned();
+                    if !net_driver.is_null() {
+                        services.net_driver_notify_actor_destroyed(net_driver, actor)?;
+                    }
+                    let demo_driver = ptr::addr_of!((*context.ulevel).base.demo_rec_driver).read_unaligned();
+                    if !demo_driver.is_null() {
+                        let server_connection = services.demo_rec_driver_server_connection(demo_driver)?;
+                        if server_connection.is_null() {
+                            services.net_driver_notify_actor_destroyed(demo_driver, actor)?;
                         }
                     }
-                    Ok(None)
-                })? {
-                    return Ok(Some(early));
                 }
-            }
-            DestroyActorStage::NotifyDrivers => {
-                let net_driver =
-                    ptr::addr_of!((*context.ulevel).base.net_driver).read_unaligned();
-                if !net_driver.is_null() {
-                    services.net_driver_notify_actor_destroyed(net_driver, actor)?;
-                }
-                let demo_driver =
-                    ptr::addr_of!((*context.ulevel).base.demo_rec_driver).read_unaligned();
-                if !demo_driver.is_null() {
-                    let server_connection =
-                        services.demo_rec_driver_server_connection(demo_driver)?;
-                    if server_connection.is_null() {
-                        services.net_driver_notify_actor_destroyed(demo_driver, actor)?;
-                    }
-                }
-            }
-            DestroyActorStage::UnlinkAndDestroy => {
-                guarded(c"Unlist", || -> Result<(), i32> {
-                    check(
-                        context.svc,
-                        levact::actor_at(context, self.actor_index) == actor,
-                        c"Actors(iActor)==ThisActor",
-                        337,
-                    )?;
-                    levact::set_actor_at(context, self.actor_index, ptr::null_mut());
-                    (*actor.cast::<AActor>()).set_b_delete_me(true);
-                    let observer = services.actor_lifecycle_observer()?;
-                    if !observer.is_null() {
-                        services.observer_on_actor_destroying(observer, actor)?;
-                    }
-                    Ok(())
-                })?;
-                guarded(c"ShutupSound", || -> Result<(), i32> {
-                    let engine =
-                        ptr::addr_of!((*context.ulevel).base.engine).read_unaligned();
-                    if !engine.is_null() {
-                        let audio = services.engine_audio(engine)?;
-                        if !audio.is_null() {
-                            services.audio_note_destroy(audio, actor)?;
+                DestroyActorStage::UnlinkAndDestroy => {
+                    guarded(c"Unlist", || -> Result<(), i32> {
+                        check(
+                            context.svc,
+                            levact::actor_at(context, self.actor_index) == actor,
+                            c"Actors(iActor)==ThisActor",
+                            337,
+                        )?;
+                        levact::set_actor_at(context, self.actor_index, ptr::null_mut());
+                        (*actor.cast::<AActor>()).set_b_delete_me(true);
+                        let observer = services.actor_lifecycle_observer()?;
+                        if !observer.is_null() {
+                            services.observer_on_actor_destroying(observer, actor)?;
                         }
-                    }
-                    services.actor_conditional_destroy(actor)?;
-                    Ok(())
-                })?;
-                guarded(c"Cleanup", || -> Result<(), i32> {
-                    if context.svc.is_editor()? == 0 {
-                        let first_deleted =
-                            ptr::addr_of!((*context.ulevel).first_deleted).read_unaligned();
-                        services.actor_set_deleted(actor, first_deleted)?;
-                        ptr::addr_of_mut!((*context.ulevel).first_deleted).write_unaligned(actor);
-                    } else {
-                        cleanup_destroyed_body(context, services, true)?;
-                    }
-                    Ok(())
-                })?;
-                return Ok(Some(true));
+                        Ok(())
+                    })?;
+                    guarded(c"ShutupSound", || -> Result<(), i32> {
+                        let engine = ptr::addr_of!((*context.ulevel).base.engine).read_unaligned();
+                        if !engine.is_null() {
+                            let audio = services.engine_audio(engine)?;
+                            if !audio.is_null() {
+                                services.audio_note_destroy(audio, actor)?;
+                            }
+                        }
+                        services.actor_conditional_destroy(actor)?;
+                        Ok(())
+                    })?;
+                    guarded(c"Cleanup", || -> Result<(), i32> {
+                        if context.svc.is_editor()? == 0 {
+                            let first_deleted =
+                                ptr::addr_of!((*context.ulevel).first_deleted).read_unaligned();
+                            services.actor_set_deleted(actor, first_deleted)?;
+                            ptr::addr_of_mut!((*context.ulevel).first_deleted).write_unaligned(actor);
+                        } else {
+                            cleanup_destroyed_body(context, services, true)?;
+                        }
+                        Ok(())
+                    })?;
+                    return Ok(Some(true));
+                }
             }
+            Ok(None)
         }
-        Ok(None)
-    }}
+    }
 }
 
 unsafe fn destroy_actor_body(
@@ -694,19 +693,9 @@ unsafe fn destroy_actor_body(
 ) -> Result<bool, i32> {
     unsafe {
         check(ctx.svc, !this_actor.is_null(), c"ThisActor", 200)?;
-        check(
-            ctx.svc,
-            lsvc.actor_is_valid(this_actor)? != 0,
-            c"ThisActor->IsValid()",
-            201,
-        )?;
-        let mut ops = NativeDestroyActorOps {
-            ctx,
-            services: lsvc,
-            actor: this_actor,
-            actor_index: 0,
-            net_force,
-        };
+        check(ctx.svc, lsvc.actor_is_valid(this_actor)? != 0, c"ThisActor->IsValid()", 201)?;
+        let mut ops =
+            NativeDestroyActorOps { ctx, services: lsvc, actor: this_actor, actor_index: 0, net_force };
         destroy_actor_with_ops(&mut ops)
     }
 }
@@ -808,10 +797,20 @@ unsafe fn cleanup_destroyed_body(
         guarded(c"FinishDestroyedActors", || -> Result<(), i32> {
             let mut first_deleted = ptr::addr_of!((*ctx.ulevel).first_deleted).read_unaligned();
             while !first_deleted.is_null() {
-                check(ctx.svc, (*first_deleted.cast::<AActor>()).b_delete_me(), c"FirstDeleted->bDeleteMe", 439)?;
+                check(
+                    ctx.svc,
+                    (*first_deleted.cast::<AActor>()).b_delete_me(),
+                    c"FirstDeleted->bDeleteMe",
+                    439,
+                )?;
                 let actor_to_kill = first_deleted;
                 first_deleted = lsvc.actor_get_deleted(first_deleted)?;
-                check(ctx.svc, (*actor_to_kill.cast::<AActor>()).b_delete_me(), c"ActorToKill->bDeleteMe", 442)?;
+                check(
+                    ctx.svc,
+                    (*actor_to_kill.cast::<AActor>()).b_delete_me(),
+                    c"ActorToKill->bDeleteMe",
+                    442,
+                )?;
                 lsvc.delete_actor(actor_to_kill)?;
             }
             ptr::addr_of_mut!((*ctx.ulevel).first_deleted).write_unaligned(first_deleted);
@@ -940,7 +939,17 @@ pub unsafe fn drop_to_floor(ctx: LevelCtx<'_>, actor: *mut c_void) -> Result<boo
             let mut hit = levact::check_result(1.0);
             let rotation = (*actor.cast::<AActor>()).rotation;
             let delta = FVector { x: 0.0, y: 0.0, z: -1000.0 };
-            levact::move_actor(ctx, actor, delta, rotation, &mut hit as *mut FCheckResult, false, false, false, false)?;
+            levact::move_actor(
+                ctx,
+                actor,
+                delta,
+                rotation,
+                &mut hit as *mut FCheckResult,
+                false,
+                false,
+                false,
+                false,
+            )?;
             Ok(hit.time < 1.0)
         })
     }

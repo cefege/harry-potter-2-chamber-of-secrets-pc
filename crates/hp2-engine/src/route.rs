@@ -63,18 +63,10 @@ pub struct Hp2RouteServices {
         no_check: i32,
         out: *mut i32,
     ) -> i32,
-    pub point_reachable: unsafe extern "C" fn(
-        pawn: *mut c_void,
-        point: *const c_void,
-        know: i32,
-        out: *mut i32,
-    ) -> i32,
-    pub actor_reachable: unsafe extern "C" fn(
-        pawn: *mut c_void,
-        other: *mut c_void,
-        know: i32,
-        out: *mut i32,
-    ) -> i32,
+    pub point_reachable:
+        unsafe extern "C" fn(pawn: *mut c_void, point: *const c_void, know: i32, out: *mut i32) -> i32,
+    pub actor_reachable:
+        unsafe extern "C" fn(pawn: *mut c_void, other: *mut c_void, know: i32, out: *mut i32) -> i32,
     pub model_fast_line_check: unsafe extern "C" fn(
         model: *mut c_void,
         end: *const c_void,
@@ -88,8 +80,7 @@ pub struct Hp2RouteServices {
         start: *const c_void,
         out: *mut *mut c_void,
     ) -> i32,
-    pub navigation_point_list:
-        unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub navigation_point_list: unsafe extern "C" fn(level: *mut c_void, out: *mut *mut c_void) -> i32,
     pub actor_is_a: unsafe extern "C" fn(actor: *mut c_void, kind: i32, out: *mut i32) -> i32,
     pub mover_player_only: unsafe extern "C" fn(mover: *mut c_void, out: *mut i32) -> i32,
     pub event_special_cost:
@@ -124,35 +115,18 @@ impl Hp2RouteServices {
     ) -> RouteResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<i32>::uninit();
-            status((self.far_move_actor)(
-                level,
-                actor,
-                dest,
-                test,
-                no_check,
-                out.as_mut_ptr(),
-            ))?;
+            status((self.far_move_actor)(level, actor, dest, test, no_check, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
-    unsafe fn point_reachable(
-        &self,
-        pawn: *mut c_void,
-        point: *const c_void,
-        know: i32,
-    ) -> RouteResult<i32> {
+    unsafe fn point_reachable(&self, pawn: *mut c_void, point: *const c_void, know: i32) -> RouteResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<i32>::uninit();
             status((self.point_reachable)(pawn, point, know, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
-    unsafe fn actor_reachable(
-        &self,
-        pawn: *mut c_void,
-        other: *mut c_void,
-        know: i32,
-    ) -> RouteResult<i32> {
+    unsafe fn actor_reachable(&self, pawn: *mut c_void, other: *mut c_void, know: i32) -> RouteResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<i32>::uninit();
             status((self.actor_reachable)(pawn, other, know, out.as_mut_ptr()))?;
@@ -167,12 +141,7 @@ impl Hp2RouteServices {
     ) -> RouteResult<u8> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<u8>::uninit();
-            status((self.model_fast_line_check)(
-                model,
-                end,
-                start,
-                out.as_mut_ptr(),
-            ))?;
+            status((self.model_fast_line_check)(model, end, start, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -185,13 +154,7 @@ impl Hp2RouteServices {
     ) -> RouteResult<*mut c_void> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<*mut c_void>::uninit();
-            status((self.single_line_hit_actor)(
-                level,
-                source,
-                end,
-                start,
-                out.as_mut_ptr(),
-            ))?;
+            status((self.single_line_hit_actor)(level, source, end, start, out.as_mut_ptr()))?;
             Ok(out.assume_init())
         }
     }
@@ -216,11 +179,7 @@ impl Hp2RouteServices {
             Ok(out.assume_init())
         }
     }
-    unsafe fn event_special_cost(
-        &self,
-        node: *mut c_void,
-        seeker: *mut c_void,
-    ) -> RouteResult<i32> {
+    unsafe fn event_special_cost(&self, node: *mut c_void, seeker: *mut c_void) -> RouteResult<i32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<i32>::uninit();
             status((self.event_special_cost)(node, seeker, out.as_mut_ptr()))?;
@@ -234,11 +193,7 @@ impl Hp2RouteServices {
             Ok(out.assume_init())
         }
     }
-    unsafe fn item_bot_desirability(
-        &self,
-        item: *mut c_void,
-        bot: *mut c_void,
-    ) -> RouteResult<f32> {
+    unsafe fn item_bot_desirability(&self, item: *mut c_void, bot: *mut c_void) -> RouteResult<f32> {
         unsafe {
             let mut out = std::mem::MaybeUninit::<f32>::uninit();
             status((self.item_bot_desirability)(item, bot, out.as_mut_ptr()))?;
@@ -460,11 +415,7 @@ unsafe fn nav_list(s: &Hp2RouteServices, level: *mut ULevel) -> RouteResult<*mut
 ///
 /// # Safety
 /// `s` valid; `pawn` and `node` live.
-unsafe fn clear_path(
-    s: &Hp2RouteServices,
-    pawn: *mut APawn,
-    node: *mut ANavigationPoint,
-) -> RouteResult<()> {
+unsafe fn clear_path(s: &Hp2RouteServices, pawn: *mut APawn, node: *mut ANavigationPoint) -> RouteResult<()> {
     unsafe {
         (*node).visited_weight = 10_000_000;
         (*node).next_ordered = ptr::null_mut();
@@ -622,10 +573,8 @@ impl Hp2SortedPathList {
                     clear_path(s, pawn, nav)?;
                 }
                 if *startanchor == 0 {
-                    let dist = app_round(vec::size_squared(vec::sub(
-                        (*pawn).base.location,
-                        (*nav).base.location,
-                    )));
+                    let dist =
+                        app_round(vec::size_squared(vec::sub((*pawn).base.location, (*nav).base.location)));
                     if dist < 640_000 {
                         Hp2SortedPathList::add_path(list, nav.cast(), dist);
                     }
@@ -670,17 +619,9 @@ impl Hp2SortedPathList {
             let mut view = (*pawn).base.location;
             view.z += (*pawn).base_eye_height;
             while (*list).num_points > 0 {
-                if fast_line(
-                    s,
-                    level,
-                    &raw const (*(*list).path[0].cast::<AActor>()).location,
-                    &view,
-                )? && point_reachable(
-                    s,
-                    pawn,
-                    &raw const (*(*list).path[0].cast::<AActor>()).location,
-                    1,
-                )? {
+                if fast_line(s, level, &raw const (*(*list).path[0].cast::<AActor>()).location, &view)?
+                    && point_reachable(s, pawn, &raw const (*(*list).path[0].cast::<AActor>()).location, 1)?
+                {
                     (*list).dist[0] = round_sqrt((*list).dist[0]);
                     let a_loc = (*pawn).base.location;
                     if (*list).dist[0] < 48.max(app_round((*pawn).base.collision_radius))
@@ -732,14 +673,8 @@ impl Hp2SortedPathList {
             let p0_loc = (*p0).location;
             if vec::size_squared(vec::sub(dest, p0_loc)) < 640_000.0
                 && fast_line(s, level, &p0_loc, &dest)?
-                && far_move(
-                    s,
-                    level,
-                    pawn,
-                    &raw const (*(*list).path[0].cast::<AActor>()).location,
-                    1,
-                    0,
-                )? != 0
+                && far_move(s, level, pawn, &raw const (*(*list).path[0].cast::<AActor>()).location, 1, 0)?
+                    != 0
             {
                 if point_reachable(s, pawn, &dest, 0)? {
                     return Ok(1);
@@ -755,23 +690,13 @@ impl Hp2SortedPathList {
     ///
     /// # Safety
     /// `pawn` live; `path[0]` a live navigation point.
-    pub unsafe fn expand_anchor(
-        list: *mut Self,
-        s: &Hp2RouteServices,
-        pawn: *mut APawn,
-    ) -> RouteResult<()> {
+    pub unsafe fn expand_anchor(list: *mut Self, s: &Hp2RouteServices, pawn: *mut APawn) -> RouteResult<()> {
         unsafe {
-            guarded(c"FSortedPathList::expandAnchor", || {
-                Hp2SortedPathList::expand_anchor_body(list, s, pawn)
-            })
+            guarded(c"FSortedPathList::expandAnchor", || Hp2SortedPathList::expand_anchor_body(list, s, pawn))
         }
     }
 
-    unsafe fn expand_anchor_body(
-        list: *mut Self,
-        s: &Hp2RouteServices,
-        pawn: *mut APawn,
-    ) -> RouteResult<()> {
+    unsafe fn expand_anchor_body(list: *mut Self, s: &Hp2RouteServices, pawn: *mut APawn) -> RouteResult<()> {
         unsafe {
             let level = level_of(pawn);
             let anchor: *mut ANavigationPoint = (*list).path[0].cast();
@@ -837,8 +762,7 @@ impl Hp2SortedPathList {
     ) -> RouteResult<()> {
         unsafe {
             let level = level_of(pawn);
-            let best_dist =
-                (*((*list).path[0] as *mut ANavigationPoint)).visited_weight + (*list).dist[0];
+            let best_dist = (*((*list).path[0] as *mut ANavigationPoint)).visited_weight + (*list).dist[0];
             with_lists(s, 1, |alt, _unused| {
                 let a_loc = (*pawn).base.location;
                 for j in 1..(*list).num_points as usize {
@@ -851,8 +775,7 @@ impl Hp2SortedPathList {
                         && fabs(pj_loc.z - a_loc.z) < 120.0
                         && (dot(vec::sub(pj_loc, a_loc), vec::sub(best_loc, a_loc)) < 0.0
                             || new_dist
-                                < app_round(0.85_f32 * best_dist as f32)
-                                    .max(best_dist.wrapping_sub(150)))
+                                < app_round(0.85_f32 * best_dist as f32).max(best_dist.wrapping_sub(150)))
                     {
                         Hp2SortedPathList::add_path(alt, pj.cast(), new_dist);
                     }
@@ -862,8 +785,7 @@ impl Hp2SortedPathList {
                 for j in 0..(*alt).num_points as usize {
                     let aj: *mut AActor = (*alt).path[j].cast();
                     let aj_loc = (*aj).location;
-                    if fast_line(s, level, &aj_loc, &view)? && point_reachable(s, pawn, &aj_loc, 1)?
-                    {
+                    if fast_line(s, level, &aj_loc, &view)? && point_reachable(s, pawn, &aj_loc, 1)? {
                         *best_path = aj;
                         return Ok(());
                     }
@@ -900,19 +822,15 @@ unsafe fn can_move_to_body(
         let i_height = app_round((*pawn).base.collision_height);
         let move_flags = calc_move_flags(pawn);
         for pass in 0..2 {
-            let list: *const [i32; 16] = if pass == 0 {
-                &raw const (*start).paths
-            } else {
-                &raw const (*start).pruned_paths
-            };
+            let list: *const [i32; 16] =
+                if pass == 0 { &raw const (*start).paths } else { &raw const (*start).pruned_paths };
             let mut j: usize = 0;
             while j < 16 {
                 if (*list)[j] == -1 {
                     j = 16;
                 } else {
                     let spec = spec_at(level, (*list)[j]);
-                    if (*spec).end == dest.cast() && supports(spec, i_radius, i_height, move_flags)
-                    {
+                    if (*spec).end == dest.cast() && supports(spec, i_radius, i_height, move_flags) {
                         let hit = single_line_hit(
                             s,
                             level,
@@ -949,9 +867,7 @@ pub unsafe fn find_path_toward(
     clear: i32,
 ) -> RouteResult<i32> {
     unsafe {
-        guarded(c"APawn::findPathToward", || {
-            find_path_toward_body(s, pawn, goal, single, best_path, clear)
-        })
+        guarded(c"APawn::findPathToward", || find_path_toward_body(s, pawn, goal, single, best_path, clear))
     }
 }
 
@@ -1020,8 +936,7 @@ unsafe fn find_path_toward_body(
             if startanchor != 0 {
                 if (is_a(s, goal.cast(), CLASS_NAVIGATION_POINT)?
                     && can_move_to(s, pawn, (*end_points).path[0].cast(), goal)? != 0)
-                    || Hp2SortedPathList::check_anchor_path(end_points, s, pawn, (*goal).location)?
-                        != 0
+                    || Hp2SortedPathList::check_anchor_path(end_points, s, pawn, (*goal).location)? != 0
                 {
                     *best_path = if is_a(s, goal.cast(), CLASS_NAVIGATION_POINT)? {
                         goal
@@ -1124,11 +1039,7 @@ unsafe fn find_path_toward_best_inventory_body(
                 end_points,
                 s,
                 pawn,
-                FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
+                FVector { x: 0.0, y: 0.0, z: 0.0 },
                 dest_points,
                 clear,
                 &mut startanchor,
@@ -1186,11 +1097,7 @@ pub unsafe fn find_path_to(
     best_path: *mut *mut AActor,
     clear: i32,
 ) -> RouteResult<i32> {
-    unsafe {
-        guarded(c"APawn::findPathTo", || {
-            find_path_to_body(s, pawn, dest, single, best_path, clear)
-        })
-    }
+    unsafe { guarded(c"APawn::findPathTo", || find_path_to_body(s, pawn, dest, single, best_path, clear)) }
 }
 
 unsafe fn find_path_to_body(
@@ -1333,9 +1240,7 @@ unsafe fn find_random_dest_body(
             let mut num_reached: i32 = 0;
             for i in 0..(*end_points).num_points as usize {
                 let ei: *mut ANavigationPoint = (*end_points).path[i].cast();
-                if !(*ei).b_end_point()
-                    && actor_reachable(s, pawn, (*end_points).path[i].cast(), 1)?
-                {
+                if !(*ei).b_end_point() && actor_reachable(s, pawn, (*end_points).path[i].cast(), 1)? {
                     num_reached = num_reached.wrapping_add(traverse_from(
                         s,
                         pawn,
@@ -1472,26 +1377,22 @@ unsafe fn breadth_path_from_body(
                         if supports(spec, i_radius, i_height, move_flags) {
                             let startnode: *mut ANavigationPoint = (*spec).start.cast();
                             let nextweight = (*spec).distance.wrapping_add((*startnode).cost);
-                            let new_visit = nextweight
-                                .wrapping_add((*currentnode).visited_weight)
-                                .wrapping_add(
-                                    (*startnode).b_end_point() as i32
-                                        * (*startnode).best_path_weight,
+                            let new_visit =
+                                nextweight.wrapping_add((*currentnode).visited_weight).wrapping_add(
+                                    (*startnode).b_end_point() as i32 * (*startnode).best_path_weight,
                                 );
                             if (*startnode).visited_weight > new_visit {
                                 if !(*startnode).prev_ordered.is_null() {
                                     let prev = (*startnode).prev_ordered;
                                     (*prev).next_ordered = (*startnode).next_ordered;
                                     if !(*startnode).next_ordered.is_null() {
-                                        (*(*startnode).next_ordered).prev_ordered =
-                                            (*startnode).prev_ordered;
+                                        (*(*startnode).next_ordered).prev_ordered = (*startnode).prev_ordered;
                                     }
                                     if bin_tree == startnode {
                                         if (*(*startnode).prev_ordered).visited_weight > new_visit {
                                             bin_tree = (*startnode).prev_ordered;
                                         }
-                                    } else if (*startnode).visited_weight
-                                        > (*bin_tree).visited_weight
+                                    } else if (*startnode).visited_weight > (*bin_tree).visited_weight
                                         && new_visit < (*bin_tree).visited_weight
                                     {
                                         real_split -= 1;
@@ -1503,12 +1404,12 @@ unsafe fn breadth_path_from_body(
                                 }
                                 (*startnode).previous_path = currentnode.cast();
                                 (*startnode).visited_weight = new_visit;
-                                let mut nextnode =
-                                    if (*bin_tree).visited_weight < (*startnode).visited_weight {
-                                        bin_tree
-                                    } else {
-                                        currentnode
-                                    };
+                                let mut nextnode = if (*bin_tree).visited_weight < (*startnode).visited_weight
+                                {
+                                    bin_tree
+                                } else {
+                                    currentnode
+                                };
                                 num_list = 0;
                                 while !(*nextnode).next_ordered.is_null()
                                     && (*(*nextnode).next_ordered).visited_weight
@@ -1604,8 +1505,7 @@ unsafe fn breadth_path_to_inventory_body(
                 (*currentnode).previous_path = ptr::null_mut();
             }
             if is_a(s, currentnode.cast(), CLASS_INVENTORY_SPOT)? {
-                let item: *mut AInventory =
-                    (*currentnode.cast::<AInventorySpot>()).marked_item.cast();
+                let item: *mut AInventory = (*currentnode.cast::<AInventorySpot>()).marked_item.cast();
                 if !item.is_null()
                     && (s.item_is_probing_touch(item.cast())? != 0
                         || (predict != 0 && (*item).base.latent_float < 5.0))
@@ -1662,16 +1562,14 @@ unsafe fn breadth_path_to_inventory_body(
                             real_split -= 1;
                         }
                         (*endnode).visited_weight = new_visit;
-                        let mut nextnode = if (*bin_tree).visited_weight < (*endnode).visited_weight
-                        {
+                        let mut nextnode = if (*bin_tree).visited_weight < (*endnode).visited_weight {
                             bin_tree
                         } else {
                             currentnode
                         };
                         let mut num_list: i32 = 0;
                         while !(*nextnode).next_ordered.is_null()
-                            && (*(*nextnode).next_ordered).visited_weight
-                                < (*endnode).visited_weight
+                            && (*(*nextnode).next_ordered).visited_weight < (*endnode).visited_weight
                         {
                             num_list += 1;
                             if num_list > 500 {
@@ -1763,11 +1661,7 @@ pub unsafe fn find_path(
     start: *mut AActor,
     dest_name: i32,
 ) -> RouteResult<bool> {
-    unsafe {
-        guarded(c"APawn::findPath", || {
-            find_path_body(s, pawn, next, start, dest_name)
-        })
-    }
+    unsafe { guarded(c"APawn::findPath", || find_path_body(s, pawn, next, start, dest_name)) }
 }
 
 unsafe fn find_path_body(
@@ -1806,11 +1700,7 @@ unsafe fn find_path_body(
                 tested_path[c] += 1;
                 let nav: *mut ANavigationPoint = test_list[c].cast();
                 let idx = tested_path[c];
-                let cur = if (0..16).contains(&idx) {
-                    (*nav).paths[idx as usize]
-                } else {
-                    -1
-                };
+                let cur = if (0..16).contains(&idx) { (*nav).paths[idx as usize] } else { -1 };
                 if cur < 0 {
                     if upstream {
                         tested_path[c] = -1;
@@ -1832,9 +1722,8 @@ unsafe fn find_path_body(
                 let spec_end: *mut AActor = (*spec).end.cast();
                 s.log_actor(LOG_START_NAME, spec_start.cast())?;
                 s.log_actor(LOG_END_NAME, spec_end.cast())?;
-                let in_list = |list: &[*mut AActor], t: *mut AActor| {
-                    list.iter().take(visit_count).any(|p| *p == t)
-                };
+                let in_list =
+                    |list: &[*mut AActor], t: *mut AActor| list.iter().take(visit_count).any(|p| *p == t);
                 let p_act = if !in_list(&visited, spec_start) {
                     spec_start
                 } else if !in_list(&visited, spec_end) {
@@ -1906,15 +1795,8 @@ where
         }
     }
     unsafe {
-        let mut frame = Frame {
-            f: Some(f),
-            out: std::mem::MaybeUninit::uninit(),
-        };
-        status((s.lists)(
-            count,
-            (&mut frame as *mut Frame<F, T>).cast(),
-            run::<F, T>,
-        ))?;
+        let mut frame = Frame { f: Some(f), out: std::mem::MaybeUninit::uninit() };
+        status((s.lists)(count, (&mut frame as *mut Frame<F, T>).cast(), run::<F, T>))?;
         Ok(frame.out.assume_init())
     }
 }

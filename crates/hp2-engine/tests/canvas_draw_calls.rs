@@ -9,20 +9,15 @@ use std::ffi::c_void;
 
 use hp2_engine::canvas::{Hp2CanvasTileRect, clip_tile, uv_factor};
 use hp2_engine::canvas_text::{
-    CanvasTextHost, Font, Hp2CanvasPatternArgs, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView,
-    Hp2FontChar, Hp2NativeTextRequest, Hp2Plane, PF_MASKED, Texture, draw_icon, draw_pattern,
-    native_draw_text_clipped, native_draw_tile, native_draw_tile_clipped, set_clip,
+    CanvasTextHost, Font, Hp2CanvasPatternArgs, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView, Hp2FontChar,
+    Hp2NativeTextRequest, Hp2Plane, PF_MASKED, Texture, draw_icon, draw_pattern, native_draw_text_clipped,
+    native_draw_tile, native_draw_tile_clipped, set_clip,
 };
 
 const FIXTURE: &str = include_str!("fixtures/canvas_draw_calls.txt");
 
 /// `FPlane(0.25f, 0.5f, 0.75f, 1.f)` passed as `Col` by the harness.
-const COL: Hp2Plane = Hp2Plane {
-    x: 0.25,
-    y: 0.5,
-    z: 0.75,
-    w: 1.0,
-};
+const COL: Hp2Plane = Hp2Plane { x: 0.25, y: 0.5, z: 0.75, w: 1.0 };
 
 struct FakePage {
     tex: i32,
@@ -120,10 +115,7 @@ impl CanvasTextHost for Fake {
         if !f.remapped {
             return ch;
         }
-        f.map
-            .iter()
-            .find(|(from, _)| *from == ch)
-            .map_or(32, |(_, to)| *to)
+        f.map.iter().find(|(from, _)| *from == ch).map_or(32, |(_, to)| *to)
     }
 
     fn font_page_count(&mut self, font: Font) -> i32 {
@@ -136,9 +128,7 @@ impl CanvasTextHost for Fake {
     }
 
     fn font_page_char_count(&mut self, font: Font, page: i32) -> i32 {
-        self.fonts[font_index(font)].pages[page as usize]
-            .chars
-            .len() as i32
+        self.fonts[font_index(font)].pages[page as usize].chars.len() as i32
     }
 
     fn font_page_char(&mut self, font: Font, page: i32, index: i32) -> Hp2FontChar {
@@ -262,11 +252,7 @@ fn parse_cv(t: &[&str]) -> Hp2CanvasView {
     assert_eq!(t.len(), 21, "cv token count");
     let font_of = |s: &str| -> Font {
         let v = int(s);
-        if v < 0 {
-            Font(std::ptr::null_mut())
-        } else {
-            font_ptr(v as usize)
-        }
+        if v < 0 { Font(std::ptr::null_mut()) } else { font_ptr(v as usize) }
     };
     let (r, g, b, a) = (int(t[14]), int(t[15]), int(t[16]), int(t[17]));
     Hp2CanvasView {
@@ -304,21 +290,14 @@ fn parse_cv(t: &[&str]) -> Hp2CanvasView {
 
 /// UI scale for the case: `-` means no client (scale stays 1).
 fn parse_ui(t: &[&str]) -> Option<f32> {
-    if t[13] == "-" {
-        None
-    } else {
-        Some(hex_f32(t[13]))
-    }
+    if t[13] == "-" { None } else { Some(hex_f32(t[13])) }
 }
 
 /// Decodes `text` tokens (`-` = empty), appending the NUL terminator.
 fn parse_text(line: &str) -> Vec<u16> {
     let body = line.strip_prefix("text ").expect("text line");
-    let mut out: Vec<u16> = if body == "-" {
-        Vec::new()
-    } else {
-        body.split(',').map(|s| int(s) as u16).collect()
-    };
+    let mut out: Vec<u16> =
+        if body == "-" { Vec::new() } else { body.split(',').map(|s| int(s) as u16).collect() };
     out.push(0);
     out
 }
@@ -358,19 +337,9 @@ fn parse_fonts(fixture: &str) -> Vec<FakeFont> {
         }
         assert_eq!(i, t.len(), "font line {fid} fully consumed");
         while fonts.len() <= fid {
-            fonts.push(FakeFont {
-                cpp: 0,
-                remapped: false,
-                map: Vec::new(),
-                pages: Vec::new(),
-            });
+            fonts.push(FakeFont { cpp: 0, remapped: false, map: Vec::new(), pages: Vec::new() });
         }
-        fonts[fid] = FakeFont {
-            cpp,
-            remapped,
-            map,
-            pages,
-        };
+        fonts[fid] = FakeFont { cpp, remapped, map, pages };
     }
     fonts
 }
@@ -400,10 +369,7 @@ fn check_dev(lines: &[&str], mut i: usize, got: &[String], case: &str) -> usize 
 fn canvas_draw_calls_match_original_trace() {
     let fonts = parse_fonts(FIXTURE);
     assert_eq!(fonts.len(), 3, "three fonts in the fixture");
-    let mut fake = Fake {
-        fonts,
-        ..Fake::default()
-    };
+    let mut fake = Fake { fonts, ..Fake::default() };
 
     let lines: Vec<&str> = FIXTURE.lines().collect();
     let mut i = 0usize;
@@ -471,14 +437,8 @@ fn canvas_draw_calls_match_original_trace() {
             "clp" => {
                 // case clp X Y XL YL cv <21> / res <6 bits>
                 counts[2] += 1;
-                let mut cv = parse_cv(&cv_tokens(&format!(
-                    "cv {}",
-                    line.split(" cv ").nth(1).expect("cv")
-                )));
-                fake.ui = parse_ui(&cv_tokens(&format!(
-                    "cv {}",
-                    line.split(" cv ").nth(1).expect("cv")
-                )));
+                let mut cv = parse_cv(&cv_tokens(&format!("cv {}", line.split(" cv ").nth(1).expect("cv"))));
+                fake.ui = parse_ui(&cv_tokens(&format!("cv {}", line.split(" cv ").nth(1).expect("cv"))));
                 set_clip(&mut cv, int(t[2]), int(t[3]), int(t[4]), int(t[5]));
                 let r: Vec<&str> = lines[i + 1].split_whitespace().collect();
                 assert_eq!(r[0], "res", "clp res line {}", i + 1);
@@ -537,18 +497,12 @@ fn canvas_draw_calls_match_original_trace() {
                 let sel = int(t[5]) as usize;
                 let cand = [cv.large_font, cv.big_font, cv.med_font];
                 // `U->Font = cand[sel] ? cand[sel] : U->MedFont`.
-                cv.font = if cand[sel].0.is_null() {
-                    cv.med_font
-                } else {
-                    cand[sel]
-                };
+                cv.font = if cand[sel].0.is_null() { cv.med_font } else { cand[sel] };
                 let text = parse_text(lines[i + 1]);
                 let r: Vec<&str> = lines[i + 2].split_whitespace().collect();
                 assert_eq!(r[0], "res", "dtx res line {}", i + 2);
                 native_draw_text_clipped(&mut fake, &mut cv, &text, check);
-                let fi = (0..3)
-                    .find(|&k| std::ptr::eq(cv.font.0, font_ptr(k).0))
-                    .map_or(-1, |k| k as i32);
+                let fi = (0..3).find(|&k| std::ptr::eq(cv.font.0, font_ptr(k).0)).map_or(-1, |k| k as i32);
                 assert_eq!(fi.to_string(), r[1], "dtx font line {}", i + 2);
                 assert_eq!(fb(cv.cur_x), r[2], "dtx CurX line {}", i + 2);
                 assert_eq!(fb(cv.cur_y), r[3], "dtx CurY line {}", i + 2);

@@ -1,7 +1,11 @@
 //! Completion-owned save notification state, separate for each live Core owner.
 
 use hp2_core::core_access::CoreAccess;
-use std::{cell::RefCell, rc::{Rc, Weak}, time::{Duration, Instant}};
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    time::{Duration, Instant},
+};
 
 const LIFETIME: Duration = Duration::from_millis(2500);
 const FADE_IN: Duration = Duration::from_millis(180);
@@ -28,7 +32,9 @@ impl Toast {
 
     fn presentation(&self, now: Instant) -> Option<Presentation> {
         let elapsed = now.saturating_duration_since(self.started?);
-        if elapsed >= LIFETIME { return None; }
+        if elapsed >= LIFETIME {
+            return None;
+        }
         let progress = (elapsed.as_secs_f32() / FADE_IN.as_secs_f32()).min(1.0);
         let fade_in = self.initial_alpha + (1.0 - self.initial_alpha) * progress;
         let fade_out = ((LIFETIME - elapsed).as_secs_f32() / FADE_OUT.as_secs_f32()).min(1.0);
@@ -50,13 +56,20 @@ fn owner(access: CoreAccess<'_>) -> Option<Weak<Owner>> {
 }
 
 pub(crate) fn clear(access: CoreAccess<'_>) {
-    let Some(owner) = owner(access) else { return; };
-    TOASTS.with(|entries| entries.borrow_mut().retain(|entry|
-        entry.owner.strong_count() != 0 && !Weak::ptr_eq(&entry.owner, &owner)));
+    let Some(owner) = owner(access) else {
+        return;
+    };
+    TOASTS.with(|entries| {
+        entries
+            .borrow_mut()
+            .retain(|entry| entry.owner.strong_count() != 0 && !Weak::ptr_eq(&entry.owner, &owner))
+    });
 }
 
 pub(crate) fn notify(access: CoreAccess<'_>) {
-    let Some(owner) = owner(access) else { return; };
+    let Some(owner) = owner(access) else {
+        return;
+    };
     TOASTS.with(|entries| {
         let mut entries = entries.borrow_mut();
         entries.retain(|entry| entry.owner.strong_count() != 0);
@@ -72,9 +85,14 @@ pub(crate) fn notify(access: CoreAccess<'_>) {
 
 pub(crate) fn presentation(access: CoreAccess<'_>) -> Option<Presentation> {
     let owner = owner(access)?;
-    TOASTS.with(|entries| entries.borrow().iter()
-        .find(|entry| Weak::ptr_eq(&entry.owner, &owner))?
-        .toast.presentation(Instant::now()))
+    TOASTS.with(|entries| {
+        entries
+            .borrow()
+            .iter()
+            .find(|entry| Weak::ptr_eq(&entry.owner, &owner))?
+            .toast
+            .presentation(Instant::now())
+    })
 }
 
 #[cfg(test)]

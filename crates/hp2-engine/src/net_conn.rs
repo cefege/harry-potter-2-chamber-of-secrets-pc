@@ -7,8 +7,8 @@ use crate::net_sequence::make_relative;
 
 use crate::net_bunch;
 use crate::net_conn_abi::{
-    ConnectionDestroyOps, ConnectionPacketOps, ConnectionReceiveOps,
-    ConnectionTickOps, Hp2NetConnServices, Res, Thrown, done,
+    ConnectionDestroyOps, ConnectionPacketOps, ConnectionReceiveOps, ConnectionTickOps, Hp2NetConnServices,
+    Res, Thrown, done,
 };
 use hp2_abi::engine::generated::{
     DelayedPacket, FBitReader, FBitWriter, FDownloadInfo, FInBunch, FOutBunch, UChannel, UNetConnection,
@@ -37,17 +37,18 @@ pub unsafe fn assert_valid_with<O: ConnectionPacketOps>(
 ) -> Result<(), O::Error> {
     let conn = unsafe { &*conn };
     if conn.protocol_version < 1 {
-        unsafe { ops.check_fail(c"ProtocolVersion>=MIN_PROTOCOL_VERSION", 139)?; }
+        unsafe {
+            ops.check_fail(c"ProtocolVersion>=MIN_PROTOCOL_VERSION", 139)?;
+        }
     }
     if conn.protocol_version > 1 {
-        unsafe { ops.check_fail(c"ProtocolVersion<=MAX_PROTOCOL_VERSION", 140)?; }
+        unsafe {
+            ops.check_fail(c"ProtocolVersion<=MAX_PROTOCOL_VERSION", 140)?;
+        }
     }
     if conn.state != 1 && conn.state != 2 && conn.state != 3 {
         unsafe {
-            ops.check_fail(
-                c"State==USOCK_Closed || State==USOCK_Pending || State==USOCK_Open",
-                141,
-            )?;
+            ops.check_fail(c"State==USOCK_Closed || State==USOCK_Pending || State==USOCK_Open", 141)?;
         }
     }
     Ok(())
@@ -76,10 +77,7 @@ pub unsafe fn destroy(conn: *mut UNetConnection, svc: &Hp2NetConnServices) -> Re
 ///
 /// # Safety
 /// `conn` and the live objects reachable through the policy hooks must remain valid.
-pub unsafe fn destroy_with_ops<O: ConnectionDestroyOps>(
-    conn: *mut c_void,
-    ops: &O,
-) -> Result<(), O::Error> {
+pub unsafe fn destroy_with_ops<O: ConnectionDestroyOps>(conn: *mut c_void, ops: &O) -> Result<(), O::Error> {
     unsafe {
         ops.log_close(conn)?;
         ops.close_channel_zero(conn)?;
@@ -106,7 +104,9 @@ impl ConnectionDestroyOps for NativeConnectionDestroyOps<'_> {
     }
     unsafe fn close_channel_zero(&self, conn: *mut c_void) -> Res<()> {
         let channel = unsafe { (*conn.cast::<UNetConnection>()).channels[0] };
-        if channel.is_null() { return Ok(()); }
+        if channel.is_null() {
+            return Ok(());
+        }
         unsafe { done((self.svc.chan_close)(channel)) }
     }
     unsafe fn flush_net(&self, conn: *mut c_void) -> Res<()> {
@@ -148,12 +148,14 @@ impl ConnectionDestroyOps for NativeConnectionDestroyOps<'_> {
         }
     }
     unsafe fn set_closed(&self, conn: *mut c_void) {
-        unsafe { (*conn.cast::<UNetConnection>()).state = 1; }
+        unsafe {
+            (*conn.cast::<UNetConnection>()).state = 1;
+        }
     }
     unsafe fn delete_open_channels(&self, conn: *mut c_void) -> Res<()> {
         unsafe {
-            let open = std::ptr::addr_of_mut!((*conn.cast::<UNetConnection>()).open_channels)
-                .cast::<c_void>();
+            let open =
+                std::ptr::addr_of_mut!((*conn.cast::<UNetConnection>()).open_channels).cast::<c_void>();
             let mut index = (self.svc.arr_ptr_num)(open) - 1;
             while index >= 0 {
                 let mut channel = std::ptr::null_mut();
@@ -170,7 +172,9 @@ impl ConnectionDestroyOps for NativeConnectionDestroyOps<'_> {
     }
     unsafe fn delete_download(&self, conn: *mut c_void) -> Res<()> {
         let download = unsafe { (*conn.cast::<UNetConnection>()).download };
-        if download.is_null() { return Ok(()); }
+        if download.is_null() {
+            return Ok(());
+        }
         unsafe { done((self.svc.dl_delete)(download)) }
     }
     unsafe fn super_destroy(&self, conn: *mut c_void) -> Res<()> {
@@ -212,10 +216,7 @@ pub unsafe fn exec(
     unsafe {
         let mut cursor = cmd;
         if (svc.conn_parse_command)(&mut cursor, 0) != 0 {
-            done((svc.ar_log_int)(
-                ar,
-                (svc.app_round)((*conn).best_lag * 1000.0),
-            ))?;
+            done((svc.ar_log_int)(ar, (svc.app_round)((*conn).best_lag * 1000.0)))?;
             return Ok(true);
         }
         if (svc.conn_parse_command)(&mut cursor, 1) != 0 {
@@ -233,10 +234,23 @@ pub(crate) trait SendPackageMapOps {
     type Error;
 
     unsafe fn package_count(&self, connection: *mut UNetConnection) -> std::result::Result<i32, Self::Error>;
-    unsafe fn log_package_use(&self, connection: *mut UNetConnection, index: i32) -> std::result::Result<(), Self::Error>;
-    unsafe fn download_manager_count(&self, driver: *mut UNetDriver) -> std::result::Result<i32, Self::Error>;
-    unsafe fn load_download_class(&self, driver: *mut UNetDriver, index: i32) -> std::result::Result<*mut c_void, Self::Error>;
-    unsafe fn log_download_defaults(&self, connection: *mut UNetConnection, class: *mut c_void) -> std::result::Result<(), Self::Error>;
+    unsafe fn log_package_use(
+        &self,
+        connection: *mut UNetConnection,
+        index: i32,
+    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn download_manager_count(&self, driver: *mut UNetDriver)
+    -> std::result::Result<i32, Self::Error>;
+    unsafe fn load_download_class(
+        &self,
+        driver: *mut UNetDriver,
+        index: i32,
+    ) -> std::result::Result<*mut c_void, Self::Error>;
+    unsafe fn log_download_defaults(
+        &self,
+        connection: *mut UNetConnection,
+        class: *mut c_void,
+    ) -> std::result::Result<(), Self::Error>;
 }
 
 /// Shared `UNetConnection::SendPackageMap` source order for native and Core.
@@ -283,7 +297,9 @@ impl SendPackageMapOps for NativeSendPackageMapOps<'_> {
     }
     unsafe fn load_download_class(&self, driver: *mut UNetDriver, index: i32) -> Res<*mut c_void> {
         let mut class = std::ptr::null_mut();
-        unsafe { done((self.0.dlmgr_load_class)(driver.cast(), index, &mut class))?; }
+        unsafe {
+            done((self.0.dlmgr_load_class)(driver.cast(), index, &mut class))?;
+        }
         Ok(class)
     }
     unsafe fn log_download_defaults(&self, conn: *mut UNetConnection, class: *mut c_void) -> Res<()> {
@@ -318,7 +334,9 @@ pub unsafe fn purge_acks_with<O: ConnectionPacketOps>(
     let count = unsafe { ops.resend_ack_count(conn.cast()) };
     for index in 0..count {
         let ack = unsafe { ops.resend_ack(conn.cast(), index)? };
-        unsafe { send_ack_with(conn, ack, 0, ops)?; }
+        unsafe {
+            send_ack_with(conn, ack, 0, ops)?;
+        }
     }
     unsafe { ops.empty_resend_acks(conn.cast(), 32) }
 }
@@ -368,8 +386,7 @@ pub unsafe fn handle_client_player(
     svc: &Hp2NetConnServices,
 ) -> Res<()> {
     unsafe {
-        crate::connection_player_owner::handle_native_client_player(conn, pawn, svc)
-            .map_err(|_| Thrown)
+        crate::connection_player_owner::handle_native_client_player(conn, pawn, svc).map_err(|_| Thrown)
     }
 }
 
@@ -424,11 +441,7 @@ const MAX_PACKET_TRAILER_BITS: i32 = 1;
 ///
 /// # Safety
 /// `conn` points to a live connection with initialized packet storage.
-pub unsafe fn pre_send(
-    conn: *mut UNetConnection,
-    size_bits: i32,
-    svc: &Hp2NetConnServices,
-) -> Res<()> {
+pub unsafe fn pre_send(conn: *mut UNetConnection, size_bits: i32, svc: &Hp2NetConnServices) -> Res<()> {
     unsafe { pre_send_with(conn, size_bits, svc) }
 }
 
@@ -588,9 +601,7 @@ pub(crate) unsafe fn received_raw_packet_with<O: ConnectionReceiveOps>(
     ops: &O,
 ) -> Result<(), O::Error> {
     unsafe {
-        (*conn).in_byte_acc = (*conn)
-            .in_byte_acc
-            .wrapping_add(count.wrapping_add((*conn).packet_overhead));
+        (*conn).in_byte_acc = (*conn).in_byte_acc.wrapping_add(count.wrapping_add((*conn).packet_overhead));
         (*conn).in_pkt_acc = (*conn).in_pkt_acc.wrapping_add(1);
         if count > 0 {
             let mut last_byte = *data.add((count - 1) as usize);
@@ -644,10 +655,8 @@ pub unsafe fn flush_net_with<O: ConnectionPacketOps>(
         (*conn).time_sensitive = 0;
         let driver = driver_of(conn);
         if ops.writer_num_bits(out) != 0
-            || ftime_sub(
-                i64::from_ne_bytes((*driver).time),
-                i64::from_ne_bytes((*conn).last_send_time),
-            ) > (*driver).keep_alive_time
+            || ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).last_send_time))
+                > (*driver).keep_alive_time
         {
             if ops.writer_num_bits(out) == 0 {
                 pre_send_with(conn, 0, ops)?;
@@ -668,16 +677,10 @@ pub unsafe fn flush_net_with<O: ConnectionPacketOps>(
                 let mut i = (*conn).delayed.num - 1;
                 while i >= 0 {
                     if ops.random() as f64 > 0.50 {
-                        if (*conn).pkt_loss == 0
-                            || ops.random() * 100.0f32 > (*conn).pkt_loss as f32
-                        {
+                        if (*conn).pkt_loss == 0 || ops.random() * 100.0f32 > (*conn).pkt_loss as f32 {
                             let elem = ops.delayed_at(conn.cast(), i)?;
                             let data = ops.delayed_data(elem)?;
-                            ops.low_level_send(
-                                conn.cast(),
-                                data,
-                                ops.delayed_data_num(elem),
-                            )?;
+                            ops.low_level_send(conn.cast(), data, ops.delayed_data_num(elem))?;
                         }
                         ops.delayed_remove(conn.cast(), i)?;
                     }
@@ -687,23 +690,12 @@ pub unsafe fn flush_net_with<O: ConnectionPacketOps>(
                 if (*conn).pkt_loss == 0 || ops.random() * 100.0f32 > (*conn).pkt_loss as f32 {
                     let elem = push_delayed_copy_with(conn, out, ops)?;
                     (*elem.cast::<DelayedPacket>()).send_time =
-                        ftime_add_f32(ops.seconds(), (*conn).pkt_lag as f32 / 1000.0f32)
-                            .to_ne_bytes();
+                        ftime_add_f32(ops.seconds(), (*conn).pkt_lag as f32 / 1000.0f32).to_ne_bytes();
                 }
-            } else if (*conn).pkt_loss == 0
-                || ops.random() * 100.0f32 >= (*conn).pkt_loss as f32
-            {
-                ops.low_level_send(
-                    conn.cast(),
-                    ops.writer_data(out),
-                    ops.writer_num_bytes(out),
-                )?;
+            } else if (*conn).pkt_loss == 0 || ops.random() * 100.0f32 >= (*conn).pkt_loss as f32 {
+                ops.low_level_send(conn.cast(), ops.writer_data(out), ops.writer_num_bytes(out))?;
                 if (*conn).pkt_dup != 0 && ops.random() * 100.0f32 < (*conn).pkt_dup as f32 {
-                    ops.low_level_send(
-                        conn.cast(),
-                        ops.writer_data(out),
-                        ops.writer_num_bytes(out),
-                    )?;
+                    ops.low_level_send(conn.cast(), ops.writer_data(out), ops.writer_num_bytes(out))?;
                 }
             }
 
@@ -741,15 +733,10 @@ unsafe fn push_delayed_copy_with<O: ConnectionPacketOps>(
         let bytes = ops.writer_num_bytes(out);
         ops.delayed_data_add(elem, bytes)?;
         let dst = ops.delayed_data(elem)?;
-        std::ptr::copy_nonoverlapping(
-            ops.writer_data(out).cast::<u8>(),
-            dst.cast::<u8>(),
-            bytes as usize,
-        );
+        std::ptr::copy_nonoverlapping(ops.writer_data(out).cast::<u8>(), dst.cast::<u8>(), bytes as usize);
         Ok(elem)
     }
 }
-
 
 /// `UNetConnection::Serialize(const TCHAR*, EName)` (`UnConn.cpp:312-321`).
 ///
@@ -794,11 +781,7 @@ pub(crate) unsafe fn is_net_ready_with<O: ConnectionPacketOps>(
 ///
 /// # Safety
 /// `conn` must point to a live connection.
-pub unsafe fn is_net_ready(
-    conn: *mut UNetConnection,
-    saturate: i32,
-    svc: &Hp2NetConnServices,
-) -> i32 {
+pub unsafe fn is_net_ready(conn: *mut UNetConnection, saturate: i32, svc: &Hp2NetConnServices) -> i32 {
     unsafe { is_net_ready_with(conn, saturate, svc) }
 }
 
@@ -849,11 +832,8 @@ pub(crate) unsafe fn received_packet_with<O: ConnectionReceiveOps>(
             return Ok(());
         }
         (*conn).last_receive_time = (*driver_of(conn)).time;
-        let packet_id = make_relative(
-            ops.reader_read_int(reader, MAX_PACKET_ID),
-            (*conn).in_packet_id,
-            MAX_PACKET_ID,
-        );
+        let packet_id =
+            make_relative(ops.reader_read_int(reader, MAX_PACKET_ID), (*conn).in_packet_id, MAX_PACKET_ID);
         if packet_id > (*conn).in_packet_id {
             (*conn).in_loss_acc = (*conn)
                 .in_loss_acc
@@ -1035,9 +1015,7 @@ unsafe fn set_bunch_data_with<O: ConnectionReceiveOps>(
     ops: &O,
 ) -> Result<(), O::Error> {
     unsafe {
-        set_bunch_data_fields(bunch.cast(), reader, count_bits, |bytes| {
-            ops.bunch_resize_buffer(bunch, bytes)
-        })
+        set_bunch_data_fields(bunch.cast(), reader, count_bits, |bytes| ops.bunch_resize_buffer(bunch, bytes))
     }
 }
 
@@ -1058,11 +1036,7 @@ unsafe fn set_bunch_data_fields<E>(
 }
 
 #[cfg(test)]
-unsafe fn set_bunch_data(
-    bunch: *mut FBitReader,
-    reader: *mut FBitReader,
-    count_bits: i32,
-) -> Res<()> {
+unsafe fn set_bunch_data(bunch: *mut FBitReader, reader: *mut FBitReader, count_bits: i32) -> Res<()> {
     unsafe {
         set_bunch_data_fields(bunch, reader, count_bits, |bytes| {
             net_bunch::resize_buffer(&raw mut (*bunch).buffer, bytes)
@@ -1165,20 +1139,12 @@ unsafe fn send_header_and_bunch_with<O: ConnectionPacketOps>(
         if (*bunch).b_reliable != 0 || (*bunch).b_open != 0 {
             ops.writer_write_int(header, (*bunch).ch_type, CHTYPE_MAX)?;
         }
-        ops.writer_write_int(
-            header,
-            ops.writer_num_bits(bunch_ptr),
-            (*conn).max_packet.wrapping_mul(8),
-        )?;
+        ops.writer_write_int(header, ops.writer_num_bits(bunch_ptr), (*conn).max_packet.wrapping_mul(8))?;
         if ops.writer_is_error(header) {
             ops.check_fail(c"!Header.IsError()", 684)?;
         }
 
-        pre_send_with(
-            conn,
-            ops.writer_num_bits(header).wrapping_add(ops.writer_num_bits(bunch_ptr)),
-            ops,
-        )?;
+        pre_send_with(conn, ops.writer_num_bits(header).wrapping_add(ops.writer_num_bits(bunch_ptr)), ops)?;
 
         (*conn).allow_merge = allow_merge;
         (*bunch).packet_id = (*conn).out_packet_id;
@@ -1206,8 +1172,7 @@ pub unsafe fn create_channel(
     svc: &Hp2NetConnServices,
 ) -> Res<*mut c_void> {
     unsafe {
-        create_channel_with(conn, ch_type, b_opened_locally, ch_index, svc)
-            .map(|channel| channel.cast())
+        create_channel_with(conn, ch_type, b_opened_locally, ch_index, svc).map(|channel| channel.cast())
     }
 }
 
@@ -1301,16 +1266,12 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
         let current_time = ops.seconds();
         (*conn).frame_time = ftime_sub(current_time, i64::from_ne_bytes((*conn).last_time));
         (*conn).last_time = current_time.to_ne_bytes();
-        (*conn).cumulative_time = ftime_add_f32(
-            i64::from_ne_bytes((*conn).cumulative_time),
-            (*conn).frame_time,
-        )
-        .to_ne_bytes();
+        (*conn).cumulative_time =
+            ftime_add_f32(i64::from_ne_bytes((*conn).cumulative_time), (*conn).frame_time).to_ne_bytes();
         (*conn).counted_frames = (*conn).counted_frames.wrapping_add(1);
         if ftime_get_float(i64::from_ne_bytes((*conn).cumulative_time)) > 1.0f32 {
             (*conn).average_frame_time =
-                ftime_get_float(i64::from_ne_bytes((*conn).cumulative_time))
-                    / (*conn).counted_frames as f32;
+                ftime_get_float(i64::from_ne_bytes((*conn).cumulative_time)) / (*conn).counted_frames as f32;
             (*conn).cumulative_time = 0i64.to_ne_bytes();
             (*conn).counted_frames = 0;
         }
@@ -1333,15 +1294,11 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
         }
 
         // Update stats.
-        if ftime_sub(
-            i64::from_ne_bytes((*driver).time),
-            i64::from_ne_bytes((*conn).stat_update_time),
-        ) > (*conn).stat_period
+        if ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).stat_update_time))
+            > (*conn).stat_period
         {
-            let real_time = ftime_sub(
-                i64::from_ne_bytes((*driver).time),
-                i64::from_ne_bytes((*conn).stat_update_time),
-            );
+            let real_time =
+                ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).stat_update_time));
             (*conn).in_rate = (*conn).in_byte_acc as f32 / real_time;
             (*conn).out_rate = (*conn).out_byte_acc as f32 / real_time;
             (*conn).in_packets = (*conn).in_pkt_acc as f32 / real_time;
@@ -1350,8 +1307,7 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
             (*conn).out_bunches = (*conn).out_bun_acc as f32 / real_time;
             (*conn).in_order = (*conn).in_ord_acc as f32 / real_time;
             (*conn).out_order = (*conn).out_ord_acc as f32 / real_time;
-            (*conn).out_loss =
-                100.0f32 * (*conn).out_loss_acc as f32 / max_f32((*conn).out_packets, 1.0f32);
+            (*conn).out_loss = 100.0f32 * (*conn).out_loss_acc as f32 / max_f32((*conn).out_packets, 1.0f32);
             (*conn).in_loss = 100.0f32 * (*conn).in_loss_acc as f32
                 / max_f32((*conn).in_packets + (*conn).in_loss_acc as f32, 1.0f32);
             if (*conn).lag_count != 0 {
@@ -1396,10 +1352,8 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
         }
 
         // Compute time passed since last update.
-        let delta_time = ftime_sub(
-            i64::from_ne_bytes((*driver).time),
-            i64::from_ne_bytes((*conn).last_tick_time),
-        );
+        let delta_time =
+            ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).last_tick_time));
         (*conn).last_tick_time = (*driver).time;
 
         // Update queued byte count.
@@ -1417,10 +1371,8 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
         } else {
             (*driver).connection_timeout
         };
-        let since_receive = ftime_sub(
-            i64::from_ne_bytes((*driver).time),
-            i64::from_ne_bytes((*conn).last_receive_time),
-        );
+        let since_receive =
+            ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).last_receive_time));
         if since_receive > timeout {
             if (*conn).state != USOCK_CLOSED {
                 ops.log_timeout(timeout, since_receive)?;
@@ -1432,8 +1384,7 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
                 ops.channel_tick(ops.open_channel_at(conn.cast(), index)?)?;
                 index -= 1;
             }
-            if (*conn).channels[0].is_null()
-                && ((*conn).out_reliable[0] != 0 || (*conn).in_reliable[0] != 0)
+            if (*conn).channels[0].is_null() && ((*conn).out_reliable[0] != 0 || (*conn).in_reliable[0] != 0)
             {
                 (*conn).state = USOCK_CLOSED;
             }
@@ -1442,10 +1393,8 @@ pub(crate) unsafe fn tick_with<O: ConnectionTickOps>(
         // Flush.
         purge_acks_with(conn, ops)?;
         if (*conn).time_sensitive != 0
-            || ftime_sub(
-                i64::from_ne_bytes((*driver).time),
-                i64::from_ne_bytes((*conn).last_send_time),
-            ) > (*driver).keep_alive_time
+            || ftime_sub(i64::from_ne_bytes((*driver).time), i64::from_ne_bytes((*conn).last_send_time))
+                > (*driver).keep_alive_time
         {
             ops.flush_net(conn.cast())?;
         }
@@ -1491,11 +1440,7 @@ mod tests {
         }
     }
 
-    unsafe extern "C" fn checked_size(
-        _: *mut c_void,
-        bytes: usize,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn checked_size(_: *mut c_void, bytes: usize, out: *mut i32) -> i32 {
         let Ok(bytes) = i32::try_from(bytes) else { return 1 };
         // SAFETY: the canonical allocator supplies a writable result slot.
         unsafe { *out = bytes };
@@ -1526,11 +1471,7 @@ mod tests {
         // SAFETY: only the fields used by SetData/SerializeBits are exposed;
         // this fixture never reads or invents a native vtable or opaque padding.
         unsafe {
-            (&raw mut (*reader).buffer).write(TArrayRaw {
-                data: std::ptr::null_mut(),
-                num: 0,
-                max: 0,
-            });
+            (&raw mut (*reader).buffer).write(TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 });
             (*reader).num = 0;
             (*reader).pos = 0;
             (*reader).ar_is_error = 0;
@@ -1561,8 +1502,7 @@ mod tests {
             assert_eq!((*bunch).num, 9);
             assert_eq!((*bunch).pos, 0);
             assert_eq!((*bunch).ar_is_error, 0);
-            assert_eq!(std::slice::from_raw_parts((*bunch).buffer.data.cast::<u8>(), 2),
-                &[0b1011_1010, 1]);
+            assert_eq!(std::slice::from_raw_parts((*bunch).buffer.data.cast::<u8>(), 2), &[0b1011_1010, 1]);
             assert_ne!((*bunch).buffer.data, (*source).buffer.data);
             bytes.fill(0);
             assert_eq!(*(*bunch).buffer.data.cast::<u8>(), 0b1011_1010);

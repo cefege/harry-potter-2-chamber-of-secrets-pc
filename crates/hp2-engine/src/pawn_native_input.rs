@@ -157,11 +157,7 @@ unsafe impl Sync for GameThreadState {}
 static STATE: GameThreadState = GameThreadState(UnsafeCell::new(ModernState {
     props: HarryProperties::ZERO,
     reported_failure: false,
-    auto_center: AutoCenterOverride {
-        pawn: ptr::null_mut(),
-        property: ptr::null_mut(),
-        saved_value: false,
-    },
+    auto_center: AutoCenterOverride { pawn: ptr::null_mut(), property: ptr::null_mut(), saved_value: false },
 }));
 
 /// `ReadModernHarryBool`: `(*(const BITFIELD*)(P + Offset) & BitMask) != 0`.
@@ -173,10 +169,7 @@ unsafe fn read_harry_bool(
     unsafe {
         let offset = native_value!(svc.property_offset, prop) as isize;
         let mask = native_value!(svc.bool_property_mask, prop);
-        let storage = (pawn as *const u8)
-            .offset(offset)
-            .cast::<u32>()
-            .read_unaligned();
+        let storage = (pawn as *const u8).offset(offset).cast::<u32>().read_unaligned();
         Ok(storage & mask != 0)
     }
 }
@@ -193,11 +186,7 @@ unsafe fn write_harry_bool(
         let mask = native_value!(svc.bool_property_mask, prop);
         let slot = (pawn as *mut u8).offset(offset).cast::<u32>();
         let storage = slot.read_unaligned();
-        slot.write_unaligned(if value {
-            storage | mask
-        } else {
-            storage & !mask
-        });
+        slot.write_unaligned(if value { storage | mask } else { storage & !mask });
         Ok(())
     }
 }
@@ -210,10 +199,7 @@ unsafe fn read_harry_object(
 ) -> PawnResult<*mut c_void> {
     unsafe {
         let offset = native_value!(svc.property_offset, prop) as isize;
-        Ok((pawn as *const u8)
-            .offset(offset)
-            .cast::<*mut c_void>()
-            .read_unaligned())
+        Ok((pawn as *const u8).offset(offset).cast::<*mut c_void>().read_unaligned())
     }
 }
 
@@ -227,17 +213,9 @@ unsafe fn restore_auto_center(
         if (*st).auto_center.pawn != pawn {
             return Ok(());
         }
-        write_harry_bool(
-            svc,
-            pawn,
-            (*st).auto_center.property,
-            (*st).auto_center.saved_value,
-        )?;
-        (*st).auto_center = AutoCenterOverride {
-            pawn: ptr::null_mut(),
-            property: ptr::null_mut(),
-            saved_value: false,
-        };
+        write_harry_bool(svc, pawn, (*st).auto_center.property, (*st).auto_center.saved_value)?;
+        (*st).auto_center =
+            AutoCenterOverride { pawn: ptr::null_mut(), property: ptr::null_mut(), saved_value: false };
         Ok(())
     }
 }
@@ -253,11 +231,8 @@ unsafe fn suppress_auto_center(
         if !read_harry_bool(svc, pawn, (*props).auto_center_camera)? {
             return Ok(());
         }
-        (*st).auto_center = AutoCenterOverride {
-            pawn,
-            property: (*props).auto_center_camera,
-            saved_value: true,
-        };
+        (*st).auto_center =
+            AutoCenterOverride { pawn, property: (*props).auto_center_camera, saved_value: true };
         write_harry_bool(svc, pawn, (*props).auto_center_camera, false)?;
         Ok(())
     }
@@ -270,9 +245,7 @@ pub fn expand_analog_movement(
     max_analog_frame_contribution: f32,
     scale: f32,
 ) -> f32 {
-    if delta_seconds <= 0.0
-        || (value * delta_seconds).abs() > max_analog_frame_contribution + 0.0001
-    {
+    if delta_seconds <= 0.0 || (value * delta_seconds).abs() > max_analog_frame_contribution + 0.0001 {
         return value;
     }
     value * delta_seconds * scale
@@ -349,11 +322,7 @@ unsafe fn harry_properties(
             (*st).props.is_aiming = bool_prop!(c"bIsAiming");
             (*st).props.e3_demo_lockout = bool_prop!(c"bE3DemoLockout");
             (*st).props.auto_center_camera = bool_prop!(c"bAutoCenterCamera");
-            let boss = native_value!(
-                svc.find_object_property,
-                harry_class,
-                c"BossTarget".as_ptr()
-            );
+            let boss = native_value!(svc.find_object_property, harry_class, c"BossTarget".as_ptr());
             if boss.is_null() && missing.is_none() {
                 missing = Some(c"BossTarget");
             }
@@ -462,8 +431,7 @@ pub unsafe fn finish_modern_third_person_input(
         };
 
         write_harry_bool(svc, raw_pawn, (*props).screen_relative_movement, false)?;
-        if read_harry_bool(svc, raw_pawn, (*props).keep_stationary)?
-            || !is_modern_context(svc, pawn, props)?
+        if read_harry_bool(svc, raw_pawn, (*props).keep_stationary)? || !is_modern_context(svc, pawn, props)?
         {
             (*pawn).a_forward = 0.0;
             (*pawn).a_strafe = 0.0;
@@ -481,14 +449,12 @@ pub unsafe fn finish_modern_third_person_input(
         (*pawn).a_forward = expand_analog_movement((*pawn).a_forward, delta_seconds, 0.4, 15000.0);
         let mut effective_side = 1.2_f32.mul_add(base_x, 0.8 * raw_strafe);
         if (effective_side < 0.0 && read_harry_bool(svc, raw_pawn, (*props).lock_out_strafe_left)?)
-            || (effective_side > 0.0
-                && read_harry_bool(svc, raw_pawn, (*props).lock_out_strafe_right)?)
+            || (effective_side > 0.0 && read_harry_bool(svc, raw_pawn, (*props).lock_out_strafe_right)?)
         {
             effective_side = 0.0;
         }
         if ((*pawn).a_forward > 0.0 && read_harry_bool(svc, raw_pawn, (*props).lock_out_forward)?)
-            || ((*pawn).a_forward < 0.0
-                && read_harry_bool(svc, raw_pawn, (*props).lock_out_backward)?)
+            || ((*pawn).a_forward < 0.0 && read_harry_bool(svc, raw_pawn, (*props).lock_out_backward)?)
         {
             (*pawn).a_forward = 0.0;
         }
@@ -507,13 +473,8 @@ pub fn vector_rotation(v: FVector) -> FRotator {
     let denom = f64::from(2.0_f32 * PI_F32);
     let yaw = ((f64::from(v.y)).atan2(f64::from(v.x)) * f64::from(MAXWORD_F32) / denom) as i32;
     let planar = v.x.mul_add(v.x, v.y * v.y);
-    let pitch =
-        (f64::from(v.z).atan2(f64::from(planar).sqrt()) * f64::from(MAXWORD_F32) / denom) as i32;
-    FRotator {
-        pitch,
-        yaw,
-        roll: 0,
-    }
+    let pitch = (f64::from(v.z).atan2(f64::from(planar).sqrt()) * f64::from(MAXWORD_F32) / denom) as i32;
+    FRotator { pitch, yaw, roll: 0 }
 }
 
 /// `APlayerPawn::ApplyModernThirdPersonMovement`.
@@ -545,19 +506,12 @@ pub unsafe fn apply_modern_third_person_movement(
 
         let sin = |angle: i32| (svc.sin_tab)(angle);
         let cos = |angle: i32| (svc.cos_tab)(angle);
-        let trig = Trig {
-            sin: &sin,
-            cos: &cos,
-        };
+        let trig = Trig { sin: &sin, cos: &cos };
         let view_target = (*pawn).view_target.cast::<AActor>();
         let mut camera_axes: FCoords = coords::unit_coords();
         coords::div_rot(
             &mut camera_axes,
-            FRotator {
-                pitch: 0,
-                yaw: (*view_target).rotation.yaw,
-                roll: 0,
-            },
+            FRotator { pitch: 0, yaw: (*view_target).rotation.yaw, roll: 0 },
             &trig,
         );
 
@@ -578,12 +532,7 @@ pub unsafe fn apply_modern_third_person_movement(
             let yaw = if acc.x != 0.0 || acc.y != 0.0 {
                 vector_rotation(acc).yaw
             } else if vel.x != 0.0 || vel.y != 0.0 {
-                vector_rotation(FVector {
-                    x: vel.x,
-                    y: vel.y,
-                    z: 0.0,
-                })
-                .yaw
+                vector_rotation(FVector { x: vel.x, y: vel.y, z: 0.0 }).yaw
             } else {
                 (*pawn).base.base.rotation.yaw
             };

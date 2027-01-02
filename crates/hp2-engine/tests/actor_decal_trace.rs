@@ -32,9 +32,7 @@ fn decal_cases() -> Vec<([u32; 18], String)> {
             if in_decal {
                 let _idx = parts.next();
                 let knobs = parts.next().expect("decal case without knobs");
-                let hex = knobs
-                    .strip_prefix("decal_flip bits=")
-                    .expect("decal knobs format");
+                let hex = knobs.strip_prefix("decal_flip bits=").expect("decal knobs format");
                 let mut b = [0u32; 18];
                 for (i, h) in hex.split(',').enumerate() {
                     b[i] = u32::from_str_radix(h, 16).expect("hex word");
@@ -61,30 +59,10 @@ fn trace_decal_flip_cases_match_contract_on_oracle() {
     let (mut saw_tex0, mut saw_tex1) = (false, false);
     for (bits, want) in &cases {
         let f: [f32; 18] = bits.map(f32::from_bits);
-        let verts = [0usize, 1, 2, 3].map(|k| FVector {
-            x: f[3 * k],
-            y: f[3 * k + 1],
-            z: f[3 * k + 2],
-        });
-        let normal = FVector {
-            x: f[12],
-            y: f[13],
-            z: f[14],
-        };
-        let hit = FVector {
-            x: f[15],
-            y: f[16],
-            z: f[17],
-        };
-        let got = decal_texture_override(
-            ptr(TEX0),
-            hit,
-            normal,
-            1,
-            |_| ptr(1),
-            |_| verts,
-            |_| ptr(TEX1),
-        );
+        let verts = [0usize, 1, 2, 3].map(|k| FVector { x: f[3 * k], y: f[3 * k + 1], z: f[3 * k + 2] });
+        let normal = FVector { x: f[12], y: f[13], z: f[14] };
+        let hit = FVector { x: f[15], y: f[16], z: f[17] };
+        let got = decal_texture_override(ptr(TEX0), hit, normal, 1, |_| ptr(1), |_| verts, |_| ptr(TEX1));
         let want_ptr = match want.as_str() {
             "tex0" => {
                 saw_tex0 = true;

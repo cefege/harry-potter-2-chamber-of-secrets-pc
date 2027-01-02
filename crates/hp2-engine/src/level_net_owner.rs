@@ -1,6 +1,8 @@
 //! Direct Core ownership of `ULevel::WelcomePlayer`.
 
-use hp2_abi::engine::generated::{ULevel, UNetConnection, UObject, UNetDriver, UPackageMap, FPackageInfo, UDownload, UChannel, UClass};
+use hp2_abi::engine::generated::{
+    FPackageInfo, UChannel, UClass, UDownload, ULevel, UNetConnection, UNetDriver, UObject, UPackageMap,
+};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use std::{ffi::c_void, ptr};
 
@@ -9,8 +11,15 @@ pub(crate) trait WelcomePlayerOps {
     type Error;
     unsafe fn copy_package_map(&mut self, connection: *mut c_void) -> std::result::Result<(), Self::Error>;
     unsafe fn send_package_map(&mut self, connection: *mut c_void) -> std::result::Result<(), Self::Error>;
-    unsafe fn welcome_values(&mut self, level: *mut c_void) -> std::result::Result<(Vec<u32>, i32), Self::Error>;
-    unsafe fn connection_log(&mut self, connection: *mut c_void, message: &[u32]) -> std::result::Result<(), Self::Error>;
+    unsafe fn welcome_values(
+        &mut self,
+        level: *mut c_void,
+    ) -> std::result::Result<(Vec<u32>, i32), Self::Error>;
+    unsafe fn connection_log(
+        &mut self,
+        connection: *mut c_void,
+        message: &[u32],
+    ) -> std::result::Result<(), Self::Error>;
     unsafe fn flush_net(&mut self, connection: *mut c_void) -> std::result::Result<(), Self::Error>;
 }
 
@@ -37,7 +46,10 @@ pub(crate) unsafe fn welcome_player_with<O: WelcomePlayerOps>(
         if !optional.is_null() && *optional != 0 {
             message.push(u32::from(b' '));
             let mut cursor = optional;
-            while *cursor != 0 { message.push(*cursor); cursor = cursor.add(1); }
+            while *cursor != 0 {
+                message.push(*cursor);
+                cursor = cursor.add(1);
+            }
         }
         ops.connection_log(connection, &message)?;
         ops.flush_net(connection)?;
@@ -69,17 +81,23 @@ pub(crate) unsafe fn log_connection(
     connection: *mut UNetConnection,
     message: &[u32],
 ) -> RuntimeResult<()> {
-    if connection.is_null() { return Err(RuntimeError::new("Null network connection log target")); }
+    if connection.is_null() {
+        return Err(RuntimeError::new("Null network connection log target"));
+    }
     let channel = unsafe { (*connection).channels[0].cast::<hp2_abi::engine::generated::UControlChannel>() };
     if !channel.is_null() && unsafe { (*channel).base.closing == 0 } {
         let mut text = message.to_vec();
         text.push(0);
-        unsafe { crate::channel_owner::serialize_control(access, channel, text.as_ptr())?; }
+        unsafe {
+            crate::channel_owner::serialize_control(access, channel, text.as_ptr())?;
+        }
     }
     Ok(())
 }
 
-struct CoreWelcomeOps<'a> { access: CoreAccess<'a> }
+struct CoreWelcomeOps<'a> {
+    access: CoreAccess<'a>,
+}
 
 impl WelcomePlayerOps for CoreWelcomeOps<'_> {
     type Error = RuntimeError;
@@ -93,13 +111,20 @@ impl WelcomePlayerOps for CoreWelcomeOps<'_> {
     }
 
     unsafe fn send_package_map(&mut self, connection: *mut c_void) -> RuntimeResult<()> {
-        unsafe { crate::net_conn::send_package_map_with(connection.cast(), &CoreSendPackageMapOps { access: self.access }) }
+        unsafe {
+            crate::net_conn::send_package_map_with(
+                connection.cast(),
+                &CoreSendPackageMapOps { access: self.access },
+            )
+        }
     }
 
     unsafe fn welcome_values(&mut self, level: *mut c_void) -> RuntimeResult<(Vec<u32>, i32)> {
         let level = level.cast::<ULevel>();
         let outer = unsafe { (*level).base.base.outer.cast::<UObject>() };
-        if outer.is_null() { return Err(RuntimeError::new("ULevel has no outer")); }
+        if outer.is_null() {
+            return Err(RuntimeError::new("ULevel has no outer"));
+        }
         let name_index = i32::from_ne_bytes(unsafe { (*outer).name });
         let name = self.access.name_text(name_index)?;
         let info = unsafe { crate::package_map_level_owner::level_info(level)? };
@@ -116,15 +141,22 @@ impl WelcomePlayerOps for CoreWelcomeOps<'_> {
     }
 }
 
-struct CoreSendPackageMapOps<'a> { access: CoreAccess<'a> }
+struct CoreSendPackageMapOps<'a> {
+    access: CoreAccess<'a>,
+}
 
 impl crate::net_conn::SendPackageMapOps for CoreSendPackageMapOps<'_> {
     type Error = RuntimeError;
     unsafe fn package_count(&self, connection: *mut UNetConnection) -> RuntimeResult<i32> {
         let map = unsafe { (*connection).package_map.cast::<UPackageMap>() };
-        if map.is_null() { return Err(RuntimeError::new("Null Connection.PackageMap")); }
+        if map.is_null() {
+            return Err(RuntimeError::new("Null Connection.PackageMap"));
+        }
         let record = unsafe { &*map.cast::<hp2_core::core_records::PackageMapRecord>() };
-        if record.list.num < 0 || record.list.max < record.list.num || (record.list.num > 0 && record.list.data.is_null()) {
+        if record.list.num < 0
+            || record.list.max < record.list.num
+            || (record.list.num > 0 && record.list.data.is_null())
+        {
             return Err(RuntimeError::new("Invalid PackageMap List storage"));
         }
         Ok(record.list.num)
@@ -137,14 +169,23 @@ impl crate::net_conn::SendPackageMapOps for CoreSendPackageMapOps<'_> {
         }
         let info = unsafe { &*record.list.data.cast::<FPackageInfo>().add(index as usize) };
         let parent = info.parent.cast::<UObject>();
-        if parent.is_null() { return Err(RuntimeError::new("PackageMap package has no parent")); }
+        if parent.is_null() {
+            return Err(RuntimeError::new("PackageMap package has no parent"));
+        }
         let package_name = self.access.name_text(i32::from_ne_bytes(unsafe { (*parent).name }))?;
         let filename = fstring_units(&info.url)?;
-        let filename = filename.rsplit(|unit| *unit == u32::from(b'/') || *unit == u32::from(b'\\') || *unit == u32::from(b':')).next().unwrap_or_default();
-        let guid = format!("{:08X}{:08X}{:08X}{:08X}", info.guid[0], info.guid[1], info.guid[2], info.guid[3]);
+        let filename = filename
+            .rsplit(|unit| *unit == u32::from(b'/') || *unit == u32::from(b'\\') || *unit == u32::from(b':'))
+            .next()
+            .unwrap_or_default();
+        let guid =
+            format!("{:08X}{:08X}{:08X}{:08X}", info.guid[0], info.guid[1], info.guid[2], info.guid[3]);
         let name: String = package_name.into_iter().filter_map(char::from_u32).collect();
         let file: String = filename.iter().copied().filter_map(char::from_u32).collect();
-        let text = format!("USES GUID={guid} PKG={name} FLAGS={} SIZE={} GEN={} FNAME={file}", info.package_flags, info.file_size, info.local_generation);
+        let text = format!(
+            "USES GUID={guid} PKG={name} FLAGS={} SIZE={} GEN={} FNAME={file}",
+            info.package_flags, info.file_size, info.local_generation
+        );
         self.log(connection, &text)
     }
     unsafe fn download_manager_count(&self, driver: *mut UNetDriver) -> RuntimeResult<i32> {
@@ -156,13 +197,21 @@ impl crate::net_conn::SendPackageMapOps for CoreSendPackageMapOps<'_> {
     }
     unsafe fn load_download_class(&self, driver: *mut UNetDriver, index: i32) -> RuntimeResult<*mut c_void> {
         let managers = unsafe { (*driver).download_managers };
-        let units = unsafe { fstring_units(&*managers.data.cast::<hp2_abi::engine::generated::TArrayRaw>().add(index as usize))? };
+        let units = unsafe {
+            fstring_units(
+                &*managers.data.cast::<hp2_abi::engine::generated::TArrayRaw>().add(index as usize),
+            )?
+        };
         let class_name = terminated(units);
         let base = self.access.native_class("Engine.Download")?;
         let class = unsafe { self.access.static_load_class(base, ptr::null_mut(), &class_name, 0x0002)? };
         Ok(class.cast())
     }
-    unsafe fn log_download_defaults(&self, connection: *mut UNetConnection, class: *mut c_void) -> RuntimeResult<()> {
+    unsafe fn log_download_defaults(
+        &self,
+        connection: *mut UNetConnection,
+        class: *mut c_void,
+    ) -> RuntimeResult<()> {
         let class = class.cast::<hp2_abi::engine::generated::UClass>();
         let defaults = unsafe { self.access.default_object(class)? }.cast::<UDownload>();
         let params_name: Vec<u32> = "DownloadParams".chars().map(u32::from).collect();
@@ -172,7 +221,10 @@ impl crate::net_conn::SendPackageMapOps for CoreSendPackageMapOps<'_> {
             let full_name = unsafe { self.access.object_full_name(class.cast())? };
             let full_name = units_to_string(&full_name);
             let class_name = full_name.split_once(' ').map_or(full_name.as_str(), |(_, path)| path);
-            let text = format!("DLMGR CLASS={class_name} PARAMS={} COMPRESSION={compression}", units_to_string(&params));
+            let text = format!(
+                "DLMGR CLASS={class_name} PARAMS={} COMPRESSION={compression}",
+                units_to_string(&params)
+            );
             self.log(connection, &text)?;
         }
         Ok(())
@@ -181,24 +233,37 @@ impl crate::net_conn::SendPackageMapOps for CoreSendPackageMapOps<'_> {
 
 impl CoreSendPackageMapOps<'_> {
     fn log(&self, connection: *mut UNetConnection, text: &str) -> RuntimeResult<()> {
-        let channel = unsafe { (*connection).channels[0].cast::<hp2_abi::engine::generated::UControlChannel>() };
+        let channel =
+            unsafe { (*connection).channels[0].cast::<hp2_abi::engine::generated::UControlChannel>() };
         if !channel.is_null() && unsafe { (*channel).base.closing == 0 } {
             let mut units: Vec<u32> = text.chars().map(u32::from).collect();
             units.push(0);
-            unsafe { crate::channel_owner::serialize_control(self.access, channel, units.as_ptr())?; }
+            unsafe {
+                crate::channel_owner::serialize_control(self.access, channel, units.as_ptr())?;
+            }
         }
         Ok(())
     }
 }
 
 fn fstring_units(value: &hp2_abi::engine::generated::TArrayRaw) -> RuntimeResult<&[u32]> {
-    if value.num < 0 || (value.num > 0 && value.data.is_null()) { return Err(RuntimeError::new("Invalid FString storage")); }
-    if value.num == 0 { return Ok(&[]); }
+    if value.num < 0 || (value.num > 0 && value.data.is_null()) {
+        return Err(RuntimeError::new("Invalid FString storage"));
+    }
+    if value.num == 0 {
+        return Ok(&[]);
+    }
     let units = unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) };
     Ok(if units.last() == Some(&0) { &units[..units.len() - 1] } else { units })
 }
-fn terminated(units: &[u32]) -> Vec<u32> { let mut value = units.to_vec(); value.push(0); value }
-fn units_to_string(units: &[u32]) -> String { units.iter().copied().take_while(|unit| *unit != 0).filter_map(char::from_u32).collect() }
+fn terminated(units: &[u32]) -> Vec<u32> {
+    let mut value = units.to_vec();
+    value.push(0);
+    value
+}
+fn units_to_string(units: &[u32]) -> String {
+    units.iter().copied().take_while(|unit| *unit != 0).filter_map(char::from_u32).collect()
+}
 
 pub(crate) trait AcceptChannelOps {
     type Error;
@@ -220,54 +285,61 @@ pub(crate) unsafe fn notify_accepting_channel_with<O: AcceptChannelOps>(
     ops: &mut O,
     level: *mut ULevel,
     channel: *mut UChannel,
-) -> Result<bool, O::Error> { unsafe {
-    use hp2_core::native_text::{TextPart as A, fmt};
-    use crate::level_net::{CHTYPE_ACTOR, CHTYPE_CONTROL, CHTYPE_FILE};
-    ops.check(!channel.is_null(), c"Channel", 1370)?;
-    // SAFETY: the caller supplies live records; failed source checks stop execution.
-    let connection = { (*channel).connection.cast::<UNetConnection>() };
-    ops.check(!connection.is_null(), c"Channel->Connection", 1371)?;
-    ops.check(
-        !{ (*connection).driver.is_null() },
-        c"Channel->Connection->Driver",
-        1372,
-    )?;
-    let driver = { (*connection).driver.cast::<UNetDriver>() };
-    if !{ (*driver).server_connection.is_null() } {
-        if { (*channel).ch_type } == CHTYPE_ACTOR {
-            return Ok(true);
+) -> Result<bool, O::Error> {
+    unsafe {
+        use crate::level_net::{CHTYPE_ACTOR, CHTYPE_CONTROL, CHTYPE_FILE};
+        use hp2_core::native_text::{TextPart as A, fmt};
+        ops.check(!channel.is_null(), c"Channel", 1370)?;
+        // SAFETY: the caller supplies live records; failed source checks stop execution.
+        let connection = { (*channel).connection.cast::<UNetConnection>() };
+        ops.check(!connection.is_null(), c"Channel->Connection", 1371)?;
+        ops.check(!{ (*connection).driver.is_null() }, c"Channel->Connection->Driver", 1372)?;
+        let driver = { (*connection).driver.cast::<UNetDriver>() };
+        if !{ (*driver).server_connection.is_null() } {
+            if { (*channel).ch_type } == CHTYPE_ACTOR {
+                return Ok(true);
+            }
+            ops.log(&fmt(&[A::L("Client refusing unwanted channel of type "), A::I((*channel).ch_type)]))?;
+            return Ok(false);
         }
-        ops.log(&fmt(&[
-            A::L("Client refusing unwanted channel of type "),
-            A::I((*channel).ch_type),
-        ]))?;
-        return Ok(false);
+        let control = { (*channel).ch_index == 0 && (*channel).ch_type == CHTYPE_CONTROL };
+        let file = !control && { (*channel).ch_type == CHTYPE_FILE };
+        // SAFETY: the adapter keeps the name alive without copying native static text.
+        {
+            ops.with_full_name(level.cast(), |ops, name| {
+                let message = if control {
+                    fmt(&[
+                        A::L("NotifyAcceptingChannel Control "),
+                        A::I((*channel).ch_index),
+                        A::L(" server "),
+                        A::P(name),
+                        A::L(": Accepted"),
+                    ])
+                } else if file {
+                    fmt(&[
+                        A::L("NotifyAcceptingChannel File "),
+                        A::I((*channel).ch_index),
+                        A::L(" server "),
+                        A::P(name),
+                        A::L(": Accepted"),
+                    ])
+                } else {
+                    fmt(&[
+                        A::L("NotifyAcceptingChannel "),
+                        A::I((*channel).ch_type),
+                        A::L(" "),
+                        A::I((*channel).ch_index),
+                        A::L(" server "),
+                        A::P(name),
+                        A::L(": Refused"),
+                    ])
+                };
+                ops.log(&message)?;
+                Ok(control || file)
+            })
+        }
     }
-    let control = { (*channel).ch_index == 0 && (*channel).ch_type == CHTYPE_CONTROL };
-    let file = !control && { (*channel).ch_type == CHTYPE_FILE };
-    // SAFETY: the adapter keeps the name alive without copying native static text.
-    { ops.with_full_name(level.cast(), |ops, name| {
-        let message = if control {
-            fmt(&[
-                A::L("NotifyAcceptingChannel Control "), A::I((*channel).ch_index),
-                A::L(" server "), A::P(name), A::L(": Accepted"),
-            ])
-        } else if file {
-            fmt(&[
-                A::L("NotifyAcceptingChannel File "), A::I((*channel).ch_index),
-                A::L(" server "), A::P(name), A::L(": Accepted"),
-            ])
-        } else {
-            fmt(&[
-                A::L("NotifyAcceptingChannel "), A::I((*channel).ch_type),
-                A::L(" "), A::I((*channel).ch_index),
-                A::L(" server "), A::P(name), A::L(": Refused"),
-            ])
-        };
-        ops.log(&message)?;
-        Ok(control || file)
-    }) }
-}}
+}
 
 struct CoreAcceptChannelOps<'a>(CoreAccess<'a>);
 
@@ -288,7 +360,9 @@ impl AcceptChannelOps for CoreAcceptChannelOps<'_> {
     ) -> RuntimeResult<T> {
         // SAFETY: the common policy passes a live object in this owner.
         let mut name = unsafe { self.0.object_full_name(object)? };
-        if name.last() != Some(&0) { name.push(0); }
+        if name.last() != Some(&0) {
+            name.push(0);
+        }
         body(self, name.as_ptr())
     }
     fn log(&mut self, message: &[u32]) -> RuntimeResult<()> {
@@ -316,7 +390,10 @@ enum NotifyTarget {
     DemoPending(*mut hp2_abi::engine::generated::UDemoPlayPendingLevel),
 }
 
-unsafe fn notification_target(access: CoreAccess<'_>, driver: *mut UNetDriver) -> RuntimeResult<NotifyTarget> {
+unsafe fn notification_target(
+    access: CoreAccess<'_>,
+    driver: *mut UNetDriver,
+) -> RuntimeResult<NotifyTarget> {
     if driver.is_null() {
         return Err(RuntimeError::new("Network notification has no driver"));
     }
@@ -332,9 +409,15 @@ unsafe fn notification_target(access: CoreAccess<'_>, driver: *mut UNetDriver) -
     let net = access.native_class("Engine.NetPendingLevel")?;
     let demo = access.native_class("Engine.DemoPlayPendingLevel")?;
     while !class.is_null() {
-        if class == level { return Ok(NotifyTarget::Level(object.cast())); }
-        if class == net { return Ok(NotifyTarget::NetPending(object.cast())); }
-        if class == demo { return Ok(NotifyTarget::DemoPending(object.cast())); }
+        if class == level {
+            return Ok(NotifyTarget::Level(object.cast()));
+        }
+        if class == net {
+            return Ok(NotifyTarget::NetPending(object.cast()));
+        }
+        if class == demo {
+            return Ok(NotifyTarget::DemoPending(object.cast()));
+        }
         class = unsafe { (*class).super_field.cast() };
     }
     Err(RuntimeError::new("Network driver notification target has no canonical implementation"))
@@ -392,7 +475,9 @@ struct CorePendingFileOps<'a>(CoreAccess<'a>);
 impl crate::net_pending::PendingFileOps for CorePendingFileOps<'_> {
     type Error = RuntimeError;
     fn check(&mut self, valid: bool, expression: &std::ffi::CStr, line: i32) -> RuntimeResult<()> {
-        if valid { Ok(()) } else {
+        if valid {
+            Ok(())
+        } else {
             Err(RuntimeError::new("Pending download check failed")
                 .with_context(&format!("UnPenLev.cpp:{line}: {}", expression.to_string_lossy())))
         }
@@ -407,22 +492,34 @@ impl crate::net_pending::PendingFileOps for CorePendingFileOps<'_> {
             remove_array_item(array, 0, std::mem::size_of::<FDownloadInfo>())
         }
     }
-    unsafe fn record_failure(&mut self, destination: *mut hp2_abi::engine::generated::TArrayRaw, parent: *mut c_void, error: *const u32) -> RuntimeResult<()> {
+    unsafe fn record_failure(
+        &mut self,
+        destination: *mut hp2_abi::engine::generated::TArrayRaw,
+        parent: *mut c_void,
+        error: *const u32,
+    ) -> RuntimeResult<()> {
         use crate::net_download::{FormatArg, localized_format};
         let format = self.0.localize_text(
-            hp2_core::lit!("Errors"), hp2_core::lit!("DownloadFailed"),
-            Some(hp2_core::lit!("Engine")), None, false,
+            hp2_core::lit!("Errors"),
+            hp2_core::lit!("DownloadFailed"),
+            Some(hp2_core::lit!("Engine")),
+            None,
+            false,
         )?;
         let name = self.0.name_text(i32::from_ne_bytes(unsafe { (*parent.cast::<UObject>()).name }))?;
         let name = units_to_string(&name);
         let mut length = 0;
-        while unsafe { *error.add(length) } != 0 { length += 1; }
+        while unsafe { *error.add(length) } != 0 {
+            length += 1;
+        }
         let error = units_to_string(unsafe { std::slice::from_raw_parts(error, length) });
-        let message = localized_format(&units_to_string(&format), &[FormatArg::Text(&name), FormatArg::Text(&error)]);
+        let message =
+            localized_format(&units_to_string(&format), &[FormatArg::Text(&name), FormatArg::Text(&error)]);
         unsafe { self.0.assign_fstring(destination, &message) }
     }
     unsafe fn remove_package(&mut self, map: *mut c_void, index: i32) -> RuntimeResult<()> {
-        let array = unsafe { ptr::addr_of_mut!((*map.cast::<hp2_core::core_records::PackageMapRecord>()).list) };
+        let array =
+            unsafe { ptr::addr_of_mut!((*map.cast::<hp2_core::core_records::PackageMapRecord>()).list) };
         let info = unsafe { (*array).data.cast::<FPackageInfo>().add(index as usize) };
         unsafe {
             self.0.destroy_owned_fstring(ptr::addr_of_mut!((*info).url))?;
@@ -438,16 +535,22 @@ impl crate::net_pending::PendingFileOps for CorePendingFileOps<'_> {
 }
 
 unsafe fn remove_array_item(
-    array: *mut hp2_abi::engine::generated::TArrayRaw, index: i32, width: usize,
+    array: *mut hp2_abi::engine::generated::TArrayRaw,
+    index: i32,
+    width: usize,
 ) -> RuntimeResult<()> {
     use hp2_core::array_storage::{self, Hp2ArraySlots};
-    let slots = unsafe { Hp2ArraySlots {
-        data: ptr::addr_of_mut!((*array).data),
-        num: ptr::addr_of_mut!((*array).num),
-        max: ptr::addr_of_mut!((*array).max),
-    } };
-    unsafe { array_storage::remove(slots, index, 1, width as i32, ptr::null(), array_storage::system_allocator()) }
-        .map_err(|_| RuntimeError::new("Unable to remove canonical pending download entry"))
+    let slots = unsafe {
+        Hp2ArraySlots {
+            data: ptr::addr_of_mut!((*array).data),
+            num: ptr::addr_of_mut!((*array).num),
+            max: ptr::addr_of_mut!((*array).max),
+        }
+    };
+    unsafe {
+        array_storage::remove(slots, index, 1, width as i32, ptr::null(), array_storage::system_allocator())
+    }
+    .map_err(|_| RuntimeError::new("Unable to remove canonical pending download entry"))
 }
 
 /// Routes file completion to the driver's real canonical notification owner.
@@ -456,16 +559,23 @@ unsafe fn remove_array_item(
 /// Connection, driver, notification target and package index are live canonical
 /// records. `error` is NUL-terminated and remains live through transfer callbacks.
 pub unsafe fn notify_received_file(
-    access: CoreAccess<'_>, connection: *mut UNetConnection, package_index: i32,
-    error: *const u32, skipped: bool,
+    access: CoreAccess<'_>,
+    connection: *mut UNetConnection,
+    package_index: i32,
+    error: *const u32,
+    skipped: bool,
 ) -> RuntimeResult<()> {
     let driver = unsafe { (*connection).driver.cast() };
     match unsafe { notification_target(access, driver)? } {
         NotifyTarget::Level(_) => Err(RuntimeError::new("Level received unexpected file")),
         NotifyTarget::NetPending(pending) => unsafe {
             crate::net_pending::notify_received_file_with(
-                &mut CorePendingFileOps(access), pending.cast(), connection.cast(),
-                package_index, error, skipped,
+                &mut CorePendingFileOps(access),
+                pending.cast(),
+                connection.cast(),
+                package_index,
+                error,
+                skipped,
             )
         },
         // UnDemoPenLev.h intentionally ignores received-file notifications.
@@ -474,7 +584,8 @@ pub unsafe fn notify_received_file(
 }
 
 pub(crate) fn file_send_admission<E>(
-    server_connection: bool, log: impl FnOnce(&[u32]) -> Result<(), E>,
+    server_connection: bool,
+    log: impl FnOnce(&[u32]) -> Result<(), E>,
 ) -> Result<bool, E> {
     log(if server_connection {
         hp2_core::lit!("Server requested file: Refused")
@@ -489,7 +600,9 @@ pub(crate) fn file_send_admission<E>(
 /// # Safety
 /// Connection, driver and the canonical secondary notification base remain live.
 pub unsafe fn notify_sending_file(
-    access: CoreAccess<'_>, connection: *mut UNetConnection, _guid: &[u32; 4],
+    access: CoreAccess<'_>,
+    connection: *mut UNetConnection,
+    _guid: &[u32; 4],
 ) -> RuntimeResult<bool> {
     let driver = unsafe { (*connection).driver.cast() };
     match unsafe { notification_target(access, driver)? } {
@@ -503,8 +616,11 @@ pub unsafe fn notify_sending_file(
         }
         NotifyTarget::NetPending(_) => {
             let message = access.localize_text(
-                hp2_core::lit!("Errors"), hp2_core::lit!("RequestDenied"),
-                Some(hp2_core::lit!("Engine")), None, false,
+                hp2_core::lit!("Errors"),
+                hp2_core::lit!("RequestDenied"),
+                Some(hp2_core::lit!("Engine")),
+                None,
+                false,
             )?;
             let category = access.intern_str("DevNet", hp2_core::name_owner::FindName::Add)?;
             access.emit_log(category, &message)?;
@@ -520,8 +636,10 @@ pub unsafe fn notify_sending_file(
 /// The driver/connection, its secondary notification base and NUL-terminated
 /// UTF-32 text remain live for the synchronous protocol/event callbacks.
 pub unsafe fn notify_received_text_for_driver(
-    access: CoreAccess<'_>, driver: *mut c_void,
-    connection: *mut UNetConnection, text: *const u32,
+    access: CoreAccess<'_>,
+    driver: *mut c_void,
+    connection: *mut UNetConnection,
+    text: *const u32,
 ) -> RuntimeResult<()> {
     match unsafe { notification_target(access, driver.cast())? } {
         NotifyTarget::Level(level) => unsafe {

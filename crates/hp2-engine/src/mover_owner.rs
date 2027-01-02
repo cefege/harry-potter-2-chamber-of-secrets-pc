@@ -1,9 +1,7 @@
 //! Canonical Rust ownership and lifecycle for Engine's `AMover`.
 
 use crate::{actor_owner, dynbsp_owner, level_owner, mover};
-use hp2_abi::engine::generated::{
-    AActor, AMover, FPoly, ULevel, UModel, UObject, UPolys,
-};
+use hp2_abi::engine::generated::{AActor, AMover, FPoly, ULevel, UModel, UObject, UPolys};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
 use hp2_core::object_owner::ClassOps;
@@ -43,7 +41,9 @@ const MOVER_OPERATIONS: ClassOps = {
 /// # Safety
 /// `object` is a live canonical `AMover`; its brush and polygon array are canonical.
 unsafe fn post_load(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (actor_owner::ACTOR_OPERATIONS.post_load)(access, object)?; }
+    unsafe {
+        (actor_owner::ACTOR_OPERATIONS.post_load)(access, object)?;
+    }
     let mut ops = CanonicalMoverOps { access, level: None };
     unsafe { mover::post_load_with_ops(object.cast::<AMover>(), &mut ops) }
 }
@@ -53,8 +53,12 @@ unsafe fn post_load(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResu
 /// # Safety
 /// `object` is a live canonical `AMover` on the engine thread.
 unsafe fn post_edit_change_class(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (actor_owner::ACTOR_OPERATIONS.post_edit_change)(access, object)?; }
-    unsafe { mover::post_edit_change(&mut *object.cast::<AMover>()); }
+    unsafe {
+        (actor_owner::ACTOR_OPERATIONS.post_edit_change)(access, object)?;
+    }
+    unsafe {
+        mover::post_edit_change(&mut *object.cast::<AMover>());
+    }
     Ok(())
 }
 
@@ -63,17 +67,24 @@ unsafe fn post_edit_change_class(access: CoreAccess<'_>, object: *mut UObject) -
 /// # Safety
 /// `mover` is a live canonical `AMover`; its class remains valid during dispatch.
 pub unsafe fn post_edit_change(access: CoreAccess<'_>, mover: *mut AMover) -> RuntimeResult<()> {
-    if mover.is_null() { return Err(RuntimeError::new("Null Mover in PostEditChange")); }
+    if mover.is_null() {
+        return Err(RuntimeError::new("Null Mover in PostEditChange"));
+    }
     unsafe { access.post_edit_change(mover.cast()) }
 }
 
-struct CanonicalMoverOps<'a> { access: CoreAccess<'a>, level: Option<*mut ULevel> }
+struct CanonicalMoverOps<'a> {
+    access: CoreAccess<'a>,
+    level: Option<*mut ULevel>,
+}
 
 impl mover::MoverOps for CanonicalMoverOps<'_> {
     fn hash_remove(&mut self, mover: *mut AMover) -> RuntimeResult<()> {
         let level = self.level.ok_or_else(|| RuntimeError::new("Mover has no XLevel"))?;
         if unsafe { !(*level).hash.is_null() } {
-            unsafe { level_owner::hash_remove(self.access, level, mover.cast::<AActor>(), false)?; }
+            unsafe {
+                level_owner::hash_remove(self.access, level, mover.cast::<AActor>(), false)?;
+            }
         }
         Ok(())
     }
@@ -81,7 +92,9 @@ impl mover::MoverOps for CanonicalMoverOps<'_> {
     fn hash_add(&mut self, mover: *mut AMover) -> RuntimeResult<()> {
         let level = self.level.ok_or_else(|| RuntimeError::new("Mover has no XLevel"))?;
         if unsafe { !(*level).hash.is_null() } {
-            unsafe { level_owner::hash_add(self.access, level, mover.cast::<AActor>())?; }
+            unsafe {
+                level_owner::hash_add(self.access, level, mover.cast::<AActor>())?;
+            }
         }
         Ok(())
     }
@@ -89,7 +102,9 @@ impl mover::MoverOps for CanonicalMoverOps<'_> {
     fn tracker_update(&mut self, mover: *mut AMover) -> RuntimeResult<()> {
         let level = self.level.ok_or_else(|| RuntimeError::new("Mover has no XLevel"))?;
         if unsafe { !(*level).brush_tracker.is_null() } {
-            unsafe { dynbsp_owner::update(self.access, level, mover.cast::<AActor>())?; }
+            unsafe {
+                dynbsp_owner::update(self.access, level, mover.cast::<AActor>())?;
+            }
         }
         Ok(())
     }
@@ -97,7 +112,9 @@ impl mover::MoverOps for CanonicalMoverOps<'_> {
     fn tracker_flush(&mut self, mover: *mut AMover) -> RuntimeResult<()> {
         let level = self.level.ok_or_else(|| RuntimeError::new("Mover has no XLevel"))?;
         if unsafe { !(*level).brush_tracker.is_null() } {
-            unsafe { dynbsp_owner::flush(self.access, level, mover.cast::<AActor>())?; }
+            unsafe {
+                dynbsp_owner::flush(self.access, level, mover.cast::<AActor>())?;
+            }
         }
         Ok(())
     }
@@ -112,16 +129,22 @@ impl mover::MoverOps for CanonicalMoverOps<'_> {
 /// # Safety
 /// `model` is null or a live canonical `UModel` whose polygon array is valid.
 unsafe fn renumber_brush_polys(model: *mut UModel) -> RuntimeResult<()> {
-    if model.is_null() { return Ok(()); }
+    if model.is_null() {
+        return Ok(());
+    }
     let polys = unsafe { (*model).polys.cast::<UPolys>() };
-    if polys.is_null() { return Ok(()); }
+    if polys.is_null() {
+        return Ok(());
+    }
     let elements = unsafe { ptr::addr_of!((*polys).element).read_unaligned() };
     if elements.array_num < 0 || (elements.array_num > 0 && elements.data.is_null()) {
         return Err(RuntimeError::new("Invalid Mover brush polygon array"));
     }
     for index in 0..elements.array_num as usize {
         let polygon = unsafe { elements.data.cast::<FPoly>().add(index) };
-        unsafe { ptr::addr_of_mut!((*polygon).i_link).write_unaligned(index as i32); }
+        unsafe {
+            ptr::addr_of_mut!((*polygon).i_link).write_unaligned(index as i32);
+        }
     }
     Ok(())
 }
@@ -131,8 +154,12 @@ unsafe fn renumber_brush_polys(model: *mut UModel) -> RuntimeResult<()> {
 /// # Safety
 /// `mover` is an exclusively mutable live canonical `AMover`.
 pub unsafe fn post_edit_move(mover: *mut AMover) -> RuntimeResult<()> {
-    if mover.is_null() { return Err(RuntimeError::new("Null Mover in PostEditMove")); }
-    unsafe { mover::post_edit_move(&mut *mover); }
+    if mover.is_null() {
+        return Err(RuntimeError::new("Null Mover in PostEditMove"));
+    }
+    unsafe {
+        mover::post_edit_move(&mut *mover);
+    }
     Ok(())
 }
 
@@ -141,15 +168,23 @@ pub unsafe fn post_edit_move(mover: *mut AMover) -> RuntimeResult<()> {
 /// # Safety
 /// `mover` is an exclusively mutable live canonical `AMover`.
 pub unsafe fn pre_raytrace(mover: *mut AMover) -> RuntimeResult<()> {
-    if mover.is_null() { return Err(RuntimeError::new("Null Mover in PreRaytrace")); }
-    unsafe { mover::pre_raytrace(&mut *mover); }
+    if mover.is_null() {
+        return Err(RuntimeError::new("Null Mover in PreRaytrace"));
+    }
+    unsafe {
+        mover::pre_raytrace(&mut *mover);
+    }
     Ok(())
 }
 
 unsafe fn mover_level(mover: *mut AMover) -> RuntimeResult<*mut ULevel> {
-    if mover.is_null() { return Err(RuntimeError::new("Null Mover")); }
+    if mover.is_null() {
+        return Err(RuntimeError::new("Null Mover"));
+    }
     let level = unsafe { (*mover).base.x_level.cast::<ULevel>() };
-    if level.is_null() { return Err(RuntimeError::new("Mover has no XLevel")); }
+    if level.is_null() {
+        return Err(RuntimeError::new("Mover has no XLevel"));
+    }
     Ok(level)
 }
 

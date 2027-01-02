@@ -45,11 +45,7 @@ fn actor_index(p: Obj) -> i32 {
 }
 
 fn texture_ptr(on: bool) -> *mut c_void {
-    if on {
-        NonNull::<c_void>::dangling().as_ptr()
-    } else {
-        ptr::null_mut()
-    }
+    if on { NonNull::<c_void>::dangling().as_ptr() } else { ptr::null_mut() }
 }
 
 #[derive(Clone)]
@@ -103,19 +99,11 @@ impl World {
 }
 
 fn zero_vec() -> FVector {
-    FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }
+    FVector { x: 0.0, y: 0.0, z: 0.0 }
 }
 
 fn zero_rot() -> FRotator {
-    FRotator {
-        pitch: 0,
-        yaw: 0,
-        roll: 0,
-    }
+    FRotator { pitch: 0, yaw: 0, roll: 0 }
 }
 
 impl DynBspHost for World {
@@ -138,10 +126,7 @@ impl DynBspHost for World {
             Pool::Vectors => self.vectors.resize_with(n, zero_vec),
             Pool::Points => self.points.resize_with(n, zero_vec),
             Pool::Nodes => self.nodes.resize_with(n, || unsafe { std::mem::zeroed() }),
-            Pool::Verts => self.verts.resize_with(n, || FVert {
-                p_vertex: 0,
-                i_side: 0,
-            }),
+            Pool::Verts => self.verts.resize_with(n, || FVert { p_vertex: 0, i_side: 0 }),
         }
     }
 
@@ -417,8 +402,7 @@ fn tok<T: FromStr>(s: &str) -> T
 where
     T::Err: Debug,
 {
-    s.parse()
-        .unwrap_or_else(|e| panic!("bad token {s:?}: {e:?}"))
+    s.parse().unwrap_or_else(|e| panic!("bad token {s:?}: {e:?}"))
 }
 
 fn hf(s: &str) -> f32 {
@@ -427,19 +411,11 @@ fn hf(s: &str) -> f32 {
 }
 
 fn hvec(t: &[&str]) -> FVector {
-    FVector {
-        x: hf(t[0]),
-        y: hf(t[1]),
-        z: hf(t[2]),
-    }
+    FVector { x: hf(t[0]), y: hf(t[1]), z: hf(t[2]) }
 }
 
 fn rot(t: &[&str]) -> FRotator {
-    FRotator {
-        pitch: tok(t[0]),
-        yaw: tok(t[1]),
-        roll: tok(t[2]),
-    }
+    FRotator { pitch: tok(t[0]), yaw: tok(t[1]), roll: tok(t[2]) }
 }
 
 /// Parses an `INIT` state block into the host.
@@ -478,12 +454,7 @@ fn parse_world(block: &[&str]) -> World {
             "NODE" => {
                 assert_eq!(tok::<usize>(t[1]), w.nodes.len(), "NODE order");
                 w.nodes.push(FBspNode {
-                    plane: FPlane {
-                        x: hf(t[2]),
-                        y: hf(t[3]),
-                        z: hf(t[4]),
-                        w: hf(t[5]),
-                    },
+                    plane: FPlane { x: hf(t[2]), y: hf(t[3]), z: hf(t[4]), w: hf(t[5]) },
                     zone_mask: tok(t[6]),
                     i_vert_pool: tok(t[7]),
                     i_surf: tok(t[8]),
@@ -500,10 +471,7 @@ fn parse_world(block: &[&str]) -> World {
             }
             "VERT" => {
                 assert_eq!(tok::<usize>(t[1]), w.verts.len(), "VERT order");
-                w.verts.push(FVert {
-                    p_vertex: tok(t[2]),
-                    i_side: tok(t[3]),
-                });
+                w.verts.push(FVert { p_vertex: tok(t[2]), i_side: tok(t[3]) });
             }
             "ACTOR" => {
                 assert_eq!(tok::<usize>(t[1]), w.actors.len(), "ACTOR order");
@@ -541,10 +509,7 @@ fn parse_world(block: &[&str]) -> World {
             }
             "MODEL" => {
                 assert_eq!(tok::<usize>(t[1]), w.models.len(), "MODEL order");
-                w.models.push(Model {
-                    link: tok(t[3]),
-                    polys: Vec::new(),
-                });
+                w.models.push(Model { link: tok(t[3]), polys: Vec::new() });
             }
             "BPOLY" => {
                 let i: usize = tok(t[1]);
@@ -585,23 +550,9 @@ fn parse_coords(block: &[&str], n_actors: usize) -> Vec<Option<(FCoords, FCoords
         let t: Vec<&str> = line.split_whitespace().collect();
         let i: usize = tok(t[1]);
         // Tokens 2..26: point (4 vectors), then vector (4 vectors); token 26: orientation.
-        let fv = |k: usize| FVector {
-            x: hf(t[2 + 3 * k]),
-            y: hf(t[3 + 3 * k]),
-            z: hf(t[4 + 3 * k]),
-        };
-        let point = FCoords {
-            origin: fv(0),
-            x_axis: fv(1),
-            y_axis: fv(2),
-            z_axis: fv(3),
-        };
-        let vector = FCoords {
-            origin: fv(4),
-            x_axis: fv(5),
-            y_axis: fv(6),
-            z_axis: fv(7),
-        };
+        let fv = |k: usize| FVector { x: hf(t[2 + 3 * k]), y: hf(t[3 + 3 * k]), z: hf(t[4 + 3 * k]) };
+        let point = FCoords { origin: fv(0), x_axis: fv(1), y_axis: fv(2), z_axis: fv(3) };
+        let vector = FCoords { origin: fv(4), x_axis: fv(5), y_axis: fv(6), z_axis: fv(7) };
         out[i] = Some((point, vector, hf(t[26])));
     }
     out
@@ -627,9 +578,8 @@ fn dynbsp_tracker_matches_oracle() {
     let mut at = 0;
     let mut cases = 0;
     while at < lines.len() {
-        let name = lines[at]
-            .strip_prefix("CASE ")
-            .unwrap_or_else(|| panic!("expected CASE at line {}", at + 1));
+        let name =
+            lines[at].strip_prefix("CASE ").unwrap_or_else(|| panic!("expected CASE at line {}", at + 1));
         at += 1;
         cases += 1;
 
@@ -645,20 +595,14 @@ fn dynbsp_tracker_matches_oracle() {
                 apply_pose(world.as_mut().expect("POSE before INIT"), rest);
                 continue;
             }
-            let op_line = line
-                .strip_prefix("OP ")
-                .unwrap_or_else(|| panic!("unexpected line {line:?}"));
+            let op_line = line.strip_prefix("OP ").unwrap_or_else(|| panic!("unexpected line {line:?}"));
             let mut block: Vec<&str> = Vec::new();
             while lines[at] != "END_STATE" {
                 block.push(lines[at]);
                 at += 1;
             }
             at += 1;
-            let want: Vec<&str> = block
-                .iter()
-                .copied()
-                .filter(|l| !l.starts_with("COORDS "))
-                .collect();
+            let want: Vec<&str> = block.iter().copied().filter(|l| !l.starts_with("COORDS ")).collect();
             let (op, arg) = op_line.split_once(' ').unwrap_or((op_line, ""));
 
             match op {
@@ -676,18 +620,11 @@ fn dynbsp_tracker_matches_oracle() {
                     tracker = Some(state);
                 }
                 "UPDATE" | "FLUSH" => {
-                    let state_ptr = tracker
-                        .as_mut()
-                        .expect("operation before CTOR")
-                        .as_mut() as *mut DynBsp;
+                    let state_ptr = tracker.as_mut().expect("operation before CTOR").as_mut() as *mut DynBsp;
                     let w = world.as_mut().expect("operation before INIT");
                     w.coords = parse_coords(&block, w.actors.len());
                     let k: i32 = tok(arg);
-                    let actor = if k < 0 {
-                        ptr::null_mut()
-                    } else {
-                        w.mover_obj(k as usize)
-                    };
+                    let actor = if k < 0 { ptr::null_mut() } else { w.mover_obj(k as usize) };
                     if op == "UPDATE" {
                         unsafe { DynBsp::update(state_ptr, w, actor) };
                     } else {

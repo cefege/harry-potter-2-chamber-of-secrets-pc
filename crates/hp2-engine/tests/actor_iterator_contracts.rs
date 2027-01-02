@@ -15,10 +15,7 @@ struct Harness {
 }
 
 fn actor_index(harness: &Harness, actor: *mut c_void) -> Option<usize> {
-    harness
-        .actors
-        .iter()
-        .position(|candidate| *candidate == actor)
+    harness.actors.iter().position(|candidate| *candidate == actor)
 }
 
 unsafe extern "C" fn actor_count(context: *mut c_void, _actor: *mut c_void, out: *mut i32) -> i32 {
@@ -53,17 +50,12 @@ unsafe extern "C" fn actor_is_a(
     let harness = unsafe { &*context.cast::<Harness>() };
     let index = actor_index(harness, candidate);
     unsafe {
-        *out = (base_class == harness.default_class
-            && index.is_some_and(|i| harness.class_match[i])) as i32
+        *out = (base_class == harness.default_class && index.is_some_and(|i| harness.class_match[i])) as i32
     };
     0
 }
 
-unsafe extern "C" fn actor_is_hidden(
-    context: *mut c_void,
-    candidate: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn actor_is_hidden(context: *mut c_void, candidate: *mut c_void, out: *mut i32) -> i32 {
     let harness = unsafe { &*context.cast::<Harness>() };
     let index = actor_index(harness, candidate);
     unsafe { *out = index.is_some_and(|i| harness.hidden[i]) as i32 };
@@ -141,12 +133,7 @@ fn all_actors_resolves_class_filters_tag_and_exhausts_cursor() {
         &mut bytes[5] as *mut u8,
     );
     let mut harness = Harness {
-        actors: [
-            first.cast(),
-            second.cast(),
-            match_actor.cast(),
-            std::ptr::null_mut(),
-        ],
+        actors: [first.cast(), second.cast(), match_actor.cast(), std::ptr::null_mut()],
         class_match: [false, false, true, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -203,12 +190,7 @@ fn all_actors_ignores_tag_filter_for_name_none() {
         &mut bytes[3] as *mut u8,
     );
     let mut harness = Harness {
-        actors: [
-            candidate.cast(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [candidate.cast(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [true, false, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -250,12 +232,7 @@ fn child_actors_selects_owned_actor_and_skips_unowned_candidates() {
     let unrelated_ptr = (&mut unrelated as *mut AActor).cast::<c_void>();
     let mut class_storage = 0_u8;
     let mut harness = Harness {
-        actors: [
-            unrelated_ptr,
-            child_ptr,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [unrelated_ptr, child_ptr, std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [true, true, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -296,12 +273,7 @@ fn based_actors_uses_direct_base_equality_after_class_filtering() {
     let unbased_ptr = (&mut unbased as *mut AActor).cast::<c_void>();
     let based_ptr = (&mut based as *mut AActor).cast::<c_void>();
     let mut harness = Harness {
-        actors: [
-            unbased_ptr,
-            based_ptr,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [unbased_ptr, based_ptr, std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [true, true, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -341,19 +313,9 @@ fn touching_actors_preserves_fixed_slot_order_class_fallback_and_exhaustion() {
     let mut class_storage = 0_u8;
     let rejected_ptr = (&mut rejected as *mut AActor).cast::<c_void>();
     let accepted_ptr = (&mut accepted as *mut AActor).cast::<c_void>();
-    owner.touching = [
-        std::ptr::null_mut(),
-        rejected_ptr,
-        accepted_ptr,
-        std::ptr::null_mut(),
-    ];
+    owner.touching = [std::ptr::null_mut(), rejected_ptr, accepted_ptr, std::ptr::null_mut()];
     let mut harness = Harness {
-        actors: [
-            rejected_ptr,
-            accepted_ptr,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [rejected_ptr, accepted_ptr, std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [false, true, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -369,13 +331,7 @@ fn touching_actors_preserves_fixed_slot_order_class_fallback_and_exhaustion() {
     let mut out = std::ptr::null_mut();
 
     let result = unsafe {
-        actor_iterator::touching_actors_next(
-            owner_ptr,
-            &mut base_class,
-            &mut cursor,
-            &mut out,
-            &services,
-        )
+        actor_iterator::touching_actors_next(owner_ptr, &mut base_class, &mut cursor, &mut out, &services)
     };
     assert_eq!(result, Ok(()));
     assert_eq!(base_class, harness.default_class);
@@ -383,13 +339,7 @@ fn touching_actors_preserves_fixed_slot_order_class_fallback_and_exhaustion() {
     assert_eq!(cursor, 3);
 
     let result = unsafe {
-        actor_iterator::touching_actors_next(
-            owner_ptr,
-            &mut base_class,
-            &mut cursor,
-            &mut out,
-            &services,
-        )
+        actor_iterator::touching_actors_next(owner_ptr, &mut base_class, &mut cursor, &mut out, &services)
     };
     assert_eq!(result, Ok(()));
     assert!(out.is_null());
@@ -401,26 +351,13 @@ fn radius_actors_uses_strict_distance_and_adds_collision_radius() {
     let mut boundary: AActor = unsafe { std::mem::zeroed() };
     let mut expanded_match: AActor = unsafe { std::mem::zeroed() };
     let mut class_storage = 0_u8;
-    boundary.location = FVector {
-        x: 10.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    expanded_match.location = FVector {
-        x: 14.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    boundary.location = FVector { x: 10.0, y: 0.0, z: 0.0 };
+    expanded_match.location = FVector { x: 14.0, y: 0.0, z: 0.0 };
     expanded_match.collision_radius = 5.0;
     let boundary_ptr = (&mut boundary as *mut AActor).cast::<c_void>();
     let expanded_ptr = (&mut expanded_match as *mut AActor).cast::<c_void>();
     let mut harness = Harness {
-        actors: [
-            boundary_ptr,
-            expanded_ptr,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [boundary_ptr, expanded_ptr, std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [true, true, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -430,11 +367,7 @@ fn radius_actors_uses_strict_distance_and_adds_collision_radius() {
         default_class: (&mut class_storage as *mut u8).cast(),
     };
     let services = services(&mut harness);
-    let center = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let center = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let mut base_class = std::ptr::null_mut();
     let mut cursor = 0;
     let mut out = std::ptr::null_mut();
@@ -481,11 +414,7 @@ fn visible_actors_zero_radius_skips_distance_but_keeps_hidden_and_line_checks() 
     let mut blocked: AActor = unsafe { std::mem::zeroed() };
     let mut distant_visible: AActor = unsafe { std::mem::zeroed() };
     let mut class_storage = 0_u8;
-    distant_visible.location = FVector {
-        x: 1000.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    distant_visible.location = FVector { x: 1000.0, y: 0.0, z: 0.0 };
     let hidden_ptr = (&mut hidden as *mut AActor).cast::<c_void>();
     let blocked_ptr = (&mut blocked as *mut AActor).cast::<c_void>();
     let distant_ptr = (&mut distant_visible as *mut AActor).cast::<c_void>();
@@ -500,11 +429,7 @@ fn visible_actors_zero_radius_skips_distance_but_keeps_hidden_and_line_checks() 
         default_class: (&mut class_storage as *mut u8).cast(),
     };
     let services = services(&mut harness);
-    let center = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let center = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let mut base_class = std::ptr::null_mut();
     let mut cursor = 0;
     let mut out = std::ptr::null_mut();
@@ -549,25 +474,12 @@ fn visible_actors_uses_strict_distance_limit_when_radius_is_nonzero() {
     let mut boundary: AActor = unsafe { std::mem::zeroed() };
     let mut inside: AActor = unsafe { std::mem::zeroed() };
     let mut class_storage = 0_u8;
-    boundary.location = FVector {
-        x: 10.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    inside.location = FVector {
-        x: 9.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    boundary.location = FVector { x: 10.0, y: 0.0, z: 0.0 };
+    inside.location = FVector { x: 9.0, y: 0.0, z: 0.0 };
     let boundary_ptr = (&mut boundary as *mut AActor).cast::<c_void>();
     let inside_ptr = (&mut inside as *mut AActor).cast::<c_void>();
     let mut harness = Harness {
-        actors: [
-            boundary_ptr,
-            inside_ptr,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ],
+        actors: [boundary_ptr, inside_ptr, std::ptr::null_mut(), std::ptr::null_mut()],
         class_match: [true, true, false, false],
         hidden: [false; 4],
         line_visible: [true; 4],
@@ -577,11 +489,7 @@ fn visible_actors_uses_strict_distance_limit_when_radius_is_nonzero() {
         default_class: (&mut class_storage as *mut u8).cast(),
     };
     let services = services(&mut harness);
-    let center = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let center = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let mut base_class = harness.default_class;
     let mut cursor = 0;
     let mut out = std::ptr::null_mut();
@@ -612,59 +520,33 @@ fn trace_actors_copies_hits_in_chain_order_and_preserves_outputs_on_exhaustion()
     let mut first: FCheckResult = unsafe { std::mem::zeroed() };
     first.next = (&mut second as *mut FCheckResult).cast::<c_void>();
     first.actor = (&mut first_actor as *mut u8).cast::<c_void>();
-    first.location = FVector {
-        x: 1.0,
-        y: 2.0,
-        z: 3.0,
-    };
-    first.normal = FVector {
-        x: 4.0,
-        y: 5.0,
-        z: 6.0,
-    };
+    first.location = FVector { x: 1.0, y: 2.0, z: 3.0 };
+    first.normal = FVector { x: 4.0, y: 5.0, z: 6.0 };
     second.actor = (&mut second_actor as *mut u8).cast::<c_void>();
-    second.location = FVector {
-        x: 7.0,
-        y: 8.0,
-        z: 9.0,
-    };
-    second.normal = FVector {
-        x: 10.0,
-        y: 11.0,
-        z: 12.0,
-    };
+    second.location = FVector { x: 7.0, y: 8.0, z: 9.0 };
+    second.normal = FVector { x: 10.0, y: 11.0, z: 12.0 };
 
     let mut hit = (&mut first as *mut FCheckResult).cast::<c_void>();
     let mut out_actor = std::ptr::null_mut();
-    let mut location = FVector {
-        x: -1.0,
-        y: -1.0,
-        z: -1.0,
-    };
+    let mut location = FVector { x: -1.0, y: -1.0, z: -1.0 };
     let mut normal = location;
 
-    unsafe {
-        actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal)
-    }
-    .unwrap();
+    unsafe { actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal) }
+        .unwrap();
     assert_eq!(out_actor, first.actor);
     assert_eq!(hit, first.next);
     assert_eq!((location.x, location.y, location.z), (1.0, 2.0, 3.0));
     assert_eq!((normal.x, normal.y, normal.z), (4.0, 5.0, 6.0));
 
-    unsafe {
-        actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal)
-    }
-    .unwrap();
+    unsafe { actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal) }
+        .unwrap();
     assert_eq!(out_actor, second.actor);
     assert!(hit.is_null());
     assert_eq!((location.x, location.y, location.z), (7.0, 8.0, 9.0));
     assert_eq!((normal.x, normal.y, normal.z), (10.0, 11.0, 12.0));
 
-    unsafe {
-        actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal)
-    }
-    .unwrap();
+    unsafe { actor_iterator::trace_actors_next(&mut hit, &mut out_actor, &mut location, &mut normal) }
+        .unwrap();
     assert!(out_actor.is_null());
     assert_eq!((location.x, location.y, location.z), (7.0, 8.0, 9.0));
     assert_eq!((normal.x, normal.y, normal.z), (10.0, 11.0, 12.0));
@@ -704,11 +586,7 @@ fn visible_colliding_actors_filters_linked_candidates_and_preserves_ignore_hidde
     let mut link = start;
     let mut base_class = std::ptr::null_mut();
     let mut out = std::ptr::null_mut();
-    let trace_location = FVector {
-        x: 4.0,
-        y: 5.0,
-        z: 6.0,
-    };
+    let trace_location = FVector { x: 4.0, y: 5.0, z: 6.0 };
 
     let result = unsafe {
         actor_iterator::visible_colliding_actors_next(
@@ -769,17 +647,15 @@ fn zone_actors_filters_class_and_zone_membership_in_actor_array_order() {
     let mut cursor = 0;
     let mut out = std::ptr::null_mut();
 
-    let result = unsafe {
-        actor_iterator::zone_actors_next(zone, &mut base_class, &mut cursor, &mut out, &services)
-    };
+    let result =
+        unsafe { actor_iterator::zone_actors_next(zone, &mut base_class, &mut cursor, &mut out, &services) };
     assert_eq!(result, Ok(()));
     assert_eq!(base_class, class);
     assert_eq!(out, actors[3]);
     assert_eq!(cursor, 4);
 
-    let result = unsafe {
-        actor_iterator::zone_actors_next(zone, &mut base_class, &mut cursor, &mut out, &services)
-    };
+    let result =
+        unsafe { actor_iterator::zone_actors_next(zone, &mut base_class, &mut cursor, &mut out, &services) };
     assert_eq!(result, Ok(()));
     assert!(out.is_null());
     assert_eq!(cursor, 4);

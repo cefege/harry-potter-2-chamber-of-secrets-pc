@@ -11,19 +11,26 @@ fn copy_system(source: &std::path::Path, target: &std::path::Path) {
     std::fs::create_dir_all(target).unwrap();
     for entry in std::fs::read_dir(source).unwrap() {
         let entry = entry.unwrap();
-        if entry.file_type().unwrap().is_dir() { copy_system(&entry.path(), &target.join(entry.file_name())); }
-        else { std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap(); }
+        if entry.file_type().unwrap().is_dir() {
+            copy_system(&entry.path(), &target.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), target.join(entry.file_name())).unwrap();
+        }
     }
 }
 #[test]
 fn real_harry_existing_vm_function_routes_stock_commands() {
-    let data = std::env::var_os("HP2_CORE_DATA_ROOT").map(PathBuf::from).expect("explicit prepared retail HP2_CORE_DATA_ROOT");
+    let data = std::env::var_os("HP2_CORE_DATA_ROOT")
+        .map(PathBuf::from)
+        .expect("explicit prepared retail HP2_CORE_DATA_ROOT");
     let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
         .join(format!("console-hgame-real-vm-{}", std::process::id()));
     copy_system(&data.join("System"), &root.join("System"));
     for dir in ["Maps", "Textures", "Sounds", "Music"] {
         let source = data.join(dir);
-        if source.is_dir() { crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap(); }
+        if source.is_dir() {
+            crate::fixture_assets::stage(std::fs::canonicalize(source).unwrap(), root.join(dir)).unwrap();
+        }
     }
     let system = root.join("System/Default.ini");
     let mut ini = std::fs::read_to_string(&system).unwrap();
@@ -31,12 +38,36 @@ fn real_harry_existing_vm_function_routes_stock_commands() {
     ini.push_str("\n[HGame]\nHarry=HGame.Harry\n[Engine]\nPlayerPawn=Engine.PlayerPawn\n");
     std::fs::write(&system, ini).unwrap();
     let user = root.join("System/DefUser.ini");
-    let owner = EngineOwner::new(CoreOptions { content_profile: None, data_root: root.clone(), system_ini: system, user_ini: user.clone(), command_line: Vec::new(), output, log_file: None }).unwrap();
+    let owner = EngineOwner::new(CoreOptions {
+        content_profile: None,
+        data_root: root.clone(),
+        system_ini: system,
+        user_ini: user.clone(),
+        command_line: Vec::new(),
+        output,
+        log_file: None,
+    })
+    .unwrap();
     let access = owner.access();
-    access.set_process_mode(CoreProcessMode { is_client: true, is_server: true, is_editor: false, is_scriptable: true, lazy_load: false });
+    access.set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_server: true,
+        is_editor: false,
+        is_scriptable: true,
+        lazy_load: false,
+    });
     unsafe {
-        for package in ["Engine.u", "HGame.u"] { access.load_package(&root.join("System").join(package), 1).unwrap(); }
-        let harry_class = access.static_load_class(access.native_class("Engine.PlayerPawn").unwrap(), ptr::null_mut(), &wide("HGame.Harry"), 2).unwrap();
+        for package in ["Engine.u", "HGame.u"] {
+            access.load_package(&root.join("System").join(package), 1).unwrap();
+        }
+        let harry_class = access
+            .static_load_class(
+                access.native_class("Engine.PlayerPawn").unwrap(),
+                ptr::null_mut(),
+                &wide("HGame.Harry"),
+                2,
+            )
+            .unwrap();
         assert!(!harry_class.is_null());
         let engine = construct(access, "Engine.GameEngine", access.transient_package()).cast::<UGameEngine>();
         hp2_engine::engine_owner::init(access, ptr::NonNull::new(engine.cast::<UEngine>()).unwrap()).unwrap();
@@ -44,33 +75,58 @@ fn real_harry_existing_vm_function_routes_stock_commands() {
         (*level).base.engine = engine.cast();
         let info = construct(access, "Engine.LevelInfo", level.cast()).cast::<ALevelInfo>();
         let name = access.intern_str("VmRouteHarry", FindName::Add).unwrap();
-        let pawn = access.construct_object(harry_class, level.cast(), name, 0, ptr::null_mut()).unwrap().cast::<APlayerPawn>();
+        let pawn = access
+            .construct_object(harry_class, level.cast(), name, 0, ptr::null_mut())
+            .unwrap()
+            .cast::<APlayerPawn>();
         set_array(ptr::addr_of_mut!((*level).base.actors).cast(), &[info.cast::<AActor>(), pawn.cast()]);
-        for actor in [info.cast::<AActor>(), pawn.cast()] { (*actor).x_level = level.cast(); (*actor).level = info.cast(); }
+        for actor in [info.cast::<AActor>(), pawn.cast()] {
+            (*actor).x_level = level.cast();
+            (*actor).level = info.cast();
+        }
         (*engine).g_level = level.cast();
         let client = construct(access, "SDLDrv.SDLClient", engine.cast());
         (*engine.cast::<UEngine>()).client = client.cast();
         let viewport = construct(access, "SDLDrv.SDLViewport", client).cast::<UViewport>();
-        (*viewport).actor = pawn.cast(); (*pawn).player = viewport.cast();
+        (*viewport).actor = pawn.cast();
+        (*pawn).player = viewport.cast();
         let console = construct(access, "Engine.Console", client).cast::<UConsole>();
-        (*console).viewport = viewport.cast(); (*viewport).console = console.cast();
-        for (key, value) in [("bAutoCenterCamera", "False"), ("bAutoQuaff", "False"), ("bMoveWhileCasting", "True"), ("ObjectDetail", "ObjectDetailLow"), ("Difficulty", "DifficultyHard")] {
+        (*console).viewport = viewport.cast();
+        (*viewport).console = console.cast();
+        for (key, value) in [
+            ("bAutoCenterCamera", "False"),
+            ("bAutoQuaff", "False"),
+            ("bMoveWhileCasting", "True"),
+            ("ObjectDetail", "ObjectDetailLow"),
+            ("Difficulty", "DifficultyHard"),
+        ] {
             real_console(access, pawn.cast(), &format!("SET ini:HGame.Harry {key} {value}"));
             let result = real_console(access, pawn.cast(), &format!("GET ini:HGame.Harry {key}"));
             assert!(result.eq_ignore_ascii_case(value), "{key}: {result}");
         }
         real_console(access, pawn.cast(), "SET ini:Engine.PlayerPawn bInvertMouse True");
-        let property = access.find_field(harry_class.cast(), access.intern_str("bInvertMouse", FindName::Find).unwrap(), access.native_class("Core.Property").unwrap()).cast::<UProperty>();
+        let property = access
+            .find_field(
+                harry_class.cast(),
+                access.intern_str("bInvertMouse", FindName::Find).unwrap(),
+                access.native_class("Core.Property").unwrap(),
+            )
+            .cast::<UProperty>();
         assert!(!property.is_null());
         let address = access.property_address(pawn.cast(), property).unwrap();
         let mask = (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask as u32;
         assert_ne!(address.cast::<u32>().read_unaligned() & mask, 0);
         let ini = std::fs::read_to_string(&user).unwrap().to_ascii_lowercase();
-        for expected in ["bautocentercamera=false", "bautoquaff=false", "bmovewhilecasting=true", "objectdetail=objectdetaillow", "difficulty=difficultyhard", "binvertmouse=true"] {
+        for expected in [
+            "bautocentercamera=false",
+            "bautoquaff=false",
+            "bmovewhilecasting=true",
+            "objectdetail=objectdetaillow",
+            "difficulty=difficultyhard",
+            "binvertmouse=true",
+        ] {
             assert!(ini.contains(expected), "missing {expected}");
         }
     }
     owner.shutdown().unwrap();
 }
-
-

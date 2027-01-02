@@ -12,12 +12,12 @@ use std::{
     ptr,
 };
 
-#[path = "pawn_moves/publish.rs"]
-mod pawn_moves;
-#[path = "level_spawn_actor/mock.rs"]
-mod level_spawn_actor_mock;
 #[path = "actor_services/mock.rs"]
 mod actor_services_mock;
+#[path = "level_spawn_actor/mock.rs"]
+mod level_spawn_actor_mock;
+#[path = "pawn_moves/publish.rs"]
+mod pawn_moves;
 
 fn v(x: f32, y: f32, z: f32) -> FVector {
     FVector { x, y, z }
@@ -56,11 +56,7 @@ fn pawn() -> Scout {
     p.max_step_height = 24.0;
     p.base.region.zone = ptr::from_mut(&mut *zone).cast();
     p.base.x_level = ptr::from_mut(&mut *level).cast();
-    Scout {
-        pawn: p,
-        _zone: zone,
-        _level: level,
-    }
+    Scout { pawn: p, _zone: zone, _level: level }
 }
 #[derive(Default)]
 struct World {
@@ -135,12 +131,7 @@ unsafe extern "C" fn far(
     }
     0
 }
-unsafe extern "C" fn move_actor(
-    _: *mut c_void,
-    _: *mut c_void,
-    _: *const c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn move_actor(_: *mut c_void, _: *mut c_void, _: *const c_void, _: *mut c_void) -> i32 {
     1
 }
 unsafe extern "C" fn reach(_: *mut c_void, _: *const c_void, out: *mut i32) -> i32 {
@@ -181,23 +172,14 @@ unsafe extern "C" fn pawn_move(
                 hit.time = 1.0;
             } else {
                 hit.time = 0.0;
-                hit.normal = if horizontal {
-                    v(-1.0, 0.0, 0.0)
-                } else {
-                    v(0.0, 0.0, -delta.z.signum())
-                };
+                hit.normal = if horizontal { v(-1.0, 0.0, 0.0) } else { v(0.0, 0.0, -delta.z.signum()) };
             }
             *out = 1;
         }
         0
     })
 }
-unsafe extern "C" fn pawn_far(
-    _: *mut c_void,
-    a: *mut c_void,
-    dest: *const c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn pawn_far(_: *mut c_void, a: *mut c_void, dest: *const c_void, out: *mut i32) -> i32 {
     unsafe {
         (*a.cast::<AActor>()).location = *dest.cast::<FVector>();
         *out = 1;
@@ -269,12 +251,7 @@ unsafe extern "C" fn one_way(_: *mut c_void) -> i32 {
 unsafe extern "C" fn rotation(_: *mut c_void, _: *mut c_void) -> i32 {
     1
 }
-unsafe extern "C" fn line(
-    _: *mut c_void,
-    _: *const c_void,
-    _: *const c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn line(_: *mut c_void, _: *const c_void, _: *const c_void, out: *mut i32) -> i32 {
     unsafe {
         *out = 1;
     }
@@ -324,15 +301,8 @@ fn placement_adjusts_height_and_only_initializes_owned_lists() {
     added.pruned_paths.fill(73);
     added.set_b_end_point(true);
     with(|w| w.spawned = ptr::from_mut(&mut *added).cast());
-    let result = unsafe {
-        path::new_path(
-            &creation(),
-            ptr::null_mut(),
-            &mut *scout,
-            v(10.0, 20.0, 30.0),
-        )
-    }
-    .unwrap();
+    let result =
+        unsafe { path::new_path(&creation(), ptr::null_mut(), &mut *scout, v(10.0, 20.0, 30.0)) }.unwrap();
     assert_eq!(result, ptr::from_mut(&mut *added));
     assert_eq!(xyz(added.base.location), [10.0, 20.0, 39.0]);
     assert_eq!(added.paths, [-1; 16]);
@@ -380,8 +350,7 @@ fn merge_keeps_manual_node_moves_average_and_restores_pawn_collision() {
         w.pawns.push(p);
     });
     let count =
-        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 0) }
-            .unwrap();
+        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 0) }.unwrap();
     assert_eq!(count, 0);
     assert_eq!(manual.base.location.x, 50.0);
     assert!(automatic.base.b_delete_me());
@@ -432,15 +401,11 @@ fn intermediate_spawn_is_seen_by_live_nested_actor_iteration() {
     let mut second = node(800.0);
     let mut middle = node(0.0);
     with(|w| {
-        w.actors = vec![
-            ptr::from_mut(&mut *first).cast(),
-            ptr::from_mut(&mut *second).cast(),
-        ];
+        w.actors = vec![ptr::from_mut(&mut *first).cast(), ptr::from_mut(&mut *second).cast()];
         w.spawned = ptr::from_mut(&mut *middle).cast();
     });
     assert_eq!(
-        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 99) }
-            .unwrap(),
+        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 99) }.unwrap(),
         1
     );
     assert_eq!(xyz(middle.base.location), [400.0, 0.0, 9.0]);
@@ -473,15 +438,7 @@ fn right_turn_traversal_spawns_once_and_stops_after_101_turns() {
     assert_eq!(with(|w| w.spawn_count), 1);
     assert_eq!(with(|w| w.walks.len()), 102); // initial wall probe, then 101 right turns
     let directions = with(|w| w.walks[1..5].to_vec());
-    assert_eq!(
-        directions,
-        vec![
-            [16.0, 0.0, 0.0],
-            [0.0, 16.0, 0.0],
-            [-16.0, 0.0, 0.0],
-            [-16.0, 0.0, 0.0]
-        ]
-    );
+    assert_eq!(directions, vec![[16.0, 0.0, 0.0], [0.0, 16.0, 0.0], [-16.0, 0.0, 0.0], [-16.0, 0.0, 0.0]]);
     assert_eq!(with(|w| w.logs.last().copied()), Some((17, 3000.0)));
 }
 
@@ -533,10 +490,7 @@ fn failed_initial_walk_preserves_mark_reset_and_stops_all_tracing() {
     );
     assert_eq!(anchor.visited_weight, 1);
     assert!(!anchor.b_end_point());
-    assert_eq!(
-        with(|w| (w.walks.len(), w.traces, w.spawn_count)),
-        (1, 0, 0)
-    );
+    assert_eq!(with(|w| (w.walks.len(), w.traces, w.spawn_count)), (1, 0, 0));
 }
 
 #[test]
@@ -544,8 +498,7 @@ fn null_spawn_is_a_normal_failure_without_initialization() {
     reset();
     let mut scout = pawn();
     let result =
-        unsafe { path::new_path(&creation(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0)) }
-            .unwrap();
+        unsafe { path::new_path(&creation(), ptr::null_mut(), &mut *scout, v(1.0, 2.0, 3.0)) }.unwrap();
     assert!(result.is_null());
     assert!(with(|w| w.auto.is_empty()));
     assert_eq!(with(|w| w.logs.clone()), vec![(0, 0.0)]);
@@ -562,13 +515,10 @@ fn ordinary_actor_never_reads_navigation_only_auto_built_field() {
         w.ordinary_actors.push(actor);
     });
     assert_eq!(
-        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 0,) }
-            .unwrap(),
+        unsafe { path::create_paths(&services(), &creation(), ptr::null_mut(), &mut *scout, 0,) }.unwrap(),
         0
     );
     assert!(with(|w| w.auto_queries.is_empty()));
     assert!(with(|w| w.destroyed.is_empty()));
-    assert!(
-        !ordinary.b_collide_actors() && !ordinary.b_block_actors() && !ordinary.b_block_players()
-    );
+    assert!(!ordinary.b_collide_actors() && !ordinary.b_block_actors() && !ordinary.b_block_players());
 }

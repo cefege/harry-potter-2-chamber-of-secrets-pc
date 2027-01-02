@@ -88,8 +88,13 @@ pub trait ActColOps {
     /// `FVector`; `no_hit` must be writable. The implementation may reenter the collision hash, so
     /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn primitive_point_check(
-        &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
-        location: *const c_void, size: *const c_void, no_hit: *mut i32,
+        &self,
+        primitive: *mut c_void,
+        actor: *mut c_void,
+        result: *mut c_void,
+        location: *const c_void,
+        size: *const c_void,
+        no_hit: *mut i32,
     ) -> i32;
     /// Executes the selected primitive's line check.
     ///
@@ -99,9 +104,15 @@ pub trait ActColOps {
     /// `FVector`; `no_hit` must be writable. The implementation may reenter the collision hash, so
     /// the caller must hold no Rust reference into it across the call; engine thread only.
     unsafe fn primitive_line_check(
-        &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
-        end: *const c_void, start: *const c_void, size: *const c_void,
-        flags: u32, no_hit: *mut i32,
+        &self,
+        primitive: *mut c_void,
+        actor: *mut c_void,
+        result: *mut c_void,
+        end: *const c_void,
+        start: *const c_void,
+        size: *const c_void,
+        flags: u32,
+        no_hit: *mut i32,
     ) -> i32;
     /// Allocates a check result in the requested memory domain.
     ///
@@ -134,7 +145,9 @@ pub trait ActColOps {
 }
 
 impl ActColOps for Hp2ActColServices {
-    unsafe fn app_rand(&self, out: *mut i32) -> i32 { unsafe { (self.app_rand)(out) } }
+    unsafe fn app_rand(&self, out: *mut i32) -> i32 {
+        unsafe { (self.app_rand)(out) }
+    }
     unsafe fn actor_collision_bounding_box(&self, actor: *mut c_void, out: *mut c_void) -> i32 {
         unsafe { (self.actor_collision_bounding_box)(actor, out) }
     }
@@ -145,15 +158,26 @@ impl ActColOps for Hp2ActColServices {
         unsafe { (self.actor_primitive)(actor, out) }
     }
     unsafe fn primitive_point_check(
-        &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
-        location: *const c_void, size: *const c_void, no_hit: *mut i32,
+        &self,
+        primitive: *mut c_void,
+        actor: *mut c_void,
+        result: *mut c_void,
+        location: *const c_void,
+        size: *const c_void,
+        no_hit: *mut i32,
     ) -> i32 {
         unsafe { (self.primitive_point_check)(primitive, actor, result, location, size, no_hit) }
     }
     unsafe fn primitive_line_check(
-        &self, primitive: *mut c_void, actor: *mut c_void, result: *mut c_void,
-        end: *const c_void, start: *const c_void, size: *const c_void,
-        flags: u32, no_hit: *mut i32,
+        &self,
+        primitive: *mut c_void,
+        actor: *mut c_void,
+        result: *mut c_void,
+        end: *const c_void,
+        start: *const c_void,
+        size: *const c_void,
+        flags: u32,
+        no_hit: *mut i32,
     ) -> i32 {
         unsafe { (self.primitive_line_check)(primitive, actor, result, end, start, size, flags, no_hit) }
     }
@@ -166,12 +190,13 @@ impl ActColOps for Hp2ActColServices {
     unsafe fn check_failed(&self, expression: *const c_char, file: *const c_char, line: i32) -> i32 {
         unsafe { (self.check_failed)(expression, file, line) }
     }
-    unsafe fn actor_cylinder_extent(&self, actor: *mut c_void, out: *mut FVector) -> i32 { unsafe {
-        let result = actor::published_services().and_then(|services| {
-            actor::get_cylinder_extent(&services, actor.cast(), out)
-        });
-        result.err().unwrap_or(0)
-    }}
+    unsafe fn actor_cylinder_extent(&self, actor: *mut c_void, out: *mut FVector) -> i32 {
+        unsafe {
+            let result = actor::published_services()
+                .and_then(|services| actor::get_cylinder_extent(&services, actor.cast(), out));
+            result.err().unwrap_or(0)
+        }
+    }
 }
 
 #[inline]
@@ -253,10 +278,7 @@ fn indices(v: FVector) -> (i32, i32, i32) {
 unsafe fn slot(x: i32, y: i32, z: i32) -> (usize, i32) {
     unsafe {
         let g = GLOBALS.0.get();
-        (
-            ((*g).x[x as usize] ^ (*g).y[y as usize] ^ (*g).z[z as usize]) as usize,
-            x + (y << 8) + (z << 16),
-        )
+        (((*g).x[x as usize] ^ (*g).y[y as usize] ^ (*g).z[z as usize]) as usize, x + (y << 8) + (z << 16))
     }
 }
 #[derive(Clone, Copy)]
@@ -278,16 +300,10 @@ pub struct CollisionHash {
 /// Integer cell indices of a bounding box's minimum and maximum corners.
 type CellExtent = ((i32, i32, i32), (i32, i32, i32));
 
-unsafe fn extent(
-    s: &impl ActColOps,
-    actor: *mut AActor,
-) -> Checked<CellExtent> {
+unsafe fn extent(s: &impl ActColOps, actor: *mut AActor) -> Checked<CellExtent> {
     unsafe {
         let mut bx = std::mem::MaybeUninit::<FBox>::uninit();
-        checked(s.actor_collision_bounding_box(
-            actor.cast(),
-            bx.as_mut_ptr().cast(),
-        ))?;
+        checked(s.actor_collision_bounding_box(actor.cast(), bx.as_mut_ptr().cast()))?;
         let bx = bx.assume_init();
         Ok((indices(bx.min), indices(bx.max)))
     }
@@ -346,11 +362,7 @@ impl CollisionHash {
             for i in 0..BULK_ALLOC {
                 self.links.push(Link {
                     actor: ptr::null_mut(),
-                    next: if i + 1 < BULK_ALLOC {
-                        (base + i + 2) as u32
-                    } else {
-                        0
-                    },
+                    next: if i + 1 < BULK_ALLOC { (base + i + 2) as u32 } else { 0 },
                     i_location: 0,
                 });
             }
@@ -383,11 +395,7 @@ impl CollisionHash {
     }
     /// # Safety
     /// The handle/actors are live engine-thread objects; callbacks may reenter.
-    pub unsafe fn add_actor(
-        h: *mut Self,
-        s: &impl ActColOps,
-        actor: *mut AActor,
-    ) -> Checked<()> {
+    pub unsafe fn add_actor(h: *mut Self, s: &impl ActColOps, actor: *mut AActor) -> Checked<()> {
         unsafe {
             check_hash(s, (*actor).b_collide_actors(), c"Actor->bCollideActors")?;
             if (*actor).b_delete_me() {
@@ -400,11 +408,7 @@ impl CollisionHash {
                     for z in z0..=z1 {
                         let (bucket, i_location) = slot(x, y, z);
                         let idx = (*h).take_link();
-                        (&mut (*h).links)[idx] = Link {
-                            actor,
-                            next: (&(*h).head)[bucket],
-                            i_location,
-                        };
+                        (&mut (*h).links)[idx] = Link { actor, next: (&(*h).head)[bucket], i_location };
                         (&mut (*h).head)[bucket] = (idx + 1) as u32;
                         (*h).used += 1;
                         (*h).frags_added += 1;
@@ -489,10 +493,7 @@ impl CollisionHash {
                         while cur != 0 {
                             let idx = cur as usize - 1;
                             let l = (&(*h).links)[idx];
-                            if !l.actor.is_null()
-                                && (*l.actor).collision_tag != tag()
-                                && l.i_location == il
-                            {
+                            if !l.actor.is_null() && (*l.actor).collision_tag != tag() && l.i_location == il {
                                 (*l.actor).collision_tag = tag();
                                 let mut test = hit(1.0);
                                 let mut no_hit = 0;
@@ -534,11 +535,7 @@ impl CollisionHash {
     ) -> Checked<*mut FCheckResult> {
         unsafe {
             let mut result: *mut FCheckResult = ptr::null_mut();
-            let r = FVector {
-                x: radius,
-                y: radius,
-                z: radius,
-            };
+            let r = FVector { x: radius, y: radius, z: radius };
             let (x0, y0, z0) = indices(sub(location, r));
             let (x1, y1, z1) = indices(add(location, r));
             advance_tag();
@@ -551,17 +548,13 @@ impl CollisionHash {
                         while cur != 0 {
                             let idx = cur as usize - 1;
                             let l = (&(*h).links)[idx];
-                            if !l.actor.is_null()
-                                && (*l.actor).collision_tag != tag()
-                                && l.i_location == il
-                            {
+                            if !l.actor.is_null() && (*l.actor).collision_tag != tag() && l.i_location == il {
                                 (*l.actor).collision_tag = tag();
                                 let d = sub((*l.actor).location, location);
                                 if d.z.mul_add(d.z, d.x.mul_add(d.x, d.y * d.y)) < radius_sq {
                                     let n = allocate(s, ptr::null_mut())?;
                                     // Default native FCheckResult has no initialized fields. Do not read it as a Rust value.
-                                    ptr::addr_of_mut!((*n).actor)
-                                        .write((&(*h).links)[idx].actor.cast());
+                                    ptr::addr_of_mut!((*n).actor).write((&(*h).links)[idx].actor.cast());
                                     ptr::addr_of_mut!((*n).next).write(result.cast());
                                     result = n;
                                 }
@@ -599,10 +592,7 @@ impl CollisionHash {
                         while cur != 0 {
                             let idx = cur as usize - 1;
                             let l = (&(*h).links)[idx];
-                            if !l.actor.is_null()
-                                && (*l.actor).collision_tag != tag()
-                                && l.i_location == il
-                            {
+                            if !l.actor.is_null() && (*l.actor).collision_tag != tag() && l.i_location == il {
                                 (*l.actor).collision_tag = tag();
                                 let mut test = hit(1.0);
                                 let mut moving = 0;
@@ -671,16 +661,8 @@ impl CollisionHash {
         unsafe {
             let mut result = ptr::null_mut();
             advance_tag();
-            let min = FVector {
-                x: lo(start.x, end.x),
-                y: lo(start.y, end.y),
-                z: lo(start.z, end.z),
-            };
-            let max = FVector {
-                x: hi(start.x, end.x),
-                y: hi(start.y, end.y),
-                z: hi(start.z, end.z),
-            };
+            let min = FVector { x: lo(start.x, end.x), y: lo(start.y, end.y), z: lo(start.z, end.z) };
+            let max = FVector { x: hi(start.x, end.x), y: hi(start.y, end.y), z: hi(start.z, end.z) };
             let (x0, y0, z0) = indices(sub(min, size));
             let (x1, y1, z1) = indices(add(max, size));
             for x in x0..=x1 {
@@ -691,10 +673,7 @@ impl CollisionHash {
                         while cur != 0 {
                             let idx = cur as usize - 1;
                             let l = (&(*h).links)[idx];
-                            if !l.actor.is_null()
-                                && (*l.actor).collision_tag != tag()
-                                && l.i_location == il
-                            {
+                            if !l.actor.is_null() && (*l.actor).collision_tag != tag() && l.i_location == il {
                                 let mut test = hit(0.0);
                                 (*l.actor).collision_tag = tag();
                                 let mut no_hit = 0;

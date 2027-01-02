@@ -138,10 +138,7 @@ pub(crate) fn init_with<O: InitOps>(c: &mut O) -> Result<(), O::Error> {
         c.run(ConstructDefaultUrl)?;
         c.run(LoadDefaultConfig)?;
         c.run(InitCommandLine)?;
-        if !c.yes(ParseToken)?
-            || (c.yes(IsServerToken)? && !c.yes(ParseToken)?)
-            || c.yes(IsOptionToken)?
-        {
+        if !c.yes(ParseToken)? || (c.yes(IsServerToken)? && !c.yes(ParseToken)?) || c.yes(IsOptionToken)? {
             c.run(CopyDefaultMap)?;
         }
         c.run(ConstructReplayFile)?;

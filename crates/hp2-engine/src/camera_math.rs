@@ -30,22 +30,13 @@ pub fn clip_float_from_zero(f: f32, range: f32) -> f32 {
 #[inline]
 pub fn perspective_point(p: FVector, proj_z: f32, sx2: f32, sy2: f32) -> FVector {
     let z = 1.0f32 / p.z;
-    FVector {
-        x: (p.x * proj_z).mul_add(z, sx2),
-        y: (p.y * proj_z).mul_add(z, sy2),
-        z,
-    }
+    FVector { x: (p.x * proj_z).mul_add(z, sx2), y: (p.y * proj_z).mul_add(z, sy2), z }
 }
 
 /// X and Y clip of `Draw2DClippedLine` (UnCamera.cpp:120-157).
 /// Returns `None` when the line is rejected. Coordinate clamping is applied
 /// by the caller via [`clip_float_from_zero`].
-pub fn clip_2d_line(
-    fx: f32,
-    fy: f32,
-    mut p1: FVector,
-    mut p2: FVector,
-) -> Option<(FVector, FVector)> {
+pub fn clip_2d_line(fx: f32, fy: f32, mut p1: FVector, mut p2: FVector) -> Option<(FVector, FVector)> {
     if p1.x > p2.x {
         std::mem::swap(&mut p1, &mut p2);
     }

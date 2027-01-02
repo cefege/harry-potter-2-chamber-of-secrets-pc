@@ -134,12 +134,8 @@ pub struct Hp2UEngineServices {
     /// `GSys`, as `USystem*`.
     pub gsys: unsafe extern "C" fn(out: *mut *mut c_void) -> i32,
     /// `GSys->Exec(cmd, ar)`. Returns `UBOOL`.
-    pub gsys_exec: unsafe extern "C" fn(
-        sys: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub gsys_exec:
+        unsafe extern "C" fn(sys: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `UObject::StaticExec(cmd, ar)`. Returns `UBOOL`.
     pub static_exec: unsafe extern "C" fn(cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `GCache.Init(bytes, align)`.
@@ -153,35 +149,19 @@ pub struct Hp2UEngineServices {
     /// `GExec`, as `FExec*`.
     pub gexec: unsafe extern "C" fn(out: *mut *mut c_void) -> i32,
     /// `GExec->Exec(cmd, ar)`. Returns `UBOOL`.
-    pub gexec_exec: unsafe extern "C" fn(
-        exec: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub gexec_exec:
+        unsafe extern "C" fn(exec: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `Client->Exec(cmd, ar)`. Returns `UBOOL`.
-    pub client_exec: unsafe extern "C" fn(
-        client: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub client_exec:
+        unsafe extern "C" fn(client: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `Client->Flush(AllowPrecache)`.
     pub client_flush: unsafe extern "C" fn(client: *mut c_void, allow_precache: i32) -> i32,
     /// `Render->Exec(cmd, ar)`. Returns `UBOOL`.
-    pub render_exec: unsafe extern "C" fn(
-        render: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub render_exec:
+        unsafe extern "C" fn(render: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `Audio->Exec(cmd, ar)`. Returns `UBOOL`.
-    pub audio_exec: unsafe extern "C" fn(
-        audio: *mut c_void,
-        cmd: *const u32,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub audio_exec:
+        unsafe extern "C" fn(audio: *mut c_void, cmd: *const u32, ar: *mut c_void, out: *mut i32) -> i32,
     /// `GEngineMem.Init(bytes, name)`.
     pub engine_mem_init: unsafe extern "C" fn(bytes: i32, name: *const u32) -> i32,
     /// `GEngineMem.Exit()`.
@@ -230,26 +210,15 @@ pub struct Hp2UEngineServices {
     /// `UClass::GetName()`.
     pub class_name: unsafe extern "C" fn(cls: *mut c_void, out: *mut *const u32) -> i32,
     /// `Console->eventKeyType(key)`. Returns `UBOOL`.
-    pub console_event_key_type:
-        unsafe extern "C" fn(console: *mut c_void, key: i32, out: *mut i32) -> i32,
+    pub console_event_key_type: unsafe extern "C" fn(console: *mut c_void, key: i32, out: *mut i32) -> i32,
     /// `Console->eventKeyEvent(key, state, delta)`. Returns `UBOOL`.
-    pub console_event_key_event: unsafe extern "C" fn(
-        console: *mut c_void,
-        key: i32,
-        state: i32,
-        delta: f32,
-        out: *mut i32,
-    ) -> i32,
+    pub console_event_key_event:
+        unsafe extern "C" fn(console: *mut c_void, key: i32, state: i32, delta: f32, out: *mut i32) -> i32,
     /// `(FOutputDevice&)*Console`, as `FOutputDevice*`.
     pub console_as_output: unsafe extern "C" fn(console: *mut c_void, out: *mut *mut c_void) -> i32,
     /// `Input->PreProcess(key, state, delta)`. Returns `UBOOL`.
-    pub input_pre_process: unsafe extern "C" fn(
-        input: *mut c_void,
-        key: i32,
-        state: i32,
-        delta: f32,
-        out: *mut i32,
-    ) -> i32,
+    pub input_pre_process:
+        unsafe extern "C" fn(input: *mut c_void, key: i32, state: i32, delta: f32, out: *mut i32) -> i32,
     /// `Input->Process(ar, key, state, delta)`. Returns `UBOOL`.
     pub input_process: unsafe extern "C" fn(
         input: *mut c_void,
@@ -261,8 +230,7 @@ pub struct Hp2UEngineServices {
     ) -> i32,
 
     /// `ParseCommand(stream, match)`. Returns `UBOOL`.
-    pub parse_command:
-        unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
+    pub parse_command: unsafe extern "C" fn(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32,
     /// `Ar.Log(text)`.
     pub output_log: unsafe extern "C" fn(ar: *mut c_void, text: *const u32) -> i32,
     /// `Ar.Logf(text)` for literal text with no arguments.
@@ -272,8 +240,7 @@ pub struct Hp2UEngineServices {
     /// `Ar.Logf(fmt, i)` with one `%i` argument.
     pub output_logf_i: unsafe extern "C" fn(ar: *mut c_void, fmt: *const u32, i: i32) -> i32,
     /// `Ar.Logf(fmt, i, *s)` with `%i` then `%s`.
-    pub output_logf_is:
-        unsafe extern "C" fn(ar: *mut c_void, fmt: *const u32, i: i32, s: *const u32) -> i32,
+    pub output_logf_is: unsafe extern "C" fn(ar: *mut c_void, fmt: *const u32, i: i32, s: *const u32) -> i32,
 
     /// Typed native FURL stack scope; resumes `crack_url` and destroys on failure.
     pub crack_url_scope: unsafe extern "C" fn(cmd: *const u32, ar: *mut c_void) -> i32,
@@ -373,27 +340,13 @@ pub unsafe fn init(svc: &Hp2UEngineServices, e: *mut c_void) -> Result<(), i32> 
     unsafe {
         call!(svc.url_static_init);
         call!(svc.engine_mem_init, ENGINE_MEM_BYTES, w!("GEngineMem"));
-        let megs = if value!(svc.is_client) != 0 {
-            value!(svc.cache_size_megs, e)
-        } else {
-            CACHE_MEGS_MIN
-        };
+        let megs = if value!(svc.is_client) != 0 { value!(svc.cache_size_megs, e) } else { CACHE_MEGS_MIN };
         let megs = megs.clamp(CACHE_MEGS_MIN, CACHE_MEGS_MAX);
         call!(svc.gcache_init, 1024 * 1024 * megs, CACHE_ALIGN);
 
-        let yes = value!(
-            svc.localize,
-            c"General".as_ptr(),
-            c"Yes".as_ptr(),
-            w!("Core")
-        );
+        let yes = value!(svc.localize, c"General".as_ptr(), c"Yes".as_ptr(), w!("Core"));
         YES_KEY.store(value!(svc.app_to_upper, *yes), Ordering::Relaxed);
-        let no = value!(
-            svc.localize,
-            c"General".as_ptr(),
-            c"No".as_ptr(),
-            w!("Core")
-        );
+        let no = value!(svc.localize, c"General".as_ptr(), c"No".as_ptr(), w!("Core"));
         NO_KEY.store(value!(svc.app_to_upper, *no), Ordering::Relaxed);
 
         call!(svc.create_cylinder, e);
@@ -448,11 +401,15 @@ impl ExitAudioOps for NativeExitAudioOps<'_> {
         unsafe { Ok(value!(self.0.audio, engine)) }
     }
     fn delete_audio(&mut self, audio: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.audio_delete, audio); }
+        unsafe {
+            call!(self.0.audio_delete, audio);
+        }
         Ok(())
     }
     fn set_audio(&mut self, engine: *mut c_void, audio: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.set_audio, engine, audio); }
+        unsafe {
+            call!(self.0.set_audio, engine, audio);
+        }
         Ok(())
     }
 }
@@ -487,18 +444,20 @@ pub unsafe fn destroy(svc: &Hp2UEngineServices, e: *mut c_void) -> Result<(), i3
 ///
 /// # Safety
 /// `e` must be a live `UEngine`.
-pub unsafe fn flush(
-    svc: &Hp2UEngineServices,
-    e: *mut c_void,
-    allow_precache: i32,
-) -> Result<(), i32> {
+pub unsafe fn flush(svc: &Hp2UEngineServices, e: *mut c_void, allow_precache: i32) -> Result<(), i32> {
     unsafe {
         flush_with::<i32>(
             e,
             allow_precache,
-            |_| { call!(svc.gcache_flush); Ok(()) },
+            |_| {
+                call!(svc.gcache_flush);
+                Ok(())
+            },
             |engine| Ok(value!(svc.client, engine)),
-            |client, allow| { call!(svc.client_flush, client, allow); Ok(()) },
+            |client, allow| {
+                call!(svc.client_flush, client, allow);
+                Ok(())
+            },
         )
     }
 }
@@ -514,7 +473,9 @@ pub(crate) unsafe fn flush_with<E>(
     {
         cache_flush(engine)?;
         let client = current_client(engine)?;
-        if !client.is_null() { client_flush(client, allow_precache)?; }
+        if !client.is_null() {
+            client_flush(client, allow_precache)?;
+        }
     }
     Ok(())
 }
@@ -524,13 +485,7 @@ pub(crate) unsafe fn flush_with<E>(
 /// # Safety
 /// Services must be valid.
 pub unsafe fn get_max_tick_rate(svc: &Hp2UEngineServices) -> Result<f32, i32> {
-    unsafe {
-        Ok(if value!(svc.is_editor) != 0 {
-            EDITOR_MAX_TICK_RATE
-        } else {
-            0.0
-        })
-    }
+    unsafe { Ok(if value!(svc.is_editor) != 0 { EDITOR_MAX_TICK_RATE } else { 0.0 }) }
 }
 
 /// Operations behind the shared source-ordered `UEngine::Exec` policy.
@@ -542,13 +497,26 @@ pub(crate) trait EngineExecOps {
     unsafe fn static_exec(&mut self, command: &mut Self::Command) -> Result<bool, Self::Error>;
     unsafe fn cache(&mut self, command: &mut Self::Command) -> Result<bool, Self::Error>;
     unsafe fn global_exec(&mut self, command: &mut Self::Command) -> Result<bool, Self::Error>;
-    unsafe fn client(&mut self, engine: *mut c_void, command: &mut Self::Command) -> Result<bool, Self::Error>;
-    unsafe fn render(&mut self, engine: *mut c_void, command: &mut Self::Command) -> Result<bool, Self::Error>;
-    unsafe fn audio(&mut self, engine: *mut c_void, command: &mut Self::Command) -> Result<bool, Self::Error>;
+    unsafe fn client(
+        &mut self,
+        engine: *mut c_void,
+        command: &mut Self::Command,
+    ) -> Result<bool, Self::Error>;
+    unsafe fn render(
+        &mut self,
+        engine: *mut c_void,
+        command: &mut Self::Command,
+    ) -> Result<bool, Self::Error>;
+    unsafe fn audio(&mut self, engine: *mut c_void, command: &mut Self::Command)
+    -> Result<bool, Self::Error>;
     unsafe fn flush(&mut self, engine: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn flushed(&mut self, command: &mut Self::Command) -> Result<(), Self::Error>;
     unsafe fn crack_url(&mut self, command: &mut Self::Command) -> Result<(), Self::Error>;
-    unsafe fn parse_command(&mut self, command: &mut Self::Command, keyword: &[u32]) -> Result<bool, Self::Error>;
+    unsafe fn parse_command(
+        &mut self,
+        command: &mut Self::Command,
+        keyword: &[u32],
+    ) -> Result<bool, Self::Error>;
 }
 
 /// Runs the shared, source-ordered `UEngine::Exec` dispatch.
@@ -556,23 +524,45 @@ pub(crate) trait EngineExecOps {
 /// # Safety
 /// Engine, command and operation-owned records must remain valid through synchronous reentry.
 pub(crate) unsafe fn exec_with_ops<O: EngineExecOps>(
-    ops: &mut O, engine: *mut c_void, command: &mut O::Command,
+    ops: &mut O,
+    engine: *mut c_void,
+    command: &mut O::Command,
 ) -> Result<bool, O::Error> {
-    if unsafe { ops.system(command)? } { return Ok(true); }
-    if unsafe { ops.static_exec(command)? } { return Ok(true); }
-    if unsafe { ops.cache(command)? } { return Ok(true); }
-    if unsafe { ops.global_exec(command)? } { return Ok(true); }
-    if unsafe { ops.client(engine, command)? } { return Ok(true); }
-    if unsafe { ops.render(engine, command)? } { return Ok(true); }
-    if unsafe { ops.audio(engine, command)? } { return Ok(true); }
+    if unsafe { ops.system(command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.static_exec(command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.cache(command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.global_exec(command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.client(engine, command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.render(engine, command)? } {
+        return Ok(true);
+    }
+    if unsafe { ops.audio(engine, command)? } {
+        return Ok(true);
+    }
 
     if unsafe { ops.parse_command(command, &[70, 76, 85, 83, 72, 0])? } {
-        unsafe { ops.flush(engine)?; }
-        unsafe { ops.flushed(command)?; }
+        unsafe {
+            ops.flush(engine)?;
+        }
+        unsafe {
+            ops.flushed(command)?;
+        }
         return Ok(true);
     }
     if unsafe { ops.parse_command(command, &[67, 82, 65, 67, 75, 85, 82, 76, 0])? } {
-        unsafe { ops.crack_url(command)?; }
+        unsafe {
+            ops.crack_url(command)?;
+        }
         return Ok(true);
     }
     Ok(false)
@@ -615,21 +605,29 @@ impl EngineExecOps for NativeEngineExecOps<'_> {
         Ok(!audio.is_null() && unsafe { value!(self.0.audio_exec, audio, command.cmd, command.ar) } != 0)
     }
     unsafe fn flush(&mut self, engine: *mut c_void) -> Result<(), i32> {
-        unsafe { call!(self.0.engine_flush, engine, 1); }
+        unsafe {
+            call!(self.0.engine_flush, engine, 1);
+        }
         Ok(())
     }
     unsafe fn flushed(&mut self, command: &mut Self::Command) -> Result<(), i32> {
-        unsafe { call!(self.0.output_log, command.ar, w!("Flushed engine caches")); }
+        unsafe {
+            call!(self.0.output_log, command.ar, w!("Flushed engine caches"));
+        }
         Ok(())
     }
     unsafe fn crack_url(&mut self, command: &mut Self::Command) -> Result<(), i32> {
-        unsafe { call!(self.0.crack_url_scope, command.cmd, command.ar); }
+        unsafe {
+            call!(self.0.crack_url_scope, command.cmd, command.ar);
+        }
         Ok(())
     }
     unsafe fn parse_command(&mut self, command: &mut Self::Command, keyword: &[u32]) -> Result<bool, i32> {
         let mut stream = command.cmd;
         let parsed = unsafe { value!(self.0.parse_command, &mut stream, keyword.as_ptr()) } != 0;
-        if parsed { command.cmd = stream; }
+        if parsed {
+            command.cmd = stream;
+        }
         Ok(parsed)
     }
 }
@@ -640,7 +638,10 @@ impl EngineExecOps for NativeEngineExecOps<'_> {
 /// `e` must be a live `UEngine`; `cmd` a NUL-terminated `TCHAR` string; `ar` a
 /// live `FOutputDevice`.
 pub unsafe fn exec(
-    svc: &Hp2UEngineServices, e: *mut c_void, cmd: *const u32, ar: *mut c_void,
+    svc: &Hp2UEngineServices,
+    e: *mut c_void,
+    cmd: *const u32,
+    ar: *mut c_void,
 ) -> Result<i32, i32> {
     let mut command = NativeEngineExecCommand { cmd, ar };
     Ok(i32::from(unsafe { exec_with_ops(&mut NativeEngineExecOps(svc), e, &mut command)? }))
@@ -648,7 +649,15 @@ pub unsafe fn exec(
 
 #[derive(Clone, Copy)]
 pub(crate) enum CrackUrlField {
-    Protocol, Host, Port, Map, NumOptions, Option, Portal, String, BadUrl,
+    Protocol,
+    Host,
+    Port,
+    Map,
+    NumOptions,
+    Option,
+    Portal,
+    String,
+    BadUrl,
 }
 
 pub(crate) trait CrackUrlOps {
@@ -662,14 +671,21 @@ pub(crate) trait CrackUrlOps {
 pub(crate) unsafe fn crack_url_with<O: CrackUrlOps>(ops: &mut O) -> Result<(), O::Error> {
     if unsafe { ops.valid()? } {
         for field in [
-            CrackUrlField::Protocol, CrackUrlField::Host, CrackUrlField::Port,
-            CrackUrlField::Map, CrackUrlField::NumOptions,
+            CrackUrlField::Protocol,
+            CrackUrlField::Host,
+            CrackUrlField::Port,
+            CrackUrlField::Map,
+            CrackUrlField::NumOptions,
         ] {
-            unsafe { ops.emit(field, 0)?; }
+            unsafe {
+                ops.emit(field, 0)?;
+            }
         }
         let mut index = 0;
         while index < unsafe { ops.option_count()? } {
-            unsafe { ops.emit(CrackUrlField::Option, index)?; }
+            unsafe {
+                ops.emit(CrackUrlField::Option, index)?;
+            }
             index += 1;
         }
         unsafe {
@@ -677,7 +693,9 @@ pub(crate) unsafe fn crack_url_with<O: CrackUrlOps>(ops: &mut O) -> Result<(), O
             ops.emit(CrackUrlField::String, 0)?;
         }
     } else {
-        unsafe { ops.emit(CrackUrlField::BadUrl, 0)?; }
+        unsafe {
+            ops.emit(CrackUrlField::BadUrl, 0)?;
+        }
     }
     Ok(())
 }
@@ -702,13 +720,31 @@ impl CrackUrlOps for NativeCrackUrlOps<'_> {
         let ar = self.output;
         unsafe {
             match field {
-                CrackUrlField::Protocol => call!(svc.output_logf_s, ar, w!("     Protocol: %s"), value!(svc.url_protocol, url)),
-                CrackUrlField::Host => call!(svc.output_logf_s, ar, w!("         Host: %s"), value!(svc.url_host, url)),
-                CrackUrlField::Port => call!(svc.output_logf_i, ar, w!("         Port: %i"), value!(svc.url_port, url)),
-                CrackUrlField::Map => call!(svc.output_logf_s, ar, w!("          Map: %s"), value!(svc.url_map, url)),
-                CrackUrlField::NumOptions => call!(svc.output_logf_i, ar, w!("   NumOptions: %i"), value!(svc.url_num_options, url)),
-                CrackUrlField::Option => call!(svc.output_logf_is, ar, w!("     Option %i: %s"), index, value!(svc.url_option, url, index)),
-                CrackUrlField::Portal => call!(svc.output_logf_s, ar, w!("       Portal: %s"), value!(svc.url_portal, url)),
+                CrackUrlField::Protocol => {
+                    call!(svc.output_logf_s, ar, w!("     Protocol: %s"), value!(svc.url_protocol, url))
+                }
+                CrackUrlField::Host => {
+                    call!(svc.output_logf_s, ar, w!("         Host: %s"), value!(svc.url_host, url))
+                }
+                CrackUrlField::Port => {
+                    call!(svc.output_logf_i, ar, w!("         Port: %i"), value!(svc.url_port, url))
+                }
+                CrackUrlField::Map => {
+                    call!(svc.output_logf_s, ar, w!("          Map: %s"), value!(svc.url_map, url))
+                }
+                CrackUrlField::NumOptions => {
+                    call!(svc.output_logf_i, ar, w!("   NumOptions: %i"), value!(svc.url_num_options, url))
+                }
+                CrackUrlField::Option => call!(
+                    svc.output_logf_is,
+                    ar,
+                    w!("     Option %i: %s"),
+                    index,
+                    value!(svc.url_option, url, index)
+                ),
+                CrackUrlField::Portal => {
+                    call!(svc.output_logf_s, ar, w!("       Portal: %s"), value!(svc.url_portal, url))
+                }
                 CrackUrlField::String => call!(svc.url_log_string, url, ar),
                 CrackUrlField::BadUrl => call!(svc.output_logf, ar, w!("BAD URL")),
             }
@@ -721,11 +757,7 @@ impl CrackUrlOps for NativeCrackUrlOps<'_> {
 ///
 /// # Safety
 /// `url` and `ar` must remain valid through the checked continuation.
-pub unsafe fn crack_url(
-    svc: &Hp2UEngineServices,
-    url: *mut c_void,
-    ar: *mut c_void,
-) -> Result<(), i32> {
+pub unsafe fn crack_url(svc: &Hp2UEngineServices, url: *mut c_void, ar: *mut c_void) -> Result<(), i32> {
     unsafe { crack_url_with(&mut NativeCrackUrlOps { services: svc, url, output: ar }) }
 }
 
@@ -773,9 +805,7 @@ pub unsafe fn input_event(
                         class = value!(svc.class_super, class);
                     }
                     let found = !class.is_null();
-                    if found
-                        && value!(svc.app_to_upper, i_key as u32) == YES_KEY.load(Ordering::Relaxed)
-                    {
+                    if found && value!(svc.app_to_upper, i_key as u32) == YES_KEY.load(Ordering::Relaxed) {
                         i_key = IK_Y;
                     } else if found
                         && value!(svc.app_to_upper, i_key as u32) == NO_KEY.load(Ordering::Relaxed)
@@ -788,9 +818,7 @@ pub unsafe fn input_event(
 
         // Process it.
         let console = value!(svc.viewport_console, viewport);
-        if !console.is_null()
-            && value!(svc.console_event_key_event, console, i_key, state, delta) != 0
-        {
+        if !console.is_null() && value!(svc.console_event_key_event, console, i_key, state, delta) != 0 {
             // !! fix for continuous mouse-up events!
             if state == IST_RELEASE {
                 let input = value!(svc.viewport_input, viewport);
@@ -804,11 +832,8 @@ pub unsafe fn input_event(
         if value!(svc.input_pre_process, input, i_key, state, delta) != 0 {
             let input = value!(svc.viewport_input, viewport);
             let console = value!(svc.viewport_console, viewport);
-            let ar = if console.is_null() {
-                value!(svc.glog)
-            } else {
-                value!(svc.console_as_output, console)
-            };
+            let ar =
+                if console.is_null() { value!(svc.glog) } else { value!(svc.console_as_output, console) };
             if value!(svc.input_process, input, ar, i_key, state, delta) != 0 {
                 // Input system handled it.
                 return Ok(1);
@@ -857,7 +882,11 @@ pub(crate) unsafe fn key_core(
         return Ok(false);
     }
     #[repr(C)]
-    struct Params { key: u8, _pad: [u8; 3], result: u32 }
+    struct Params {
+        key: u8,
+        _pad: [u8; 3],
+        result: u32,
+    }
     let mut params = Params { key: key as u8, _pad: [0; 3], result: 0 };
     let object = console.cast::<UObject>();
     let class: *mut hp2_abi::engine::generated::UClass = unsafe { (*object).class.cast() };
@@ -867,9 +896,13 @@ pub(crate) unsafe fn key_core(
     let name = access.intern_str("KeyType", FindName::Find)?;
     let function = unsafe { access.find_object_function_by_name(object, name, false)? };
     if function.is_null() {
-        return Err(hp2_core::core_access::RuntimeError::new("Canonical Console KeyType function is missing"));
+        return Err(hp2_core::core_access::RuntimeError::new(
+            "Canonical Console KeyType function is missing",
+        ));
     }
-    unsafe { access.execute_event(object, function, (&mut params as *mut Params).cast(), ptr::null_mut())?; }
+    unsafe {
+        access.execute_event(object, function, (&mut params as *mut Params).cast(), ptr::null_mut())?;
+    }
     Ok(params.result != 0)
 }
 
@@ -904,9 +937,7 @@ pub(crate) unsafe fn input_event_core(
                     while !class.is_null() {
                         let name = i32::from_ne_bytes(unsafe { (*class.cast::<UObject>()).name });
                         let text = access.name_text(name)?;
-                        if ascii_name_eq(&text, "UnrealQuitMenu")
-                            || ascii_name_eq(&text, "UnrealYesNoMenu")
-                        {
+                        if ascii_name_eq(&text, "UnrealQuitMenu") || ascii_name_eq(&text, "UnrealYesNoMenu") {
                             found = true;
                             break;
                         }
@@ -922,10 +953,19 @@ pub(crate) unsafe fn input_event_core(
         input_route_with(
             state,
             || {
-                if console.is_null() { return Ok(false); }
-                if crate::ui_mirror::key_event(access, console.cast(), key, state)? { return Ok(true); }
+                if console.is_null() {
+                    return Ok(false);
+                }
+                if crate::ui_mirror::key_event(access, console.cast(), key, state)? {
+                    return Ok(true);
+                }
                 #[repr(C)]
-                struct Params { key: u8, state: u8, delta: f32, result: u32 }
+                struct Params {
+                    key: u8,
+                    state: u8,
+                    delta: f32,
+                    result: u32,
+                }
                 let mut params = Params { key: key as u8, state: state as u8, delta, result: 0 };
                 let object = console.cast::<UObject>();
                 let class = (*object).class.cast::<hp2_abi::engine::generated::UStruct>();
@@ -935,23 +975,33 @@ pub(crate) unsafe fn input_event_core(
                 let name = access.intern_str("KeyEvent", FindName::Find)?;
                 let function = access.find_object_function_by_name(object, name, false)?;
                 if function.is_null() {
-                    return Err(hp2_core::core_access::RuntimeError::new("Canonical Console KeyEvent function is missing"));
+                    return Err(hp2_core::core_access::RuntimeError::new(
+                        "Canonical Console KeyEvent function is missing",
+                    ));
                 }
-                let _frontend_escape = crate::retail_frontend::install_escape_input(access, object, key, state)?;
+                let _frontend_escape =
+                    crate::retail_frontend::install_escape_input(access, object, key, state)?;
                 if key == 27 {
                     trace_console_ui(access, object, state, "before");
                 }
-                access.execute_event(object, function, (&mut params as *mut Params).cast(), ptr::null_mut())?;
+                access.execute_event(
+                    object,
+                    function,
+                    (&mut params as *mut Params).cast(),
+                    ptr::null_mut(),
+                )?;
                 if key == 27 {
                     trace_console_ui(access, object, state, "after");
                 }
                 Ok(params.result != 0)
             },
             || Ok(!input.is_null() && crate::input::pre_process(input, key, state) != 0),
-            || if input.is_null() {
-                Ok(false)
-            } else {
-                run_core_input(access, viewport, input, key, state, delta)
+            || {
+                if input.is_null() {
+                    Ok(false)
+                } else {
+                    run_core_input(access, viewport, input, key, state, delta)
+                }
             },
         )
     }
@@ -987,11 +1037,8 @@ unsafe fn trace_console_ui(
         } else {
             ptr::null_mut()
         };
-        let current = if live(access, book) {
-            unsafe { object(access, book, "curPage")? }
-        } else {
-            ptr::null_mut()
-        };
+        let current =
+            if live(access, book) { unsafe { object(access, book, "curPage")? } } else { ptr::null_mut() };
         let name = access.intern_str("PostRender", FindName::Find)?;
         let post_render = unsafe { access.find_object_function_by_name(console, name, false)? };
         let post_owner = if post_render.is_null() {
@@ -1035,7 +1082,9 @@ unsafe fn reflected_object(
 ) -> hp2_core::core_access::RuntimeResult<*mut hp2_abi::engine::generated::UObject> {
     use hp2_abi::engine::generated::{UClass, UProperty};
     use hp2_core::name_owner::FindName;
-    if object.is_null() { return Ok(ptr::null_mut()); }
+    if object.is_null() {
+        return Ok(ptr::null_mut());
+    }
     let class = unsafe { (*object).class.cast::<UClass>() };
     if class.is_null() {
         return Err(hp2_core::core_access::RuntimeError::new("Canonical input object has no UClass"));
@@ -1044,11 +1093,15 @@ unsafe fn reflected_object(
     let property_class = access.native_class("ObjectProperty")?;
     let property = unsafe { access.find_field(class.cast(), field_name, property_class) }.cast::<UProperty>();
     if property.is_null() {
-        return Err(hp2_core::core_access::RuntimeError::new("Canonical input object property is missing").with_context(name));
+        return Err(hp2_core::core_access::RuntimeError::new("Canonical input object property is missing")
+            .with_context(name));
     }
     let offset = unsafe { (*property).offset };
     if offset < 0 {
-        return Err(hp2_core::core_access::RuntimeError::new("Canonical input object property has a negative offset").with_context(name));
+        return Err(hp2_core::core_access::RuntimeError::new(
+            "Canonical input object property has a negative offset",
+        )
+        .with_context(name));
     }
     Ok(unsafe { ptr::read_unaligned(object.cast::<u8>().add(offset as usize).cast()) })
 }
@@ -1060,14 +1113,18 @@ unsafe fn run_core_input(
     key: i32,
     state: i32,
     delta: f32,
-) -> hp2_core::core_access::RuntimeResult<bool> { unsafe {
-    let category = access.intern_str("Log", hp2_core::name_owner::FindName::Find)?;
-    let mut output = |message: &[u32]| access.emit_log(category, message);
-    Ok(crate::input_owner::process(access, input, key, state, delta, &mut output)? != 0)
-}}
+) -> hp2_core::core_access::RuntimeResult<bool> {
+    unsafe {
+        let category = access.intern_str("Log", hp2_core::name_owner::FindName::Find)?;
+        let mut output = |message: &[u32]| access.emit_log(category, message);
+        Ok(crate::input_owner::process(access, input, key, state, delta, &mut output)? != 0)
+    }
+}
 
 fn remap_yes_no_key(key: i32, found_menu: bool, upper_key: Option<u32>) -> i32 {
-    if !found_menu { return key; }
+    if !found_menu {
+        return key;
+    }
     match upper_key {
         Some(key) if key == YES_KEY.load(Ordering::Relaxed) => IK_Y,
         Some(key) if key == NO_KEY.load(Ordering::Relaxed) => IK_N,
@@ -1078,10 +1135,10 @@ fn remap_yes_no_key(key: i32, found_menu: bool, upper_key: Option<u32>) -> i32 {
 fn ascii_name_eq(text: &[u32], expected: &str) -> bool {
     text.len() == expected.len()
         && text.iter().zip(expected.bytes()).all(|(left, right)| {
-            hp2_core::name::to_upper(*left as hp2_core::ansi::Tchar) == hp2_core::name::to_upper(right as hp2_core::ansi::Tchar)
+            hp2_core::name::to_upper(*left as hp2_core::ansi::Tchar)
+                == hp2_core::name::to_upper(right as hp2_core::ansi::Tchar)
         })
 }
-
 
 /// `UServerCommandlet::Main(Parms)` (`UnEngine.cpp:346-394`). `Parms` is
 /// unused in the original and not passed. Returns `INT`.
@@ -1099,13 +1156,7 @@ pub unsafe fn commandlet_main(svc: &Hp2UEngineServices) -> Result<i32, i32> {
         call!(svc.engine_init, engine);
         call!(svc.set_is_running, 1);
         let old_time = value!(svc.app_seconds);
-        let mut frame = CommandletFrame {
-            svc,
-            engine,
-            old_time,
-            second_start_time: old_time,
-            tick_count: 0,
-        };
+        let mut frame = CommandletFrame { svc, engine, old_time, second_start_time: old_time, tick_count: 0 };
         let context = (&raw mut frame).cast();
         while value!(svc.is_running) != 0 && value!(svc.is_requesting_exit) == 0 {
             call!(svc.commandlet_scope, context, 0);
@@ -1135,22 +1186,13 @@ pub unsafe fn commandlet_scope(context: *mut c_void, entry: u32) -> Result<(), i
         let engine = (*frame).engine;
         if entry == 0 {
             let new_time = value!(svc.app_seconds);
-            call!(
-                svc.engine_tick,
-                engine,
-                value!(svc.ftime_sub, new_time, (*frame).old_time)
-            );
+            call!(svc.engine_tick, engine, value!(svc.ftime_sub, new_time, (*frame).old_time));
             (*frame).old_time = new_time;
             (*frame).tick_count = (*frame).tick_count.wrapping_add(1);
             let since_second = value!(svc.ftime_sub, (*frame).old_time, (*frame).second_start_time);
             if since_second > 1.0 {
-                let denominator =
-                    value!(svc.ftime_sub, (*frame).old_time, (*frame).second_start_time);
-                call!(
-                    svc.set_current_tick_rate,
-                    engine,
-                    (*frame).tick_count as f32 / denominator
-                );
+                let denominator = value!(svc.ftime_sub, (*frame).old_time, (*frame).second_start_time);
+                call!(svc.set_current_tick_rate, engine, (*frame).tick_count as f32 / denominator);
                 (*frame).second_start_time = (*frame).old_time;
                 (*frame).tick_count = 0;
             }

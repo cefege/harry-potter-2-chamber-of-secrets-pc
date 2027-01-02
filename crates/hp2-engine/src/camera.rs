@@ -56,11 +56,9 @@ pub const LINE_PRE_TRANSFORMED: u32 = 4;
 #[repr(C)]
 pub struct CameraServices {
     /// `URenderDevice::SetSceneNode(Frame)` (virtual).
-    pub render_dev_set_scene_node:
-        unsafe extern "C" fn(render_dev: *mut c_void, frame: *mut c_void) -> i32,
+    pub render_dev_set_scene_node: unsafe extern "C" fn(render_dev: *mut c_void, frame: *mut c_void) -> i32,
     /// `ParseCommand(&cursor, token)`; advances `cursor` on match.
-    pub parse_command:
-        unsafe extern "C" fn(cursor: *mut c_void, token: *const c_void, out: *mut i32) -> i32,
+    pub parse_command: unsafe extern "C" fn(cursor: *mut c_void, token: *const c_void, out: *mut i32) -> i32,
     /// `ParseToken(cursor, buf, len, 0)`.
     pub parse_token:
         unsafe extern "C" fn(cursor: *mut c_void, buf: *mut c_void, len: i32, out: *mut i32) -> i32,
@@ -83,21 +81,17 @@ pub struct CameraServices {
     /// `CreateFileWriter(path)`.
     pub create_file_writer: unsafe extern "C" fn(path: *const c_void, out: *mut *mut c_void) -> i32,
     /// `CreateFileWriter(*(GSys->SaveSlotPath * file))`.
-    pub create_slot_file_writer:
-        unsafe extern "C" fn(file: *const c_void, out: *mut *mut c_void) -> i32,
+    pub create_slot_file_writer: unsafe extern "C" fn(file: *const c_void, out: *mut *mut c_void) -> i32,
     /// `CreateFileWriter(*(FString(appUserDir()) * file))`.
-    pub create_user_dir_file_writer:
-        unsafe extern "C" fn(file: *const c_void, out: *mut *mut c_void) -> i32,
+    pub create_user_dir_file_writer: unsafe extern "C" fn(file: *const c_void, out: *mut *mut c_void) -> i32,
     /// `Ar->Serialize(data, count)`.
-    pub archive_serialize:
-        unsafe extern "C" fn(ar: *mut c_void, data: *const c_void, count: i32) -> i32,
+    pub archive_serialize: unsafe extern "C" fn(ar: *mut c_void, data: *const c_void, count: i32) -> i32,
     /// `delete Ar`.
     pub archive_delete: unsafe extern "C" fn(ar: *mut c_void) -> i32,
     /// `Ar.Logf(fmt)`.
     pub log_format: unsafe extern "C" fn(ar: *mut c_void, fmt: *const c_void) -> i32,
     /// `Ar.Logf(fmt, str)`.
-    pub log_str:
-        unsafe extern "C" fn(ar: *mut c_void, fmt: *const c_void, arg: *const c_void) -> i32,
+    pub log_str: unsafe extern "C" fn(ar: *mut c_void, fmt: *const c_void, arg: *const c_void) -> i32,
     /// `Ar.Logf(fmt, int)`.
     pub log_int: unsafe extern "C" fn(ar: *mut c_void, fmt: *const c_void, arg: i32) -> i32,
     /// `Ar.Logf(NAME_ExecWarning, fmt, str)`.
@@ -150,12 +144,8 @@ pub struct CameraServices {
     /// Checked `HitSizes.Pop()`, publishing the size only on success.
     pub viewport_hit_sizes_pop: unsafe extern "C" fn(viewport: *mut c_void, size: *mut i32) -> i32,
     /// `Input->Exec(cmd, ar)` (virtual).
-    pub input_exec: unsafe extern "C" fn(
-        input: *mut c_void,
-        cmd: *const c_void,
-        ar: *mut c_void,
-        out: *mut i32,
-    ) -> i32,
+    pub input_exec:
+        unsafe extern "C" fn(input: *mut c_void, cmd: *const c_void, ar: *mut c_void, out: *mut i32) -> i32,
     /// `Input->ReadInput(delta, *GLog)` (virtual).
     pub input_read_input: unsafe extern "C" fn(input: *mut c_void, delta: f32) -> i32,
     /// `RenDev->Exec(cmd, ar)` (virtual; reaches the base shell for plain devices).
@@ -166,8 +156,7 @@ pub struct CameraServices {
         out: *mut i32,
     ) -> i32,
     /// `RenDev->ReadPixels(dest)` (virtual).
-    pub render_dev_read_pixels:
-        unsafe extern "C" fn(render_dev: *mut c_void, dest: *mut c_void) -> i32,
+    pub render_dev_read_pixels: unsafe extern "C" fn(render_dev: *mut c_void, dest: *mut c_void) -> i32,
     /// `RenDev->Lock(FlashScale, FlashFog, ScreenClear, flags, HitData, HitSize)` (virtual).
     pub render_dev_lock: unsafe extern "C" fn(
         render_dev: *mut c_void,
@@ -184,8 +173,7 @@ pub struct CameraServices {
     pub render_dev_push_hit:
         unsafe extern "C" fn(render_dev: *mut c_void, hit: *const c_void, size: i32) -> i32,
     /// Checked `RenDev->PopHit(size, force)` (virtual).
-    pub render_dev_pop_hit:
-        unsafe extern "C" fn(render_dev: *mut c_void, size: i32, force: i32) -> i32,
+    pub render_dev_pop_hit: unsafe extern "C" fn(render_dev: *mut c_void, size: i32, force: i32) -> i32,
     /// `DetailTextures ^= 1; SaveConfig();`.
     pub render_dev_toggle_detail_textures: unsafe extern "C" fn(render_dev: *mut c_void) -> i32,
     /// `URL.HasOption("LAN")` on the connection's URL (NETSPEED/LANSPEED).
@@ -193,8 +181,7 @@ pub struct CameraServices {
     /// `conn->Logf(fmt)`.
     pub connection_logf_format: unsafe extern "C" fn(conn: *mut c_void, fmt: *const c_void) -> i32,
     /// `conn->Logf(fmt, int)`.
-    pub connection_logf_int:
-        unsafe extern "C" fn(conn: *mut c_void, fmt: *const c_void, arg: i32) -> i32,
+    pub connection_logf_int: unsafe extern "C" fn(conn: *mut c_void, fmt: *const c_void, arg: i32) -> i32,
     /// `GetDefault<UPlayer>()->ConfiguredInternetSpeed = rate; SaveConfig();`.
     pub player_set_configured_internet_speed: unsafe extern "C" fn(rate: i32) -> i32,
     /// `ImportObject<UTextBuffer>(GetTransientPackage(), NAME_None, 0, file)`; may be null.
@@ -228,8 +215,7 @@ pub struct CameraServices {
     /// Add `viewport` to its outer `UClient::Viewports`.
     pub viewport_register: unsafe extern "C" fn(viewport: *mut c_void) -> i32,
     /// Construct and initialize the configured `UCanvas`; publishes it through `out`.
-    pub viewport_create_canvas:
-        unsafe extern "C" fn(viewport: *mut c_void, out: *mut *mut c_void) -> i32,
+    pub viewport_create_canvas: unsafe extern "C" fn(viewport: *mut c_void, out: *mut *mut c_void) -> i32,
     /// Construct the configured `UInput`; publishes it through `out`.
     pub viewport_create_input: unsafe extern "C" fn(out: *mut *mut c_void) -> i32,
     /// Assign `LastUpdateTime = appSeconds()`.
@@ -281,12 +267,7 @@ pub fn transpose(c: &FCoords) -> FCoords {
 /// `FPlane(InBase, InNormal)` (UnMath.h:1012): `W = InBase | InNormal`.
 #[inline]
 fn plane_from_base_normal(base: FVector, normal: FVector) -> FPlane {
-    FPlane {
-        x: normal.x,
-        y: normal.y,
-        z: normal.z,
-        w: prim::dot(base, normal),
-    }
+    FPlane { x: normal.x, y: normal.y, z: normal.z, w: prim::dot(base, normal) }
 }
 
 /// `FSceneNode::ComputeRenderCoords(Location, Rotation)` (UnCamera.cpp:327-339).
@@ -343,10 +324,7 @@ pub unsafe fn compute_render_coords_with(
                 let mut v = math::VIEW_COORDS;
                 let sin = |i: i32| math::sin_tab_inline(i, math::trig_table());
                 let cos = |i: i32| math::cos_tab_inline(i, math::trig_table());
-                let trig = Trig {
-                    sin: &sin,
-                    cos: &cos,
-                };
+                let trig = Trig { sin: &sin, cos: &cos };
                 coords::div_rot(&mut v, rotation, &trig);
                 v
             }
@@ -367,10 +345,7 @@ pub unsafe fn compute_render_coords_with(
 pub unsafe fn compute_render_size(svc: &CameraServices, frame: *mut FSceneNode) -> Res<()> {
     unsafe {
         compute_render_size_with(frame, |viewport, frame| {
-            let status = (svc.render_dev_set_scene_node)(
-                (*viewport).ren_dev,
-                frame.cast::<c_void>(),
-            );
+            let status = (svc.render_dev_set_scene_node)((*viewport).ren_dev, frame.cast::<c_void>());
             if status == 0 { Ok(()) } else { Err(-status) }
         })
     }
@@ -397,21 +372,15 @@ pub unsafe fn compute_render_size_with(
         let fy15 = (fy + 1.0001) * 0.5;
         let mut effective_fov = (*actor).base.fov_angle;
         if !is_ortho(&*actor) {
-            let maintain_vertical =
-                i32::from((*(*vp).outer.cast::<UClient>()).maintain_vertical_fov());
-            effective_fov =
-                get_effective_fov_angle(effective_fov, (*node).x, (*node).y, maintain_vertical);
+            let maintain_vertical = i32::from((*(*vp).outer.cast::<UClient>()).maintain_vertical_fov());
+            effective_fov = get_effective_fov_angle(effective_fov, (*node).x, (*node).y, maintain_vertical);
         }
         // `0.5f*FX / appTan(EffectiveFovAngle*PI/360.f)`: float divided by a double
         // `appTan`, narrowed to the FLOAT `Proj.Z`.
         let tan = f64::from((effective_fov * PI_F32) / 360.0).tan();
         let proj_z = (f64::from(0.5 * fx) / tan) as f32;
         // `0.5f - 0.5f*FX` contracts to one fused multiply-subtract.
-        let proj = v3(
-            (-0.5f32).mul_add(fx, 0.5),
-            (-0.5f32).mul_add(fy, 0.5),
-            proj_z,
-        );
+        let proj = v3((-0.5f32).mul_add(fx, 0.5), (-0.5f32).mul_add(fy, 0.5), proj_z);
         let r_proj = v3(1.0 / proj.x, 1.0 / proj.y, 1.0 / proj.z);
         let zoom = (*actor).base.ortho_zoom / (fx * 15.0);
         let prj_xm = (0.0 - fx2) * (-r_proj.z);
@@ -424,12 +393,7 @@ pub unsafe fn compute_render_size_with(
         let uncoords = (*node).uncoords;
         let origin = (*node).coords.origin;
         let mut view_sides = [v3(0.0, 0.0, 0.0); 4];
-        let mut view_planes = [FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        }; 4];
+        let mut view_planes = [FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }; 4];
         for i in 0..2 {
             for j in 0..2 {
                 view_sides[i * 2 + j] = prim::transform_vector(
@@ -439,17 +403,11 @@ pub unsafe fn compute_render_size_with(
             }
             view_planes[i] = plane_from_base_normal(
                 origin,
-                prim::transform_vector(
-                    vec::unsafe_normal(v3(0.0, signs[i] / fy2, 1.0 / proj.z)),
-                    &uncoords,
-                ),
+                prim::transform_vector(vec::unsafe_normal(v3(0.0, signs[i] / fy2, 1.0 / proj.z)), &uncoords),
             );
             view_planes[i + 2] = plane_from_base_normal(
                 origin,
-                prim::transform_vector(
-                    vec::unsafe_normal(v3(signs[i] / fx2, 0.0, 1.0 / proj.z)),
-                    &uncoords,
-                ),
+                prim::transform_vector(vec::unsafe_normal(v3(signs[i] / fx2, 0.0, 1.0 / proj.z)), &uncoords),
             );
         }
 
@@ -492,34 +450,16 @@ impl CameraLinePlan {
         Self {
             kind: 0,
             flags: 0,
-            p1: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            p2: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            p1: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            p2: FVector { x: 0.0, y: 0.0, z: 0.0 },
         }
     }
 }
 
 /// `URenderDevice::Draw2DClippedLine` clipping policy, without device dispatch.
-pub fn plan_2d_clipped_line(
-    frame: &FSceneNode,
-    line_flags: u32,
-    p1: FVector,
-    p2: FVector,
-) -> CameraLinePlan {
+pub fn plan_2d_clipped_line(frame: &FSceneNode, line_flags: u32, p1: FVector, p2: FVector) -> CameraLinePlan {
     match clip_2d_line(frame.fx, frame.fy, p1, p2) {
-        Some((p1, p2)) => CameraLinePlan {
-            kind: 1,
-            flags: line_flags,
-            p1,
-            p2,
-        },
+        Some((p1, p2)) => CameraLinePlan { kind: 1, flags: line_flags, p1, p2 },
         None => CameraLinePlan::none(),
     }
 }

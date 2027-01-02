@@ -6,13 +6,16 @@
 //! level, actor, connection and channel records.
 
 use hp2_abi::engine::generated::{
-    AActor, UActorChannel, UChannel, UClient, UGameEngine, ULevel,
-    UNetConnection, UNetDriver, UObject, UViewport, FActorChannelMapPair, FCheckResult,
+    AActor, FActorChannelMapPair, FCheckResult, UActorChannel, UChannel, UClient, UGameEngine, ULevel,
+    UNetConnection, UNetDriver, UObject, UViewport,
 };
 use hp2_abi::render_span::FMemMark;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
-use std::{ffi::{c_void, CStr}, ptr};
+use std::{
+    ffi::{CStr, c_void},
+    ptr,
+};
 
 use crate::lev_tic::{ActorPriority, sort_priority_ptrs};
 use crate::lev_tic_net::LevelTickNetOps;
@@ -80,7 +83,11 @@ impl CoreLevelTickNetOps<'_> {
         };
         let value = unsafe { slot.read_unaligned() };
         unsafe {
-            slot.write_unaligned(if unclock { value.wrapping_add(cycles) } else { value.wrapping_sub(cycles) });
+            slot.write_unaligned(if unclock {
+                value.wrapping_add(cycles)
+            } else {
+                value.wrapping_sub(cycles)
+            });
         }
     }
 }
@@ -108,24 +115,18 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
             return Err(RuntimeError::new("ReplicatePlayerChannels connection is null"));
         }
         let map = unsafe { ptr::addr_of!((*connection).actor_channels).read_unaligned() };
-        if map.pairs.num < 0 || map.pairs.max < map.pairs.num
+        if map.pairs.num < 0
+            || map.pairs.max < map.pairs.num
             || (map.pairs.num > 0 && map.pairs.data.is_null())
         {
             return Err(RuntimeError::new("Invalid canonical ActorChannels"));
         }
-        let mut iterator = CoreActorChannelIterator {
-            pairs: map.pairs.data.cast(),
-            index: 0,
-            count: map.pairs.num,
-        };
+        let mut iterator =
+            CoreActorChannelIterator { pairs: map.pairs.data.cast(), index: 0, count: map.pairs.num };
         let pointer = (&mut iterator as *mut CoreActorChannelIterator).cast::<c_void>();
         unsafe { crate::lev_tic_net::replicate_player_channels_body_with(self, pointer) }
     }
-    unsafe fn server_tick_client(
-        &self,
-        level: *mut c_void,
-        connection: *mut c_void,
-    ) -> RuntimeResult<i32> {
+    unsafe fn server_tick_client(&self, level: *mut c_void, connection: *mut c_void) -> RuntimeResult<i32> {
         unsafe { crate::lev_tic_net::server_tick_client_with(self, level, connection) }
     }
     unsafe fn server_tick_client_scoped(
@@ -257,7 +258,9 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         if conn.is_null() {
             return Err(RuntimeError::new("Null canonical UNetConnection"));
         }
-        Ok(i64::from_ne_bytes(unsafe { ptr::addr_of!((*conn.cast::<UNetConnection>()).last_receive_time).read_unaligned() }))
+        Ok(i64::from_ne_bytes(unsafe {
+            ptr::addr_of!((*conn.cast::<UNetConnection>()).last_receive_time).read_unaligned()
+        }))
     }
     unsafe fn conn_inc_tick_count(&self, conn: *mut c_void) -> RuntimeResult<i32> {
         let slot = unsafe { ptr::addr_of_mut!((*conn.cast::<UNetConnection>()).tick_count) };
@@ -266,9 +269,8 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         Ok(value)
     }
     unsafe fn conn_sent_temp_count(&self, conn: *mut c_void) -> RuntimeResult<i32> {
-        let temporaries = unsafe {
-            ptr::addr_of!((*conn.cast::<UNetConnection>()).sent_temporaries).read_unaligned()
-        };
+        let temporaries =
+            unsafe { ptr::addr_of!((*conn.cast::<UNetConnection>()).sent_temporaries).read_unaligned() };
         if temporaries.num < 0 || (temporaries.num > 0 && temporaries.data.is_null()) {
             return Err(RuntimeError::new("Invalid canonical SentTemporaries"));
         }
@@ -280,15 +282,12 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         index: i32,
         net_tag: i32,
     ) -> RuntimeResult<()> {
-        let temporaries = unsafe {
-            ptr::addr_of!((*conn.cast::<UNetConnection>()).sent_temporaries).read_unaligned()
-        };
+        let temporaries =
+            unsafe { ptr::addr_of!((*conn.cast::<UNetConnection>()).sent_temporaries).read_unaligned() };
         if index < 0 || index >= temporaries.num || temporaries.data.is_null() {
             return Err(RuntimeError::new("SentTemporaries index is out of range"));
         }
-        let actor = unsafe {
-            temporaries.data.cast::<*mut AActor>().add(index as usize).read_unaligned()
-        };
+        let actor = unsafe { temporaries.data.cast::<*mut AActor>().add(index as usize).read_unaligned() };
         if !actor.is_null() {
             unsafe { ptr::addr_of_mut!((*actor).net_tag).write_unaligned(net_tag) };
         }
@@ -306,12 +305,17 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         let mut params = crate::game_draw_owner::PlayerCalcViewParams {
             view_actor: viewer.cast(),
             camera_location: unsafe { ptr::read_unaligned(location.cast::<hp2_abi::FVector>()) },
-            camera_rotation: unsafe { ptr::read_unaligned(rotation.cast::<hp2_abi::engine::generated::FRotator>()) },
+            camera_rotation: unsafe {
+                ptr::read_unaligned(rotation.cast::<hp2_abi::engine::generated::FRotator>())
+            },
         };
         unsafe {
             crate::game_draw_owner::player_calc_view_params(self.access, viewer.cast(), &mut params)?;
             ptr::write_unaligned(location.cast::<hp2_abi::FVector>(), params.camera_location);
-            ptr::write_unaligned(rotation.cast::<hp2_abi::engine::generated::FRotator>(), params.camera_rotation);
+            ptr::write_unaligned(
+                rotation.cast::<hp2_abi::engine::generated::FRotator>(),
+                params.camera_rotation,
+            );
         }
         Ok(params.view_actor.cast())
     }
@@ -354,7 +358,9 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         unsafe { crate::level_owner::actor_count(level.cast::<ULevel>()) }
     }
     unsafe fn conn_last_rep_time(&self, conn: *mut c_void) -> RuntimeResult<i64> {
-        Ok(i64::from_ne_bytes(unsafe { ptr::addr_of!((*conn.cast::<UNetConnection>()).last_rep_time).read_unaligned() }))
+        Ok(i64::from_ne_bytes(unsafe {
+            ptr::addr_of!((*conn.cast::<UNetConnection>()).last_rep_time).read_unaligned()
+        }))
     }
     unsafe fn level_actor(&self, level: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> {
         let count = unsafe { crate::level_owner::actor_count(level.cast::<ULevel>())? };
@@ -374,14 +380,11 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         // `AActor::CheckRecentChanges` returns 0; `AInventory::CheckRecentChanges` returns 1.
         Ok(i32::from(self.class_is(actor, "Engine.Inventory")?))
     }
-    unsafe fn conn_actor_channel(
-        &self,
-        conn: *mut c_void,
-        actor: *mut c_void,
-    ) -> RuntimeResult<*mut c_void> {
+    unsafe fn conn_actor_channel(&self, conn: *mut c_void, actor: *mut c_void) -> RuntimeResult<*mut c_void> {
         Ok(unsafe {
             crate::network_owner::actor_channel(conn.cast::<UNetConnection>(), actor.cast::<AActor>())?
-        }.cast())
+        }
+        .cast())
     }
     unsafe fn channel_recent_count(&self, channel: *mut c_void) -> RuntimeResult<i32> {
         Ok(unsafe { ptr::addr_of!((*channel.cast::<UActorChannel>()).recent).read_unaligned() }.num)
@@ -396,10 +399,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
     ) -> RuntimeResult<i32> {
         if self.class_is(actor, "Engine.Inventory")? {
             Ok(unsafe {
-                crate::actor_rep::inventory_no_variables_to_replicate(
-                    actor.cast(),
-                    old_version.cast(),
-                )
+                crate::actor_rep::inventory_no_variables_to_replicate(actor.cast(), old_version.cast())
             } as i32)
         } else {
             Ok(0)
@@ -419,7 +419,9 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
     }
     unsafe fn actor_class_default_life_span(&self, actor: *mut c_void) -> RuntimeResult<f32> {
         let class = unsafe { ptr::addr_of!((*actor.cast::<UObject>()).class).read_unaligned() };
-        let defaults = unsafe { self.access.default_object(class.cast::<hp2_abi::engine::generated::UClass>())? }.cast::<AActor>();
+        let defaults =
+            unsafe { self.access.default_object(class.cast::<hp2_abi::engine::generated::UClass>())? }
+                .cast::<AActor>();
         Ok(unsafe { ptr::addr_of!((*defaults).life_span).read_unaligned() })
     }
     unsafe fn conn_set_last_rep_time(&self, conn: *mut c_void, time: i64) -> RuntimeResult<()> {
@@ -427,11 +429,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         unsafe { slot.write_unaligned(time.to_ne_bytes()) };
         Ok(())
     }
-    unsafe fn sort_priorities(
-        &self,
-        actors: *mut *mut ActorPriority,
-        count: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn sort_priorities(&self, actors: *mut *mut ActorPriority, count: i32) -> RuntimeResult<()> {
         if count < 0 || (count > 0 && actors.is_null()) {
             return Err(RuntimeError::new("Invalid canonical priority list"));
         }
@@ -443,7 +441,9 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         Ok(())
     }
     unsafe fn channel_relevant_time(&self, channel: *mut c_void) -> RuntimeResult<i64> {
-        Ok(i64::from_ne_bytes(unsafe { ptr::addr_of!((*channel.cast::<UActorChannel>()).relevant_time).read_unaligned() }))
+        Ok(i64::from_ne_bytes(unsafe {
+            ptr::addr_of!((*channel.cast::<UActorChannel>()).relevant_time).read_unaligned()
+        }))
     }
     unsafe fn driver_relevant_timeout(&self, driver: *mut c_void) -> RuntimeResult<f32> {
         Ok(unsafe { ptr::addr_of!((*driver.cast::<UNetDriver>()).relevant_timeout).read_unaligned() })
@@ -459,11 +459,15 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         conn: *mut c_void,
         actor: *mut c_void,
     ) -> RuntimeResult<i32> {
-        let package_map = unsafe {
-            ptr::addr_of!((*conn.cast::<UNetConnection>()).package_map).read_unaligned()
-        };
+        let package_map =
+            unsafe { ptr::addr_of!((*conn.cast::<UNetConnection>()).package_map).read_unaligned() };
         let class = unsafe { ptr::addr_of!((*actor.cast::<UObject>()).class).read_unaligned() };
-        unsafe { self.access.package_map_object_to_index(package_map.cast::<hp2_abi::engine::generated::UPackageMap>(), class.cast::<hp2_abi::engine::generated::UObject>()) }
+        unsafe {
+            self.access.package_map_object_to_index(
+                package_map.cast::<hp2_abi::engine::generated::UPackageMap>(),
+                class.cast::<hp2_abi::engine::generated::UObject>(),
+            )
+        }
     }
     unsafe fn conn_create_actor_channel(&self, conn: *mut c_void) -> RuntimeResult<*mut c_void> {
         let channel = unsafe {
@@ -477,60 +481,36 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         };
         Ok(channel.cast())
     }
-    unsafe fn conn_set_channel_actor(
-        &self,
-        channel: *mut c_void,
-        actor: *mut c_void,
-    ) -> RuntimeResult<()> {
+    unsafe fn conn_set_channel_actor(&self, channel: *mut c_void, actor: *mut c_void) -> RuntimeResult<()> {
         unsafe {
-            crate::actor_channel_owner::set_actor(
-                self.access,
-                channel.cast::<UActorChannel>(),
-                actor.cast(),
-            )
+            crate::actor_channel_owner::set_actor(self.access, channel.cast::<UActorChannel>(), actor.cast())
         }
     }
     unsafe fn level_app_frand(&self) -> RuntimeResult<f32> {
         Ok(self.access.rand() as f32 / hp2_core::ansi_trace::RAND_MAX as f32)
     }
-    unsafe fn channel_is_net_ready(
-        &self,
-        channel: *mut c_void,
-        saturate: i32,
-    ) -> RuntimeResult<i32> {
+    unsafe fn channel_is_net_ready(&self, channel: *mut c_void, saturate: i32) -> RuntimeResult<i32> {
         unsafe {
-            crate::actor_channel_owner::is_net_ready(
-                self.access,
-                channel.cast::<UActorChannel>(),
-                saturate,
-            )
+            crate::actor_channel_owner::is_net_ready(self.access, channel.cast::<UActorChannel>(), saturate)
         }
     }
     unsafe fn channel_replicate_actor(&self, channel: *mut c_void) -> RuntimeResult<()> {
-        unsafe {
-            crate::actor_channel_owner::replicate_actor(self.access, channel.cast::<UActorChannel>())
-        }
+        unsafe { crate::actor_channel_owner::replicate_actor(self.access, channel.cast::<UActorChannel>()) }
     }
     unsafe fn channel_close(&self, channel: *mut c_void) -> RuntimeResult<()> {
         unsafe { crate::channel_owner::close(self.access, channel.cast::<UChannel>()) }
     }
     unsafe fn driver_client_connection_count(&self, driver: *mut c_void) -> RuntimeResult<i32> {
-        let connections = unsafe {
-            ptr::addr_of!((*driver.cast::<UNetDriver>()).client_connections).read_unaligned()
-        };
+        let connections =
+            unsafe { ptr::addr_of!((*driver.cast::<UNetDriver>()).client_connections).read_unaligned() };
         if connections.num < 0 || (connections.num > 0 && connections.data.is_null()) {
             return Err(RuntimeError::new("Invalid canonical ClientConnections"));
         }
         Ok(connections.num)
     }
-    unsafe fn driver_client_connection(
-        &self,
-        driver: *mut c_void,
-        index: i32,
-    ) -> RuntimeResult<*mut c_void> {
-        let connections = unsafe {
-            ptr::addr_of!((*driver.cast::<UNetDriver>()).client_connections).read_unaligned()
-        };
+    unsafe fn driver_client_connection(&self, driver: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> {
+        let connections =
+            unsafe { ptr::addr_of!((*driver.cast::<UNetDriver>()).client_connections).read_unaligned() };
         if index < 0 || index >= connections.num || connections.data.is_null() {
             return Err(RuntimeError::new("ClientConnections index is out of range"));
         }
@@ -546,34 +526,29 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
     ) -> RuntimeResult<i32> {
         unsafe { self.server_tick_client(level, connection) }
     }
-    unsafe fn level_log_running_net(
-        &self,
-        level: *mut c_void,
-        client_count: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn level_log_running_net(&self, level: *mut c_void, client_count: i32) -> RuntimeResult<()> {
         let level = level.cast::<ULevel>();
         let info = unsafe { crate::package_map_level_owner::level_info(level)? };
         let title = unsafe { ptr::addr_of!((*info).title).read_unaligned() };
         let mut message: Vec<u32> = Vec::new();
         if !title.data.is_null() {
-            let units = unsafe { std::slice::from_raw_parts(title.data.cast::<u32>(), title.num.max(0) as usize) };
+            let units =
+                unsafe { std::slice::from_raw_parts(title.data.cast::<u32>(), title.num.max(0) as usize) };
             message.extend(units.iter().copied().take_while(|unit| *unit != 0));
         }
         message.push(u32::from(b' '));
         let url = unsafe { ptr::addr_of!((*level).base.url).read_unaligned() };
         if !url.map.data.is_null() {
-            let units = unsafe { std::slice::from_raw_parts(url.map.data.cast::<u32>(), url.map.num.max(0) as usize) };
+            let units = unsafe {
+                std::slice::from_raw_parts(url.map.data.cast::<u32>(), url.map.num.max(0) as usize)
+            };
             message.extend(units.iter().copied().take_while(|unit| *unit != 0));
         }
         message.extend(format!(" {client_count}").chars().map(u32::from));
         let category = self.access.intern_str("Log", FindName::Add)?;
         self.access.emit_log(category, &message)
     }
-    unsafe fn level_send_net_stats(
-        &self,
-        level: *mut c_void,
-        updated: i32,
-    ) -> RuntimeResult<()> {
+    unsafe fn level_send_net_stats(&self, level: *mut c_void, updated: i32) -> RuntimeResult<()> {
         unsafe { crate::lev_tic_net::send_net_stats_with(self, level, updated) }
     }
     unsafe fn channel_iterator_valid(&self, iterator: *mut c_void) -> RuntimeResult<i32> {
@@ -592,9 +567,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         if index < 0 || index >= unsafe { (*iterator).count } {
             return Err(RuntimeError::new("Channel iterator index is out of range"));
         }
-        Ok(unsafe {
-            (*iterator).pairs.add(index as usize).read_unaligned().value
-        })
+        Ok(unsafe { (*iterator).pairs.add(index as usize).read_unaligned().value })
     }
     unsafe fn channel_iterator_next(&self, iterator: *mut c_void) -> RuntimeResult<()> {
         let iterator = iterator.cast::<CoreActorChannelIterator>();
@@ -622,9 +595,7 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         Ok(i32::from(self.class_is(actor, class)?))
     }
     unsafe fn conn_user_flags(&self, connection: *mut c_void) -> RuntimeResult<i32> {
-        Ok(unsafe {
-            ptr::addr_of!((*connection.cast::<UNetConnection>()).user_flags).read_unaligned()
-        })
+        Ok(unsafe { ptr::addr_of!((*connection.cast::<UNetConnection>()).user_flags).read_unaligned() })
     }
     unsafe fn conn_send_stats(
         &self,
@@ -642,9 +613,8 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         }
         let driver = unsafe { ptr::addr_of!((*connection).driver).read_unaligned() }.cast::<UNetDriver>();
         if kind == 0 {
-            let connections = unsafe {
-                ptr::addr_of!((*driver).client_connections).read_unaligned()
-            }.num.max(1);
+            let connections =
+                unsafe { ptr::addr_of!((*driver).client_connections).read_unaligned() }.num.max(1);
             let gspc = hp2_core::unix_clock::seconds_per_cycle();
             let actor_cycles = unsafe { ptr::addr_of!((*level).actor_tick_cycles).read_unaligned() };
             let net_cycles = unsafe { ptr::addr_of!((*level).net_tick_cycles).read_unaligned() };
@@ -674,7 +644,9 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         Ok(unsafe { ptr::addr_of!((*driver.cast::<UNetDriver>()).spawn_priority_seconds).read_unaligned() })
     }
     unsafe fn channel_last_update_time(&self, channel: *mut c_void) -> RuntimeResult<i64> {
-        Ok(i64::from_ne_bytes(unsafe { ptr::addr_of!((*channel.cast::<UActorChannel>()).last_update_time).read_unaligned() }))
+        Ok(i64::from_ne_bytes(unsafe {
+            ptr::addr_of!((*channel.cast::<UActorChannel>()).last_update_time).read_unaligned()
+        }))
     }
     unsafe fn actor_net_priority(
         &self,
@@ -706,7 +678,13 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
         }
         let end_v = unsafe { ptr::read_unaligned(end.cast::<hp2_abi::FVector>()) };
         let start_v = unsafe { ptr::read_unaligned(start.cast::<hp2_abi::FVector>()) };
-        Ok(i32::from(unsafe { crate::collision_owner::model_fast_line_check(model.cast::<hp2_abi::engine::generated::UModel>(), end_v, start_v)? }))
+        Ok(i32::from(unsafe {
+            crate::collision_owner::model_fast_line_check(
+                model.cast::<hp2_abi::engine::generated::UModel>(),
+                end_v,
+                start_v,
+            )?
+        }))
     }
     unsafe fn gmath_sin_tab(&self, index: i32) -> RuntimeResult<f32> {
         Ok(hp2_core::math::sin_tab_inline(index, hp2_core::math::trig_table()))
@@ -716,13 +694,8 @@ impl LevelTickNetOps for CoreLevelTickNetOps<'_> {
     }
 }
 
-
 /// `Actor->eventClientMessage(Stats, NAME_None, 0)`.
-unsafe fn client_message(
-    access: CoreAccess<'_>,
-    actor: *mut c_void,
-    text: &str,
-) -> RuntimeResult<()> {
+unsafe fn client_message(access: CoreAccess<'_>, actor: *mut c_void, text: &str) -> RuntimeResult<()> {
     use hp2_abi::engine::generated::{FName, TArrayRaw};
     let mut message: Vec<u32> = text.chars().map(u32::from).collect();
     message.push(0);
@@ -748,9 +721,16 @@ unsafe fn client_message(
     {
         return Err(RuntimeError::new("ClientMessage parameter layout does not match metadata"));
     }
-    unsafe { access.assign_fstring(&mut params.message, &message)?; }
+    unsafe {
+        access.assign_fstring(&mut params.message, &message)?;
+    }
     let result = unsafe {
-        access.execute_event(object, function, (&mut params as *mut ClientMessageParams).cast(), ptr::null_mut())
+        access.execute_event(
+            object,
+            function,
+            (&mut params as *mut ClientMessageParams).cast(),
+            ptr::null_mut(),
+        )
     };
     let destroy = unsafe { access.destroy_owned_fstring(&mut params.message) };
     result.and(destroy)

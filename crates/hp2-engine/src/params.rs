@@ -32,8 +32,7 @@ pub type TChar = hp2_core::ansi::Tchar;
 #[repr(C)]
 pub struct ParamsServices {
     /// `UBOOL Parse(Stream, Match, FLOAT& Value)`. Writes `value` only on success.
-    pub parse_float:
-        unsafe extern "C" fn(stream: *const TChar, matchp: *const TChar, value: *mut f32) -> i32,
+    pub parse_float: unsafe extern "C" fn(stream: *const TChar, matchp: *const TChar, value: *mut f32) -> i32,
     /// `FLOAT appAtof(const TCHAR* Str)`.
     pub app_atof: unsafe extern "C" fn(s: *const TChar) -> f32,
     /// `TCHAR* appStrchr(const TCHAR* String, INT c)`.
@@ -105,11 +104,7 @@ pub unsafe fn get_substring(
 ///
 /// # Safety
 /// `stream` must be NUL-terminated.
-pub unsafe fn get_fvector_stream(
-    svc: &ParamsServices,
-    stream: *const TChar,
-    value: &mut FVector,
-) -> i32 {
+pub unsafe fn get_fvector_stream(svc: &ParamsServices, stream: *const TChar, value: &mut FVector) -> i32 {
     let mut num_vects = 0;
     // Old format.
     // SAFETY: `stream` is NUL-terminated; the match literals are static.

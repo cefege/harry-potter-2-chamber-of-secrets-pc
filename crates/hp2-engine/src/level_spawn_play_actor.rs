@@ -105,7 +105,9 @@ struct NativeBackend<'a> {
 
 impl Backend for NativeBackend<'_> {
     type Error = i32;
-    fn invalid_entry(&self) -> Self::Error { 1 }
+    fn invalid_entry(&self) -> Self::Error {
+        1
+    }
     fn call(&self, op: Op, a: usize, b: usize) -> std::result::Result<usize, i32> {
         let mut out = 0;
         let status = unsafe { (self.services.call)(self.context, op as u32, a, b, &mut out) };
@@ -141,11 +143,7 @@ impl<B: Backend> Policy<'_, B> {
             self.one(Op::PackageMap, connection)?;
         }
         let option = self.get(Op::ClassOption)?;
-        let mut class = if option != 0 {
-            self.one(Op::LoadPlayer, option)?
-        } else {
-            0
-        };
+        let mut class = if option != 0 { self.one(Op::LoadPlayer, option)? } else { 0 };
         if class == 0 {
             class = self.one(Op::LoadPlayer, self.get(Op::DefaultUser)?)?;
         }
@@ -202,10 +200,7 @@ impl<B: Backend> Policy<'_, B> {
     }
     fn accepted(&self) -> std::result::Result<usize, B::Error> {
         let actor = self.get(Op::Actor)?;
-        while self.get(Op::Str)? != 0
-            && self.get(Op::ParseClass)? != 0
-            && self.get(Op::ParseName)? != 0
-        {
+        while self.get(Op::Str)? != 0 && self.get(Op::ParseClass)? != 0 && self.get(Op::ParseName)? != 0 {
             self.get(Op::Incoming)?;
             let mut accept = 0;
             let class = self.get(Op::LoadTravel)?;
@@ -301,9 +296,7 @@ impl<B: Backend> Policy<'_, B> {
     }
     fn properties(&self, actor_index: usize) -> std::result::Result<usize, B::Error> {
         while self.get(Op::IteratorValid)? != 0 {
-            if self.get(Op::PropertyFlags)? & CPF_TRAVEL != 0
-                && self.get(Op::ComparePropertyName)? == 0
-            {
+            if self.get(Op::PropertyFlags)? & CPF_TRAVEL != 0 && self.get(Op::ComparePropertyName)? == 0 {
                 // Element is captured by the native scope with the original INT width.
                 let element = self.get(Op::Element)? as isize;
                 if element < self.get(Op::ArrayDim)? as isize {
@@ -329,11 +322,7 @@ impl<B: Backend> Policy<'_, B> {
     }
 }
 /// Runs one shared spawn-policy continuation with the supplied backend.
-pub fn run_with<B: Backend>(
-    backend: &B,
-    entry: u32,
-    arg: usize,
-) -> std::result::Result<usize, B::Error> {
+pub fn run_with<B: Backend>(backend: &B, entry: u32, arg: usize) -> std::result::Result<usize, B::Error> {
     let policy = Policy { backend };
     match entry {
         0 => policy.root(),

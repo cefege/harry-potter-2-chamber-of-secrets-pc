@@ -184,11 +184,7 @@ impl<O: TravelOps> Policy<'_, O> {
         if self.get(Op::IsInternal)? != 0 && self.get(Op::IsClient)? != 0 {
             return self.scope(8, 0);
         }
-        if self.get(Op::IsInternal)? != 0 {
-            self.scope(9, 0)
-        } else {
-            self.scope(10, 0)
-        }
+        if self.get(Op::IsInternal)? != 0 { self.scope(9, 0) } else { self.scope(10, 0) }
     }
     fn failed(&self) -> TravelResult<O> {
         self.get(Op::LogAbort)?;
@@ -203,8 +199,7 @@ impl<O: TravelOps> Policy<'_, O> {
         self.call(Op::SetLevel, self.get(Op::Entry)?, 0)?;
         self.call(Op::ClearAction, self.get(Op::Level)?, 0)?;
         if self.get(Op::CheckEnabled)? != 0
-            && (self.get(Op::Client)? == 0
-                || self.call(Op::ViewportCount, self.get(Op::Client)?, 0)? == 0)
+            && (self.get(Op::Client)? == 0 || self.call(Op::ViewportCount, self.get(Op::Client)?, 0)? == 0)
         {
             self.get(Op::CheckClient)?;
         }
@@ -221,9 +216,7 @@ impl<O: TravelOps> Policy<'_, O> {
         Ok(1)
     }
     fn pop(&self) -> TravelResult<O> {
-        if self.get(Op::Level)? == 0
-            || self.call(Op::HubDepth, self.get(Op::Level)?, 0)? as i32 <= 0
-        {
+        if self.get(Op::Level)? == 0 || self.call(Op::HubDepth, self.get(Op::Level)?, 0)? as i32 <= 0 {
             return Ok(0);
         }
         // Hub depth is signed, and the guard is strictly >0.
@@ -286,9 +279,7 @@ impl<O: TravelOps> Policy<'_, O> {
         Ok(0)
     }
     fn notify(&self) -> TravelResult<O> {
-        if self.get(Op::Client)? != 0
-            && self.call(Op::ViewportCount, self.get(Op::Client)?, 0)? != 0
-        {
+        if self.get(Op::Client)? != 0 && self.call(Op::ViewportCount, self.get(Op::Client)?, 0)? != 0 {
             let first = self.call(Op::Viewport, self.get(Op::Client)?, 0)?;
             if self.call(Op::Console, first, 0)? != 0 {
                 let first = self.call(Op::Viewport, self.get(Op::Client)?, 0)?;
@@ -298,12 +289,7 @@ impl<O: TravelOps> Policy<'_, O> {
         Ok(0)
     }
     fn fixup(&self) -> TravelResult<O> {
-        if self.call(
-            Op::CompareText,
-            self.call(Op::FullName, self.get(Op::Level)?, 0)?,
-            0,
-        )? == 0
-        {
+        if self.call(Op::CompareText, self.call(Op::FullName, self.get(Op::Level)?, 0)?, 0)? == 0 {
             self.get(Op::LogFix)?;
             let mut nav = self.call(Op::Navigation, self.get(Op::Level)?, 0)?;
             while nav != 0 {
@@ -399,10 +385,7 @@ pub unsafe fn run(
     arg: usize,
     out: *mut usize,
 ) -> i32 {
-    let ops = NativeOps {
-        services: unsafe { &*services },
-        context,
-    };
+    let ops = NativeOps { services: unsafe { &*services }, context };
     match run_with_ops(&ops, entry, arg) {
         Ok(value) => {
             unsafe {

@@ -1,6 +1,9 @@
 //! Shared body for individually audited retail `Return Nothing` declarations.
 use hp2_abi::engine::generated::{UFunction, UObject};
-use hp2_core::{core_access::{CoreAccess, RuntimeResult}, script_call::NativeCall};
+use hp2_core::{
+    core_access::{CoreAccess, RuntimeResult},
+    script_call::NativeCall,
+};
 
 /// Execute an individually bound, source-corroborated empty declaration.
 ///

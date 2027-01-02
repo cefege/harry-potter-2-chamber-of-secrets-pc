@@ -1,9 +1,11 @@
 //! Canonical Rust ownership of Engine's abstract UNetConnection record and packet policy.
 
-use crate::net_conn_abi::{ConnectionPacketOps, ConnectionReceiveFileOps, ConnectionReceiveOps, ConnectionTickOps};
+use crate::net_conn_abi::{
+    ConnectionPacketOps, ConnectionReceiveFileOps, ConnectionReceiveOps, ConnectionTickOps,
+};
 use hp2_abi::engine::generated::{
-    APlayerPawn, DelayedPacket, FBitReader, FBitWriter, FDownloadInfo, FInBunch, FOutBunch, FURL,
-    TArrayRaw, UChannel, UClass, UPackageMapLevel, UPlayer, UNetConnection, UNetDriver, UObject,
+    APlayerPawn, DelayedPacket, FBitReader, FBitWriter, FDownloadInfo, FInBunch, FOutBunch, FURL, TArrayRaw,
+    UChannel, UClass, UNetConnection, UNetDriver, UObject, UPackageMapLevel, UPlayer,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::{NativeClassSpec, NativeRecordKind};
@@ -28,11 +30,19 @@ const LAN_OPTION: [u32; 4] = [76, 65, 78, 0];
 const DEMO_CONNECTION: &str = "Engine.DemoRecConnection";
 
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
-    short_name: "NetConnection", package: "Engine", super_name: Some("Player"), within: "Object",
-    flags: CLASS_ABSTRACT | CLASS_TRANSIENT | CLASS_CONFIG, object_flags: OBJECT_FLAGS,
-    config: "System", guid: [0; 4], kind: NativeRecordKind::Object,
-    layout: Some(Layout::new::<UNetConnection>()), operations: Some(CONNECTION_OPERATIONS),
-    properties: &[], defaults: &[],
+    short_name: "NetConnection",
+    package: "Engine",
+    super_name: Some("Player"),
+    within: "Object",
+    flags: CLASS_ABSTRACT | CLASS_TRANSIENT | CLASS_CONFIG,
+    object_flags: OBJECT_FLAGS,
+    config: "System",
+    guid: [0; 4],
+    kind: NativeRecordKind::Object,
+    layout: Some(Layout::new::<UNetConnection>()),
+    operations: Some(CONNECTION_OPERATIONS),
+    properties: &[],
+    defaults: &[],
 }];
 
 pub(crate) const CONNECTION_OPERATIONS: ClassOps = {
@@ -45,11 +55,17 @@ pub(crate) const CONNECTION_OPERATIONS: ClassOps = {
 };
 
 unsafe fn construct(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    unsafe { (BASE.construct)(access, object)?; }
+    unsafe {
+        (BASE.construct)(access, object)?;
+    }
     let conn = object.cast::<UNetConnection>();
-    unsafe { construct_members(conn)?; }
+    unsafe {
+        construct_members(conn)?;
+    }
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
-    unsafe { crate::url_owner::UrlOwner::construct_default(access, &defaults, ptr::addr_of_mut!((*conn).url))?; }
+    unsafe {
+        crate::url_owner::UrlOwner::construct_default(access, &defaults, ptr::addr_of_mut!((*conn).url))?;
+    }
     Ok(())
 }
 
@@ -85,9 +101,13 @@ pub(crate) unsafe fn construct_parameterized(
     driver: *mut UNetDriver,
     url: *const FURL,
 ) -> RuntimeResult<()> {
-    unsafe { (BASE.construct)(access, object)?; }
+    unsafe {
+        (BASE.construct)(access, object)?;
+    }
     let conn = object.cast::<UNetConnection>();
-    unsafe { construct_members(conn)?; }
+    unsafe {
+        construct_members(conn)?;
+    }
     unsafe {
         (*conn).driver = driver.cast();
         (*conn).state = 0;
@@ -112,16 +132,15 @@ pub(crate) unsafe fn construct_parameterized(
         (*conn).pkt_lag = parse_test_option(access.command_line(), &PKT_LAG);
     }
     unsafe {
-        crate::url_owner::UrlOwner::copy_construct(
-            access,
-            ptr::addr_of_mut!((*conn).url),
-            url,
-        )?;
+        crate::url_owner::UrlOwner::copy_construct(access, ptr::addr_of_mut!((*conn).url), url)?;
     }
     let defaults = crate::url_owner::UrlOwner::current_defaults(access)?;
     let is_lan = unsafe {
         crate::url_owner::UrlOwner::has_option(
-            access, &defaults, ptr::addr_of!((*conn).url), LAN_OPTION.as_ptr(),
+            access,
+            &defaults,
+            ptr::addr_of!((*conn).url),
+            LAN_OPTION.as_ptr(),
         )?
     };
     let player_class = access.native_class("Engine.Player")?;
@@ -135,9 +154,7 @@ pub(crate) unsafe fn construct_parameterized(
     }
 
     let package_map_class = access.native_class("Engine.PackageMapLevel")?;
-    let package_map = unsafe {
-        access.construct_object(package_map_class, object, 0, 0, ptr::null_mut())?
-    };
+    let package_map = unsafe { access.construct_object(package_map_class, object, 0, 0, ptr::null_mut())? };
     unsafe {
         (*package_map.cast::<UPackageMapLevel>()).connection = object.cast();
         (*conn).package_map = package_map.cast();
@@ -147,14 +164,24 @@ pub(crate) unsafe fn construct_parameterized(
 
 fn parse_test_option(command_line: &[u32], key: &[hp2_core::ansi::Tchar]) -> i32 {
     let found = unsafe { hp2_core::search::strfind(command_line.as_ptr().cast(), key.as_ptr()) };
-    if found.is_null() { return 0; }
+    if found.is_null() {
+        return 0;
+    }
     let mut cursor = unsafe { found.add(key.len() - 1) };
-    while unsafe { matches!(*cursor, 9..=13 | 32) } { cursor = unsafe { cursor.add(1) }; }
+    while unsafe { matches!(*cursor, 9..=13 | 32) } {
+        cursor = unsafe { cursor.add(1) };
+    }
     let negative = unsafe { *cursor == hp2_core::ansi::Tchar::from(b'-') };
-    if negative || unsafe { *cursor == hp2_core::ansi::Tchar::from(b'+') } { cursor = unsafe { cursor.add(1) }; }
+    if negative || unsafe { *cursor == hp2_core::ansi::Tchar::from(b'+') } {
+        cursor = unsafe { cursor.add(1) };
+    }
     let mut value = 0i32;
-    while unsafe { (hp2_core::ansi::Tchar::from(b'0')..=hp2_core::ansi::Tchar::from(b'9')).contains(&*cursor) } {
-        value = value.wrapping_mul(10).wrapping_add(unsafe { (*cursor - hp2_core::ansi::Tchar::from(b'0')) as i32 });
+    while unsafe {
+        (hp2_core::ansi::Tchar::from(b'0')..=hp2_core::ansi::Tchar::from(b'9')).contains(&*cursor)
+    } {
+        value = value
+            .wrapping_mul(10)
+            .wrapping_add(unsafe { (*cursor - hp2_core::ansi::Tchar::from(b'0')) as i32 });
         cursor = unsafe { cursor.add(1) };
     }
     if negative { value.wrapping_neg() } else { value }
@@ -174,7 +201,9 @@ unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult
 }
 
 unsafe fn finalize_connection(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
-    if object.is_null() { return Err(RuntimeError::new("Null canonical UNetConnection")); }
+    if object.is_null() {
+        return Err(RuntimeError::new("Null canonical UNetConnection"));
+    }
     let conn = object.cast::<UNetConnection>();
     unsafe {
         let mut index = 0;
@@ -220,16 +249,24 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
         let object = conn.cast::<UObject>();
         let name = access.name_text(i32::from_ne_bytes(unsafe { (*object).name }))?;
         let mut now: libc::time_t = 0;
-        unsafe { libc::time(&mut now); }
+        unsafe {
+            libc::time(&mut now);
+        }
         let Some(broken_time) = hp2_core::unix_clock::local_time(now) else {
             return Err(RuntimeError::new("Unable to format connection close timestamp"));
         };
         let mut timestamp = [0 as hp2_core::ansi::Tchar; 40];
         if !unsafe {
             hp2_core::unix_clock::format_timestamp(
-                broken_time.tm_wday, broken_time.tm_mon, broken_time.tm_mday,
-                broken_time.tm_hour, broken_time.tm_min, broken_time.tm_sec,
-                broken_time.tm_year, timestamp.as_mut_ptr(), timestamp.len(),
+                broken_time.tm_wday,
+                broken_time.tm_mon,
+                broken_time.tm_mday,
+                broken_time.tm_hour,
+                broken_time.tm_min,
+                broken_time.tm_sec,
+                broken_time.tm_year,
+                timestamp.as_mut_ptr(),
+                timestamp.len(),
             )
         } {
             return Err(RuntimeError::new("Unable to format connection close timestamp"));
@@ -245,7 +282,9 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
     unsafe fn close_channel_zero(&self, conn: *mut c_void) -> RuntimeResult<()> {
         let channel = unsafe { (*conn.cast::<UNetConnection>()).channels[0] };
         if !channel.is_null() {
-            unsafe { crate::channel_owner::close(self.0, channel.cast())?; }
+            unsafe {
+                crate::channel_owner::close(self.0, channel.cast())?;
+            }
         }
         Ok(())
     }
@@ -259,7 +298,9 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
             let server = (*driver).server_connection;
             if !server.is_null() {
                 if server != conn.cast() {
-                    return Err(RuntimeError::new("Driver ServerConnection does not refer to this connection"));
+                    return Err(RuntimeError::new(
+                        "Driver ServerConnection does not refer to this connection",
+                    ));
                 }
                 (*driver).server_connection = ptr::null_mut();
                 return Ok(());
@@ -274,9 +315,14 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
                 let current = *(*clients).data.cast::<*mut c_void>().add(index as usize);
                 if current == conn.cast() {
                     array_storage::remove(
-                        array_slots(clients), index, 1, mem::size_of::<*mut c_void>() as i32,
-                        ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator(),
-                    ).map_err(|_| RuntimeError::new("Failed to remove connection from driver"))?;
+                        array_slots(clients),
+                        index,
+                        1,
+                        mem::size_of::<*mut c_void>() as i32,
+                        ARRAY_TAG.as_ptr().cast(),
+                        array_storage::system_allocator(),
+                    )
+                    .map_err(|_| RuntimeError::new("Failed to remove connection from driver"))?;
                     removed += 1;
                 } else {
                     index += 1;
@@ -289,7 +335,9 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
         Ok(())
     }
     unsafe fn set_closed(&self, conn: *mut c_void) {
-        unsafe { (*conn.cast::<UNetConnection>()).state = 1; }
+        unsafe {
+            (*conn.cast::<UNetConnection>()).state = 1;
+        }
     }
     unsafe fn delete_open_channels(&self, conn: *mut c_void) -> RuntimeResult<()> {
         unsafe {
@@ -310,14 +358,20 @@ impl crate::net_conn_abi::ConnectionDestroyOps for CoreConnectionDestroyOps<'_> 
     unsafe fn delete_package_map(&self, conn: *mut c_void) -> RuntimeResult<()> {
         let object = unsafe { (*conn.cast::<UNetConnection>()).package_map.cast::<UObject>() };
         if !object.is_null() {
-            unsafe { self.0.conditional_destroy(object)?; self.0.delete_object(object)?; }
+            unsafe {
+                self.0.conditional_destroy(object)?;
+                self.0.delete_object(object)?;
+            }
         }
         Ok(())
     }
     unsafe fn delete_download(&self, conn: *mut c_void) -> RuntimeResult<()> {
         let object = unsafe { (*conn.cast::<UNetConnection>()).download.cast::<UObject>() };
         if !object.is_null() {
-            unsafe { self.0.conditional_destroy(object)?; self.0.delete_object(object)?; }
+            unsafe {
+                self.0.conditional_destroy(object)?;
+                self.0.delete_object(object)?;
+            }
         }
         Ok(())
     }
@@ -331,7 +385,9 @@ unsafe fn serialize(
     object: *mut UObject,
     archive: &hp2_core::object_archive::ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
-    unsafe { (BASE.serialize)(access, object, archive)?; }
+    unsafe {
+        (BASE.serialize)(access, object, archive)?;
+    }
     let conn = object.cast::<UNetConnection>();
     unsafe {
         archive.serialize_object_slot(ptr::addr_of_mut!((*conn).package_map).cast())?;
@@ -342,7 +398,6 @@ unsafe fn serialize(
     }
     Ok(())
 }
-
 
 /// Runs the Core base `UNetConnection::IsNetReady` policy, honoring the
 /// `UDemoRecConnection` override before reading the base packet counters.
@@ -368,10 +423,7 @@ pub unsafe fn is_net_ready(
 ///
 /// # Safety
 /// `connection` and all records reachable through its owners must remain live.
-pub unsafe fn tick(
-    access: CoreAccess<'_>,
-    connection: *mut UNetConnection,
-) -> RuntimeResult<()> {
+pub unsafe fn tick(access: CoreAccess<'_>, connection: *mut UNetConnection) -> RuntimeResult<()> {
     if connection.is_null() {
         return Err(RuntimeError::new("Null canonical UNetConnection"));
     }
@@ -395,7 +447,10 @@ pub unsafe fn flush_net(access: CoreAccess<'_>, conn: *mut UNetConnection) -> Ru
 ///
 /// # Safety
 /// `conn` must be a live canonical connection with a valid UObject class chain.
-pub(crate) unsafe fn is_demo_connection(access: CoreAccess<'_>, conn: *mut UNetConnection) -> RuntimeResult<bool> {
+pub(crate) unsafe fn is_demo_connection(
+    access: CoreAccess<'_>,
+    conn: *mut UNetConnection,
+) -> RuntimeResult<bool> {
     let demo_class = access.native_class(DEMO_CONNECTION)?;
     let mut class = unsafe { (*conn.cast::<UObject>()).class.cast::<UClass>() };
     while !class.is_null() {
@@ -412,7 +467,10 @@ pub(crate) unsafe fn is_demo_connection(access: CoreAccess<'_>, conn: *mut UNetC
 /// # Safety
 /// `conn` and `bunch` must be live canonical records with initialized Out storage.
 pub unsafe fn send_raw_bunch(
-    access: CoreAccess<'_>, conn: *mut UNetConnection, bunch: *mut FOutBunch, allow_merge: bool,
+    access: CoreAccess<'_>,
+    conn: *mut UNetConnection,
+    bunch: *mut FOutBunch,
+    allow_merge: bool,
 ) -> RuntimeResult<i32> {
     let ops = CorePacketOps { access };
     unsafe { crate::net_conn::send_raw_bunch_with(conn, bunch, i32::from(allow_merge), &ops) }
@@ -464,16 +522,12 @@ pub unsafe fn receive_file(
     connection: *mut UNetConnection,
     package_index: i32,
 ) -> RuntimeResult<()> {
-    unsafe {
-        crate::net_conn::receive_file_with(
-            connection,
-            package_index,
-            &CoreReceiveFileOps { access },
-        )
-    }
+    unsafe { crate::net_conn::receive_file_with(connection, package_index, &CoreReceiveFileOps { access }) }
 }
 
-struct CorePacketOps<'a> { access: CoreAccess<'a> }
+struct CorePacketOps<'a> {
+    access: CoreAccess<'a>,
+}
 
 impl ConnectionPacketOps for CorePacketOps<'_> {
     type Error = RuntimeError;
@@ -497,7 +551,9 @@ impl ConnectionPacketOps for CorePacketOps<'_> {
         unsafe { (*writer.cast::<FBitWriter>()).ar_is_error != 0 }
     }
     unsafe fn writer_write_bit(&self, writer: *mut c_void, bit: i32) -> RuntimeResult<()> {
-        unsafe { bits::writer_write_bit(writer.cast(), bit as u8); }
+        unsafe {
+            bits::writer_write_bit(writer.cast(), bit as u8);
+        }
         Ok(())
     }
     unsafe fn writer_write_int(&self, writer: *mut c_void, value: i32, max: i32) -> RuntimeResult<()> {
@@ -510,20 +566,26 @@ impl ConnectionPacketOps for CorePacketOps<'_> {
                 |expression, line| {
                     let expression = CStr::from_bytes_with_nul(expression)
                         .map_err(|_| RuntimeError::new("Invalid bit-writer assertion expression"))?;
-                    Err(RuntimeError::new(&format!(
-                        "{} (UnBits.cpp:{line})",
-                        expression.to_string_lossy()
-                    )))
+                    Err(RuntimeError::new(&format!("{} (UnBits.cpp:{line})", expression.to_string_lossy())))
                 },
             )
         }
     }
-    unsafe fn writer_serialize_bits(&self, writer: *mut c_void, data: *const c_void, count: i32) -> RuntimeResult<()> {
-        unsafe { bits::writer_serialize_bits(writer.cast(), data.cast(), count); }
+    unsafe fn writer_serialize_bits(
+        &self,
+        writer: *mut c_void,
+        data: *const c_void,
+        count: i32,
+    ) -> RuntimeResult<()> {
+        unsafe {
+            bits::writer_serialize_bits(writer.cast(), data.cast(), count);
+        }
         Ok(())
     }
     unsafe fn reset_last_end(&self, conn: *mut c_void) {
-        unsafe { (*conn.cast::<UNetConnection>()).last_end.num = 0; }
+        unsafe {
+            (*conn.cast::<UNetConnection>()).last_end.num = 0;
+        }
     }
     unsafe fn mark_last_start(&self, conn: *mut c_void) {
         let conn = conn.cast::<UNetConnection>();
@@ -577,10 +639,14 @@ impl ConnectionPacketOps for CorePacketOps<'_> {
     unsafe fn add_queued_ack(&self, conn: *mut c_void, ack: i32) -> RuntimeResult<()> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).queued_acks)) };
-        unsafe { array_storage::add(slots, 1, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to grow queued acknowledgement array"))?;
+        unsafe {
+            array_storage::add(slots, 1, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator())
+        }
+        .map_err(|_| RuntimeError::new("Failed to grow queued acknowledgement array"))?;
         let index = unsafe { (*conn).queued_acks.num - 1 };
-        unsafe { *(*conn).queued_acks.data.cast::<i32>().add(index as usize) = ack; }
+        unsafe {
+            *(*conn).queued_acks.data.cast::<i32>().add(index as usize) = ack;
+        }
         Ok(())
     }
     unsafe fn resend_ack_count(&self, conn: *mut c_void) -> i32 {
@@ -596,43 +662,77 @@ impl ConnectionPacketOps for CorePacketOps<'_> {
     unsafe fn add_resend_ack(&self, conn: *mut c_void, ack: i32) -> RuntimeResult<()> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).resend_acks)) };
-        unsafe { array_storage::add(slots, 1, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to grow resend acknowledgement array"))?;
+        unsafe {
+            array_storage::add(slots, 1, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator())
+        }
+        .map_err(|_| RuntimeError::new("Failed to grow resend acknowledgement array"))?;
         let index = unsafe { (*conn).resend_acks.num - 1 };
-        unsafe { *(*conn).resend_acks.data.cast::<i32>().add(index as usize) = ack; }
+        unsafe {
+            *(*conn).resend_acks.data.cast::<i32>().add(index as usize) = ack;
+        }
         Ok(())
     }
     unsafe fn empty_queued_acks(&self, conn: *mut c_void, slack: i32) -> RuntimeResult<()> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).queued_acks)) };
-        unsafe { array_storage::empty(slots, slack, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to clear queued acknowledgements"))
+        unsafe {
+            array_storage::empty(
+                slots,
+                slack,
+                4,
+                ARRAY_TAG.as_ptr().cast(),
+                array_storage::system_allocator(),
+            )
+        }
+        .map_err(|_| RuntimeError::new("Failed to clear queued acknowledgements"))
     }
     unsafe fn empty_resend_acks(&self, conn: *mut c_void, slack: i32) -> RuntimeResult<()> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).resend_acks)) };
-        unsafe { array_storage::empty(slots, slack, 4, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to clear resend acknowledgements"))
+        unsafe {
+            array_storage::empty(
+                slots,
+                slack,
+                4,
+                ARRAY_TAG.as_ptr().cast(),
+                array_storage::system_allocator(),
+            )
+        }
+        .map_err(|_| RuntimeError::new("Failed to clear resend acknowledgements"))
     }
     unsafe fn delayed_add(&self, conn: *mut c_void) -> RuntimeResult<*mut c_void> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).delayed)) };
-        let index = unsafe { array_storage::add_zeroed(slots, 1, mem::size_of::<DelayedPacket>() as i32, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to grow delayed packet array"))?;
+        let index = unsafe {
+            array_storage::add_zeroed(
+                slots,
+                1,
+                mem::size_of::<DelayedPacket>() as i32,
+                ARRAY_TAG.as_ptr().cast(),
+                array_storage::system_allocator(),
+            )
+        }
+        .map_err(|_| RuntimeError::new("Failed to grow delayed packet array"))?;
         let ptr = unsafe { (*conn).delayed.data.cast::<DelayedPacket>().add(index as usize) };
         Ok(ptr.cast())
     }
     unsafe fn delayed_at(&self, conn: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> {
         let delayed = unsafe { &mut (*conn.cast::<UNetConnection>()).delayed };
-        if index < 0 || index >= delayed.num || delayed.data.is_null() { return Err(RuntimeError::new("Delayed packet index is invalid")); }
+        if index < 0 || index >= delayed.num || delayed.data.is_null() {
+            return Err(RuntimeError::new("Delayed packet index is invalid"));
+        }
         Ok(unsafe { delayed.data.cast::<DelayedPacket>().add(index as usize).cast() })
     }
     unsafe fn delayed_data_add(&self, packet: *mut c_void, bytes: i32) -> RuntimeResult<()> {
         let packet = packet.cast::<DelayedPacket>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*packet).data)) };
-        unsafe { array_storage::set(slots, bytes, 1, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Failed to allocate delayed packet bytes"))?;
-        unsafe { (*packet).data.num = bytes; }
+        unsafe {
+            array_storage::set(slots, bytes, 1, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator())
+        }
+        .map_err(|_| RuntimeError::new("Failed to allocate delayed packet bytes"))?;
+        unsafe {
+            (*packet).data.num = bytes;
+        }
         Ok(())
     }
     unsafe fn delayed_data(&self, packet: *mut c_void) -> RuntimeResult<*mut c_void> {
@@ -644,25 +744,41 @@ impl ConnectionPacketOps for CorePacketOps<'_> {
     unsafe fn delayed_remove(&self, conn: *mut c_void, index: i32) -> RuntimeResult<()> {
         let conn = conn.cast::<UNetConnection>();
         let slots = unsafe { array_slots(ptr::addr_of_mut!((*conn).delayed)) };
-        if index < 0 || index >= unsafe { (*conn).delayed.num } { return Err(RuntimeError::new("Delayed packet index is invalid")); }
+        if index < 0 || index >= unsafe { (*conn).delayed.num } {
+            return Err(RuntimeError::new("Delayed packet index is invalid"));
+        }
         let packet = unsafe { (*conn).delayed.data.cast::<DelayedPacket>().add(index as usize) };
         unsafe {
             crate::net_bunch::release_core_buffer(ptr::addr_of_mut!((*packet).data))
                 .map_err(|_| RuntimeError::new("Failed to release delayed packet bytes"))?;
-            array_storage::remove(slots, index, 1, mem::size_of::<DelayedPacket>() as i32, ARRAY_TAG.as_ptr().cast(), array_storage::system_allocator())
-        }.map_err(|_| RuntimeError::new("Failed to remove delayed packet"))
+            array_storage::remove(
+                slots,
+                index,
+                1,
+                mem::size_of::<DelayedPacket>() as i32,
+                ARRAY_TAG.as_ptr().cast(),
+                array_storage::system_allocator(),
+            )
+        }
+        .map_err(|_| RuntimeError::new("Failed to remove delayed packet"))
     }
     unsafe fn writer_construct(&self, writer: *mut FBitWriter) -> RuntimeResult<()> {
         unsafe {
             ptr::write_bytes(writer.cast::<u8>(), 0, mem::size_of::<usize>());
-            ptr::addr_of_mut!((*writer).buffer).write(hp2_abi::engine::generated::TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+            ptr::addr_of_mut!((*writer).buffer).write(hp2_abi::engine::generated::TArrayRaw {
+                data: ptr::null_mut(),
+                num: 0,
+                max: 0,
+            });
             hp2_core::archive_state::initialize_scalar_state(writer.cast());
             (*writer).num = 0;
             (*writer).max = 0;
         }
         Ok(())
     }
-    unsafe fn writer_destruct(&self, _writer: *mut FBitWriter) -> RuntimeResult<()> { Ok(()) }
+    unsafe fn writer_destruct(&self, _writer: *mut FBitWriter) -> RuntimeResult<()> {
+        Ok(())
+    }
     unsafe fn writer_initialize(&self, writer: *mut FBitWriter, capacity: i32) -> RuntimeResult<()> {
         unsafe { bits::writer_init(writer, capacity, array_storage::system_allocator()) }
             .map_err(|_| RuntimeError::new("Failed to initialize packet header writer"))
@@ -680,9 +796,7 @@ impl ConnectionReceiveOps for CorePacketOps<'_> {
     unsafe fn reader_construct(&self, reader: *mut FBitReader) -> RuntimeResult<()> {
         unsafe {
             ptr::write_bytes(reader.cast::<u8>(), 0, mem::size_of::<usize>());
-            ptr::addr_of_mut!((*reader).buffer).write(TArrayRaw {
-                data: ptr::null_mut(), num: 0, max: 0,
-            });
+            ptr::addr_of_mut!((*reader).buffer).write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
             hp2_core::archive_state::initialize_scalar_state(reader.cast());
             (*reader).num = 0;
             (*reader).pos = 0;
@@ -705,7 +819,9 @@ impl ConnectionReceiveOps for CorePacketOps<'_> {
         unsafe { crate::net_bunch::release_core_buffer(ptr::addr_of_mut!((*reader).buffer)) }
             .map_err(|_| RuntimeError::new("Failed to release packet bit reader"))
     }
-    unsafe fn reader_destruct(&self, _reader: *mut FBitReader) -> RuntimeResult<()> { Ok(()) }
+    unsafe fn reader_destruct(&self, _reader: *mut FBitReader) -> RuntimeResult<()> {
+        Ok(())
+    }
     unsafe fn reader_is_error(&self, reader: *mut FBitReader) -> bool {
         unsafe { (*reader).ar_is_error != 0 }
     }
@@ -722,7 +838,9 @@ impl ConnectionReceiveOps for CorePacketOps<'_> {
         unsafe { crate::net_bunch::construct_in_core(bunch) }
             .map_err(|_| RuntimeError::new("Failed to construct canonical incoming bunch"))
     }
-    unsafe fn bunch_destruct(&self, _bunch: *mut FInBunch) -> RuntimeResult<()> { Ok(()) }
+    unsafe fn bunch_destruct(&self, _bunch: *mut FInBunch) -> RuntimeResult<()> {
+        Ok(())
+    }
     unsafe fn bunch_release(&self, bunch: *mut FInBunch) -> RuntimeResult<()> {
         unsafe { crate::net_bunch::release_core_buffer(ptr::addr_of_mut!((*bunch).base.buffer)) }
             .map_err(|_| RuntimeError::new("Failed to release canonical incoming bunch"))
@@ -758,7 +876,11 @@ impl ConnectionReceiveOps for CorePacketOps<'_> {
         };
         self.access.native_class(class_name).map(|_| true)
     }
-    unsafe fn construct_channel(&self, _conn: *mut c_void, channel_type: i32) -> RuntimeResult<*mut UChannel> {
+    unsafe fn construct_channel(
+        &self,
+        _conn: *mut c_void,
+        channel_type: i32,
+    ) -> RuntimeResult<*mut UChannel> {
         unsafe { crate::channel_owner::construct_channel(self.access, channel_type) }
     }
     unsafe fn initialize_channel(
@@ -825,8 +947,7 @@ impl ConnectionReceiveOps for CorePacketOps<'_> {
         result.map_err(|_| RuntimeError::new("Failed to create canonical channel close bunch"))
     }
     unsafe fn channel_send_bunch(&self, channel: *mut UChannel, bunch: *mut FOutBunch) -> RuntimeResult<()> {
-        unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 0) }
-            .map(|_| ())
+        unsafe { crate::net_chan::channel_send_bunch_core(self.access, channel, bunch, 0) }.map(|_| ())
     }
     unsafe fn delete_channel(&self, channel: *mut UChannel) -> RuntimeResult<()> {
         unsafe { crate::channel_owner::delete_channel(self.access, channel) }
@@ -884,10 +1005,7 @@ impl ConnectionReceiveFileOps for CoreReceiveFileOps<'_> {
     type Error = RuntimeError;
 
     unsafe fn check_fail(&self, expression: &CStr, line: i32) -> RuntimeResult<()> {
-        Err(RuntimeError::new(&format!(
-            "{} (UnConn.cpp:{line})",
-            expression.to_string_lossy()
-        )))
+        Err(RuntimeError::new(&format!("{} (UnConn.cpp:{line})", expression.to_string_lossy())))
     }
     unsafe fn package_count(&self, conn: *mut UNetConnection) -> i32 {
         unsafe { (*(*conn).package_map.cast::<hp2_abi::engine::generated::UPackageMap>()).list.num }
@@ -913,11 +1031,13 @@ impl ConnectionReceiveFileOps for CoreReceiveFileOps<'_> {
             (*info).compression = 0;
         }
         const CLASS_NAME: [u32; 24] = [
-            69, 110, 103, 105, 110, 101, 46, 85, 67, 104, 97, 110, 110, 101, 108,
-            68, 111, 119, 110, 108, 111, 97, 100, 0,
+            69, 110, 103, 105, 110, 101, 46, 85, 67, 104, 97, 110, 110, 101, 108, 68, 111, 119, 110, 108,
+            111, 97, 100, 0,
         ];
         const EMPTY: [u32; 1] = [0];
-        if let Err(error) = unsafe { self.access.assign_fstring(ptr::addr_of_mut!((*info).class_name), &CLASS_NAME) } {
+        if let Err(error) =
+            unsafe { self.access.assign_fstring(ptr::addr_of_mut!((*info).class_name), &CLASS_NAME) }
+        {
             unsafe {
                 let _ = array_storage::remove(
                     array_slots(ptr::addr_of_mut!((*conn).download_info)),
@@ -947,7 +1067,9 @@ impl ConnectionReceiveFileOps for CoreReceiveFileOps<'_> {
         Ok(())
     }
     unsafe fn delete_download(&self, download: *mut c_void) -> RuntimeResult<()> {
-        unsafe { self.access.conditional_destroy(download.cast())?; }
+        unsafe {
+            self.access.conditional_destroy(download.cast())?;
+        }
         unsafe { self.access.delete_object(download.cast()) }
     }
     unsafe fn construct_download(&self, conn: *mut UNetConnection) -> RuntimeResult<*mut c_void> {
@@ -989,6 +1111,5 @@ unsafe fn release_array(array: *mut TArrayRaw) -> RuntimeResult<()> {
     unsafe { crate::net_bunch::release_core_buffer(array) }
         .map_err(|_| RuntimeError::new("Failed to release connection array storage"))
 }
-
 
 const _: () = assert!(mem::size_of::<UNetConnection>() == 20_344);

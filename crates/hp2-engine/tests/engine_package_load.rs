@@ -33,9 +33,8 @@ fn utf32(value: &str) -> Vec<u32> {
 
 fn prototype_owner(label: &str) -> (EngineOwner, PathBuf) {
     let data = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("prototype data root"));
-    let root =
-        PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifact directory"))
-            .join(format!("canonical-engine-{label}-{}", std::process::id()));
+    let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifact directory"))
+        .join(format!("canonical-engine-{label}-{}", std::process::id()));
     copy_tree(&data.join("System"), &root.join("System"));
     // Script defaults import real asset packages through Core.System's Paths.
     // Keep writable System isolated; these dependency roots are read-only inputs.
@@ -78,10 +77,7 @@ fn every_prototype_script_package_loads_into_the_canonical_engine() {
         .filter(|path| path.extension().is_some_and(|extension| extension == "u"))
         .collect();
     packages.sort_by(|a, b| {
-        a.file_name()
-            .unwrap()
-            .as_encoded_bytes()
-            .cmp(b.file_name().unwrap().as_encoded_bytes())
+        a.file_name().unwrap().as_encoded_bytes().cmp(b.file_name().unwrap().as_encoded_bytes())
     });
     let engine = root.join("System/Engine.u");
     assert!(packages.contains(&engine), "prototype Engine.u must exist");
@@ -91,15 +87,9 @@ fn every_prototype_script_package_loads_into_the_canonical_engine() {
     for path in packages {
         // LOAD_NoFail only. Metadata-only VERIFY/NO_VERIFY would hide missing natives.
         match unsafe { access.load_package(&path, 1) } {
-            Ok(_) => report.push_str(&format!(
-                "{}=ok\n",
-                path.file_name().unwrap().to_str().unwrap()
-            )),
+            Ok(_) => report.push_str(&format!("{}=ok\n", path.file_name().unwrap().to_str().unwrap())),
             Err(error) => {
-                report.push_str(&format!(
-                    "{}=fail\n{error}\n",
-                    path.file_name().unwrap().to_str().unwrap()
-                ));
+                report.push_str(&format!("{}=fail\n{error}\n", path.file_name().unwrap().to_str().unwrap()));
                 fs::write(root.join("report.txt"), &report).unwrap();
                 panic!("strict canonical package {}: {error}", path.display());
             }
@@ -112,15 +102,21 @@ fn every_prototype_script_package_loads_into_the_canonical_engine() {
             continue;
         }
         let function = object.cast::<hp2_abi::engine::generated::UStruct>();
-        let mut property = unsafe { (*function).constructor_link.cast::<hp2_abi::engine::generated::UProperty>() };
+        let mut property =
+            unsafe { (*function).constructor_link.cast::<hp2_abi::engine::generated::UProperty>() };
         while !property.is_null() {
             unsafe {
-                assert_eq!((*property.cast::<hp2_abi::engine::generated::UObject>()).outer, object.cast(),
-                    "function {index} must not construct a super-function's local property");
+                assert_eq!(
+                    (*property.cast::<hp2_abi::engine::generated::UObject>()).outer,
+                    object.cast(),
+                    "function {index} must not construct a super-function's local property"
+                );
                 let extent = (*property).element_size.checked_mul((*property).array_dim).unwrap();
                 let end = (*property).offset.checked_add(extent).unwrap();
-                assert!((*property).offset >= 0 && extent >= 0 && end <= (*function).properties_size,
-                    "function {index} constructor property must fit its own locals");
+                assert!(
+                    (*property).offset >= 0 && extent >= 0 && end <= (*function).properties_size,
+                    "function {index} constructor property must fit its own locals"
+                );
                 property = (*property).constructor_link_next.cast();
             }
         }
@@ -151,8 +147,7 @@ fn player_pawn_mouse_history_offsets_match_prototype_reflection() {
     use hp2_abi::engine::generated::{APlayerPawn, UProperty};
     let (owner, root) = prototype_owner("mouse-history-layout");
     let access = owner.access();
-    unsafe { access.load_package(&root.join("System/Engine.u"), 1) }
-        .expect("load prototype Engine.u");
+    unsafe { access.load_package(&root.join("System/Engine.u"), 1) }.expect("load prototype Engine.u");
     let float_class = access.native_class("Core.FloatProperty").unwrap();
     let fields = [
         ("SmoothMouseX", std::mem::offset_of!(APlayerPawn, smooth_mouse_x)),
@@ -164,7 +159,8 @@ fn player_pawn_mouse_history_offsets_match_prototype_reflection() {
     for (name, expected) in fields {
         let full_name = utf32(&format!("Engine.PlayerPawn.{name}"));
         let property = unsafe { access.find_object_by_name(float_class, &full_name) }
-            .unwrap().unwrap_or_else(|| panic!("missing reflected float {name}"))
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing reflected float {name}"))
             .cast::<UProperty>();
         let offset = unsafe { (*property).offset };
         report.push_str(&format!("{name}: reflected={offset} abi={expected}\n"));
@@ -180,16 +176,29 @@ fn explicit_map_filename_uses_the_existing_package_and_checks_cached_guid() {
     let (owner, root) = prototype_owner("map-filename");
     let access = owner.access();
     unsafe {
-        let info = access.static_load_object_from_file(
-            access.native_class("Engine.LevelInfo").unwrap(), ptr::null_mut(),
-            &utf32("LevelInfo0"), &utf32("Entry.unr"), 1,
-        ).expect("load LevelInfo0 from an explicit map filename");
+        let info = access
+            .static_load_object_from_file(
+                access.native_class("Engine.LevelInfo").unwrap(),
+                ptr::null_mut(),
+                &utf32("LevelInfo0"),
+                &utf32("Entry.unr"),
+                1,
+            )
+            .expect("load LevelInfo0 from an explicit map filename");
         let package = (*info).outer.cast::<UObject>();
-        assert!((*package).outer.is_null(), "file-backed packages use the same top-level namespace as native packages");
-        let level = access.static_load_object_from_file(
-            access.native_class("Engine.Level").unwrap(), package,
-            &utf32("MyLevel"), &utf32("Entry.unr"), 1,
-        ).expect("load MyLevel into its supplied package, not a nested duplicate");
+        assert!(
+            (*package).outer.is_null(),
+            "file-backed packages use the same top-level namespace as native packages"
+        );
+        let level = access
+            .static_load_object_from_file(
+                access.native_class("Engine.Level").unwrap(),
+                package,
+                &utf32("MyLevel"),
+                &utf32("Entry.unr"),
+                1,
+            )
+            .expect("load MyLevel into its supplied package, not a nested duplicate");
         assert_eq!((*level).outer.cast::<UObject>(), package);
         let actor_class = access.native_class("Engine.Actor").unwrap();
         let mut index = -1;
@@ -206,26 +215,28 @@ fn explicit_map_filename_uses_the_existing_package_and_checks_cached_guid() {
         assert!(!linker.is_null(), "loaded level retains its canonical linker");
         let guid = ptr::addr_of!((*linker).base.summary.guid).read_unaligned();
         let filename = root.join("Maps/Entry.unr");
-        assert_eq!(
-            access.get_package_linker(&filename, 1, package, Some(&guid)).unwrap(),
-            linker.cast(),
-        );
+        assert_eq!(access.get_package_linker(&filename, 1, package, Some(&guid)).unwrap(), linker.cast(),);
         let mut wrong_guid = guid;
         wrong_guid[0] ^= 1;
-        access.get_package_linker(&filename, 1, package, Some(&wrong_guid))
+        access
+            .get_package_linker(&filename, 1, package, Some(&wrong_guid))
             .expect_err("a cached linker must not bypass GUID validation");
         let buffer_class = access.native_class("Core.TextBuffer").unwrap();
         let collision_name = access.intern_str("TextBuffer123", FindName::Add).unwrap();
         access.construct_object(buffer_class, package, collision_name, 0x4000, ptr::null_mut()).unwrap();
         (*buffer_class).class_unique = 123;
         let first = access.construct_object(buffer_class, package, 0, 0x4000, ptr::null_mut()).unwrap();
-        let second = access.construct_object(buffer_class, access.transient_package(), 0, 0x4000, ptr::null_mut()).unwrap();
+        let second = access
+            .construct_object(buffer_class, access.transient_package(), 0, 0x4000, ptr::null_mut())
+            .unwrap();
         assert_eq!(
-            access.name_text(i32::from_ne_bytes((*first).name)).unwrap(), "TextBuffer124".chars().map(u32::from).collect::<Vec<_>>(),
+            access.name_text(i32::from_ne_bytes((*first).name)).unwrap(),
+            "TextBuffer124".chars().map(u32::from).collect::<Vec<_>>(),
             "source naming skips a collision without adding a separator",
         );
         assert_eq!(
-            access.name_text(i32::from_ne_bytes((*second).name)).unwrap(), "TextBuffer125".chars().map(u32::from).collect::<Vec<_>>(),
+            access.name_text(i32::from_ne_bytes((*second).name)).unwrap(),
+            "TextBuffer125".chars().map(u32::from).collect::<Vec<_>>(),
             "the native class counter continues across different outers",
         );
     }
@@ -239,8 +250,11 @@ fn browse_keeps_caller_urls_owned_and_applies_restart_link_and_invalid_url_polic
     use std::mem::MaybeUninit;
 
     unsafe fn string_units(value: &TArrayRaw) -> &[u32] {
-        if value.num <= 1 { &[] }
-        else { unsafe { std::slice::from_raw_parts(value.data.cast(), value.num as usize - 1) } }
+        if value.num <= 1 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(value.data.cast(), value.num as usize - 1) }
+        }
     }
     let (owner, root) = prototype_owner("browse");
     let access = owner.access();
@@ -248,36 +262,65 @@ fn browse_keeps_caller_urls_owned_and_applies_restart_link_and_invalid_url_polic
         access.load_package(&root.join("System/Engine.u"), 1).unwrap();
         UrlOwner::static_init(access).unwrap();
         let defaults = UrlOwner::current_defaults(access).unwrap();
-        let engine = access.construct_object(
-            access.native_class("Engine.GameEngine").unwrap(), access.transient_package(),
-            0, 0, ptr::null_mut(),
-        ).unwrap().cast::<UGameEngine>();
+        let engine = access
+            .construct_object(
+                access.native_class("Engine.GameEngine").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<UGameEngine>();
         let mut url = MaybeUninit::<FURL>::uninit();
         UrlOwner::construct_default(access, &defaults, url.as_mut_ptr()).unwrap();
         let mut url = url.assume_init();
         let mut error = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
 
         UrlOwner::parse_update(
-            access, &defaults, ptr::addr_of_mut!((*engine).last_url), ptr::null_mut(),
-            utf32("http://example.invalid/restarted").as_ptr(), 0,
-        ).unwrap();
+            access,
+            &defaults,
+            ptr::addr_of_mut!((*engine).last_url),
+            ptr::null_mut(),
+            utf32("http://example.invalid/restarted").as_ptr(),
+            0,
+        )
+        .unwrap();
         UrlOwner::parse_update(
-            access, &defaults, &mut url, ptr::null_mut(),
-            utf32("OriginalMap?restart#OriginalPortal").as_ptr(), 0,
-        ).unwrap();
+            access,
+            &defaults,
+            &mut url,
+            ptr::null_mut(),
+            utf32("OriginalMap?restart#OriginalPortal").as_ptr(),
+            0,
+        )
+        .unwrap();
         let mut before = UrlOwner::string(access, &defaults, &url, true).unwrap();
         assert!(!game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap());
         let mut after = UrlOwner::string(access, &defaults, &url, true).unwrap();
-        assert_eq!(string_units(&before), string_units(&after), "restart replaces Browse's by-value URL, not the caller's owned strings/options");
-        assert!(string_units(&error).is_empty(), "the source external-URL path does not manufacture an error");
+        assert_eq!(
+            string_units(&before),
+            string_units(&after),
+            "restart replaces Browse's by-value URL, not the caller's owned strings/options"
+        );
+        assert!(
+            string_units(&error).is_empty(),
+            "the source external-URL path does not manufacture an error"
+        );
         access.destroy_owned_fstring(&mut before).unwrap();
         access.destroy_owned_fstring(&mut after).unwrap();
 
         let invalid_map = utf32("DistinctInvalidTravelMap");
-        UrlOwner::parse_update(access, &defaults, &mut url, ptr::null_mut(), invalid_map.as_ptr(), 0).unwrap();
+        UrlOwner::parse_update(access, &defaults, &mut url, ptr::null_mut(), invalid_map.as_ptr(), 0)
+            .unwrap();
         url.valid = 0;
         assert!(!game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap());
-        assert!(string_units(&error).windows(invalid_map.len() - 1).any(|part| part == &invalid_map[..invalid_map.len() - 1]), "invalid-URL diagnostics include the rejected URL argument");
+        assert!(
+            string_units(&error)
+                .windows(invalid_map.len() - 1)
+                .any(|part| part == &invalid_map[..invalid_map.len() - 1]),
+            "invalid-URL diagnostics include the rejected URL argument"
+        );
         let valid = url.valid;
         assert_eq!(valid, 0, "Browse does not repair the caller's invalid URL in place");
 
@@ -286,19 +329,43 @@ fn browse_keeps_caller_urls_owned_and_applies_restart_link_and_invalid_url_polic
         access.assign_fstring(ptr::addr_of_mut!(url.map), &link_units).unwrap();
         url.valid = 1;
         assert!(!game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap());
-        assert!(string_units(&error).windows(link_units.len() - 1).any(|part| part == &link_units[..link_units.len() - 1]), "a missing link reports its filename instead of attempting LoadMap");
+        assert!(
+            string_units(&error)
+                .windows(link_units.len() - 1)
+                .any(|part| part == &link_units[..link_units.len() - 1]),
+            "a missing link reports its filename instead of attempting LoadMap"
+        );
 
         let usable_link = root.join("System/canonical-travel-usable.unreal");
         // Native config Find appends .ini to extensions longer than four units.
-        fs::write(usable_link.with_extension("unreal.ini"), "[Link]\nServer=http://example.invalid/linked\n").unwrap();
+        fs::write(usable_link.with_extension("unreal.ini"), "[Link]\nServer=http://example.invalid/linked\n")
+            .unwrap();
         let usable_units = utf32(usable_link.to_str().unwrap());
         access.assign_fstring(ptr::addr_of_mut!(url.map), &usable_units).unwrap();
         assert!(!game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap());
-        assert!(string_units(&error).is_empty(), "a valid file-backed link clears the preceding failure and follows its external destination");
-        assert_eq!(string_units(&url.map), &usable_units[..usable_units.len() - 1], "link parsing owns a separate URL");
+        assert!(
+            string_units(&error).is_empty(),
+            "a valid file-backed link clears the preceding failure and follows its external destination"
+        );
+        assert_eq!(
+            string_units(&url.map),
+            &usable_units[..usable_units.len() - 1],
+            "link parsing owns a separate URL"
+        );
 
-        UrlOwner::parse_update(access, &defaults, &mut url, ptr::null_mut(), utf32("UnusedMap?pop").as_ptr(), 0).unwrap();
-        assert!(!game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap(), "pop without a current hub level does not load a map");
+        UrlOwner::parse_update(
+            access,
+            &defaults,
+            &mut url,
+            ptr::null_mut(),
+            utf32("UnusedMap?pop").as_ptr(),
+            0,
+        )
+        .unwrap();
+        assert!(
+            !game_travel_owner::browse(access, engine, &url, ptr::null(), &mut error).unwrap(),
+            "pop without a current hub level does not load a map"
+        );
         assert!(string_units(&error).is_empty());
         access.destroy_owned_fstring(&mut error).unwrap();
         UrlOwner::destroy(access, &mut url).unwrap();
@@ -325,8 +392,15 @@ fn rooted_filenames_keep_dotted_directories_local_and_preserve_options() {
         UrlOwner::construct_default(access, &defaults, parsed.as_mut_ptr()).unwrap();
         let mut base = base.assume_init();
         let mut parsed = parsed.assume_init();
-        UrlOwner::parse_update(access, &defaults, &mut base, ptr::null_mut(),
-            utf32("unreal://example.invalid/Map.unr?Name=Player?load?keep").as_ptr(), 0).unwrap();
+        UrlOwner::parse_update(
+            access,
+            &defaults,
+            &mut base,
+            ptr::null_mut(),
+            utf32("unreal://example.invalid/Map.unr?Name=Player?load?keep").as_ptr(),
+            0,
+        )
+        .unwrap();
         for path in [
             r"\home\player\.local\share\game\User\Save\Save9.usa",
             "/home/player/.local/share/game/User/Save/Save9.usa",
@@ -334,20 +408,33 @@ fn rooted_filenames_keep_dotted_directories_local_and_preserve_options() {
             "/var/tmp/campaign.v1/Map.unr",
         ] {
             let text = utf32(&format!("{path}?Name=Creator?Difficulty=2"));
-            assert_eq!(UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base,
-                text.as_ptr(), 1).unwrap(), 1, "{path}");
+            assert_eq!(
+                UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base, text.as_ptr(), 1).unwrap(),
+                1,
+                "{path}"
+            );
             assert!(UrlOwner::is_local_internal(access, &defaults, &parsed).unwrap(), "{path}");
-            assert!(hp2_core::native_text::fstring_units(&parsed.map).iter()
-                .map(|&unit| unit as u32).eq(path.chars().map(u32::from)), "{path}");
-            let value = UrlOwner::get_option(access, &defaults, &parsed,
-                utf32("Name=").as_ptr(), ptr::null()).unwrap();
+            assert!(
+                hp2_core::native_text::fstring_units(&parsed.map)
+                    .iter()
+                    .map(|&unit| unit as u32)
+                    .eq(path.chars().map(u32::from)),
+                "{path}"
+            );
+            let value =
+                UrlOwner::get_option(access, &defaults, &parsed, utf32("Name=").as_ptr(), ptr::null())
+                    .unwrap();
             assert_eq!(std::slice::from_raw_parts(value, 8), &utf32("Creator"), "{path}");
             assert!(UrlOwner::has_option(access, &defaults, &parsed, utf32("keep").as_ptr()).unwrap());
             assert!(!UrlOwner::has_option(access, &defaults, &parsed, utf32("load").as_ptr()).unwrap());
         }
         for text in ["unreal://example.invalid/Map.unr", "//example.invalid/Map.unr"] {
-            assert_eq!(UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base,
-                utf32(text).as_ptr(), 1).unwrap(), 1, "{text}");
+            assert_eq!(
+                UrlOwner::parse_update(access, &defaults, &mut parsed, &mut base, utf32(text).as_ptr(), 1)
+                    .unwrap(),
+                1,
+                "{text}"
+            );
             assert!(!UrlOwner::is_local_internal(access, &defaults, &parsed).unwrap(), "{text}");
         }
         UrlOwner::destroy(access, &mut parsed).unwrap();

@@ -35,12 +35,7 @@ pub struct MipLevel<'a> {
 
 /// `FColor` from its packed `Int4` value (`R` in the low byte).
 pub fn color_from_int4(v: u32) -> FColor {
-    FColor {
-        r: v as u8,
-        g: (v >> 8) as u8,
-        b: (v >> 16) as u8,
-        a: (v >> 24) as u8,
-    }
+    FColor { r: v as u8, g: (v >> 8) as u8, b: (v >> 16) as u8, a: (v >> 24) as u8 }
 }
 
 /// `FColor::Int4` packing (`R` in the low byte).
@@ -52,12 +47,7 @@ type Plane = [f32; 4];
 
 /// `FColor::Plane()` / `FPlane(R/255.f, G/255.f, B/255.f, A/255.f)`.
 fn plane_of(c: FColor) -> Plane {
-    [
-        f32::from(c.r) / 255.0,
-        f32::from(c.g) / 255.0,
-        f32::from(c.b) / 255.0,
-        f32::from(c.a) / 255.0,
-    ]
+    [f32::from(c.r) / 255.0, f32::from(c.g) / 255.0, f32::from(c.b) / 255.0, f32::from(c.a) / 255.0]
 }
 
 /// `FPlane::operator/(FLOAT)`: `X,Y,Z` times `1/Scale`, `W` times `Scale`.
@@ -73,12 +63,7 @@ fn plane_add(a: Plane, b: Plane) -> Plane {
 /// `FColor(const FPlane&)`: `Clamp(appFloor(v*256), 0, 255)` per channel.
 pub fn color_of_plane(p: Plane) -> FColor {
     let clamp8 = |v: f32| ((v * 256.0).floor() as i32).clamp(0, 255) as u8;
-    FColor {
-        r: clamp8(p[0]),
-        g: clamp8(p[1]),
-        b: clamp8(p[2]),
-        a: clamp8(p[3]),
-    }
+    FColor { r: clamp8(p[0]), g: clamp8(p[1]), b: clamp8(p[2]), a: clamp8(p[3]) }
 }
 
 pub fn color_equal(left: u32, right: u32) -> bool {
@@ -108,11 +93,7 @@ pub fn color_hi555(value: u32) -> u16 {
 
 /// The SDK returns FVector, discarding the temporary FPlane's alpha.
 pub fn color_plane(r: u8, g: u8, b: u8) -> [f32; 3] {
-    [
-        f32::from(r) / 255.0,
-        f32::from(g) / 255.0,
-        f32::from(b) / 255.0,
-    ]
+    [f32::from(r) / 255.0, f32::from(g) / 255.0, f32::from(b) / 255.0]
 }
 
 pub fn color_brighten(r: u8, g: u8, b: u8, amount: i32) -> FColor {
@@ -147,10 +128,7 @@ pub fn serialize_color<A: Copy, E>(
 }
 
 /// DataArray's result is discarded; dimensions restart at the original archive.
-pub fn serialize_mip<A: Copy, E>(
-    archive: A,
-    mut field: impl FnMut(A, u32) -> Result<A, E>,
-) -> Result<A, E> {
+pub fn serialize_mip<A: Copy, E>(archive: A, mut field: impl FnMut(A, u32) -> Result<A, E>) -> Result<A, E> {
     field(archive, 0)?;
     let mut current = archive;
     for index in 1..5 {
@@ -235,12 +213,7 @@ pub fn fix_palette(colors: &mut [FColor]) {
 /// the zero colour, which is what the C++ arithmetic yields for them.
 pub fn mip_zero(palette: &[FColor], data: &[u8], p8: bool) -> FColor {
     if !p8 || data.is_empty() {
-        return FColor {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 0,
-        };
+        return FColor { r: 0, g: 0, b: 0, a: 0 };
     }
     // Original quirk: FPlane's += and / come from FVector and touch only X/Y/Z,
     // so the W (alpha) channel of the average is always 0.
@@ -257,19 +230,9 @@ pub fn mip_zero(palette: &[FColor], data: &[u8], p8: bool) -> FColor {
 /// palette colour. With no palette the range is opaque white.
 pub fn color_range(palette: Option<&[FColor]>, mips: &[&[u8]]) -> FColor {
     let Some(palette) = palette else {
-        return FColor {
-            r: 255,
-            g: 255,
-            b: 255,
-            a: 255,
-        };
+        return FColor { r: 255, g: 255, b: 255, a: 255 };
     };
-    let mut max = FColor {
-        r: 0,
-        g: 0,
-        b: 0,
-        a: 0,
-    };
+    let mut max = FColor { r: 0, g: 0, b: 0, a: 0 };
     for mip in mips {
         for &i in mip.iter() {
             let c = palette[usize::from(i)];
@@ -297,15 +260,7 @@ pub fn downsample_p8(palette: &[FColor], masked: bool, mips: &mut [MipLevel<'_>]
         let true_source = true_dest.take();
         let tu = src.size_u;
         let tv = src.size_v;
-        let mut td = vec![
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            };
-            (src.size_u * src.size_v) as usize
-        ];
+        let mut td = vec![FColor { r: 0, g: 0, b: 0, a: 0 }; (src.size_u * src.size_v) as usize];
         let mask_u = (tu - 1) as u32;
         let mask_v = (tv - 1) as u32;
         let fetch = |idx: usize| -> Plane {
@@ -358,12 +313,7 @@ pub fn downsample_p8(palette: &[FColor], masked: bool, mips: &mut [MipLevel<'_>]
                         td[di] = mip;
                         dst.data[di] = best_match(palette, mip, 1);
                     } else {
-                        td[di] = FColor {
-                            r: 0,
-                            g: 0,
-                            b: 0,
-                            a: 0,
-                        };
+                        td[di] = FColor { r: 0, g: 0, b: 0, a: 0 };
                         dst.data[di] = 0;
                     }
                 }
@@ -380,12 +330,7 @@ pub fn downsample_p8(palette: &[FColor], masked: bool, mips: &mut [MipLevel<'_>]
 /// Divergence: the C++ runs its tick before subtracting `MaxTime` from the
 /// accumulator; the port updates the accumulator first. Only an override of
 /// `ConstantTimeTick` that reads `Accumulator` can observe the difference.
-pub fn tick_plan(
-    max_frame_rate: f32,
-    min_frame_rate: f32,
-    accumulator: &mut f32,
-    delta: f32,
-) -> u32 {
+pub fn tick_plan(max_frame_rate: f32, min_frame_rate: f32, accumulator: &mut f32, delta: f32) -> u32 {
     if max_frame_rate == 0.0 {
         return 1;
     }
@@ -437,14 +382,8 @@ pub fn cache_max_color(
     if format != TEXF_RGBA7 || color_to_int4(max) != 0xffff_ffff {
         return max;
     }
-    let word = |i: usize| {
-        u32::from_le_bytes([
-            data[4 * i],
-            data[4 * i + 1],
-            data[4 * i + 2],
-            data[4 * i + 3],
-        ])
-    };
+    let word =
+        |i: usize| u32::from_le_bytes([data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3]]);
     let mut m: u32 = 0x0101_0101;
     let mut idx = 0usize;
     for _ in 0..vclamp {
@@ -460,12 +399,7 @@ pub fn cache_max_color(
         idx += (usize_ - uclamp) as usize;
     }
     let c = color_from_int4(m);
-    FColor {
-        r: c.b.wrapping_mul(2),
-        g: c.g.wrapping_mul(2),
-        b: c.r.wrapping_mul(2),
-        a: 255,
-    }
+    FColor { r: c.b.wrapping_mul(2), g: c.g.wrapping_mul(2), b: c.r.wrapping_mul(2), a: 255 }
 }
 
 #[cfg(test)]
@@ -474,12 +408,7 @@ mod tests {
 
     #[test]
     fn color_int4_roundtrip() {
-        let c = FColor {
-            r: 1,
-            g: 2,
-            b: 3,
-            a: 4,
-        };
+        let c = FColor { r: 1, g: 2, b: 3, a: 4 };
         assert_eq!(color_to_int4(c), 0x0403_0201);
         assert_eq!(color_from_int4(0x0403_0201), c);
     }
@@ -516,41 +445,16 @@ mod tests {
 
     #[test]
     fn best_match_tie_prefers_first_seen() {
-        let mut pal = [FColor {
-            r: 9,
-            g: 9,
-            b: 9,
-            a: 0,
-        }; NUM_PAL_COLORS];
-        pal[1] = FColor {
-            r: 5,
-            g: 5,
-            b: 5,
-            a: 0,
-        };
-        pal[2] = FColor {
-            r: 5,
-            g: 5,
-            b: 5,
-            a: 0,
-        };
-        let c = FColor {
-            r: 5,
-            g: 5,
-            b: 5,
-            a: 0,
-        };
+        let mut pal = [FColor { r: 9, g: 9, b: 9, a: 0 }; NUM_PAL_COLORS];
+        pal[1] = FColor { r: 5, g: 5, b: 5, a: 0 };
+        pal[2] = FColor { r: 5, g: 5, b: 5, a: 0 };
+        let c = FColor { r: 5, g: 5, b: 5, a: 0 };
         assert_eq!(best_match(&pal, c, 1), 1);
     }
 
     #[test]
     fn fix_palette_sets_alpha_ramp() {
-        let mut pal = [FColor {
-            r: 1,
-            g: 2,
-            b: 3,
-            a: 0,
-        }; NUM_PAL_COLORS];
+        let mut pal = [FColor { r: 1, g: 2, b: 3, a: 0 }; NUM_PAL_COLORS];
         fix_palette(&mut pal);
         assert_eq!(pal[0].a, 0);
         assert_eq!(pal[1].a, 0x11);
@@ -559,32 +463,16 @@ mod tests {
 
     #[test]
     fn mip_zero_empty_or_non_p8_is_zero() {
-        let pal = [FColor {
-            r: 7,
-            g: 7,
-            b: 7,
-            a: 7,
-        }; NUM_PAL_COLORS];
+        let pal = [FColor { r: 7, g: 7, b: 7, a: 7 }; NUM_PAL_COLORS];
         assert_eq!(color_to_int4(mip_zero(&pal, &[], true)), 0);
         assert_eq!(color_to_int4(mip_zero(&pal, &[1, 2], false)), 0);
     }
 
     #[test]
     fn cache_max_color_passthrough() {
-        let m = FColor {
-            r: 1,
-            g: 2,
-            b: 3,
-            a: 4,
-        };
+        let m = FColor { r: 1, g: 2, b: 3, a: 4 };
         // Non-RGBA7 and non-sentinel max return the input and never read data.
-        assert_eq!(
-            color_to_int4(cache_max_color(TEXF_P8, m, &[], 4, 1, 1)),
-            color_to_int4(m)
-        );
-        assert_eq!(
-            color_to_int4(cache_max_color(TEXF_RGBA7, m, &[], 4, 1, 1)),
-            color_to_int4(m)
-        );
+        assert_eq!(color_to_int4(cache_max_color(TEXF_P8, m, &[], 4, 1, 1)), color_to_int4(m));
+        assert_eq!(color_to_int4(cache_max_color(TEXF_RGBA7, m, &[], 4, 1, 1)), color_to_int4(m));
     }
 }

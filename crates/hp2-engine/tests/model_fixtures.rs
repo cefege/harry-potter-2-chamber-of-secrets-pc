@@ -19,17 +19,11 @@ fn bits(tok: &str) -> f32 {
 
 fn vec3<'a>(it: &mut impl Iterator<Item = &'a str>) -> FVector {
     let mut next = || bits(it.next().expect("float token"));
-    FVector {
-        x: next(),
-        y: next(),
-        z: next(),
-    }
+    FVector { x: next(), y: next(), z: next() }
 }
 
 fn same_vec(a: FVector, b: FVector) -> bool {
-    a.x.to_bits() == b.x.to_bits()
-        && a.y.to_bits() == b.y.to_bits()
-        && a.z.to_bits() == b.z.to_bits()
+    a.x.to_bits() == b.x.to_bits() && a.y.to_bits() == b.y.to_bits() && a.z.to_bits() == b.z.to_bits()
 }
 
 #[test]
@@ -53,17 +47,7 @@ fn bound_and_sphere_match_original_cpp() {
         assert_eq!(bx.is_valid, is_valid != 0, "IsValid, case {cases}");
 
         let sph: FPlane = model::sphere_of_points(pts.iter().copied());
-        assert!(
-            same_vec(
-                FVector {
-                    x: sph.x,
-                    y: sph.y,
-                    z: sph.z
-                },
-                center
-            ),
-            "sphere center, case {cases}"
-        );
+        assert!(same_vec(FVector { x: sph.x, y: sph.y, z: sph.z }, center), "sphere center, case {cases}");
         assert_eq!(sph.w.to_bits(), w.to_bits(), "sphere radius, case {cases}");
         cases += 1;
     }

@@ -4,8 +4,8 @@
 //! `BeginState` script reached the iterator). Both the hit and the exhaustion store must work
 //! at a 4-mod-8 address.
 
-use hp2_abi::engine::generated::FCheckResult;
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::FCheckResult;
 use hp2_engine::actor_iterator;
 use std::ffi::c_void;
 

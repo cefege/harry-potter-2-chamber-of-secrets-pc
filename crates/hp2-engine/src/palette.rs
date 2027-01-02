@@ -175,13 +175,7 @@ unsafe fn histogram_888(st: &mut State, data: *const u8, width: i32, height: i32
 /// `Histogram16Bit`: 16-bit sources are used as their own quantised colour array (the
 /// returned pointer IS `data`). The C++ later `appFree`s that pointer, so the caller's
 /// buffer is freed by `heckbert_quantize`. Reproduced.
-unsafe fn histogram_16bit(
-    st: &mut State,
-    data: *mut u16,
-    width: i32,
-    height: i32,
-    format: i32,
-) -> *mut u16 {
+unsafe fn histogram_16bit(st: &mut State, data: *mut u16, width: i32, height: i32, format: i32) -> *mut u16 {
     let n = (width as usize).wrapping_mul(height as usize);
     let mut i = n;
     while i != 0 {
@@ -240,8 +234,7 @@ fn update_box_info(st: &mut State, idx: usize) {
     let hist = &st.histogram;
 
     let at = |a: i32| if alpha { a << ashift } else { 0 };
-    let arange =
-        |lo: i32, hi: i32| -> std::ops::RangeInclusive<i32> { if alpha { lo..=hi } else { 0..=0 } };
+    let arange = |lo: i32, hi: i32| -> std::ops::RangeInclusive<i32> { if alpha { lo..=hi } else { 0..=0 } };
 
     // amin
     'amin: {
@@ -358,11 +351,7 @@ fn update_box_info(st: &mut State, idx: usize) {
                 for a in arange(amin, amax) {
                     for r in rmin..=rmax {
                         for g in gmin..=gmax {
-                            let i = at(a)
-                                + (r << rshift)
-                                + (gmin << gshift)
-                                + b
-                                + (g - gmin) * (bmul + 1);
+                            let i = at(a) + (r << rshift) + (gmin << gshift) + b + (g - gmin) * (bmul + 1);
                             if hist[i as usize] != 0 {
                                 bmin = b;
                                 break 'bmin;
@@ -380,11 +369,7 @@ fn update_box_info(st: &mut State, idx: usize) {
                 for a in arange(amin, amax) {
                     for r in rmin..=rmax {
                         for g in gmin..=gmax {
-                            let i = at(a)
-                                + (r << rshift)
-                                + (gmin << gshift)
-                                + b
-                                + (g - gmin) * (bmul + 1);
+                            let i = at(a) + (r << rshift) + (gmin << gshift) + b + (g - gmin) * (bmul + 1);
                             if hist[i as usize] != 0 {
                                 bmax = b;
                                 break 'bmax;
@@ -410,9 +395,7 @@ fn update_box_info(st: &mut State, idx: usize) {
         let d0 = ((rmax - rmin) as u32).wrapping_mul(RSCALE);
         let d1 = ((gmax - gmin) as u32).wrapping_mul(GSCALE);
         let d2 = ((bmax - bmin) as u32).wrapping_mul(BSCALE);
-        d0.wrapping_mul(d0)
-            .wrapping_add(d1.wrapping_mul(d1))
-            .wrapping_add(d2.wrapping_mul(d2))
+        d0.wrapping_mul(d0).wrapping_add(d1.wrapping_mul(d1)).wrapping_add(d2.wrapping_mul(d2))
     };
 
     // Population over the whole box.
@@ -506,8 +489,7 @@ fn compute_alpha_palette(st: &mut State, paldata: *mut u16, nboxes: i32) {
             for r in bx.rmin..=bx.rmax {
                 for g in bx.gmin..=bx.gmax {
                     for b in bx.bmin..=bx.bmax {
-                        let idx =
-                            ((a << st.ashift) + (r << st.rshift) + (g << st.gshift) + b) as usize;
+                        let idx = ((a << st.ashift) + (r << st.rshift) + (g << st.gshift) + b) as usize;
                         let count = st.histogram[idx] as i32;
                         if count != 0 {
                             total = total.wrapping_add(count as u32);
@@ -744,8 +726,7 @@ unsafe fn generate_mipmap(
             // Colour-key test for 565 only (the 16-bit ARGB paths never reach it).
             let mut keyed_out = false;
             if pal_format != ARGB_4444 && pal_format != ARGB_1555 && has_key {
-                let cktest =
-                    (i1 == 0) as i32 + (i2 == 0) as i32 + (i3 == 0) as i32 + (i4 == 0) as i32;
+                let cktest = (i1 == 0) as i32 + (i2 == 0) as i32 + (i3 == 0) as i32 + (i4 == 0) as i32;
                 if cktest > 2 {
                     keyed_out = true;
                 }
@@ -779,8 +760,7 @@ unsafe fn generate_mipmap(
                     let b = b + ((c2 & 0x000f) << 4);
                     let b = b + ((c3 & 0x000f) << 4);
                     let b = (b + ((c4 & 0x000f) << 4)) >> 2;
-                    ((((a & 0xf0) << 8) | ((r & 0xf0) << 4) | (g & 0xf0) | ((b & 0xf0) >> 4))
-                        as u16) as u32
+                    ((((a & 0xf0) << 8) | ((r & 0xf0) << 4) | (g & 0xf0) | ((b & 0xf0) >> 4)) as u16) as u32
                 }
                 ARGB_1555 => {
                     let a = acomp1555_i(c1) + acomp1555_i(c2) + acomp1555_i(c3) + acomp1555_i(c4);
@@ -792,11 +772,7 @@ unsafe fn generate_mipmap(
                     let b = bcomp1555_i(c1) + bcomp1555_i(c2) + bcomp1555_i(c3) + bcomp1555_i(c4);
                     let b = b >> 2;
                     let t = (((r & 0xf8) << 7) | ((g & 0xf8) << 2) | ((b & 0xf8) >> 3)) as u16;
-                    if a > 0x80 {
-                        (0x8000 | t) as u32
-                    } else {
-                        t as u32
-                    }
+                    if a > 0x80 { (0x8000 | t) as u32 } else { t as u32 }
                 }
                 _ => {
                     let r = rcomp565_i(c1) + rcomp565_i(c2) + rcomp565_i(c3) + rcomp565_i(c4);
@@ -917,8 +893,7 @@ pub unsafe fn heckbert_quantize(
     let hist_format: i32;
     match srcformat {
         ARGB_8888 => {
-            quantise_data =
-                unsafe { histogram_8888(&mut st, srcdata as *const u32, width, height) };
+            quantise_data = unsafe { histogram_8888(&mut st, srcdata as *const u32, width, height) };
             st.alpha_data = true;
             hist_format = ARGB_4444;
             st.amul = 15;
@@ -931,8 +906,7 @@ pub unsafe fn heckbert_quantize(
             st.bshift = 0;
         }
         XRGB_8888 => {
-            quantise_data =
-                unsafe { histogram_x888(&mut st, srcdata as *const u32, width, height) };
+            quantise_data = unsafe { histogram_x888(&mut st, srcdata as *const u32, width, height) };
             hist_format = RGB_565;
             st.amul = 0;
             st.rmul = 31;
@@ -1113,17 +1087,7 @@ pub unsafe fn heckbert_quantize(
     }
 
     unsafe {
-        copy_palettised_data(
-            &st,
-            srcdata,
-            quantise_data,
-            dstdata,
-            srcformat,
-            width,
-            height,
-            has_key,
-            keyval,
-        );
+        copy_palettised_data(&st, srcdata, quantise_data, dstdata, srcformat, width, height, has_key, keyval);
     }
 
     if generate_mipmaps {

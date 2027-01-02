@@ -36,16 +36,8 @@ const BOOL_NAMES: [&str; NUM_BOOLS] = [
     "bE3DemoLockout",
     "bAutoCenterCamera",
 ];
-const BITS_VARIANTS: [u32; 8] = [
-    0,
-    1 << 5,
-    1 << 1,
-    1 << 10,
-    (1 << 6) | (1 << 8),
-    (1 << 9) | (1 << 7),
-    1 << 12,
-    (1 << 2) | (1 << 4),
-];
+const BITS_VARIANTS: [u32; 8] =
+    [0, 1 << 5, 1 << 1, 1 << 10, (1 << 6) | (1 << 8), (1 << 9) | (1 << 7), 1 << 12, (1 << 2) | (1 << 4)];
 // Opaque class, state, and property tokens. Only identity matters.
 const HARRY: usize = 0x1000;
 const HARRY2: usize = 0x2000;
@@ -56,10 +48,8 @@ const STATE_CAM: usize = 0x5200;
 const PROP_BASE: usize = 0x100;
 const PAWN_TAIL: usize = 512;
 const SIN_TABLE_LEN: usize = 16384;
-const FINISH_ROWS: [[f32; 6]; 2] = [
-    [1.0, 0.5, -0.25, 0.3, -0.2, 0.016666668],
-    [1.0, -0.9, 0.7, 12.5, 3.0, 0.25],
-];
+const FINISH_ROWS: [[f32; 6]; 2] =
+    [[1.0, 0.5, -0.25, 0.3, -0.2, 0.016666668], [1.0, -0.9, 0.7, 12.5, 3.0, 0.25]];
 
 #[derive(Default)]
 struct World {
@@ -98,11 +88,7 @@ fn cstr(p: *const c_char) -> &'static str {
 }
 
 // Hooks mirroring the PawnInput* functions of the harness.
-unsafe extern "C" fn find_bool(
-    klass: *mut c_void,
-    name: *const c_char,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_bool(klass: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> i32 {
     let value = (|| {
         let klass = klass as usize;
         if klass != HARRY && klass != HARRY2 {
@@ -114,11 +100,7 @@ unsafe extern "C" fn find_bool(
             .position(|&n| n == name)
             .unwrap_or_else(|| panic!("unknown bool property {name}"));
         let missing = with(|w| klass == HARRY2 && (w.missing_mask >> idx) & 1 != 0);
-        if missing {
-            std::ptr::null_mut()
-        } else {
-            (PROP_BASE + idx) as *mut c_void
-        }
+        if missing { std::ptr::null_mut() } else { (PROP_BASE + idx) as *mut c_void }
     })();
     unsafe {
         *out = value;
@@ -126,11 +108,7 @@ unsafe extern "C" fn find_bool(
     0
 }
 
-unsafe extern "C" fn find_object(
-    klass: *mut c_void,
-    name: *const c_char,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find_object(klass: *mut c_void, name: *const c_char, out: *mut *mut c_void) -> i32 {
     let value = (|| {
         let klass = klass as usize;
         if klass != HARRY && klass != HARRY2 {
@@ -173,13 +151,7 @@ unsafe extern "C" fn object_class(_obj: *mut c_void, out: *mut *mut c_void) -> i
 }
 
 unsafe extern "C" fn class_super(klass: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = with(|w| {
-            if klass as usize == BASE {
-                w.base_super
-            } else {
-                0
-            }
-        }) as *mut c_void;
+    let value = with(|w| if klass as usize == BASE { w.base_super } else { 0 }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -194,11 +166,7 @@ unsafe extern "C" fn is_a(_obj: *mut c_void, klass: *mut c_void, out: *mut i32) 
     0
 }
 
-unsafe extern "C" fn class_path_equals(
-    klass: *mut c_void,
-    path: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn class_path_equals(klass: *mut c_void, path: *const c_char, out: *mut i32) -> i32 {
     let value = {
         let klass = klass as usize;
         ((klass == HARRY || klass == HARRY2) && cstr(path) == "HGame.Harry") as i32
@@ -211,15 +179,15 @@ unsafe extern "C" fn class_path_equals(
 
 unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 {
     let value = with(|w| {
-            let obj = obj as usize;
-            if obj == w.pawn {
-                if w.walk { STATE_WALK } else { 0 }
-            } else if obj == w.view {
-                if w.cam { STATE_CAM } else { 0 }
-            } else {
-                0
-            }
-        }) as *mut c_void;
+        let obj = obj as usize;
+        if obj == w.pawn {
+            if w.walk { STATE_WALK } else { 0 }
+        } else if obj == w.view {
+            if w.cam { STATE_CAM } else { 0 }
+        } else {
+            0
+        }
+    }) as *mut c_void;
     unsafe {
         *out = value;
     }
@@ -227,22 +195,14 @@ unsafe extern "C" fn state_node(obj: *mut c_void, out: *mut *mut c_void) -> i32 
 }
 
 unsafe extern "C" fn state_super(state: *mut c_void, out: *mut *mut c_void) -> i32 {
-    let value = (if state as usize == STATE_WALK {
-            STATE_BASE
-        } else {
-            0
-        }) as *mut c_void;
+    let value = (if state as usize == STATE_WALK { STATE_BASE } else { 0 }) as *mut c_void;
     unsafe {
         *out = value;
     }
     0
 }
 
-unsafe extern "C" fn state_name_equals(
-    state: *mut c_void,
-    name: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn state_name_equals(state: *mut c_void, name: *const c_char, out: *mut i32) -> i32 {
     let value = (|| {
         let expected = match state as usize {
             STATE_WALK => "PlayerWalking",
@@ -315,12 +275,7 @@ impl Rig {
             w.pawn = pawn as usize;
             w.view = view_ptr as usize;
         });
-        Self {
-            _buf: buf,
-            _view: view,
-            pawn,
-            view_ptr,
-        }
+        Self { _buf: buf, _view: view, pawn, view_ptr }
     }
 
     fn bool_off(i: usize) -> usize {
@@ -329,20 +284,12 @@ impl Rig {
 
     fn read_u32(&self, off: usize) -> u32 {
         // SAFETY: offsets lie inside the buffer allocated in `new`.
-        unsafe {
-            (self.pawn.cast::<u8>().add(off))
-                .cast::<u32>()
-                .read_unaligned()
-        }
+        unsafe { (self.pawn.cast::<u8>().add(off)).cast::<u32>().read_unaligned() }
     }
 
     fn write_u32(&mut self, off: usize, value: u32) {
         // SAFETY: offsets lie inside the buffer allocated in `new`.
-        unsafe {
-            (self.pawn.cast::<u8>().add(off))
-                .cast::<u32>()
-                .write_unaligned(value)
-        }
+        unsafe { (self.pawn.cast::<u8>().add(off)).cast::<u32>().write_unaligned(value) }
     }
 
     fn flags(&self) -> u32 {
@@ -382,9 +329,7 @@ impl Rig {
             let off = Self::bool_off(BOSS_IDX);
             // SAFETY: the boss slot is a pointer-sized field in the tail.
             unsafe {
-                (self.pawn.cast::<u8>().add(off))
-                    .cast::<usize>()
-                    .write_unaligned(self.view_ptr as usize)
+                (self.pawn.cast::<u8>().add(off)).cast::<usize>().write_unaligned(self.view_ptr as usize)
             };
         }
     }
@@ -523,17 +468,9 @@ fn pawn_native_input_replay() {
             (*rig.pawn).a_forward = if zero_move { 0.0 } else { 0.7 };
             (*rig.pawn).a_side_move = if zero_move { 0.0 } else { -0.4 };
             (*rig.pawn).base.base.velocity = if bits_idx == 5 {
-                FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                }
+                FVector { x: 0.0, y: 0.0, z: 0.0 }
             } else {
-                FVector {
-                    x: 120.0,
-                    y: -30.0,
-                    z: 50.0,
-                }
+                FVector { x: 120.0, y: -30.0, z: 50.0 }
             };
             (*rig.pawn).base.base.rotation.yaw = 12345;
             (*rig.pawn).base.base.desired_rotation.yaw = 1111;
@@ -545,12 +482,7 @@ fn pawn_native_input_replay() {
         let dlogs = with(|w| w.logs) - before;
         let p = rig.pawn;
         // SAFETY: as above.
-        let (acc, desired) = unsafe {
-            (
-                (*p).base.base.acceleration,
-                (*p).base.base.desired_rotation.yaw,
-            )
-        };
+        let (acc, desired) = unsafe { ((*p).base.base.acceleration, (*p).base.base.desired_rotation.yaw) };
         writeln!(
             out,
             "apply ctx={c:03} acc={:08x}:{:08x}:{:08x} desired={desired} flags={:04x} logs={dlogs}",
@@ -567,8 +499,5 @@ fn pawn_native_input_replay() {
     assert_eq!(count("finish "), 258, "finish record count");
     assert_eq!(count("apply "), 129, "apply record count");
     assert_eq!(out.lines().count(), 516, "total record count");
-    assert_eq!(
-        out, FIXTURE,
-        "pawn_native_input replay diverged from fixture"
-    );
+    assert_eq!(out, FIXTURE, "pawn_native_input replay diverged from fixture");
 }

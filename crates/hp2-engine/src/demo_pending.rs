@@ -18,23 +18,14 @@ const DEVICE: &[u32] = &[
     'e' as u32, 'v' as u32, 'i' as u32, 'c' as u32, 'e' as u32, 0,
 ];
 const USES: &[u32] = &['U' as u32, 'S' as u32, 'E' as u32, 'S' as u32, 0];
-const WELCOME: &[u32] = &[
-    'W' as u32, 'E' as u32, 'L' as u32, 'C' as u32, 'O' as u32, 'M' as u32, 'E' as u32, 0,
-];
-const GUID: &[u32] = &[
-    'G' as u32, 'U' as u32, 'I' as u32, 'D' as u32, '=' as u32, 0,
-];
+const WELCOME: &[u32] =
+    &['W' as u32, 'E' as u32, 'L' as u32, 'C' as u32, 'O' as u32, 'M' as u32, 'E' as u32, 0];
+const GUID: &[u32] = &['G' as u32, 'U' as u32, 'I' as u32, 'D' as u32, '=' as u32, 0];
 const GEN: &[u32] = &['G' as u32, 'E' as u32, 'N' as u32, '=' as u32, 0];
-const SIZE: &[u32] = &[
-    'S' as u32, 'I' as u32, 'Z' as u32, 'E' as u32, '=' as u32, 0,
-];
-const FLAGS: &[u32] = &[
-    'F' as u32, 'L' as u32, 'A' as u32, 'G' as u32, 'S' as u32, '=' as u32, 0,
-];
+const SIZE: &[u32] = &['S' as u32, 'I' as u32, 'Z' as u32, 'E' as u32, '=' as u32, 0];
+const FLAGS: &[u32] = &['F' as u32, 'L' as u32, 'A' as u32, 'G' as u32, 'S' as u32, '=' as u32, 0];
 const PKG: &[u32] = &['P' as u32, 'K' as u32, 'G' as u32, '=' as u32, 0];
-const LEVEL: &[u32] = &[
-    'L' as u32, 'E' as u32, 'V' as u32, 'E' as u32, 'L' as u32, '=' as u32, 0,
-];
+const LEVEL: &[u32] = &['L' as u32, 'E' as u32, 'V' as u32, 'E' as u32, 'L' as u32, '=' as u32, 0];
 const SERVER_DEMO: &[u32] = &[
     'S' as u32, 'E' as u32, 'R' as u32, 'V' as u32, 'E' as u32, 'R' as u32, 'D' as u32, 'E' as u32,
     'M' as u32, 'O' as u32, 0,
@@ -44,8 +35,7 @@ const SERVER_DEMO: &[u32] = &[
 pub struct Hp2DemoPendingServices {
     pub log_received_text: unsafe extern "C" fn(text: *const u32) -> i32,
     pub log_missing_package: unsafe extern "C" fn(name: *const u32) -> i32,
-    pub static_load_driver_class:
-        unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
+    pub static_load_driver_class: unsafe extern "C" fn(name: *const u32, result: *mut *mut c_void) -> i32,
     pub construct_driver: unsafe extern "C" fn(cls: *mut c_void, result: *mut *mut c_void) -> i32,
     pub driver_init_connect: unsafe extern "C" fn(
         driver: *mut c_void,
@@ -55,8 +45,7 @@ pub struct Hp2DemoPendingServices {
         result: *mut i32,
     ) -> i32,
     pub driver_delete: unsafe extern "C" fn(driver: *mut c_void) -> i32,
-    pub connection_package_map:
-        unsafe extern "C" fn(conn: *mut c_void, result: *mut *mut c_void) -> i32,
+    pub connection_package_map: unsafe extern "C" fn(conn: *mut c_void, result: *mut *mut c_void) -> i32,
     pub package_map_append_info: unsafe extern "C" fn(
         map: *mut c_void,
         guid: *const u32,
@@ -68,30 +57,17 @@ pub struct Hp2DemoPendingServices {
     pub package_map_list_num: unsafe extern "C" fn(map: *mut c_void, result: *mut i32) -> i32,
     pub package_info_parent_name:
         unsafe extern "C" fn(map: *mut c_void, index: i32, result: *mut *const u32) -> i32,
-    pub package_info_guid:
-        unsafe extern "C" fn(map: *mut c_void, index: i32, result: *mut *const u32) -> i32,
+    pub package_info_guid: unsafe extern "C" fn(map: *mut c_void, index: i32, result: *mut *const u32) -> i32,
     pub app_find_package_file:
         unsafe extern "C" fn(name: *const u32, guid: *const u32, result: *mut i32) -> i32,
     pub parse_command:
         unsafe extern "C" fn(text: *mut *const u32, command: *const u32, result: *mut i32) -> i32,
-    pub parse_guid: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        result: *mut u32,
-        parsed: *mut i32,
-    ) -> i32,
-    pub parse_int: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        result: *mut i32,
-        parsed: *mut i32,
-    ) -> i32,
-    pub parse_dword: unsafe extern "C" fn(
-        text: *const u32,
-        key: *const u32,
-        result: *mut u32,
-        parsed: *mut i32,
-    ) -> i32,
+    pub parse_guid:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, result: *mut u32, parsed: *mut i32) -> i32,
+    pub parse_int:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, result: *mut i32, parsed: *mut i32) -> i32,
+    pub parse_dword:
+        unsafe extern "C" fn(text: *const u32, key: *const u32, result: *mut u32, parsed: *mut i32) -> i32,
     pub parse_text: unsafe extern "C" fn(
         text: *const u32,
         key: *const u32,
@@ -99,15 +75,14 @@ pub struct Hp2DemoPendingServices {
         max: i32,
         parsed: *mut i32,
     ) -> i32,
-    pub parse_fstring:
-        unsafe extern "C" fn(text: *const u32, key: *const u32, parsed: *mut i32) -> i32,
+    pub parse_fstring: unsafe extern "C" fn(text: *const u32, key: *const u32, parsed: *mut i32) -> i32,
     pub driver_set_client_third_person: unsafe extern "C" fn(driver: *mut c_void) -> i32,
     pub driver_set_time_zero: unsafe extern "C" fn(driver: *mut c_void) -> i32,
-    pub driver_server_connection:
-        unsafe extern "C" fn(driver: *mut c_void, result: *mut *mut c_void) -> i32,
+    pub driver_server_connection: unsafe extern "C" fn(driver: *mut c_void, result: *mut *mut c_void) -> i32,
     pub driver_tick_dispatch: unsafe extern "C" fn(driver: *mut c_void, delta: f32) -> i32,
     pub driver_tick_flush: unsafe extern "C" fn(driver: *mut c_void) -> i32,
-    pub check_failed: unsafe extern "C" fn(expr: *const libc::c_char, file: *const libc::c_char, line: i32) -> i32,
+    pub check_failed:
+        unsafe extern "C" fn(expr: *const libc::c_char, file: *const libc::c_char, line: i32) -> i32,
 }
 
 macro_rules! value {
@@ -143,8 +118,11 @@ pub(crate) trait PendingConstructorOps {
     unsafe fn load_recording_driver_class(&mut self) -> Result<*mut c_void, Self::Error>;
     unsafe fn construct_recording_driver(&mut self, class: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn init_connect(
-        &mut self, driver: *mut c_void, pending: *mut c_void,
-        url: *mut c_void, error: *mut c_void,
+        &mut self,
+        driver: *mut c_void,
+        pending: *mut c_void,
+        url: *mut c_void,
+        error: *mut c_void,
     ) -> Result<bool, Self::Error>;
     unsafe fn delete_driver(&mut self, driver: *mut c_void) -> Result<(), Self::Error>;
 }
@@ -175,14 +153,22 @@ impl PendingConstructorOps for NativePendingConstructorOps<'_> {
     type Error = ServiceFailure;
     unsafe fn load_recording_driver_class(&mut self) -> R<*mut c_void> {
         let mut out = ptr::null_mut();
-        if unsafe { (self.0.static_load_driver_class)(DEVICE.as_ptr(), &mut out) } != 0 { Err(ServiceFailure) } else { Ok(out) }
+        if unsafe { (self.0.static_load_driver_class)(DEVICE.as_ptr(), &mut out) } != 0 {
+            Err(ServiceFailure)
+        } else {
+            Ok(out)
+        }
     }
     unsafe fn construct_recording_driver(&mut self, class: *mut c_void) -> R<*mut c_void> {
         let mut out = ptr::null_mut();
         if unsafe { (self.0.construct_driver)(class, &mut out) } != 0 { Err(ServiceFailure) } else { Ok(out) }
     }
     unsafe fn init_connect(
-        &mut self, driver: *mut c_void, pending: *mut c_void, url: *mut c_void, error: *mut c_void,
+        &mut self,
+        driver: *mut c_void,
+        pending: *mut c_void,
+        url: *mut c_void,
+        error: *mut c_void,
     ) -> R<bool> {
         let mut connected = 0;
         if unsafe { (self.0.driver_init_connect)(driver, pending, url, error, &mut connected) } != 0 {
@@ -202,11 +188,7 @@ impl PendingConstructorOps for NativePendingConstructorOps<'_> {
 /// `this` must point to a live, initialized `UDemoPlayPendingLevel` with no other reference to it
 /// active, and `url` to a live `FURL`. `s` must be the published native demo-pending service table;
 /// call on the engine thread.
-pub unsafe fn constructor(
-    s: &Hp2DemoPendingServices,
-    this: *mut c_void,
-    url: *mut c_void,
-) -> R<()> {
+pub unsafe fn constructor(s: &Hp2DemoPendingServices, this: *mut c_void, url: *mut c_void) -> R<()> {
     unsafe { constructor_with_ops(&mut NativePendingConstructorOps(s), this, url) }
 }
 
@@ -222,29 +204,11 @@ pub unsafe fn notify_get_level() -> *mut c_void {
 pub(crate) trait NotifyReceivedTextOps {
     type Error;
     fn log_received_text(&mut self, text: *const u32) -> Result<(), Self::Error>;
-    fn parse_command(
-        &mut self,
-        text: &mut *const u32,
-        command: &[u32],
-    ) -> Result<bool, Self::Error>;
-    fn parse_guid(
-        &mut self,
-        text: *const u32,
-        key: &[u32],
-        result: &mut [u32; 4],
-    ) -> Result<(), Self::Error>;
-    fn parse_int(
-        &mut self,
-        text: *const u32,
-        key: &[u32],
-        result: &mut i32,
-    ) -> Result<(), Self::Error>;
-    fn parse_dword(
-        &mut self,
-        text: *const u32,
-        key: &[u32],
-        result: &mut u32,
-    ) -> Result<(), Self::Error>;
+    fn parse_command(&mut self, text: &mut *const u32, command: &[u32]) -> Result<bool, Self::Error>;
+    fn parse_guid(&mut self, text: *const u32, key: &[u32], result: &mut [u32; 4])
+    -> Result<(), Self::Error>;
+    fn parse_int(&mut self, text: *const u32, key: &[u32], result: &mut i32) -> Result<(), Self::Error>;
+    fn parse_dword(&mut self, text: *const u32, key: &[u32], result: &mut u32) -> Result<(), Self::Error>;
     fn parse_text(
         &mut self,
         text: *const u32,
@@ -311,7 +275,9 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     type Error = ServiceFailure;
 
     fn log_received_text(&mut self, text: *const u32) -> R<()> {
-        unsafe { action!(self.services.log_received_text, text); }
+        unsafe {
+            action!(self.services.log_received_text, text);
+        }
         Ok(())
     }
 
@@ -320,34 +286,29 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     }
 
     fn parse_guid(&mut self, text: *const u32, key: &[u32], result: &mut [u32; 4]) -> R<()> {
-        unsafe { value!(self.services.parse_guid, text, key.as_ptr(), result.as_mut_ptr()); }
+        unsafe {
+            value!(self.services.parse_guid, text, key.as_ptr(), result.as_mut_ptr());
+        }
         Ok(())
     }
 
     fn parse_int(&mut self, text: *const u32, key: &[u32], result: &mut i32) -> R<()> {
-        unsafe { value!(self.services.parse_int, text, key.as_ptr(), result); }
+        unsafe {
+            value!(self.services.parse_int, text, key.as_ptr(), result);
+        }
         Ok(())
     }
 
     fn parse_dword(&mut self, text: *const u32, key: &[u32], result: &mut u32) -> R<()> {
-        unsafe { value!(self.services.parse_dword, text, key.as_ptr(), result); }
+        unsafe {
+            value!(self.services.parse_dword, text, key.as_ptr(), result);
+        }
         Ok(())
     }
 
-    fn parse_text(
-        &mut self,
-        text: *const u32,
-        key: &[u32],
-        result: &mut [u32; NAME_SIZE],
-    ) -> R<()> {
+    fn parse_text(&mut self, text: *const u32, key: &[u32], result: &mut [u32; NAME_SIZE]) -> R<()> {
         unsafe {
-            value!(
-                self.services.parse_text,
-                text,
-                key.as_ptr(),
-                result.as_mut_ptr(),
-                NAME_SIZE as i32
-            );
+            value!(self.services.parse_text, text, key.as_ptr(), result.as_mut_ptr(), NAME_SIZE as i32);
         }
         Ok(())
     }
@@ -403,12 +364,16 @@ impl NotifyReceivedTextOps for NativeNotifyReceivedTextOps<'_> {
     }
 
     fn set_client_third_person(&mut self) -> R<()> {
-        unsafe { action!(self.services.driver_set_client_third_person, driver(self.this)); }
+        unsafe {
+            action!(self.services.driver_set_client_third_person, driver(self.this));
+        }
         Ok(())
     }
 
     fn set_time_zero(&mut self) -> R<()> {
-        unsafe { action!(self.services.driver_set_time_zero, driver(self.this)); }
+        unsafe {
+            action!(self.services.driver_set_time_zero, driver(self.this));
+        }
         Ok(())
     }
 
@@ -443,12 +408,7 @@ pub unsafe fn tick(s: &Hp2DemoPendingServices, this: *mut c_void, delta: f32) ->
     unsafe {
         let demo_driver = driver(this);
         if demo_driver.is_null() {
-            action!(
-                s.check_failed,
-                c"DemoRecDriver".as_ptr(),
-                c"UnDemoPenLev.cpp".as_ptr(),
-                95
-            );
+            action!(s.check_failed, c"DemoRecDriver".as_ptr(), c"UnDemoPenLev.cpp".as_ptr(), 95);
             return Err(ServiceFailure);
         }
         if value!(s.driver_server_connection, demo_driver).is_null() {

@@ -6,24 +6,22 @@
 //! [`crate::lev_tic_actor::ActorTickOps`] leaves against canonical Core records
 //! and performs the virtual subclass dispatch that the C++ vtable supplied.
 
+use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, ALevelInfo, APawn, AParticleFX, AWind, FMeshAnimSeq, FStateFrame, TArrayRaw,
-    UAnimation, UBoolProperty, UClass, UField, UFunction, ULevel, UMesh, UNetDriver, UObject,
-    UProperty, USkeletalMesh,
+    AActor, ALevelInfo, AParticleFX, APawn, AWind, FMeshAnimSeq, FStateFrame, TArrayRaw, UAnimation,
+    UBoolProperty, UClass, UField, UFunction, ULevel, UMesh, UNetDriver, UObject, UProperty, USkeletalMesh,
 };
 use hp2_abi::render_scene::FZoneProperties;
-use hp2_abi::FVector;
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use std::cell::{Cell, RefCell};
-use std::ffi::{c_char, c_void, CStr};
+use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
 
 use crate::lev_tic_actor::{
-    ActorTickOps, EVENT_ANIM_END, EVENT_EXPIRED, EVENT_PAIN_TIMER, EVENT_PLAYER_INPUT,
-    EVENT_PLAYER_TICK, EVENT_SPEECH_TIMER, EVENT_TICK, EVENT_TIMER, EVENT_UPDATE_EYE_HGT,
-    EVENT_UPDATE_TACTICS, KIND_APAWN, KIND_APLAYERPAWN, KIND_ACAMERA, KIND_AWEAPON,
-    PROBE_ENEMY_NOT_VIS,
+    ActorTickOps, EVENT_ANIM_END, EVENT_EXPIRED, EVENT_PAIN_TIMER, EVENT_PLAYER_INPUT, EVENT_PLAYER_TICK,
+    EVENT_SPEECH_TIMER, EVENT_TICK, EVENT_TIMER, EVENT_UPDATE_EYE_HGT, EVENT_UPDATE_TACTICS, KIND_ACAMERA,
+    KIND_APAWN, KIND_APLAYERPAWN, KIND_AWEAPON, PROBE_ENEMY_NOT_VIS,
 };
 
 /// `STATE_Simulated` (`UnStack.h:45`).
@@ -51,7 +49,6 @@ pub(crate) unsafe fn tick_core(
     unsafe { dispatch_virtual(access, actor, delta, tick_type, relation, root_admission) }
 }
 
-
 /// Dispatches one virtual `Tick` call, including overrides and their super call.
 unsafe fn dispatch_virtual(
     access: CoreAccess<'_>,
@@ -63,38 +60,24 @@ unsafe fn dispatch_virtual(
 ) -> RuntimeResult<i32> {
     if unsafe { crate::actor_physics_owner::is_a_named(access, actor.cast(), "ParticleFX")? } {
         unsafe {
-            crate::particle_fx_owner::tick(
-                access,
-                actor.cast::<AParticleFX>(),
-                delta,
-                tick_type,
-            )?;
+            crate::particle_fx_owner::tick(access, actor.cast::<AParticleFX>(), delta, tick_type)?;
         }
         return unsafe { actor_policy(access, actor, delta, tick_type, relation, root_admission) };
     }
     if unsafe { crate::actor_physics_owner::is_a_named(access, actor.cast(), "Wind")? } {
         let super_tick = |wind_actor: *mut AActor, super_delta: f32, super_tick_type: i32| {
             unsafe {
-                actor_policy(
-                    access, wind_actor, super_delta, super_tick_type, relation, root_admission,
-                )
+                actor_policy(access, wind_actor, super_delta, super_tick_type, relation, root_admission)
             }
             .map(|value| value != 0)
         };
         unsafe {
-            crate::wind_owner::tick(
-                access,
-                actor.cast::<AWind>(),
-                delta,
-                tick_type,
-                super_tick,
-            )?;
+            crate::wind_owner::tick(access, actor.cast::<AWind>(), delta, tick_type, super_tick)?;
         }
         return Ok(1);
     }
     unsafe { actor_policy(access, actor, delta, tick_type, relation, root_admission) }
 }
-
 
 /// Runs the shared non-virtual `AActor::Tick` body and its source trace scope.
 unsafe fn actor_policy(
@@ -105,23 +88,17 @@ unsafe fn actor_policy(
     relation: *const c_char,
     root_admission: *const c_char,
 ) -> RuntimeResult<i32> {
-    let token = crate::live_trace_owner::global_tick_begin_dispatch(
-        access, actor, relation, root_admission,
-    );
+    let token = crate::live_trace_owner::global_tick_begin_dispatch(access, actor, relation, root_admission);
     let mut ops = CoreActorTickOps {
         access,
         dispatch_token: token,
         event_tick_dispatched: false,
         skip_reason: b"skip_no_event\0",
     };
-    let result = unsafe {
-        crate::lev_tic_actor::actor_tick_with_ops(&mut ops, actor.cast(), delta, tick_type)
-    };
-    let outcome = if ops.event_tick_dispatched {
-        c"dispatched".as_ptr()
-    } else {
-        ops.skip_reason.as_ptr().cast()
-    };
+    let result =
+        unsafe { crate::lev_tic_actor::actor_tick_with_ops(&mut ops, actor.cast(), delta, tick_type) };
+    let outcome =
+        if ops.event_tick_dispatched { c"dispatched".as_ptr() } else { ops.skip_reason.as_ptr().cast() };
     crate::live_trace_owner::global_tick_end_dispatch(access, token, outcome);
     result
 }
@@ -146,13 +123,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         self.skip_reason = reason;
     }
 
-
-    unsafe fn check(
-        &mut self,
-        ok: bool,
-        expr: &std::ffi::CStr,
-        _line: i32,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn check(&mut self, ok: bool, expr: &std::ffi::CStr, _line: i32) -> Result<(), RuntimeError> {
         if ok {
             Ok(())
         } else {
@@ -169,21 +140,14 @@ impl ActorTickOps for CoreActorTickOps<'_> {
             2 => "ZoneInfo",
             _ => return Err(RuntimeError::new("Unknown canonical Actor kind")),
         };
-        Ok(i32::from(unsafe {
-            crate::actor_physics_owner::is_a_named(self.access, actor, name)?
-        }))
+        Ok(i32::from(unsafe { crate::actor_physics_owner::is_a_named(self.access, actor, name)? }))
     }
 
     unsafe fn cylinder_extent(&mut self, actor: *mut c_void) -> Result<FVector, RuntimeError> {
         unsafe { crate::collision_owner::actor_cylinder_extent(self.access, actor.cast()) }
     }
 
-    unsafe fn actor_event(
-        &mut self,
-        actor: *mut c_void,
-        event: i32,
-        delta: f32,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn actor_event(&mut self, actor: *mut c_void, event: i32, delta: f32) -> Result<(), RuntimeError> {
         let (name, has_delta) = match event {
             EVENT_TICK => ("Tick", true),
             EVENT_TIMER => ("Timer", false),
@@ -200,13 +164,13 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         unsafe { execute_event(self.access, actor, name, has_delta.then_some(delta)) }
     }
 
-    unsafe fn actor_process_state(
-        &mut self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), RuntimeError> {
-        unsafe { process_state(self.access, actor.cast(), delta)?; }
-        if let Some(observer) = self.access.owner_context::<crate::core_owner::EngineState>()
+    unsafe fn actor_process_state(&mut self, actor: *mut c_void, delta: f32) -> Result<(), RuntimeError> {
+        unsafe {
+            process_state(self.access, actor.cast(), delta)?;
+        }
+        if let Some(observer) = self
+            .access
+            .owner_context::<crate::core_owner::EngineState>()
             .and_then(|state| state.actor_lifecycle_observer.get())
         {
             let actor = std::ptr::NonNull::new(actor.cast::<AActor>())
@@ -215,11 +179,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         }
         Ok(())
     }
-    unsafe fn actor_perform_physics(
-        &mut self,
-        actor: *mut c_void,
-        delta: f32,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn actor_perform_physics(&mut self, actor: *mut c_void, delta: f32) -> Result<(), RuntimeError> {
         unsafe { crate::actor_physics_owner::perform_physics(self.access, actor.cast(), delta) }
     }
 
@@ -231,25 +191,13 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         if delta.is_null() {
             return Err(RuntimeError::new("Null MoveSmooth delta"));
         }
-        let delta = FVector {
-            x: unsafe { *delta },
-            y: unsafe { *delta.add(1) },
-            z: unsafe { *delta.add(2) },
-        };
+        let delta =
+            FVector { x: unsafe { *delta }, y: unsafe { *delta.add(1) }, z: unsafe { *delta.add(2) } };
         unsafe { crate::actor_physics_owner::move_smooth(self.access, actor.cast(), delta).map(|_| ()) }
     }
 
-
-    unsafe fn actor_is_probing(
-        &mut self,
-        actor: *mut c_void,
-        probe: i32,
-    ) -> Result<i32, RuntimeError> {
-        let name = if probe == PROBE_ENEMY_NOT_VIS {
-            "EnemyNotVisible"
-        } else {
-            "Tick"
-        };
+    unsafe fn actor_is_probing(&mut self, actor: *mut c_void, probe: i32) -> Result<i32, RuntimeError> {
+        let name = if probe == PROBE_ENEMY_NOT_VIS { "EnemyNotVisible" } else { "Tick" };
         let name = self.access.intern_str(name, FindName::Find)?;
         Ok(i32::from(unsafe { self.access.is_probing(actor.cast(), name)? }))
     }
@@ -263,33 +211,28 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         Ok(())
     }
 
-    unsafe fn actor_latent_action(&mut self, actor: *mut c_void) -> Result<i32, RuntimeError> { unsafe {
-        let frame = state_frame(actor)?;
-        if frame.is_null() {
-            return Err(RuntimeError::new("Canonical Actor has no state frame for LatentAction"));
+    unsafe fn actor_latent_action(&mut self, actor: *mut c_void) -> Result<i32, RuntimeError> {
+        unsafe {
+            let frame = state_frame(actor)?;
+            if frame.is_null() {
+                return Err(RuntimeError::new("Canonical Actor has no state frame for LatentAction"));
+            }
+            Ok(ptr::addr_of!((*frame).latent_action).read_unaligned())
         }
-        Ok(ptr::addr_of!((*frame).latent_action).read_unaligned())
-    }}
+    }
 
     unsafe fn actor_show_self(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
         unsafe { show_self(self.access, actor.cast()) }
     }
 
-    unsafe fn actor_check_enemy_visible(
-        &mut self,
-        actor: *mut c_void,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn actor_check_enemy_visible(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
         with_tick_context(self.access, |_| unsafe {
             crate::pawn_sense::check_enemy_visible(&CANONICAL_SENSE_SERVICES, actor.cast())
                 .map_err(|_| RuntimeError::new("Canonical CheckEnemyVisible failed"))
         })
     }
 
-    unsafe fn player_read_input(
-        &mut self,
-        player: *mut c_void,
-        delta: f32,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn player_read_input(&mut self, player: *mut c_void, delta: f32) -> Result<(), RuntimeError> {
         unsafe { crate::input_owner::player_read_input(self.access, player, delta) }
     }
 
@@ -470,11 +413,7 @@ impl ActorTickOps for CoreActorTickOps<'_> {
                     self.access,
                     mesh.cast::<USkeletalMesh>(),
                     actor.cast(),
-                    FVector {
-                        x: adjust[0],
-                        y: adjust[1],
-                        z: adjust[2],
-                    },
+                    FVector { x: adjust[0], y: adjust[1], z: adjust[2] },
                 )?;
             }
         }
@@ -623,35 +562,22 @@ impl ActorTickOps for CoreActorTickOps<'_> {
                 .cast::<f32>()
                 .read_unaligned()
         };
-        let time = i64::from_ne_bytes(unsafe {
-            ptr::addr_of!((*level).time_seconds).read_unaligned()
-        });
-        Ok(hp2_core::time::subtract(
-            time,
-            hp2_core::time::from_float(last_render),
-        ))
+        let time = i64::from_ne_bytes(unsafe { ptr::addr_of!((*level).time_seconds).read_unaligned() });
+        Ok(hp2_core::time::subtract(time, hp2_core::time::from_float(last_render)))
     }
 
     unsafe fn level_is_editor(&mut self) -> Result<i32, RuntimeError> {
         Ok(i32::from(self.access.process_mode().is_editor))
     }
 
-    unsafe fn driver_server_connection(
-        &mut self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, RuntimeError> {
+    unsafe fn driver_server_connection(&mut self, driver: *mut c_void) -> Result<*mut c_void, RuntimeError> {
         if driver.is_null() {
             return Ok(ptr::null_mut());
         }
-        Ok(unsafe {
-            ptr::addr_of!((*driver.cast::<UNetDriver>()).server_connection).read_unaligned()
-        })
+        Ok(unsafe { ptr::addr_of!((*driver.cast::<UNetDriver>()).server_connection).read_unaligned() })
     }
 
-    unsafe fn root_movement_scoped(
-        &mut self,
-        actor: *mut c_void,
-    ) -> Result<(), RuntimeError> {
+    unsafe fn root_movement_scoped(&mut self, actor: *mut c_void) -> Result<(), RuntimeError> {
         let mut hit = crate::levact::check_result(1.0);
         unsafe {
             crate::lev_tic_actor::root_movement_body_with_ops(
@@ -670,43 +596,20 @@ impl ActorTickOps for CoreActorTickOps<'_> {
         relation: *const c_char,
         root_admission: *const c_char,
     ) -> Result<i32, RuntimeError> {
-        unsafe {
-            dispatch_virtual(
-                self.access,
-                actor.cast(),
-                delta,
-                tick_type,
-                relation,
-                root_admission,
-            )
-        }
+        unsafe { dispatch_virtual(self.access, actor.cast(), delta, tick_type, relation, root_admission) }
     }
 }
 
 fn read_vector(pointer: *const f32) -> FVector {
-    unsafe {
-        FVector {
-            x: *pointer,
-            y: *pointer.add(1),
-            z: *pointer.add(2),
-        }
-    }
+    unsafe { FVector { x: *pointer, y: *pointer.add(1), z: *pointer.add(2) } }
 }
 
 fn core_rotator(rotation: hp2_abi::engine::generated::FRotator) -> hp2_core::math::FRotator {
-    hp2_core::math::FRotator {
-        pitch: rotation.pitch,
-        yaw: rotation.yaw,
-        roll: rotation.roll,
-    }
+    hp2_core::math::FRotator { pitch: rotation.pitch, yaw: rotation.yaw, roll: rotation.roll }
 }
 
 fn abi_rotator(rotation: hp2_core::math::FRotator) -> hp2_abi::engine::generated::FRotator {
-    hp2_abi::engine::generated::FRotator {
-        pitch: rotation.pitch,
-        yaw: rotation.yaw,
-        roll: rotation.roll,
-    }
+    hp2_abi::engine::generated::FRotator { pitch: rotation.pitch, yaw: rotation.yaw, roll: rotation.roll }
 }
 
 /// Returns the live state frame of an object (Actor's frame is on UObject).
@@ -762,89 +665,87 @@ pub(crate) unsafe fn execute_event_params(
     {
         return Err(RuntimeError::new("Canonical Actor event parameter layout is too small"));
     }
-    unsafe {
-        crate::actor_owner::process_event(
-            access,
-            actor.cast(),
-            function,
-            params,
-            ptr::null_mut(),
-        )
-    }
+    unsafe { crate::actor_owner::process_event(access, actor.cast(), function, params, ptr::null_mut()) }
 }
 
 /// Runs `AActor::ProcessState` with canonical VM state stepping and emits the
 /// source's pre-dispatch state snapshot before VM reentry.
-unsafe fn process_state(
-    access: CoreAccess<'_>,
-    actor: *mut AActor,
-    delta: f32,
-) -> RuntimeResult<()> { unsafe {
-    let frame = { state_frame(actor.cast())? };
-    if frame.is_null() {
-        crate::live_trace_owner::global_tick_process_state(
-            access, actor, ptr::null_mut(), c"skip_no_frame".as_ptr(),
-        );
-        return Ok(());
-    }
-    let frame_lifetime = { access.retain_script_state_frame(frame) };
-    // Reject unproven code/state owners before trace admission, latent native
-    // polling or timing state; a valid frozen/native latent bypass is unchanged.
-    { access.verify_state_frame_execution(frame)?; }
-    let state_node = { ptr::addr_of!((*frame).state_node).read_unaligned() };
-    let has_code = !{ ptr::addr_of!((*frame).code).read_unaligned() }.is_null();
-    if !has_code {
-        crate::live_trace_owner::global_tick_process_state(
-            access, actor, state_node.cast(), c"skip_no_code".as_ptr(),
-        );
-        return Ok(());
-    }
-    let role = i32::from(ptr::addr_of!((*actor).role).read_unaligned());
-    let simulated = !state_node.is_null()
-        && role < 4
-        && {
+unsafe fn process_state(access: CoreAccess<'_>, actor: *mut AActor, delta: f32) -> RuntimeResult<()> {
+    unsafe {
+        let frame = { state_frame(actor.cast())? };
+        if frame.is_null() {
+            crate::live_trace_owner::global_tick_process_state(
+                access,
+                actor,
+                ptr::null_mut(),
+                c"skip_no_frame".as_ptr(),
+            );
+            return Ok(());
+        }
+        let frame_lifetime = { access.retain_script_state_frame(frame) };
+        // Reject unproven code/state owners before trace admission, latent native
+        // polling or timing state; a valid frozen/native latent bypass is unchanged.
+        {
+            access.verify_state_frame_execution(frame)?;
+        }
+        let state_node = { ptr::addr_of!((*frame).state_node).read_unaligned() };
+        let has_code = !{ ptr::addr_of!((*frame).code).read_unaligned() }.is_null();
+        if !has_code {
+            crate::live_trace_owner::global_tick_process_state(
+                access,
+                actor,
+                state_node.cast(),
+                c"skip_no_code".as_ptr(),
+            );
+            return Ok(());
+        }
+        let role = i32::from(ptr::addr_of!((*actor).role).read_unaligned());
+        let simulated = !state_node.is_null() && role < 4 && {
             ptr::addr_of!((*state_node.cast::<hp2_abi::engine::generated::UState>()).state_flags)
                 .read_unaligned()
         } & STATE_SIMULATED
             != 0;
-    let pending_kill = { crate::actor::is_pending_kill(actor) };
-    let dispatch = !(role < 4 && !simulated) && !pending_kill;
-    let outcome = if role < 4 && !simulated {
-        c"skip_role".as_ptr()
-    } else if pending_kill {
-        c"skip_pending_kill".as_ptr()
-    } else {
-        c"dispatched".as_ptr()
-    };
-    crate::live_trace_owner::global_tick_process_state(access, actor, state_node.cast(), outcome);
-    if !dispatch {
-        return Ok(());
-    }
-
-    let _script_scope = hp2_core::timing_globals::script_scope();
-    let mut state = snapshot(frame, actor);
-    if state.latent_action != 0 {
-        poll_latent(access, actor, frame, delta)?;
-        if !frame_lifetime.is_attached() { return Ok(()); }
-        state = snapshot(frame, actor);
-    }
-    let mut transitions = 0;
-    let mut old_state = state.state_node;
-    while !state.delete_me && state.has_code && state.latent_action == 0 {
-        if !{ access.execute_discarded_script_state_step(frame)? } {
+        let pending_kill = { crate::actor::is_pending_kill(actor) };
+        let dispatch = !(role < 4 && !simulated) && !pending_kill;
+        let outcome = if role < 4 && !simulated {
+            c"skip_role".as_ptr()
+        } else if pending_kill {
+            c"skip_pending_kill".as_ptr()
+        } else {
+            c"dispatched".as_ptr()
+        };
+        crate::live_trace_owner::global_tick_process_state(access, actor, state_node.cast(), outcome);
+        if !dispatch {
             return Ok(());
         }
-        state = snapshot(frame, actor);
-        if state.state_node != old_state {
-            old_state = state.state_node;
-            transitions += 1;
-            if transitions > 4 {
-                break;
+
+        let _script_scope = hp2_core::timing_globals::script_scope();
+        let mut state = snapshot(frame, actor);
+        if state.latent_action != 0 {
+            poll_latent(access, actor, frame, delta)?;
+            if !frame_lifetime.is_attached() {
+                return Ok(());
+            }
+            state = snapshot(frame, actor);
+        }
+        let mut transitions = 0;
+        let mut old_state = state.state_node;
+        while !state.delete_me && state.has_code && state.latent_action == 0 {
+            if !{ access.execute_discarded_script_state_step(frame)? } {
+                return Ok(());
+            }
+            state = snapshot(frame, actor);
+            if state.state_node != old_state {
+                old_state = state.state_node;
+                transitions += 1;
+                if transitions > 4 {
+                    break;
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
-}}
+}
 
 #[derive(Clone, Copy)]
 struct ProcessSnapshot {
@@ -889,13 +790,8 @@ unsafe fn show_self(access: CoreAccess<'_>, pawn: *mut APawn) -> RuntimeResult<(
             if other != pawn
                 && (*other).sight_counter < 0.0
                 && probing(access, raw_other, "SeePlayer")?
-                && crate::pawn_sense::line_of_sight_to(
-                    &CANONICAL_SENSE_SERVICES,
-                    other,
-                    pawn.cast(),
-                    1,
-                )
-                .map_err(|_| RuntimeError::new("Canonical ShowSelf line-of-sight failed"))?
+                && crate::pawn_sense::line_of_sight_to(&CANONICAL_SENSE_SERVICES, other, pawn.cast(), 1)
+                    .map_err(|_| RuntimeError::new("Canonical ShowSelf line-of-sight failed"))?
                     != 0
             {
                 let mut seer = pawn.cast::<c_void>();
@@ -930,16 +826,12 @@ unsafe fn get_anim(
     if mesh.is_null() {
         return Ok(ptr::null_mut());
     }
-    let owner = if unsafe {
-        crate::actor_physics_owner::is_a_named(access, mesh, "SkeletalMesh")?
-    } {
+    let owner = if unsafe { crate::actor_physics_owner::is_a_named(access, mesh, "SkeletalMesh")? } {
         let animation = unsafe { ptr::addr_of!((*actor).skel_anim).read_unaligned() };
         if !animation.is_null() {
             animation
         } else {
-            unsafe {
-                ptr::addr_of!((*mesh.cast::<USkeletalMesh>()).default_animation).read_unaligned()
-            }
+            unsafe { ptr::addr_of!((*mesh.cast::<USkeletalMesh>()).default_animation).read_unaligned() }
         }
     } else {
         mesh
@@ -947,25 +839,18 @@ unsafe fn get_anim(
     if owner.is_null() {
         return Ok(ptr::null_mut());
     }
-    let sequences: TArrayRaw = if unsafe {
-        crate::actor_physics_owner::is_a_named(access, owner, "Animation")?
-    } {
-        unsafe { ptr::addr_of!((*owner.cast::<UAnimation>()).anim_seqs).read_unaligned() }
-    } else {
-        unsafe { ptr::addr_of!((*owner.cast::<UMesh>()).anim_seqs).read_unaligned() }
-    };
+    let sequences: TArrayRaw =
+        if unsafe { crate::actor_physics_owner::is_a_named(access, owner, "Animation")? } {
+            unsafe { ptr::addr_of!((*owner.cast::<UAnimation>()).anim_seqs).read_unaligned() }
+        } else {
+            unsafe { ptr::addr_of!((*owner.cast::<UMesh>()).anim_seqs).read_unaligned() }
+        };
     if sequences.num <= 0 || sequences.data.is_null() {
         return Ok(ptr::null_mut());
     }
     let count = sequences.num as usize;
     for index in 0..count {
-        let seq = unsafe {
-            sequences
-                .data
-                .cast::<FMeshAnimSeq>()
-                .add(index)
-                .read_unaligned()
-        };
+        let seq = unsafe { sequences.data.cast::<FMeshAnimSeq>().add(index).read_unaligned() };
         if seq.name == sequence {
             return Ok(unsafe { sequences.data.cast::<FMeshAnimSeq>().add(index).cast() });
         }
@@ -1088,13 +973,15 @@ unsafe extern "C" fn sense_fast_line_check(
         }
         let end = unsafe { *a.cast::<FVector>() };
         let start = unsafe { *b.cast::<FVector>() };
-        Ok(i32::from(unsafe {
-            crate::collision_owner::model_fast_line_check(model, end, start)?
-        }))
+        Ok(i32::from(unsafe { crate::collision_owner::model_fast_line_check(model, end, start)? }))
     })();
     match result {
         Ok(value) => {
-            if !out.is_null() { unsafe { *out = value; } }
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
             0
         }
         Err(_) => tick_error("Canonical FastLineCheck failed"),
@@ -1133,8 +1020,12 @@ unsafe extern "C" fn sense_single_line_check(
 
 unsafe extern "C" fn sense_app_frand(out: *mut f32) -> i32 {
     let Some(access) = tick_access() else { return 1 };
-    if out.is_null() { return 1; }
-    unsafe { *out = access.rand_range_float(0.0, 1.0); }
+    if out.is_null() {
+        return 1;
+    }
+    unsafe {
+        *out = access.rand_range_float(0.0, 1.0);
+    }
     0
 }
 
@@ -1156,7 +1047,14 @@ unsafe extern "C" fn sense_is_probing(obj: *mut c_void, name: u32, out: *mut i32
         Ok(i32::from(unsafe { access.is_probing(obj.cast(), access.intern_str(name, FindName::Find)?)? }))
     })();
     match result {
-        Ok(value) => { if !out.is_null() { unsafe { *out = value; } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical IsProbing failed"),
     }
 }
@@ -1195,23 +1093,32 @@ unsafe extern "C" fn sense_event_touch(actor: *mut c_void, other: *mut c_void) -
 }
 
 unsafe extern "C" fn sense_safe_normal(v: *const c_void, out: *mut c_void) -> i32 {
-    if v.is_null() || out.is_null() { return 1; }
-    unsafe { out.cast::<FVector>().write(crate::prim::safe_normal(*v.cast::<FVector>())); }
+    if v.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        out.cast::<FVector>().write(crate::prim::safe_normal(*v.cast::<FVector>()));
+    }
     0
 }
 
-unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -> i32 { unsafe {
-    if v.is_null() || out.is_null() { return 1; }
-    let rotation = hp2_core::math::vector_rotation(*v.cast::<FVector>());
-    {
-        out.cast::<hp2_abi::engine::generated::FRotator>()
-            .write(abi_rotator(rotation));
+unsafe extern "C" fn sense_vector_rotation(v: *const c_void, out: *mut c_void) -> i32 {
+    unsafe {
+        if v.is_null() || out.is_null() {
+            return 1;
+        }
+        let rotation = hp2_core::math::vector_rotation(*v.cast::<FVector>());
+        {
+            out.cast::<hp2_abi::engine::generated::FRotator>().write(abi_rotator(rotation));
+        }
+        0
     }
-    0
-}}
+}
 
 unsafe extern "C" fn sense_rotation_vector(v: *const c_void, out: *mut c_void) -> i32 {
-    if v.is_null() || out.is_null() { return 1; }
+    if v.is_null() || out.is_null() {
+        return 1;
+    }
     unsafe {
         out.cast::<FVector>().write(hp2_core::math::rotator_vector(
             core_rotator(*v.cast::<hp2_abi::engine::generated::FRotator>()),
@@ -1230,25 +1137,44 @@ unsafe extern "C" fn sense_is_a(obj: *mut c_void, kind: u32, out: *mut i32) -> i
         _ => return 1,
     };
     match unsafe { crate::actor_physics_owner::is_a_named(access, obj, name) } {
-        Ok(value) => { if !out.is_null() { unsafe { *out = i32::from(value); } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = i32::from(value);
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical IsA failed"),
     }
 }
 
 unsafe extern "C" fn sense_is_a_class_of(obj: *mut c_void, other: *mut c_void, out: *mut i32) -> i32 {
-    if obj.is_null() || other.is_null() { return 1; }
+    if obj.is_null() || other.is_null() {
+        return 1;
+    }
     let class = unsafe { (*other.cast::<UObject>()).class };
     let value = unsafe { hp2_core::object_model::is_a(obj.cast(), class.cast()) };
-    if !out.is_null() { unsafe { *out = i32::from(value); } }
+    if !out.is_null() {
+        unsafe {
+            *out = i32::from(value);
+        }
+    }
     0
 }
 
 unsafe extern "C" fn sense_level_pawn_head(level: *mut c_void, out: *mut *mut c_void) -> i32 {
-    if level.is_null() { return 1; }
+    if level.is_null() {
+        return 1;
+    }
     match unsafe { crate::package_map_level_owner::level_info(level.cast::<ULevel>()) } {
         Ok(info) => {
             let value = unsafe { ptr::addr_of!((*info).pawn_list).read_unaligned() };
-            if !out.is_null() { unsafe { *out = value; } }
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
             0
         }
         Err(_) => tick_error("Canonical level pawn list lookup failed"),
@@ -1257,7 +1183,9 @@ unsafe extern "C" fn sense_level_pawn_head(level: *mut c_void, out: *mut *mut c_
 
 unsafe extern "C" fn sense_level_team_game(level: *mut c_void, out: *mut i32) -> i32 {
     let Some(access) = tick_access() else { return 1 };
-    if level.is_null() { return 1; }
+    if level.is_null() {
+        return 1;
+    }
     let result = (|| -> RuntimeResult<i32> {
         let info = unsafe { crate::package_map_level_owner::level_info(level.cast::<ULevel>())? };
         let game = unsafe { ptr::addr_of!((*info).game).read_unaligned() }.cast::<UObject>();
@@ -1267,60 +1195,82 @@ unsafe extern "C" fn sense_level_team_game(level: *mut c_void, out: *mut i32) ->
         let class = unsafe { (*game).class };
         let name = access.intern_str("bTeamGame", FindName::Find)?;
         let bool_class = access.native_class("BoolProperty")?;
-        let property = unsafe { access.find_field(class.cast(), name, bool_class) }
-            .cast::<UBoolProperty>();
+        let property = unsafe { access.find_field(class.cast(), name, bool_class) }.cast::<UBoolProperty>();
         if property.is_null() {
             return Err(RuntimeError::new("Canonical GameInfo is missing bTeamGame"));
         }
         let offset = unsafe { ptr::addr_of!((*property.cast::<UProperty>()).offset).read_unaligned() };
         let mask = unsafe { ptr::addr_of!((*property).bit_mask).read_unaligned() };
-        let storage = unsafe {
-            game.cast::<u8>()
-                .offset(offset as isize)
-                .cast::<u32>()
-                .read_unaligned()
-        };
+        let storage = unsafe { game.cast::<u8>().offset(offset as isize).cast::<u32>().read_unaligned() };
         Ok(i32::from(storage & mask != 0))
     })();
     match result {
-        Ok(value) => { if !out.is_null() { unsafe { *out = value; } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical level TeamGame lookup failed"),
     }
 }
 
 unsafe extern "C" fn sense_level_time(level: *mut c_void, out: *mut f32) -> i32 {
-    if level.is_null() || out.is_null() { return 1; }
+    if level.is_null() || out.is_null() {
+        return 1;
+    }
     let raw = unsafe { ptr::addr_of!((*level.cast::<ULevel>()).time_seconds).read_unaligned() };
-    unsafe { *out = hp2_core::time::get_float(i64::from_ne_bytes(raw)); }
+    unsafe {
+        *out = hp2_core::time::get_float(i64::from_ne_bytes(raw));
+    }
     0
 }
 
 unsafe extern "C" fn sense_teams_differ(a: *mut c_void, b: *mut c_void, out: *mut i32) -> i32 {
-    if a.is_null() || b.is_null() { return 1; }
+    if a.is_null() || b.is_null() {
+        return 1;
+    }
     let a = unsafe {
-        ptr::addr_of!((*a.cast::<hp2_abi::engine::generated::APlayerReplicationInfo>()).team)
-            .read_unaligned()
+        ptr::addr_of!((*a.cast::<hp2_abi::engine::generated::APlayerReplicationInfo>()).team).read_unaligned()
     };
     let b = unsafe {
-        ptr::addr_of!((*b.cast::<hp2_abi::engine::generated::APlayerReplicationInfo>()).team)
-            .read_unaligned()
+        ptr::addr_of!((*b.cast::<hp2_abi::engine::generated::APlayerReplicationInfo>()).team).read_unaligned()
     };
-    if !out.is_null() { unsafe { *out = i32::from(a != b); } }
+    if !out.is_null() {
+        unsafe {
+            *out = i32::from(a != b);
+        }
+    }
     0
 }
 
 unsafe extern "C" fn sense_zone_default_gravity_z(zone: *mut c_void, out: *mut f32) -> i32 {
-    if zone.is_null() || out.is_null() { return 1; }
-    let Some(access) = tick_access() else { return 1; };
+    if zone.is_null() || out.is_null() {
+        return 1;
+    }
+    let Some(access) = tick_access() else {
+        return 1;
+    };
     let class = unsafe { ptr::addr_of!((*zone.cast::<UObject>()).class).read_unaligned() };
     match unsafe { access.default_object(class.cast()) } {
         Ok(default) => {
-            let gravity = unsafe { ptr::addr_of!((*default.cast::<hp2_abi::engine::generated::AZoneInfo>()).zone_gravity).read_unaligned() };
-            unsafe { out.write_unaligned(gravity.z); }
+            let gravity = unsafe {
+                ptr::addr_of!((*default.cast::<hp2_abi::engine::generated::AZoneInfo>()).zone_gravity)
+                    .read_unaligned()
+            };
+            unsafe {
+                out.write_unaligned(gravity.z);
+            }
             0
         }
         Err(error) => {
-            if let Some(context) = tick_context() { unsafe { (*context).error.borrow_mut().get_or_insert(error); } }
+            if let Some(context) = tick_context() {
+                unsafe {
+                    (*context).error.borrow_mut().get_or_insert(error);
+                }
+            }
             1
         }
     }
@@ -1332,13 +1282,24 @@ unsafe extern "C" fn sense_actor_reachable(
     know_visible: i32,
     out: *mut i32,
 ) -> i32 {
-    let Some(access) = tick_access() else { return 1; };
-    match unsafe { crate::pawn_reach_owner::actor_reachable(access, pawn.cast(), target.cast(), know_visible) } {
-        Ok(value) => { unsafe { out.write_unaligned(value); } 0 }
+    let Some(access) = tick_access() else {
+        return 1;
+    };
+    match unsafe {
+        crate::pawn_reach_owner::actor_reachable(access, pawn.cast(), target.cast(), know_visible)
+    } {
+        Ok(value) => {
+            unsafe {
+                out.write_unaligned(value);
+            }
+            0
+        }
         Err(error) => {
             if let Some(context) = tick_context() {
                 let mut first = unsafe { &*context }.error.borrow_mut();
-                if first.is_none() { *first = Some(error); }
+                if first.is_none() {
+                    *first = Some(error);
+                }
             }
             1
         }
@@ -1353,14 +1314,25 @@ unsafe extern "C" fn sense_find_path_toward(
     clear: i32,
     out: *mut i32,
 ) -> i32 {
-    let Some(access) = tick_access() else { return 1; };
+    let Some(access) = tick_access() else {
+        return 1;
+    };
     match crate::route_owner::with_services(access, |services| unsafe {
         crate::route::find_path_toward(services, pawn.cast(), goal.cast(), single, best.cast(), clear)
             .map_err(|_| RuntimeError::new("Canonical special route search failed"))
     }) {
-        Ok(value) => { unsafe { out.write_unaligned(value); } 0 }
+        Ok(value) => {
+            unsafe {
+                out.write_unaligned(value);
+            }
+            0
+        }
         Err(error) => {
-            if let Some(context) = tick_context() { unsafe { (*context).error.borrow_mut().get_or_insert(error); } }
+            if let Some(context) = tick_context() {
+                unsafe {
+                    (*context).error.borrow_mut().get_or_insert(error);
+                }
+            }
             1
         }
     }
@@ -1371,11 +1343,22 @@ unsafe extern "C" fn sense_event_special_handling(
     pawn: *mut c_void,
     out: *mut *mut c_void,
 ) -> i32 {
-    let Some(access) = tick_access() else { return 1; };
+    let Some(access) = tick_access() else {
+        return 1;
+    };
     match unsafe { crate::route_owner::pawn_event(access, actor.cast(), "SpecialHandling", "Other", pawn) } {
-        Ok(value) => { unsafe { out.write_unaligned(value); } 0 }
+        Ok(value) => {
+            unsafe {
+                out.write_unaligned(value);
+            }
+            0
+        }
         Err(error) => {
-            if let Some(context) = tick_context() { unsafe { (*context).error.borrow_mut().get_or_insert(error); } }
+            if let Some(context) = tick_context() {
+                unsafe {
+                    (*context).error.borrow_mut().get_or_insert(error);
+                }
+            }
             1
         }
     }
@@ -1400,7 +1383,12 @@ unsafe extern "C" fn sense_can_hear(
             other.cast(),
         )
     } {
-        Ok(value) => { unsafe { *out = value; } 0 }
+        Ok(value) => {
+            unsafe {
+                *out = value;
+            }
+            0
+        }
         Err(_) => tick_error("Canonical CanHear failed"),
     }
 }
@@ -1410,7 +1398,10 @@ unsafe extern "C" fn sense_can_hear(
 /// # Safety
 /// Pawn, target, level/model and any reached actors are live canonical records.
 pub(crate) unsafe fn line_of_sight_to(
-    access: CoreAccess<'_>, pawn: *mut APawn, target: *mut AActor, show_self: i32,
+    access: CoreAccess<'_>,
+    pawn: *mut APawn,
+    target: *mut AActor,
+    show_self: i32,
 ) -> RuntimeResult<bool> {
     with_tick_context(access, |_| unsafe {
         crate::pawn_sense::line_of_sight_to(&CANONICAL_SENSE_SERVICES, pawn, target, show_self)
@@ -1426,17 +1417,19 @@ pub(crate) unsafe fn line_of_sight_to(
 pub(crate) unsafe fn pick_wall_adjust(access: CoreAccess<'_>, pawn: *mut APawn) -> RuntimeResult<i32> {
     with_tick_context(access, |context| unsafe {
         let mut hit = crate::levact::check_result(1.);
-        crate::pawn_sense::pick_wall_adjust_with(
-            &CANONICAL_SENSE_SERVICES, pawn, &raw mut hit,
-            |actor| match crate::collision_owner::actor_cylinder_extent(access, actor) {
+        crate::pawn_sense::pick_wall_adjust_with(&CANONICAL_SENSE_SERVICES, pawn, &raw mut hit, |actor| {
+            match crate::collision_owner::actor_cylinder_extent(access, actor) {
                 Ok(extent) => Ok(extent),
                 Err(error) => {
                     let mut first = (*context).error.borrow_mut();
-                    if first.is_none() { *first = Some(error); }
+                    if first.is_none() {
+                        *first = Some(error);
+                    }
                     Err(1)
                 }
-            },
-        ).map_err(|_| RuntimeError::new("Canonical PickWallAdjust failed"))
+            }
+        })
+        .map_err(|_| RuntimeError::new("Canonical PickWallAdjust failed"))
     })
 }
 
@@ -1447,14 +1440,16 @@ unsafe extern "C" fn sense_line_of_sight_to(
     out: *mut u32,
 ) -> i32 {
     match unsafe {
-        crate::pawn_sense::line_of_sight_to(
-            &CANONICAL_SENSE_SERVICES,
-            pawn.cast(),
-            other.cast(),
-            show_self,
-        )
+        crate::pawn_sense::line_of_sight_to(&CANONICAL_SENSE_SERVICES, pawn.cast(), other.cast(), show_self)
     } {
-        Ok(value) => { if !out.is_null() { unsafe { *out = value; } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = value;
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical LineOfSightTo failed"),
     }
 }
@@ -1507,16 +1502,19 @@ unsafe fn input_find_property(
         let name = access.intern_str(&text, FindName::Find)?;
         let field_class = access.native_class(class_name)?;
         let field = unsafe {
-            access.find_field(
-                klass.cast::<hp2_abi::engine::generated::UStruct>(),
-                name,
-                field_class,
-            )
+            access.find_field(klass.cast::<hp2_abi::engine::generated::UStruct>(), name, field_class)
         };
         Ok(field.cast())
     })();
     match result {
-        Ok(field) => { if !out.is_null() { unsafe { *out = field; } } 0 }
+        Ok(field) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = field;
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical property lookup failed"),
     }
 }
@@ -1525,55 +1523,71 @@ unsafe extern "C" fn input_find_bool_property(
     klass: *mut c_void,
     name: *const c_char,
     out: *mut *mut c_void,
-) -> i32 { unsafe {
-    input_find_property(klass, name, out, "BoolProperty")
-}}
+) -> i32 {
+    unsafe { input_find_property(klass, name, out, "BoolProperty") }
+}
 
 unsafe extern "C" fn input_find_object_property(
     klass: *mut c_void,
     name: *const c_char,
     out: *mut *mut c_void,
-) -> i32 { unsafe {
-    input_find_property(klass, name, out, "ObjectProperty")
-}}
+) -> i32 {
+    unsafe { input_find_property(klass, name, out, "ObjectProperty") }
+}
 
 unsafe extern "C" fn input_property_offset(property: *mut c_void, out: *mut i32) -> i32 {
-    if property.is_null() || out.is_null() { return 1; }
+    if property.is_null() || out.is_null() {
+        return 1;
+    }
     let offset = unsafe { ptr::addr_of!((*property.cast::<UProperty>()).offset).read_unaligned() };
-    unsafe { *out = offset; }
+    unsafe {
+        *out = offset;
+    }
     0
 }
 
 unsafe extern "C" fn input_bool_property_mask(property: *mut c_void, out: *mut u32) -> i32 {
-    if property.is_null() || out.is_null() { return 1; }
+    if property.is_null() || out.is_null() {
+        return 1;
+    }
     let mask = unsafe { ptr::addr_of!((*property.cast::<UBoolProperty>()).bit_mask).read_unaligned() };
-    unsafe { *out = mask; }
+    unsafe {
+        *out = mask;
+    }
     0
 }
 
 unsafe extern "C" fn input_object_class(object: *mut c_void, out: *mut *mut c_void) -> i32 {
-    if object.is_null() || out.is_null() { return 1; }
-    unsafe { *out = (*object.cast::<UObject>()).class; }
+    if object.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        *out = (*object.cast::<UObject>()).class;
+    }
     0
 }
 
 unsafe extern "C" fn input_class_super(class: *mut c_void, out: *mut *mut c_void) -> i32 {
-    if class.is_null() || out.is_null() { return 1; }
-    unsafe { *out = (*class.cast::<UClass>()).super_field; }
+    if class.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        *out = (*class.cast::<UClass>()).super_field;
+    }
     0
 }
 
 unsafe extern "C" fn input_is_a(object: *mut c_void, class: *mut c_void, out: *mut i32) -> i32 {
-    if object.is_null() || class.is_null() || out.is_null() { return 1; }
-    unsafe { *out = i32::from(hp2_core::object_model::is_a(object.cast(), class.cast())); }
+    if object.is_null() || class.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        *out = i32::from(hp2_core::object_model::is_a(object.cast(), class.cast()));
+    }
     0
 }
 
-unsafe extern "C" fn input_class_path_equals(
-    class: *mut c_void,
-    path: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn input_class_path_equals(class: *mut c_void, path: *const c_char, out: *mut i32) -> i32 {
     let Some(access) = tick_access() else { return 1 };
     if class.is_null() || path.is_null() {
         return tick_error("Canonical class-path comparison has null arguments");
@@ -1581,67 +1595,79 @@ unsafe extern "C" fn input_class_path_equals(
     let result = (|| -> RuntimeResult<bool> {
         let text = unsafe { CStr::from_ptr(path) }.to_string_lossy();
         let full = unsafe { access.object_full_name(class.cast())? };
-        let path_start = full
-            .iter()
-            .position(|unit| *unit == ' ' as u32)
-            .map_or(0, |index| index + 1);
-        let path_text: String = full[path_start..]
-            .iter()
-            .filter_map(|unit| char::from_u32(*unit))
-            .collect();
+        let path_start = full.iter().position(|unit| *unit == ' ' as u32).map_or(0, |index| index + 1);
+        let path_text: String = full[path_start..].iter().filter_map(|unit| char::from_u32(*unit)).collect();
         Ok(path_text.eq_ignore_ascii_case(&text))
     })();
     match result {
-        Ok(value) => { if !out.is_null() { unsafe { *out = i32::from(value); } } 0 }
+        Ok(value) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = i32::from(value);
+                }
+            }
+            0
+        }
         Err(_) => tick_error("Canonical class-path comparison failed"),
     }
 }
 
 unsafe extern "C" fn input_state_node(object: *mut c_void, out: *mut *mut c_void) -> i32 {
-    if object.is_null() || out.is_null() { return 1; }
+    if object.is_null() || out.is_null() {
+        return 1;
+    }
     let frame = unsafe { state_frame(object) };
     let node = match frame {
-        Ok(frame) if !frame.is_null() => {
-            unsafe { ptr::addr_of!((*frame).state_node).read_unaligned() }
-        }
+        Ok(frame) if !frame.is_null() => unsafe { ptr::addr_of!((*frame).state_node).read_unaligned() },
         _ => ptr::null_mut(),
     };
-    unsafe { *out = node; }
+    unsafe {
+        *out = node;
+    }
     0
 }
 
 unsafe extern "C" fn input_state_super(state: *mut c_void, out: *mut *mut c_void) -> i32 {
-    if state.is_null() || out.is_null() { return 1; }
-    unsafe { *out = (*state.cast::<UField>()).super_field; }
+    if state.is_null() || out.is_null() {
+        return 1;
+    }
+    unsafe {
+        *out = (*state.cast::<UField>()).super_field;
+    }
     0
 }
 
-unsafe extern "C" fn input_state_name_equals(
-    state: *mut c_void,
-    name: *const c_char,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn input_state_name_equals(state: *mut c_void, name: *const c_char, out: *mut i32) -> i32 {
     let Some(access) = tick_access() else { return 1 };
-    if state.is_null() || name.is_null() { return 1; }
+    if state.is_null() || name.is_null() {
+        return 1;
+    }
     let text = unsafe { CStr::from_ptr(name) }.to_string_lossy();
     let value = match access.intern_str(&text, FindName::Find) {
         Ok(name) => (unsafe { (*state.cast::<UObject>()).name } == name.to_ne_bytes()),
         Err(_) => false,
     };
-    if !out.is_null() { unsafe { *out = i32::from(value); } }
+    if !out.is_null() {
+        unsafe {
+            *out = i32::from(value);
+        }
+    }
     0
 }
 
 unsafe extern "C" fn input_log_missing_property(name: *const c_char) -> i32 {
     let Some(access) = tick_access() else { return 1 };
-    if name.is_null() { return 1; }
+    if name.is_null() {
+        return 1;
+    }
     let result = (|| -> RuntimeResult<()> {
         let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
         let category = access.intern_str("Warning", FindName::Add)?;
-        let mut message: Vec<u32> = "Modern third-person controls disabled: HGame.Harry is missing required property "
-            .chars()
-            .map(u32::from)
-            .collect();
+        let mut message: Vec<u32> =
+            "Modern third-person controls disabled: HGame.Harry is missing required property "
+                .chars()
+                .map(u32::from)
+                .collect();
         message.extend(name.chars().map(u32::from));
         access.emit_log(category, &message)
     })();

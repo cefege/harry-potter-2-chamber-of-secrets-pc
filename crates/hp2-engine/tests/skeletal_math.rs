@@ -31,57 +31,33 @@ struct Toks<'a> {
 
 impl<'a> Toks<'a> {
     fn new(line: &'a str) -> Self {
-        Toks {
-            it: line.split_whitespace(),
-            line,
-        }
+        Toks { it: line.split_whitespace(), line }
     }
 
     fn word(&mut self) -> &'a str {
-        self.it
-            .next()
-            .unwrap_or_else(|| panic!("fixture line too short: {}", self.line))
+        self.it.next().unwrap_or_else(|| panic!("fixture line too short: {}", self.line))
     }
 
     fn int(&mut self) -> i64 {
-        self.word()
-            .parse()
-            .unwrap_or_else(|e| panic!("bad int in {}: {e}", self.line))
+        self.word().parse().unwrap_or_else(|e| panic!("bad int in {}: {e}", self.line))
     }
 
     fn bits(&mut self) -> f32 {
         let w = self.word();
-        let hex = w
-            .strip_prefix("0x")
-            .unwrap_or_else(|| panic!("expected hex float bits, got {w}"));
-        f32::from_bits(
-            u32::from_str_radix(hex, 16).unwrap_or_else(|e| panic!("bad float bits {w}: {e}")),
-        )
+        let hex = w.strip_prefix("0x").unwrap_or_else(|| panic!("expected hex float bits, got {w}"));
+        f32::from_bits(u32::from_str_radix(hex, 16).unwrap_or_else(|e| panic!("bad float bits {w}: {e}")))
     }
 
     fn vec(&mut self) -> FVector {
-        FVector {
-            x: self.bits(),
-            y: self.bits(),
-            z: self.bits(),
-        }
+        FVector { x: self.bits(), y: self.bits(), z: self.bits() }
     }
 
     fn quat(&mut self) -> Quat {
-        Quat {
-            x: self.bits(),
-            y: self.bits(),
-            z: self.bits(),
-            w: self.bits(),
-        }
+        Quat { x: self.bits(), y: self.bits(), z: self.bits(), w: self.bits() }
     }
 
     fn end(&mut self) {
-        assert!(
-            self.it.next().is_none(),
-            "fixture line has trailing tokens: {}",
-            self.line
-        );
+        assert!(self.it.next().is_none(), "fixture line has trailing tokens: {}", self.line);
     }
 }
 

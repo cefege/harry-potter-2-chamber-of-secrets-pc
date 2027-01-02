@@ -8,9 +8,9 @@ use std::ffi::c_void;
 
 use hp2_engine::canvas::Hp2CanvasTileRect;
 use hp2_engine::canvas_text::{
-    CanvasTextHost, DrawStringArgs, Font, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView,
-    Hp2FontChar, Hp2NativeTextRequest, Hp2Plane, Texture, draw_string, get_char_size,
-    has_safe_request_floats, native_text_size, text_scale_from, wrapped_print,
+    CanvasTextHost, DrawStringArgs, Font, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView, Hp2FontChar,
+    Hp2NativeTextRequest, Hp2Plane, Texture, draw_string, get_char_size, has_safe_request_floats,
+    native_text_size, text_scale_from, wrapped_print,
 };
 
 const FIXTURE: &str = include_str!("fixtures/canvas_text_replay.txt");
@@ -100,10 +100,7 @@ impl CanvasTextHost for Fake {
         if !f.remapped {
             return ch;
         }
-        f.map
-            .iter()
-            .find(|(from, _)| *from == ch)
-            .map_or(32, |(_, to)| *to)
+        f.map.iter().find(|(from, _)| *from == ch).map_or(32, |(_, to)| *to)
     }
 
     fn font_page_count(&mut self, font: Font) -> i32 {
@@ -116,9 +113,7 @@ impl CanvasTextHost for Fake {
     }
 
     fn font_page_char_count(&mut self, font: Font, page: i32) -> i32 {
-        self.fonts[font_index(font)].pages[page as usize]
-            .chars
-            .len() as i32
+        self.fonts[font_index(font)].pages[page as usize].chars.len() as i32
     }
 
     fn font_page_char(&mut self, font: Font, page: i32, index: i32) -> Hp2FontChar {
@@ -203,11 +198,7 @@ fn parse_cv(t: &[&str]) -> Hp2CanvasView {
     assert_eq!(t.len(), 21, "cv token count");
     let font_of = |s: &str| -> Font {
         let v = int(s);
-        if v < 0 {
-            Font(std::ptr::null_mut())
-        } else {
-            font_ptr(v as usize)
-        }
+        if v < 0 { Font(std::ptr::null_mut()) } else { font_ptr(v as usize) }
     };
     let (r, g, b, a) = (int(t[14]), int(t[15]), int(t[16]), int(t[17]));
     Hp2CanvasView {
@@ -245,21 +236,14 @@ fn parse_cv(t: &[&str]) -> Hp2CanvasView {
 
 /// UI scale for the case: `-` means no client (scale stays 1).
 fn parse_ui(t: &[&str]) -> Option<f32> {
-    if t[13] == "-" {
-        None
-    } else {
-        Some(hex_f32(t[13]))
-    }
+    if t[13] == "-" { None } else { Some(hex_f32(t[13])) }
 }
 
 /// Decodes `text` tokens (`-` = empty), appending the NUL terminator.
 fn parse_text(line: &str) -> Vec<u16> {
     let body = line.strip_prefix("text ").expect("text line");
-    let mut out: Vec<u16> = if body == "-" {
-        Vec::new()
-    } else {
-        body.split(',').map(|s| int(s) as u16).collect()
-    };
+    let mut out: Vec<u16> =
+        if body == "-" { Vec::new() } else { body.split(',').map(|s| int(s) as u16).collect() };
     out.push(0);
     out
 }
@@ -299,19 +283,9 @@ fn parse_fonts(fixture: &str) -> Vec<FakeFont> {
         }
         assert_eq!(i, t.len(), "font line {fid} fully consumed");
         while fonts.len() <= fid {
-            fonts.push(FakeFont {
-                cpp: 0,
-                remapped: false,
-                map: Vec::new(),
-                pages: Vec::new(),
-            });
+            fonts.push(FakeFont { cpp: 0, remapped: false, map: Vec::new(), pages: Vec::new() });
         }
-        fonts[fid] = FakeFont {
-            cpp,
-            remapped,
-            map,
-            pages,
-        };
+        fonts[fid] = FakeFont { cpp, remapped, map, pages };
     }
     fonts
 }
@@ -320,10 +294,7 @@ fn parse_fonts(fixture: &str) -> Vec<FakeFont> {
 fn canvas_text_matches_original_trace() {
     let fonts = parse_fonts(FIXTURE);
     assert_eq!(fonts.len(), 3, "three fonts in the fixture");
-    let mut fake = Fake {
-        fonts,
-        ..Fake::default()
-    };
+    let mut fake = Fake { fonts, ..Fake::default() };
 
     let lines: Vec<&str> = FIXTURE.lines().collect();
     let mut i = 0usize;
@@ -360,12 +331,7 @@ fn canvas_text_matches_original_trace() {
                 let ts = text_scale_from(&cv, ui);
                 let safe = has_safe_request_floats(&cv, ts);
                 assert_eq!(fb(ts), res[1], "gts scale line {}", i + 1);
-                assert_eq!(
-                    u8::from(safe).to_string(),
-                    res[2],
-                    "gts safe line {}",
-                    i + 1
-                );
+                assert_eq!(u8::from(safe).to_string(), res[2], "gts safe line {}", i + 1);
                 i += 2;
             }
             "ds" => {
@@ -390,12 +356,7 @@ fn canvas_text_matches_original_trace() {
                         font: font_ptr(f),
                         x: dx,
                         y: dy,
-                        color: Hp2Plane {
-                            x: 0.25,
-                            y: 0.5,
-                            z: 0.75,
-                            w: 1.0,
-                        },
+                        color: Hp2Plane { x: 0.25, y: 0.5, z: 0.75, w: 1.0 },
                         clip,
                         amp,
                     },
@@ -417,15 +378,8 @@ fn canvas_text_matches_original_trace() {
                 fake.ui = parse_ui(cvt);
                 let text = parse_text(lines[i + 1]);
                 let res: Vec<&str> = lines[i + 2].split_whitespace().collect();
-                let (xl, yl) = wrapped_print(
-                    &mut fake,
-                    &mut cv,
-                    font_ptr(f),
-                    style,
-                    center,
-                    &text,
-                    num_chars,
-                );
+                let (xl, yl) =
+                    wrapped_print(&mut fake, &mut cv, font_ptr(f), style, center, &text, num_chars);
                 assert_eq!(xl.to_string(), res[1], "wp XL line {}", i + 2);
                 assert_eq!(yl.to_string(), res[2], "wp YL line {}", i + 2);
                 assert_eq!(fb(cv.cur_x), res[3], "wp CurX line {}", i + 2);
@@ -442,8 +396,7 @@ fn canvas_text_matches_original_trace() {
                 fake.ui = parse_ui(cvt);
                 let text = parse_text(lines[i + 1]);
                 let res: Vec<&str> = lines[i + 2].split_whitespace().collect();
-                let (xl, yl) =
-                    native_text_size(&mut fake, &mut cv, &text).expect("TextSize with a font");
+                let (xl, yl) = native_text_size(&mut fake, &mut cv, &text).expect("TextSize with a font");
                 assert_eq!(fb(xl as f32), res[1], "ts XL line {}", i + 2);
                 assert_eq!(fb(yl as f32), res[2], "ts YL line {}", i + 2);
                 i = check_dev(&lines, i + 3, &fake.dev, line);

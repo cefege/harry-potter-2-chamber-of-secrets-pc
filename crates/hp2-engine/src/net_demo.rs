@@ -127,8 +127,7 @@ pub struct Hp2NetDemoServices {
     pub demo_debugf_devnet_text: unsafe extern "C" fn(*const c_void) -> i32,
     pub demo_out_logf_text: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub demo_static_load_actor_class: unsafe extern "C" fn(*const c_void, *mut *mut c_void) -> i32,
-    pub demo_static_load_player_pawn_class:
-        unsafe extern "C" fn(*const c_void, *mut *mut c_void) -> i32,
+    pub demo_static_load_player_pawn_class: unsafe extern "C" fn(*const c_void, *mut *mut c_void) -> i32,
     pub demo_sys_cache_path: unsafe extern "C" fn(*mut *mut c_void) -> i32,
     pub demo_app_create_temp_filename: unsafe extern "C" fn(*const c_void, *mut c_void) -> i32,
     pub demo_fm_create_reader: unsafe extern "C" fn(*const c_void, *mut *mut c_void) -> i32,
@@ -146,13 +145,8 @@ pub struct Hp2NetDemoServices {
     pub demo_codec_delete: unsafe extern "C" fn(*mut c_void) -> i32,
     pub demo_cache_ini_new: unsafe extern "C" fn(*mut *mut c_void) -> i32,
     pub demo_cache_ini_delete: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub demo_cache_ini_set_string: unsafe extern "C" fn(
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-        *const c_void,
-        *const c_void,
-    ) -> i32,
+    pub demo_cache_ini_set_string:
+        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *const c_void, *const c_void) -> i32,
     pub bunch: crate::net_bunch::Hp2NetBunchServices,
     pub demo_bunch_write_text: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub demo_bunch_write_guid: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
@@ -165,8 +159,7 @@ pub struct Hp2NetDemoServices {
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut c_void, *mut i32) -> i32,
     pub demo_drv_set_demo_filename: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub demo_drv_set_time_zero: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub demo_drv_new_connection:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *mut *mut c_void) -> i32,
+    pub demo_drv_new_connection: unsafe extern "C" fn(*mut c_void, *const c_void, *mut *mut c_void) -> i32,
     pub demo_drv_set_loop_url: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub demo_drv_create_reader: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub demo_drv_create_writer: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
@@ -180,16 +173,12 @@ pub struct Hp2NetDemoServices {
     pub demo_drv_notify_get_level: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub demo_drv_delete_self: unsafe extern "C" fn(*mut c_void) -> i32,
     pub demo_drv_master_copy_linkers: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
-    pub demo_drv_add_string_property:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void) -> i32,
+    pub demo_drv_add_string_property: unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void) -> i32,
     pub demo_level_engine: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub demo_level_netmode: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32,
-    pub demo_level_net_server_package_map:
-        unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
-    pub demo_level_welcome_player:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void) -> i32,
-    pub demo_level_spawn_actor:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> i32,
+    pub demo_level_net_server_package_map: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
+    pub demo_level_welcome_player: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void) -> i32,
+    pub demo_level_spawn_actor: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> i32,
     pub demo_level_clear_demo_rec_driver: unsafe extern "C" fn(*mut c_void) -> i32,
     pub demo_level_exec: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub demo_engine_build_server_master_map:
@@ -204,18 +193,12 @@ pub struct Hp2NetDemoServices {
     pub demo_conn_set_download: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
     pub demo_conn_notify_progress:
         unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, f32) -> i32,
-    pub demo_conn_notify_received_file:
-        unsafe extern "C" fn(*mut c_void, i32, *const c_void, i32) -> i32,
+    pub demo_conn_notify_received_file: unsafe extern "C" fn(*mut c_void, i32, *const c_void, i32) -> i32,
     pub demo_pawn_actor_count: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32,
     pub demo_pawn_actor_at: unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_void) -> i32,
     pub demo_actor_is_player_start: unsafe extern "C" fn(*mut c_void, *mut i32) -> i32,
-    pub demo_pawn_spawn_spectator: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-        *mut *mut c_void,
-    ) -> i32,
+    pub demo_pawn_spawn_spectator:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *const c_void, *mut *mut c_void) -> i32,
     pub demo_pawn_engine_client: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub demo_client_viewport0: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub demo_pawn_set_player: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
@@ -259,9 +242,7 @@ const _: () = {
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_i32) == 10 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_u32) == 11 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_ftime) == 12 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_ar_read_fstring_discard) == 13 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_ar_read_fstring_discard) == 13 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_url_has_option) == 14 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_parse_command) == 15 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_app_strcpy) == 16 * size_of::<usize>());
@@ -275,16 +256,10 @@ const _: () = {
     assert!(offset_of!(Hp2NetDemoServices, demo_debugf_text) == 24 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_debugf_devnet_text) == 25 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_out_logf_text) == 26 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_static_load_actor_class) == 27 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_static_load_player_pawn_class) == 28 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_static_load_actor_class) == 27 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_static_load_player_pawn_class) == 28 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_sys_cache_path) == 29 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_app_create_temp_filename) == 30 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_app_create_temp_filename) == 30 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_fm_create_reader) == 31 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_fm_create_writer) == 32 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_fm_make_directory) == 33 * size_of::<usize>());
@@ -315,65 +290,35 @@ const _: () = {
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_set_loop_url) == 62 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_create_reader) == 63 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_create_writer) == 64 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_demo_filename_chars) == 65 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_spectator_class_chars) == 66 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_set_spectator_class) == 67 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_loop_url_to_fstring) == 68 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_demo_filename_chars) == 65 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_spectator_class_chars) == 66 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_set_spectator_class) == 67 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_loop_url_to_fstring) == 68 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_listen_add_client) == 69 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_super_tick_dispatch) == 70 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_super_tick_dispatch) == 70 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_time_raw) == 71 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_notify_get_level) == 72 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_drv_delete_self) == 73 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_master_copy_linkers) == 74 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_drv_add_string_property) == 75 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_master_copy_linkers) == 74 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_drv_add_string_property) == 75 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_level_engine) == 76 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_level_netmode) == 77 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_level_net_server_package_map) == 78 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_level_net_server_package_map) == 78 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_level_welcome_player) == 79 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_level_spawn_actor) == 80 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_level_clear_demo_rec_driver) == 81 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_level_clear_demo_rec_driver) == 81 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_level_exec) == 82 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_engine_build_server_master_map) == 83 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_conn_received_raw_packet) == 84 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_engine_build_server_master_map) == 83 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_conn_received_raw_packet) == 84 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_conn_super_flush_net) == 85 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_conn_super_handle_client_player) == 86 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_conn_create_file_channel) == 87 * size_of::<usize>()
-    );
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_conn_create_control_channel) == 88 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_conn_super_handle_client_player) == 86 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_conn_create_file_channel) == 87 * size_of::<usize>());
+    assert!(offset_of!(Hp2NetDemoServices, demo_conn_create_control_channel) == 88 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_conn_init_out) == 89 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_conn_download) == 90 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_conn_set_download) == 91 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_conn_notify_progress) == 92 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_conn_notify_received_file) == 93 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_conn_notify_received_file) == 93 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_pawn_actor_count) == 94 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_pawn_actor_at) == 95 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_actor_is_player_start) == 96 * size_of::<usize>());
@@ -384,9 +329,7 @@ const _: () = {
     assert!(offset_of!(Hp2NetDemoServices, demo_pawn_set_admin) == 101 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_viewport_reset_input) == 102 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_pawn_copy_song) == 103 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_pawn_set_transition_fade) == 104 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_pawn_set_transition_fade) == 104 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_viewport_console) == 105 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_console_is_time_demo) == 106 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_dl_resolve_info) == 107 * size_of::<usize>());
@@ -395,9 +338,7 @@ const _: () = {
     assert!(offset_of!(Hp2NetDemoServices, demo_info_url_chars) == 110 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_info_parent_name) == 111 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_info_guid_string) == 112 * size_of::<usize>());
-    assert!(
-        offset_of!(Hp2NetDemoServices, demo_chdl_set_package_index) == 113 * size_of::<usize>()
-    );
+    assert!(offset_of!(Hp2NetDemoServices, demo_chdl_set_package_index) == 113 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_chdl_ch_download) == 114 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_chdl_set_ch_download) == 115 * size_of::<usize>());
     assert!(offset_of!(Hp2NetDemoServices, demo_dl_error_virtual) == 116 * size_of::<usize>());
@@ -433,13 +374,7 @@ fn app_seconds(svc: &Hp2NetDemoServices) -> R<i64> {
 /// # Safety
 /// `svc` is the live services table.
 unsafe fn check_fail(svc: &Hp2NetDemoServices, expr: &CStr, line: i32) -> R<()> {
-    unsafe {
-        st((svc.demo_app_fail_assert)(
-            expr.as_ptr(),
-            FILE_UNDEMOREC.as_ptr(),
-            line,
-        ))
-    }
+    unsafe { st((svc.demo_app_fail_assert)(expr.as_ptr(), FILE_UNDEMOREC.as_ptr(), line)) }
 }
 
 // ---------------------------------------------------------------------------
@@ -473,7 +408,13 @@ pub(crate) trait DemoInitOps {
 }
 
 pub(crate) trait DemoConnectOps: DemoInitOps {
-    unsafe fn super_init_connect(&self, this: *mut c_void, notify: *mut c_void, url: *mut c_void, err: *mut c_void) -> Result<bool, Self::Error>;
+    unsafe fn super_init_connect(
+        &self,
+        this: *mut c_void,
+        notify: *mut c_void,
+        url: *mut c_void,
+        err: *mut c_void,
+    ) -> Result<bool, Self::Error>;
     unsafe fn open_reader(&self, this: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn set_open_error(&self, this: *mut c_void, err: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn copy_loop_url(&self, this: *mut c_void, url: *mut c_void) -> Result<(), Self::Error>;
@@ -490,7 +431,9 @@ pub(crate) unsafe fn driver_init_connect_with<O: DemoConnectOps>(
     err: *mut c_void,
 ) -> Result<i32, O::Error> {
     unsafe {
-        if !ops.super_init_connect(this, notify, url, err)? { return Ok(0); }
+        if !ops.super_init_connect(this, notify, url, err)? {
+            return Ok(0);
+        }
         ops.init_base(this, url)?;
         let conn = ops.new_connection(this, url)?;
         (*this.cast::<UNetDriver>()).server_connection = conn;
@@ -522,8 +465,16 @@ impl DemoInitOps for ForwardConnectOps<'_> {
     }
 }
 impl DemoConnectOps for ForwardConnectOps<'_> {
-    unsafe fn super_init_connect(&self, this: *mut c_void, notify: *mut c_void, url: *mut c_void, err: *mut c_void) -> R<bool> {
-        unsafe { out::<i32>(|p| (self.0.demo_drv_super_init_connect)(this, notify, url, err, p)).map(|ok| ok != 0) }
+    unsafe fn super_init_connect(
+        &self,
+        this: *mut c_void,
+        notify: *mut c_void,
+        url: *mut c_void,
+        err: *mut c_void,
+    ) -> R<bool> {
+        unsafe {
+            out::<i32>(|p| (self.0.demo_drv_super_init_connect)(this, notify, url, err, p)).map(|ok| ok != 0)
+        }
     }
     unsafe fn open_reader(&self, this: *mut c_void) -> R<bool> {
         unsafe {
@@ -568,7 +519,13 @@ pub unsafe fn driver_init_connect(
 /// # Safety
 /// `this` is a live `UDemoRecDriver`; `notify`, `url`, `err` are live engine pointers.
 pub(crate) trait DemoListenOps: DemoInitOps {
-    unsafe fn super_init_listen(&self, this: *mut c_void, notify: *mut c_void, url: *mut c_void, err: *mut c_void) -> Result<bool, Self::Error>;
+    unsafe fn super_init_listen(
+        &self,
+        this: *mut c_void,
+        notify: *mut c_void,
+        url: *mut c_void,
+        err: *mut c_void,
+    ) -> Result<bool, Self::Error>;
     unsafe fn init_out(&self, connection: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn open_writer(&self, this: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn add_client(&self, this: *mut c_void, connection: *mut c_void) -> Result<(), Self::Error>;
@@ -580,17 +537,27 @@ pub(crate) trait DemoListenOps: DemoInitOps {
     unsafe fn driver_copy_linkers(&self, this: *mut c_void, source: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn load_spectator_class(&self) -> Result<*mut c_void, Self::Error>;
     unsafe fn spawn_spectator(&self, level: *mut c_void, class: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn build_server_master_map(&self, engine: *mut c_void, driver: *mut c_void, level: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn build_server_master_map(
+        &self,
+        engine: *mut c_void,
+        driver: *mut c_void,
+        level: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn create_control_channel(&self, connection: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn welcome_player(&self, level: *mut c_void, connection: *mut c_void, optional: *const c_void) -> Result<(), Self::Error>;
+    unsafe fn welcome_player(
+        &self,
+        level: *mut c_void,
+        connection: *mut c_void,
+        optional: *const c_void,
+    ) -> Result<(), Self::Error>;
 }
 
 const CLIENT_DEMO: [u32; 11] = [67, 76, 73, 69, 78, 84, 68, 69, 77, 79, 0];
 const SERVER_DEMO: [u32; 11] = [83, 69, 82, 86, 69, 82, 68, 69, 77, 79, 0];
 
 pub(crate) const DEMO_SPECTATOR_CLASS: [u32; 24] = [
-    69, 110, 103, 105, 110, 101, 46, 68, 101, 109, 111,
-    82, 101, 99, 83, 112, 101, 99, 116, 97, 116, 111, 114, 0,
+    69, 110, 103, 105, 110, 101, 46, 68, 101, 109, 111, 82, 101, 99, 83, 112, 101, 99, 116, 97, 116, 111,
+    114, 0,
 ];
 unsafe fn driver_spawn_rec_spectator_with<O: DemoListenOps>(
     ops: &O,
@@ -613,7 +580,9 @@ pub(crate) unsafe fn driver_init_listen_with<O: DemoListenOps>(
     err: *mut c_void,
 ) -> Result<i32, O::Error> {
     unsafe {
-        if !ops.super_init_listen(this, notify, url, err)? { return Ok(0); }
+        if !ops.super_init_listen(this, notify, url, err)? {
+            return Ok(0);
+        }
         ops.init_base(this, url)?;
         let conn = ops.new_connection(this, url)?;
         (*conn.cast::<UNetConnection>()).current_net_speed = 1_000_000;
@@ -652,14 +621,24 @@ pub(crate) unsafe fn driver_init_listen_with<O: DemoListenOps>(
 struct ForwardListenOps<'a>(&'a Hp2NetDemoServices);
 impl DemoInitOps for ForwardListenOps<'_> {
     type Error = Thrown;
-    unsafe fn init_base(&self, this: *mut c_void, url: *mut c_void) -> R<()> { unsafe { driver_init_base(self.0, this, url) } }
+    unsafe fn init_base(&self, this: *mut c_void, url: *mut c_void) -> R<()> {
+        unsafe { driver_init_base(self.0, this, url) }
+    }
     unsafe fn new_connection(&self, this: *mut c_void, url: *mut c_void) -> R<*mut c_void> {
         unsafe { out(|p| (self.0.demo_drv_new_connection)(this, url, p)) }
     }
 }
 impl DemoListenOps for ForwardListenOps<'_> {
-    unsafe fn super_init_listen(&self, this: *mut c_void, notify: *mut c_void, url: *mut c_void, err: *mut c_void) -> R<bool> {
-        unsafe { out::<i32>(|p| (self.0.demo_drv_super_init_listen)(this, notify, url, err, p)).map(|ok| ok != 0) }
+    unsafe fn super_init_listen(
+        &self,
+        this: *mut c_void,
+        notify: *mut c_void,
+        url: *mut c_void,
+        err: *mut c_void,
+    ) -> R<bool> {
+        unsafe {
+            out::<i32>(|p| (self.0.demo_drv_super_init_listen)(this, notify, url, err, p)).map(|ok| ok != 0)
+        }
     }
     unsafe fn init_out(&self, connection: *mut c_void) -> R<()> {
         unsafe { st((self.0.demo_conn_init_out)(connection)) }
@@ -702,13 +681,23 @@ impl DemoListenOps for ForwardListenOps<'_> {
     unsafe fn spawn_spectator(&self, level: *mut c_void, class: *mut c_void) -> R<()> {
         unsafe { out(|p| (self.0.demo_level_spawn_actor)(level, class, p)).map(|_: *mut c_void| ()) }
     }
-    unsafe fn build_server_master_map(&self, engine: *mut c_void, driver: *mut c_void, level: *mut c_void) -> R<()> {
+    unsafe fn build_server_master_map(
+        &self,
+        engine: *mut c_void,
+        driver: *mut c_void,
+        level: *mut c_void,
+    ) -> R<()> {
         unsafe { st((self.0.demo_engine_build_server_master_map)(engine, driver, level)) }
     }
     unsafe fn create_control_channel(&self, connection: *mut c_void) -> R<()> {
         unsafe { st((self.0.demo_conn_create_control_channel)(connection)) }
     }
-    unsafe fn welcome_player(&self, level: *mut c_void, connection: *mut c_void, optional: *const c_void) -> R<()> {
+    unsafe fn welcome_player(
+        &self,
+        level: *mut c_void,
+        connection: *mut c_void,
+        optional: *const c_void,
+    ) -> R<()> {
         unsafe { st((self.0.demo_level_welcome_player)(level, connection, optional)) }
     }
 }
@@ -794,7 +783,11 @@ pub(crate) trait DemoTickDispatchOps {
     unsafe fn read_bytes(&self, archive: *mut c_void, output: &mut [u8]) -> Result<(), Self::Error>;
     unsafe fn mark_archive_error(&self, archive: *mut c_void) -> Result<(), Self::Error>;
     fn log_read_failure(&self) -> Result<(), Self::Error>;
-    unsafe fn received_raw_packet(&self, connection: *mut UNetConnection, packet: &mut [u8]) -> Result<(), Self::Error>;
+    unsafe fn received_raw_packet(
+        &self,
+        connection: *mut UNetConnection,
+        packet: &mut [u8],
+    ) -> Result<(), Self::Error>;
     unsafe fn play_loop(&self, driver: *mut UDemoRecDriver) -> Result<(), Self::Error>;
 }
 
@@ -822,7 +815,9 @@ impl DemoTickDispatchOps for NativeDemoTickOps<'_> {
     unsafe fn seek(&self, archive: *mut c_void, position: i32) -> R<()> {
         unsafe { st((self.0.demo_ar_seek)(archive, position)) }
     }
-    fn seconds(&self) -> R<i64> { app_seconds(self.0) }
+    fn seconds(&self) -> R<i64> {
+        app_seconds(self.0)
+    }
     unsafe fn read_u32(&self, archive: *mut c_void) -> R<u32> {
         unsafe { out(|p| (self.0.demo_ar_read_u32)(archive, p)) }
     }
@@ -830,14 +825,26 @@ impl DemoTickDispatchOps for NativeDemoTickOps<'_> {
         unsafe { st((self.0.demo_ar_serialize)(archive, output.as_mut_ptr().cast(), output.len() as i32)) }
     }
     unsafe fn mark_archive_error(&self, archive: *mut c_void) -> R<()> {
-        unsafe { (*archive.cast::<FArchive>()).ar_is_error = 1; }
+        unsafe {
+            (*archive.cast::<FArchive>()).ar_is_error = 1;
+        }
         Ok(())
     }
     fn log_read_failure(&self) -> R<()> {
-        unsafe { st((self.0.demo_debugf_devnet_text)(literal::<32>("Failed to read demo file packet").as_ptr().cast())) }
+        unsafe {
+            st((self.0.demo_debugf_devnet_text)(
+                literal::<32>("Failed to read demo file packet").as_ptr().cast(),
+            ))
+        }
     }
     unsafe fn received_raw_packet(&self, connection: *mut UNetConnection, packet: &mut [u8]) -> R<()> {
-        unsafe { st((self.0.demo_conn_received_raw_packet)(connection.cast(), packet.as_mut_ptr().cast(), packet.len() as i32)) }
+        unsafe {
+            st((self.0.demo_conn_received_raw_packet)(
+                connection.cast(),
+                packet.as_mut_ptr().cast(),
+                packet.len() as i32,
+            ))
+        }
     }
     unsafe fn play_loop(&self, driver: *mut UDemoRecDriver) -> R<()> {
         unsafe {
@@ -856,12 +863,17 @@ impl DemoTickDispatchOps for NativeDemoTickOps<'_> {
 }
 
 /// End-of-demo state transition, including source loop-command execution.
-unsafe fn tick_at_end_with<O: DemoTickDispatchOps>(ops: &O, driver: *mut UDemoRecDriver) -> Result<(), O::Error> {
+unsafe fn tick_at_end_with<O: DemoTickDispatchOps>(
+    ops: &O,
+    driver: *mut UDemoRecDriver,
+) -> Result<(), O::Error> {
     unsafe {
         let server = (*driver).base.server_connection.cast::<UNetConnection>();
         (*server).state = USOCK_CLOSED;
         (*driver).demo_ended = 1;
-        if (*driver).r#loop != 0 { ops.play_loop(driver)?; }
+        if (*driver).r#loop != 0 {
+            ops.play_loop(driver)?;
+        }
     }
     Ok(())
 }
@@ -871,15 +883,21 @@ unsafe fn tick_at_end_with<O: DemoTickDispatchOps>(ops: &O, driver: *mut UDemoRe
 /// # Safety
 /// Driver, archive, and reached connections are live in the supplied backend.
 pub(crate) unsafe fn driver_tick_dispatch_with<O: DemoTickDispatchOps>(
-    ops: &O, driver: *mut UDemoRecDriver, delta: f32,
+    ops: &O,
+    driver: *mut UDemoRecDriver,
+    delta: f32,
 ) -> Result<(), O::Error> {
     unsafe {
         ops.super_tick_dispatch(driver, delta)?;
         (*driver).frame_num = (*driver).frame_num.wrapping_add(1);
         let server = (*driver).base.server_connection.cast::<UNetConnection>();
-        if server.is_null() { return Ok(()); }
+        if server.is_null() {
+            return Ok(());
+        }
         let state = (*server).state;
-        if state != USOCK_PENDING && state != USOCK_OPEN { return Ok(()); }
+        if state != USOCK_PENDING && state != USOCK_OPEN {
+            return Ok(());
+        }
 
         let mut data = [0u8; PACKETSIZE + 8];
         loop {
@@ -916,7 +934,9 @@ pub(crate) unsafe fn driver_tick_dispatch_with<O: DemoTickDispatchOps>(
             let server = (*driver).base.server_connection.cast::<UNetConnection>();
             ops.received_raw_packet(server, packet)?;
             let server = (*driver).base.server_connection.cast::<UNetConnection>();
-            if (*server).state == USOCK_PENDING { break; }
+            if (*server).state == USOCK_PENDING {
+                break;
+            }
         }
     }
     Ok(())
@@ -924,15 +944,17 @@ pub(crate) unsafe fn driver_tick_dispatch_with<O: DemoTickDispatchOps>(
 
 /// # Safety
 /// `this` is a live native `UDemoRecDriver` and the service table remains live.
-pub unsafe fn driver_tick_dispatch(
-    svc: &Hp2NetDemoServices, this: *mut c_void, delta: f32,
-) -> R<()> {
+pub unsafe fn driver_tick_dispatch(svc: &Hp2NetDemoServices, this: *mut c_void, delta: f32) -> R<()> {
     unsafe { driver_tick_dispatch_with(&NativeDemoTickOps(svc), this.cast(), delta) }
 }
 
 pub(crate) trait DemoExecOps {
     type Error;
-    unsafe fn parse_command(&mut self, cursor: &mut *const u32, word: *const u32) -> Result<bool, Self::Error>;
+    unsafe fn parse_command(
+        &mut self,
+        cursor: &mut *const u32,
+        word: *const u32,
+    ) -> Result<bool, Self::Error>;
     unsafe fn log_active(&mut self, driver: *mut UDemoRecDriver, playback: bool) -> Result<(), Self::Error>;
     unsafe fn log_stopped(&mut self, driver: *mut UDemoRecDriver) -> Result<(), Self::Error>;
     unsafe fn clear_recording_driver(&mut self, driver: *mut UDemoRecDriver) -> Result<(), Self::Error>;
@@ -948,9 +970,11 @@ impl DemoExecOps for NativeDemoExecOps<'_> {
     type Error = Thrown;
     unsafe fn parse_command(&mut self, cursor: &mut *const u32, word: *const u32) -> R<bool> {
         let mut raw = (*cursor).cast::<c_void>();
-        let result = unsafe { out::<i32>(|p| (self.services.demo_parse_command)(
-            (&mut raw as *mut *const c_void).cast(), word.cast(), p,
-        ))? };
+        let result = unsafe {
+            out::<i32>(|p| {
+                (self.services.demo_parse_command)((&mut raw as *mut *const c_void).cast(), word.cast(), p)
+            })?
+        };
         *cursor = raw.cast();
         Ok(result != 0)
     }
@@ -962,7 +986,9 @@ impl DemoExecOps for NativeDemoExecOps<'_> {
     }
     unsafe fn log_stopped(&mut self, driver: *mut UDemoRecDriver) -> R<()> {
         let filename = unsafe { out(|p| (self.services.demo_drv_demo_filename_chars)(driver.cast(), p))? };
-        let message = wide(&format!("Demo {} stopped ({} frames)", unsafe { text(filename) }, unsafe { (*driver).frame_num }));
+        let message = wide(&format!("Demo {} stopped ({} frames)", unsafe { text(filename) }, unsafe {
+            (*driver).frame_num
+        }));
         unsafe { st((self.services.demo_out_logf_text)(self.output, message.as_ptr().cast())) }
     }
     unsafe fn clear_recording_driver(&mut self, driver: *mut UDemoRecDriver) -> R<()> {
@@ -982,10 +1008,14 @@ impl DemoExecOps for NativeDemoExecOps<'_> {
 /// Driver and command are live in the backend; caller must not touch the driver
 /// after a command that deletes it.
 pub(crate) unsafe fn driver_exec_with<O: DemoExecOps>(
-    ops: &mut O, driver: *mut UDemoRecDriver, cmd: *const u32,
+    ops: &mut O,
+    driver: *mut UDemoRecDriver,
+    cmd: *const u32,
 ) -> Result<bool, O::Error> {
     unsafe {
-        if (*driver).demo_ended != 0 { return Ok(false); }
+        if (*driver).demo_ended != 0 {
+            return Ok(false);
+        }
         let mut cursor = cmd;
         if ops.parse_command(&mut cursor, CMD_DEMOREC.as_ptr())?
             || ops.parse_command(&mut cursor, CMD_DEMOPLAY.as_ptr())?
@@ -1013,7 +1043,10 @@ pub(crate) unsafe fn driver_exec_with<O: DemoExecOps>(
 /// Native driver, command, output device and services are live. STOPDEMO can
 /// delete a recording driver; the caller must not subsequently dereference it.
 pub unsafe fn driver_exec(
-    svc: &Hp2NetDemoServices, this: *mut c_void, cmd: *const c_void, ar: *mut c_void,
+    svc: &Hp2NetDemoServices,
+    this: *mut c_void,
+    cmd: *const c_void,
+    ar: *mut c_void,
 ) -> R<i32> {
     unsafe {
         driver_exec_with(&mut NativeDemoExecOps { services: svc, output: ar }, this.cast(), cmd.cast())
@@ -1055,8 +1088,14 @@ pub unsafe fn driver_spawn_rec_spectator(svc: &Hp2NetDemoServices, this: *mut c_
 pub(crate) trait DemoPacketArchiveOps {
     type Error;
     unsafe fn write_i32(&self, archive: *mut c_void, value: i32) -> Result<(), Self::Error>;
-    unsafe fn write_time(&self, driver: *mut UDemoRecDriver, archive: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn write_bytes(&self, archive: *mut c_void, data: *const u8, count: i32) -> Result<(), Self::Error>;
+    unsafe fn write_time(&self, driver: *mut UDemoRecDriver, archive: *mut c_void)
+    -> Result<(), Self::Error>;
+    unsafe fn write_bytes(
+        &self,
+        archive: *mut c_void,
+        data: *const u8,
+        count: i32,
+    ) -> Result<(), Self::Error>;
 }
 
 /// Source-ordered `UDemoRecConnection::LowLevelSend` policy over archive primitives.
@@ -1140,18 +1179,32 @@ pub(crate) trait DemoClientPlayerOps {
     type Error;
     fn check_fail(&mut self, expression: &CStr, line: i32) -> Result<(), Self::Error>;
     unsafe fn spectator_name(&mut self, driver: *mut UDemoRecDriver) -> Result<*const u32, Self::Error>;
-    unsafe fn set_spectator_name(&mut self, driver: *mut UDemoRecDriver, name: *const u32) -> Result<(), Self::Error>;
+    unsafe fn set_spectator_name(
+        &mut self,
+        driver: *mut UDemoRecDriver,
+        name: *const u32,
+    ) -> Result<(), Self::Error>;
     unsafe fn load_spectator_class(&mut self, name: *const u32) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_count(&mut self, pawn: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn actor_at(&mut self, pawn: *mut c_void, index: i32) -> Result<*mut c_void, Self::Error>;
     unsafe fn is_player_start(&mut self, actor: *mut c_void) -> Result<bool, Self::Error>;
-    unsafe fn spawn_spectator(&mut self, pawn: *mut c_void, class: *mut c_void, location: &[f32; 3], rotation: &[i32; 3]) -> Result<*mut c_void, Self::Error>;
+    unsafe fn spawn_spectator(
+        &mut self,
+        pawn: *mut c_void,
+        class: *mut c_void,
+        location: &[f32; 3],
+        rotation: &[i32; 3],
+    ) -> Result<*mut c_void, Self::Error>;
     unsafe fn client(&mut self, pawn: *mut c_void) -> Result<*mut UClient, Self::Error>;
     unsafe fn viewport0(&mut self, client: *mut UClient) -> Result<*mut UViewport, Self::Error>;
     unsafe fn set_player(&mut self, pawn: *mut c_void, viewport: *mut UViewport) -> Result<(), Self::Error>;
     unsafe fn set_admin(&mut self, pawn: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn reset_input(&mut self, viewport: *mut UViewport) -> Result<(), Self::Error>;
-    unsafe fn base_handle(&mut self, connection: *mut UNetConnection, pawn: *mut c_void) -> Result<(), Self::Error>;
+    unsafe fn base_handle(
+        &mut self,
+        connection: *mut UNetConnection,
+        pawn: *mut c_void,
+    ) -> Result<(), Self::Error>;
     unsafe fn copy_song(&mut self, pawn: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn set_transition_fade(&mut self, pawn: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn console(&mut self, viewport: *mut UViewport) -> Result<*mut c_void, Self::Error>;
@@ -1164,7 +1217,9 @@ pub(crate) trait DemoClientPlayerOps {
 /// Connection/driver, actor graph and viewport records remain live through
 /// source-ordered script and resource operations.
 pub(crate) unsafe fn conn_handle_client_player_with<O: DemoClientPlayerOps>(
-    ops: &mut O, this: *mut c_void, pawn: *mut c_void,
+    ops: &mut O,
+    this: *mut c_void,
+    pawn: *mut c_void,
 ) -> Result<(), O::Error> {
     unsafe {
         let mut pawn = pawn;
@@ -1176,7 +1231,9 @@ pub(crate) unsafe fn conn_handle_client_player_with<O: DemoClientPlayerOps>(
             }
             let name = ops.spectator_name(driver)?;
             let class = ops.load_spectator_class(name)?;
-            if class.is_null() { ops.check_fail(c"SpectatorClass", 79)?; }
+            if class.is_null() {
+                ops.check_fail(c"SpectatorClass", 79)?;
+            }
             let mut location = [0.0; 3];
             let mut rotation = [0; 3];
             let mut index = 0;
@@ -1192,9 +1249,13 @@ pub(crate) unsafe fn conn_handle_client_player_with<O: DemoClientPlayerOps>(
                 index += 1;
             }
             pawn = ops.spawn_spectator(pawn, class, &location, &rotation)?;
-            if pawn.is_null() { ops.check_fail(c"Pawn", 98)?; }
+            if pawn.is_null() {
+                ops.check_fail(c"Pawn", 98)?;
+            }
             let client = ops.client(pawn)?;
-            if client.is_null() { ops.check_fail(c"Pawn->XLevel->Engine->Client", 99)?; }
+            if client.is_null() {
+                ops.check_fail(c"Pawn->XLevel->Engine->Client", 99)?;
+            }
             if (*client).viewports.num == 0 {
                 ops.check_fail(c"Pawn->XLevel->Engine->Client->Viewports.Num()", 100)?;
             }
@@ -1217,7 +1278,9 @@ pub(crate) unsafe fn conn_handle_client_player_with<O: DemoClientPlayerOps>(
         ops.copy_song(pawn)?;
         ops.set_transition_fade(pawn)?;
         let client = ops.client(pawn)?;
-        if client.is_null() { ops.check_fail(c"Pawn->XLevel->Engine->Client", 129)?; }
+        if client.is_null() {
+            ops.check_fail(c"Pawn->XLevel->Engine->Client", 129)?;
+        }
         if (*client).viewports.num == 0 {
             ops.check_fail(c"Pawn->XLevel->Engine->Client->Viewports.Num()", 130)?;
         }
@@ -1237,7 +1300,9 @@ impl DemoClientPlayerOps for NativeDemoClientPlayerOps<'_> {
         unsafe { check_fail(self.0, expression, line) }
     }
     unsafe fn spectator_name(&mut self, driver: *mut UDemoRecDriver) -> R<*const u32> {
-        unsafe { out(|p| (self.0.demo_drv_spectator_class_chars)(driver.cast(), p)).map(|p| p.cast_const().cast()) }
+        unsafe {
+            out(|p| (self.0.demo_drv_spectator_class_chars)(driver.cast(), p)).map(|p| p.cast_const().cast())
+        }
     }
     unsafe fn set_spectator_name(&mut self, driver: *mut UDemoRecDriver, name: *const u32) -> R<()> {
         unsafe { st((self.0.demo_drv_set_spectator_class)(driver.cast(), name.cast())) }
@@ -1254,8 +1319,24 @@ impl DemoClientPlayerOps for NativeDemoClientPlayerOps<'_> {
     unsafe fn is_player_start(&mut self, actor: *mut c_void) -> R<bool> {
         unsafe { out::<i32>(|p| (self.0.demo_actor_is_player_start)(actor, p)).map(|v| v != 0) }
     }
-    unsafe fn spawn_spectator(&mut self, pawn: *mut c_void, class: *mut c_void, location: &[f32; 3], rotation: &[i32; 3]) -> R<*mut c_void> {
-        unsafe { out(|p| (self.0.demo_pawn_spawn_spectator)(pawn, class, location.as_ptr().cast(), rotation.as_ptr().cast(), p)) }
+    unsafe fn spawn_spectator(
+        &mut self,
+        pawn: *mut c_void,
+        class: *mut c_void,
+        location: &[f32; 3],
+        rotation: &[i32; 3],
+    ) -> R<*mut c_void> {
+        unsafe {
+            out(|p| {
+                (self.0.demo_pawn_spawn_spectator)(
+                    pawn,
+                    class,
+                    location.as_ptr().cast(),
+                    rotation.as_ptr().cast(),
+                    p,
+                )
+            })
+        }
     }
     unsafe fn client(&mut self, pawn: *mut c_void) -> R<*mut UClient> {
         unsafe { out(|p| (self.0.demo_pawn_engine_client)(pawn, p)).map(|p| p.cast()) }

@@ -10,9 +10,8 @@
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{AActor, APlayerPawn, FCheckResult, FRotator};
 use hp2_engine::pawn_native_ai::{
-    Hp2PawnNativeAiServices, add_pawn, find_stair_rotation, pick_any_target, pick_target,
-    player_can_see_me, poll_wait_for_landing, remove_pawn, stop_waiting, test_can_see_me,
-    wait_for_landing,
+    Hp2PawnNativeAiServices, add_pawn, find_stair_rotation, pick_any_target, pick_target, player_can_see_me,
+    poll_wait_for_landing, remove_pawn, stop_waiting, test_can_see_me, wait_for_landing,
 };
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -89,9 +88,7 @@ fn arity(name: &str) -> (usize, usize, usize) {
 fn parse_line(line: &str) -> Record {
     let mut tokens = line.split_whitespace();
     let name = tokens.next().expect("record name").to_string();
-    let words: Vec<u32> = tokens
-        .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
-        .collect();
+    let words: Vec<u32> = tokens.map(|w| u32::from_str_radix(w, 16).expect("hex word")).collect();
     let (nargs, nret, nouts) = arity(&name);
     let mut at = 0;
     let mut take = |n: usize| {
@@ -116,16 +113,7 @@ fn parse_line(line: &str) -> Record {
         scripts.push(Script { kind, args, outs });
     }
     assert_eq!(at, words.len(), "{name}: trailing words");
-    Record {
-        name,
-        _case: case,
-        world,
-        args,
-        ret,
-        outs,
-        post,
-        scripts,
-    }
+    Record { name, _case: case, world, args, ret, outs, post, scripts }
 }
 
 static RECORDS: LazyLock<Vec<Record>> = LazyLock::new(|| FIXTURE.lines().map(parse_line).collect());
@@ -149,10 +137,7 @@ fn take(kind: u32, args: &[u32]) -> Vec<u32> {
     REPLAY.with(|r| {
         let mut r = r.borrow_mut();
         let at = r.at;
-        let s = r
-            .scripts
-            .get(at)
-            .unwrap_or_else(|| panic!("unexpected hook kind {kind} at {at}"));
+        let s = r.scripts.get(at).unwrap_or_else(|| panic!("unexpected hook kind {kind} at {at}"));
         assert_eq!(s.kind, kind, "hook #{at} kind");
         assert_eq!(s.args, args, "hook #{at} (kind {kind}) args");
         let outs = s.outs.clone();
@@ -189,11 +174,7 @@ fn vwords(v: FVector) -> [u32; 3] {
 }
 
 fn vec3(w: &[u32]) -> FVector {
-    FVector {
-        x: f32::from_bits(w[0]),
-        y: f32::from_bits(w[1]),
-        z: f32::from_bits(w[2]),
-    }
+    FVector { x: f32::from_bits(w[0]), y: f32::from_bits(w[1]), z: f32::from_bits(w[2]) }
 }
 
 // --- Hook mocks. Each mirrors one `Hp2PawnNativeAiServices` field exactly. ---
@@ -201,10 +182,7 @@ fn vec3(w: &[u32]) -> FVector {
 unsafe extern "C" fn rotation_vector(rot: *const c_void, out: *mut c_void) -> i32 {
     unsafe {
         let r = &*rot.cast::<FRotator>();
-        let o = take(
-            K_ROTATION_VECTOR,
-            &[r.pitch as u32, r.yaw as u32, r.roll as u32],
-        );
+        let o = take(K_ROTATION_VECTOR, &[r.pitch as u32, r.yaw as u32, r.roll as u32]);
         *out.cast::<FVector>() = vec3(&o);
     }
     0
@@ -366,11 +344,7 @@ unsafe extern "C" fn event_long_fall(pawn: *mut c_void) -> i32 {
 
 // The new native public guard hop has no oracle leaf of its own. Replay the
 // unchanged inner hooks without adding or normalizing any golden records.
-unsafe extern "C" fn public_test_can_see_me(
-    actor: *mut c_void,
-    viewer: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn public_test_can_see_me(actor: *mut c_void, viewer: *mut c_void, out: *mut i32) -> i32 {
     match unsafe { test_can_see_me(&SVC, actor.cast(), viewer.cast()) } {
         Ok(value) => {
             unsafe {
@@ -466,11 +440,7 @@ impl World {
             p.base.next_pawn = ptr_of(&ids, o[9]);
             p.base.player_replication_info = ptr_of(&ids, o[10]);
             p.view_target = ptr_of(&ids, o[11]);
-            p.base.view_rotation = FRotator {
-                pitch: o[12] as i32,
-                yaw: o[13] as i32,
-                roll: o[14] as i32,
-            };
+            p.base.view_rotation = FRotator { pitch: o[12] as i32, yaw: o[13] as i32, roll: o[14] as i32 };
             p.base.base_eye_height = f32::from_bits(o[15]);
         }
         for (j, a) in world.actors.iter_mut().enumerate() {
@@ -534,12 +504,7 @@ fn id_of(ids: &[usize], p: *mut c_void) -> u32 {
 fn run_record(rec: &Record) {
     let world = World::new(&rec.world);
     let ids = world.ids();
-    assert_eq!(
-        world.pack(&ids),
-        rec.world,
-        "{}: world round-trip",
-        rec.name
-    );
+    assert_eq!(world.pack(&ids), rec.world, "{}: world round-trip", rec.name);
     REPLAY.with(|r| {
         let mut r = r.borrow_mut();
         r.scripts = rec.scripts.clone();
@@ -550,8 +515,7 @@ fn run_record(rec: &Record) {
     let pawn = ptr_of(&ids, a[0]);
     match rec.name.as_str() {
         "player_can_see_me" => {
-            let got =
-                unsafe { player_can_see_me(&SVC, pawn.cast()).expect("checked native AI success") };
+            let got = unsafe { player_can_see_me(&SVC, pawn.cast()).expect("checked native AI success") };
             assert_eq!(rec.ret, vec![got as u32], "{}: ret", rec.name);
             assert!(rec.outs.is_empty());
         }
@@ -580,56 +544,31 @@ fn run_record(rec: &Record) {
                 }
             };
             assert_eq!(rec.ret, vec![pid(picked)], "{}: picked", rec.name);
-            assert_eq!(
-                rec.outs,
-                vec![aim.to_bits(), dist.to_bits()],
-                "{}: best aim/dist",
-                rec.name
-            );
+            assert_eq!(rec.outs, vec![aim.to_bits(), dist.to_bits()], "{}: best aim/dist", rec.name);
         }
         "add_pawn" => unsafe { add_pawn(&SVC, pawn.cast()).expect("checked native AI success") },
-        "remove_pawn" => unsafe {
-            remove_pawn(&SVC, pawn.cast()).expect("checked native AI success")
-        },
-        "stop_waiting" => unsafe {
-            stop_waiting(&SVC, pawn.cast()).expect("checked native AI success")
-        },
+        "remove_pawn" => unsafe { remove_pawn(&SVC, pawn.cast()).expect("checked native AI success") },
+        "stop_waiting" => unsafe { stop_waiting(&SVC, pawn.cast()).expect("checked native AI success") },
         "wait_for_landing" => unsafe {
             wait_for_landing(&SVC, pawn.cast()).expect("checked native AI success")
         },
         "poll_wait_for_landing" => {
             let delta = f32::from_bits(a[1]);
-            unsafe {
-                poll_wait_for_landing(&SVC, pawn.cast(), &delta).expect("checked native AI success")
-            };
+            unsafe { poll_wait_for_landing(&SVC, pawn.cast(), &delta).expect("checked native AI success") };
         }
         "find_stair_rotation" => {
             let delta = f32::from_bits(a[1]);
             let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
             hit.time = 1.0;
             let got = unsafe {
-                find_stair_rotation(&SVC, pawn.cast(), delta, &mut hit)
-                    .expect("checked native AI success")
+                find_stair_rotation(&SVC, pawn.cast(), delta, &mut hit).expect("checked native AI success")
             };
             assert_eq!(rec.ret, vec![got as u32], "{}: stair", rec.name);
         }
         other => panic!("unknown entry {other}"),
     }
-    REPLAY.with(|r| {
-        assert_eq!(
-            r.borrow().at,
-            rec.scripts.len(),
-            "{}: unconsumed hooks",
-            rec.name
-        )
-    });
-    assert_eq!(
-        world.pack(&ids),
-        rec.post,
-        "{} case {:08x}: post-call world",
-        rec.name,
-        rec._case
-    );
+    REPLAY.with(|r| assert_eq!(r.borrow().at, rec.scripts.len(), "{}: unconsumed hooks", rec.name));
+    assert_eq!(world.pack(&ids), rec.post, "{} case {:08x}: post-call world", rec.name, rec._case);
 }
 
 /// `add_pawn` diverges from the UE1 oracle by Rust policy (LeadFindings
@@ -642,10 +581,7 @@ fn expected_record(rec: &Record) -> Record {
         return rec.clone();
     }
     let head = &rec.scripts[0];
-    assert_eq!(
-        head.kind, K_LEVEL_PAWN_LIST,
-        "add_pawn: first hook reads the list head"
-    );
+    assert_eq!(head.kind, K_LEVEL_PAWN_LIST, "add_pawn: first hook reads the list head");
     let mut next = head.outs[0] as usize;
     let mut steps = 0;
     while (1..=PAWNS).contains(&next) && steps <= PAWNS {

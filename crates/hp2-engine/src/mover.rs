@@ -39,26 +39,57 @@ const ROTATOR_FIELDS: &[StartupStructField] = &[
     StartupStructField { name: "Roll", kind: StartupScalarKind::Int, offset: offset_of!(FRotator, roll) },
 ];
 const ENCROACH_VALUES: &[&str] = &[
-    "ME_StopWhenEncroach", "ME_ReturnWhenEncroach", "ME_CrushWhenEncroach",
-    "ME_IgnoreWhenEncroach", "ME_ReallyStopWhenEncroach", "ME_ReallyReturnWhenEncroach",
-    "ME_ReallyCrushWhenEncroach", "ME_ReallyIgnoreWhenEncroach",
+    "ME_StopWhenEncroach",
+    "ME_ReturnWhenEncroach",
+    "ME_CrushWhenEncroach",
+    "ME_IgnoreWhenEncroach",
+    "ME_ReallyStopWhenEncroach",
+    "ME_ReallyReturnWhenEncroach",
+    "ME_ReallyCrushWhenEncroach",
+    "ME_ReallyIgnoreWhenEncroach",
 ];
 const GLIDE_VALUES: &[&str] = &["MV_MoveByTime", "MV_GlideByTime", "MV_SpringByTime"];
 const BUMP_VALUES: &[&str] = &["BT_PlayerBump", "BT_PawnBump", "BT_AnyBump"];
 
-const fn mover_property(name: &'static str, kind: StartupPropertyKind, offset: usize, array_dim: usize) -> StartupProperty {
+const fn mover_property(
+    name: &'static str,
+    kind: StartupPropertyKind,
+    offset: usize,
+    array_dim: usize,
+) -> StartupProperty {
     StartupProperty {
-        name, kind, category: "Mover", property_flags: 0, object_flags: 4,
-        inner_name: None, offset, array_dim,
+        name,
+        kind,
+        category: "Mover",
+        property_flags: 0,
+        object_flags: 4,
+        inner_name: None,
+        offset,
+        array_dim,
     }
 }
 
 /// The single declarative property source consumed by canonical metadata and
 /// the legacy StaticConstructor adapter.
 pub(crate) const MOVER_PROPERTIES: &[StartupProperty] = &[
-    mover_property("MoverEncroachType", StartupPropertyKind::ByteEnum { name: "EMoverEncroachType", values: ENCROACH_VALUES }, offset_of!(AMover, mover_encroach_type), 1),
-    mover_property("MoverGlideType", StartupPropertyKind::ByteEnum { name: "EMoverGlideType", values: GLIDE_VALUES }, offset_of!(AMover, mover_glide_type), 1),
-    mover_property("BumpType", StartupPropertyKind::ByteEnum { name: "EBumpType", values: BUMP_VALUES }, offset_of!(AMover, bump_type), 1),
+    mover_property(
+        "MoverEncroachType",
+        StartupPropertyKind::ByteEnum { name: "EMoverEncroachType", values: ENCROACH_VALUES },
+        offset_of!(AMover, mover_encroach_type),
+        1,
+    ),
+    mover_property(
+        "MoverGlideType",
+        StartupPropertyKind::ByteEnum { name: "EMoverGlideType", values: GLIDE_VALUES },
+        offset_of!(AMover, mover_glide_type),
+        1,
+    ),
+    mover_property(
+        "BumpType",
+        StartupPropertyKind::ByteEnum { name: "EBumpType", values: BUMP_VALUES },
+        offset_of!(AMover, bump_type),
+        1,
+    ),
     mover_property("KeyNum", StartupPropertyKind::Byte, offset_of!(AMover, key_num), 1),
     mover_property("PrevKeyNum", StartupPropertyKind::Byte, offset_of!(AMover, prev_key_num), 1),
     mover_property("NumKeys", StartupPropertyKind::Byte, offset_of!(AMover, num_keys), 1),
@@ -69,68 +100,277 @@ pub(crate) const MOVER_PROPERTIES: &[StartupProperty] = &[
     mover_property("StayOpenTime", StartupPropertyKind::Float, offset_of!(AMover, stay_open_time), 1),
     mover_property("OtherTime", StartupPropertyKind::Float, offset_of!(AMover, other_time), 1),
     mover_property("EncroachDamage", StartupPropertyKind::Int, offset_of!(AMover, encroach_damage), 1),
-    mover_property("bKeepRotationDirection", StartupPropertyKind::Bool { bit_mask: 1 }, offset_of!(AMover, player_bump_event) - 4, 1),
-    mover_property("bTriggerOnceOnly", StartupPropertyKind::Bool { bit_mask: 2 }, offset_of!(AMover, player_bump_event) - 4, 1),
-    mover_property("bSlave", StartupPropertyKind::Bool { bit_mask: 4 }, offset_of!(AMover, player_bump_event) - 4, 1),
-    mover_property("bUseTriggered", StartupPropertyKind::Bool { bit_mask: 8 }, offset_of!(AMover, player_bump_event) - 4, 1),
-    mover_property("bDamageTriggered", StartupPropertyKind::Bool { bit_mask: 16 }, offset_of!(AMover, player_bump_event) - 4, 1),
-    mover_property("bDynamicLightMover", StartupPropertyKind::Bool { bit_mask: 32 }, offset_of!(AMover, player_bump_event) - 4, 1),
+    mover_property(
+        "bKeepRotationDirection",
+        StartupPropertyKind::Bool { bit_mask: 1 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
+    mover_property(
+        "bTriggerOnceOnly",
+        StartupPropertyKind::Bool { bit_mask: 2 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
+    mover_property(
+        "bSlave",
+        StartupPropertyKind::Bool { bit_mask: 4 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
+    mover_property(
+        "bUseTriggered",
+        StartupPropertyKind::Bool { bit_mask: 8 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
+    mover_property(
+        "bDamageTriggered",
+        StartupPropertyKind::Bool { bit_mask: 16 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
+    mover_property(
+        "bDynamicLightMover",
+        StartupPropertyKind::Bool { bit_mask: 32 },
+        offset_of!(AMover, player_bump_event) - 4,
+        1,
+    ),
     mover_property("PlayerBumpEvent", StartupPropertyKind::Name, offset_of!(AMover, player_bump_event), 1),
     mover_property("BumpEvent", StartupPropertyKind::Name, offset_of!(AMover, bump_event), 1),
-    mover_property("SavedTrigger", StartupPropertyKind::Object { class: "Engine.Actor" }, offset_of!(AMover, saved_trigger), 1),
+    mover_property(
+        "SavedTrigger",
+        StartupPropertyKind::Object { class: "Engine.Actor" },
+        offset_of!(AMover, saved_trigger),
+        1,
+    ),
     mover_property("DamageThreshold", StartupPropertyKind::Float, offset_of!(AMover, damage_threshold), 1),
     mover_property("numTriggerEvents", StartupPropertyKind::Int, offset_of!(AMover, num_trigger_events), 1),
-    mover_property("Leader", StartupPropertyKind::Object { class: "Engine.Mover" }, offset_of!(AMover, leader), 1),
-    mover_property("Follower", StartupPropertyKind::Object { class: "Engine.Mover" }, offset_of!(AMover, follower), 1),
+    mover_property(
+        "Leader",
+        StartupPropertyKind::Object { class: "Engine.Mover" },
+        offset_of!(AMover, leader),
+        1,
+    ),
+    mover_property(
+        "Follower",
+        StartupPropertyKind::Object { class: "Engine.Mover" },
+        offset_of!(AMover, follower),
+        1,
+    ),
     mover_property("ReturnGroup", StartupPropertyKind::Name, offset_of!(AMover, return_group), 1),
     mover_property("DelayTime", StartupPropertyKind::Float, offset_of!(AMover, delay_time), 1),
     mover_property("AttachTag", StartupPropertyKind::Name, offset_of!(AMover, attach_tag), 1),
-    mover_property("OpeningSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, opening_sound), 1),
-    mover_property("OpenedSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, opened_sound), 1),
-    mover_property("ClosingSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, closing_sound), 1),
-    mover_property("ClosedSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, closed_sound), 1),
-    mover_property("MoveAmbientSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, move_ambient_sound), 1),
-    mover_property("FailSound", StartupPropertyKind::Object { class: "Engine.Sound" }, offset_of!(AMover, fail_sound), 1),
+    mover_property(
+        "OpeningSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, opening_sound),
+        1,
+    ),
+    mover_property(
+        "OpenedSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, opened_sound),
+        1,
+    ),
+    mover_property(
+        "ClosingSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, closing_sound),
+        1,
+    ),
+    mover_property(
+        "ClosedSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, closed_sound),
+        1,
+    ),
+    mover_property(
+        "MoveAmbientSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, move_ambient_sound),
+        1,
+    ),
+    mover_property(
+        "FailSound",
+        StartupPropertyKind::Object { class: "Engine.Sound" },
+        offset_of!(AMover, fail_sound),
+        1,
+    ),
     mover_property("MoverRadius", StartupPropertyKind::Float, offset_of!(AMover, mover_radius), 1),
     mover_property("MoverVolume", StartupPropertyKind::Byte, offset_of!(AMover, mover_volume), 1),
     mover_property("MoverPitch", StartupPropertyKind::Byte, offset_of!(AMover, mover_pitch), 1),
-    mover_property("KeyPos", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, key_pos), 8),
-    mover_property("KeyRot", StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS }, offset_of!(AMover, key_rot), 8),
-    mover_property("BasePos", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, base_pos), 1),
-    mover_property("OldPos", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, old_pos), 1),
-    mover_property("OldPrePivot", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, old_pre_pivot), 1),
-    mover_property("SavedPos", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, saved_pos), 1),
-    mover_property("BaseRot", StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS }, offset_of!(AMover, base_rot), 1),
-    mover_property("OldRot", StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS }, offset_of!(AMover, old_rot), 1),
-    mover_property("SavedRot", StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS }, offset_of!(AMover, saved_rot), 1),
+    mover_property(
+        "KeyPos",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, key_pos),
+        8,
+    ),
+    mover_property(
+        "KeyRot",
+        StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS },
+        offset_of!(AMover, key_rot),
+        8,
+    ),
+    mover_property(
+        "BasePos",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, base_pos),
+        1,
+    ),
+    mover_property(
+        "OldPos",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, old_pos),
+        1,
+    ),
+    mover_property(
+        "OldPrePivot",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, old_pre_pivot),
+        1,
+    ),
+    mover_property(
+        "SavedPos",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, saved_pos),
+        1,
+    ),
+    mover_property(
+        "BaseRot",
+        StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS },
+        offset_of!(AMover, base_rot),
+        1,
+    ),
+    mover_property(
+        "OldRot",
+        StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS },
+        offset_of!(AMover, old_rot),
+        1,
+    ),
+    mover_property(
+        "SavedRot",
+        StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS },
+        offset_of!(AMover, saved_rot),
+        1,
+    ),
     mover_property("PhysAlpha", StartupPropertyKind::Float, offset_of!(AMover, phys_alpha), 1),
     mover_property("PhysRate", StartupPropertyKind::Float, offset_of!(AMover, phys_rate), 1),
-    mover_property("MyMarker", StartupPropertyKind::Object { class: "Engine.NavigationPoint" }, offset_of!(AMover, my_marker), 1),
-    mover_property("TriggerActor", StartupPropertyKind::Object { class: "Engine.Actor" }, offset_of!(AMover, trigger_actor), 1),
-    mover_property("TriggerActor2", StartupPropertyKind::Object { class: "Engine.Actor" }, offset_of!(AMover, trigger_actor2), 1),
-    mover_property("WaitingPawn", StartupPropertyKind::Object { class: "Engine.Pawn" }, offset_of!(AMover, waiting_pawn), 1),
-    mover_property("bOpening", StartupPropertyKind::Bool { bit_mask: 1 }, offset_of!(AMover, recommended_trigger) - 4, 1),
-    mover_property("bDelaying", StartupPropertyKind::Bool { bit_mask: 2 }, offset_of!(AMover, recommended_trigger) - 4, 1),
-    mover_property("bClientPause", StartupPropertyKind::Bool { bit_mask: 4 }, offset_of!(AMover, recommended_trigger) - 4, 1),
-    mover_property("bPlayerOnly", StartupPropertyKind::Bool { bit_mask: 8 }, offset_of!(AMover, recommended_trigger) - 4, 1),
-    mover_property("RecommendedTrigger", StartupPropertyKind::Object { class: "Engine.Trigger" }, offset_of!(AMover, recommended_trigger), 1),
-    mover_property("SimOldPos", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, sim_old_pos), 1),
+    mover_property(
+        "MyMarker",
+        StartupPropertyKind::Object { class: "Engine.NavigationPoint" },
+        offset_of!(AMover, my_marker),
+        1,
+    ),
+    mover_property(
+        "TriggerActor",
+        StartupPropertyKind::Object { class: "Engine.Actor" },
+        offset_of!(AMover, trigger_actor),
+        1,
+    ),
+    mover_property(
+        "TriggerActor2",
+        StartupPropertyKind::Object { class: "Engine.Actor" },
+        offset_of!(AMover, trigger_actor2),
+        1,
+    ),
+    mover_property(
+        "WaitingPawn",
+        StartupPropertyKind::Object { class: "Engine.Pawn" },
+        offset_of!(AMover, waiting_pawn),
+        1,
+    ),
+    mover_property(
+        "bOpening",
+        StartupPropertyKind::Bool { bit_mask: 1 },
+        offset_of!(AMover, recommended_trigger) - 4,
+        1,
+    ),
+    mover_property(
+        "bDelaying",
+        StartupPropertyKind::Bool { bit_mask: 2 },
+        offset_of!(AMover, recommended_trigger) - 4,
+        1,
+    ),
+    mover_property(
+        "bClientPause",
+        StartupPropertyKind::Bool { bit_mask: 4 },
+        offset_of!(AMover, recommended_trigger) - 4,
+        1,
+    ),
+    mover_property(
+        "bPlayerOnly",
+        StartupPropertyKind::Bool { bit_mask: 8 },
+        offset_of!(AMover, recommended_trigger) - 4,
+        1,
+    ),
+    mover_property(
+        "RecommendedTrigger",
+        StartupPropertyKind::Object { class: "Engine.Trigger" },
+        offset_of!(AMover, recommended_trigger),
+        1,
+    ),
+    mover_property(
+        "SimOldPos",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, sim_old_pos),
+        1,
+    ),
     mover_property("SimOldRotPitch", StartupPropertyKind::Int, offset_of!(AMover, sim_old_rot_pitch), 1),
     mover_property("SimOldRotYaw", StartupPropertyKind::Int, offset_of!(AMover, sim_old_rot_yaw), 1),
     mover_property("SimOldRotRoll", StartupPropertyKind::Int, offset_of!(AMover, sim_old_rot_roll), 1),
-    mover_property("SimInterpolate", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, sim_interpolate), 1),
-    mover_property("RealPosition", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, real_position), 1),
-    mover_property("RealRotation", StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS }, offset_of!(AMover, real_rotation), 1),
+    mover_property(
+        "SimInterpolate",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, sim_interpolate),
+        1,
+    ),
+    mover_property(
+        "RealPosition",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, real_position),
+        1,
+    ),
+    mover_property(
+        "RealRotation",
+        StartupPropertyKind::Struct { name: "Rotator", fields: ROTATOR_FIELDS },
+        offset_of!(AMover, real_rotation),
+        1,
+    ),
     mover_property("ClientUpdate", StartupPropertyKind::Int, offset_of!(AMover, client_update), 1),
-    mover_property("bCorralMover", StartupPropertyKind::Bool { bit_mask: 1 }, offset_of!(AMover, mover_spring_time) - 4, 1),
-    mover_property("bCorraledFlag", StartupPropertyKind::Bool { bit_mask: 2 }, offset_of!(AMover, mover_spring_time) - 4, 1),
+    mover_property(
+        "bCorralMover",
+        StartupPropertyKind::Bool { bit_mask: 1 },
+        offset_of!(AMover, mover_spring_time) - 4,
+        1,
+    ),
+    mover_property(
+        "bCorraledFlag",
+        StartupPropertyKind::Bool { bit_mask: 2 },
+        offset_of!(AMover, mover_spring_time) - 4,
+        1,
+    ),
     mover_property("MoverSpringTime", StartupPropertyKind::Float, offset_of!(AMover, mover_spring_time), 1),
-    mover_property("MoverMaxAmplitude", StartupPropertyKind::Float, offset_of!(AMover, mover_max_amplitude), 1),
+    mover_property(
+        "MoverMaxAmplitude",
+        StartupPropertyKind::Float,
+        offset_of!(AMover, mover_max_amplitude),
+        1,
+    ),
     mover_property("MoverFluctuations", StartupPropertyKind::Byte, offset_of!(AMover, mover_fluctuations), 1),
-    mover_property("HitPosition", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, hit_position), 1),
-    mover_property("HitNormal", StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS }, offset_of!(AMover, hit_normal), 1),
+    mover_property(
+        "HitPosition",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, hit_position),
+        1,
+    ),
+    mover_property(
+        "HitNormal",
+        StartupPropertyKind::Struct { name: "Vector", fields: VECTOR_FIELDS },
+        offset_of!(AMover, hit_normal),
+        1,
+    ),
 ];
-
 
 /// Context-dependent engine effects used by shared Mover policy.
 pub(crate) trait MoverOps {
@@ -147,10 +387,15 @@ pub(crate) trait MoverOps {
 /// `mover` must be a live canonical `AMover`; the ops implementation must
 /// validate any external objects before dereferencing them.
 pub(crate) unsafe fn post_load_with_ops(
-    mover: *mut AMover, ops: &mut impl MoverOps,
+    mover: *mut AMover,
+    ops: &mut impl MoverOps,
 ) -> hp2_core::core_access::RuntimeResult<()> {
-    if mover.is_null() { return Err(hp2_core::core_access::RuntimeError::new("Null Mover in PostLoad")); }
-    unsafe { reset_after_post_load(&mut *mover); }
+    if mover.is_null() {
+        return Err(hp2_core::core_access::RuntimeError::new("Null Mover in PostLoad"));
+    }
+    unsafe {
+        reset_after_post_load(&mut *mover);
+    }
     let brush = unsafe { (*mover).base.brush };
     ops.renumber_brush_polys(brush)
 }
@@ -160,16 +405,23 @@ pub(crate) unsafe fn post_load_with_ops(
 /// # Safety
 /// `mover` is a live canonical record for the duration of synchronous callbacks.
 pub(crate) unsafe fn set_world_raytrace_key_with_ops(
-    mover: *mut AMover, ops: &mut impl MoverOps,
+    mover: *mut AMover,
+    ops: &mut impl MoverOps,
 ) -> hp2_core::core_access::RuntimeResult<()> {
-    if mover.is_null() { return Err(hp2_core::core_access::RuntimeError::new("Null Mover in SetWorldRaytraceKey")); }
+    if mover.is_null() {
+        return Err(hp2_core::core_access::RuntimeError::new("Null Mover in SetWorldRaytraceKey"));
+    }
     if !clamp_world_raytrace_key(unsafe { &mut *mover }) {
         return ops.tracker_flush(mover);
     }
     let collides = unsafe { (*mover).base.b_collide_actors() };
-    if collides { ops.hash_remove(mover)?; }
+    if collides {
+        ops.hash_remove(mover)?;
+    }
     apply_world_raytrace_pose(unsafe { &mut *mover });
-    if collides { ops.hash_add(mover)?; }
+    if collides {
+        ops.hash_add(mover)?;
+    }
     ops.tracker_update(mover)
 }
 
@@ -178,13 +430,20 @@ pub(crate) unsafe fn set_world_raytrace_key_with_ops(
 /// # Safety
 /// `mover` is a live canonical record for the duration of synchronous callbacks.
 pub(crate) unsafe fn set_brush_raytrace_key_with_ops(
-    mover: *mut AMover, ops: &mut impl MoverOps,
+    mover: *mut AMover,
+    ops: &mut impl MoverOps,
 ) -> hp2_core::core_access::RuntimeResult<()> {
-    if mover.is_null() { return Err(hp2_core::core_access::RuntimeError::new("Null Mover in SetBrushRaytraceKey")); }
+    if mover.is_null() {
+        return Err(hp2_core::core_access::RuntimeError::new("Null Mover in SetBrushRaytraceKey"));
+    }
     let collides = unsafe { (*mover).base.b_collide_actors() };
-    if collides { ops.hash_remove(mover)?; }
+    if collides {
+        ops.hash_remove(mover)?;
+    }
     apply_brush_raytrace_pose(unsafe { &mut *mover });
-    if collides { ops.hash_add(mover)?; }
+    if collides {
+        ops.hash_add(mover)?;
+    }
     ops.tracker_update(mover)
 }
 
@@ -193,13 +452,20 @@ pub(crate) unsafe fn set_brush_raytrace_key_with_ops(
 /// # Safety
 /// `mover` is a live canonical record for the duration of synchronous callbacks.
 pub(crate) unsafe fn post_raytrace_with_ops(
-    mover: *mut AMover, ops: &mut impl MoverOps,
+    mover: *mut AMover,
+    ops: &mut impl MoverOps,
 ) -> hp2_core::core_access::RuntimeResult<()> {
-    if mover.is_null() { return Err(hp2_core::core_access::RuntimeError::new("Null Mover in PostRaytrace")); }
+    if mover.is_null() {
+        return Err(hp2_core::core_access::RuntimeError::new("Null Mover in PostRaytrace"));
+    }
     let collides = unsafe { (*mover).base.b_collide_actors() };
-    if collides { ops.hash_remove(mover)?; }
+    if collides {
+        ops.hash_remove(mover)?;
+    }
     restore_raytrace_pose(unsafe { &mut *mover });
-    if collides { ops.hash_add(mover)?; }
+    if collides {
+        ops.hash_add(mover)?;
+    }
     clear_raytrace_transform(unsafe { &mut *mover });
     ops.tracker_update(mover)
 }
@@ -338,13 +604,7 @@ unsafe fn prop(
 }
 
 /// `REGISTER_MOVER_BOOL(Member, StorageOffset, Mask)`.
-unsafe fn bool_prop(
-    s: &Hp2MoverServices,
-    owner: *mut c_void,
-    name: &CStr,
-    storage: i32,
-    mask: u32,
-) {
+unsafe fn bool_prop(s: &Hp2MoverServices, owner: *mut c_void, name: &CStr, storage: i32, mask: u32) {
     unsafe {
         (s.add_property)(
             owner,
@@ -378,12 +638,22 @@ pub unsafe fn static_constructor(s: &Hp2MoverServices) {
         ];
         let vector = sub_struct(s, c"Vector", size_of::<FVector>(), VECTOR_FIELDS, PropKind::Float);
         let rotator = sub_struct(s, c"Rotator", size_of::<FRotator>(), ROTATOR_FIELDS, PropKind::Int);
-        let encroach = new_enum(s, c"EMoverEncroachType", &[
-            c"ME_StopWhenEncroach", c"ME_ReturnWhenEncroach", c"ME_CrushWhenEncroach",
-            c"ME_IgnoreWhenEncroach", c"ME_ReallyStopWhenEncroach", c"ME_ReallyReturnWhenEncroach",
-            c"ME_ReallyCrushWhenEncroach", c"ME_ReallyIgnoreWhenEncroach",
-        ]);
-        let glide = new_enum(s, c"EMoverGlideType", &[c"MV_MoveByTime", c"MV_GlideByTime", c"MV_SpringByTime"]);
+        let encroach = new_enum(
+            s,
+            c"EMoverEncroachType",
+            &[
+                c"ME_StopWhenEncroach",
+                c"ME_ReturnWhenEncroach",
+                c"ME_CrushWhenEncroach",
+                c"ME_IgnoreWhenEncroach",
+                c"ME_ReallyStopWhenEncroach",
+                c"ME_ReallyReturnWhenEncroach",
+                c"ME_ReallyCrushWhenEncroach",
+                c"ME_ReallyIgnoreWhenEncroach",
+            ],
+        );
+        let glide =
+            new_enum(s, c"EMoverGlideType", &[c"MV_MoveByTime", c"MV_GlideByTime", c"MV_SpringByTime"]);
         let bump = new_enum(s, c"EBumpType", &[c"BT_PlayerBump", c"BT_PawnBump", c"BT_AnyBump"]);
         let class = (s.class_ref)(ClassRef::Mover as i32);
         let actor = (s.class_ref)(ClassRef::Actor as i32);
@@ -396,7 +666,9 @@ pub unsafe fn static_constructor(s: &Hp2MoverServices) {
             let name = stack_cstr(descriptor.name, &mut name_storage);
             let (kind, reference) = match descriptor.kind {
                 StartupPropertyKind::Byte => (PropKind::Byte, ptr::null_mut()),
-                StartupPropertyKind::ByteEnum { name: "EMoverEncroachType", .. } => (PropKind::Byte, encroach),
+                StartupPropertyKind::ByteEnum { name: "EMoverEncroachType", .. } => {
+                    (PropKind::Byte, encroach)
+                }
                 StartupPropertyKind::ByteEnum { name: "EMoverGlideType", .. } => (PropKind::Byte, glide),
                 StartupPropertyKind::ByteEnum { name: "EBumpType", .. } => (PropKind::Byte, bump),
                 StartupPropertyKind::Int => (PropKind::Int, ptr::null_mut()),
@@ -443,19 +715,11 @@ fn clamp_key(key: u8) -> u8 {
 }
 
 fn v_add(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-    }
+    FVector { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 fn v_sub(a: FVector, b: FVector) -> FVector {
-    FVector {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-    }
+    FVector { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
 }
 
 fn r_add(a: FRotator, b: FRotator) -> FRotator {
@@ -480,9 +744,13 @@ impl MoverOps for LegacyMoverOps<'_> {
     fn hash_remove(&mut self, mover: *mut AMover) -> hp2_core::core_access::RuntimeResult<()> {
         unsafe {
             let level = (*mover).base.x_level.cast::<ULevel>();
-            if level.is_null() { return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null")); }
+            if level.is_null() {
+                return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null"));
+            }
             let hash = (*level).hash;
-            if !hash.is_null() { (self.0.hash_remove)(hash, mover.cast()); }
+            if !hash.is_null() {
+                (self.0.hash_remove)(hash, mover.cast());
+            }
         }
         Ok(())
     }
@@ -490,9 +758,13 @@ impl MoverOps for LegacyMoverOps<'_> {
     fn hash_add(&mut self, mover: *mut AMover) -> hp2_core::core_access::RuntimeResult<()> {
         unsafe {
             let level = (*mover).base.x_level.cast::<ULevel>();
-            if level.is_null() { return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null")); }
+            if level.is_null() {
+                return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null"));
+            }
             let hash = (*level).hash;
-            if !hash.is_null() { (self.0.hash_add)(hash, mover.cast()); }
+            if !hash.is_null() {
+                (self.0.hash_add)(hash, mover.cast());
+            }
         }
         Ok(())
     }
@@ -500,9 +772,13 @@ impl MoverOps for LegacyMoverOps<'_> {
     fn tracker_update(&mut self, mover: *mut AMover) -> hp2_core::core_access::RuntimeResult<()> {
         unsafe {
             let level = (*mover).base.x_level.cast::<ULevel>();
-            if level.is_null() { return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null")); }
+            if level.is_null() {
+                return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null"));
+            }
             let tracker = (*level).brush_tracker;
-            if !tracker.is_null() { (self.0.brush_tracker_update)(tracker, mover.cast()); }
+            if !tracker.is_null() {
+                (self.0.brush_tracker_update)(tracker, mover.cast());
+            }
         }
         Ok(())
     }
@@ -510,15 +786,21 @@ impl MoverOps for LegacyMoverOps<'_> {
     fn tracker_flush(&mut self, mover: *mut AMover) -> hp2_core::core_access::RuntimeResult<()> {
         unsafe {
             let level = (*mover).base.x_level.cast::<ULevel>();
-            if level.is_null() { return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null")); }
+            if level.is_null() {
+                return Err(hp2_core::core_access::RuntimeError::new("AMover::GetLevel() is null"));
+            }
             let tracker = (*level).brush_tracker;
-            if !tracker.is_null() { (self.0.brush_tracker_flush)(tracker, mover.cast()); }
+            if !tracker.is_null() {
+                (self.0.brush_tracker_flush)(tracker, mover.cast());
+            }
         }
         Ok(())
     }
 
     fn renumber_brush_polys(&mut self, brush: *mut c_void) -> hp2_core::core_access::RuntimeResult<()> {
-        unsafe { (self.0.renumber_brush_polys)(brush); }
+        unsafe {
+            (self.0.renumber_brush_polys)(brush);
+        }
         Ok(())
     }
 }
@@ -591,21 +873,15 @@ pub fn post_edit_change(mv: &mut AMover) {
 /// `AMover::PreRaytrace()` body (after `ABrush::PreRaytrace()`).
 pub fn pre_raytrace(mv: &mut AMover) {
     // Place this brush in position to raytrace the world.
-    mv.saved_pos = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
-    mv.saved_rot = FRotator {
-        pitch: 0,
-        yaw: 0,
-        roll: 0,
-    };
+    mv.saved_pos = FVector { x: 0.0, y: 0.0, z: 0.0 };
+    mv.saved_rot = FRotator { pitch: 0, yaw: 0, roll: 0 };
 }
 
 /// Clamps the world raytrace key; `false` means the tracker must be flushed.
 pub(crate) fn clamp_world_raytrace_key(mv: &mut AMover) -> bool {
-    if mv.world_raytrace_key == 255 { return false; }
+    if mv.world_raytrace_key == 255 {
+        return false;
+    }
     mv.world_raytrace_key = clamp_key(mv.world_raytrace_key);
     true
 }

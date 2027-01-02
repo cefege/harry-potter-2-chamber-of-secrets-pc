@@ -2,11 +2,19 @@
 
 use crate::game_save::SaveGameOps;
 
-use hp2_abi::engine::generated::{AActor, AMover, ALevelInfo, TArrayRaw, UGameEngine, ULevel, UObject, UProperty};
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::{
+    AActor, ALevelInfo, AMover, TArrayRaw, UGameEngine, ULevel, UObject, UProperty,
+};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
-use std::{cell::{Cell, RefCell}, ffi::c_void, fs, path::{Path, PathBuf}, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    fs,
+    path::{Path, PathBuf},
+    ptr,
+};
 
 struct CoreSaveGameOps<'a> {
     access: CoreAccess<'a>,
@@ -24,8 +32,12 @@ struct CoreSaveGameOps<'a> {
 impl<'a> CoreSaveGameOps<'a> {
     fn new(access: CoreAccess<'a>) -> Self {
         Self {
-            access, slow_task: RefCell::new(None), quiet: false, package_saved: Cell::new(false),
-            buffered: None, job: RefCell::new(None),
+            access,
+            slow_task: RefCell::new(None),
+            quiet: false,
+            package_saved: Cell::new(false),
+            buffered: None,
+            job: RefCell::new(None),
         }
     }
 
@@ -40,23 +52,30 @@ impl<'a> CoreSaveGameOps<'a> {
         Self { quiet: true, buffered: Some(position), ..Self::new(access) }
     }
 
-
     fn level(&self, engine: *mut c_void) -> RuntimeResult<*mut ULevel> {
-        if engine.is_null() { return Err(RuntimeError::new("Null canonical UGameEngine")); }
+        if engine.is_null() {
+            return Err(RuntimeError::new("Null canonical UGameEngine"));
+        }
         let level = unsafe { (*engine.cast::<UGameEngine>()).g_level.cast::<ULevel>() };
-        if level.is_null() { return Err(RuntimeError::new("SaveGame requires a canonical ULevel")); }
+        if level.is_null() {
+            return Err(RuntimeError::new("SaveGame requires a canonical ULevel"));
+        }
         Ok(level)
     }
 
     fn level_info(&self, engine: *mut c_void) -> RuntimeResult<*mut ALevelInfo> {
         let level = self.level(engine)?;
         let info = unsafe { crate::package_map_level_owner::level_info(level)? };
-        if info.is_null() { return Err(RuntimeError::new("SaveGame level has no canonical ALevelInfo")); }
+        if info.is_null() {
+            return Err(RuntimeError::new("SaveGame level has no canonical ALevelInfo"));
+        }
         Ok(info)
     }
 
     fn field(&self, object: *mut UObject, field: &str) -> RuntimeResult<*mut u8> {
-        if object.is_null() { return Err(RuntimeError::new("Null canonical object for SaveGame field")); }
+        if object.is_null() {
+            return Err(RuntimeError::new("Null canonical object for SaveGame field"));
+        }
         let name = self.access.intern_str(field, FindName::Find)?;
         let property_class = self.access.native_class("Property")?;
         let class = unsafe { ptr::addr_of!((*object).class).read_unaligned().cast() };
@@ -65,7 +84,8 @@ impl<'a> CoreSaveGameOps<'a> {
             return Err(RuntimeError::new("SaveGame reflected field is missing").with_context(field));
         }
         let offset = unsafe { ptr::addr_of!((*property).offset).read_unaligned() };
-        let offset = usize::try_from(offset).map_err(|_| RuntimeError::new("Invalid SaveGame reflected field offset").with_context(field))?;
+        let offset = usize::try_from(offset)
+            .map_err(|_| RuntimeError::new("Invalid SaveGame reflected field offset").with_context(field))?;
         Ok(unsafe { object.cast::<u8>().add(offset) })
     }
 
@@ -92,31 +112,39 @@ impl<'a> CoreSaveGameOps<'a> {
         let units = message.chars().map(u32::from).collect::<Vec<_>>();
         self.access.emit_log(category, &units)
     }
-
 }
 
-
 unsafe fn write_wide_path(out: *mut u32, path: &Path) -> RuntimeResult<()> {
-    if out.is_null() { return Err(RuntimeError::new("Null SaveGame filename buffer")); }
+    if out.is_null() {
+        return Err(RuntimeError::new("Null SaveGame filename buffer"));
+    }
     let text = path.to_string_lossy();
     let mut length = 0;
     for character in text.chars() {
         if length + 1 >= crate::game_save::PATH_CAPACITY {
             return Err(RuntimeError::new("SaveGame filename exceeds TCHAR buffer capacity"));
         }
-        unsafe { out.add(length).write_unaligned(u32::from(character)); }
+        unsafe {
+            out.add(length).write_unaligned(u32::from(character));
+        }
         length += 1;
     }
-    unsafe { out.add(length).write_unaligned(0); }
+    unsafe {
+        out.add(length).write_unaligned(0);
+    }
     Ok(())
 }
 
 pub(crate) unsafe fn path_from_wide(text: *const u32) -> RuntimeResult<PathBuf> {
-    if text.is_null() { return Err(RuntimeError::new("Null SaveGame path")); }
+    if text.is_null() {
+        return Err(RuntimeError::new("Null SaveGame path"));
+    }
     let mut path = String::new();
     for index in 0..crate::game_save::PATH_CAPACITY {
         let unit = unsafe { text.add(index).read_unaligned() };
-        if unit == 0 { return Ok(PathBuf::from(path)); }
+        if unit == 0 {
+            return Ok(PathBuf::from(path));
+        }
         path.push(char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid UTF-32 SaveGame path"))?);
     }
     Err(RuntimeError::new("Unterminated SaveGame path"))
@@ -125,8 +153,12 @@ pub(crate) unsafe fn path_from_wide(text: *const u32) -> RuntimeResult<PathBuf> 
 impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     type Error = RuntimeError;
 
-    unsafe fn make_dir_save_path(&self) -> RuntimeResult<()> { self.create_save_directory(false) }
-    unsafe fn make_dir_save_slot_path(&self) -> RuntimeResult<()> { self.create_save_directory(true) }
+    unsafe fn make_dir_save_path(&self) -> RuntimeResult<()> {
+        self.create_save_directory(false)
+    }
+    unsafe fn make_dir_save_slot_path(&self) -> RuntimeResult<()> {
+        self.create_save_directory(true)
+    }
 
     unsafe fn format_slot_file(&self, out: *mut u32, position: i32) -> RuntimeResult<()> {
         self.output_path(out, &format!("Save{position}.usa"))
@@ -139,18 +171,26 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
 
     unsafe fn level_info_set_action(&self, engine: *mut c_void, action: i32) -> RuntimeResult<()> {
         let info = self.level_info(engine)?;
-        unsafe { ptr::addr_of_mut!((*info).level_action).write_unaligned(action as u8); }
+        unsafe {
+            ptr::addr_of_mut!((*info).level_action).write_unaligned(action as u8);
+        }
         Ok(())
     }
 
     unsafe fn paint_progress(&self, engine: *mut c_void) -> RuntimeResult<()> {
-        if self.quiet { return Ok(()); }
+        if self.quiet {
+            return Ok(());
+        }
         unsafe { crate::game_engine_owner::paint_progress(self.access, engine.cast()) }
     }
 
     unsafe fn begin_slow_task_saving(&self) -> RuntimeResult<()> {
-        if self.quiet { return Ok(()); }
-        let mut task = self.slow_task.try_borrow_mut()
+        if self.quiet {
+            return Ok(());
+        }
+        let mut task = self
+            .slow_task
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("SaveGame slow-task state reentered"))?;
         if task.is_some() {
             return Err(RuntimeError::new("SaveGame slow task is already active"));
@@ -233,20 +273,30 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     unsafe fn level_actor(&self, engine: *mut c_void, index: i32) -> RuntimeResult<*mut c_void> {
         let level = self.level(engine)?;
         let count = unsafe { crate::level_owner::actor_count(level)? };
-        if index < 0 || index >= count { return Err(RuntimeError::new("SaveGame actor index is out of range")); }
+        if index < 0 || index >= count {
+            return Err(RuntimeError::new("SaveGame actor index is out of range"));
+        }
         Ok(unsafe { crate::level_owner::actor_at(level, index) }.cast())
     }
 
     unsafe fn actor_is_mover(&self, actor: *mut c_void) -> RuntimeResult<i32> {
-        if actor.is_null() { return Ok(0); }
+        if actor.is_null() {
+            return Ok(0);
+        }
         let class = self.access.native_class("Engine.Mover")?;
         Ok(i32::from(unsafe { hp2_core::object_model::is_a(actor, class.cast()) }))
     }
 
     unsafe fn mover_reset_saved_pos(&self, actor: *mut c_void) -> RuntimeResult<()> {
-        if actor.is_null() { return Err(RuntimeError::new("Null mover in SaveGame")); }
+        if actor.is_null() {
+            return Err(RuntimeError::new("Null mover in SaveGame"));
+        }
         unsafe {
-            ptr::addr_of_mut!((*actor.cast::<AMover>()).saved_pos).write_unaligned(FVector { x: -1.0, y: -1.0, z: -1.0 });
+            ptr::addr_of_mut!((*actor.cast::<AMover>()).saved_pos).write_unaligned(FVector {
+                x: -1.0,
+                y: -1.0,
+                z: -1.0,
+            });
         }
         Ok(())
     }
@@ -256,11 +306,14 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     }
 
     unsafe fn end_slow_task(&self) -> RuntimeResult<()> {
-        if self.quiet { return Ok(()); }
-        let mut task = self.slow_task.try_borrow_mut()
+        if self.quiet {
+            return Ok(());
+        }
+        let mut task = self
+            .slow_task
+            .try_borrow_mut()
             .map_err(|_| RuntimeError::new("SaveGame slow-task state reentered"))?;
-        let scope = task.take()
-            .ok_or_else(|| RuntimeError::new("SaveGame slow task is not active"))?;
+        let scope = task.take().ok_or_else(|| RuntimeError::new("SaveGame slow task is not active"))?;
         drop(scope);
         Ok(())
     }
@@ -272,14 +325,20 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     unsafe fn save_persistent_actor_cache(&self) -> RuntimeResult<()> {
         // A threaded save copies the cache when its writer is reaped, after the slot commit,
         // as the blocking save does. Everything that changes the cache reaps first.
-        if self.buffered.is_some() { return Ok(()); }
+        if self.buffered.is_some() {
+            return Ok(());
+        }
         hp2_core::native_runtime_init::save_persistent_cache(self.access)
     }
 }
 
-fn game_file_name(index: i32) -> String { format!("Game{index}.usa") }
+fn game_file_name(index: i32) -> String {
+    format!("Game{index}.usa")
+}
 
-fn save_hub_file_name(position: i32, index: i32) -> String { format!("Save{position}{index}.usa") }
+fn save_hub_file_name(position: i32, index: i32) -> String {
+    format!("Save{position}{index}.usa")
+}
 
 /// The native callback passes (Src, Dest) directly to GFileManager::Copy, whose API is
 /// (Dest, Src); preserve that source argument ordering: `second` is copied over `first`.
@@ -303,8 +362,12 @@ pub(crate) fn make_save_directories(access: CoreAccess<'_>) -> RuntimeResult<()>
 pub(crate) fn slot_filename(access: CoreAccess<'_>, position: i32) -> RuntimeResult<Vec<u32>> {
     let ops = CoreSaveGameOps::new(access);
     let mut buffer = [0u32; crate::game_save::PATH_CAPACITY];
-    unsafe { ops.format_slot_file(buffer.as_mut_ptr(), position)?; }
-    let length = buffer.iter().position(|unit| *unit == 0)
+    unsafe {
+        ops.format_slot_file(buffer.as_mut_ptr(), position)?;
+    }
+    let length = buffer
+        .iter()
+        .position(|unit| *unit == 0)
         .ok_or_else(|| RuntimeError::new("Unterminated SaveGame filename"))?;
     Ok(buffer[..=length].to_vec())
 }
@@ -314,7 +377,9 @@ pub(crate) fn slot_filename(access: CoreAccess<'_>, position: i32) -> RuntimeRes
 /// # Safety
 /// `text` is NUL-terminated canonical UTF-32 command-tail storage.
 pub(crate) unsafe fn app_atoi(text: *const u32) -> RuntimeResult<i32> {
-    if text.is_null() { return Err(RuntimeError::new("Null appAtoi input")); }
+    if text.is_null() {
+        return Err(RuntimeError::new("Null appAtoi input"));
+    }
     unsafe { hp2_core::ansi::atoi_checked(text.cast()) }
         .map_err(|value| RuntimeError::new("Save slot exceeds INT range").with_context(&value.to_string()))
 }
@@ -323,7 +388,10 @@ pub(crate) unsafe fn app_atoi(text: *const u32) -> RuntimeResult<i32> {
 ///
 /// # Safety
 /// `info` is a live canonical LevelInfo record with initialized reflected properties.
-pub(crate) unsafe fn level_enter_text(access: CoreAccess<'_>, info: *mut ALevelInfo) -> RuntimeResult<*const u32> {
+pub(crate) unsafe fn level_enter_text(
+    access: CoreAccess<'_>,
+    info: *mut ALevelInfo,
+) -> RuntimeResult<*const u32> {
     static EMPTY: [u32; 1] = [0];
     let ops = CoreSaveGameOps::new(access);
     let field = ops.field(info.cast(), "LevelEnterText")?;
@@ -372,8 +440,14 @@ pub(crate) fn save_slot_file_path(access: CoreAccess<'_>, leaf: &Path) -> Runtim
 ///
 /// # Safety
 /// `engine` is a live canonical `UGameEngine` record.
-pub(crate) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<()> {
-    if engine.is_null() { return Err(RuntimeError::new("Null canonical UGameEngine")); }
+pub(crate) unsafe fn save_game(
+    access: CoreAccess<'_>,
+    engine: *mut UGameEngine,
+    position: i32,
+) -> RuntimeResult<()> {
+    if engine.is_null() {
+        return Err(RuntimeError::new("Null canonical UGameEngine"));
+    }
     let mut timing = save_perf::Timing::start(position);
     finish_pending_save(access)?;
     timing.mark(save_perf::Phase::WaitPrevious);
@@ -425,23 +499,39 @@ const _: () = assert!(!FORK_AVAILABLE && THREAD_AVAILABLE);
 /// threaded save where forking is the default (a test and diagnosis switch); other values
 /// are ignored. Otherwise: fork where available, else the threaded save, else blocking.
 fn select_save_mode(sync: bool, requested: Option<&std::ffi::OsStr>, fork: bool, thread: bool) -> SaveMode {
-    if sync { return SaveMode::Sync; }
-    if requested == Some(std::ffi::OsStr::new("thread")) { return SaveMode::Thread; }
-    if fork { SaveMode::Fork } else if thread { SaveMode::Thread } else { SaveMode::Sync }
+    if sync {
+        return SaveMode::Sync;
+    }
+    if requested == Some(std::ffi::OsStr::new("thread")) {
+        return SaveMode::Thread;
+    }
+    if fork {
+        SaveMode::Fork
+    } else if thread {
+        SaveMode::Thread
+    } else {
+        SaveMode::Sync
+    }
 }
 
 /// Script state must enter the snapshot before `fork`, not just the child's copy.
 /// PostSaveGame returns the parent to gameplay; the separate commit/reap path owns
 /// the success notification and must never report an uncommitted background save.
 unsafe fn save_with_events(
-    access: CoreAccess<'_>, engine: *mut UGameEngine, timing: &mut save_perf::Timing,
+    access: CoreAccess<'_>,
+    engine: *mut UGameEngine,
+    timing: &mut save_perf::Timing,
     save: impl FnOnce(&mut save_perf::Timing) -> RuntimeResult<bool>,
 ) -> RuntimeResult<()> {
-    unsafe { save_actor_event(access, engine, "PreSaveGame")?; }
+    unsafe {
+        save_actor_event(access, engine, "PreSaveGame")?;
+    }
     timing.mark(save_perf::Phase::PreEvents);
     let committed = save(timing)?;
     timing.mark(save_perf::Phase::Serialize);
-    unsafe { save_actor_event(access, engine, "PostSaveGame")?; }
+    unsafe {
+        save_actor_event(access, engine, "PostSaveGame")?;
+    }
     timing.mark(save_perf::Phase::PostEvents);
     if committed {
         crate::save_notification::notify(access);
@@ -462,9 +552,8 @@ mod save_perf {
     use std::sync::LazyLock;
     use std::time::{Duration, Instant};
 
-    static ENABLED: LazyLock<bool> = LazyLock::new(|| {
-        std::env::var_os("HP2_FRAME_TIMING").as_deref() == Some(std::ffi::OsStr::new("1"))
-    });
+    static ENABLED: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("HP2_FRAME_TIMING").as_deref() == Some(std::ffi::OsStr::new("1")));
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) enum Phase {
@@ -500,12 +589,7 @@ mod save_perf {
 
         pub(super) fn with_mode(slot: i32, mode: &'static str) -> Self {
             let now = Instant::now();
-            Self {
-                clock: ENABLED.then_some((now, now)),
-                mode,
-                slot,
-                phases: Vec::new(),
-            }
+            Self { clock: ENABLED.then_some((now, now)), mode, slot, phases: Vec::new() }
         }
 
         pub(super) fn set_mode(&mut self, mode: &'static str) {
@@ -523,16 +607,7 @@ mod save_perf {
 
         pub(super) fn report(&self, access: CoreAccess<'_>, committed: bool) {
             if let Some((started, _)) = self.clock {
-                emit(
-                    access,
-                    &save_line(
-                        self.mode,
-                        self.slot,
-                        &self.phases,
-                        started.elapsed(),
-                        committed,
-                    ),
-                );
+                emit(access, &save_line(self.mode, self.slot, &self.phases, started.elapsed(), committed));
             }
         }
     }
@@ -552,28 +627,16 @@ mod save_perf {
         for (phase, spent) in phases {
             line.push_str(&format!(" {}={:.1}", phase.key(), ms(*spent)));
         }
-        line.push_str(&format!(
-            " total_ms={:.1} committed={}",
-            ms(total),
-            u8::from(committed)
-        ));
+        line.push_str(&format!(" total_ms={:.1} committed={}", ms(total), u8::from(committed)));
         line
     }
 
     /// A reaped background save child or writer thread: how long it ran and how it ended.
-    pub(super) fn report_background(
-        access: CoreAccess<'_>,
-        slot: i32,
-        ran: Duration,
-        outcome: &str,
-    ) {
+    pub(super) fn report_background(access: CoreAccess<'_>, slot: i32, ran: Duration, outcome: &str) {
         if *ENABLED {
             emit(
                 access,
-                &format!(
-                    "<HP2_PERF> save_background slot={slot} child_ms={:.1} outcome={outcome}",
-                    ms(ran)
-                ),
+                &format!("<HP2_PERF> save_background slot={slot} child_ms={:.1} outcome={outcome}", ms(ran)),
             );
         }
     }
@@ -606,7 +669,11 @@ mod save_perf {
     }
 }
 
-unsafe fn save_actor_event(access: CoreAccess<'_>, engine: *mut UGameEngine, event: &str) -> RuntimeResult<()> {
+unsafe fn save_actor_event(
+    access: CoreAccess<'_>,
+    engine: *mut UGameEngine,
+    event: &str,
+) -> RuntimeResult<()> {
     let level = CoreSaveGameOps::new(access).level(engine.cast())?;
     let name = access.intern_str(event, FindName::Find)?;
     let mut index = 0;
@@ -618,7 +685,9 @@ unsafe fn save_actor_event(access: CoreAccess<'_>, engine: *mut UGameEngine, eve
                 return Err(RuntimeError::new("SaveGame actor event is missing").with_context(event));
             }
             // No actor-array or metadata borrow may span synchronous script reentry.
-            unsafe { crate::actor_owner::process_event(access, actor, function, ptr::null_mut(), ptr::null_mut())?; }
+            unsafe {
+                crate::actor_owner::process_event(access, actor, function, ptr::null_mut(), ptr::null_mut())?;
+            }
         }
         index += 1;
     }
@@ -630,9 +699,15 @@ unsafe fn save_actor_event(access: CoreAccess<'_>, engine: *mut UGameEngine, eve
 ///
 /// # Safety
 /// `engine` is a live canonical `UGameEngine` record.
-unsafe fn save_game_sync(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<bool> {
+unsafe fn save_game_sync(
+    access: CoreAccess<'_>,
+    engine: *mut UGameEngine,
+    position: i32,
+) -> RuntimeResult<bool> {
     let ops = CoreSaveGameOps::new(access);
-    unsafe { crate::game_save::save_game_with(&ops, engine.cast(), position)?; }
+    unsafe {
+        crate::game_save::save_game_with(&ops, engine.cast(), position)?;
+    }
     Ok(ops.package_saved.get())
 }
 
@@ -651,22 +726,31 @@ pub(crate) fn finish_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
 
 /// Clears only engine-owned artifacts from a confirmed retail profile.
 pub(crate) fn reset_retail_slot(access: CoreAccess<'_>, slot: u8) -> RuntimeResult<()> {
-    if slot >= 6 { return Err(RuntimeError::new("Save slot is out of range")); }
+    if slot >= 6 {
+        return Err(RuntimeError::new("Save slot is out of range"));
+    }
     finish_pending_save(access)?;
     let path = crate::game_init_owner::system_path(access, false)?.join(format!("Slot{slot}"));
     match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.file_type().is_dir() => {},
-        Ok(_) => return Err(RuntimeError::new("Save slot is not a directory")
-            .with_context(&path.display().to_string())),
+        Ok(metadata) if metadata.file_type().is_dir() => {}
+        Ok(_) => {
+            return Err(
+                RuntimeError::new("Save slot is not a directory").with_context(&path.display().to_string())
+            );
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(RuntimeError::new("Unable to inspect save slot")
-            .with_context(&format!("{}: {error}", path.display()))),
+        Err(error) => {
+            return Err(RuntimeError::new("Unable to inspect save slot")
+                .with_context(&format!("{}: {error}", path.display())));
+        }
     }
     clear_retail_artifacts(&path, false)?;
     let cache = path.join("cache");
     match fs::symlink_metadata(&cache) {
         Ok(metadata) if metadata.file_type().is_dir() => clear_retail_artifacts(&cache, true),
-        Ok(_) => Err(RuntimeError::new("Save cache is not a directory").with_context(&cache.display().to_string())),
+        Ok(_) => {
+            Err(RuntimeError::new("Save cache is not a directory").with_context(&cache.display().to_string()))
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(RuntimeError::new("Unable to inspect save cache")
             .with_context(&format!("{}: {error}", cache.display()))),
@@ -674,26 +758,39 @@ pub(crate) fn reset_retail_slot(access: CoreAccess<'_>, slot: u8) -> RuntimeResu
 }
 
 fn clear_retail_artifacts(path: &Path, cache: bool) -> RuntimeResult<()> {
-    let entries = fs::read_dir(path).map_err(|error|
-        RuntimeError::new("Unable to enumerate save artifacts").with_context(&format!("{}: {error}", path.display())))?;
+    let entries = fs::read_dir(path).map_err(|error| {
+        RuntimeError::new("Unable to enumerate save artifacts")
+            .with_context(&format!("{}: {error}", path.display()))
+    })?;
     for entry in entries {
-        let entry = entry.map_err(|error| RuntimeError::new("Unable to enumerate save artifacts").with_context(&error.to_string()))?;
-        let Some(name) = entry.file_name().to_str().map(str::to_ascii_lowercase) else { continue; };
+        let entry = entry.map_err(|error| {
+            RuntimeError::new("Unable to enumerate save artifacts").with_context(&error.to_string())
+        })?;
+        let Some(name) = entry.file_name().to_str().map(str::to_ascii_lowercase) else {
+            continue;
+        };
         let persistent = name.ends_with("_pa.usa");
         let numbered = |prefix: &str| {
-            name.strip_prefix(prefix).and_then(|tail| {
-                let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
-                (digits > 0).then_some(&tail[digits..])
-            }).is_some_and(|suffix| matches!(suffix, ".usa" | ".usa.bak" | ".usa.corrupt" | ".usa.tmp"))
+            name.strip_prefix(prefix)
+                .and_then(|tail| {
+                    let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+                    (digits > 0).then_some(&tail[digits..])
+                })
+                .is_some_and(|suffix| matches!(suffix, ".usa" | ".usa.bak" | ".usa.corrupt" | ".usa.tmp"))
         };
-        if !(persistent || (!cache && (numbered("save") || numbered("game")))) { continue; }
-        let kind = entry.file_type().map_err(|error|
-            RuntimeError::new("Unable to inspect save artifact").with_context(&error.to_string()))?;
-        if !kind.is_file() {
-            return Err(RuntimeError::new("Save artifact is not a regular file").with_context(&entry.path().display().to_string()));
+        if !(persistent || (!cache && (numbered("save") || numbered("game")))) {
+            continue;
         }
-        fs::remove_file(entry.path()).map_err(|error|
-            RuntimeError::new("Unable to remove save artifact").with_context(&error.to_string()))?;
+        let kind = entry.file_type().map_err(|error| {
+            RuntimeError::new("Unable to inspect save artifact").with_context(&error.to_string())
+        })?;
+        if !kind.is_file() {
+            return Err(RuntimeError::new("Save artifact is not a regular file")
+                .with_context(&entry.path().display().to_string()));
+        }
+        fs::remove_file(entry.path()).map_err(|error| {
+            RuntimeError::new("Unable to remove save artifact").with_context(&error.to_string())
+        })?;
     }
     Ok(())
 }
@@ -718,19 +815,28 @@ pub(crate) fn poll_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
 #[cfg(unix)]
 mod forked {
     use super::*;
-    use std::sync::atomic::{AtomicI32, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicI32, Ordering};
     use std::time::{Duration, Instant};
 
     #[derive(Clone, Copy)]
-    struct Pending { pid: libc::pid_t, started: Instant, engine: usize, position: i32 }
+    struct Pending {
+        pid: libc::pid_t,
+        started: Instant,
+        engine: usize,
+        position: i32,
+    }
 
     static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
     /// Pid of the running child, 0 when none: lets the per-tick poll skip the mutex.
     static PENDING_PID: AtomicI32 = AtomicI32::new(0);
     const CHILD_TIMEOUT: Duration = Duration::from_secs(30);
 
-    pub(super) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<bool> {
+    pub(super) unsafe fn save_game(
+        access: CoreAccess<'_>,
+        engine: *mut UGameEngine,
+        position: i32,
+    ) -> RuntimeResult<bool> {
         let ops = CoreSaveGameOps::new(access);
         // SAFETY: the original save also formats and logs the slot name first.
         unsafe {
@@ -748,7 +854,9 @@ mod forked {
                 *PENDING.lock().unwrap_or_else(|e| e.into_inner()) =
                     Some(Pending { pid, started: Instant::now(), engine: engine as usize, position });
                 PENDING_PID.store(pid, Ordering::Release);
-                unsafe { parent_state_updates(&ops, engine)?; }
+                unsafe {
+                    parent_state_updates(&ops, engine)?;
+                }
                 Ok(false)
             }
         }
@@ -757,7 +865,15 @@ mod forked {
     unsafe fn child(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> ! {
         // Default crash behavior (the parent's reporter writes into the shared working directory),
         // and no inherited buffered log bytes may be flushed from this copy.
-        for signal in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGABRT, libc::SIGFPE, libc::SIGTRAP, libc::SIGTERM] {
+        for signal in [
+            libc::SIGSEGV,
+            libc::SIGBUS,
+            libc::SIGILL,
+            libc::SIGABRT,
+            libc::SIGFPE,
+            libc::SIGTRAP,
+            libc::SIGTERM,
+        ] {
             unsafe { libc::signal(signal, libc::SIG_DFL) };
         }
         // Nothing the child prints may interleave with the parent's console output.
@@ -770,8 +886,8 @@ mod forked {
         }
         access.detach_logging_after_fork();
         let ops = CoreSaveGameOps::quiet(access);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            unsafe { crate::game_save::save_game_with(&ops, engine.cast(), position) }
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            crate::game_save::save_game_with(&ops, engine.cast(), position)
         }));
         // Exit 2 preserves the old successful-return/no-retry behavior when SavePackage
         // returns false, while distinguishing it from a committed package.
@@ -822,11 +938,16 @@ mod forked {
                 break child_outcome(libc::WIFEXITED(status).then(|| libc::WEXITSTATUS(status)));
             }
             if reaped < 0 {
-                if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) { continue; }
+                if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                    continue;
+                }
                 break ChildOutcome::Failed; // child vanished: do not trust the file
             }
             if pending.started.elapsed() > CHILD_TIMEOUT {
-                unsafe { libc::kill(pending.pid, libc::SIGKILL); libc::waitpid(pending.pid, &mut status, 0); }
+                unsafe {
+                    libc::kill(pending.pid, libc::SIGKILL);
+                    libc::waitpid(pending.pid, &mut status, 0);
+                }
                 break ChildOutcome::Failed;
             }
             if !block {
@@ -836,11 +957,16 @@ mod forked {
         };
         *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
         PENDING_PID.store(0, Ordering::Release);
-        save_perf::report_background(access, pending.position, pending.started.elapsed(), match outcome {
-            ChildOutcome::Saved => "saved",
-            ChildOutcome::Uncommitted => "uncommitted",
-            ChildOutcome::Failed => "failed",
-        });
+        save_perf::report_background(
+            access,
+            pending.position,
+            pending.started.elapsed(),
+            match outcome {
+                ChildOutcome::Saved => "saved",
+                ChildOutcome::Uncommitted => "uncommitted",
+                ChildOutcome::Failed => "failed",
+            },
+        );
         match outcome {
             ChildOutcome::Saved => {
                 crate::save_notification::notify(access);
@@ -850,7 +976,10 @@ mod forked {
             ChildOutcome::Failed => {}
         }
         let ops = CoreSaveGameOps::new(access);
-        let _ = ops.log(&format!("Warning: background save of slot {} failed (status {status}); saving again in the foreground", pending.position));
+        let _ = ops.log(&format!(
+            "Warning: background save of slot {} failed (status {status}); saving again in the foreground",
+            pending.position
+        ));
         // SAFETY: the engine pointer was live when the save started and the owner outlives it.
         unsafe {
             let engine = pending.engine as *mut UGameEngine;
@@ -862,7 +991,11 @@ mod forked {
     }
 
     #[derive(Debug, PartialEq, Eq)]
-    enum ChildOutcome { Saved, Uncommitted, Failed }
+    enum ChildOutcome {
+        Saved,
+        Uncommitted,
+        Failed,
+    }
 
     fn child_outcome(exit_code: Option<i32>) -> ChildOutcome {
         match exit_code {
@@ -954,14 +1087,21 @@ mod threaded {
             }
             loop {
                 let path = self.slot_dir.join(save_hub_file_name(self.position, i));
-                if file_size_path(&path) <= 0 { break; }
+                if file_size_path(&path) <= 0 {
+                    break;
+                }
                 let _ = fs::remove_file(path);
                 i += 1;
             }
         }
     }
 
-    struct Pending { writer: JoinHandle<WriterOutcome>, started: Instant, engine: usize, position: i32 }
+    struct Pending {
+        writer: JoinHandle<WriterOutcome>,
+        started: Instant,
+        engine: usize,
+        position: i32,
+    }
 
     static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
     /// Set while a writer is pending: lets the per-tick poll skip the mutex.
@@ -971,22 +1111,31 @@ mod threaded {
     pub(crate) fn spawn_writer(job: WriterJob) -> Result<JoinHandle<WriterOutcome>, WriterJob> {
         let slot = Arc::new(Mutex::new(Some(job)));
         let theirs = Arc::clone(&slot);
-        let spawned = std::thread::Builder::new()
-            .name("hp2-save-writer".into())
-            .spawn(move || {
-                let job = theirs.lock().unwrap_or_else(|e| e.into_inner()).take();
-                job.map_or_else(|| WriterOutcome::Failed("save writer has no job".into()), WriterJob::run)
-            });
+        let spawned = std::thread::Builder::new().name("hp2-save-writer".into()).spawn(move || {
+            let job = theirs.lock().unwrap_or_else(|e| e.into_inner()).take();
+            job.map_or_else(|| WriterOutcome::Failed("save writer has no job".into()), WriterJob::run)
+        });
         // A closure that never ran left the job in the slot.
-        spawned.map_err(|_| slot.lock().unwrap_or_else(|e| e.into_inner()).take()
-            .expect("an unstarted save writer leaves its job"))
+        spawned.map_err(|_| {
+            slot.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+                .expect("an unstarted save writer leaves its job")
+        })
     }
 
-    pub(super) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<bool> {
+    pub(super) unsafe fn save_game(
+        access: CoreAccess<'_>,
+        engine: *mut UGameEngine,
+        position: i32,
+    ) -> RuntimeResult<bool> {
         let ops = CoreSaveGameOps::buffered(access, position);
         // SAFETY: the caller's engine is live; the sequence is the blocking save's.
-        unsafe { crate::game_save::save_game_with(&ops, engine.cast(), position)?; }
-        let job = ops.job.into_inner().ok_or_else(|| RuntimeError::new("Threaded SaveGame produced no package"))?;
+        unsafe {
+            crate::game_save::save_game_with(&ops, engine.cast(), position)?;
+        }
+        let job =
+            ops.job.into_inner().ok_or_else(|| RuntimeError::new("Threaded SaveGame produced no package"))?;
         let started = Instant::now();
         match spawn_writer(job) {
             Ok(writer) => {
@@ -1018,17 +1167,28 @@ mod threaded {
             guard.take()
         };
         let Some(pending) = pending else { return Ok(()) };
-        let outcome = pending.writer.join()
-            .unwrap_or_else(|_| WriterOutcome::Failed("save writer panicked".into()));
+        let outcome =
+            pending.writer.join().unwrap_or_else(|_| WriterOutcome::Failed("save writer panicked".into()));
         complete(access, pending.engine, pending.position, pending.started, outcome)
     }
 
-    fn complete(access: CoreAccess<'_>, engine: usize, position: i32, started: Instant, outcome: WriterOutcome) -> RuntimeResult<()> {
-        save_perf::report_background(access, position, started.elapsed(), match outcome {
-            WriterOutcome::Saved => "saved",
-            WriterOutcome::Uncommitted => "uncommitted",
-            WriterOutcome::Failed(_) => "failed",
-        });
+    fn complete(
+        access: CoreAccess<'_>,
+        engine: usize,
+        position: i32,
+        started: Instant,
+        outcome: WriterOutcome,
+    ) -> RuntimeResult<()> {
+        save_perf::report_background(
+            access,
+            position,
+            started.elapsed(),
+            match outcome {
+                WriterOutcome::Saved => "saved",
+                WriterOutcome::Uncommitted => "uncommitted",
+                WriterOutcome::Failed(_) => "failed",
+            },
+        );
         match outcome {
             WriterOutcome::Saved => {
                 // The blocking save's last step; an error there also withholds "Game Saved".
@@ -1044,7 +1204,9 @@ mod threaded {
                 unsafe {
                     let engine = engine as *mut UGameEngine;
                     let mut timing = save_perf::Timing::with_mode(position, "retry");
-                    save_with_events(access, engine, &mut timing, |_| save_game_sync(access, engine, position))
+                    save_with_events(access, engine, &mut timing, |_| {
+                        save_game_sync(access, engine, position)
+                    })
                 }
             }
         }
@@ -1077,11 +1239,13 @@ mod tests {
     impl SaveGameOps for SaveFixture {
         type Error = ();
         ok_ops!(
-            make_dir_save_path(), make_dir_save_slot_path(),
+            make_dir_save_path(),
+            make_dir_save_slot_path(),
             format_slot_file(out: *mut u32, position: i32),
             debugf_saving(filename: *const u32),
             level_info_set_action(engine: *mut c_void, action: i32),
-            paint_progress(engine: *mut c_void), begin_slow_task_saving(),
+            paint_progress(engine: *mut c_void),
+            begin_slow_task_saving(),
             level_delete_brush_tracker(engine: *mut c_void),
             level_cleanup_destroyed(engine: *mut c_void),
             format_game_file(out: *mut u32, index: i32),
@@ -1089,23 +1253,38 @@ mod tests {
             file_copy(first: *const u32, second: *const u32),
             file_delete(filename: *const u32),
             mover_reset_saved_pos(actor: *mut c_void),
-            level_new_brush_tracker(engine: *mut c_void), end_slow_task(),
+            level_new_brush_tracker(engine: *mut c_void),
+            end_slow_task(),
         );
-        unsafe fn level_has_brush_tracker(&self, _: *mut c_void) -> Result<i32, ()> { Ok(0) }
+        unsafe fn level_has_brush_tracker(&self, _: *mut c_void) -> Result<i32, ()> {
+            Ok(0)
+        }
         unsafe fn level_save_package(&self, _: *mut c_void, _: *const u32) -> Result<i32, ()> {
             let saved = self.package_result?;
             self.saved.set(saved);
             Ok(i32::from(saved))
         }
-        unsafe fn level_info_hub_stack_level(&self, _: *mut c_void) -> Result<i32, ()> { Ok(0) }
-        unsafe fn file_size(&self, _: *const u32) -> Result<i32, ()> { Ok(0) }
-        unsafe fn level_actor_count(&self, _: *mut c_void) -> Result<i32, ()> { Ok(0) }
-        unsafe fn level_actor(&self, _: *mut c_void, _: i32) -> Result<*mut c_void, ()> { Ok(ptr::null_mut()) }
-        unsafe fn actor_is_mover(&self, _: *mut c_void) -> Result<i32, ()> { Ok(0) }
+        unsafe fn level_info_hub_stack_level(&self, _: *mut c_void) -> Result<i32, ()> {
+            Ok(0)
+        }
+        unsafe fn file_size(&self, _: *const u32) -> Result<i32, ()> {
+            Ok(0)
+        }
+        unsafe fn level_actor_count(&self, _: *mut c_void) -> Result<i32, ()> {
+            Ok(0)
+        }
+        unsafe fn level_actor(&self, _: *mut c_void, _: i32) -> Result<*mut c_void, ()> {
+            Ok(ptr::null_mut())
+        }
+        unsafe fn actor_is_mover(&self, _: *mut c_void) -> Result<i32, ()> {
+            Ok(0)
+        }
         unsafe fn gcache_flush(&self) -> Result<(), ()> {
             if self.fail_after_package { Err(()) } else { Ok(()) }
         }
-        unsafe fn save_persistent_actor_cache(&self) -> Result<(), ()> { Ok(()) }
+        unsafe fn save_persistent_actor_cache(&self) -> Result<(), ()> {
+            Ok(())
+        }
     }
 
     #[test]
@@ -1136,8 +1315,11 @@ mod tests {
             let ops = SaveFixture { package_result, saved: Cell::new(false), fail_after_package };
             // The fixture performs no raw-pointer accesses; only the save policy is exercised.
             let result = unsafe { crate::game_save::save_game_with(&ops, ptr::null_mut(), 0) };
-            assert_eq!(completed_save(&result, ops.saved.get()), expected,
-                "package={package_result:?}, later failure={fail_after_package}");
+            assert_eq!(
+                completed_save(&result, ops.saved.get()),
+                expected,
+                "package={package_result:?}, later failure={fail_after_package}"
+            );
         }
     }
 }

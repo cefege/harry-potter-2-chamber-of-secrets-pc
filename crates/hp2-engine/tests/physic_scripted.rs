@@ -14,22 +14,14 @@ use std::ffi::c_void;
 use std::ptr::null_mut;
 
 use hp2_abi::FVector;
-use hp2_abi::engine::generated::{
-    AActor, ACarcass, ADecoration, APawn, AZoneInfo, FCheckResult, FRotator,
-};
+use hp2_abi::engine::generated::{AActor, ACarcass, ADecoration, APawn, AZoneInfo, FCheckResult, FRotator};
 use hp2_engine::actor::CT_SHAPE;
 use hp2_engine::physic::{self, Hp2PhysicServices};
 
 const ARG0: usize = 56;
 const OUT_WORDS: usize = 51;
 const TRACE_ALL_BLOCKING: i32 = 1;
-const FN_NAMES: [&str; 5] = [
-    "calc_velocity",
-    "mount",
-    "step_up",
-    "process_hit_wall",
-    "process_landed",
-];
+const FN_NAMES: [&str; 5] = ["calc_velocity", "mount", "step_up", "process_hit_wall", "process_landed"];
 
 #[derive(Default)]
 struct Scene {
@@ -82,11 +74,7 @@ fn f(w: u32) -> f32 {
 }
 
 fn v3(w: &[u32]) -> FVector {
-    FVector {
-        x: f(w[0]),
-        y: f(w[1]),
-        z: f(w[2]),
-    }
+    FVector { x: f(w[0]), y: f(w[1]), z: f(w[2]) }
 }
 
 fn put3(out: &mut [u32], v: FVector) {
@@ -98,11 +86,7 @@ fn put3(out: &mut [u32], v: FVector) {
 // `zero` and `blank_hit` serve the physic_* replays that `include!` this file.
 #[allow(dead_code)]
 fn zero() -> FVector {
-    FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    }
+    FVector { x: 0.0, y: 0.0, z: 0.0 }
 }
 
 #[allow(dead_code)]
@@ -135,13 +119,7 @@ fn class_of(s: &Scene, p: usize) -> Option<u32> {
         return Some(s.subj_class);
     }
     // The original motion harness replaces mover pool entries' class with AMover (an AActor child).
-    s.pool.iter().position(|&q| q == p).map(|k| {
-        if s.motion_mover_pool[k] {
-            0
-        } else {
-            s.pool_class[k]
-        }
-    })
+    s.pool.iter().position(|&q| q == p).map(|k| if s.motion_mover_pool[k] { 0 } else { s.pool_class[k] })
 }
 
 fn pidx(s: &Scene, p: usize) -> i32 {
@@ -159,10 +137,7 @@ fn is_a_impl(s: &Scene, obj: usize, class: i32) -> i32 {
     }
     if class == 5 {
         return i32::from(
-            s.pool
-                .iter()
-                .position(|&p| p == obj && p != 0)
-                .is_some_and(|k| s.motion_mover_pool[k]),
+            s.pool.iter().position(|&p| p == obj && p != 0).is_some_and(|k| s.motion_mover_pool[k]),
         );
     }
     let Some(code) = class_of(s, obj) else {
@@ -188,22 +163,10 @@ fn scripted_hit(s: &mut Scene, hit: &mut FCheckResult) {
     let lz = svc_unit(s);
     let x = sm_next(&mut s.svc);
     let t = if x.is_multiple_of(10) { 1.0 } else { t0 };
-    let a = if x.is_multiple_of(4) && t >= 1.0 {
-        0
-    } else {
-        s.pool[((x >> 8) % 3) as usize]
-    };
+    let a = if x.is_multiple_of(4) && t >= 1.0 { 0 } else { s.pool[((x >> 8) % 3) as usize] };
     hit.time = t;
-    hit.normal = FVector {
-        x: nx,
-        y: ny,
-        z: nz,
-    };
-    hit.location = FVector {
-        x: lx,
-        y: ly,
-        z: lz,
-    };
+    hit.normal = FVector { x: nx, y: ny, z: nz };
+    hit.location = FVector { x: lx, y: ly, z: lz };
     hit.actor = a as *mut c_void;
     let line = format!(
         "hit {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {}\n",
@@ -233,20 +196,8 @@ fn app_frand_impl(s: &mut Scene) -> f32 {
 
 unsafe fn cyl_impl(s: &mut Scene, actor: usize) -> FVector {
     let a = unsafe { &*(actor as *const AActor) };
-    let v = FVector {
-        x: a.collision_radius,
-        y: a.collision_radius,
-        z: a.collision_height,
-    };
-    lg(
-        s,
-        format!(
-            "cyl_extent {:08x} {:08x} {:08x}\n",
-            bits(v.x),
-            bits(v.y),
-            bits(v.z)
-        ),
-    );
+    let v = FVector { x: a.collision_radius, y: a.collision_radius, z: a.collision_height };
+    lg(s, format!("cyl_extent {:08x} {:08x} {:08x}\n", bits(v.x), bits(v.y), bits(v.z)));
     v
 }
 
@@ -265,15 +216,7 @@ fn rot_impl(s: &mut Scene) -> FVector {
     let x = svc_sym(s);
     let y = svc_sym(s);
     let z = svc_sym(s);
-    lg(
-        s,
-        format!(
-            "rot_vector {:08x} {:08x} {:08x}\n",
-            bits(x),
-            bits(y),
-            bits(z)
-        ),
-    );
+    lg(s, format!("rot_vector {:08x} {:08x} {:08x}\n", bits(x), bits(y), bits(z)));
     FVector { x, y, z }
 }
 
@@ -327,10 +270,7 @@ fn slc_impl(
             ret
         ),
     );
-    lg(
-        s,
-        format!("slc_source {source} {}\n", source_is_null as i32),
-    );
+    lg(s, format!("slc_source {source} {}\n", source_is_null as i32));
     if ret == 0 {
         scripted_hit(s, hit);
     }
@@ -375,15 +315,7 @@ unsafe extern "C" fn t_base_change(actor: *mut c_void) -> i32 {
 }
 
 fn event_mount_impl(s: &mut Scene, dir: FVector) {
-    lg(
-        s,
-        format!(
-            "event_mount {:08x} {:08x} {:08x}\n",
-            bits(dir.x),
-            bits(dir.y),
-            bits(dir.z)
-        ),
-    );
+    lg(s, format!("event_mount {:08x} {:08x} {:08x}\n", bits(dir.x), bits(dir.y), bits(dir.z)));
 }
 
 fn event_hit_wall_impl(s: &mut Scene, normal: FVector, hit_actor: usize) {
@@ -401,15 +333,7 @@ fn event_hit_wall_impl(s: &mut Scene, normal: FVector, hit_actor: usize) {
 }
 
 fn event_landed_impl(s: &mut Scene, normal: FVector) {
-    lg(
-        s,
-        format!(
-            "event_landed {:08x} {:08x} {:08x}\n",
-            bits(normal.x),
-            bits(normal.y),
-            bits(normal.z)
-        ),
-    );
+    lg(s, format!("event_landed {:08x} {:08x} {:08x}\n", bits(normal.x), bits(normal.y), bits(normal.z)));
 }
 
 unsafe extern "C" fn m_is_a(obj: *mut c_void, class: i32) -> i32 {
@@ -468,16 +392,7 @@ unsafe extern "C" fn m_slc(
     let (end, start, extent) = unsafe { (*end, *start, *extent) };
     with(|s| {
         let source = pidx(s, actor as usize);
-        slc_impl(
-            s,
-            unsafe { &mut *hit },
-            end,
-            start,
-            trace,
-            extent,
-            source,
-            actor.is_null(),
-        )
+        slc_impl(s, unsafe { &mut *hit }, end, start, trace, extent, source, actor.is_null())
     })
 }
 
@@ -498,11 +413,7 @@ unsafe extern "C" fn m_event_mount(_actor: *mut c_void, dir: *const FVector) {
     with(|s| event_mount_impl(s, dir));
 }
 
-unsafe extern "C" fn m_event_hit_wall(
-    _actor: *mut c_void,
-    normal: *const FVector,
-    hit_actor: *mut c_void,
-) {
+unsafe extern "C" fn m_event_hit_wall(_actor: *mut c_void, normal: *const FVector, hit_actor: *mut c_void) {
     let normal = unsafe { *normal };
     with(|s| event_hit_wall_impl(s, normal, hit_actor as usize));
 }
@@ -532,18 +443,11 @@ unsafe extern "C" fn m_event_update_camera(_manager: *mut c_void, old_alpha: f32
     with(|s| lg(s, format!("event_update_camera {:08x}\n", bits(old_alpha))));
 }
 
-unsafe extern "C" fn m_event_interpolate_end(
-    point: *mut c_void,
-    manager: *mut c_void,
-    forward: i32,
-) {
+unsafe extern "C" fn m_event_interpolate_end(point: *mut c_void, manager: *mut c_void, forward: i32) {
     with(|s| {
         let point_index = pidx(s, point as usize);
         let manager_index = pidx(s, manager as usize);
-        lg(
-            s,
-            format!("event_interpolate_end {point_index} {manager_index} {forward}\n"),
-        );
+        lg(s, format!("event_interpolate_end {point_index} {manager_index} {forward}\n"));
     });
 }
 
@@ -551,10 +455,7 @@ unsafe extern "C" fn m_event_finished_interpolation(manager: *mut c_void) {
     with(|s| {
         let manager_index = pidx(s, manager as usize);
         let other_index = pidx(s, 0);
-        lg(
-            s,
-            format!("event_finished_interpolation {manager_index} {other_index}\n"),
-        );
+        lg(s, format!("event_finished_interpolation {manager_index} {other_index}\n"));
     });
 }
 
@@ -578,12 +479,7 @@ unsafe extern "C" fn m_far_move_actor(actor: *mut c_void, location: *const FVect
     with(|s| {
         lg(
             s,
-            format!(
-                "far {:08x} {:08x} {:08x} 0 0\n",
-                bits(location.x),
-                bits(location.y),
-                bits(location.z)
-            ),
+            format!("far {:08x} {:08x} {:08x} 0 0\n", bits(location.x), bits(location.y), bits(location.z)),
         );
         unsafe { (*actor.cast::<AActor>()).location = location };
     });
@@ -596,12 +492,7 @@ unsafe extern "C" fn m_trailer_far_move_actor(actor: *mut c_void, location: *con
     with(|s| {
         lg(
             s,
-            format!(
-                "far {:08x} {:08x} {:08x} 0 1\n",
-                bits(location.x),
-                bits(location.y),
-                bits(location.z)
-            ),
+            format!("far {:08x} {:08x} {:08x} 0 1\n", bits(location.x), bits(location.y), bits(location.z)),
         );
         unsafe { (*actor.cast::<AActor>()).location = location };
     });
@@ -647,10 +538,7 @@ unsafe extern "C" fn m_cos_tab(i: i32) -> f32 {
     1.0
 }
 
-unsafe extern "C" fn m_point_region_zone(
-    _actor: *mut c_void,
-    _location: *const FVector,
-) -> *mut c_void {
+unsafe extern "C" fn m_point_region_zone(_actor: *mut c_void, _location: *const FVector) -> *mut c_void {
     panic!("point_region_zone is not scripted for the scripted replay");
 }
 
@@ -674,7 +562,6 @@ unsafe extern "C" fn m_event_fell_out_of_world(_actor: *mut c_void) {
     with(|s| lg(s, "event_fell_out_of_world\n".to_string()));
 }
 
-
 unsafe extern "C" fn m_mesh_bone_coords(
     _mesh: *mut c_void,
     _owner: *mut c_void,
@@ -686,26 +573,10 @@ unsafe extern "C" fn m_mesh_bone_coords(
     }
     let v = with(|s| s.trailer_bone_coords);
     let coords = hp2_abi::FCoords {
-        origin: FVector {
-            x: v[0],
-            y: v[1],
-            z: v[2],
-        },
-        x_axis: FVector {
-            x: v[3],
-            y: v[4],
-            z: v[5],
-        },
-        y_axis: FVector {
-            x: v[6],
-            y: v[7],
-            z: v[8],
-        },
-        z_axis: FVector {
-            x: v[9],
-            y: v[10],
-            z: v[11],
-        },
+        origin: FVector { x: v[0], y: v[1], z: v[2] },
+        x_axis: FVector { x: v[3], y: v[4], z: v[5] },
+        y_axis: FVector { x: v[6], y: v[7], z: v[8] },
+        z_axis: FVector { x: v[9], y: v[10], z: v[11] },
     };
     unsafe { out.cast::<hp2_abi::FCoords>().write_unaligned(coords) };
 }
@@ -788,11 +659,7 @@ fn arg_words(name: &str) -> usize {
 
 fn pool_or_null(pool: &[usize; 3], idx: u32) -> *mut c_void {
     let i = idx as i32;
-    if i < 0 {
-        null_mut()
-    } else {
-        pool[i as usize] as *mut c_void
-    }
+    if i < 0 { null_mut() } else { pool[i as usize] as *mut c_void }
 }
 
 fn run_case(name: &str, seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
@@ -805,11 +672,8 @@ fn run_case(name: &str, seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
     let base_sentinel_p = base_sentinel.as_mut_ptr() as usize;
     let subj_p = subj.as_mut_ptr() as usize;
     let zone_p = zone.as_mut_ptr() as usize;
-    let pool_p = [
-        pool[0].as_mut_ptr() as usize,
-        pool[1].as_mut_ptr() as usize,
-        pool[2].as_mut_ptr() as usize,
-    ];
+    let pool_p =
+        [pool[0].as_mut_ptr() as usize, pool[1].as_mut_ptr() as usize, pool[2].as_mut_ptr() as usize];
 
     with(|s| {
         s.svc = seed;
@@ -836,11 +700,7 @@ fn run_case(name: &str, seed: u64, w: &[u32]) -> [u32; OUT_WORDS] {
 
         let p = subj_p as *mut APawn;
         (*p).base.location = v3(&w[0..3]);
-        (*p).base.rotation = FRotator {
-            pitch: w[3] as i32,
-            yaw: w[4] as i32,
-            roll: w[5] as i32,
-        };
+        (*p).base.rotation = FRotator { pitch: w[3] as i32, yaw: w[4] as i32, roll: w[5] as i32 };
         (*p).base.velocity = v3(&w[6..9]);
         (*p).base.acceleration = v3(&w[9..12]);
         (*p).base.physics = w[12] as u8;
@@ -1001,30 +861,16 @@ fn physic_scripted_matches_original() {
 
     for (rec, line) in text.lines().enumerate() {
         let toks: Vec<&str> = line.split_whitespace().collect();
-        let sep = toks
-            .iter()
-            .position(|t| *t == "|")
-            .unwrap_or_else(|| panic!("record {rec}: missing separator"));
+        let sep =
+            toks.iter().position(|t| *t == "|").unwrap_or_else(|| panic!("record {rec}: missing separator"));
         let name = toks[0];
         let seed = u64::from_str_radix(toks[1], 16).expect("seed");
-        let input: Vec<u32> = toks[2..sep]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("input word"))
-            .collect();
-        let expect: Vec<u32> = toks[sep + 1..]
-            .iter()
-            .map(|t| u32::from_str_radix(t, 16).expect("output word"))
-            .collect();
-        assert_eq!(
-            input.len(),
-            ARG0 + arg_words(name),
-            "record {rec} ({name}): input width"
-        );
-        assert_eq!(
-            expect.len(),
-            OUT_WORDS,
-            "record {rec} ({name}): output width"
-        );
+        let input: Vec<u32> =
+            toks[2..sep].iter().map(|t| u32::from_str_radix(t, 16).expect("input word")).collect();
+        let expect: Vec<u32> =
+            toks[sep + 1..].iter().map(|t| u32::from_str_radix(t, 16).expect("output word")).collect();
+        assert_eq!(input.len(), ARG0 + arg_words(name), "record {rec} ({name}): input width");
+        assert_eq!(expect.len(), OUT_WORDS, "record {rec} ({name}): output width");
 
         let got = run_case(name, seed, &input);
         if let Some(i) = (0..OUT_WORDS).find(|&i| got[i] != expect[i]) {
@@ -1216,10 +1062,7 @@ unsafe extern "C" fn m_far_move_actor_checked(actor: *mut c_void, location: *con
     }
     0
 }
-unsafe extern "C" fn m_trailer_far_move_actor_checked(
-    actor: *mut c_void,
-    location: *const FVector,
-) -> i32 {
+unsafe extern "C" fn m_trailer_far_move_actor_checked(actor: *mut c_void, location: *const FVector) -> i32 {
     unsafe {
         m_trailer_far_move_actor(actor, location);
     }
@@ -1255,10 +1098,7 @@ unsafe extern "C" fn m_event_post_touch_checked(touched: *mut c_void, toucher: *
     }
     0
 }
-unsafe extern "C" fn m_is_probing_ended_rotation_checked(
-    actor: *mut c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn m_is_probing_ended_rotation_checked(actor: *mut c_void, result: *mut i32) -> i32 {
     unsafe {
         result.write(m_is_probing_ended_rotation(actor));
     }
@@ -1336,8 +1176,7 @@ unsafe extern "C" fn fixture_call_calc_velocity(
 ) -> i32 {
     unsafe {
         match hp2_engine::physic::calc_velocity(
-            pawn, &*services, *accel_dir, delta_time, max_speed, friction, b_fluid, b_brake,
-            b_buoyant,
+            pawn, &*services, *accel_dir, delta_time, max_speed, friction, b_fluid, b_brake, b_buoyant,
         ) {
             Ok(()) => 0,
             Err(error) => error.0,
@@ -1465,12 +1304,8 @@ unsafe extern "C" fn fixture_call_physics_rotation_pawn(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     unsafe {
-        match hp2_engine::physic::dispatch::physics_rotation_pawn(
-            this,
-            &*services,
-            delta_time,
-            *old_velocity,
-        ) {
+        match hp2_engine::physic::dispatch::physics_rotation_pawn(this, &*services, delta_time, *old_velocity)
+        {
             Ok(()) => 0,
             Err(error) => error.0,
         }
@@ -1646,8 +1481,7 @@ unsafe extern "C" fn fixture_call_phys_projectile(
     services: *const Hp2PhysicServices,
 ) -> i32 {
     unsafe {
-        match hp2_engine::physic::motion::phys_projectile(this, &*services, delta_time, iterations)
-        {
+        match hp2_engine::physic::motion::phys_projectile(this, &*services, delta_time, iterations) {
             Ok(()) => 0,
             Err(error) => error.0,
         }

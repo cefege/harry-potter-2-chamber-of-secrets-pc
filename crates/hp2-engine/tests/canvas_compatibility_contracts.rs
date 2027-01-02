@@ -39,13 +39,12 @@ use hp2_core::core_access::{CoreAccess, CoreOptions, RuntimeResult};
 use hp2_core::object_archive::{ArchiveFlags, ArchiveMapping, ObjectArchive};
 use hp2_core::package_archive::ExportArchive;
 use hp2_core::sha256;
-use hp2_engine::canvas_text::{
-    CanvasTextHost, DrawStringArgs, Font, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView,
-    Hp2FontChar, Hp2NativeTextRequest, Hp2Plane, STY_NONE, STY_TRANSLUCENT, Texture, draw_string,
-    native_draw_text, native_draw_text_clipped, wrapped_print,
-};
 use hp2_engine::EngineOwner;
-
+use hp2_engine::canvas_text::{
+    CanvasTextHost, DrawStringArgs, Font, Hp2CanvasSize, Hp2CanvasTileDraw, Hp2CanvasView, Hp2FontChar,
+    Hp2NativeTextRequest, Hp2Plane, STY_NONE, STY_TRANSLUCENT, Texture, draw_string, native_draw_text,
+    native_draw_text_clipped, wrapped_print,
+};
 
 // ---------------------------------------------------------------------------
 // Data root and isolated System directory.
@@ -58,11 +57,7 @@ use hp2_engine::EngineOwner;
 fn data_root() -> PathBuf {
     std::env::var_os("HP2_CORE_DATA_ROOT")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../..")
-                .join("HarryPotter2/Unreal")
-        })
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join("HarryPotter2/Unreal"))
 }
 
 fn require_data_root() -> PathBuf {
@@ -109,8 +104,7 @@ fn engine_with(label: &str, configuration: Option<&str>) -> (EngineOwner, PathBu
             .append(true)
             .open(root.join("System/Default.ini"))
             .expect("append isolated configuration");
-        file.write_all(configuration.as_bytes())
-            .expect("write isolated configuration");
+        file.write_all(configuration.as_bytes()).expect("write isolated configuration");
     }
     let owner = EngineOwner::new(CoreOptions {
         content_profile: None,
@@ -180,14 +174,8 @@ fn immutable_font_packages_are_not_rewritten() {
             path = root.join("System").join(leaf);
         }
         let actual = sha256_hex(&path);
-        assert!(
-            !actual.is_empty(),
-            "immutable package fixture is unavailable"
-        );
-        assert_eq!(
-            actual, expected,
-            "native text changed an immutable font package"
-        );
+        assert!(!actual.is_empty(), "immutable package fixture is unavailable");
+        assert_eq!(actual, expected, "native text changed an immutable font package");
     }
 }
 
@@ -206,9 +194,7 @@ impl ArchiveMapping for Mapping<'_> {
         }
         let object = self.access.object_at(index - 1);
         if object.is_null() {
-            return Err(hp2_core::core_access::RuntimeError::new(
-                "Unknown canonical archive object",
-            ));
+            return Err(hp2_core::core_access::RuntimeError::new("Unknown canonical archive object"));
         }
         Ok(object)
     }
@@ -280,8 +266,8 @@ unsafe fn page_backed_font(access: CoreAccess<'_>) -> *mut UFont {
     unsafe { set_name(access, font, "") };
     unsafe { (*font).characters_per_page = 256 };
     let pages = unsafe { libc::calloc(1, std::mem::size_of::<FFontPage>()) }.cast::<FFontPage>();
-    let characters = unsafe { libc::calloc(256, std::mem::size_of::<FFontCharacter>()) }
-        .cast::<FFontCharacter>();
+    let characters =
+        unsafe { libc::calloc(256, std::mem::size_of::<FFontCharacter>()) }.cast::<FFontCharacter>();
     assert!(!pages.is_null() && !characters.is_null());
     unsafe {
         (*pages).characters = TArrayRaw { data: characters.cast(), num: 256, max: 256 };
@@ -296,8 +282,8 @@ unsafe fn page_backed_font(access: CoreAccess<'_>) -> *mut UFont {
 unsafe fn set_remap(font: *mut UFont) {
     unsafe { (*font).is_remapped = 1 };
     let map = unsafe { ptr::addr_of_mut!((*font).char_remap).cast::<TMapCharChar>() };
-    let pairs = unsafe { libc::calloc(1, std::mem::size_of::<TMapCharCharPair>()) }
-        .cast::<TMapCharCharPair>();
+    let pairs =
+        unsafe { libc::calloc(1, std::mem::size_of::<TMapCharCharPair>()) }.cast::<TMapCharCharPair>();
     let hash = unsafe { libc::calloc(2, std::mem::size_of::<i32>()) }.cast::<i32>();
     assert!(!pairs.is_null() && !hash.is_null());
     unsafe {
@@ -376,10 +362,7 @@ fn font_serialization_round_trips() {
             (*legacy_copy).is_remapped == 0 && font_remap_pairs(legacy_copy).is_empty(),
             "version-68 UFont archive did not clear unsupported character remapping"
         );
-        assert!(
-            !access.process_mode().lazy_load,
-            "UFont serialization did not restore GLazyLoad"
-        );
+        assert!(!access.process_mode().lazy_load, "UFont serialization did not restore GLazyLoad");
 
         // Version 69 keeps the remapping.
         let modern = native_font(access, "Modern", 21);
@@ -402,10 +385,7 @@ fn font_serialization_round_trips() {
             (*modern_copy).is_remapped != 0 && font_remap_pairs(modern_copy) == vec![(65, 66)],
             "version-69 UFont archive lost character remapping"
         );
-        assert!(
-            !access.process_mode().lazy_load,
-            "UFont serialization did not restore GLazyLoad"
-        );
+        assert!(!access.process_mode().lazy_load, "UFont serialization did not restore GLazyLoad");
 
         // Page-backed fonts carry their glyph table through the archive.
         let page_font = page_backed_font(access);
@@ -423,15 +403,8 @@ fn font_serialization_round_trips() {
         let characters = (*pages.data.cast::<FFontPage>()).characters;
         assert_eq!(characters.num, 256, "page-backed UFont archive changed its glyph table");
         let a = characters.data.cast::<FFontCharacter>().add(65);
-        assert_eq!(
-            ((*a).u_size, (*a).v_size),
-            (9, 18),
-            "page-backed UFont archive changed its glyph table"
-        );
-        assert!(
-            !access.process_mode().lazy_load,
-            "UFont serialization did not restore GLazyLoad"
-        );
+        assert_eq!(((*a).u_size, (*a).v_size), (9, 18), "page-backed UFont archive changed its glyph table");
+        assert!(!access.process_mode().lazy_load, "UFont serialization did not restore GLazyLoad");
     }
 }
 
@@ -672,7 +645,13 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 3.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut host, false, PAGE_FONT, false, false, &mut cursor, &mut dimensions,
+        &mut host,
+        false,
+        PAGE_FONT,
+        false,
+        false,
+        &mut cursor,
+        &mut dimensions,
     );
     assert!(
         !run && cursor == (9.0, 11.0, 3.0),
@@ -683,11 +662,16 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 3.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut host, false, NAMED_FONT, false, false, &mut cursor, &mut dimensions,
+        &mut host,
+        false,
+        NAMED_FONT,
+        false,
+        false,
+        &mut cursor,
+        &mut dimensions,
     );
     assert!(
-        run
-            && dimensions.0 > 0
+        run && dimensions.0 > 0
             && dimensions.1 > 0
             && cursor.0 == 9.0 + dimensions.0 as f32
             && cursor.1 == 11.0
@@ -700,7 +684,13 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 3.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut unavailable, false, NAMED_FONT, false, false, &mut cursor, &mut dimensions,
+        &mut unavailable,
+        false,
+        NAMED_FONT,
+        false,
+        false,
+        &mut cursor,
+        &mut dimensions,
     );
     assert!(
         !run && dimensions == (0, 0) && cursor == (9.0, 11.0, 3.0),
@@ -712,11 +702,16 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 3.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut native, true, PAGE_FONT, false, false, &mut cursor, &mut dimensions,
+        &mut native,
+        true,
+        PAGE_FONT,
+        false,
+        false,
+        &mut cursor,
+        &mut dimensions,
     );
     assert!(
-        run
-            && dimensions.0 > 0
+        run && dimensions.0 > 0
             && dimensions.1 > 0
             && cursor.0 == 9.0 + dimensions.0 as f32
             && cursor.1 == 11.0
@@ -728,13 +723,16 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 0.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut native, true, PAGE_FONT, true, false, &mut cursor, &mut dimensions,
+        &mut native,
+        true,
+        PAGE_FONT,
+        true,
+        false,
+        &mut cursor,
+        &mut dimensions,
     );
     assert!(
-        run
-            && cursor.0 == 0.0
-            && cursor.1 == 11.0 + dimensions.1 as f32
-            && cursor.2 == 0.0,
+        run && cursor.0 == 0.0 && cursor.1 == 11.0 + dimensions.1 as f32 && cursor.2 == 0.0,
         "native DrawText CR did not use the measured line height"
     );
 
@@ -742,12 +740,15 @@ fn canvas_policy_and_cursor_contract() {
     let mut cursor = (9.0, 11.0, 3.0);
     let mut dimensions = (0, 0);
     let run = run_canvas_native_text_compatibility(
-        &mut native, true, PAGE_FONT, false, true, &mut cursor, &mut dimensions,
+        &mut native,
+        true,
+        PAGE_FONT,
+        false,
+        true,
+        &mut cursor,
+        &mut dimensions,
     );
-    assert!(
-        run && cursor == (9.0, 11.0, 3.0),
-        "DrawTextClipped changed Canvas cursor state"
-    );
+    assert!(run && cursor == (9.0, 11.0, 3.0), "DrawTextClipped changed Canvas cursor state");
 }
 
 /// The production `DrawString` bit that the compatibility pin depends on:
@@ -757,22 +758,15 @@ fn canvas_policy_and_cursor_contract() {
 fn native_text_false_draws_page_backed_glyphs() {
     let mut host = Fixture::new(false, Some((SHAPED_WIDTH, SHAPED_HEIGHT)));
     let view = canvas_view(PAGE_FONT, 9.0, 11.0, 3.0);
-    let args = DrawStringArgs {
-        flags: 0,
-        font: PAGE_FONT,
-        x: 9,
-        y: 11,
-        color: view.color,
-        clip: false,
-        amp: false,
-    };
+    let args =
+        DrawStringArgs { flags: 0, font: PAGE_FONT, x: 9, y: 11, color: view.color, clip: false, amp: false };
     let advance = draw_string(&mut host, &view, &args, &TEXT_A);
+    assert_eq!(advance, 9, "NativeText=False did not retain the page-backed Canvas path and cursor");
+    assert_eq!(host.page_locks, 1, "NativeText=False did not retain the page-backed Canvas path and cursor");
     assert_eq!(
-        advance, 9,
+        host.native_calls, 0,
         "NativeText=False did not retain the page-backed Canvas path and cursor"
     );
-    assert_eq!(host.page_locks, 1, "NativeText=False did not retain the page-backed Canvas path and cursor");
-    assert_eq!(host.native_calls, 0, "NativeText=False did not retain the page-backed Canvas path and cursor");
     // `UCanvas::DrawString` leaves the caller's cursor alone.
     assert_eq!((view.cur_x, view.cur_y, view.cur_yl), (9.0, 11.0, 3.0));
 }
@@ -842,10 +836,7 @@ fn native_text_flag_selects_the_compatibility_mode() {
         }
     }
 
-    let (owner, _root) = engine_with(
-        "native-text-flag",
-        Some("\n[SDLDrv.SDLClient]\nNativeText=False\n"),
-    );
+    let (owner, _root) = engine_with("native-text-flag", Some("\n[SDLDrv.SDLClient]\nNativeText=False\n"));
     unsafe {
         let client = construct(owner.access(), "SDLDrv.SDLClient").cast::<USDLClient>();
         let base = ptr::addr_of!((*client).base).read_unaligned();
@@ -863,14 +854,23 @@ fn wrapped_print_selects_page_metrics_or_shaped_metrics() {
     let mut page = Fixture::new(false, Some((SHAPED_WIDTH, SHAPED_HEIGHT)));
     let mut view = canvas_view(PAGE_FONT, 9.0, 11.0, 0.0);
     let (width, height) = wrapped_print(&mut page, &mut view, PAGE_FONT, STY_TRANSLUCENT, false, &TEXT_A, 0);
-    assert_eq!((width, height), (9 + 9, 18), "NativeText=False did not retain the page-backed Canvas path and cursor");
+    assert_eq!(
+        (width, height),
+        (9 + 9, 18),
+        "NativeText=False did not retain the page-backed Canvas path and cursor"
+    );
     assert_eq!(page.native_calls, 0);
     assert_eq!(view.cur_y, 11.0 + 18.0);
 
     let mut native = Fixture::new(true, Some((SHAPED_WIDTH, SHAPED_HEIGHT)));
     let mut view = canvas_view(PAGE_FONT, 9.0, 11.0, 0.0);
-    let (width, height) = wrapped_print(&mut native, &mut view, PAGE_FONT, STY_TRANSLUCENT, false, &TEXT_A, 0);
-    assert_eq!((width, height), (SHAPED_WIDTH, SHAPED_HEIGHT), "native DrawText did not use shaped metrics for cursor advance");
+    let (width, height) =
+        wrapped_print(&mut native, &mut view, PAGE_FONT, STY_TRANSLUCENT, false, &TEXT_A, 0);
+    assert_eq!(
+        (width, height),
+        (SHAPED_WIDTH, SHAPED_HEIGHT),
+        "native DrawText did not use shaped metrics for cursor advance"
+    );
     assert_eq!(native.native_calls, 1);
 }
 

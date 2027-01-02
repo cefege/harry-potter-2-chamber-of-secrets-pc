@@ -10,7 +10,6 @@ use std::alloc::Layout;
 const CLASS_OBJECT_FLAGS: u32 = 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000;
 const CLASS_NATIVE_REPLICATION: u32 = 0x0000_0800;
 
-
 /// Native canonical class descriptions for WarpZoneInfo records.
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
     short_name: "WarpZoneInfo",
@@ -39,17 +38,19 @@ pub(crate) unsafe fn transform(
     velocity: *mut hp2_abi::FVector,
     rotation: *mut hp2_abi::engine::generated::FRotator,
     transpose: bool,
-) -> RuntimeResult<()> { unsafe {
-    if zone.is_null() || location.is_null() || velocity.is_null() || rotation.is_null() {
-        return Err(RuntimeError::new("Invalid canonical WarpZoneInfo transform arguments"));
+) -> RuntimeResult<()> {
+    unsafe {
+        if zone.is_null() || location.is_null() || velocity.is_null() || rotation.is_null() {
+            return Err(RuntimeError::new("Invalid canonical WarpZoneInfo transform arguments"));
+        }
+        let class = access.native_class("Engine.WarpZoneInfo")?;
+        if !hp2_core::object_model::is_a(zone.cast(), class.cast()) {
+            return Err(RuntimeError::new("Warp transform receiver is not a WarpZoneInfo"));
+        }
+        let coords = { std::ptr::addr_of!((*zone).warp_coords).read_unaligned() };
+        {
+            crate::actor::exec_warp_with_coords(coords, location, velocity, rotation, transpose);
+        }
+        Ok(())
     }
-    let class = access.native_class("Engine.WarpZoneInfo")?;
-    if !hp2_core::object_model::is_a(zone.cast(), class.cast()) {
-        return Err(RuntimeError::new("Warp transform receiver is not a WarpZoneInfo"));
-    }
-    let coords = { std::ptr::addr_of!((*zone).warp_coords).read_unaligned() };
-    {
-        crate::actor::exec_warp_with_coords(coords, location, velocity, rotation, transpose);
-    }
-    Ok(())
-}}
+}

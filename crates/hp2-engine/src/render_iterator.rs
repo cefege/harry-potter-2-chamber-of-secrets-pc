@@ -37,9 +37,8 @@ pub struct Hp2RenderIteratorIo {
 #[derive(Clone, Copy)]
 pub struct Hp2RenderIteratorServices {
     pub context: *mut c_void,
-    pub invoke: Option<
-        unsafe extern "C" fn(*mut c_void, Hp2RenderIteratorLeaf, *mut Hp2RenderIteratorIo) -> i32,
-    >,
+    pub invoke:
+        Option<unsafe extern "C" fn(*mut c_void, Hp2RenderIteratorLeaf, *mut Hp2RenderIteratorIo) -> i32>,
 }
 
 /// # Safety
@@ -55,10 +54,7 @@ pub unsafe fn run(
         let status = unsafe { invoke(services.context, leaf, io) };
         if status == 0 { Ok(()) } else { Err(status) }
     };
-    let mut io = Hp2RenderIteratorIo {
-        pointer: core::ptr::null_mut(),
-        value: 0,
-    };
+    let mut io = Hp2RenderIteratorIo { pointer: core::ptr::null_mut(), value: 0 };
     use Hp2RenderIteratorLeaf as Leaf;
     match operation {
         Hp2RenderIteratorOperation::Init => {

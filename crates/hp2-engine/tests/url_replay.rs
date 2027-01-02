@@ -139,11 +139,7 @@ unsafe fn narrow(p: *const TChar) -> String {
 
 /// Reads the units up to the first NUL, or the whole slice.
 fn narrow_slice(units: &[TChar]) -> String {
-    units
-        .iter()
-        .take_while(|&&c| c != 0)
-        .map(|&c| char::from_u32(c as u32).expect("valid char"))
-        .collect()
+    units.iter().take_while(|&&c| c != 0).map(|&c| char::from_u32(c as u32).expect("valid char")).collect()
 }
 
 /// Copies a NUL-terminated string, including the NUL.
@@ -186,12 +182,7 @@ fn trivial(local: Option<&str>) -> Furl {
 }
 
 fn blank() -> Furl {
-    Furl {
-        fields: std::array::from_fn(|_| wide("")),
-        port: 0,
-        valid: 0,
-        ops: Vec::new(),
-    }
+    Furl { fields: std::array::from_fn(|_| wide("")), port: 0, valid: 0, ops: Vec::new() }
 }
 
 /// `appStricmp`/`appStrnicmp` over at most `limit` units, ASCII case folding.
@@ -199,11 +190,7 @@ fn blank() -> Furl {
 /// SAFETY: `a` and `b` must be NUL-terminated, or readable for `limit` units or until NUL.
 unsafe fn compare_units(a: *const TChar, b: *const TChar, limit: usize) -> i32 {
     fn fold(c: TChar) -> TChar {
-        if (b'A' as TChar..=b'Z' as TChar).contains(&c) {
-            c + 32
-        } else {
-            c
-        }
+        if (b'A' as TChar..=b'Z' as TChar).contains(&c) { c + 32 } else { c }
     }
     for i in 0..limit {
         let (x, y) = unsafe { (fold(*a.add(i)), fold(*b.add(i))) };
@@ -219,11 +206,7 @@ unsafe fn compare_units(a: *const TChar, b: *const TChar, limit: usize) -> i32 {
 
 /// `appAtoi`: optional leading whitespace, sign, then decimal digits up to the first non-digit.
 fn atoi_units(units: &[TChar]) -> i32 {
-    let s: Vec<u8> = units
-        .iter()
-        .take_while(|&&c| c != 0)
-        .map(|&c| c as u8)
-        .collect();
+    let s: Vec<u8> = units.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
     let mut i = 0;
     while i < s.len() && s[i].is_ascii_whitespace() {
         i += 1;
@@ -278,10 +261,7 @@ unsafe extern "C" fn m_config_get_section(
             let mut pos = 0usize;
             for item in &items {
                 let units: Vec<TChar> = item.chars().map(|c| c as TChar).collect();
-                assert!(
-                    pos + units.len() + 2 <= size as usize,
-                    "GetSection overflow"
-                );
+                assert!(pos + units.len() + 2 <= size as usize, "GetSection overflow");
                 for u in units {
                     value.add(pos).write(u);
                     pos += 1;
@@ -371,10 +351,7 @@ unsafe extern "C" fn m_log_default_option(chars: *const TChar) {
 
 // Fixture-only native-storage model. This is not native boundary acceptance evidence.
 fn services() -> UrlServices {
-    UrlServices {
-        call: replay_call,
-        scope: replay_scope,
-    }
+    UrlServices { call: replay_call, scope: replay_scope }
 }
 fn literal(id: usize) -> *const TChar {
     use std::sync::OnceLock;
@@ -424,14 +401,7 @@ unsafe fn finish(value: std::result::Result<usize, i32>, out: *mut usize) -> i32
         Err(s) => s,
     }
 }
-unsafe extern "C" fn replay_call(
-    op: u32,
-    a: usize,
-    b: usize,
-    c: usize,
-    d: usize,
-    out: *mut usize,
-) -> i32 {
+unsafe extern "C" fn replay_call(op: u32, a: usize, b: usize, c: usize, d: usize, out: *mut usize) -> i32 {
     use hp2_engine::url::Op;
     unsafe {
         *out = 0;
@@ -489,28 +459,13 @@ unsafe extern "C" fn replay_call(
             x if x == Op::LogDefault as u32 => m_log_default_option(a as _),
             x if x == Op::Internal as u32 => {
                 return finish(
-                    checked_url::run(
-                        &services(),
-                        4,
-                        &UrlArgs {
-                            url: a,
-                            ..UrlArgs::default()
-                        },
-                    ),
+                    checked_url::run(&services(), 4, &UrlArgs { url: a, ..UrlArgs::default() }),
                     out,
                 );
             }
             x if x == Op::AddOption as u32 => {
                 return finish(
-                    checked_url::run(
-                        &services(),
-                        6,
-                        &UrlArgs {
-                            url: a,
-                            text: b,
-                            ..UrlArgs::default()
-                        },
-                    ),
+                    checked_url::run(&services(), 6, &UrlArgs { url: a, text: b, ..UrlArgs::default() }),
                     out,
                 );
             }
@@ -519,12 +474,7 @@ unsafe extern "C" fn replay_call(
                     checked_url::run(
                         &services(),
                         10,
-                        &UrlArgs {
-                            url: a,
-                            text: b,
-                            extra: c,
-                            ..UrlArgs::default()
-                        },
+                        &UrlArgs { url: a, text: b, extra: c, ..UrlArgs::default() },
                     ),
                     out,
                 );
@@ -537,9 +487,7 @@ unsafe extern "C" fn replay_call(
             x if x == Op::FieldBool as u32 => {
                 *out = usize::from(!narrow(m_url_field(a as _, b as i32)).is_empty())
             }
-            x if x == Op::FieldLen as u32 => {
-                *out = read_wide(m_url_field(a as _, b as i32)).len() - 1
-            }
+            x if x == Op::FieldLen as u32 => *out = read_wide(m_url_field(a as _, b as i32)).len() - 1,
             x if x == Op::StaticLen as u32 => *out = read_wide(m_static_chars(a as i32)).len() - 1,
             x if x == Op::CopyStaticField as u32 => {
                 m_url_set_field(a as _, b as i32, m_static_chars(c as i32))
@@ -564,41 +512,26 @@ unsafe extern "C" fn replay_scope(entry: u32, args: *const UrlArgs, out: *mut us
                 let mut temp = [0 as TChar; 1024];
                 let n = (text.len() - 1).min(1023);
                 temp[..n].copy_from_slice(&text[..n]);
-                finish(
-                    checked_url::resume(&services(), entry, a, temp.as_mut_ptr() as usize),
-                    out,
-                )
+                finish(checked_url::resume(&services(), entry, a, temp.as_mut_ptr() as usize), out)
             }
             2 => {
                 // Fixture GetSection always writes a terminator; production preserves native uninitialized bytes.
                 let mut text = [0 as TChar; 32767];
                 m_config_get_section(a.text as _, text.as_mut_ptr(), 32767, a.extra as _);
-                finish(
-                    checked_url::resume(&services(), entry, a, text.as_mut_ptr() as usize),
-                    out,
-                )
+                finish(checked_url::resume(&services(), entry, a, text.as_mut_ptr() as usize), out)
             }
             3 => {
                 let text = read_wide(m_url_op(a.url as _, a.other as i32));
                 let mut temp = [0 as TChar; 1024];
                 temp[..text.len()].copy_from_slice(&text);
-                finish(
-                    checked_url::resume(&services(), entry, a, temp.as_mut_ptr() as usize),
-                    out,
-                )
+                finish(checked_url::resume(&services(), entry, a, temp.as_mut_ptr() as usize), out)
             }
             4 => {
                 let text = read_wide(m_url_op(a.other as _, a.text as i32));
-                let len = text
-                    .iter()
-                    .position(|&v| v == b'=' as TChar)
-                    .unwrap_or(text.len() - 1);
+                let len = text.iter().position(|&v| v == b'=' as TChar).unwrap_or(text.len() - 1);
                 let mut name = [0 as TChar; 100];
                 name[..len].copy_from_slice(&text[..len]);
-                finish(
-                    checked_url::resume(&services(), entry, a, name.as_mut_ptr() as usize),
-                    out,
-                )
+                finish(checked_url::resume(&services(), entry, a, name.as_mut_ptr() as usize), out)
             }
             _ => -1,
         }
@@ -620,13 +553,7 @@ mod url {
             run(s, 1, UrlArgs::default());
         }
     }
-    pub unsafe fn construct(
-        s: &UrlServices,
-        u: *mut c_void,
-        b: *const c_void,
-        t: *const TChar,
-        ty: i32,
-    ) {
+    pub unsafe fn construct(s: &UrlServices, u: *mut c_void, b: *const c_void, t: *const TChar, ty: i32) {
         unsafe {
             *(u as *mut Furl) = trivial(None);
             run(
@@ -657,54 +584,19 @@ mod url {
         }
     }
     pub unsafe fn is_internal(s: &UrlServices, u: *const c_void) -> bool {
-        unsafe {
-            run(
-                s,
-                4,
-                UrlArgs {
-                    url: u as usize,
-                    ..UrlArgs::default()
-                },
-            ) != 0
-        }
+        unsafe { run(s, 4, UrlArgs { url: u as usize, ..UrlArgs::default() }) != 0 }
     }
     pub unsafe fn is_local_internal(s: &UrlServices, u: *const c_void) -> bool {
-        unsafe {
-            run(
-                s,
-                5,
-                UrlArgs {
-                    url: u as usize,
-                    ..UrlArgs::default()
-                },
-            ) != 0
-        }
+        unsafe { run(s, 5, UrlArgs { url: u as usize, ..UrlArgs::default() }) != 0 }
     }
     pub unsafe fn add_option(s: &UrlServices, u: *mut c_void, t: *const TChar) {
         unsafe {
-            run(
-                s,
-                6,
-                UrlArgs {
-                    url: u as usize,
-                    text: t as usize,
-                    ..UrlArgs::default()
-                },
-            );
+            run(s, 6, UrlArgs { url: u as usize, text: t as usize, ..UrlArgs::default() });
         }
     }
     pub unsafe fn load_config(s: &UrlServices, u: *mut c_void, t: *const TChar, f: *const TChar) {
         unsafe {
-            run(
-                s,
-                7,
-                UrlArgs {
-                    url: u as usize,
-                    text: t as usize,
-                    extra: f as usize,
-                    ..UrlArgs::default()
-                },
-            );
+            run(s, 7, UrlArgs { url: u as usize, text: t as usize, extra: f as usize, ..UrlArgs::default() });
         }
     }
     pub unsafe fn save_config(
@@ -729,17 +621,7 @@ mod url {
         }
     }
     pub unsafe fn has_option(s: &UrlServices, u: *const c_void, t: *const TChar) -> bool {
-        unsafe {
-            run(
-                s,
-                9,
-                UrlArgs {
-                    url: u as usize,
-                    text: t as usize,
-                    ..UrlArgs::default()
-                },
-            ) != 0
-        }
+        unsafe { run(s, 9, UrlArgs { url: u as usize, text: t as usize, ..UrlArgs::default() }) != 0 }
     }
     pub unsafe fn get_option(
         s: &UrlServices,
@@ -748,30 +630,12 @@ mod url {
         d: *const TChar,
     ) -> *const TChar {
         unsafe {
-            run(
-                s,
-                10,
-                UrlArgs {
-                    url: u as usize,
-                    text: t as usize,
-                    extra: d as usize,
-                    ..UrlArgs::default()
-                },
-            ) as _
+            run(s, 10, UrlArgs { url: u as usize, text: t as usize, extra: d as usize, ..UrlArgs::default() })
+                as _
         }
     }
     pub unsafe fn equal(s: &UrlServices, a: *const c_void, b: *const c_void) -> bool {
-        unsafe {
-            run(
-                s,
-                11,
-                UrlArgs {
-                    url: a as usize,
-                    other: b as usize,
-                    ..UrlArgs::default()
-                },
-            ) != 0
-        }
+        unsafe { run(s, 11, UrlArgs { url: a as usize, other: b as usize, ..UrlArgs::default() }) != 0 }
     }
 }
 
@@ -782,9 +646,7 @@ fn groups(raw: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = raw;
     while let Some(stripped) = rest.strip_prefix('[') {
-        let end = stripped
-            .find(']')
-            .unwrap_or_else(|| panic!("unterminated group in {raw:?}"));
+        let end = stripped.find(']').unwrap_or_else(|| panic!("unterminated group in {raw:?}"));
         out.push(stripped[..end].to_string());
         rest = &stripped[end + 1..];
     }
@@ -801,25 +663,18 @@ impl<'a> Rec<'a> {
     fn parse(line: usize, text: &'a str) -> Self {
         let fields = text
             .split('\t')
-            .map(|f| {
-                f.split_once('=')
-                    .unwrap_or_else(|| panic!("line {line}: field without '=': {f:?}"))
-            })
+            .map(|f| f.split_once('=').unwrap_or_else(|| panic!("line {line}: field without '=': {f:?}")))
             .collect();
         Self { line, fields }
     }
 
     fn raw(&self, key: &str) -> &'a str {
-        self.fields
-            .get(key)
-            .copied()
-            .unwrap_or_else(|| panic!("line {}: missing {key}", self.line))
+        self.fields.get(key).copied().unwrap_or_else(|| panic!("line {}: missing {key}", self.line))
     }
 
     fn int(&self, key: &str) -> i32 {
         let raw = self.raw(key);
-        raw.parse::<i64>()
-            .unwrap_or_else(|_| panic!("line {}: {key}={raw:?} is not an integer", self.line))
+        raw.parse::<i64>().unwrap_or_else(|_| panic!("line {}: {key}={raw:?} is not an integer", self.line))
             as i32
     }
 
@@ -924,14 +779,7 @@ fn op_list(_svc: &UrlServices, p: *const c_void) -> Vec<String> {
 /// `FURL::String(FullyQualified)` read back through checked append primitives.
 fn out_string(svc: &UrlServices, p: *const c_void, fully_qualified: bool) -> String {
     let mut out: Wide = wide("");
-    unsafe {
-        url::string(
-            svc,
-            p,
-            fully_qualified,
-            &mut out as *mut Wide as *mut c_void,
-        )
-    };
+    unsafe { url::string(svc, p, fully_qualified, &mut out as *mut Wide as *mut c_void) };
     narrow_slice(&out)
 }
 
@@ -970,11 +818,7 @@ fn replay_u(svc: &UrlServices, rec: &Rec) -> Vec<(&'static str, String)> {
     base.fields[FIELD_PORTAL as usize] = wide(&rec.group("BPORTAL"));
     base.ops = rec.list("BOPS").iter().map(|s| wide(s)).collect();
 
-    let base_ptr = if rec.int("BPRESENT") != 0 {
-        rp(&base)
-    } else {
-        ptr::null()
-    };
+    let base_ptr = if rec.int("BPRESENT") != 0 { rp(&base) } else { ptr::null() };
     let text = wide(&rec.group("TEXT"));
     let ty = rec.int("TYPE");
     let t2 = wide(&rec.group("T2"));
@@ -1004,11 +848,7 @@ fn replay_u(svc: &UrlServices, rec: &Rec) -> Vec<(&'static str, String)> {
 /// `KIND=N`: the trivial constructor from a filename, then the state fields.
 fn replay_n(svc: &UrlServices, rec: &Rec) -> Vec<(&'static str, String)> {
     install(svc, rec);
-    let local = if rec.int("HASNAME") != 0 {
-        Some(rec.group("NAME"))
-    } else {
-        None
-    };
+    let local = if rec.int("HASNAME") != 0 { Some(rec.group("NAME")) } else { None };
     let r = trivial(local.as_deref());
     state_fields(svc, rp(&r))
 }
@@ -1100,20 +940,9 @@ fn url_fixture_replays_against_original_records() {
         *counts.entry(kind).or_default() += 1;
     }
 
-    let want = [
-        ("U", 1200),
-        ("N", 200),
-        ("C", 300),
-        ("S", 300),
-        ("F", 400),
-        ("X", 2),
-    ];
+    let want = [("U", 1200), ("N", 200), ("C", 300), ("S", 300), ("F", 400), ("X", 2)];
     for (kind, n) in want {
-        assert_eq!(
-            counts.get(kind).copied().unwrap_or(0),
-            n,
-            "record count for KIND={kind}"
-        );
+        assert_eq!(counts.get(kind).copied().unwrap_or(0), n, "record count for KIND={kind}");
     }
     assert_eq!(counts.values().sum::<usize>(), 2402);
 }

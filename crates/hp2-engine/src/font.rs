@@ -34,8 +34,7 @@ pub struct Hp2FontServices {
     /// Set `IsRemapped`.
     pub font_set_is_remapped: unsafe extern "C" fn(font: *mut c_void, value: i32),
     /// `Ar << FontName << FontHeight`.
-    pub font_serialize_native_fields:
-        unsafe extern "C" fn(font: *mut c_void, ar: *mut c_void) -> i32,
+    pub font_serialize_native_fields: unsafe extern "C" fn(font: *mut c_void, ar: *mut c_void) -> i32,
 }
 
 /// Object/archive leaves for the source-shared font serializer.
@@ -79,12 +78,13 @@ pub fn serialize_with<O: FontArchiveOps>(ops: &mut O) -> Result<(), O::Error> {
         let mut page = 0i32;
         while character < 256 {
             if page < ops.pages_num()
-                && let Some(texture) = ops.page_texture(page)? {
-                    let mip_count = ops.texture_mips_num(texture)?;
-                    for mip in 0..mip_count {
-                        ops.texture_mip_load(texture, mip)?;
-                    }
+                && let Some(texture) = ops.page_texture(page)?
+            {
+                let mip_count = ops.texture_mips_num(texture)?;
+                for mip in 0..mip_count {
+                    ops.texture_mip_load(texture, mip)?;
                 }
+            }
             character = character.wrapping_add(characters_per_page);
             page = page.wrapping_add(1);
         }
@@ -117,16 +117,26 @@ impl FontArchiveOps for NativeFont<'_> {
     fn super_serialize(&mut self) -> Result<(), i32> {
         status(unsafe { (self.services.font_super_serialize)(self.font, self.archive) })
     }
-    fn lazy_load(&self) -> i32 { unsafe { (self.services.lazy_load_get)() } }
-    fn set_lazy_load(&mut self, value: i32) { unsafe { (self.services.lazy_load_set)(value); } }
+    fn lazy_load(&self) -> i32 {
+        unsafe { (self.services.lazy_load_get)() }
+    }
+    fn set_lazy_load(&mut self, value: i32) {
+        unsafe {
+            (self.services.lazy_load_set)(value);
+        }
+    }
     fn serialize_pages(&mut self) -> Result<(), i32> {
         status(unsafe { (self.services.font_serialize_pages)(self.font, self.archive) })
     }
     fn check_characters_per_page(&self) -> Result<(), i32> {
         status(unsafe { (self.services.font_check_characters_per_page)(self.font) })
     }
-    fn pages_num(&self) -> i32 { unsafe { (self.services.font_pages_num)(self.font) } }
-    fn characters_per_page(&self) -> i32 { unsafe { (self.services.font_characters_per_page)(self.font) } }
+    fn pages_num(&self) -> i32 {
+        unsafe { (self.services.font_pages_num)(self.font) }
+    }
+    fn characters_per_page(&self) -> i32 {
+        unsafe { (self.services.font_characters_per_page)(self.font) }
+    }
     fn page_texture(&self, index: i32) -> Result<Option<Self::Texture>, i32> {
         let texture = unsafe { (self.services.font_page_texture)(self.font, index) };
         Ok((!texture.is_null()).then_some(texture))
@@ -137,11 +147,17 @@ impl FontArchiveOps for NativeFont<'_> {
     fn texture_mip_load(&mut self, texture: Self::Texture, index: i32) -> Result<(), i32> {
         status(unsafe { (self.services.texture_mip_load)(texture, index) })
     }
-    fn archive_version(&self) -> i32 { unsafe { (self.services.archive_version)(self.archive) } }
+    fn archive_version(&self) -> i32 {
+        unsafe { (self.services.archive_version)(self.archive) }
+    }
     fn serialize_char_remap(&mut self) -> Result<(), i32> {
         status(unsafe { (self.services.font_serialize_char_remap)(self.font, self.archive) })
     }
-    fn set_is_remapped(&mut self, value: i32) { unsafe { (self.services.font_set_is_remapped)(self.font, value); } }
+    fn set_is_remapped(&mut self, value: i32) {
+        unsafe {
+            (self.services.font_set_is_remapped)(self.font, value);
+        }
+    }
     fn serialize_native_fields(&mut self) -> Result<(), i32> {
         status(unsafe { (self.services.font_serialize_native_fields)(self.font, self.archive) })
     }

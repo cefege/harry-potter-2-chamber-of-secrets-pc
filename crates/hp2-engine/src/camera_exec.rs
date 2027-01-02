@@ -14,13 +14,10 @@ use std::ptr::{self, from_mut};
 
 use hp2_abi::FColor;
 use hp2_abi::engine::generated::{
-    AActor, APlayerPawn, TArrayRaw, ULevel, UModel, UNetConnection, UNetDriver, URenderDevice,
-    UViewport,
+    AActor, APlayerPawn, TArrayRaw, ULevel, UModel, UNetConnection, UNetDriver, URenderDevice, UViewport,
 };
 
-use crate::camera::{
-    CameraServices, REN_ORTH_XY, REN_ORTH_XZ, REN_ORTH_YZ, checked_unit, checked_value,
-};
+use crate::camera::{CameraServices, REN_ORTH_XY, REN_ORTH_XZ, REN_ORTH_YZ, checked_unit, checked_value};
 use crate::params::TChar;
 
 /// `Exec` result codes returned to the shell: `0` not handled, `1` handled.
@@ -96,9 +93,13 @@ pub(crate) fn net_speed_with<E>(
     mut send_rate: impl FnMut(*mut c_void, i32) -> Result<(), E>,
 ) -> Result<(), E> {
     save_config()?;
-    if rate < 500 || !driver_present { return Ok(()); }
+    if rate < 500 || !driver_present {
+        return Ok(());
+    }
     let (connection, max_rate) = server_connection()?;
-    if connection.is_null() || connection_is_lan(connection)? != want_lan { return Ok(()); }
+    if connection.is_null() || connection_is_lan(connection)? != want_lan {
+        return Ok(());
+    }
     let speed = clamp_speed(rate, max_rate);
     apply_speed(connection, speed)?;
     send_rate(connection, rate)
@@ -112,17 +113,8 @@ pub(crate) fn sdiv(x: i32, y: i32) -> i32 {
 
 /// `ParseCommand(&Cmd, Token)`: advances `cursor` only on a match.
 #[inline]
-unsafe fn match_command(
-    svc: &CameraServices,
-    cursor: &mut *const c_void,
-    token: *const c_void,
-) -> Res<bool> {
-    Ok(unsafe {
-        checked_value!((svc.parse_command)(
-            from_mut(cursor).cast::<c_void>(),
-            token
-        )) != 0
-    })
+unsafe fn match_command(svc: &CameraServices, cursor: &mut *const c_void, token: *const c_void) -> Res<bool> {
+    Ok(unsafe { checked_value!((svc.parse_command)(from_mut(cursor).cast::<c_void>(), token)) != 0 })
 }
 
 /// `UViewport::Actor` as `APlayerPawn`, where `ShowFlags` / `RendMap` live.
@@ -163,7 +155,8 @@ pub unsafe fn exec(
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;
-                Ok(checked_value!((svc.viewport_script_console_exec)(viewport.cast(), command.cast(), ar)) != 0)
+                Ok(checked_value!((svc.viewport_script_console_exec)(viewport.cast(), command.cast(), ar))
+                    != 0)
             },
             |context, viewport, command| {
                 let (svc, ar) = *context;
@@ -189,11 +182,19 @@ pub unsafe fn viewport_exec_dispatch_with<C, E>(
     mut player_exec: impl FnMut(&mut C, *mut UViewport, *const u32) -> Result<bool, E>,
 ) -> Result<bool, E> {
     let input = unsafe { (*vp).input };
-    if !input.is_null() && input_exec(context, input, cmd)? { return Ok(true); }
+    if !input.is_null() && input_exec(context, input, cmd)? {
+        return Ok(true);
+    }
     let render_device = unsafe { (*vp).ren_dev };
-    if !render_device.is_null() && render_exec(context, render_device, cmd)? { return Ok(true); }
-    if viewport_commands(context, vp, cmd)? { return Ok(true); }
-    if script_console_exec(context, vp, cmd)? { return Ok(true); }
+    if !render_device.is_null() && render_exec(context, render_device, cmd)? {
+        return Ok(true);
+    }
+    if viewport_commands(context, vp, cmd)? {
+        return Ok(true);
+    }
+    if script_console_exec(context, vp, cmd)? {
+        return Ok(true);
+    }
     player_exec(context, vp, cmd)
 }
 
@@ -233,7 +234,9 @@ pub(crate) fn thumbnail_dimensions(x: Option<i32>, y: Option<i32>) -> (i32, i32)
 /// The source right-shift loop for SAVESNAP dimensions. Negative sizes never
 /// reach zero in the C++ loop; `None` makes that invalid state explicit.
 pub(crate) fn shared_power_of_two_size(size: i32) -> Option<(i32, u32)> {
-    if size < 0 { return None; }
+    if size < 0 {
+        return None;
+    }
     let mut destination = size;
     let mut factor = 0u32;
     loop {
@@ -283,7 +286,9 @@ pub(crate) fn unique_shot_index_with<E>(
     mut file_is_missing: impl FnMut(usize) -> Result<bool, E>,
 ) -> Result<Option<usize>, E> {
     for index in 0..256 {
-        if file_is_missing(index)? { return Ok(Some(index)); }
+        if file_is_missing(index)? {
+            return Ok(Some(index));
+        }
     }
     Ok(None)
 }
@@ -308,9 +313,18 @@ unsafe fn exec_viewport_commands(
                         checked_unit!((svc.log_format)(ar, tstr!("0")));
                         Ok(true)
                     }
-                    ViewportCommand::Inject => { inject(svc, vp, cur, ar)?; Ok(true) }
-                    ViewportCommand::NetSpeed => { net_speed(svc, vp, cur, false)?; Ok(true) }
-                    ViewportCommand::LanSpeed => { net_speed(svc, vp, cur, true)?; Ok(true) }
+                    ViewportCommand::Inject => {
+                        inject(svc, vp, cur, ar)?;
+                        Ok(true)
+                    }
+                    ViewportCommand::NetSpeed => {
+                        net_speed(svc, vp, cur, false)?;
+                        Ok(true)
+                    }
+                    ViewportCommand::LanSpeed => {
+                        net_speed(svc, vp, cur, true)?;
+                        Ok(true)
+                    }
                     ViewportCommand::ShowAll => {
                         checked_unit!((svc.viewport_show_all_actors)(vp.cast()));
                         Ok(true)
@@ -334,12 +348,19 @@ unsafe fn exec_viewport_commands(
                     }
                     ViewportCommand::RenderMode => {
                         let mode = checked_value!((svc.app_atoi)(cur));
-                        if mode > REN_NONE && mode < REN_MAX { (*pawn(vp)).rend_map = mode; }
+                        if mode > REN_NONE && mode < REN_MAX {
+                            (*pawn(vp)).rend_map = mode;
+                        }
                         Ok(true)
                     }
                     ViewportCommand::ExecMacro => {
                         let mut filename = [0 as TChar; 64];
-                        if checked_value!((svc.parse_token)(cursor_ptr(&mut cur), filename.as_mut_ptr().cast(), 64)) != 0 {
+                        if checked_value!((svc.parse_token)(
+                            cursor_ptr(&mut cur),
+                            filename.as_mut_ptr().cast(),
+                            64
+                        )) != 0
+                        {
                             checked_unit!((svc.viewport_exec_macro)(vp.cast(), filename.as_ptr().cast(), ar));
                         }
                         Ok(true)
@@ -377,12 +398,7 @@ pub(crate) unsafe fn set_show_flag(actor: *mut APlayerPawn, on: bool, flag: i32)
 }
 
 /// `INJECT` (UnCamera.cpp:603-611): `Driver && Driver->ServerConnection`, log, then inject.
-unsafe fn inject(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    cmd: *const c_void,
-    ar: *mut c_void,
-) -> Res<()> {
+unsafe fn inject(svc: &CameraServices, vp: *mut UViewport, cmd: *const c_void, ar: *mut c_void) -> Res<()> {
     unsafe {
         let driver = (*(*(*vp).actor.cast::<AActor>()).x_level.cast::<ULevel>()).base.net_driver;
         if driver.is_null() {
@@ -394,10 +410,7 @@ unsafe fn inject(
         }
         checked_unit!((svc.log_str)(ar, tstr!("Injecting: %s"), cmd));
         // `Driver->ServerConnection->Logf(Cmd)`: the command text is used as the format.
-        checked_unit!((svc.connection_logf_format)(
-            (*driver.cast::<UNetDriver>()).server_connection,
-            cmd
-        ));
+        checked_unit!((svc.connection_logf_format)((*driver.cast::<UNetDriver>()).server_connection, cmd));
     }
 
     Ok(())
@@ -405,12 +418,7 @@ unsafe fn inject(
 
 /// `NETSPEED` (`want_lan == false`) and `LANSPEED` (`want_lan == true`), UnCamera.cpp:614-638.
 /// `Driver` is read before the configured speed is saved; the connection is read after.
-unsafe fn net_speed(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    cmd: *const c_void,
-    want_lan: bool,
-) -> Res<()> {
+unsafe fn net_speed(svc: &CameraServices, vp: *mut UViewport, cmd: *const c_void, want_lan: bool) -> Res<()> {
     unsafe {
         let rate = checked_value!((svc.app_atoi)(cmd));
         let driver = (*(*(*vp).actor.cast::<AActor>()).x_level.cast::<ULevel>()).base.net_driver;
@@ -426,9 +434,7 @@ unsafe fn net_speed(
                 let driver = driver.cast::<UNetDriver>();
                 Ok(((*driver).server_connection, (*driver).max_client_rate))
             },
-            |connection| {
-                Ok(checked_value!((svc.connection_has_lan_option)(connection)) != 0)
-            },
+            |connection| Ok(checked_value!((svc.connection_has_lan_option)(connection)) != 0),
             |connection, speed| {
                 (*connection.cast::<UNetConnection>()).current_net_speed = speed;
                 (*vp).current_net_speed = speed;
@@ -439,8 +445,8 @@ unsafe fn net_speed(
                 Ok(())
             },
         )
-}
     }
+}
 
 /// `ExecMacro(Filename, Ar)` (UnCamera.cpp:996-...). Runs each line of a text buffer through
 /// the virtual `Exec`; a missing file logs `FileNotFound` as an exec warning.
@@ -469,8 +475,14 @@ pub unsafe fn exec_macro(
                 ));
                 Ok(())
             },
-            |text| { checked_unit!((svc.text_buffer_add_to_root)(*text)); Ok(()) },
-            |file| { checked_unit!((svc.debugf_str)(tstr!("Execing %s"), file.cast())); Ok(()) },
+            |text| {
+                checked_unit!((svc.text_buffer_add_to_root)(*text));
+                Ok(())
+            },
+            |file| {
+                checked_unit!((svc.debugf_str)(tstr!("Execing %s"), file.cast()));
+                Ok(())
+            },
             |text| Ok(checked_value!((svc.text_buffer_text)(*text)).cast()),
             |cursor, line| {
                 Ok(checked_value!((svc.parse_line)(
@@ -479,8 +491,14 @@ pub unsafe fn exec_macro(
                     line.len() as i32,
                 )) != 0)
             },
-            |line| { checked_value!((svc.viewport_exec)(vp.cast(), line.cast(), ar)); Ok(()) },
-            |text| { checked_unit!((svc.text_buffer_release)(text)); Ok(()) },
+            |line| {
+                checked_value!((svc.viewport_exec)(vp.cast(), line.cast(), ar));
+                Ok(())
+            },
+            |text| {
+                checked_unit!((svc.text_buffer_release)(text));
+                Ok(())
+            },
         )
     }
 }
@@ -528,7 +546,15 @@ pub(crate) unsafe fn lock_with<E>(
     hit_data: *mut c_void,
     hit_size: *mut i32,
     mut stamp_current_time: impl FnMut(*mut UViewport) -> Result<(), E>,
-    mut render_lock: impl FnMut(*mut c_void, *const hp2_abi::FPlane, *const hp2_abi::FPlane, *const hp2_abi::FPlane, u32, *mut c_void, *mut i32) -> Result<(), E>,
+    mut render_lock: impl FnMut(
+        *mut c_void,
+        *const hp2_abi::FPlane,
+        *const hp2_abi::FPlane,
+        *const hp2_abi::FPlane,
+        u32,
+        *mut c_void,
+        *mut i32,
+    ) -> Result<(), E>,
 ) -> Result<i32, E> {
     unsafe {
         stamp_current_time(vp)?;
@@ -578,7 +604,10 @@ pub unsafe fn lock(
             render_lock_flags,
             hit_data,
             hit_size,
-            |viewport| { checked_unit!((svc.viewport_stamp_current_time)(viewport.cast())); Ok(()) },
+            |viewport| {
+                checked_unit!((svc.viewport_stamp_current_time)(viewport.cast()));
+                Ok(())
+            },
             |device, scale, fog, clear, flags, hit_data, hit_size| {
                 checked_unit!((svc.render_dev_lock)(device, scale, fog, clear, flags, hit_data, hit_size));
                 Ok(())
@@ -649,10 +678,7 @@ pub unsafe fn is_wire(_svc: &CameraServices, vp: *mut UViewport) -> Res<i32> {
         }
         let level = (*actor.cast::<AActor>()).x_level;
         let model = (*level.cast::<ULevel>()).model;
-        let nodes = ptr::addr_of!((*model.cast::<UModel>()).nodes)
-            .cast::<TArrayRaw>()
-            .read_unaligned()
-            .num;
+        let nodes = ptr::addr_of!((*model.cast::<UModel>()).nodes).cast::<TArrayRaw>().read_unaligned().num;
         let rend = (*actor.cast::<APlayerPawn>()).rend_map;
         i32::from(
             nodes == 0
@@ -683,12 +709,7 @@ pub unsafe fn read_input(svc: &CameraServices, vp: *mut UViewport, delta_seconds
 ///
 /// # Safety
 /// `vp` must be a live `UViewport`; `hit` a live `HHitProxy`.
-pub unsafe fn push_hit(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    hit: *mut c_void,
-    size: i32,
-) -> Res<()> {
+pub unsafe fn push_hit(svc: &CameraServices, vp: *mut UViewport, hit: *mut c_void, size: i32) -> Res<()> {
     unsafe {
         // `Size`/`Parent` is a union at byte offset 8: `HHitProxy` has a vtable pointer
         // (8 bytes on this ABI) occupying bytes 0-7 before the union.
@@ -755,11 +776,7 @@ pub unsafe fn render_dev_exec(
         render_dev_exec_with(
             rd.cast(),
             cmd.cast(),
-            |cursor, token| {
-                Ok({
-                    checked_value!((svc.parse_command)(cursor.cast(), token.cast())) != 0
-                })
-            },
+            |cursor, token| Ok({ checked_value!((svc.parse_command)(cursor.cast(), token.cast())) != 0 }),
             |value| {
                 checked_unit!((svc.log_int)(ar, tstr!("%i"), value));
                 Ok(())
@@ -814,9 +831,7 @@ fn checked_bitmap_pixel_count(width: i32, height: i32) -> Res<i32> {
 
 /// `WriteUInt16LE` / `WriteUInt32LE` (UnCamera.cpp:20-40): one `Serialize` per field.
 unsafe fn write_bytes(svc: &CameraServices, ar: *mut c_void, bytes: &[u8]) -> Res<()> {
-    unsafe {
-        checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32))
-    }
+    unsafe { checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32)) }
     Ok(())
 }
 /// `WriteBitmapHeaders` (UnCamera.cpp:55-83): 54-byte BMP header, 24 bpp, with the
@@ -866,28 +881,20 @@ pub(crate) unsafe fn write_pixel_with<E>(
     write(bytes)
 }
 
-unsafe fn write_bitmap_headers(
-    svc: &CameraServices,
-    ar: *mut c_void,
-    width: u32,
-    height: u32,
-) -> Res<()> {
-    write_bitmap_headers_with(
-        width,
-        height,
-        |bytes| unsafe { write_bytes(svc, ar, bytes) },
-        |fault| fault,
-    )
+unsafe fn write_bitmap_headers(svc: &CameraServices, ar: *mut c_void, width: u32, height: u32) -> Res<()> {
+    write_bitmap_headers_with(width, height, |bytes| unsafe { write_bytes(svc, ar, bytes) }, |fault| fault)
 }
 /// `Ar->Serialize(&Buf[i], 3)`: the first three bytes of a pixel in memory order (R, G, B).
 /// The C++ writes R,G,B despite BMP expecting B,G,R; kept as-is.
 #[inline]
-unsafe fn write_pixel(svc: &CameraServices, ar: *mut c_void, pixel: *const FColor) -> Res<()> { unsafe {
-    write_pixel_with(pixel, |bytes| {
-        checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32));
-        Ok(())
-    })
-}}
+unsafe fn write_pixel(svc: &CameraServices, ar: *mut c_void, pixel: *const FColor) -> Res<()> {
+    unsafe {
+        write_pixel_with(pixel, |bytes| {
+            checked_unit!((svc.archive_serialize)(ar, bytes.as_ptr().cast(), bytes.len() as i32));
+            Ok(())
+        })
+    }
+}
 unsafe fn with_pixels<F: FnMut(*mut FColor) -> Res<()>>(
     svc: &CameraServices,
     vp: *mut UViewport,
@@ -912,17 +919,9 @@ unsafe fn with_pixels<F: FnMut(*mut FColor) -> Res<()>>(
             result.map_or_else(|status| -status, |()| 0)
         }
     }
-    let mut context = Context {
-        svc,
-        vp,
-        run: &raw mut run,
-    };
+    let mut context = Context { svc, vp, run: &raw mut run };
     unsafe {
-        checked_unit!((svc.pixel_scope)(
-            i32::from(snap),
-            (&raw mut context).cast(),
-            invoke::<F>
-        ));
+        checked_unit!((svc.pixel_scope)(i32::from(snap), (&raw mut context).cast(), invoke::<F>));
     }
     Ok(())
 }
@@ -981,11 +980,7 @@ unsafe fn shot_name(svc: &CameraServices, index: i32, out: &mut [TChar; 512]) ->
     Ok(())
 }
 
-unsafe fn slot_screen_shot(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    file: *const c_void,
-) -> Res<i32> {
+unsafe fn slot_screen_shot(svc: &CameraServices, vp: *mut UViewport, file: *const c_void) -> Res<i32> {
     struct Context {
         svc: *const CameraServices,
         vp: *mut UViewport,
@@ -1008,12 +1003,7 @@ unsafe fn slot_screen_shot(
 unsafe fn shot(svc: &CameraServices, vp: *mut UViewport, cursor: &mut *const c_void) -> Res<i32> {
     unsafe {
         let mut file = [0 as TChar; 512];
-        if checked_value!((svc.parse_token)(
-            cursor_ptr(cursor),
-            file.as_mut_ptr().cast(),
-            512
-        )) != 0
-        {
+        if checked_value!((svc.parse_token)(cursor_ptr(cursor), file.as_mut_ptr().cast(), 512)) != 0 {
             return slot_screen_shot(svc, vp, file.as_ptr().cast());
         }
         let index = unique_shot_index_with(|index| {
@@ -1052,10 +1042,7 @@ unsafe fn thumbnail(svc: &CameraServices, vp: *mut UViewport, cmd: *const c_void
         let has_x = checked_value!((svc.parse_int)(cmd, tstr!("x="), &mut thumb_x)) != 0;
         let mut thumb_y = 0i32;
         let has_y = checked_value!((svc.parse_int)(cmd, tstr!("y="), &mut thumb_y)) != 0;
-        let (thumb_x, thumb_y) = thumbnail_dimensions(
-            has_x.then_some(thumb_x),
-            has_y.then_some(thumb_y),
-        );
+        let (thumb_x, thumb_y) = thumbnail_dimensions(has_x.then_some(thumb_x), has_y.then_some(thumb_y));
         let shrinkage = sdiv((*vp).size_x, thumb_x);
         (*vp).snap_u = thumb_x;
         (*vp).snap_v = thumb_y;
@@ -1113,7 +1100,6 @@ pub(crate) unsafe fn fill_snap_buffer_with<E>(
     unsafe { box_filter_with(viewport, source, source_width, shrinkage, pixel_channels) }
 }
 
-
 /// Shared source box-filter kernel for Native and Core capture paths.
 ///
 /// # Safety
@@ -1132,8 +1118,7 @@ pub(crate) unsafe fn box_filter_with<E>(
         let div = shrinkage.wrapping_mul(shrinkage);
         for y in 0..snap_v {
             let dst_line = dst.wrapping_offset(y.wrapping_mul(snap_u) as isize);
-            let src_top_line =
-                src.wrapping_offset(y.wrapping_mul(size_x).wrapping_mul(shrinkage) as isize);
+            let src_top_line = src.wrapping_offset(y.wrapping_mul(size_x).wrapping_mul(shrinkage) as isize);
             for x in 0..snap_u {
                 let src_top_left = src_top_line.wrapping_offset(x.wrapping_mul(shrinkage) as isize);
                 let mut dest = [0i32; 4];
@@ -1165,11 +1150,7 @@ unsafe fn save_thumbnail_cmd(
 ) -> Res<i32> {
     unsafe {
         let mut file = [0 as TChar; 64];
-        if checked_value!((svc.parse_token)(
-            cursor_ptr(cursor),
-            file.as_mut_ptr().cast(),
-            64
-        )) != 0
+        if checked_value!((svc.parse_token)(cursor_ptr(cursor), file.as_mut_ptr().cast(), 64)) != 0
             && (*vp).snap_buff.num != 0
         {
             let ar = checked_value!((svc.create_slot_file_writer)(file.as_ptr().cast()));
@@ -1221,18 +1202,10 @@ unsafe fn save_thumbnail(svc: &CameraServices, vp: *mut UViewport, ar: *mut c_vo
 }
 
 /// `SAVESNAP` (UnCamera.cpp:874-940) after `ParseCommand`.
-unsafe fn save_snap_cmd(
-    svc: &CameraServices,
-    vp: *mut UViewport,
-    cursor: &mut *const c_void,
-) -> Res<i32> {
+unsafe fn save_snap_cmd(svc: &CameraServices, vp: *mut UViewport, cursor: &mut *const c_void) -> Res<i32> {
     unsafe {
         let mut file = [0 as TChar; 64];
-        if checked_value!((svc.parse_token)(
-            cursor_ptr(cursor),
-            file.as_mut_ptr().cast(),
-            64
-        )) != 0
+        if checked_value!((svc.parse_token)(cursor_ptr(cursor), file.as_mut_ptr().cast(), 64)) != 0
             && (*vp).snap_buff.num != 0
         {
             let ar = checked_value!((svc.create_user_dir_file_writer)(file.as_ptr().cast()));
@@ -1319,10 +1292,7 @@ mod tests {
     fn bitmap_pixel_count_limits() {
         assert_eq!(checked_bitmap_pixel_count(3, 4), Ok(12));
         assert_eq!(checked_bitmap_pixel_count(-1, 4), Err(FAULT_PIXEL_COUNT));
-        assert_eq!(
-            checked_bitmap_pixel_count(65536, 65536),
-            Err(FAULT_PIXEL_COUNT)
-        );
+        assert_eq!(checked_bitmap_pixel_count(65536, 65536), Err(FAULT_PIXEL_COUNT));
         assert_eq!(checked_bitmap_dimension(-1), Err(FAULT_NEGATIVE_DIMENSION));
     }
 

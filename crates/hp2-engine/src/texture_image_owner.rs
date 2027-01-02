@@ -3,20 +3,18 @@
 //! remain the same operations used by ordinary canonical textures.
 use super::{TEXTURE, TextureLockContext, texture_lock_dispatch};
 use crate::texture_runtime::{
-    self, TextureRuntimeArgs, TextureRuntimeData, TextureRuntimeField as F,
-    TextureRuntimeLeaf as L, TextureRuntimeOp as O, TextureRuntimeServices,
+    self, TextureRuntimeArgs, TextureRuntimeData, TextureRuntimeField as F, TextureRuntimeLeaf as L,
+    TextureRuntimeOp as O, TextureRuntimeServices,
 };
-use hp2_abi::engine::generated::{
-    TArrayRaw, UClass, UObject, UPalette, UTexture, UViewport,
-};
+use hp2_abi::engine::generated::{TArrayRaw, UClass, UObject, UPalette, UTexture, UViewport};
 use hp2_core::{
     array_storage::{self, Hp2ArraySlots},
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind, StartupDefault},
     core_records::FactoryRecord,
     factory_exporter::{
-        self, Hp2FactoryExporterArgs, Hp2FactoryExporterLeaf as FL,
-        Hp2FactoryExporterOperation as FO, Hp2FactoryExporterServices,
+        self, Hp2FactoryExporterArgs, Hp2FactoryExporterLeaf as FL, Hp2FactoryExporterOperation as FO,
+        Hp2FactoryExporterServices,
     },
     name_owner::FindName,
     native_text::{self, TextPart},
@@ -37,18 +35,9 @@ pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[NativeClassSpec {
     operations: None,
     properties: &[],
     defaults: &[
-        StartupDefault::SetClass {
-            field: "SupportedClass",
-            class: "Engine.Texture",
-        },
-        StartupDefault::AppendString {
-            field: "Formats",
-            value: "bmp;Bitmap files;pcx;PC Painbrush files",
-        },
-        StartupDefault::SetBool {
-            field: "bCreateNew",
-            value: false,
-        },
+        StartupDefault::SetClass { field: "SupportedClass", class: "Engine.Texture" },
+        StartupDefault::AppendString { field: "Formats", value: "bmp;Bitmap files;pcx;PC Painbrush files" },
+        StartupDefault::SetBool { field: "bCreateNew", value: false },
     ],
 }];
 
@@ -58,11 +47,7 @@ fn object_name(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<Ve
     value.push(0);
     Ok(value)
 }
-unsafe fn log_parts(
-    access: CoreAccess<'_>,
-    category: &str,
-    parts: &[TextPart],
-) -> RuntimeResult<()> {
+unsafe fn log_parts(access: CoreAccess<'_>, category: &str, parts: &[TextPart]) -> RuntimeResult<()> {
     let category = access.intern_str(category, FindName::Add)?;
     if access.name_suppressed(category) {
         return Ok(());
@@ -80,17 +65,10 @@ fn path_from_string(access: CoreAccess<'_>, value: *const TArrayRaw) -> RuntimeR
     let units = unsafe { native_text::code_units(native_text::fstring_units(value)) };
     let mut text = String::with_capacity(units.len());
     for &unit in units.iter().take_while(|&&unit| unit != 0) {
-        text.push(
-            char::from_u32(unit)
-                .ok_or_else(|| RuntimeError::new("Invalid image filename TCHAR"))?,
-        );
+        text.push(char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid image filename TCHAR"))?);
     }
     let path = PathBuf::from(text);
-    Ok(if path.is_absolute() {
-        path
-    } else {
-        access.data_root().join("System").join(path)
-    })
+    Ok(if path.is_absolute() { path } else { access.data_root().join("System").join(path) })
 }
 
 struct ImageContext<'a> {
@@ -143,12 +121,7 @@ unsafe fn run_image(
 ) -> RuntimeResult<usize> {
     let result = texture_runtime::run(
         &TextureRuntimeServices { call: image_leaf },
-        TextureRuntimeArgs {
-            native: context.cast(),
-            a,
-            b,
-            time: 0,
-        },
+        TextureRuntimeArgs { native: context.cast(), a, b, time: 0 },
         operation,
     );
     if let Some(error) = unsafe { (*context).base.error.take() } {
@@ -158,13 +131,7 @@ unsafe fn run_image(
         RuntimeError::new("Canonical image policy failed").with_context(&status.to_string())
     })
 }
-unsafe extern "C" fn image_leaf(
-    raw: *mut c_void,
-    leaf: L,
-    a: usize,
-    b: usize,
-    out: *mut usize,
-) -> i32 {
+unsafe extern "C" fn image_leaf(raw: *mut c_void, leaf: L, a: usize, b: usize, out: *mut usize) -> i32 {
     let context = raw.cast::<ImageContext<'_>>();
     match unsafe { image_dispatch(context, leaf, a, b) } {
         Ok(value) => {
@@ -184,11 +151,7 @@ unsafe fn selected_palette(context: *mut ImageContext<'_>, argument: usize) -> *
     if unsafe { (*context).palette_only } {
         unsafe { (*context).palette }
     } else {
-        unsafe {
-            ptr::addr_of!((*(*context).base.texture).base.palette)
-                .read_unaligned()
-                .cast()
-        }
+        unsafe { ptr::addr_of!((*(*context).base.texture).base.palette).read_unaligned().cast() }
     }
 }
 unsafe fn next_palette(context: *mut ImageContext<'_>) -> RuntimeResult<usize> {
@@ -200,8 +163,7 @@ unsafe fn next_palette(context: *mut ImageContext<'_>) -> RuntimeResult<usize> {
             (*context).palette_cursor += 1;
         }
         let object = access.object_at(index);
-        if !object.is_null() && unsafe { hp2_core::object_model::is_a(object.cast(), class.cast()) }
-        {
+        if !object.is_null() && unsafe { hp2_core::object_model::is_a(object.cast(), class.cast()) } {
             return Ok(object as usize);
         }
     }
@@ -243,21 +205,12 @@ unsafe fn image_dispatch(
         }
         L::ImageCursor => Ok(unsafe { ptr::addr_of_mut!((*context).cursor) as usize }),
         L::FactoryConstruct => {
-            let (class, parent, name, flags) = unsafe {
-                (
-                    (*context).class,
-                    (*context).parent,
-                    (*context).name,
-                    (*context).flags,
-                )
-            };
-            let object =
-                unsafe { access.construct_object(class, parent, name, flags, ptr::null_mut())? };
+            let (class, parent, name, flags) =
+                unsafe { ((*context).class, (*context).parent, (*context).name, (*context).flags) };
+            let object = unsafe { access.construct_object(class, parent, name, flags, ptr::null_mut())? };
             let expected = access.native_class("Engine.Texture")?;
             if !unsafe { hp2_core::object_model::is_a(object.cast(), expected.cast()) } {
-                return Err(RuntimeError::new(
-                    "Texture factory constructed a non-Texture",
-                ));
+                return Err(RuntimeError::new("Texture factory constructed a non-Texture"));
             }
             unsafe { (*context).base.texture = object.cast() };
             Ok(0)
@@ -289,10 +242,8 @@ unsafe fn image_dispatch(
                     max: ptr::addr_of_mut!((*palette).colors.max),
                 }
             };
-            unsafe {
-                array_storage::empty(slots, 0, 4, ptr::null(), array_storage::system_allocator())
-            }
-            .map_err(|_| RuntimeError::new("Unable to empty imported palette"))?;
+            unsafe { array_storage::empty(slots, 0, 4, ptr::null(), array_storage::system_allocator()) }
+                .map_err(|_| RuntimeError::new("Unable to empty imported palette"))?;
             Ok(0)
         }
         L::PaletteAppend => {
@@ -305,17 +256,11 @@ unsafe fn image_dispatch(
                     max: ptr::addr_of_mut!((*raw).max),
                 }
             };
-            let index = unsafe {
-                array_storage::add(slots, 1, 4, ptr::null(), array_storage::system_allocator())
-            }
-            .map_err(|_| RuntimeError::new("Unable to append imported palette"))?;
+            let index =
+                unsafe { array_storage::add(slots, 1, 4, ptr::null(), array_storage::system_allocator()) }
+                    .map_err(|_| RuntimeError::new("Unable to append imported palette"))?;
             unsafe {
-                slots
-                    .data
-                    .read_unaligned()
-                    .cast::<u32>()
-                    .add(index as usize)
-                    .write_unaligned(a as u32)
+                slots.data.read_unaligned().cast::<u32>().add(index as usize).write_unaligned(a as u32)
             };
             Ok(0)
         }
@@ -340,11 +285,7 @@ unsafe fn image_dispatch(
             Ok(0)
         }
         L::PaletteOuter => {
-            let palette = if a != 0 {
-                a as *mut UPalette
-            } else {
-                unsafe { (*context).palette }
-            };
+            let palette = if a != 0 { a as *mut UPalette } else { unsafe { (*context).palette } };
             Ok(unsafe { (*palette.cast::<UObject>()).outer as usize })
         }
         L::PaletteIterator => {
@@ -378,8 +319,7 @@ unsafe fn image_dispatch(
             nested.palette_only = true;
             let replacement = unsafe { run_image(&raw mut nested, O::PaletteReplace, 0, 0)? };
             unsafe {
-                ptr::addr_of_mut!((*texture).base.palette)
-                    .write_unaligned(replacement as *mut c_void);
+                ptr::addr_of_mut!((*texture).base.palette).write_unaligned(replacement as *mut c_void);
                 (*context).palette = ptr::null_mut();
             }
             Ok(0)
@@ -387,18 +327,10 @@ unsafe fn image_dispatch(
         L::FactoryWarn => {
             match a {
                 0 => unsafe {
-                    log_parts(
-                        access,
-                        "Log",
-                        &[TextPart::L("Texture dimensions are not powers of two")],
-                    )?
+                    log_parts(access, "Log", &[TextPart::L("Texture dimensions are not powers of two")])?
                 },
                 1 => unsafe {
-                    log_parts(
-                        access,
-                        "Log",
-                        &[TextPart::L("RLE compression of BMP images not supported")],
-                    )?
+                    log_parts(access, "Log", &[TextPart::L("RLE compression of BMP images not supported")])?
                 },
                 2 => unsafe {
                     log_parts(
@@ -414,11 +346,7 @@ unsafe fn image_dispatch(
                     )?
                 },
                 3 => unsafe {
-                    log_parts(
-                        access,
-                        "Log",
-                        &[TextPart::L("Bad image format for texture import")],
-                    )?
+                    log_parts(access, "Log", &[TextPart::L("Bad image format for texture import")])?
                 },
                 _ => return Err(RuntimeError::new("Unknown texture factory warning")),
             };
@@ -446,8 +374,7 @@ unsafe fn image_dispatch(
                     ptr::addr_of_mut!((*context).animation_name).cast::<u32>(),
                     name.len(),
                 );
-                (*(b as *mut TextureRuntimeData)).data =
-                    ptr::addr_of_mut!((*context).animation_name).cast();
+                (*(b as *mut TextureRuntimeData)).data = ptr::addr_of_mut!((*context).animation_name).cast();
             }
             Ok(0)
         }
@@ -455,9 +382,7 @@ unsafe fn image_dispatch(
             let frame = a as u32;
             let position = b;
             if position + 2 >= 256 {
-                return Err(RuntimeError::new(
-                    "Texture animation name exceeds native buffer",
-                ));
+                return Err(RuntimeError::new("Texture animation name exceeds native buffer"));
             }
             unsafe {
                 (*context).animation_name[position] = u32::from(b'0') + frame / 10;
@@ -465,10 +390,7 @@ unsafe fn image_dispatch(
                 (*context).animation_name[position + 2] = 0;
             }
             let name = unsafe { &(*context).animation_name };
-            let index = access.intern(
-                &name[..name.iter().position(|v| *v == 0).unwrap()],
-                FindName::Find,
-            )?;
+            let index = access.intern(&name[..name.iter().position(|v| *v == 0).unwrap()], FindName::Find)?;
             let outer = unsafe { (*texture.cast::<UObject>()).outer.cast() };
             let class = access.native_class("Engine.Texture")?;
             Ok(unsafe { access.find_object(class, outer, index, false) } as usize)
@@ -486,11 +408,7 @@ unsafe fn image_dispatch(
                     access,
                     "Log",
                     &[
-                        TextPart::L(if b != 0 {
-                            "   Linked to next: "
-                        } else {
-                            "   Linked to previous: "
-                        }),
+                        TextPart::L(if b != 0 { "   Linked to next: " } else { "   Linked to previous: " }),
                         TextPart::P(name.as_ptr()),
                     ],
                 )?
@@ -522,11 +440,7 @@ unsafe fn image_dispatch(
         // UnTex.cpp's UTexture::Compress/Decompress explicitly return false.
         L::Compress | L::Decompress => Ok(0),
         L::FactoryResult => Ok(unsafe {
-            if !(*context).palette.is_null() {
-                (*context).palette as usize
-            } else {
-                texture as usize
-            }
+            if !(*context).palette.is_null() { (*context).palette as usize } else { texture as usize }
         }),
         _ => unsafe { texture_lock_dispatch(ptr::addr_of_mut!((*context).base), leaf, a, b) },
     }
@@ -545,14 +459,9 @@ impl hp2_core::file_persistence::LoadArrayOps for BinaryFileLoad<'_> {
         Ok(i32::from(self.archive.is_some()))
     }
     fn size(&mut self) -> RuntimeResult<i32> {
-        self.archive
-            .as_mut()
-            .expect("opened binary archive")
-            .total_size()
-            .map_err(|status| {
-                RuntimeError::new("Binary import archive size failed")
-                    .with_context(&status.to_string())
-            })
+        self.archive.as_mut().expect("opened binary archive").total_size().map_err(|status| {
+            RuntimeError::new("Binary import archive size failed").with_context(&status.to_string())
+        })
     }
     unsafe fn binary(&mut self, count: i32) -> RuntimeResult<*mut u8> {
         self.bytes.clear();
@@ -568,8 +477,9 @@ impl hp2_core::file_persistence::LoadArrayOps for BinaryFileLoad<'_> {
         let archive = self.archive.as_mut().expect("opened binary archive");
         let status = unsafe { archive.serialize(bytes.cast(), count) };
         if status != 0 {
-            return Err(RuntimeError::new("Binary import archive callback failed")
-                .with_context(&status.to_string()));
+            return Err(
+                RuntimeError::new("Binary import archive callback failed").with_context(&status.to_string())
+            );
         }
         if status == 0 && archive.error().is_none() {
             unsafe { self.bytes.set_len(count as usize) };
@@ -601,22 +511,12 @@ struct ImportContext<'a> {
     binary: Vec<u8>,
     error: Option<RuntimeError>,
 }
-unsafe fn run_import(
-    context: *mut ImportContext<'_>,
-    operation: FO,
-    input: usize,
-) -> RuntimeResult<usize> {
+unsafe fn run_import(context: *mut ImportContext<'_>, operation: FO, input: usize) -> RuntimeResult<usize> {
     let result = unsafe {
         factory_exporter::execute(
             &Hp2FactoryExporterServices { call: import_leaf },
             operation,
-            Hp2FactoryExporterArgs {
-                native: context.cast(),
-                input,
-                indent: 0,
-                no_replace: 0,
-                prompt: 0,
-            },
+            Hp2FactoryExporterArgs { native: context.cast(), input, indent: 0, no_replace: 0, prompt: 0 },
         )
     };
     if let Some(error) = unsafe { (*context).error.take() } {
@@ -626,13 +526,7 @@ unsafe fn run_import(
         RuntimeError::new("Canonical texture import failed").with_context(&status.to_string())
     })
 }
-unsafe extern "C" fn import_leaf(
-    raw: *mut c_void,
-    leaf: FL,
-    a: usize,
-    b: usize,
-    out: *mut usize,
-) -> i32 {
+unsafe extern "C" fn import_leaf(raw: *mut c_void, leaf: FL, a: usize, b: usize, out: *mut usize) -> i32 {
     let context = raw.cast::<ImportContext<'_>>();
     match unsafe { import_dispatch(context, leaf, a, b) } {
         Ok(value) => {
@@ -691,18 +585,10 @@ unsafe fn import_dispatch(
                 Ok(0)
             }
         }
-        FL::Supported => {
-            Ok(unsafe { (*factory).supported_class == (*context).class.cast() } as usize)
-        }
+        FL::Supported => Ok(unsafe { (*factory).supported_class == (*context).class.cast() } as usize),
         FL::Priority => Ok(unsafe { (*factory).auto_priority as usize }),
         FL::Construct => Ok(unsafe {
-            access.construct_object(
-                a as *mut UClass,
-                access.transient_package(),
-                0,
-                0,
-                ptr::null_mut(),
-            )?
+            access.construct_object(a as *mut UClass, access.transient_package(), 0, 0, ptr::null_mut())?
         } as usize),
         FL::Delete => {
             unsafe { access.delete_object(a as *mut UObject)? };
@@ -816,9 +702,7 @@ unsafe fn import_dispatch(
             access.emit_log(category, &message)?;
             Ok(0)
         }
-        _ => Err(RuntimeError::new(
-            "Invalid canonical texture-import operation",
-        )),
+        _ => Err(RuntimeError::new("Invalid canonical texture-import operation")),
     }
 }
 
@@ -830,19 +714,18 @@ pub(crate) unsafe fn from_bmp(
     text: *const TArrayRaw,
 ) -> RuntimeResult<*mut UObject> {
     let package_class = access.native_class("Core.Package")?;
-    let package =
-        match unsafe { access.find_object_by_name(package_class, hp2_core::lit!("SavePics"))? } {
-            Some(value) => value,
-            None => unsafe {
-                access.construct_object(
-                    package_class,
-                    ptr::null_mut(),
-                    access.intern_str("SavePics", FindName::Add)?,
-                    0,
-                    ptr::null_mut(),
-                )?
-            },
-        };
+    let package = match unsafe { access.find_object_by_name(package_class, hp2_core::lit!("SavePics"))? } {
+        Some(value) => value,
+        None => unsafe {
+            access.construct_object(
+                package_class,
+                ptr::null_mut(),
+                access.intern_str("SavePics", FindName::Add)?,
+                0,
+                ptr::null_mut(),
+            )?
+        },
+    };
     let name = unsafe { native_text::code_units(native_text::fstring_units(name)) };
     let name = access.intern(name, FindName::Add)?;
     let filename = unsafe { native_text::fstring_text(text) };
@@ -875,12 +758,9 @@ pub(crate) unsafe fn from_screen_shot(
     }
     let category = access.intern_str("Log", FindName::Add)?;
     unsafe {
-        crate::camera_owner::exec(
-            access,
-            viewport,
-            hp2_core::lit!("snap 8").as_ptr(),
-            &mut |message| access.emit_log(category, message),
-        )?;
+        crate::camera_owner::exec(access, viewport, hp2_core::lit!("snap 8").as_ptr(), &mut |message| {
+            access.emit_log(category, message)
+        })?;
     }
     let texture = unsafe {
         access.construct_object(

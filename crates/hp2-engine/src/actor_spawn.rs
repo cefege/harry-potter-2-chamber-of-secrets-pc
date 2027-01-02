@@ -4,16 +4,10 @@ use std::ffi::c_void;
 #[repr(C)]
 pub struct Hp2ActorSpawnServices {
     pub context: *mut c_void,
-    pub trace_class_resolution: unsafe extern "C" fn(
-        context: *mut c_void,
-        actor_class: *mut c_void,
-        actor: *mut c_void,
-    ) -> i32,
-    pub trace_spawn_request: unsafe extern "C" fn(
-        context: *mut c_void,
-        actor_class: *mut c_void,
-        actor: *mut c_void,
-    ) -> i32,
+    pub trace_class_resolution:
+        unsafe extern "C" fn(context: *mut c_void, actor_class: *mut c_void, actor: *mut c_void) -> i32,
+    pub trace_spawn_request:
+        unsafe extern "C" fn(context: *mut c_void, actor_class: *mut c_void, actor: *mut c_void) -> i32,
     pub spawn: unsafe extern "C" fn(
         context: *mut c_void,
         actor: *mut c_void,
@@ -27,13 +21,8 @@ pub struct Hp2ActorSpawnServices {
         unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, spawned: *mut c_void) -> i32,
     pub trace_spawn_published:
         unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, spawned: *mut c_void) -> i32,
-    pub set_tag: unsafe extern "C" fn(
-        context: *mut c_void,
-        spawned: *mut c_void,
-        name: *const c_void,
-    ) -> i32,
-    pub destroy:
-        unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut u32) -> i32,
+    pub set_tag: unsafe extern "C" fn(context: *mut c_void, spawned: *mut c_void, name: *const c_void) -> i32,
+    pub destroy: unsafe extern "C" fn(context: *mut c_void, actor: *mut c_void, out: *mut u32) -> i32,
 }
 
 /// Runs the script-native spawn sequence; object and ABI storage is owned by the engine.
@@ -64,17 +53,8 @@ pub unsafe fn exec_spawn(
         if status != 0 {
             return Err(status);
         }
-        let status = unsafe {
-            (services.spawn)(
-                context,
-                actor,
-                actor_class,
-                owner,
-                location,
-                rotation,
-                &mut spawned,
-            )
-        };
+        let status =
+            unsafe { (services.spawn)(context, actor, actor_class, owner, location, rotation, &mut spawned) };
         if status != 0 {
             return Err(status);
         }

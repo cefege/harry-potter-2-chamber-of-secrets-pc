@@ -10,15 +10,14 @@ use hp2_core::{
     TemporaryObject,
     array_storage::{self, Hp2ArraySlots},
     core_access::{
-        CoreAccess, ObjectArrayTransactionOperation, ObjectTransactions, RuntimeError,
-        RuntimeResult,
+        CoreAccess, ObjectArrayTransactionOperation, ObjectTransactions, RuntimeError, RuntimeResult,
     },
     core_class_specs::{NativeClassSpec, NativeRecordKind},
     object_archive::{ArchiveFlags, ArchiveMapping, BorrowedArchiveCursor, ObjectArchive},
     object_owner::ClassOps,
     transaction::{
-        self, History, Hp2TransRecordLeaf, Hp2TransRecordServices, Hp2TransRecordView,
-        Hp2TransactionLeaf, Hp2TransactionResult, Hp2TransactionServices, Transaction,
+        self, History, Hp2TransRecordLeaf, Hp2TransRecordServices, Hp2TransRecordView, Hp2TransactionLeaf,
+        Hp2TransactionResult, Hp2TransactionServices, Transaction,
     },
 };
 use std::{
@@ -101,9 +100,7 @@ impl Context<'_> {
     }
     fn archive(&self) -> RuntimeResult<&ObjectArchive<'_>> {
         if self.archive.is_null() {
-            Err(RuntimeError::new(
-                "Transaction serialization has no archive",
-            ))
+            Err(RuntimeError::new("Transaction serialization has no archive"))
         } else {
             Ok(unsafe { &*self.archive.cast::<ObjectArchive<'_>>() })
         }
@@ -141,15 +138,9 @@ impl Drop for Shell {
     }
 }
 impl ObjectTransactions for Shell {
-    unsafe fn save_object(
-        &self,
-        access: CoreAccess<'_>,
-        object: *mut UObject,
-    ) -> RuntimeResult<()> {
+    unsafe fn save_object(&self, access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
         if object.is_null() {
-            return Err(RuntimeError::new(
-                "Transaction SaveObject requires an object",
-            ));
+            return Err(RuntimeError::new("Transaction SaveObject requires an object"));
         }
         let view = Hp2TransRecordView {
             object: object.cast(),
@@ -162,9 +153,7 @@ impl ObjectTransactions for Shell {
             destructor: ptr::null_mut(),
             data: ptr::null_mut(),
         };
-        run(access, self, None, |context| unsafe {
-            transaction::save(self.state, context, SERVICES, view)
-        })
+        run(access, self, None, |context| unsafe { transaction::save(self.state, context, SERVICES, view) })
     }
     unsafe fn save_object_array_range(
         &self,
@@ -190,9 +179,7 @@ impl ObjectTransactions for Shell {
             destructor: pointer_destroy as *const () as *mut c_void,
             data: ptr::null_mut(),
         };
-        run(access, self, None, |context| unsafe {
-            transaction::save(self.state, context, SERVICES, view)
-        })
+        run(access, self, None, |context| unsafe { transaction::save(self.state, context, SERVICES, view) })
     }
 }
 
@@ -203,11 +190,7 @@ pub struct InternalTransaction {
 impl InternalTransaction {
     /// # Safety
     /// Object remains live through recursive capture and preload.
-    pub unsafe fn save_object(
-        &self,
-        access: CoreAccess<'_>,
-        object: *mut UObject,
-    ) -> RuntimeResult<()> {
+    pub unsafe fn save_object(&self, access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
         unsafe { self.shell.save_object(access, object) }
     }
     /// # Safety
@@ -219,28 +202,17 @@ impl InternalTransaction {
     }
     /// # Safety
     /// Object remains live for synchronous recursive preload.
-    pub unsafe fn preload(
-        &self,
-        access: CoreAccess<'_>,
-        object: *mut UObject,
-    ) -> RuntimeResult<()> {
+    pub unsafe fn preload(&self, access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
         run(access, Rc::as_ptr(&self.shell), None, |ctx| unsafe {
             transaction::preload(self.shell.state, ctx, SERVICES, object.cast())
         })
     }
     /// # Safety
     /// Referenced objects and external archive remain live during traversal.
-    pub unsafe fn serialize(
-        &self,
-        access: CoreAccess<'_>,
-        archive: &ObjectArchive<'_>,
-    ) -> RuntimeResult<()> {
-        run(
-            access,
-            Rc::as_ptr(&self.shell),
-            Some(archive),
-            |ctx| unsafe { transaction::serialize(self.shell.state, ctx, SERVICES) },
-        )
+    pub unsafe fn serialize(&self, access: CoreAccess<'_>, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
+        run(access, Rc::as_ptr(&self.shell), Some(archive), |ctx| unsafe {
+            transaction::serialize(self.shell.state, ctx, SERVICES)
+        })
     }
 }
 /// Source CreateInternalTransaction uses title Internal and Flip=false.
@@ -253,24 +225,16 @@ pub fn create_internal_transaction() -> RuntimeResult<InternalTransaction> {
         )
     }
     .map_err(status_error)?;
-    Ok(InternalTransaction {
-        shell: Rc::new(Shell {
-            state,
-            owns_state: true,
-        }),
-    })
+    Ok(InternalTransaction { shell: Rc::new(Shell { state, owns_state: true }) })
 }
 
 unsafe fn history(object: *mut UObject) -> RuntimeResult<*mut History> {
     if object.is_null() {
         return Err(RuntimeError::new("Null transaction buffer"));
     }
-    let state =
-        unsafe { ptr::addr_of!((*object.cast::<TransBufferRecord>()).history).read_unaligned() };
+    let state = unsafe { ptr::addr_of!((*object.cast::<TransBufferRecord>()).history).read_unaligned() };
     if state.is_null() {
-        Err(RuntimeError::new(
-            "Transaction buffer requires its MaxMemory constructor",
-        ))
+        Err(RuntimeError::new("Transaction buffer requires its MaxMemory constructor"))
     } else {
         Ok(state)
     }
@@ -303,10 +267,7 @@ unsafe fn check_state(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeRe
 /// # Safety
 /// Must be called on the engine thread with `access` bound to a Core owner in which the
 /// `Editor.TransBuffer` class is registered; the returned object belongs to that owner.
-pub unsafe fn create_buffer(
-    access: CoreAccess<'_>,
-    max_memory: usize,
-) -> RuntimeResult<*mut UObject> {
+pub unsafe fn create_buffer(access: CoreAccess<'_>, max_memory: usize) -> RuntimeResult<*mut UObject> {
     let object = unsafe {
         access.construct_object(
             access.native_class("Editor.TransBuffer")?,
@@ -317,9 +278,8 @@ pub unsafe fn create_buffer(
         )
     }?;
     unsafe {
-        ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history).write_unaligned(
-            transaction::history_create(max_memory, array_storage::system_allocator()),
-        )
+        ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history)
+            .write_unaligned(transaction::history_create(max_memory, array_storage::system_allocator()))
     };
     let initialized = unsafe { reset(access, object, hp2_core::lit!("startup")) }
         .and_then(|()| unsafe { check_state(access, object) })
@@ -340,11 +300,7 @@ pub unsafe fn create_buffer(
 /// # Safety
 /// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
 /// `reason` must be NUL-terminated.
-pub unsafe fn reset(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    reason: &[u32],
-) -> RuntimeResult<()> {
+pub unsafe fn reset(access: CoreAccess<'_>, object: *mut UObject, reason: &[u32]) -> RuntimeResult<()> {
     unsafe { check_state(access, object) }?;
     if hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.checks != 0
         && unsafe { command(access, object, 11, ptr::null(), None) }? != 0
@@ -361,11 +317,7 @@ pub unsafe fn reset(
 /// # Safety
 /// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner, and
 /// `name` must be NUL-terminated.
-pub unsafe fn begin(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-    name: &[u32],
-) -> RuntimeResult<()> {
+pub unsafe fn begin(access: CoreAccess<'_>, object: *mut UObject, name: &[u32]) -> RuntimeResult<()> {
     unsafe {
         check_state(access, object)?;
         command(access, object, 1, name.as_ptr().cast(), None)?;
@@ -392,10 +344,7 @@ pub unsafe fn end(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult
 ///
 /// # Safety
 /// `object` must be a live `TransBuffer` created by `create_buffer` in `access`'s owner.
-pub unsafe fn continue_transaction(
-    access: CoreAccess<'_>,
-    object: *mut UObject,
-) -> RuntimeResult<()> {
+pub unsafe fn continue_transaction(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe {
         check_state(access, object)?;
         command(access, object, 3, ptr::null(), None)?;
@@ -416,15 +365,12 @@ pub unsafe fn can_undo(
     let code = unsafe { command(access, object, 4, ptr::null(), None) }?;
     if !reason.is_null() {
         match code {
-            1 => unsafe {
-                access.assign_fstring(reason, hp2_core::lit!("Can't undo during a transaction"))
-            }?,
+            1 => unsafe { access.assign_fstring(reason, hp2_core::lit!("Can't undo during a transaction")) }?,
             2 => {
                 unsafe { access.assign_fstring(reason, hp2_core::lit!("Can't undo after ")) }?;
                 let state = unsafe { history(object) }?;
-                let text = unsafe {
-                    hp2_core::native_text::fstring_units(transaction::history_reset_reason(state))
-                };
+                let text =
+                    unsafe { hp2_core::native_text::fstring_units(transaction::history_reset_reason(state)) };
                 unsafe { access.append_vm_fstring_result(reason, text) }?
             }
             _ => {}
@@ -493,8 +439,7 @@ pub unsafe fn undo_data_size(access: CoreAccess<'_>, object: *mut UObject) -> Ru
 unsafe fn construct(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<()> {
     unsafe {
         (OBJECT.construct)(access, object)?;
-        ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history)
-            .write_unaligned(ptr::null_mut())
+        ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history).write_unaligned(ptr::null_mut())
     };
     Ok(())
 }
@@ -516,12 +461,10 @@ unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult
         access.intern_str("Exit", hp2_core::name_owner::FindName::Find)?,
         &hp2_core::lit!("Transaction tracking system shut down")[..37],
     )?;
-    let state = unsafe {
-        ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history).replace(ptr::null_mut())
-    };
-    let released = run(access, ptr::null(), None, |ctx| unsafe {
-        transaction::history_destroy(state, ctx, SERVICES)
-    });
+    let state =
+        unsafe { ptr::addr_of_mut!((*object.cast::<TransBufferRecord>()).history).replace(ptr::null_mut()) };
+    let released =
+        run(access, ptr::null(), None, |ctx| unsafe { transaction::history_destroy(state, ctx, SERVICES) });
     let base = unsafe { (OBJECT.destroy)(access, object) };
     released.and(base)
 }
@@ -529,34 +472,22 @@ unsafe fn destroy(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult
 struct RawMapping;
 impl ArchiveMapping for RawMapping {
     fn load_object(&self, _: i32) -> RuntimeResult<*mut UObject> {
-        Err(RuntimeError::new(
-            "Transaction snapshots contain native object pointers, not package indices",
-        ))
+        Err(RuntimeError::new("Transaction snapshots contain native object pointers, not package indices"))
     }
     fn save_object(&self, _: *mut UObject) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Transaction snapshots contain native object pointers, not package indices",
-        ))
+        Err(RuntimeError::new("Transaction snapshots contain native object pointers, not package indices"))
     }
     fn load_name(&self, _: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Transaction snapshots contain global FName indices",
-        ))
+        Err(RuntimeError::new("Transaction snapshots contain global FName indices"))
     }
     fn save_name(&self, _: i32) -> RuntimeResult<i32> {
-        Err(RuntimeError::new(
-            "Transaction snapshots contain global FName indices",
-        ))
+        Err(RuntimeError::new("Transaction snapshots contain global FName indices"))
     }
     fn visit_object(&self, _: *mut *mut UObject) -> RuntimeResult<()> {
-        Err(RuntimeError::new(
-            "Transaction snapshot traversal requires its external reference archive",
-        ))
+        Err(RuntimeError::new("Transaction snapshot traversal requires its external reference archive"))
     }
     fn visit_name(&self, _: i32) -> RuntimeResult<()> {
-        Err(RuntimeError::new(
-            "Transaction snapshot traversal requires its external reference archive",
-        ))
+        Err(RuntimeError::new("Transaction snapshot traversal requires its external reference archive"))
     }
 }
 struct SnapshotCursor<'a> {
@@ -568,28 +499,15 @@ struct SnapshotCursor<'a> {
     error: Cell<bool>,
 }
 impl<'a> SnapshotCursor<'a> {
-    fn new(
-        access: CoreAccess<'a>,
-        owner: *const Shell,
-        buffer: *mut c_void,
-        loading: bool,
-    ) -> Self {
-        Self {
-            access,
-            owner,
-            buffer,
-            offset: Cell::new(0),
-            loading,
-            error: Cell::new(false),
-        }
+    fn new(access: CoreAccess<'a>, owner: *const Shell, buffer: *mut c_void, loading: bool) -> Self {
+        Self { access, owner, buffer, offset: Cell::new(0), loading, error: Cell::new(false) }
     }
     unsafe fn transfer(&self, data: *mut c_void, count: usize) -> RuntimeResult<()> {
-        let count = i32::try_from(count)
-            .map_err(|_| RuntimeError::new("Transaction byte count exceeds INT"))?;
+        let count =
+            i32::try_from(count).map_err(|_| RuntimeError::new("Transaction byte count exceeds INT"))?;
         let mut offset = self.offset.get();
-        let result =
-            unsafe { transaction::bytes(self.buffer, &mut offset, data, count, self.loading) }
-                .map_err(status_error);
+        let result = unsafe { transaction::bytes(self.buffer, &mut offset, data, count, self.loading) }
+            .map_err(status_error);
         self.offset.set(offset);
         if result.is_err() {
             self.error.set(true)
@@ -630,8 +548,7 @@ impl BorrowedArchiveCursor for SnapshotCursor<'_> {
     }
 }
 
-type Serializer =
-    for<'a, 'b> unsafe fn(CoreAccess<'a>, &ObjectArchive<'b>, *mut u8) -> RuntimeResult<()>;
+type Serializer = for<'a, 'b> unsafe fn(CoreAccess<'a>, &ObjectArchive<'b>, *mut u8) -> RuntimeResult<()>;
 type Destructor = for<'a> unsafe fn(CoreAccess<'a>, *mut u8) -> RuntimeResult<()>;
 unsafe fn pointer_serialize(
     _: CoreAccess<'_>,
@@ -697,29 +614,17 @@ unsafe fn visit_record(
     mode: i32,
 ) -> RuntimeResult<()> {
     let access = unsafe { (*context).access };
-    let owner = if mode == 1 {
-        unsafe { (*context).shell }
-    } else {
-        ptr::null()
-    };
+    let owner = if mode == 1 { unsafe { (*context).shell } } else { ptr::null() };
     let reader_cursor = SnapshotCursor::new(access, owner, view.data, true);
-    let writer_cursor = SnapshotCursor::new(
-        access,
-        ptr::null(),
-        if mode == 0 { view.data } else { flip },
-        false,
-    );
+    let writer_cursor =
+        SnapshotCursor::new(access, ptr::null(), if mode == 0 { view.data } else { flip }, false);
     let mut read_flags = defaults();
     read_flags.transaction_loading = true;
     let reader = ObjectArchive::transaction_borrowed(&reader_cursor, read_flags, &RawMapping);
     let writer = ObjectArchive::transaction_borrowed(&writer_cursor, defaults(), &RawMapping);
     let reader = ptr::from_ref(&reader).cast::<c_void>();
     let writer = ptr::from_ref(&writer).cast::<c_void>();
-    let mark = if mode == 2 {
-        Some(unsafe { access.scratch_memory().mark() })
-    } else {
-        None
-    };
+    let mark = if mode == 2 { Some(unsafe { access.scratch_memory().mark() }) } else { None };
     let mut record = RecordContext {
         access,
         view,
@@ -733,13 +638,7 @@ unsafe fn visit_record(
         error: RefCell::new(None),
     };
     let result = unsafe {
-        transaction::visit(
-            ptr::from_mut(&mut record).cast(),
-            &RECORD_SERVICES,
-            view,
-            mode,
-            !flip.is_null(),
-        )
+        transaction::visit(ptr::from_mut(&mut record).cast(), &RECORD_SERVICES, view, mode, !flip.is_null())
     };
     if let Some(error) = record.error.borrow_mut().take() {
         return Err(error);
@@ -781,8 +680,7 @@ unsafe extern "C" fn record_leaf(
                 }
                 Hp2TransRecordLeaf::ValidateRange => {
                     if hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.slow_checks != 0 {
-                        let count =
-                            ptr::addr_of!((*view.array.cast::<TArrayRaw>()).num).read_unaligned();
+                        let count = ptr::addr_of!((*view.array.cast::<TArrayRaw>()).num).read_unaligned();
                         if view.index + view.count > count {
                             return Err(RuntimeError::new("Invalid transaction array range"));
                         }
@@ -790,16 +688,14 @@ unsafe extern "C" fn record_leaf(
                 }
                 Hp2TransRecordLeaf::Destructor => {
                     let f: Destructor = std::mem::transmute(view.destructor);
-                    let data = ptr::addr_of!((*view.array.cast::<TArrayRaw>()).data)
-                        .read_unaligned()
-                        .cast::<u8>();
+                    let data =
+                        ptr::addr_of!((*view.array.cast::<TArrayRaw>()).data).read_unaligned().cast::<u8>();
                     f(access, data.add(a * view.element_size as usize))?;
                 }
                 Hp2TransRecordLeaf::Serializer => {
                     let f: Serializer = std::mem::transmute(view.serializer);
-                    let data = ptr::addr_of!((*view.array.cast::<TArrayRaw>()).data)
-                        .read_unaligned()
-                        .cast::<u8>();
+                    let data =
+                        ptr::addr_of!((*view.array.cast::<TArrayRaw>()).data).read_unaligned().cast::<u8>();
                     let archive = (*record).archive((*record).current)?;
                     f(access, archive, data.add(a * view.element_size as usize))?;
                 }
@@ -832,8 +728,7 @@ unsafe extern "C" fn record_leaf(
                     let temporary = access.temporary_object(class)?;
                     (*record).pseudo = Some(temporary);
                 }
-                Hp2TransRecordLeaf::PseudoSerializeReader
-                | Hp2TransRecordLeaf::PseudoSerializeAr => {
+                Hp2TransRecordLeaf::PseudoSerializeReader | Hp2TransRecordLeaf::PseudoSerializeAr => {
                     let object = (*record)
                         .pseudo
                         .as_ref()
@@ -848,9 +743,10 @@ unsafe extern "C" fn record_leaf(
                     access.serialize_object(object, archive)?;
                 }
                 Hp2TransRecordLeaf::PseudoEnd => {
-                    let owner = (*record).pseudo.take().ok_or_else(|| {
-                        RuntimeError::new("Missing transaction temporary lifetime")
-                    })?;
+                    let owner = (*record)
+                        .pseudo
+                        .take()
+                        .ok_or_else(|| RuntimeError::new("Missing transaction temporary lifetime"))?;
                     owner.finish()?;
                 }
                 Hp2TransRecordLeaf::ArrayTempBegin => {
@@ -860,8 +756,7 @@ unsafe extern "C" fn record_leaf(
                 Hp2TransRecordLeaf::ArrayElementZero => {
                     ptr::write_bytes((*record).temp, 0, view.element_size as usize)
                 }
-                Hp2TransRecordLeaf::ArraySerializerReader
-                | Hp2TransRecordLeaf::ArraySerializerAr => {
+                Hp2TransRecordLeaf::ArraySerializerReader | Hp2TransRecordLeaf::ArraySerializerAr => {
                     let which = if leaf == Hp2TransRecordLeaf::ArraySerializerReader {
                         (*record).reader
                     } else {
@@ -906,39 +801,29 @@ unsafe extern "C" fn service(
                         Hp2TransactionLeaf::RestoreRecord => 1,
                         _ => 2,
                     };
-                    visit_record(
-                        context,
-                        a.cast::<Hp2TransRecordView>().read_unaligned(),
-                        b,
-                        mode,
-                    )?;
+                    visit_record(context, a.cast::<Hp2TransRecordView>().read_unaligned(), b, mode)?;
                 }
                 Hp2TransactionLeaf::InitObject => {
-                    (*a.cast::<UObject>()).object_flags |=
-                        hp2_core::object_lifecycle::RF_NEED_POST_LOAD
+                    (*a.cast::<UObject>()).object_flags |= hp2_core::object_lifecycle::RF_NEED_POST_LOAD
                 }
                 Hp2TransactionLeaf::NeedsPostLoad => {
                     (*out).integer = usize::from(
-                        (*a.cast::<UObject>()).object_flags
-                            & hp2_core::object_lifecycle::RF_NEED_POST_LOAD
+                        (*a.cast::<UObject>()).object_flags & hp2_core::object_lifecycle::RF_NEED_POST_LOAD
                             != 0,
                     )
                 }
                 Hp2TransactionLeaf::PostLoad => access.conditional_post_load(a.cast())?,
                 Hp2TransactionLeaf::ObjectModel => {
                     let model = access.native_class("Engine.Model")?;
-                    (*out).pointer = if hp2_core::object_model::is_a(a, model.cast()) {
-                        a
-                    } else {
-                        ptr::null_mut()
-                    };
+                    (*out).pointer =
+                        if hp2_core::object_model::is_a(a, model.cast()) { a } else { ptr::null_mut() };
                 }
                 // The first-party game runtime explicitly initializes GEditor to NULL
                 // and never constructs an Editor engine (HP2EditorRuntime.cpp11–12).
                 Hp2TransactionLeaf::EditorAvailable => (*out).integer = 0,
                 Hp2TransactionLeaf::ModelNodeCount => {
-                    (*out).integer = ptr::addr_of!((*a.cast::<UModel>()).nodes.array_num)
-                        .read_unaligned() as usize
+                    (*out).integer =
+                        ptr::addr_of!((*a.cast::<UModel>()).nodes.array_num).read_unaligned() as usize
                 }
                 Hp2TransactionLeaf::BuildBounds | Hp2TransactionLeaf::Finish => {
                     return Err(RuntimeError::new(
@@ -966,19 +851,13 @@ unsafe extern "C" fn service(
                     a.cast::<i32>().write_unaligned(value);
                 }
                 Hp2TransactionLeaf::CreateShell => {
-                    (*out).pointer = Rc::into_raw(Rc::new(Shell {
-                        state: a.cast(),
-                        owns_state: false,
-                    }))
-                    .cast_mut()
-                    .cast()
+                    (*out).pointer =
+                        Rc::into_raw(Rc::new(Shell { state: a.cast(), owns_state: false })).cast_mut().cast()
                 }
                 Hp2TransactionLeaf::DestroyShell => drop(Rc::from_raw(a.cast::<Shell>())),
                 Hp2TransactionLeaf::ApplyShell => {
                     let shell = a.cast::<Shell>();
-                    run(access, shell, None, |ctx| {
-                        transaction::apply((*shell).state, ctx, SERVICES)
-                    })?;
+                    run(access, shell, None, |ctx| transaction::apply((*shell).state, ctx, SERVICES))?;
                 }
                 Hp2TransactionLeaf::SerializeShell => {
                     let shell = a.cast::<Shell>();

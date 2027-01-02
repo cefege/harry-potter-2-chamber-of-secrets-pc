@@ -129,11 +129,7 @@ fn fmt_f(f: f32) -> String {
 fn parse_v(s: &str) -> FVector {
     let p: Vec<&str> = s.split(',').collect();
     assert_eq!(p.len(), 3, "vector {s}");
-    FVector {
-        x: parse_f(p[0]),
-        y: parse_f(p[1]),
-        z: parse_f(p[2]),
-    }
+    FVector { x: parse_f(p[0]), y: parse_f(p[1]), z: parse_f(p[2]) }
 }
 
 fn fmt_v(v: FVector) -> String {
@@ -141,16 +137,9 @@ fn fmt_v(v: FVector) -> String {
 }
 
 fn parse_r(s: &str) -> FRotator {
-    let p: Vec<i32> = s
-        .split(',')
-        .map(|t| t.parse().expect("rotator int"))
-        .collect();
+    let p: Vec<i32> = s.split(',').map(|t| t.parse().expect("rotator int")).collect();
     assert_eq!(p.len(), 3, "rotator {s}");
-    FRotator {
-        pitch: p[0],
-        yaw: p[1],
-        roll: p[2],
-    }
+    FRotator { pitch: p[0], yaw: p[1], roll: p[2] }
 }
 
 fn fmt_r(r: FRotator) -> String {
@@ -174,22 +163,12 @@ fn run_line(line: &str) -> Case {
     let np: i32 = get("NP").parse().unwrap();
 
     // Brush: NP=-1 null, NP=-2 brush without Polys, NP>=0 Polys with NP elements.
-    let mut brush = MockBrush {
-        np,
-        links: Vec::new(),
-    };
+    let mut brush = MockBrush { np, links: Vec::new() };
     if np >= 0 {
-        brush.links = get("IL")
-            .split(',')
-            .take(np as usize)
-            .map(|t| t.parse().unwrap())
-            .collect();
+        brush.links = get("IL").split(',').take(np as usize).map(|t| t.parse().unwrap()).collect();
     }
-    let brush_ptr: *mut c_void = if np == -1 {
-        std::ptr::null_mut()
-    } else {
-        ptr::addr_of_mut!(brush).cast()
-    };
+    let brush_ptr: *mut c_void =
+        if np == -1 { std::ptr::null_mut() } else { ptr::addr_of_mut!(brush).cast() };
 
     // The level is zeroed; only the hash/tracker pointers are set.
     let mut level: ULevel = unsafe { std::mem::zeroed() };
@@ -243,12 +222,7 @@ fn run_line(line: &str) -> Case {
     let kps: Vec<String> = mv.key_pos.iter().map(|v| fmt_v(*v)).collect();
     let krs: Vec<String> = mv.key_rot.iter().map(|r| fmt_r(*r)).collect();
     let il = if np >= 0 && !brush.links.is_empty() {
-        brush
-            .links
-            .iter()
-            .map(|l| l.to_string())
-            .collect::<Vec<_>>()
-            .join(",")
+        brush.links.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(",")
     } else {
         "-".to_string()
     };
@@ -272,12 +246,7 @@ fn run_line(line: &str) -> Case {
         il,
         ev,
     );
-    Case {
-        name,
-        func,
-        expected: expected.to_string(),
-        actual,
-    }
+    Case { name, func, expected: expected.to_string(), actual }
 }
 
 fn replay(file: &str, expected_cases: usize) {
@@ -299,12 +268,7 @@ fn replay(file: &str, expected_cases: usize) {
         }
     }
     assert_eq!(n, expected_cases, "{file}: case count");
-    assert!(
-        failures.is_empty(),
-        "{} mismatches:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    assert!(failures.is_empty(), "{} mismatches:\n{}", failures.len(), failures.join("\n"));
 }
 
 #[test]

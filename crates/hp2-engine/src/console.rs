@@ -32,8 +32,7 @@ pub struct Hp2ConsoleServices {
     /// `UConsole::InitExecution()`.
     pub init_execution: unsafe extern "C" fn(console: *mut c_void),
     /// `LocalizeGeneral(key, package)` with an ANSI key. Returns `const TCHAR*`.
-    pub localize_general:
-        unsafe extern "C" fn(key: *const c_char, package: *const c_void) -> *const c_void,
+    pub localize_general: unsafe extern "C" fn(key: *const c_char, package: *const c_void) -> *const c_void,
     /// `console->Logf(format)` (no arguments). `format` is `const TCHAR*`.
     pub log_format: unsafe extern "C" fn(console: *mut c_void, format: *const c_void),
     /// `console->eventMessage(0, data, 0, name)` (ProcessEvent `Message`).
@@ -63,8 +62,7 @@ pub struct Hp2ConsoleServices {
     /// `appSaveStringToFile(*string, filename, GFileManager)`. `string` is
     /// `FString*`. Hp2FfiCall-wrapped: returns a nonzero status on a C++
     /// throw.
-    pub save_string_to_file:
-        unsafe extern "C" fn(string: *const c_void, filename: *const c_void) -> i32,
+    pub save_string_to_file: unsafe extern "C" fn(string: *const c_void, filename: *const c_void) -> i32,
     /// `FSceneNode::ComputeRenderSize()` on `frame` (`FSceneNode*`).
     pub frame_compute_render_size: unsafe extern "C" fn(frame: *mut c_void),
 }
@@ -146,12 +144,7 @@ pub unsafe fn init(svc: &Hp2ConsoleServices, console: *mut UConsole, viewport: *
 ///
 /// # Safety
 /// `console` must point to a live `UConsole`; `data` must be a `TCHAR*`.
-pub unsafe fn serialize(
-    svc: &Hp2ConsoleServices,
-    console: *mut UConsole,
-    data: *const c_void,
-    name: i32,
-) {
+pub unsafe fn serialize(svc: &Hp2ConsoleServices, console: *mut UConsole, data: *const c_void, name: i32) {
     unsafe { (svc.event_message)(console.cast(), data, name) }
 }
 
@@ -171,11 +164,13 @@ pub unsafe fn exec_command(
     console: *mut UConsole,
     cmd: *const c_void,
 ) -> Result<i32, i32> {
-    unsafe { exec_command_with(console, cmd, |viewport, command, output| {
-        let mut value = 0;
-        let status = (svc.viewport_exec)(viewport, command, output, &raw mut value);
-        if status == 0 { Ok(value) } else { Err(status) }
-    }) }
+    unsafe {
+        exec_command_with(console, cmd, |viewport, command, output| {
+            let mut value = 0;
+            let status = (svc.viewport_exec)(viewport, command, output, &raw mut value);
+            if status == 0 { Ok(value) } else { Err(status) }
+        })
+    }
 }
 
 /// `execSaveTimeDemo` body (UnCon.cpp:140): writes `fps.txt`.
@@ -205,11 +200,13 @@ pub unsafe fn create_native_font(
     name: *const c_void,
     height: i32,
 ) -> Result<*mut c_void, i32> {
-    unsafe { create_native_font_with(console, name, height, |viewport, name, height| {
-        let mut value = std::ptr::null_mut();
-        let status = (svc.viewport_create_native_font)(viewport, name, height, &raw mut value);
-        if status == 0 { Ok(value) } else { Err(status) }
-    }) }
+    unsafe {
+        create_native_font_with(console, name, height, |viewport, name, height| {
+            let mut value = std::ptr::null_mut();
+            let status = (svc.viewport_create_native_font)(viewport, name, height, &raw mut value);
+            if status == 0 { Ok(value) } else { Err(status) }
+        })
+    }
 }
 
 /// Shares the Console receiver/output route with a typed viewport implementation.
@@ -217,7 +214,8 @@ pub unsafe fn create_native_font(
 /// # Safety
 /// Console, command and its viewport remain live through the callback.
 pub(crate) unsafe fn exec_command_with<E>(
-    console: *mut UConsole, command: *const c_void,
+    console: *mut UConsole,
+    command: *const c_void,
     exec: impl FnOnce(*mut c_void, *const c_void, *mut c_void) -> Result<i32, E>,
 ) -> Result<i32, E> {
     unsafe { exec((*console).viewport.cast(), command, console.cast()) }
@@ -236,7 +234,9 @@ pub(crate) fn save_time_demo_with<E>(
 /// # Safety
 /// Console, font name and its viewport remain live through the callback.
 pub(crate) unsafe fn create_native_font_with<E>(
-    console: *mut UConsole, name: *const c_void, height: i32,
+    console: *mut UConsole,
+    name: *const c_void,
+    height: i32,
     create: impl FnOnce(*mut c_void, *const c_void, i32) -> Result<*mut c_void, E>,
 ) -> Result<*mut c_void, E> {
     unsafe { create((*console).viewport.cast(), name, height) }
@@ -331,11 +331,7 @@ pub unsafe fn post_render(console: *mut UConsole, frame: *mut FSceneNode) {
 ///
 /// # Safety
 /// Both pointers must identify live Console and scene-frame records.
-pub unsafe fn post_render_with(
-    console: *mut UConsole,
-    frame: *mut FSceneNode,
-    saved_frame: &FSceneNode,
-) {
+pub unsafe fn post_render_with(console: *mut UConsole, frame: *mut FSceneNode, saved_frame: &FSceneNode) {
     unsafe {
         *frame = *saved_frame;
         (*console).frame_x = (*frame).x as f32;

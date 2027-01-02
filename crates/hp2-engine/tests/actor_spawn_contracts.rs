@@ -12,14 +12,7 @@ struct Harness {
 
 impl Harness {
     fn new(spawned: *mut c_void) -> Self {
-        Self {
-            events: [0; 8],
-            event_count: 0,
-            fail_at: 0,
-            spawned,
-            destroyed: 0x8000_0001,
-            observed: [0; 7],
-        }
+        Self { events: [0; 8], event_count: 0, fail_at: 0, spawned, destroyed: 0x8000_0001, observed: [0; 7] }
     }
 
     fn events(&self) -> &[u8] {
@@ -34,11 +27,7 @@ unsafe fn record(context: *mut c_void, event: u8) -> i32 {
     if harness.fail_at == event { 19 } else { 0 }
 }
 
-unsafe extern "C" fn trace_class(
-    context: *mut c_void,
-    class: *mut c_void,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn trace_class(context: *mut c_void, class: *mut c_void, actor: *mut c_void) -> i32 {
     let status = unsafe { record(context, 1) };
     let harness = unsafe { &mut *(context.cast::<Harness>()) };
     harness.observed[0] = class as usize;
@@ -46,11 +35,7 @@ unsafe extern "C" fn trace_class(
     status
 }
 
-unsafe extern "C" fn trace_request(
-    context: *mut c_void,
-    class: *mut c_void,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn trace_request(context: *mut c_void, class: *mut c_void, actor: *mut c_void) -> i32 {
     let status = unsafe { record(context, 2) };
     let harness = unsafe { &mut *(context.cast::<Harness>()) };
     harness.observed[0] = class as usize;
@@ -82,11 +67,7 @@ unsafe extern "C" fn spawn(
     status
 }
 
-unsafe extern "C" fn trace_result(
-    context: *mut c_void,
-    actor: *mut c_void,
-    spawned: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn trace_result(context: *mut c_void, actor: *mut c_void, spawned: *mut c_void) -> i32 {
     let status = unsafe { record(context, 4) };
     let harness = unsafe { &mut *(context.cast::<Harness>()) };
     harness.observed[0] = actor as usize;
@@ -94,11 +75,7 @@ unsafe extern "C" fn trace_result(
     status
 }
 
-unsafe extern "C" fn trace_published(
-    context: *mut c_void,
-    actor: *mut c_void,
-    spawned: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn trace_published(context: *mut c_void, actor: *mut c_void, spawned: *mut c_void) -> i32 {
     let status = unsafe { record(context, 5) };
     let harness = unsafe { &mut *(context.cast::<Harness>()) };
     harness.observed[0] = actor as usize;
@@ -106,11 +83,7 @@ unsafe extern "C" fn trace_published(
     status
 }
 
-unsafe extern "C" fn set_tag(
-    context: *mut c_void,
-    spawned: *mut c_void,
-    name: *const c_void,
-) -> i32 {
+unsafe extern "C" fn set_tag(context: *mut c_void, spawned: *mut c_void, name: *const c_void) -> i32 {
     let status = unsafe { record(context, 6) };
     let harness = unsafe { &mut *(context.cast::<Harness>()) };
     harness.observed[0] = spawned as usize;
@@ -173,15 +146,7 @@ fn spawn_preserves_optional_defaults_and_applies_tag_after_publication() {
     assert_eq!(out, spawned.cast());
     assert_eq!(
         harness.observed,
-        [
-            spawned as usize,
-            name as usize,
-            0,
-            location as usize,
-            rotation as usize,
-            0,
-            0
-        ]
+        [spawned as usize, name as usize, 0, location as usize, rotation as usize, 0, 0]
     );
 }
 

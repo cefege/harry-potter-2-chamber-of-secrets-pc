@@ -35,10 +35,7 @@ fn actor_handle(rec: &ActorRec) -> *mut c_void {
 }
 
 fn actor_lookup(m: &Mock, actor: *mut c_void) -> &ActorRec {
-    m.actors
-        .iter()
-        .find(|a| std::ptr::eq(actor_handle(a), actor))
-        .expect("actor handle installed")
+    m.actors.iter().find(|a| std::ptr::eq(actor_handle(a), actor)).expect("actor handle installed")
 }
 
 struct Ar {
@@ -77,10 +74,7 @@ fn install(m: Mock) {
 }
 
 fn take() -> Mock {
-    MOCK.lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take()
-        .expect("mock installed")
+    MOCK.lock().unwrap_or_else(|e| e.into_inner()).take().expect("mock installed")
 }
 
 fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
@@ -178,11 +172,7 @@ unsafe fn archive_writer_create(path: *const u32) -> *mut c_void {
     let path = to_s(&unsafe { read_z(path) });
     with(|m| {
         rec(m, format!("archive_writer_create\t{path}"));
-        m.ars.push(Ar {
-            writer: true,
-            buf: Vec::new(),
-            pos: 0,
-        });
+        m.ars.push(Ar { writer: true, buf: Vec::new(), pos: 0 });
         m.ars.len() as *mut c_void
     })
 }
@@ -195,11 +185,7 @@ unsafe fn archive_reader_create(path: *const u32) -> *mut c_void {
             return std::ptr::null_mut();
         }
         let buf = m.pa_in.clone();
-        m.ars.push(Ar {
-            writer: false,
-            buf,
-            pos: 0,
-        });
+        m.ars.push(Ar { writer: false, buf, pos: 0 });
         m.ars.len() as *mut c_void
     })
 }
@@ -326,9 +312,7 @@ unsafe fn debugf(name: i32, msg: *const u32) {
 /// Escapes `\n`, `\r`, `\t` only, as the fixture writer does. Backslashes are
 /// left alone so `Save\/cache` stays literal.
 fn escape_fixture(s: &str) -> String {
-    s.replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t")
+    s.replace('\n', "\\n").replace('\r', "\\r").replace('\t', "\\t")
 }
 
 #[derive(Default)]
@@ -354,24 +338,15 @@ unsafe extern "C" fn checked_build_filenames(context: *mut c_void, map_name: *co
     }
     let n = leaf.find("unr").unwrap() as i32 - 1;
     let stem: String = leaf.chars().take(n.max(0) as usize).collect();
-    let names = [
-        leaf.clone(),
-        format!("Maps\\/{leaf}"),
-        format!("Save\\/cache/{stem}_pa.usa"),
-    ];
+    let names = [leaf.clone(), format!("Maps\\/{leaf}"), format!("Save\\/cache/{stem}_pa.usa")];
     for (i, name) in names.iter().enumerate() {
         unsafe {
-            (*(context as *mut PersistContext)).names[i] =
-                t(name).into_iter().chain(Some(0)).collect();
+            (*(context as *mut PersistContext)).names[i] = t(name).into_iter().chain(Some(0)).collect();
         }
     }
     0
 }
-unsafe extern "C" fn checked_filename(
-    context: *mut c_void,
-    index: i32,
-    out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_filename(context: *mut c_void, index: i32, out: *mut *const u32) -> i32 {
     unsafe {
         *out = (*(context as *const PersistContext)).names[index as usize].as_ptr();
     }
@@ -396,11 +371,7 @@ unsafe extern "C" fn checked_level_actors_num(level: *mut c_void, out: *mut i32)
     }
     0
 }
-unsafe extern "C" fn checked_level_actor_at(
-    level: *mut c_void,
-    index: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_level_actor_at(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = level_actor_at(level, index);
     }
@@ -424,11 +395,7 @@ unsafe extern "C" fn checked_save_array_num(context: *mut c_void, out: *mut i32)
     }
     0
 }
-unsafe extern "C" fn checked_save_array_at(
-    context: *mut c_void,
-    index: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_save_array_at(context: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = (&(*(context as *const PersistContext)).save)[index as usize];
     }
@@ -440,11 +407,7 @@ unsafe extern "C" fn checked_save_array_empty(context: *mut c_void) -> i32 {
     }
     0
 }
-unsafe extern "C" fn checked_load_map_add(
-    context: *mut c_void,
-    name: *const u32,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_load_map_add(context: *mut c_void, name: *const u32, actor: *mut c_void) -> i32 {
     unsafe {
         load_map_add(context_map(context), name, actor);
     }
@@ -492,10 +455,7 @@ unsafe extern "C" fn checked_load_map_iter_valid(iterator: *mut c_void, out: *mu
     }
     0
 }
-unsafe extern "C" fn checked_load_map_iter_value(
-    iterator: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_load_map_iter_value(iterator: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = load_map_iter_value(iterator);
     }
@@ -565,10 +525,7 @@ unsafe extern "C" fn checked_archive_serialize_int(archive: *mut c_void, value: 
     }
     0
 }
-unsafe extern "C" fn checked_archive_serialize_sqword(
-    archive: *mut c_void,
-    value: *mut i64,
-) -> i32 {
+unsafe extern "C" fn checked_archive_serialize_sqword(archive: *mut c_void, value: *mut i64) -> i32 {
     unsafe {
         archive_serialize_sqword(archive, value);
     }
@@ -586,10 +543,7 @@ unsafe extern "C" fn checked_file_manager_global_time(path: *const u32, out: *mu
     }
     0
 }
-unsafe extern "C" fn checked_actor_serialize_persistence(
-    archive: *mut c_void,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_actor_serialize_persistence(archive: *mut c_void, actor: *mut c_void) -> i32 {
     unsafe {
         actor_serialize_persistence(archive, actor);
     }
@@ -604,35 +558,99 @@ unsafe extern "C" fn checked_actor_destroy(level: *mut c_void, actor: *mut c_voi
 unsafe extern "C" fn checked_debug_log(context: *mut c_void, message: i32) -> i32 {
     let c = unsafe { &*(context as *const PersistContext) };
     let message = match message {
-        0 => (0, format!("*** Could not Save Persistent Actor file {}, CreateFileWriter had an error!!!!.", to_s(&c.names[2][..c.names[2].len()-1]))),
-        1 => (0, format!("*** Starting to Save Persistent Actors for map {}", to_s(&c.names[0][..c.names[0].len()-1]))),
+        0 => (
+            0,
+            format!(
+                "*** Could not Save Persistent Actor file {}, CreateFileWriter had an error!!!!.",
+                to_s(&c.names[2][..c.names[2].len() - 1])
+            ),
+        ),
+        1 => (
+            0,
+            format!(
+                "*** Starting to Save Persistent Actors for map {}",
+                to_s(&c.names[0][..c.names[0].len() - 1])
+            ),
+        ),
         2 => (1, "ULevelBase::SavePersistentActors ERROR: Saving map PA file identifier!".to_owned()),
         3 => (1, "ULevelBase::SavePersistentActors ERROR: Saving map name as UTF-16LE!".to_owned()),
-        4 => (1, "ULevelBase::SavePersistentActors ERROR: Saving map FileSize that this PA file is for!".to_owned()),
-        5 => (1, "ULevelBase::SavePersistentActors ERROR: Saving map FileTime that this PA file is for!".to_owned()),
+        4 => (
+            1,
+            "ULevelBase::SavePersistentActors ERROR: Saving map FileSize that this PA file is for!"
+                .to_owned(),
+        ),
+        5 => (
+            1,
+            "ULevelBase::SavePersistentActors ERROR: Saving map FileTime that this PA file is for!"
+                .to_owned(),
+        ),
         6 => (1, "ULevelBase::SavePersistentActors ERROR: Saving Number of persistent Actors!".to_owned()),
         7 => (1, "ULevelBase::SavePersistentActors ERROR: Saving actor name as UTF-16LE!".to_owned()),
         8 => (1, "ULevelBase::SavePersistentActors ERROR: Saving temp size of taggedProperties!".to_owned()),
         9 => (1, "ULevelBase::SavePersistentActors ERROR: Saving tagged properties of actor!".to_owned()),
         10 => (1, "ULevelBase::SavePersistentActors ERROR: Saving real size of taggedProperties!".to_owned()),
         11 => (1, "ULevelBase::SavePersistentActors ERROR: Saving EOF token as UTF-16LE!".to_owned()),
-        12 => (0, format!("*** Finished Saving Persistent Actors for map {}", to_s(&c.names[0][..c.names[0].len()-1]))),
-        13 => (0, format!("*** Could not load Persistent Actor file {} (file is probably missing).", to_s(&c.names[2][..c.names[2].len()-1]))),
-        14 => (0, format!("*** Starting to Load Persistent Actors for map {}", to_s(&c.names[0][..c.names[0].len()-1]))),
-        15 => (1, "ULevelBase::LoadPersistentActors ERROR: Invalid or truncated PA file identifier!".to_owned()),
+        12 => (
+            0,
+            format!(
+                "*** Finished Saving Persistent Actors for map {}",
+                to_s(&c.names[0][..c.names[0].len() - 1])
+            ),
+        ),
+        13 => (
+            0,
+            format!(
+                "*** Could not load Persistent Actor file {} (file is probably missing).",
+                to_s(&c.names[2][..c.names[2].len() - 1])
+            ),
+        ),
+        14 => (
+            0,
+            format!(
+                "*** Starting to Load Persistent Actors for map {}",
+                to_s(&c.names[0][..c.names[0].len() - 1])
+            ),
+        ),
+        15 => {
+            (1, "ULevelBase::LoadPersistentActors ERROR: Invalid or truncated PA file identifier!".to_owned())
+        }
         16 => (1, "ULevelBase::LoadPersistentActors ERROR: Invalid map name UTF-16LE string!".to_owned()),
         17 => (1, "ULevelBase::LoadPersistentActors ERROR: FinalMapName != Saved map name!".to_owned()),
-        18 => (1, "ULevelBase::LoadPersistentActors ERROR: Loading map FileSize that this PA file is for!".to_owned()),
-        19 => (1, "ULevelBase::LoadPersistentActors ERROR: Saving map FileTime that this PA file is for!".to_owned()),
-        20 => (1, "ULevelBase::LoadPersistentActors ERROR: Loading total number of persistent actors!".to_owned()),
+        18 => (
+            1,
+            "ULevelBase::LoadPersistentActors ERROR: Loading map FileSize that this PA file is for!"
+                .to_owned(),
+        ),
+        19 => (
+            1,
+            "ULevelBase::LoadPersistentActors ERROR: Saving map FileTime that this PA file is for!"
+                .to_owned(),
+        ),
+        20 => (
+            1,
+            "ULevelBase::LoadPersistentActors ERROR: Loading total number of persistent actors!".to_owned(),
+        ),
         21 => (1, "ULevelBase::LoadPersistentActors ERROR: Invalid actor name UTF-16LE string!".to_owned()),
         22 => (1, "ULevelBase::LoadPersistentActors ERROR: Loading size of tagged properties!".to_owned()),
-        23 => (0, format!("*** Actor is NOT in level {} but is in pa file {}! \n. ", to_s(&c.names[0][..c.names[0].len()-1]), to_s(&c.names[2][..c.names[2].len()-1]))),
+        23 => (
+            0,
+            format!(
+                "*** Actor is NOT in level {} but is in pa file {}! \n. ",
+                to_s(&c.names[0][..c.names[0].len() - 1]),
+                to_s(&c.names[2][..c.names[2].len() - 1])
+            ),
+        ),
         24 => (1, "Level actor's name != persistent actor's name!!!!!".to_owned()),
         25 => (1, "ULevelBase::LoadPersistentActors ERROR: Loading tagged properties!".to_owned()),
         26 => (1, "ULevelBase::LoadPersistentActors ERROR: Invalid EOF UTF-16LE string!".to_owned()),
         27 => (1, "The EOF token is corrupt in the persistent actor file!!!!!".to_owned()),
-        28 => (0, format!("*** Finished Loading Persistent Actors for map {}", to_s(&c.names[0][..c.names[0].len()-1]))),
+        28 => (
+            0,
+            format!(
+                "*** Finished Loading Persistent Actors for map {}",
+                to_s(&c.names[0][..c.names[0].len() - 1])
+            ),
+        ),
         _ => panic!("invalid persistence log"),
     };
     let text: Vec<u32> = t(&message.1).into_iter().chain(Some(0)).collect();
@@ -707,11 +725,7 @@ fn parse(text: &str) -> Vec<Scenario> {
                 ret: None,
                 saved: None,
             }),
-            "input" => out
-                .last_mut()
-                .unwrap()
-                .inputs
-                .push(f[1..].iter().map(|s| s.to_string()).collect()),
+            "input" => out.last_mut().unwrap().inputs.push(f[1..].iter().map(|s| s.to_string()).collect()),
             "=>" => {
                 let sc = out.last_mut().unwrap();
                 if sc.name.starts_with("persist.") {
@@ -726,16 +740,11 @@ fn parse(text: &str) -> Vec<Scenario> {
 }
 
 fn decode_hex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2)
-        .map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap())
-        .collect()
+    (0..s.len() / 2).map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).unwrap()).collect()
 }
 
 fn run(sc: &Scenario) {
-    let mut m = Mock {
-        file_size: -1,
-        ..Mock::default()
-    };
+    let mut m = Mock { file_size: -1, ..Mock::default() };
     let mut map_name = String::new();
     for inp in &sc.inputs {
         match inp[0].as_str() {
@@ -771,10 +780,7 @@ fn run(sc: &Scenario) {
         m.maps.push(Vec::new());
         m.maps.len()
     });
-    let mut context = PersistContext {
-        map: map_index,
-        ..Default::default()
-    };
+    let mut context = PersistContext { map: map_index, ..Default::default() };
     let context = &mut context as *mut PersistContext as *mut c_void;
     let ret = unsafe {
         if sc.name.starts_with("persist.save_") {
@@ -787,19 +793,9 @@ fn run(sc: &Scenario) {
     let m = take();
 
     assert_eq!(m.trace, sc.trace, "scenario {}: trace", sc.name);
-    assert_eq!(
-        ret as i32,
-        sc.ret.expect("scenario has =>"),
-        "scenario {}: return",
-        sc.name
-    );
+    assert_eq!(ret as i32, sc.ret.expect("scenario has =>"), "scenario {}: return", sc.name);
     if let Some(n) = sc.saved {
-        assert_eq!(
-            m.last_close_size,
-            Some(n),
-            "scenario {}: saved bytes",
-            sc.name
-        );
+        assert_eq!(m.last_close_size, Some(n), "scenario {}: saved bytes", sc.name);
     }
 }
 
@@ -833,11 +829,7 @@ fn persist_scenarios_replay() {
         run(sc);
         ran += 1;
     }
-    assert_eq!(
-        ran,
-        EXPECTED.len(),
-        "expected 11 persist scenarios in the fixture"
-    );
+    assert_eq!(ran, EXPECTED.len(), "expected 11 persist scenarios in the fixture");
     checked_fault_matrix();
 }
 
@@ -890,11 +882,7 @@ unsafe extern "C" fn fault_level_actors_num(level: *mut c_void, out: *mut i32) -
     }
     unsafe { checked_level_actors_num(level, out) }
 }
-unsafe extern "C" fn fault_level_actor_at(
-    level: *mut c_void,
-    index: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn fault_level_actor_at(level: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -918,11 +906,7 @@ unsafe extern "C" fn fault_save_array_num(context: *mut c_void, out: *mut i32) -
     }
     unsafe { checked_save_array_num(context, out) }
 }
-unsafe extern "C" fn fault_save_array_at(
-    context: *mut c_void,
-    index: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn fault_save_array_at(context: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -934,11 +918,7 @@ unsafe extern "C" fn fault_save_array_empty(context: *mut c_void) -> i32 {
     }
     unsafe { checked_save_array_empty(context) }
 }
-unsafe extern "C" fn fault_load_map_add(
-    context: *mut c_void,
-    name: *const u32,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn fault_load_map_add(context: *mut c_void, name: *const u32, actor: *mut c_void) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -982,10 +962,7 @@ unsafe extern "C" fn fault_load_map_iter_valid(iterator: *mut c_void, out: *mut 
     }
     unsafe { checked_load_map_iter_valid(iterator, out) }
 }
-unsafe extern "C" fn fault_load_map_iter_value(
-    iterator: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn fault_load_map_iter_value(iterator: *mut c_void, out: *mut *mut c_void) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -1039,11 +1016,7 @@ unsafe extern "C" fn fault_archive_get_error(archive: *mut c_void, out: *mut i32
     }
     unsafe { checked_archive_get_error(archive, out) }
 }
-unsafe extern "C" fn fault_archive_serialize_bytes(
-    archive: *mut c_void,
-    data: *mut c_void,
-    len: i32,
-) -> i32 {
+unsafe extern "C" fn fault_archive_serialize_bytes(archive: *mut c_void, data: *mut c_void, len: i32) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -1073,10 +1046,7 @@ unsafe extern "C" fn fault_file_manager_global_time(path: *const u32, out: *mut 
     }
     unsafe { checked_file_manager_global_time(path, out) }
 }
-unsafe extern "C" fn fault_actor_serialize_persistence(
-    archive: *mut c_void,
-    actor: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn fault_actor_serialize_persistence(archive: *mut c_void, actor: *mut c_void) -> i32 {
     if fail_next() {
         return 1;
     }
@@ -1140,10 +1110,8 @@ fn checked_fault_matrix() {
         let mut fault = 0;
         loop {
             let zname = |s: &str| t(s).into_iter().chain(Some(0)).collect();
-            let actors = vec![
-                new_actor_rec(1, zname("Actor01"), true),
-                new_actor_rec(2, zname("Actor02"), true),
-            ];
+            let actors =
+                vec![new_actor_rec(1, zname("Actor01"), true), new_actor_rec(2, zname("Actor02"), true)];
             let level = actors.iter().map(|a| actor_handle(a) as usize).collect();
             install(Mock {
                 actors,
@@ -1160,10 +1128,7 @@ fn checked_fault_matrix() {
                     m.level.push(actor_handle(m.actors.last().unwrap()) as usize);
                 });
             }
-            let mut context = PersistContext {
-                map: 1,
-                ..Default::default()
-            };
+            let mut context = PersistContext { map: 1, ..Default::default() };
             let context = &mut context as *mut PersistContext as *mut c_void;
             let services = fault_services();
             let name: Vec<u32> = zname("Fixture");

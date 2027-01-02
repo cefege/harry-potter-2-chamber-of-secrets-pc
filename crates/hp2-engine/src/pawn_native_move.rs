@@ -42,8 +42,7 @@ use std::ptr;
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, AInventory, ALevelInfo, ANavigationPoint, APawn, AZoneInfo, FStateFrame, ULevel,
-    UObject,
+    AActor, AInventory, ALevelInfo, ANavigationPoint, APawn, AZoneInfo, FStateFrame, ULevel, UObject,
 };
 use hp2_core::unix_clock;
 
@@ -186,9 +185,7 @@ unsafe fn set_latent(pawn: *mut APawn, latent: i32) -> PawnResult<()> {
 /// # Safety
 /// `pawn` must point to a live `APawn`.
 unsafe fn rotate_focus(sense: &pawn_sense::Hp2PawnSenseServices, pawn: *mut APawn) -> PawnResult<i32> {
-    unsafe {
-        pawn_sense::rotate_toward(sense, pawn, (*pawn).focus)
-    }
+    unsafe { pawn_sense::rotate_toward(sense, pawn, (*pawn).focus) }
 }
 
 /// `moveToward(Destination)`. Passes the live `Destination` field, as the C++ passes it by reference.
@@ -196,13 +193,7 @@ unsafe fn rotate_focus(sense: &pawn_sense::Hp2PawnSenseServices, pawn: *mut APaw
 /// # Safety
 /// `pawn` must point to a live `APawn`.
 unsafe fn move_destination(sense: &pawn_sense::Hp2PawnSenseServices, pawn: *mut APawn) -> PawnResult<i32> {
-    unsafe {
-        pawn_sense::move_toward(
-            sense,
-            pawn,
-            &raw const (*pawn).destination,
-        )
-    }
+    unsafe { pawn_sense::move_toward(sense, pawn, &raw const (*pawn).destination) }
 }
 
 /// `DesiredSpeed = bIsPlayer ? MaxDesiredSpeed : 0.8f*MaxDesiredSpeed` for the
@@ -212,11 +203,7 @@ unsafe fn move_destination(sense: &pawn_sense::Hp2PawnSenseServices, pawn: *mut 
 /// `pawn` must point to a live `APawn`.
 unsafe fn strafe_desired_speed(pawn: *mut APawn) -> f32 {
     unsafe {
-        if (*pawn).b_is_player() {
-            (*pawn).max_desired_speed
-        } else {
-            0.8_f32 * (*pawn).max_desired_speed
-        }
+        if (*pawn).b_is_player() { (*pawn).max_desired_speed } else { 0.8_f32 * (*pawn).max_desired_speed }
     }
 }
 
@@ -357,7 +344,15 @@ pub unsafe fn actor_reachable(
     pawn: *mut APawn,
     actor: *mut c_void,
 ) -> PawnResult<u32> {
-    unsafe { actor_reachable_with(svc, route::published_services()?, pawn_reach::published_services()?, pawn, actor) }
+    unsafe {
+        actor_reachable_with(
+            svc,
+            route::published_services()?,
+            pawn_reach::published_services()?,
+            pawn,
+            actor,
+        )
+    }
 }
 
 /// Shared script reachability policy with graph-owned route/reach services.
@@ -391,18 +386,12 @@ pub unsafe fn actor_reachable_with(
             let move_target = (*pawn).move_target;
             if !move_target.is_null()
                 && native_value!(svc.is_a, move_target, CLASS_NAVIGATION_POINT) != 0
-                && abs_f(location_of(move_target).z - (*pawn).base.location.z)
-                    < (*pawn).base.collision_height
+                && abs_f(location_of(move_target).z - (*pawn).base.location.z) < (*pawn).base.collision_height
                 && planar_dist_sq(pawn, location_of(move_target)) < max_dist_sq
             {
                 on_path = true;
                 if move_target == actor
-                    || route::can_move_to(
-                        route,
-                        pawn,
-                        move_target.cast(),
-                        actor.cast(),
-                    )? != 0
+                    || route::can_move_to(route, pawn, move_target.cast(), actor.cast())? != 0
                 {
                     return Ok(1);
                 }
@@ -414,20 +403,11 @@ pub unsafe fn actor_reachable_with(
                     && planar_dist_sq(pawn, nav_location) < max_dist_sq
                 {
                     on_path = true;
-                    if nav == actor
-                        || route::can_move_to(
-                            route,
-                            pawn,
-                            nav.cast(),
-                            actor.cast(),
-                        )? != 0
-                    {
+                    if nav == actor || route::can_move_to(route, pawn, nav.cast(), actor.cast())? != 0 {
                         return Ok(1);
                     }
                 }
-                nav = (*nav.cast::<ANavigationPoint>())
-                    .next_navigation_point
-                    .cast::<c_void>();
+                nav = (*nav.cast::<ANavigationPoint>()).next_navigation_point.cast::<c_void>();
             }
             if on_path && (*pawn).base.physics != PHYS_FLYING {
                 return Ok(0);
@@ -436,12 +416,7 @@ pub unsafe fn actor_reachable_with(
         if !real_actor.is_null() {
             actor = real_actor;
         }
-        Ok(pawn_reach::actor_reachable(
-            reach,
-            pawn,
-            actor.cast(),
-            0,
-        )? as u32)
+        Ok(pawn_reach::actor_reachable(reach, pawn, actor.cast(), 0)? as u32)
     }
 }
 
@@ -458,7 +433,17 @@ pub unsafe fn find_path_to(
     single: i32,
     clear: i32,
 ) -> PawnResult<*mut c_void> {
-    unsafe { find_path_to_with(svc, route::published_services()?, pawn_sense::published_services()?, pawn, point, single, clear) }
+    unsafe {
+        find_path_to_with(
+            svc,
+            route::published_services()?,
+            pawn_sense::published_services()?,
+            pawn,
+            point,
+            single,
+            clear,
+        )
+    }
 }
 
 /// Shared path policy supplied by the active graph rather than process globals.
@@ -476,19 +461,8 @@ pub unsafe fn find_path_to_with(
 ) -> PawnResult<*mut c_void> {
     unsafe {
         let mut new_path: *mut AActor = ptr::null_mut();
-        let found = route::find_path_to(
-            route,
-            pawn,
-            *point.cast::<FVector>(),
-            single,
-            &mut new_path,
-            clear,
-        )?;
-        let best = if found != 0 {
-            new_path.cast::<c_void>()
-        } else {
-            ptr::null_mut()
-        };
+        let found = route::find_path_to(route, pawn, *point.cast::<FVector>(), single, &mut new_path, clear)?;
+        let best = if found != 0 { new_path.cast::<c_void>() } else { ptr::null_mut() };
         settle_best_path(svc, sense, pawn, best)
     }
 }
@@ -506,7 +480,17 @@ pub unsafe fn find_path_toward(
     single: i32,
     clear: i32,
 ) -> PawnResult<*mut c_void> {
-    unsafe { find_path_toward_with(svc, route::published_services()?, pawn_sense::published_services()?, pawn, goal, single, clear) }
+    unsafe {
+        find_path_toward_with(
+            svc,
+            route::published_services()?,
+            pawn_sense::published_services()?,
+            pawn,
+            goal,
+            single,
+            clear,
+        )
+    }
 }
 
 /// Shared goal-path policy with graph-owned services.
@@ -524,19 +508,8 @@ pub unsafe fn find_path_toward_with(
 ) -> PawnResult<*mut c_void> {
     unsafe {
         let mut new_path: *mut AActor = ptr::null_mut();
-        let found = route::find_path_toward(
-            route,
-            pawn,
-            goal.cast(),
-            single,
-            &mut new_path,
-            clear,
-        )?;
-        let best = if found != 0 {
-            new_path.cast::<c_void>()
-        } else {
-            ptr::null_mut()
-        };
+        let found = route::find_path_toward(route, pawn, goal.cast(), single, &mut new_path, clear)?;
+        let best = if found != 0 { new_path.cast::<c_void>() } else { ptr::null_mut() };
         settle_best_path(svc, sense, pawn, best)
     }
 }
@@ -559,7 +532,9 @@ pub unsafe fn find_random_dest(
 /// # Safety
 /// Pawn and its navigation world remain live through synchronous callbacks.
 pub unsafe fn find_random_dest_with(
-    s: &crate::route::Hp2RouteServices, pawn: *mut APawn, clear: i32,
+    s: &crate::route::Hp2RouteServices,
+    pawn: *mut APawn,
+    clear: i32,
 ) -> PawnResult<*mut c_void> {
     unsafe {
         if clear != 0 {
@@ -573,7 +548,6 @@ pub unsafe fn find_random_dest_with(
         })
     }
 }
-
 
 /// `AActor::execMakeNoise` body: `CheckNoiseHearing` unless the level runs as a client.
 ///
@@ -598,7 +572,11 @@ pub unsafe fn make_noise_with(
 ///
 /// # Safety
 /// `actor` must point to a live `AActor`.
-unsafe fn check_noise_hearing(sense: &pawn_sense::Hp2PawnSenseServices, actor: *mut c_void, loudness: f32) -> PawnResult<()> {
+unsafe fn check_noise_hearing(
+    sense: &pawn_sense::Hp2PawnSenseServices,
+    actor: *mut c_void,
+    loudness: f32,
+) -> PawnResult<()> {
     unsafe {
         let this = actor.cast::<AActor>();
         if (*this).instigator.is_null() {
@@ -751,7 +729,6 @@ pub unsafe fn poll_move_toward_with(
     }
     Ok(())
 }
-
 
 /// `APawn::execStrafeTo` body after `P_GET_VECTOR` x2.
 ///
@@ -914,7 +891,10 @@ pub unsafe fn turn_to_with(
 ///
 /// # Safety
 /// `pawn` must point to a live `APawn`.
-pub unsafe fn poll_turn_to_with(sense: &pawn_sense::Hp2PawnSenseServices, pawn: *mut APawn) -> PawnResult<()> {
+pub unsafe fn poll_turn_to_with(
+    sense: &pawn_sense::Hp2PawnSenseServices,
+    pawn: *mut APawn,
+) -> PawnResult<()> {
     unsafe {
         accelerate_if_airborne(pawn)?;
         if rotate_focus(sense, pawn)? != 0 {
@@ -939,12 +919,8 @@ pub unsafe fn show_self(svc: &Hp2PawnNativeMoveServices, pawn: *mut APawn) -> Pa
             if other != pawn
                 && (*other).sight_counter < 0.0
                 && native_value!(svc.is_probing, raw_other, NAME_SEE_PLAYER) != 0
-                && pawn_sense::line_of_sight_to(
-                    pawn_sense::published_services()?,
-                    other,
-                    pawn.cast(),
-                    1,
-                )? != 0
+                && pawn_sense::line_of_sight_to(pawn_sense::published_services()?, other, pawn.cast(), 1)?
+                    != 0
             {
                 checked((svc.event_see_player)(raw_other, raw_pawn))?;
             }
@@ -963,7 +939,13 @@ pub unsafe fn make_noise(_: &Hp2PawnNativeMoveServices, actor: *mut c_void, loud
 }
 /// # Safety
 /// Pawn/world/state-frame and referenced event objects remain live.
-pub unsafe fn move_to(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn, dest: FVector, speed: f32, latent: i32) -> PawnResult<()> {
+pub unsafe fn move_to(
+    _: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    dest: FVector,
+    speed: f32,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { move_to_with(pawn_sense::published_services()?, pawn, dest, speed, latent) }
 }
 /// # Safety
@@ -973,7 +955,13 @@ pub unsafe fn poll_destination(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn) 
 }
 /// # Safety
 /// Pawn/goal/world/state-frame remain live.
-pub unsafe fn move_toward(svc: &Hp2PawnNativeMoveServices, pawn: *mut APawn, goal: *mut c_void, speed: f32, latent: i32) -> PawnResult<()> {
+pub unsafe fn move_toward(
+    svc: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    goal: *mut c_void,
+    speed: f32,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { move_toward_with(svc, pawn_sense::published_services()?, pawn, goal, speed, latent) }
 }
 /// # Safety
@@ -983,12 +971,24 @@ pub unsafe fn poll_move_toward(svc: &Hp2PawnNativeMoveServices, pawn: *mut APawn
 }
 /// # Safety
 /// Pawn/world/state-frame remain live.
-pub unsafe fn strafe_to(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn, dest: FVector, focal: FVector, latent: i32) -> PawnResult<()> {
+pub unsafe fn strafe_to(
+    _: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    dest: FVector,
+    focal: FVector,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { strafe_to_with(pawn_sense::published_services()?, pawn, dest, focal, latent) }
 }
 /// # Safety
 /// Pawn/goal/world/state-frame remain live.
-pub unsafe fn strafe_facing(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn, dest: FVector, goal: *mut c_void, latent: i32) -> PawnResult<()> {
+pub unsafe fn strafe_facing(
+    _: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    dest: FVector,
+    goal: *mut c_void,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { strafe_facing_with(pawn_sense::published_services()?, pawn, dest, goal, latent) }
 }
 /// # Safety
@@ -998,7 +998,12 @@ pub unsafe fn poll_strafe_facing(svc: &Hp2PawnNativeMoveServices, pawn: *mut APa
 }
 /// # Safety
 /// Pawn/goal/world/state-frame remain live.
-pub unsafe fn turn_toward(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn, goal: *mut c_void, latent: i32) -> PawnResult<()> {
+pub unsafe fn turn_toward(
+    _: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    goal: *mut c_void,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { turn_toward_with(pawn_sense::published_services()?, pawn, goal, latent) }
 }
 /// # Safety
@@ -1008,7 +1013,12 @@ pub unsafe fn poll_turn_toward(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn) 
 }
 /// # Safety
 /// Pawn/world/state-frame remain live.
-pub unsafe fn turn_to(_: &Hp2PawnNativeMoveServices, pawn: *mut APawn, focal: FVector, latent: i32) -> PawnResult<()> {
+pub unsafe fn turn_to(
+    _: &Hp2PawnNativeMoveServices,
+    pawn: *mut APawn,
+    focal: FVector,
+    latent: i32,
+) -> PawnResult<()> {
     unsafe { turn_to_with(pawn_sense::published_services()?, pawn, focal, latent) }
 }
 /// # Safety

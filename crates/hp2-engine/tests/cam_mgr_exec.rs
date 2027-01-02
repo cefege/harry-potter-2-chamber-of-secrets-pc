@@ -26,15 +26,8 @@ const RD_STRIDE: usize = 0x100;
 const RD_COUNT: usize = 3;
 
 /// Command table from the fixture header (`cmd=` indexes into this).
-const CMDS: [&str; 7] = [
-    "BRIGHTNESS",
-    "brightness",
-    "BRIGHTNESS now",
-    "  BRIGHTNESS",
-    "BRIGHTNESSX",
-    "NOPE",
-    "",
-];
+const CMDS: [&str; 7] =
+    ["BRIGHTNESS", "brightness", "BRIGHTNESS now", "  BRIGHTNESS", "BRIGHTNESSX", "NOPE", ""];
 
 #[derive(Default)]
 struct Mock {
@@ -56,11 +49,7 @@ fn with<R>(f: impl FnOnce(&mut Mock) -> R) -> R {
 fn take_trace() -> String {
     with(|m| {
         let t = std::mem::take(&mut m.trace);
-        if t.is_empty() {
-            "-".to_owned()
-        } else {
-            t.join(",")
-        }
+        if t.is_empty() { "-".to_owned() } else { t.join(",") }
     })
 }
 
@@ -115,13 +104,7 @@ unsafe extern "C" fn m_viewports_num(_client: *mut c_void) -> i32 {
 }
 
 unsafe extern "C" fn m_viewport0_actor(_client: *mut c_void) -> *mut c_void {
-    with(|m| {
-        if m.act {
-            ACTOR as *mut c_void
-        } else {
-            std::ptr::null_mut()
-        }
-    })
+    with(|m| if m.act { ACTOR as *mut c_void } else { std::ptr::null_mut() })
 }
 
 unsafe extern "C" fn m_brightness_message(client: *mut c_void, level: i32) {
@@ -184,15 +167,11 @@ fn services() -> CamMgrServices {
 
 /// NUL-terminated wide copy of a command string (`TCHAR` is `wchar_t`).
 fn wide(s: &str) -> Vec<TChar> {
-    s.chars()
-        .map(|c| c as u32 as TChar)
-        .chain(std::iter::once(0))
-        .collect()
+    s.chars().map(|c| c as u32 as TChar).chain(std::iter::once(0)).collect()
 }
 
 fn field<'a>(tok: &'a str, key: &str) -> &'a str {
-    tok.strip_prefix(key)
-        .unwrap_or_else(|| panic!("expected `{key}` in `{tok}`"))
+    tok.strip_prefix(key).unwrap_or_else(|| panic!("expected `{key}` in `{tok}`"))
 }
 
 fn hex(s: &str) -> u32 {
@@ -242,8 +221,7 @@ fn check_exec(svc: &CamMgrServices, line: &str) {
         m.trace.clear();
     });
     let cmd_buf = wide(CMDS[cmd]);
-    let got_ret =
-        unsafe { cam_mgr::exec(svc, CLIENT as *mut c_void, &mut bright, cmd_buf.as_ptr()) };
+    let got_ret = unsafe { cam_mgr::exec(svc, CLIENT as *mut c_void, &mut bright, cmd_buf.as_ptr()) };
     let got_trace = take_trace();
     assert_eq!(got_ret, want_ret, "{line}");
     assert_eq!(bright.to_bits(), want_bright, "{line}");
@@ -256,11 +234,8 @@ fn check_flush(svc: &CamMgrServices, line: &str) {
     // flush allow= vps= ->
     let allow: i32 = field(t[1], "allow=").parse().unwrap();
     let vps = field(t[2], "vps=");
-    let ids: Vec<i32> = if vps == "-" {
-        Vec::new()
-    } else {
-        vps.split(',').map(|s| s.parse().unwrap()).collect()
-    };
+    let ids: Vec<i32> =
+        if vps == "-" { Vec::new() } else { vps.split(',').map(|s| s.parse().unwrap()).collect() };
     with(|m| {
         m.nv = i32::try_from(ids.len()).unwrap();
         m.act = false;

@@ -43,9 +43,8 @@ const RENDER_PTR: usize = 0x3900;
 const CLIENT_PTR: usize = 0x3a00;
 
 /// `appSeconds()` script: exact multiples of 0.25 s, one per call.
-const CLOCK_SECS: [f64; 17] = [
-    0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0,
-];
+const CLOCK_SECS: [f64; 17] =
+    [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 3.75, 4.0];
 /// Ticks after which the scripted engine clears `GIsRunning`.
 const TICK_STOP: i32 = 6;
 
@@ -205,20 +204,12 @@ fn is_ascii_alnum(c: u32) -> bool {
 
 /// ASCII lowercase, as `wcsncasecmp`/`_wcsicmp` in the C locale.
 fn lower(c: u32) -> u32 {
-    if (u32::from(b'A')..=u32::from(b'Z')).contains(&c) {
-        c + 32
-    } else {
-        c
-    }
+    if (u32::from(b'A')..=u32::from(b'Z')).contains(&c) { c + 32 } else { c }
 }
 
 /// `appToUpper` for ASCII.
 fn upper(c: u32) -> u32 {
-    if (u32::from(b'a')..=u32::from(b'z')).contains(&c) {
-        c - 32
-    } else {
-        c
-    }
+    if (u32::from(b'a')..=u32::from(b'z')).contains(&c) { c - 32 } else { c }
 }
 
 /// # Safety
@@ -434,11 +425,7 @@ unsafe extern "C" fn m_parse_cmdline_param(param: *const u32) -> i32 {
 }
 
 unsafe extern "C" fn m_gsys() -> *mut c_void {
-    if env(|e| e.gsys) {
-        pv(SYS_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.gsys) { pv(SYS_PTR) } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_gsys_exec(_sys: *mut c_void, cmd: *const u32, _ar: *mut c_void) -> i32 {
@@ -469,11 +456,7 @@ unsafe extern "C" fn m_gcache_exec(cmd: *const u32, _ar: *mut c_void) -> i32 {
 }
 
 unsafe extern "C" fn m_gexec() -> *mut c_void {
-    if env(|e| e.gexec) {
-        pv(EXEC_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.gexec) { pv(EXEC_PTR) } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_gexec_exec(_exec: *mut c_void, cmd: *const u32, _ar: *mut c_void) -> i32 {
@@ -501,9 +484,7 @@ unsafe extern "C" fn m_audio_exec(_audio: *mut c_void, cmd: *const u32, _ar: *mu
 }
 
 unsafe extern "C" fn m_engine_mem_init(bytes: i32, name: *const u32) {
-    emit(format!("engine_mem_init\t{bytes}\t{}", unsafe {
-        wtext(name)
-    }));
+    emit(format!("engine_mem_init\t{bytes}\t{}", unsafe { wtext(name) }));
 }
 
 unsafe extern "C" fn m_engine_mem_exit() {
@@ -529,14 +510,8 @@ unsafe extern "C" fn m_localize(
             CStr::from_ptr(key).to_string_lossy().into_owned(),
         )
     };
-    emit(format!("localize\t{sec}\t{key}\t{}", unsafe {
-        wtext(package)
-    }));
-    if key == "Yes" {
-        stored_w("yes")
-    } else {
-        stored_w("no")
-    }
+    emit(format!("localize\t{sec}\t{key}\t{}", unsafe { wtext(package) }));
+    if key == "Yes" { stored_w("yes") } else { stored_w("no") }
 }
 
 unsafe extern "C" fn m_app_to_upper(c: u32) -> u32 {
@@ -585,19 +560,11 @@ unsafe extern "C" fn m_app_sleep(seconds: f32) {
 }
 
 unsafe extern "C" fn m_viewport_console(_viewport: *mut c_void) -> *mut c_void {
-    if env(|e| e.console) {
-        pv(CONSOLE_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.console) { pv(CONSOLE_PTR) } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_viewport_actor(_viewport: *mut c_void) -> *mut c_void {
-    if env(|e| e.actor) {
-        pv(PAWN_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.actor) { pv(PAWN_PTR) } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_viewport_input(_viewport: *mut c_void) -> *mut c_void {
@@ -605,50 +572,27 @@ unsafe extern "C" fn m_viewport_input(_viewport: *mut c_void) -> *mut c_void {
 }
 
 unsafe extern "C" fn m_actor_hud(_actor: *mut c_void) -> *mut c_void {
-    if env(|e| e.hud) {
-        pv(HUD_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.hud) { pv(HUD_PTR) } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn m_hud_main_menu(_hud: *mut c_void) -> *mut c_void {
-    if env(|e| e.menu) {
-        pv(MENU_PTR)
-    } else {
-        ptr::null_mut()
-    }
+    if env(|e| e.menu) { pv(MENU_PTR) } else { ptr::null_mut() }
 }
 
 /// `UObject::GetClass()` for the harness's fake menu chain. Handles are
 /// 1-based indices into `Env::chain`; 0 is NULL.
 unsafe extern "C" fn m_object_class(_obj: *mut c_void) -> *mut c_void {
-    if env(|e| e.chain.is_empty()) {
-        ptr::null_mut()
-    } else {
-        pv(1)
-    }
+    if env(|e| e.chain.is_empty()) { ptr::null_mut() } else { pv(1) }
 }
 
 unsafe extern "C" fn m_class_super(cls: *mut c_void) -> *mut c_void {
     let i = cls.addr();
-    env(|e| {
-        if i < e.chain.len() {
-            pv(i + 1)
-        } else {
-            ptr::null_mut()
-        }
-    })
+    env(|e| if i < e.chain.len() { pv(i + 1) } else { ptr::null_mut() })
 }
 
 unsafe extern "C" fn m_class_name(cls: *mut c_void) -> *const u32 {
     let i = cls.addr();
-    env(|e| {
-        e.chain
-            .get(i.wrapping_sub(1))
-            .copied()
-            .unwrap_or(ptr::null())
-    })
+    env(|e| e.chain.get(i.wrapping_sub(1)).copied().unwrap_or(ptr::null()))
 }
 
 unsafe extern "C" fn m_console_event_key_type(_console: *mut c_void, key: i32) -> i32 {
@@ -662,10 +606,7 @@ unsafe extern "C" fn m_console_event_key_event(
     state: i32,
     delta: f32,
 ) -> i32 {
-    emit(format!(
-        "console_key_event\t{key}\t{state}\t{:08x}",
-        delta.to_bits()
-    ));
+    emit(format!("console_key_event\t{key}\t{state}\t{:08x}", delta.to_bits()));
     env(|e| e.key_event)
 }
 
@@ -673,16 +614,8 @@ unsafe extern "C" fn m_console_as_output(_console: *mut c_void) -> *mut c_void {
     pv(CONSOLE_OUT_PTR)
 }
 
-unsafe extern "C" fn m_input_pre_process(
-    _input: *mut c_void,
-    key: i32,
-    state: i32,
-    delta: f32,
-) -> i32 {
-    emit(format!(
-        "input_pre_process\t{key}\t{state}\t{:08x}",
-        delta.to_bits()
-    ));
+unsafe extern "C" fn m_input_pre_process(_input: *mut c_void, key: i32, state: i32, delta: f32) -> i32 {
+    emit(format!("input_pre_process\t{key}\t{state}\t{:08x}", delta.to_bits()));
     env(|e| e.pre)
 }
 
@@ -693,15 +626,8 @@ unsafe extern "C" fn m_input_process(
     state: i32,
     delta: f32,
 ) -> i32 {
-    let sink = if ar.addr() == GLOG_PTR {
-        "glog"
-    } else {
-        "console"
-    };
-    emit(format!(
-        "input_process\t{key}\t{state}\t{:08x}\tar={sink}",
-        delta.to_bits()
-    ));
+    let sink = if ar.addr() == GLOG_PTR { "glog" } else { "console" };
+    emit(format!("input_process\t{key}\t{state}\t{:08x}\tar={sink}", delta.to_bits()));
     env(|e| e.proc_)
 }
 
@@ -1249,10 +1175,7 @@ unsafe extern "C" fn checked_app_sleep(seconds: f32) -> i32 {
     0
 }
 
-unsafe extern "C" fn checked_viewport_console(
-    _viewport: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_viewport_console(_viewport: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = m_viewport_console(_viewport);
     }
@@ -1308,11 +1231,7 @@ unsafe extern "C" fn checked_class_name(cls: *mut c_void, out: *mut *const u32) 
     0
 }
 
-unsafe extern "C" fn checked_console_event_key_type(
-    _console: *mut c_void,
-    key: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_console_event_key_type(_console: *mut c_void, key: i32, out: *mut i32) -> i32 {
     unsafe {
         *out = m_console_event_key_type(_console, key);
     }
@@ -1332,10 +1251,7 @@ unsafe extern "C" fn checked_console_event_key_event(
     0
 }
 
-unsafe extern "C" fn checked_console_as_output(
-    _console: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn checked_console_as_output(_console: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         *out = m_console_as_output(_console);
     }
@@ -1369,11 +1285,7 @@ unsafe extern "C" fn checked_input_process(
     0
 }
 
-unsafe extern "C" fn checked_parse_command(
-    stream: *mut *const u32,
-    m: *const u32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_parse_command(stream: *mut *const u32, m: *const u32, out: *mut i32) -> i32 {
     unsafe {
         *out = m_parse_command(stream, m);
     }
@@ -1394,11 +1306,7 @@ unsafe extern "C" fn checked_output_logf(_ar: *mut c_void, text: *const u32) -> 
     0
 }
 
-unsafe extern "C" fn checked_output_logf_s(
-    _ar: *mut c_void,
-    fmt: *const u32,
-    s: *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_output_logf_s(_ar: *mut c_void, fmt: *const u32, s: *const u32) -> i32 {
     unsafe {
         m_output_logf_s(_ar, fmt, s);
     }
@@ -1412,12 +1320,7 @@ unsafe extern "C" fn checked_output_logf_i(_ar: *mut c_void, fmt: *const u32, i:
     0
 }
 
-unsafe extern "C" fn checked_output_logf_is(
-    _ar: *mut c_void,
-    fmt: *const u32,
-    i: i32,
-    s: *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_output_logf_is(_ar: *mut c_void, fmt: *const u32, i: i32, s: *const u32) -> i32 {
     unsafe {
         m_output_logf_is(_ar, fmt, i, s);
     }
@@ -1658,9 +1561,7 @@ fn key_cmd(key: i32) -> i32 {
 }
 
 fn input_event_cmd(key: i32, state: i32) -> i32 {
-    unsafe {
-        uengine::input_event(&SVC, vp(), key, state, 0.125).expect("checked native operation")
-    }
+    unsafe { uengine::input_event(&SVC, vp(), key, state, 0.125).expect("checked native operation") }
 }
 
 fn replay() -> String {
@@ -1745,9 +1646,7 @@ fn replay() -> String {
     dump_state();
 
     // Exec: each claimer in chain order, then fall-through paths.
-    const CLAIM_NAMES: [&str; 7] = [
-        "sys", "static", "gcache", "gexec", "client", "render", "audio",
-    ];
+    const CLAIM_NAMES: [&str; 7] = ["sys", "static", "gcache", "gexec", "client", "render", "audio"];
     for (k, cname) in CLAIM_NAMES.iter().enumerate() {
         let name = format!("exec_claim_{cname}");
         begin(&name);
@@ -1807,49 +1706,31 @@ fn replay() -> String {
     // InputEvent: console, pre/process, and MainMenu yes/no translation.
     begin("ie_no_console");
     setup_viewport(false, false, false, false);
-    emit(format!(
-        "result\tie_no_console\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_no_console\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_console_release");
     setup_viewport(true, false, false, false);
     env(|e| e.key_event = 1);
-    emit(format!(
-        "result\tie_console_release\t{}",
-        input_event_cmd(121, 3)
-    ));
+    emit(format!("result\tie_console_release\t{}", input_event_cmd(121, 3)));
     dump_state();
     begin("ie_console_press");
     setup_viewport(true, false, false, false);
     env(|e| e.key_event = 1);
-    emit(format!(
-        "result\tie_console_press\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_console_press\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_console_pre_fail");
     setup_viewport(true, false, false, false);
     env(|e| e.pre = 0);
-    emit(format!(
-        "result\tie_console_pre_fail\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_console_pre_fail\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_console_process");
     setup_viewport(true, false, false, false);
-    emit(format!(
-        "result\tie_console_process\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_console_process\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_console_process_fail");
     setup_viewport(true, false, false, false);
     env(|e| e.proc_ = 0);
-    emit(format!(
-        "result\tie_console_process_fail\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_console_process_fail\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_menu_yes");
     setup_viewport(true, true, true, true);
@@ -1867,27 +1748,18 @@ fn replay() -> String {
     setup_viewport(true, true, true, true);
     set_chain(&["Foo", "Bar"]);
     env(|e| e.key_event = 1);
-    emit(format!(
-        "result\tie_menu_other_class\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_menu_other_class\t{}", input_event_cmd(121, 1)));
     dump_state();
     begin("ie_menu_nomatch_key");
     setup_viewport(true, true, true, true);
     set_chain(&["UnrealYesNoMenu"]);
     env(|e| e.key_event = 1);
-    emit(format!(
-        "result\tie_menu_nomatch_key\t{}",
-        input_event_cmd(120, 1)
-    ));
+    emit(format!("result\tie_menu_nomatch_key\t{}", input_event_cmd(120, 1)));
     dump_state();
     begin("ie_hud_no_menu");
     setup_viewport(true, true, true, false);
     env(|e| e.key_event = 1);
-    emit(format!(
-        "result\tie_hud_no_menu\t{}",
-        input_event_cmd(121, 1)
-    ));
+    emit(format!("result\tie_hud_no_menu\t{}", input_event_cmd(121, 1)));
     dump_state();
 
     // Commandlet Main: editor sleep path with scripted clock, and the game path without language.
@@ -1917,9 +1789,7 @@ fn uengine_replays_original_fixture() {
     assert_eq!(out.lines().count(), EXPECTED_RECORDS, "line count");
     let records = out
         .lines()
-        .filter(|l| {
-            !(l.starts_with("scenario\t") || l.starts_with("result\t") || l.starts_with("state\t"))
-        })
+        .filter(|l| !(l.starts_with("scenario\t") || l.starts_with("result\t") || l.starts_with("state\t")))
         .count();
     assert_eq!(records, EXPECTED_CALLS, "record count");
     assert_eq!(

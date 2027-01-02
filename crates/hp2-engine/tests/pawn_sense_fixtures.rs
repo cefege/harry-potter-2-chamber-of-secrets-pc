@@ -75,11 +75,7 @@ fn vwords(v: &FVector) -> [u32; 3] {
     [fw(v.x), fw(v.y), fw(v.z)]
 }
 fn read_vec(w: &[u32], p: &mut usize) -> FVector {
-    let v = FVector {
-        x: f32::from_bits(w[*p]),
-        y: f32::from_bits(w[*p + 1]),
-        z: f32::from_bits(w[*p + 2]),
-    };
+    let v = FVector { x: f32::from_bits(w[*p]), y: f32::from_bits(w[*p + 1]), z: f32::from_bits(w[*p + 2]) };
     *p += 3;
     v
 }
@@ -87,12 +83,7 @@ fn out(kind: u32, args: &[u32]) -> Vec<u32> {
     take_script(kind, args)
 }
 
-unsafe extern "C" fn fast_line(
-    _l: *mut c_void,
-    a: *const c_void,
-    b: *const c_void,
-    result: *mut i32,
-) -> i32 {
+unsafe extern "C" fn fast_line(_l: *mut c_void, a: *const c_void, b: *const c_void, result: *mut i32) -> i32 {
     let value = {
         let mut x = vwords(unsafe { &*a.cast::<FVector>() }).to_vec();
         x.extend(unsafe { vwords(&*b.cast::<FVector>()) });
@@ -122,11 +113,8 @@ unsafe extern "C" fn single_line(
         unsafe {
             let hit = &mut *h.cast::<FCheckResult>();
             hit.time = f32::from_bits(o[0]);
-            hit.normal = FVector {
-                x: f32::from_bits(o[1]),
-                y: f32::from_bits(o[2]),
-                z: f32::from_bits(o[3]),
-            };
+            hit.normal =
+                FVector { x: f32::from_bits(o[1]), y: f32::from_bits(o[2]), z: f32::from_bits(o[3]) };
         }
     };
     0
@@ -177,11 +165,8 @@ unsafe extern "C" fn safe_normal(v: *const c_void, o: *mut c_void) -> i32 {
     {
         let x = out(10, &vwords(unsafe { &*v.cast::<FVector>() }));
         unsafe {
-            *o.cast::<FVector>() = FVector {
-                x: f32::from_bits(x[0]),
-                y: f32::from_bits(x[1]),
-                z: f32::from_bits(x[2]),
-            }
+            *o.cast::<FVector>() =
+                FVector { x: f32::from_bits(x[0]), y: f32::from_bits(x[1]), z: f32::from_bits(x[2]) }
         };
     };
     0
@@ -191,11 +176,7 @@ unsafe extern "C" fn vector_rotation(v: *const c_void, o: *mut c_void) -> i32 {
         let a = vwords(unsafe { &*v.cast::<FVector>() });
         let x = out(11, &a);
         unsafe {
-            *o.cast::<FRotator>() = FRotator {
-                pitch: x[0] as i32,
-                yaw: x[1] as i32,
-                roll: x[2] as i32,
-            }
+            *o.cast::<FRotator>() = FRotator { pitch: x[0] as i32, yaw: x[1] as i32, roll: x[2] as i32 }
         }
     };
     0
@@ -213,13 +194,7 @@ unsafe extern "C" fn rotation_vector(v: *const c_void, o: *mut c_void) -> i32 {
         let cp = trig(r.pitch.wrapping_add(16384));
         let sy = trig(r.yaw);
         let cy = trig(r.yaw.wrapping_add(16384));
-        unsafe {
-            *o.cast::<FVector>() = FVector {
-                x: cp * cy,
-                y: cp * sy,
-                z: sp,
-            }
-        };
+        unsafe { *o.cast::<FVector>() = FVector { x: cp * cy, y: cp * sy, z: sp } };
     };
     0
 }
@@ -353,17 +328,10 @@ unsafe extern "C" fn find_path(
     result: *mut i32,
 ) -> i32 {
     let value = {
-        let x = out(
-            21,
-            &[pid(a), pid(b), s as u32, pid(unsafe { *p }), c as u32],
-        );
+        let x = out(21, &[pid(a), pid(b), s as u32, pid(unsafe { *p }), c as u32]);
         unsafe {
             *p = REPLAY.with(|r| {
-                if x[1] == 0 {
-                    std::ptr::null_mut()
-                } else {
-                    r.borrow().actors[x[1] as usize] as *mut c_void
-                }
+                if x[1] == 0 { std::ptr::null_mut() } else { r.borrow().actors[x[1] as usize] as *mut c_void }
             })
         };
         x[0] as i32
@@ -377,13 +345,7 @@ unsafe extern "C" fn special(a: *mut c_void, b: *mut c_void, result: *mut *mut c
     let value = {
         let args = [pid(a), pid(b)];
         let x = out(26, &args)[0] as usize;
-        REPLAY.with(|r| {
-            if x == 0 {
-                std::ptr::null_mut()
-            } else {
-                r.borrow().actors[x] as *mut c_void
-            }
-        })
+        REPLAY.with(|r| if x == 0 { std::ptr::null_mut() } else { r.borrow().actors[x] as *mut c_void })
     };
     unsafe {
         *result = value;
@@ -398,13 +360,7 @@ unsafe extern "C" fn native_can_hear(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        match can_hear(
-            &services(),
-            p.cast(),
-            *loc.cast::<FVector>(),
-            loudness,
-            other.cast(),
-        ) {
+        match can_hear(&services(), p.cast(), *loc.cast::<FVector>(), loudness, other.cast()) {
             Ok(v) => {
                 *out = v;
                 0
@@ -413,12 +369,7 @@ unsafe extern "C" fn native_can_hear(
         }
     }
 }
-unsafe extern "C" fn native_los(
-    p: *mut c_void,
-    other: *mut c_void,
-    show: i32,
-    out: *mut u32,
-) -> i32 {
+unsafe extern "C" fn native_los(p: *mut c_void, other: *mut c_void, show: i32, out: *mut u32) -> i32 {
     unsafe {
         match line_of_sight_to(&services(), p.cast(), other.cast(), show) {
             Ok(v) => {
@@ -472,11 +423,7 @@ impl Words {
         f32::from_bits(self.u())
     }
     fn v(&mut self) -> FVector {
-        FVector {
-            x: self.f(),
-            y: self.f(),
-            z: self.f(),
-        }
+        FVector { x: self.f(), y: self.f(), z: self.f() }
     }
 }
 const CASE_IDS: [&[u32]; 10] = [
@@ -507,10 +454,8 @@ fn pawn_sense_fixture_replay_exact() {
     let mut return_counts = [0usize; 10];
     let mut nonzero_returns = [0usize; 10];
     for line in FIXTURE.lines().filter(|l| !l.trim().is_empty()) {
-        let raw: Vec<u32> = line
-            .split_whitespace()
-            .map(|token| if token == "S" { 0x53 } else { hex(token) })
-            .collect();
+        let raw: Vec<u32> =
+            line.split_whitespace().map(|token| if token == "S" { 0x53 } else { hex(token) }).collect();
         assert!(raw.len() >= 4);
         assert_eq!(raw[0], 0x43, "record marker");
         let fnid = raw[1] as usize;
@@ -522,26 +467,15 @@ fn pawn_sense_fixture_replay_exact() {
         assert!(n >= INPUT_WORDS);
         let start = 4;
         let end = start + n;
-        let mut sc = Words {
-            w: raw[start..end].to_vec(),
-            p: 0,
-        };
+        let mut sc = Words { w: raw[start..end].to_vec(), p: 0 };
         let phys = sc.u() as u8;
         let flags = sc.u();
         let loc = sc.v();
         let old = sc.v();
         let vel = sc.v();
         let accel = sc.v();
-        let rot = FRotator {
-            pitch: sc.u() as i32,
-            yaw: sc.u() as i32,
-            roll: sc.u() as i32,
-        };
-        let drot = FRotator {
-            pitch: sc.u() as i32,
-            yaw: sc.u() as i32,
-            roll: sc.u() as i32,
-        };
+        let rot = FRotator { pitch: sc.u() as i32, yaw: sc.u() as i32, roll: sc.u() as i32 };
+        let drot = FRotator { pitch: sc.u() as i32, yaw: sc.u() as i32, roll: sc.u() as i32 };
         let cr = sc.f();
         let ch = sc.f();
         let eye = sc.f();
@@ -625,11 +559,7 @@ fn pawn_sense_fixture_replay_exact() {
             r.other_pri = opri as u32;
         });
         unsafe {
-            (*((ids[3]) as *mut AZoneInfo)).zone_gravity = FVector {
-                x: 0.0,
-                y: 0.0,
-                z: zg,
-            };
+            (*((ids[3]) as *mut AZoneInfo)).zone_gravity = FVector { x: 0.0, y: 0.0, z: zg };
         }
         objects[2].base.location = oloc;
         objects[2].base.collision_radius = ocr;
@@ -757,13 +687,8 @@ fn pawn_sense_fixture_replay_exact() {
                 }
                 1 => move_toward(&svc, p, &read_vec(args, &mut 0)).unwrap() as u32,
                 2 => rotate_toward(&svc, p, read_vec(args, &mut 0)).unwrap() as u32,
-                3 => line_of_sight_to(
-                    &svc,
-                    p,
-                    ids[args[0] as usize] as *mut AActor,
-                    args[1] as i32,
-                )
-                .unwrap() as u32,
+                3 => line_of_sight_to(&svc, p, ids[args[0] as usize] as *mut AActor, args[1] as i32).unwrap()
+                    as u32,
                 4 => can_hear(
                     &svc,
                     p,
@@ -773,12 +698,8 @@ fn pawn_sense_fixture_replay_exact() {
                 )
                 .unwrap() as u32,
                 5 => {
-                    check_noise_hearing(
-                        &svc,
-                        ids[args[1] as usize] as *mut AActor,
-                        f32::from_bits(args[0]),
-                    )
-                    .unwrap();
+                    check_noise_hearing(&svc, ids[args[1] as usize] as *mut AActor, f32::from_bits(args[0]))
+                        .unwrap();
                     0
                 }
                 6 => {
@@ -806,34 +727,19 @@ fn pawn_sense_fixture_replay_exact() {
             nonzero_returns[fnid] += 1;
         }
         assert_eq!(result, ret, "return fn={fnid} case={case}");
-        REPLAY.with(|r| {
-            assert_eq!(
-                r.borrow().at,
-                r.borrow().scripts.len(),
-                "unconsumed callbacks"
-            )
-        });
+        REPLAY.with(|r| assert_eq!(r.borrow().at, r.borrow().scripts.len(), "unconsumed callbacks"));
         let p = unsafe { &*p };
         let mut got = Vec::new();
         got.extend(vwords(&p.base.location));
         got.extend(vwords(&p.base.velocity));
         got.extend(vwords(&p.base.acceleration));
-        got.extend([
-            p.base.rotation.pitch as u32,
-            p.base.rotation.yaw as u32,
-            p.base.rotation.roll as u32,
-        ]);
+        got.extend([p.base.rotation.pitch as u32, p.base.rotation.yaw as u32, p.base.rotation.roll as u32]);
         got.extend([
             p.base.desired_rotation.pitch as u32,
             p.base.desired_rotation.yaw as u32,
             p.base.desired_rotation.roll as u32,
         ]);
-        got.extend([
-            fw(p.move_timer),
-            fw(p.desired_speed),
-            fw(p.stimulus),
-            fw(p.last_seen_time),
-        ]);
+        got.extend([fw(p.move_timer), fw(p.desired_speed), fw(p.stimulus), fw(p.last_seen_time)]);
         got.extend(vwords(&p.last_seen_pos));
         got.extend(vwords(&p.last_seeing_pos));
         got.extend(vwords(&p.destination));
@@ -855,22 +761,12 @@ fn pawn_sense_fixture_replay_exact() {
     let expected = [7usize, 16, 6, 16, 8, 11, 3, 17, 7, 11];
     assert_eq!(fn_counts, expected, "exact semantic records per function");
     for (fnid, required) in CASE_IDS.iter().enumerate() {
-        assert_eq!(
-            case_sets[fnid].len(),
-            required.len(),
-            "unique semantic IDs fn {fnid}"
-        );
+        assert_eq!(case_sets[fnid].len(), required.len(), "unique semantic IDs fn {fnid}");
         for case in *required {
-            assert!(
-                case_sets[fnid].contains(case),
-                "missing fn {fnid} semantic case {case}"
-            );
+            assert!(case_sets[fnid].contains(case), "missing fn {fnid} semantic case {case}");
         }
     }
-    assert!(
-        class_counts[0][0] > 0 && class_counts[0][1] > 0,
-        "IsA true/false outcomes"
-    );
+    assert!(class_counts[0][0] > 0 && class_counts[0][1] > 0, "IsA true/false outcomes");
     for fnid in [1usize, 2, 3, 4, 7] {
         assert!(
             nonzero_returns[fnid] > 0 && nonzero_returns[fnid] < return_counts[fnid],

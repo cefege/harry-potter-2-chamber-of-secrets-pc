@@ -77,14 +77,9 @@ unsafe extern "C" fn never() {
 /// Builds a services table in which every slot is `never`.
 fn all_never() -> Hp2LevTicServices {
     let bytes = size_of::<Hp2LevTicServices>();
-    assert_eq!(
-        bytes % size_of::<usize>(),
-        0,
-        "services table must hold only pointer slots"
-    );
-    let slots: Vec<unsafe extern "C" fn()> = (0..bytes / size_of::<usize>())
-        .map(|_| never as unsafe extern "C" fn())
-        .collect();
+    assert_eq!(bytes % size_of::<usize>(), 0, "services table must hold only pointer slots");
+    let slots: Vec<unsafe extern "C" fn()> =
+        (0..bytes / size_of::<usize>()).map(|_| never as unsafe extern "C" fn()).collect();
     unsafe { std::ptr::read_unaligned(slots.as_ptr().cast::<Hp2LevTicServices>()) }
 }
 
@@ -104,8 +99,7 @@ fn tick_services() -> Hp2LevTicServices {
     svc.pawn_finish_modern_tps = checked_pawn_finish_modern_tps_pawn_finish_modern_tps;
     svc.pawn_apply_modern_tps = checked_pawn_apply_modern_tps_pawn_apply_modern_tps;
     svc.level_far_move_actor = checked_level_far_move_actor_level_far_move_actor;
-    svc.level_zone_time_since_render =
-        checked_level_zone_time_since_render_level_zone_time_since_render;
+    svc.level_zone_time_since_render = checked_level_zone_time_since_render_level_zone_time_since_render;
     svc.level_is_editor = checked_level_is_editor_level_is_editor;
     svc.guard_scope = fixture_guard_scope;
     svc.tick_actor_scoped = fixture_tick_actor_scoped;
@@ -121,13 +115,8 @@ fn name_of(ptr: *mut c_void) -> String {
         return "NULL".to_owned();
     }
     let addr = ptr as usize;
-    REGS.with(|r| {
-        r.borrow()
-            .iter()
-            .find(|entry| entry.0 == addr)
-            .map(|entry| entry.1.clone())
-    })
-    .unwrap_or_else(|| "?".to_owned())
+    REGS.with(|r| r.borrow().iter().find(|entry| entry.0 == addr).map(|entry| entry.1.clone()))
+        .unwrap_or_else(|| "?".to_owned())
 }
 
 fn hook(method: &str, receiver: *mut c_void) {
@@ -140,9 +129,7 @@ fn knob(receiver: *mut c_void, index: usize, default: i64) -> i64 {
 }
 
 fn c_str(ptr: *const c_char) -> String {
-    unsafe { CStr::from_ptr(ptr) }
-        .to_string_lossy()
-        .into_owned()
+    unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
 }
 
 fn event_name(code: i32) -> &'static str {
@@ -180,12 +167,7 @@ unsafe extern "C" fn trace_begin_dispatch(
     relation: *const c_char,
     root: *const c_char,
 ) -> u64 {
-    trace_line(format!(
-        "trace begin {} {} {}",
-        name_of(actor),
-        c_str(relation),
-        c_str(root)
-    ));
+    trace_line(format!("trace begin {} {} {}", name_of(actor), c_str(relation), c_str(root)));
     TOKEN.with(|t| {
         let next = t.get() + 1;
         t.set(next);
@@ -295,11 +277,7 @@ unsafe extern "C" fn pawn_apply_modern_tps(pawn: *mut c_void) {
     hook("ApplyModernThirdPersonMovement", pawn);
 }
 
-unsafe extern "C" fn level_far_move_actor(
-    level: *mut c_void,
-    _actor: *mut c_void,
-    _location: *const f32,
-) {
+unsafe extern "C" fn level_far_move_actor(level: *mut c_void, _actor: *mut c_void, _location: *const f32) {
     hook("FarMoveActor", level);
 }
 
@@ -341,9 +319,7 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let mut w = World {
-            objects: HashMap::new(),
-        };
+        let mut w = World { objects: HashMap::new() };
         let li = alloc(zeroed::<ALevelInfo>());
         let lev = alloc(zeroed::<ULevel>());
         w.add("LI", li, Cls::LevelInfo);
@@ -384,10 +360,7 @@ impl World {
     }
 
     fn get(&self, name: &str) -> usize {
-        *self
-            .objects
-            .get(name)
-            .unwrap_or_else(|| panic!("unknown fixture object {name}"))
+        *self.objects.get(name).unwrap_or_else(|| panic!("unknown fixture object {name}"))
     }
 
     fn at<T>(&self, name: &str) -> *mut T {
@@ -395,11 +368,7 @@ impl World {
     }
 
     fn ptr(&self, name: &str) -> *mut c_void {
-        if name == "NULL" {
-            std::ptr::null_mut()
-        } else {
-            self.get(name) as *mut c_void
-        }
+        if name == "NULL" { std::ptr::null_mut() } else { self.get(name) as *mut c_void }
     }
 }
 
@@ -507,21 +476,14 @@ fn snapshot(w: &World) -> Vec<(&'static str, &'static str, String)> {
             fields.push(("TimerCounter", fbits((*a).timer_counter)));
             fields.push(("LifeSpan", fbits((*a).life_span)));
             fields.push(("bTicked", flag((*a).b_ticked())));
-            fields.push((
-                "bCanMoveInSpecialPause",
-                flag((*a).b_can_move_in_special_pause()),
-            ));
+            fields.push(("bCanMoveInSpecialPause", flag((*a).b_can_move_in_special_pause())));
             fields.push(("bStasis", flag((*a).b_stasis())));
             fields.push(("bForceStasis", flag((*a).b_force_stasis())));
             fields.push(("bAnimTransient", flag((*a).b_anim_transient())));
             fields.push(("bTimerLoop", flag((*a).b_timer_loop())));
             fields.push(("bIsPawn", flag((*a).b_is_pawn())));
         }
-        rows.extend(
-            fields
-                .into_iter()
-                .map(|(field, value)| (name, field, value)),
-        );
+        rows.extend(fields.into_iter().map(|(field, value)| (name, field, value)));
     }
     rows
 }
@@ -588,11 +550,7 @@ fn reset_state(case: &TickCase<'_>) {
     REGS.with(|r| r.borrow_mut().clear());
     CLASSES.with(|c| c.borrow_mut().clear());
     KNOBS.with(|k| {
-        *k.borrow_mut() = case
-            .knobs
-            .iter()
-            .map(|(name, row)| (name.to_string(), *row))
-            .collect();
+        *k.borrow_mut() = case.knobs.iter().map(|(name, row)| (name.to_string(), *row)).collect();
     });
     ZONE_LRT.with(|z| z.set([0.0; 2]));
     EDITOR.with(|e| e.set(case.editor));
@@ -624,26 +582,14 @@ fn replay(case: &TickCase<'_>) {
 
     let (b_ticked, loc) = unsafe {
         let a = w.at::<AActor>(actor_name);
-        (
-            (*a).b_ticked(),
-            ((*a).location.x, (*a).location.y, (*a).location.z),
-        )
+        ((*a).b_ticked(), ((*a).location.x, (*a).location.y, (*a).location.z))
     };
-    let result = format!(
-        "ret={ret} bTicked={} loc={:.3},{:.3},{:.3}",
-        u8::from(b_ticked),
-        loc.0,
-        loc.1,
-        loc.2
-    );
+    let result =
+        format!("ret={ret} bTicked={} loc={:.3},{:.3},{:.3}", u8::from(b_ticked), loc.0, loc.1, loc.2);
     assert_eq!(result, case.result, "case {} result", case.index);
 
     let records = TRACE.with(|t| t.borrow().clone());
-    assert_eq!(
-        records, case.records,
-        "case {} hook/event/trace records",
-        case.index
-    );
+    assert_eq!(records, case.records, "case {} hook/event/trace records", case.index);
 
     let mut outputs = Vec::new();
     for (pre, post) in before.iter().zip(after.iter()) {
@@ -678,21 +624,13 @@ unsafe extern "C" fn checked_check_enabled_check_enabled(out: *mut i32) -> i32 {
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_a_actor_is_a(
-    arg0: *mut c_void,
-    arg1: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_actor_is_a(arg0: *mut c_void, arg1: i32, out: *mut i32) -> i32 {
     unsafe {
         out.write(actor_is_a(arg0, arg1));
     }
     0
 }
-unsafe extern "C" fn checked_actor_event_actor_event(
-    arg0: *mut c_void,
-    arg1: i32,
-    arg2: f32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_event_actor_event(arg0: *mut c_void, arg1: i32, arg2: f32) -> i32 {
     unsafe {
         actor_event(arg0, arg1, arg2);
     }
@@ -708,10 +646,7 @@ unsafe extern "C" fn checked_actor_is_probing_actor_is_probing(
     }
     0
 }
-unsafe extern "C" fn checked_actor_process_state_actor_process_state(
-    arg0: *mut c_void,
-    arg1: f32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_process_state_actor_process_state(arg0: *mut c_void, arg1: f32) -> i32 {
     unsafe {
         actor_process_state(arg0, arg1);
     }
@@ -726,10 +661,7 @@ unsafe extern "C" fn checked_actor_perform_physics_actor_perform_physics(
     }
     0
 }
-unsafe extern "C" fn checked_actor_move_smooth_actor_move_smooth(
-    arg0: *mut c_void,
-    arg1: *const f32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_move_smooth_actor_move_smooth(arg0: *mut c_void, arg1: *const f32) -> i32 {
     unsafe {
         actor_move_smooth(arg0, arg1);
     }
@@ -744,10 +676,7 @@ unsafe extern "C" fn checked_actor_creature_trace_tick_actor_creature_trace_tick
     }
     0
 }
-unsafe extern "C" fn checked_player_read_input_player_read_input(
-    arg0: *mut c_void,
-    arg1: f32,
-) -> i32 {
+unsafe extern "C" fn checked_player_read_input_player_read_input(arg0: *mut c_void, arg1: f32) -> i32 {
     unsafe {
         player_read_input(arg0, arg1);
     }
@@ -819,20 +748,14 @@ unsafe extern "C" fn fixture_guard_scope(
 ) -> i32 {
     unsafe { continuation(context) }
 }
-unsafe fn actor_tick(
-    svc: &Hp2LevTicServices,
-    actor: *mut c_void,
-    delta: f32,
-    tick_type: i32,
-) -> i32 {
+unsafe fn actor_tick(svc: &Hp2LevTicServices, actor: *mut c_void, delta: f32, tick_type: i32) -> i32 {
     let mut dispatch = hp2_engine::lev_tic::Hp2TickDispatch {
         token: u64::MAX,
         skip_reason: c"skip_no_event".as_ptr(),
         event_tick_dispatched: 0,
     };
     if unsafe { trace_enabled() } != 0 {
-        dispatch.token =
-            unsafe { trace_begin_dispatch(actor, trace_relation_get(), trace_root_get()) };
+        dispatch.token = unsafe { trace_begin_dispatch(actor, trace_relation_get(), trace_root_get()) };
     }
     let result = unsafe { checked_actor_tick(svc, actor, delta, tick_type, &mut dispatch) };
     if dispatch.token != u64::MAX {
@@ -858,11 +781,7 @@ unsafe extern "C" fn fixture_tick_actor_scoped(
     out: *mut i32,
 ) -> i32 {
     unsafe {
-        let previous_relation = if relation.is_null() {
-            None
-        } else {
-            Some(trace_relation_set(relation))
-        };
+        let previous_relation = if relation.is_null() { None } else { Some(trace_relation_set(relation)) };
         let previous_root = trace_root_set(root);
         out.write(tick_actor(actor, delta, tick_type));
         trace_root_set(previous_root);

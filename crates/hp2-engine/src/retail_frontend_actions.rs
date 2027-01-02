@@ -1,6 +1,12 @@
 //! Retail profile selection and the native game save/travel actions.
 
-use std::{cell::Cell, fs, io::ErrorKind, ptr, time::{Duration, Instant}};
+use std::{
+    cell::Cell,
+    fs,
+    io::ErrorKind,
+    ptr,
+    time::{Duration, Instant},
+};
 
 use hp2_abi::engine::generated::{AActor, UClient, UConsole, UGameEngine, ULevel, UObject, UViewport};
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
@@ -9,7 +15,11 @@ use crate::stock_graphics_menu::{self, Weak};
 use crate::ui_vm::{self, V};
 
 #[derive(Clone, Copy)]
-enum Destination { New(u8), Slot(u8), Legacy }
+enum Destination {
+    New(u8),
+    Slot(u8),
+    Legacy,
+}
 
 #[derive(Clone, Copy)]
 struct PendingTravel {
@@ -45,26 +55,38 @@ pub(crate) fn occupied_slots(a: CoreAccess<'_>) -> RuntimeResult<[bool; 6]> {
         let entries = match fs::read_dir(&path) {
             Ok(entries) => entries,
             Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(RuntimeError::new("Unable to inspect save slot")
-                .with_context(&format!("{}: {error}", path.display()))),
+            Err(error) => {
+                return Err(RuntimeError::new("Unable to inspect save slot")
+                    .with_context(&format!("{}: {error}", path.display())));
+            }
         };
         for entry in entries {
-            let entry = entry.map_err(|error| RuntimeError::new("Unable to inspect save slot")
-                .with_context(&error.to_string()))?;
-            if entry.file_name() == "cache" && entry.file_type()
-                .map_err(|error| RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string()))?
-                .is_dir()
+            let entry = entry.map_err(|error| {
+                RuntimeError::new("Unable to inspect save slot").with_context(&error.to_string())
+            })?;
+            if entry.file_name() == "cache"
+                && entry
+                    .file_type()
+                    .map_err(|error| {
+                        RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string())
+                    })?
+                    .is_dir()
             {
-                let mut cache = fs::read_dir(entry.path())
-                    .map_err(|error| RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string()))?;
+                let mut cache = fs::read_dir(entry.path()).map_err(|error| {
+                    RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string())
+                })?;
                 if let Some(result) = cache.next() {
-                    result.map_err(|error| RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string()))?;
+                    result.map_err(|error| {
+                        RuntimeError::new("Unable to inspect save cache").with_context(&error.to_string())
+                    })?;
                     *present = true;
                 }
             } else {
                 *present = true;
             }
-            if *present { break; }
+            if *present {
+                break;
+            }
         }
     }
     Ok(occupied)
@@ -76,14 +98,20 @@ pub(crate) fn has_legacy_save(a: CoreAccess<'_>) -> RuntimeResult<bool> {
     let path = crate::game_init_owner::system_path(a, false)?.join("Save0.usa");
     match fs::metadata(&path) {
         Ok(metadata) if metadata.is_file() => Ok(metadata.len() > 0),
-        Ok(_) => Err(RuntimeError::new("Legacy save is not a regular file").with_context(&path.display().to_string())),
+        Ok(_) => {
+            Err(RuntimeError::new("Legacy save is not a regular file")
+                .with_context(&path.display().to_string()))
+        }
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
         Err(error) => Err(RuntimeError::new("Unable to inspect legacy save")
             .with_context(&format!("{}: {error}", path.display()))),
     }
 }
 
-unsafe fn context(a: CoreAccess<'_>, console: *mut UObject) -> RuntimeResult<(*mut UGameEngine, *mut ULevel)> {
+unsafe fn context(
+    a: CoreAccess<'_>,
+    console: *mut UObject,
+) -> RuntimeResult<(*mut UGameEngine, *mut ULevel)> {
     if !unsafe { stock_graphics_menu::is_a(a, console, a.native_class("Engine.Console")?) } {
         return Err(RuntimeError::new("Retail frontend console is unavailable"));
     }
@@ -117,13 +145,24 @@ unsafe fn context(a: CoreAccess<'_>, console: *mut UObject) -> RuntimeResult<(*m
     Ok((engine, level))
 }
 
-unsafe fn pending(a: CoreAccess<'_>, console: *mut UObject, engine: *mut UGameEngine, level: *mut ULevel, destination: Destination) -> RuntimeResult<PendingTravel> {
+unsafe fn pending(
+    a: CoreAccess<'_>,
+    console: *mut UObject,
+    engine: *mut UGameEngine,
+    level: *mut ULevel,
+    destination: Destination,
+) -> RuntimeResult<PendingTravel> {
     let package = unsafe { (*level.cast::<UObject>()).outer.cast::<UObject>() };
-    if !stock_graphics_menu::live(a, package) { return Err(RuntimeError::new("Current level package is unavailable")); }
+    if !stock_graphics_menu::live(a, package) {
+        return Err(RuntimeError::new("Current level package is unavailable"));
+    }
     Ok(PendingTravel {
-        owner: owner(a)?, engine: unsafe { Weak::new(engine.cast()) },
-        console: unsafe { Weak::new(console) }, old_level: unsafe { Weak::new(level.cast()) },
-        old_package: unsafe { Weak::new(package) }, destination,
+        owner: owner(a)?,
+        engine: unsafe { Weak::new(engine.cast()) },
+        console: unsafe { Weak::new(console) },
+        old_level: unsafe { Weak::new(level.cast()) },
+        old_package: unsafe { Weak::new(package) },
+        destination,
         deadline: Instant::now() + Duration::from_secs(120),
     })
 }
@@ -137,10 +176,21 @@ pub(crate) unsafe fn new_game(a: CoreAccess<'_>, console: *mut UObject, slot: u8
     let (engine, level) = unsafe { context(a, console)? };
     let pending = unsafe { pending(a, console, engine, level, Destination::New(slot))? };
     crate::game_save_owner::reset_retail_slot(a, slot)?;
-    unsafe { hp2_core::native_runtime_init::select_save_slot(a, slot)?; }
+    unsafe {
+        hp2_core::native_runtime_init::select_save_slot(a, slot)?;
+    }
     PENDING.with(|state| state.set(Some(pending)));
     // The former retail launcher started PrivetDr, not the Startup staging map.
-    if let Err(error) = unsafe { ui_vm::invoke_virtual(a, console, "ChangeLevel", &[("lev", V::S("PrivetDr.unr")), ("flag", V::Bool(false))], &[], ptr::null_mut()) } {
+    if let Err(error) = unsafe {
+        ui_vm::invoke_virtual(
+            a,
+            console,
+            "ChangeLevel",
+            &[("lev", V::S("PrivetDr.unr")), ("flag", V::Bool(false))],
+            &[],
+            ptr::null_mut(),
+        )
+    } {
         PENDING.with(|state| state.set(None));
         return Err(error);
     }
@@ -155,25 +205,29 @@ pub(crate) unsafe fn load_game(a: CoreAccess<'_>, console: *mut UObject, slot: u
     validate_slot(slot)?;
     let (engine, level) = unsafe { context(a, console)? };
     crate::game_save_owner::finish_pending_save(a)?;
-    let path = crate::game_init_owner::system_path(a, false)?
-        .join(format!("Slot{slot}")).join("Save0.usa");
-    let metadata = fs::metadata(&path).map_err(|error|
-        RuntimeError::new("Unable to inspect selected save").with_context(&format!("{}: {error}", path.display())))?;
+    let path = crate::game_init_owner::system_path(a, false)?.join(format!("Slot{slot}")).join("Save0.usa");
+    let metadata = fs::metadata(&path).map_err(|error| {
+        RuntimeError::new("Unable to inspect selected save")
+            .with_context(&format!("{}: {error}", path.display()))
+    })?;
     // The custom wasm64 Emscripten target's Rust stat layout does not match
     // the SDK's file-size field. Read the length through the open file instead.
     #[cfg(target_os = "emscripten")]
     let length = {
         use std::io::{Seek, SeekFrom};
-        fs::File::open(&path).and_then(|mut file| file.seek(SeekFrom::End(0)))
-            .map_err(|error| RuntimeError::new("Unable to measure selected save")
-                .with_context(&format!("{}: {error}", path.display())))?
+        fs::File::open(&path).and_then(|mut file| file.seek(SeekFrom::End(0))).map_err(|error| {
+            RuntimeError::new("Unable to measure selected save")
+                .with_context(&format!("{}: {error}", path.display()))
+        })?
     };
     #[cfg(not(target_os = "emscripten"))]
     let length = metadata.len();
     if !metadata.is_file() || length == 0 {
         return Err(RuntimeError::new("Selected save slot has no loadable save"));
     }
-    unsafe { hp2_core::native_runtime_init::select_save_slot(a, slot)?; }
+    unsafe {
+        hp2_core::native_runtime_init::select_save_slot(a, slot)?;
+    }
     let pending = unsafe { pending(a, console, engine, level, Destination::Slot(slot))? };
     unsafe { issue_load(a, console, pending) }
 }
@@ -184,18 +238,27 @@ pub(crate) unsafe fn load_game(a: CoreAccess<'_>, console: *mut UObject, slot: u
 /// `console` is the live console owned by `a` on the application thread.
 pub(crate) unsafe fn load_legacy(a: CoreAccess<'_>, console: *mut UObject) -> RuntimeResult<()> {
     let (engine, level) = unsafe { context(a, console)? };
-    if !has_legacy_save(a)? { return Err(RuntimeError::new("Legacy save is empty")); }
-    unsafe { hp2_core::native_runtime_init::select_legacy_save_context(a)?; }
+    if !has_legacy_save(a)? {
+        return Err(RuntimeError::new("Legacy save is empty"));
+    }
+    unsafe {
+        hp2_core::native_runtime_init::select_legacy_save_context(a)?;
+    }
     let pending = unsafe { pending(a, console, engine, level, Destination::Legacy)? };
     unsafe { issue_load(a, console, pending) }
 }
 
 unsafe fn issue_load(a: CoreAccess<'_>, console: *mut UObject, pending: PendingTravel) -> RuntimeResult<()> {
     PENDING.with(|state| state.set(Some(pending)));
-    let handled = unsafe { crate::console_owner::exec_command(a, console.cast(), hp2_core::lit!("LoadGame 0").as_ptr()) };
+    let handled = unsafe {
+        crate::console_owner::exec_command(a, console.cast(), hp2_core::lit!("LoadGame 0").as_ptr())
+    };
     let handled = match handled {
         Ok(value) => value,
-        Err(error) => { PENDING.with(|state| state.set(None)); return Err(error); }
+        Err(error) => {
+            PENDING.with(|state| state.set(None));
+            return Err(error);
+        }
     };
     if !handled {
         PENDING.with(|state| state.set(None));
@@ -209,8 +272,14 @@ unsafe fn issue_load(a: CoreAccess<'_>, console: *mut UObject, pending: PendingT
 /// # Safety
 /// `engine` is the live canonical game engine on its application thread.
 pub(crate) unsafe fn tick(a: CoreAccess<'_>, engine: *mut UGameEngine) -> RuntimeResult<()> {
-    let Some(pending) = PENDING.with(Cell::get) else { return Ok(()); };
-    if pending.owner != owner(a)? || !pending.engine.live(a) || pending.engine.p != engine.cast() || !pending.console.live(a) {
+    let Some(pending) = PENDING.with(Cell::get) else {
+        return Ok(());
+    };
+    if pending.owner != owner(a)?
+        || !pending.engine.live(a)
+        || pending.engine.p != engine.cast()
+        || !pending.console.live(a)
+    {
         PENDING.with(|state| state.set(None));
         return Err(RuntimeError::new("Game transition owner was replaced during travel"));
     }
@@ -219,14 +288,22 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>, engine: *mut UGameEngine) -> Runtim
         return Err(RuntimeError::new("Game transition timed out"));
     }
     let level = unsafe { (*engine).g_level.cast::<ULevel>() };
-    if !stock_graphics_menu::live(a, level.cast()) { return Ok(()); }
+    if !stock_graphics_menu::live(a, level.cast()) {
+        return Ok(());
+    }
     let info = unsafe { crate::package_map_level_owner::level_info(level)? };
-    if info.is_null() { return Ok(()); }
+    if info.is_null() {
+        return Ok(());
+    }
     let package = unsafe { (*level.cast::<UObject>()).outer.cast::<UObject>() };
-    let old_world = pending.old_level.live(a) && pending.old_level.p == level.cast()
-        && pending.old_package.live(a) && pending.old_package.p == package;
+    let old_world = pending.old_level.live(a)
+        && pending.old_level.p == level.cast()
+        && pending.old_package.live(a)
+        && pending.old_package.p == package;
     if old_world {
-        if unsafe { (*info).next_url.num } > 1 { return Ok(()); }
+        if unsafe { (*info).next_url.num } > 1 {
+            return Ok(());
+        }
         PENDING.with(|state| state.set(None));
         return Err(RuntimeError::new("Game travel did not start"));
     }
@@ -238,19 +315,29 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>, engine: *mut UGameEngine) -> Runtim
             return Err(RuntimeError::new("New game reached an unexpected level").with_context(&name));
         }
     }
-    if !unsafe { (*info).b_begun_play() } { return Ok(()); }
+    if !unsafe { (*info).b_begun_play() } {
+        return Ok(());
+    }
     let client = unsafe { (*engine).client.cast::<UClient>() };
-    if client.is_null() { return Ok(()); }
+    if client.is_null() {
+        return Ok(());
+    }
     let viewports = unsafe { (*client).viewports };
-    if viewports.num <= 0 { return Ok(()); }
+    if viewports.num <= 0 {
+        return Ok(());
+    }
     if viewports.max < viewports.num || viewports.data.is_null() {
         PENDING.with(|state| state.set(None));
         return Err(RuntimeError::new("Invalid new game viewport array"));
     }
     let viewport = unsafe { viewports.data.cast::<*mut UViewport>().read_unaligned() };
-    if viewport.is_null() { return Ok(()); }
+    if viewport.is_null() {
+        return Ok(());
+    }
     let pawn = unsafe { (*viewport).actor.cast::<AActor>() };
-    if !unsafe { stock_graphics_menu::is_a(a, pawn.cast(), a.native_class("Engine.PlayerPawn")?) } || unsafe { (*pawn).x_level } != level.cast() {
+    if !unsafe { stock_graphics_menu::is_a(a, pawn.cast(), a.native_class("Engine.PlayerPawn")?) }
+        || unsafe { (*pawn).x_level } != level.cast()
+    {
         return Ok(());
     }
     let selected = crate::game_init_owner::system_path(a, true)?;
@@ -270,7 +357,9 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>, engine: *mut UGameEngine) -> Runtim
     }
     PENDING.with(|state| state.set(None));
     if matches!(pending.destination, Destination::New(_)) {
-        unsafe { crate::game_tick::set_player_queued_save(pawn.cast(), 1); }
+        unsafe {
+            crate::game_tick::set_player_queued_save(pawn.cast(), 1);
+        }
     }
     unsafe {
         stock_graphics_menu::boolean(a, book, "bGamePlaying", true)?;
@@ -280,7 +369,9 @@ pub(crate) unsafe fn tick(a: CoreAccess<'_>, engine: *mut UGameEngine) -> Runtim
 }
 
 /// Discards pending state when the game engine shuts down.
-pub(crate) fn clear_pending() { PENDING.with(|state| state.set(None)); }
+pub(crate) fn clear_pending() {
+    PENDING.with(|state| state.set(None));
+}
 
 #[cfg(test)]
 mod tests {
@@ -289,8 +380,9 @@ mod tests {
 
     #[test]
     fn profile_discovery_and_confirmed_reset_preserve_other_slots() {
-        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
-            .join(format!("retail-profile-{}", std::process::id()));
+        let root =
+            std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+                .join(format!("retail-profile-{}", std::process::id()));
         fs::create_dir_all(root.join("System")).unwrap();
         fs::write(root.join("System/Default.ini"), "[Core.System]\nPaths=../System/*.u\nPaths=../Maps/*.unr\nPaths=../Textures/*.utx\nPaths=../Sounds/*.uax\nPaths=../Music/*.umx\nPaths=../Save/*.usa\n").unwrap();
         fs::write(root.join("System/DefUser.ini"), "").unwrap();
@@ -307,31 +399,51 @@ mod tests {
         fs::write(saves.join("Slot2/Save0.usa"), b"").unwrap();
         let core = CoreOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let a = core.access();
         let system = a.system().unwrap();
         let units: Vec<u32> = saves.to_str().unwrap().chars().map(u32::from).chain([0]).collect();
-        unsafe { a.assign_fstring(ptr::addr_of_mut!((*system).save_path), &units).unwrap(); }
-        unsafe { a.assign_fstring(ptr::addr_of_mut!((*system).save_slot_path), &units).unwrap(); }
+        unsafe {
+            a.assign_fstring(ptr::addr_of_mut!((*system).save_path), &units).unwrap();
+        }
+        unsafe {
+            a.assign_fstring(ptr::addr_of_mut!((*system).save_slot_path), &units).unwrap();
+        }
         let paths = unsafe { ptr::addr_of!((*system).paths).read_unaligned() };
         assert!(paths.num >= 6 && !paths.data.is_null());
         let entries = paths.data.cast::<hp2_abi::engine::generated::TArrayRaw>();
-        let glob: Vec<u32> = saves.join("*.usa").to_str().unwrap().chars().map(u32::from).chain([0]).collect();
-        unsafe { a.assign_fstring(entries.add(5), &glob).unwrap(); }
-        let before: Vec<Vec<u32>> = (0..5).map(|index| {
-            let value = unsafe { entries.add(index).read_unaligned() };
-            unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) }.to_vec()
-        }).collect();
-        unsafe { hp2_core::native_runtime_init::select_save_slot(a, 2).unwrap(); }
+        let glob: Vec<u32> =
+            saves.join("*.usa").to_str().unwrap().chars().map(u32::from).chain([0]).collect();
+        unsafe {
+            a.assign_fstring(entries.add(5), &glob).unwrap();
+        }
+        let before: Vec<Vec<u32>> = (0..5)
+            .map(|index| {
+                let value = unsafe { entries.add(index).read_unaligned() };
+                unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) }.to_vec()
+            })
+            .collect();
+        unsafe {
+            hp2_core::native_runtime_init::select_save_slot(a, 2).unwrap();
+        }
         assert_eq!(crate::game_init_owner::system_path(a, true).unwrap(), saves.join("Slot2"));
-        unsafe { hp2_core::native_runtime_init::select_legacy_save_context(a).unwrap(); }
+        unsafe {
+            hp2_core::native_runtime_init::select_legacy_save_context(a).unwrap();
+        }
         assert_eq!(crate::game_init_owner::system_path(a, true).unwrap(), saves);
         for (index, expected) in before.iter().enumerate() {
             let value = unsafe { entries.add(index).read_unaligned() };
-            assert_eq!(unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) }, expected);
+            assert_eq!(
+                unsafe { std::slice::from_raw_parts(value.data.cast::<u32>(), value.num as usize) },
+                expected
+            );
         }
         assert!(has_legacy_save(a).unwrap());
         assert_eq!(occupied_slots(a).unwrap(), [false, true, true, false, false, false]);

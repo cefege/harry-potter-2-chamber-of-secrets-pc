@@ -13,11 +13,8 @@ pub struct Hp2ActorFileServices {
         save_slot_path: i32,
         out_archive: *mut *mut c_void,
     ) -> i32,
-    pub serialize_object: unsafe extern "C" fn(
-        context: *mut c_void,
-        archive: *mut c_void,
-        object: *mut c_void,
-    ) -> i32,
+    pub serialize_object:
+        unsafe extern "C" fn(context: *mut c_void, archive: *mut c_void, object: *mut c_void) -> i32,
     /// Fields 0..=4 are beans, stars, points, save-point ID and current-level string.
     pub serialize_info_field: unsafe extern "C" fn(
         context: *mut c_void,
@@ -52,21 +49,11 @@ pub unsafe fn transfer_file(
     if object.is_null() {
         return Ok(false);
     }
-    let writing = matches!(
-        operation,
-        FileOperation::SaveObject | FileOperation::SaveInfo
-    );
+    let writing = matches!(operation, FileOperation::SaveObject | FileOperation::SaveInfo);
     let info = matches!(operation, FileOperation::SaveInfo | FileOperation::LoadInfo);
     let mut archive = std::ptr::null_mut();
-    let status = unsafe {
-        (services.open)(
-            services.context,
-            path,
-            writing as i32,
-            info as i32,
-            &mut archive,
-        )
-    };
+    let status =
+        unsafe { (services.open)(services.context, path, writing as i32, info as i32, &mut archive) };
     if status != 0 {
         return Err(status);
     }
@@ -75,9 +62,7 @@ pub unsafe fn transfer_file(
     }
     if info {
         for field in 0..5 {
-            let status = unsafe {
-                (services.serialize_info_field)(services.context, archive, object, field)
-            };
+            let status = unsafe { (services.serialize_info_field)(services.context, archive, object, field) };
             if status != 0 {
                 return Err(status);
             }

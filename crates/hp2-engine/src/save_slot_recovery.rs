@@ -8,7 +8,10 @@
 //! the bytes the package writer produces.
 
 use hp2_core::package_archive::OwnedPackage;
-use std::{fs, io, path::{Path, PathBuf}};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 /// What [`recover_slot`] did.
 #[derive(Debug, Eq, PartialEq)]
@@ -42,7 +45,9 @@ pub(crate) fn validate(path: &Path) -> Result<(), String> {
     let package = OwnedPackage::open(path).map_err(|error| error.to_string())?;
     let summary = package.summary();
     let expected = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS;
-    if i64::from(summary.version) != i64::from(expected.version) || i64::from(summary.licensee_version) != i64::from(expected.licensee) {
+    if i64::from(summary.version) != i64::from(expected.version)
+        || i64::from(summary.licensee_version) != i64::from(expected.licensee)
+    {
         return Err(format!("unsupported version/licensee {}/{}", summary.version, summary.licensee_version));
     }
     for index in 0..package.exports().len() {
@@ -120,8 +125,14 @@ mod tests {
             };
         }
         golden!(
-            "Save0.usa", "Save1.usa", "Save2.usa", "truncated_tail.usa",
-            "empty.usa", "bad_magic.usa", "bad_version.usa", "zeroed_name_count.usa",
+            "Save0.usa",
+            "Save1.usa",
+            "Save2.usa",
+            "truncated_tail.usa",
+            "empty.usa",
+            "bad_magic.usa",
+            "bad_version.usa",
+            "zeroed_name_count.usa",
         )
     }
 
@@ -140,7 +151,9 @@ mod tests {
             fs::write(&path, fixture(good)).unwrap();
             assert_eq!(validate(&path), Ok(()), "{good}");
         }
-        for bad in ["truncated_tail.usa", "empty.usa", "bad_magic.usa", "bad_version.usa", "zeroed_name_count.usa"] {
+        for bad in
+            ["truncated_tail.usa", "empty.usa", "bad_magic.usa", "bad_version.usa", "zeroed_name_count.usa"]
+        {
             let path = dir.join(bad);
             fs::write(&path, fixture(bad)).unwrap();
             assert!(validate(&path).is_err(), "{bad} must be rejected");
@@ -177,7 +190,9 @@ mod tests {
 
     #[test]
     fn load_falls_back_to_bak_when_the_slot_is_truncated_or_empty() {
-        for (case, damaged) in [("truncated", fixture("truncated_tail.usa")), ("empty", Vec::new()), ("garbage", vec![0xAB; 64])] {
+        for (case, damaged) in
+            [("truncated", fixture("truncated_tail.usa")), ("empty", Vec::new()), ("garbage", vec![0xAB; 64])]
+        {
             let dir = scratch(case);
             let slot = dir.join("Save9.usa");
             fs::write(&slot, fixture("Save1.usa")).unwrap();
@@ -190,7 +205,11 @@ mod tests {
             assert_eq!(fs::read(&slot).unwrap(), fixture("Save1.usa"), "{case}: slot holds the backup bytes");
             assert_eq!(validate(&slot), Ok(()));
             assert_eq!(fs::read(backup_path(&slot)).unwrap(), fixture("Save1.usa"), "{case}: backup kept");
-            assert_eq!(fs::read(with_suffix(&slot, ".corrupt")).unwrap(), damaged, "{case}: damaged file kept");
+            assert_eq!(
+                fs::read(with_suffix(&slot, ".corrupt")).unwrap(),
+                damaged,
+                "{case}: damaged file kept"
+            );
             assert_eq!(recover_slot(&slot), Recovery::NotNeeded, "{case}: second load needs nothing");
             let _ = fs::remove_dir_all(dir);
         }

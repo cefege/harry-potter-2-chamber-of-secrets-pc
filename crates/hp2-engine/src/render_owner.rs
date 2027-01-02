@@ -1,60 +1,66 @@
 //! Canonical renderer graph memory and active scene publication.
 
-use hp2_render::RenderError;
 use hp2_abi::{
-    engine::generated::{AActor, FRotator, FSceneNode, FStats, UEngine, ULevel, UObject, URender, URenderBase, URenderDevice, UViewport, UTexture, UModel, UClass, UClient, FTextureInfo},
-    render_scene::{FDynamicsCache, FActorLink, FVolActorLink, FBspSurf},
+    engine::generated::{
+        AActor, FRotator, FSceneNode, FStats, FTextureInfo, UClass, UClient, UEngine, ULevel, UModel,
+        UObject, URender, URenderBase, URenderDevice, UTexture, UViewport,
+    },
+    render_scene::{FActorLink, FBspSurf, FDynamicsCache, FVolActorLink},
     render_span::FMemMark,
 };
 use hp2_core::{
     core_access::{CoreAccess, RuntimeError, RuntimeResult},
     core_class_specs::{NativeClassSpec, NativeRecordKind},
+    mem_owner::MemStackOwner,
     object_archive::ObjectArchive,
     object_owner::ClassOps,
-    mem_owner::MemStackOwner,
 };
-use std::{alloc::Layout, cell::{Cell, Ref, RefCell, UnsafeCell}, ptr, ptr::NonNull, rc::Rc};
+use hp2_render::RenderError;
+use std::{
+    alloc::Layout,
+    cell::{Cell, Ref, RefCell, UnsafeCell},
+    ptr,
+    ptr::NonNull,
+    rc::Rc,
+};
 
-#[path = "render_corona_owner.rs"]
-mod corona;
-#[path = "render_stats_owner.rs"]
-mod stats;
-#[path = "render_light_owner.rs"]
-mod lighting;
-#[path = "render_surface_owner.rs"]
-mod surface;
 #[path = "render_actor_owner.rs"]
 mod actor;
+#[path = "render_corona_owner.rs"]
+mod corona;
+#[path = "render_light_owner.rs"]
+mod lighting;
+#[path = "render_stats_owner.rs"]
+mod stats;
+#[path = "render_surface_owner.rs"]
+mod surface;
 #[cfg(feature = "renderer-wgpu")]
 pub(crate) use actor::set_high_detail_models;
-#[path = "render_scene_draw_owner.rs"]
-mod scene_draw;
 #[path = "render_occlusion_owner.rs"]
 mod occlusion;
+#[path = "render_scene_draw_owner.rs"]
+mod scene_draw;
 #[path = "render_world_owner.rs"]
 mod world;
 
 pub(crate) use actor::mesh::{
-    bone_coords, particle_mesh_bounds, particle_mesh_frame, particle_mesh_triangle,
-    particle_mesh_triangles, skeletal_adjust_root_movement,
-    skeletal_root_movement,
+    bone_coords, particle_mesh_bounds, particle_mesh_frame, particle_mesh_triangle, particle_mesh_triangles,
+    skeletal_adjust_root_movement, skeletal_root_movement,
 };
 pub(crate) use world::draw_world;
 
 const MAX_PUBLISHED_FRAMES: usize = 4;
 const CLASS_ABSTRACT: u32 = 1;
 const LIGHTING_INITIALIZED: &[u32] = &[
-    76, 105, 103, 104, 116, 105, 110, 103, 32, 115, 117, 98, 115, 121, 115, 116, 101, 109, 32,
-    105, 110, 105, 116, 105, 97, 108, 105, 122, 101, 100,
+    76, 105, 103, 104, 116, 105, 110, 103, 32, 115, 117, 98, 115, 121, 115, 116, 101, 109, 32, 105, 110, 105,
+    116, 105, 97, 108, 105, 122, 101, 100,
 ];
 const LIGHTING_SHUT_DOWN: &[u32] = &[
-    76, 105, 103, 104, 116, 105, 110, 103, 32, 115, 117, 98, 115, 121, 115, 116, 101, 109, 32,
-    115, 104, 117, 116, 32, 100, 111, 119, 110,
+    76, 105, 103, 104, 116, 105, 110, 103, 32, 115, 117, 98, 115, 121, 115, 116, 101, 109, 32, 115, 104, 117,
+    116, 32, 100, 111, 119, 110,
 ];
-const RENDERING_INITIALIZED: &[u32] = &[
-    82, 101, 110, 100, 101, 114, 105, 110, 103, 32, 105, 110, 105, 116, 105, 97, 108, 105, 122,
-    101, 100,
-];
+const RENDERING_INITIALIZED: &[u32] =
+    &[82, 101, 110, 100, 101, 114, 105, 110, 103, 32, 105, 110, 105, 116, 105, 97, 108, 105, 122, 101, 100];
 const RENDERING_SHUT_DOWN: &[u32] =
     &[82, 101, 110, 100, 101, 114, 105, 110, 103, 32, 115, 104, 117, 116, 32, 100, 111, 119, 110];
 const CLASS_CONFIG: u32 = 4;
@@ -76,19 +82,34 @@ const RENDER_OPERATIONS: ClassOps = {
 /// Canonical RenderBase and Render declarations, superclass-first.
 pub(crate) static NATIVE_CLASSES: &[NativeClassSpec] = &[
     NativeClassSpec {
-        short_name: "RenderBase", package: "Engine", super_name: Some("Subsystem"),
-        within: "Object", flags: CLASS_ABSTRACT | CLASS_CONFIG | CLASS_TRANSIENT,
-        object_flags: OBJECT_FLAGS, config: "System", guid: [0; 4],
+        short_name: "RenderBase",
+        package: "Engine",
+        super_name: Some("Subsystem"),
+        within: "Object",
+        flags: CLASS_ABSTRACT | CLASS_CONFIG | CLASS_TRANSIENT,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
         kind: NativeRecordKind::Object,
         layout: Some(native_layout::<URenderBase>(URenderBase::NATIVE_ALIGNMENT)),
-        operations: Some(RENDER_BASE_OPERATIONS), properties: &[], defaults: &[],
+        operations: Some(RENDER_BASE_OPERATIONS),
+        properties: &[],
+        defaults: &[],
     },
     NativeClassSpec {
-        short_name: "Render", package: "Render", super_name: Some("Engine.RenderBase"),
-        within: "Object", flags: CLASS_CONFIG, object_flags: OBJECT_FLAGS,
-        config: "System", guid: [0; 4], kind: NativeRecordKind::Object,
+        short_name: "Render",
+        package: "Render",
+        super_name: Some("Engine.RenderBase"),
+        within: "Object",
+        flags: CLASS_CONFIG,
+        object_flags: OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind: NativeRecordKind::Object,
         layout: Some(native_layout::<URender>(URender::NATIVE_ALIGNMENT)),
-        operations: Some(RENDER_OPERATIONS), properties: &[], defaults: &[],
+        operations: Some(RENDER_OPERATIONS),
+        properties: &[],
+        defaults: &[],
     },
 ];
 
@@ -104,7 +125,9 @@ unsafe fn serialize_render_base(
     object: *mut UObject,
     archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
-    if object.is_null() { return Err(RuntimeError::new("Null canonical RenderBase")); }
+    if object.is_null() {
+        return Err(RuntimeError::new("Null canonical RenderBase"));
+    }
     unsafe {
         (BASE.serialize)(access, object, archive)?;
         archive.serialize_object_slot(ptr::addr_of_mut!((*object.cast::<URenderBase>()).engine).cast())?;
@@ -117,7 +140,9 @@ unsafe fn visit_render_base(
     object: *mut UObject,
     archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
-    if object.is_null() { return Err(RuntimeError::new("Null canonical RenderBase")); }
+    if object.is_null() {
+        return Err(RuntimeError::new("Null canonical RenderBase"));
+    }
     unsafe {
         (BASE.visit_references)(access, object, archive)?;
         archive.serialize_object_slot(ptr::addr_of_mut!((*object.cast::<URenderBase>()).engine).cast())?;
@@ -130,7 +155,6 @@ unsafe fn destroy_render_object(access: CoreAccess<'_>, object: *mut UObject) ->
     }
     unsafe { destroy(access, object.cast::<URender>()) }
 }
-
 
 /// Implements the source `URenderBase::Init` field assignment without C++ dispatch.
 pub(crate) fn initialize_base(
@@ -242,7 +266,9 @@ impl RenderGraphState {
     }
 
     pub(crate) fn mover_debug_enabled(&self) -> bool {
-        if let Some(enabled) = self.mover_debug_enabled.get() { return enabled; }
+        if let Some(enabled) = self.mover_debug_enabled.get() {
+            return enabled;
+        }
         // Match GMoverDebugEnabled's cached first-byte getenv query without
         // allocating or retaining a pointer into the process environment.
         let enabled = unsafe {
@@ -260,12 +286,8 @@ impl RenderGraphState {
             return Ok(());
         }
         // SAFETY: Core draw and lifecycle policy are serialized on the engine thread.
-        let initialized = unsafe {
-            hp2_render::light_manager::initialize_core_state(
-                self.light_manager.get(),
-                true,
-            )
-        };
+        let initialized =
+            unsafe { hp2_render::light_manager::initialize_core_state(self.light_manager.get(), true) };
         if !initialized {
             return Err(RuntimeError::new("Canonical light-manager tables failed validation"));
         }
@@ -277,7 +299,6 @@ impl RenderGraphState {
         // SAFETY: the owner graph outlives the synchronous policy scope.
         unsafe { hp2_render::light_manager::with_state(self.light_manager.get(), operation) }
     }
-
 
     pub(crate) fn initialize_dynamic_memory(&self) -> RuntimeResult<()> {
         initialize_stack(&self.dynamic_memory, DYNAMIC_MEMORY_SIZE, DYNAMIC_MEMORY_TAG, "GDynMem")
@@ -339,7 +360,9 @@ impl RenderGraphState {
             .ok_or_else(|| RuntimeError::new("Cannot publish a null canonical scene frame"))?;
         let count = self.frame_count.get();
         if count == MAX_PUBLISHED_FRAMES {
-            return Err(RuntimeError::new("Canonical scene frame publication exceeded source recursion limit"));
+            return Err(RuntimeError::new(
+                "Canonical scene frame publication exceeded source recursion limit",
+            ));
         }
         self.frames.borrow_mut()[count] = Some(frame);
         self.frame_count.set(count + 1);
@@ -379,10 +402,7 @@ impl RenderGraphState {
         self.stats.as_ptr()
     }
 
-    pub(crate) fn with_dynamics_cache<R>(
-        &self,
-        operation: impl FnOnce(&mut Vec<FDynamicsCache>) -> R,
-    ) -> R {
+    pub(crate) fn with_dynamics_cache<R>(&self, operation: impl FnOnce(&mut Vec<FDynamicsCache>) -> R) -> R {
         operation(&mut self.dynamics_cache.borrow_mut())
     }
 
@@ -402,17 +422,11 @@ impl RenderGraphState {
         self.max_leaf_lights.get()
     }
 
-    pub(crate) fn with_surf_lights<R>(
-        &self,
-        operation: impl FnOnce(&mut Vec<*mut FActorLink>) -> R,
-    ) -> R {
+    pub(crate) fn with_surf_lights<R>(&self, operation: impl FnOnce(&mut Vec<*mut FActorLink>) -> R) -> R {
         operation(&mut self.surf_lights.borrow_mut())
     }
 
-    pub(crate) fn with_leaf_lights<R>(
-        &self,
-        operation: impl FnOnce(&mut Vec<*mut FVolActorLink>) -> R,
-    ) -> R {
+    pub(crate) fn with_leaf_lights<R>(&self, operation: impl FnOnce(&mut Vec<*mut FVolActorLink>) -> R) -> R {
         operation(&mut self.leaf_lights.borrow_mut())
     }
 
@@ -424,7 +438,6 @@ impl RenderGraphState {
         self.set_dynamic_light_surfs(0);
         self.set_dynamic_light_leaves(0);
     }
-
 }
 /// Allocates and saves marks on the canonical Core-owned renderer stacks.
 pub(crate) struct CoreSceneStackOps<'a> {
@@ -437,7 +450,8 @@ pub(crate) struct CoreSceneStackOps<'a> {
 
 impl<'a> CoreSceneStackOps<'a> {
     pub(crate) fn new(access: CoreAccess<'a>) -> RuntimeResult<Self> {
-        let engine = access.owner_context::<crate::core_owner::EngineState>()
+        let engine = access
+            .owner_context::<crate::core_owner::EngineState>()
             .ok_or_else(|| RuntimeError::new("Canonical scene stacks have no Engine owner"))?;
         let graph: &'a RenderGraphState = engine.render_graph.as_ref();
         Ok(Self {
@@ -463,14 +477,9 @@ impl<'a> CoreSceneStackOps<'a> {
     }
 
     fn owner(&self, stack: *mut std::ffi::c_void) -> Option<&MemStackOwner> {
-        [
-            self.engine_memory,
-            &self.dynamic_memory,
-            &self.scene_memory,
-            &self.vector_memory,
-        ]
-        .into_iter()
-        .find(|owner| owner.as_ptr().cast::<std::ffi::c_void>() == stack)
+        [self.engine_memory, &self.dynamic_memory, &self.scene_memory, &self.vector_memory]
+            .into_iter()
+            .find(|owner| owner.as_ptr().cast::<std::ffi::c_void>() == stack)
     }
 
     fn record(&self, error: RuntimeError) {
@@ -557,19 +566,14 @@ impl hp2_render::scene_pipeline::helper_frames::ChildFrameOps for CoreMasterFram
         Ok(())
     }
 
-    unsafe fn size(
-        &self,
-        frame: *mut hp2_abi::render_scene::FSceneNode,
-    ) -> Result<(), RenderError> {
+    unsafe fn size(&self, frame: *mut hp2_abi::render_scene::FSceneNode) -> Result<(), RenderError> {
         let result = unsafe {
             crate::camera::compute_render_size_with(frame.cast(), |viewport, frame| {
-                let device = ptr::addr_of!((*viewport).ren_dev)
-                    .read_unaligned().cast::<URenderDevice>();
-                crate::render_device_owner::set_scene_node(self.access, device, frame)
-                    .map_err(|error| {
-                        self.record(error);
-                        -1
-                    })
+                let device = ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>();
+                crate::render_device_owner::set_scene_node(self.access, device, frame).map_err(|error| {
+                    self.record(error);
+                    -1
+                })
             })
         };
         result.map_err(|_| {
@@ -631,11 +635,12 @@ unsafe extern "C" fn master_frame_coords(
         crate::camera::compute_render_coords_with(frame.cast::<FSceneNode>(), location, rotation, |frame| {
             crate::camera::compute_render_size_with(frame, |viewport, frame| {
                 let device = { ptr::addr_of!((*viewport).ren_dev).read_unaligned().cast::<URenderDevice>() };
-                { crate::render_device_owner::set_scene_node(context.access, device, frame) }
-                    .map_err(|error| {
+                { crate::render_device_owner::set_scene_node(context.access, device, frame) }.map_err(
+                    |error| {
                         context.record(error);
                         -1
-                    })
+                    },
+                )
             })
         })
     };
@@ -743,7 +748,12 @@ pub(crate) unsafe fn create_master_frame(
     let mut frame = ptr::null_mut();
     let result = unsafe {
         hp2_render::scene_pipeline::helper_frames::master_with(
-            &frames, &ops, viewport.cast(), location, (&rotation as *const FRotator).cast(), &mut frame,
+            &frames,
+            &ops,
+            viewport.cast(),
+            location,
+            (&rotation as *const FRotator).cast(),
+            &mut frame,
         )
     };
     if let Some(error) = context.error.borrow_mut().take().or_else(|| ops.take_error()) {
@@ -759,7 +769,10 @@ pub(crate) unsafe fn create_master_frame(
 /// # Safety
 /// All records and span/bounds storage belong to this owner and remain live
 /// through the enclosing master-frame scope. `bounds` may be null.
-#[expect(clippy::too_many_arguments, reason = "mirrors URender::CreateChildFrame's nine parameters plus the Core access and renderer owner")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors URender::CreateChildFrame's nine parameters plus the Core access and renderer owner"
+)]
 pub(crate) unsafe fn create_child_frame(
     access: CoreAccess<'_>,
     render: *mut URender,
@@ -785,9 +798,20 @@ pub(crate) unsafe fn create_child_frame(
     let mut frame = ptr::null_mut();
     let result = unsafe {
         hp2_render::scene_pipeline::helper_frames::child_with(
-            &allocator, &context, ptr::null_mut(), allocator.stack_ptrs()[2],
-            parent.cast(), spans, level.cast(), surf, zone, mirror, near, coords,
-            bounds, &mut frame,
+            &allocator,
+            &context,
+            ptr::null_mut(),
+            allocator.stack_ptrs()[2],
+            parent.cast(),
+            spans,
+            level.cast(),
+            surf,
+            zone,
+            mirror,
+            near,
+            coords,
+            bounds,
+            &mut frame,
         )
     };
     if let Some(error) = context.error.borrow_mut().take().or_else(|| allocator.take_error()) {
@@ -826,10 +850,10 @@ pub(crate) unsafe fn finish_master_frame(
     unpublish
 }
 
-
 /// Returns the one renderer graph state installed in the canonical Engine owner context.
 pub(crate) fn state(access: CoreAccess<'_>) -> RuntimeResult<Rc<RenderGraphState>> {
-    let engine = access.owner_context::<crate::core_owner::EngineState>()
+    let engine = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Canonical Engine render graph state is unavailable"))?;
     Ok(engine.render_graph.clone())
 }
@@ -856,14 +880,17 @@ impl Drop for FramePublicationGuard<'_> {
     }
 }
 
-
 /// Flushes the Engine-owned object cache used by renderer initialization.
 pub(crate) fn flush_cache(access: CoreAccess<'_>) -> RuntimeResult<()> {
-    let owner = access.owner_context::<crate::core_owner::EngineState>()
+    let owner = access
+        .owner_context::<crate::core_owner::EngineState>()
         .ok_or_else(|| RuntimeError::new("Canonical Render cache flush has no Engine owner"))?;
-    let mut cache = owner.cache.try_borrow_mut()
+    let mut cache = owner
+        .cache
+        .try_borrow_mut()
         .map_err(|_| RuntimeError::new("Canonical Engine cache flush reentered"))?;
-    cache.as_mut()
+    cache
+        .as_mut()
         .ok_or_else(|| RuntimeError::new("Canonical Engine cache is unavailable during Render::Init"))?
         .flush(access, 0, u32::MAX, 0)
 }
@@ -905,9 +932,7 @@ pub(crate) unsafe fn initialize(
             graph.initialize_light_manager()?;
             emit_renderer_log(access, "Init", LIGHTING_INITIALIZED)
         }
-        hp2_render::lifecycle::InitLeaf::Log => {
-            emit_renderer_log(access, "Init", RENDERING_INITIALIZED)
-        }
+        hp2_render::lifecycle::InitLeaf::Log => emit_renderer_log(access, "Init", RENDERING_INITIALIZED),
     })
 }
 
@@ -931,9 +956,7 @@ pub(crate) unsafe fn destroy(access: CoreAccess<'_>, render: *mut URender) -> Ru
             emit_renderer_log(access, "Exit", LIGHTING_SHUT_DOWN)
         }
         hp2_render::lifecycle::DestroyLeaf::VectorMemory => graph.exit_vector_memory(),
-        hp2_render::lifecycle::DestroyLeaf::Log => {
-            emit_renderer_log(access, "Exit", RENDERING_SHUT_DOWN)
-        }
+        hp2_render::lifecycle::DestroyLeaf::Log => emit_renderer_log(access, "Exit", RENDERING_SHUT_DOWN),
         hp2_render::lifecycle::DestroyLeaf::Base => {
             unsafe { (BASE.destroy)(access, render.cast())? };
             graph.unpublish_render(render)
@@ -950,11 +973,13 @@ unsafe fn apply_settings(render: *mut URender, settings: &hp2_render::lifecycle:
     unsafe {
         ptr::addr_of_mut!((*render).global_mesh_lod).write_unaligned(settings.global_mesh_lod);
         ptr::addr_of_mut!((*render).global_shape_lod).write_unaligned(settings.global_shape_lod);
-        ptr::addr_of_mut!((*render).global_shape_lod_adjust).write_unaligned(settings.global_shape_lod_adjust);
+        ptr::addr_of_mut!((*render).global_shape_lod_adjust)
+            .write_unaligned(settings.global_shape_lod_adjust);
         ptr::addr_of_mut!((*render).shape_lod_mode).write_unaligned(settings.shape_lod_mode);
         ptr::addr_of_mut!((*render).shape_lod_fix).write_unaligned(settings.shape_lod_fix);
         ptr::addr_of_mut!((*render).max_particle_size).write_unaligned(settings.max_particle_size);
-        ptr::addr_of_mut!((*render).max_particle_render_time).write_unaligned(settings.max_particle_render_time);
+        ptr::addr_of_mut!((*render).max_particle_render_time)
+            .write_unaligned(settings.max_particle_render_time);
         ptr::addr_of_mut!((*render).average_time).write_unaligned(settings.average_time);
         ptr::addr_of_mut!((*render).total_time).write_unaligned(settings.total_time);
         ptr::addr_of_mut!((*render).peak_frame_time).write_unaligned(settings.peak_frame_time);
@@ -979,29 +1004,75 @@ pub(crate) unsafe fn exec(
     unsafe {
         hp2_render::console::exec_with(command.cast(), |leaf, text| {
             match leaf {
-                hp2_render::console::Hp2RenderConsoleLeaf::StatNet => toggle(render, |r| ptr::addr_of_mut!((*r).net_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatFps => toggle(render, |r| ptr::addr_of_mut!((*r).fps_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatGlobal => toggle(render, |r| ptr::addr_of_mut!((*r).global_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatMesh => toggle(render, |r| ptr::addr_of_mut!((*r).mesh_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatParticle => toggle(render, |r| ptr::addr_of_mut!((*r).particle_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatActor => toggle(render, |r| ptr::addr_of_mut!((*r).actor_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatFilter => toggle(render, |r| ptr::addr_of_mut!((*r).filter_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatReject => toggle(render, |r| ptr::addr_of_mut!((*r).reject_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatSpan => toggle(render, |r| ptr::addr_of_mut!((*r).span_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatZone => toggle(render, |r| ptr::addr_of_mut!((*r).zone_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatLight => toggle(render, |r| ptr::addr_of_mut!((*r).light_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatOcclusion => toggle(render, |r| ptr::addr_of_mut!((*r).occlusion_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatGame => toggle(render, |r| ptr::addr_of_mut!((*r).game_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatSoft => toggle(render, |r| ptr::addr_of_mut!((*r).soft_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatCache => toggle(render, |r| ptr::addr_of_mut!((*r).cache_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatPolyV => toggle(render, |r| ptr::addr_of_mut!((*r).poly_v_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatPolyC => toggle(render, |r| ptr::addr_of_mut!((*r).poly_c_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatIllum => toggle(render, |r| ptr::addr_of_mut!((*r).illum_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatHardware => toggle(render, |r| ptr::addr_of_mut!((*r).hardware_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatEari => toggle(render, |r| ptr::addr_of_mut!((*r).eari_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatEariDetail => toggle(render, |r| ptr::addr_of_mut!((*r).eari_details)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatAnim => toggle(render, |r| ptr::addr_of_mut!((*r).anim_stats)),
-                hp2_render::console::Hp2RenderConsoleLeaf::StatMissingAverage => output_text(&mut output, "Missing Average time")?,
+                hp2_render::console::Hp2RenderConsoleLeaf::StatNet => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).net_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatFps => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).fps_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatGlobal => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).global_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatMesh => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).mesh_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatParticle => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).particle_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatActor => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).actor_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatFilter => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).filter_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatReject => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).reject_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatSpan => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).span_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatZone => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).zone_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatLight => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).light_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatOcclusion => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).occlusion_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatGame => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).game_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatSoft => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).soft_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatCache => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).cache_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatPolyV => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).poly_v_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatPolyC => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).poly_c_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatIllum => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).illum_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatHardware => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).hardware_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatEari => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).eari_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatEariDetail => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).eari_details))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatAnim => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).anim_stats))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::StatMissingAverage => {
+                    output_text(&mut output, "Missing Average time")?
+                }
                 hp2_render::console::Hp2RenderConsoleLeaf::StatSetAverage => {
                     let value = atof_wide(text)?;
                     ptr::addr_of_mut!((*render).average_time).write_unaligned(value);
@@ -1009,49 +1080,81 @@ pub(crate) unsafe fn exec(
                     ptr::addr_of_mut!((*render).peak_frame_time).write_unaligned(0.0);
                     output_text(&mut output, &format!("Stat Average time set to {value:.6}"))?;
                 }
-                hp2_render::console::Hp2RenderConsoleLeaf::RendLeak => toggle(render, |r| ptr::addr_of_mut!((*r).leak_check)),
-                hp2_render::console::Hp2RenderConsoleLeaf::RendWire => toggle(render, |r| ptr::addr_of_mut!((*r).wire_show)),
-                hp2_render::console::Hp2RenderConsoleLeaf::RendBone => toggle(render, |r| ptr::addr_of_mut!((*r).bone_show)),
-                hp2_render::console::Hp2RenderConsoleLeaf::RendBlend => toggle(render, |r| ptr::addr_of_mut!((*r).blend_show)),
-                hp2_render::console::Hp2RenderConsoleLeaf::RendToggle => toggle(render, |r| ptr::addr_of_mut!((*r).toggle)),
-                hp2_render::console::Hp2RenderConsoleLeaf::RendRecognized => output_text(&mut output, "Rendering option recognized")?,
+                hp2_render::console::Hp2RenderConsoleLeaf::RendLeak => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).leak_check))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::RendWire => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).wire_show))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::RendBone => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).bone_show))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::RendBlend => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).blend_show))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::RendToggle => {
+                    toggle(render, |r| ptr::addr_of_mut!((*r).toggle))
+                }
+                hp2_render::console::Hp2RenderConsoleLeaf::RendRecognized => {
+                    output_text(&mut output, "Rendering option recognized")?
+                }
                 hp2_render::console::Hp2RenderConsoleLeaf::Tlod => {
                     let mut value = ptr::addr_of!((*render).global_mesh_lod).read_unaligned();
                     if !wide_empty(text) {
                         let parsed = atof_wide(text)?;
-                        if parsed > 0.0 { value = parsed; ptr::addr_of_mut!((*render).global_mesh_lod).write_unaligned(value); }
+                        if parsed > 0.0 {
+                            value = parsed;
+                            ptr::addr_of_mut!((*render).global_mesh_lod).write_unaligned(value);
+                        }
                         output_text(&mut output, &format!("Global mesh texture LOD distance {value:.6}"))?;
-                    } else { output_text(&mut output, &format!("{value:.6}"))?; }
+                    } else {
+                        output_text(&mut output, &format!("{value:.6}"))?;
+                    }
                 }
                 hp2_render::console::Hp2RenderConsoleLeaf::Mlod => {
                     let mut value = ptr::addr_of!((*render).global_shape_lod).read_unaligned();
                     if !wide_empty(text) {
                         let parsed = atof_wide(text)?;
-                        if parsed > 0.0 { value = parsed; ptr::addr_of_mut!((*render).global_shape_lod).write_unaligned(value); }
+                        if parsed > 0.0 {
+                            value = parsed;
+                            ptr::addr_of_mut!((*render).global_shape_lod).write_unaligned(value);
+                        }
                         output_text(&mut output, &format!("Global mesh shape LOD distance {value:.6}"))?;
-                    } else { output_text(&mut output, &format!("{value:.6}"))?; }
+                    } else {
+                        output_text(&mut output, &format!("{value:.6}"))?;
+                    }
                 }
                 hp2_render::console::Hp2RenderConsoleLeaf::Mlmode => {
                     let mut value = ptr::addr_of!((*render).shape_lod_mode).read_unaligned();
                     if !wide_empty(text) {
                         let parsed = atoi_wide(text)?;
-                        if parsed >= 0 { value = parsed; ptr::addr_of_mut!((*render).shape_lod_mode).write_unaligned(value); }
+                        if parsed >= 0 {
+                            value = parsed;
+                            ptr::addr_of_mut!((*render).shape_lod_mode).write_unaligned(value);
+                        }
                         output_text(&mut output, &format!("Shape LOD draw mode {value}"))?;
-                    } else { output_text(&mut output, &format!("{value}"))?; }
+                    } else {
+                        output_text(&mut output, &format!("{value}"))?;
+                    }
                 }
                 hp2_render::console::Hp2RenderConsoleLeaf::Mlfix => {
                     let mut value = ptr::addr_of!((*render).shape_lod_fix).read_unaligned();
                     if !wide_empty(text) {
                         let parsed = atof_wide(text)?;
-                        if parsed >= 0.0 { value = parsed; ptr::addr_of_mut!((*render).shape_lod_fix).write_unaligned(value); }
+                        if parsed >= 0.0 {
+                            value = parsed;
+                            ptr::addr_of_mut!((*render).shape_lod_fix).write_unaligned(value);
+                        }
                         output_text(&mut output, &format!("Shape LOD scaling fixed at {value:.6}"))?;
-                    } else { output_text(&mut output, &format!("{value:.6}"))?; }
+                    } else {
+                        output_text(&mut output, &format!("{value:.6}"))?;
+                    }
                 }
             }
             Ok(())
         })
     }
-    }
+}
 
 unsafe fn toggle(render: *mut URender, field: impl FnOnce(*mut URender) -> *mut u32) {
     unsafe {
@@ -1070,7 +1173,9 @@ unsafe fn wide_empty(text: *const hp2_core::ansi::Tchar) -> bool {
 }
 
 unsafe fn atof_wide(text: *const hp2_core::ansi::Tchar) -> RuntimeResult<f32> {
-    if text.is_null() { return Err(RuntimeError::new("Null Render console scalar")); }
+    if text.is_null() {
+        return Err(RuntimeError::new("Null Render console scalar"));
+    }
     // SAFETY: the scalar suffix is live and NUL-terminated; atof consumes this
     // shared ANSI conversion result synchronously before its ring slot can change.
     let ansi = unsafe { hp2_core::ansi::to_ansi_string(text) };
@@ -1079,9 +1184,12 @@ unsafe fn atof_wide(text: *const hp2_core::ansi::Tchar) -> RuntimeResult<f32> {
 }
 
 unsafe fn atoi_wide(text: *const hp2_core::ansi::Tchar) -> RuntimeResult<i32> {
-    if text.is_null() { return Err(RuntimeError::new("Null Render console scalar")); }
-    unsafe { hp2_core::ansi::atoi_checked(text) }
-        .map_err(|value| RuntimeError::new(&format!("Render console integer is outside native range: {value}")))
+    if text.is_null() {
+        return Err(RuntimeError::new("Null Render console scalar"));
+    }
+    unsafe { hp2_core::ansi::atoi_checked(text) }.map_err(|value| {
+        RuntimeError::new(&format!("Render console integer is outside native range: {value}"))
+    })
 }
 
 /// Runs the shared Precache traversal over canonical Core object records.
@@ -1152,22 +1260,25 @@ unsafe fn next_class_instance(
     access: CoreAccess<'_>,
     expected_class: *mut UClass,
     cursor: &mut i32,
-) -> *mut UObject { unsafe {
-    while *cursor < access.object_count() {
-        let index = *cursor;
-        *cursor += 1;
-        let object = access.object_at(index);
-        if !object.is_null() && class_is_child_of((*object).class.cast(), expected_class) {
-            return object;
+) -> *mut UObject {
+    unsafe {
+        while *cursor < access.object_count() {
+            let index = *cursor;
+            *cursor += 1;
+            let object = access.object_at(index);
+            if !object.is_null() && class_is_child_of((*object).class.cast(), expected_class) {
+                return object;
+            }
         }
+        ptr::null_mut()
     }
-    ptr::null_mut()
-}}
-
+}
 
 unsafe fn class_is_child_of(mut class: *mut UClass, expected: *mut UClass) -> bool {
     while !class.is_null() {
-        if class == expected { return true; }
+        if class == expected {
+            return true;
+        }
         class = unsafe { (*class).super_field.cast() };
     }
     false
@@ -1178,7 +1289,9 @@ unsafe fn surface_at(model: *mut UModel, index: i32) -> RuntimeResult<*mut FBspS
         return Err(RuntimeError::new("Canonical model surface index is invalid"));
     }
     let surfaces = unsafe { (*model).surfs.data.cast::<FBspSurf>() };
-    if surfaces.is_null() { return Err(RuntimeError::new("Canonical model surface storage is null")); }
+    if surfaces.is_null() {
+        return Err(RuntimeError::new("Canonical model surface storage is null"));
+    }
     Ok(unsafe { surfaces.add(index as usize) })
 }
 
@@ -1187,20 +1300,18 @@ unsafe fn lock_precache_unlock(
     viewport: *mut UViewport,
     texture: *mut UTexture,
 ) -> RuntimeResult<()> {
-    if texture.is_null() { return Err(RuntimeError::new("Canonical texture is null")); }
+    if texture.is_null() {
+        return Err(RuntimeError::new("Canonical texture is null"));
+    }
     let device = unsafe { (*viewport).ren_dev.cast::<URenderDevice>() };
     let time = i64::from_ne_bytes(unsafe { (*viewport).last_update_time });
     let mut info = std::mem::MaybeUninit::<FTextureInfo>::uninit();
     let info = info.as_mut_ptr();
-    unsafe { crate::texture_owner::lock(access, texture, info, time, -1, device)?; }
-    let upload = unsafe {
-        crate::render_device_owner::precache_texture(
-            access,
-            device,
-            info,
-            (*texture).poly_flags,
-        )
-    };
+    unsafe {
+        crate::texture_owner::lock(access, texture, info, time, -1, device)?;
+    }
+    let upload =
+        unsafe { crate::render_device_owner::precache_texture(access, device, info, (*texture).poly_flags) };
     let unlock = unsafe { crate::texture_owner::unlock(access, texture, info) };
     upload?;
     unlock
@@ -1226,7 +1337,10 @@ pub(crate) unsafe fn pre_render(
                     .unwrap_or_else(hp2_core::unix_clock::seconds_slow)
                     .to_ne_bytes();
             }
-            ClearCounts => { (*render).nodes_draw = 0; (*render).polys_draw = 0; }
+            ClearCounts => {
+                (*render).nodes_draw = 0;
+                (*render).polys_draw = 0;
+            }
             MarkMemory => *graph.source_mark.get() = access.scratch_memory().mark(),
             EnableFastMath => hp2_core::unix_process::enable_fast_math(),
             TickRandoms => {
@@ -1237,7 +1351,9 @@ pub(crate) unsafe fn pre_render(
                 let actor = (*viewport).actor.cast::<AActor>();
                 // `GetLevel()` is `AActor::XLevel`; `AActor::Level` is the LevelInfo.
                 let level = (*actor).x_level.cast::<ULevel>();
-                if level.is_null() { return Err(RuntimeError::new("Canonical PreRender actor has no level")); }
+                if level.is_null() {
+                    return Err(RuntimeError::new("Canonical PreRender actor has no level"));
+                }
                 let info = crate::package_map_level_owner::level_info(level)?;
                 let time = (*info).time_seconds;
                 let mut frand = || access.rand_range_float(0.0, 1.0);
@@ -1254,7 +1370,8 @@ pub(crate) unsafe fn pre_render(
             }
         }
         Ok(())
-    }).map_err(|_| RuntimeError::new("Canonical Render::PreRender failed"))
+    })
+    .map_err(|_| RuntimeError::new("Canonical Render::PreRender failed"))
 }
 
 /// Applies the shared renderer timing and adaptive-detail update to Core records.
@@ -1267,9 +1384,11 @@ pub(crate) unsafe fn post_render(
         return Err(RuntimeError::new("Canonical Render::PostRender requires live records"));
     }
     let graph = state(access)?;
-    let end_time = hp2_audio::verification::visual_seconds()
-        .unwrap_or_else(hp2_core::unix_clock::seconds_slow);
-    unsafe { (*render).end_time = end_time.to_ne_bytes(); }
+    let end_time =
+        hp2_audio::verification::visual_seconds().unwrap_or_else(hp2_core::unix_clock::seconds_slow);
+    unsafe {
+        (*render).end_time = end_time.to_ne_bytes();
+    }
     let start_time = f64::from_ne_bytes(unsafe { (*render).start_time });
     let last_end_time = f64::from_ne_bytes(unsafe { (*render).last_end_time });
     let mut stats = graph.stats.get();
@@ -1318,8 +1437,7 @@ pub(crate) unsafe fn post_render(
     if hp2_abi::engine::generated::ENGINE_BUILD_STATS != 0 {
         // SAFETY: a live scene links its canonical Viewport and PlayerPawn, as in PostRender.
         let actor = unsafe {
-            (*(*frame).viewport.cast::<UViewport>())
-                .actor.cast::<hp2_abi::engine::generated::APlayerPawn>()
+            (*(*frame).viewport.cast::<UViewport>()).actor.cast::<hp2_abi::engine::generated::APlayerPawn>()
         };
         if matches!(
             unsafe { ptr::addr_of!((*actor).rend_map).read_unaligned() },
@@ -1328,7 +1446,9 @@ pub(crate) unsafe fn post_render(
                 | hp2_abi::engine::generated::ENGINE_REN_DYN_LIGHT
                 | hp2_abi::engine::generated::ENGINE_REN_PLAIN_TEX
         ) {
-            unsafe { stats::draw_stats(access, render, frame)?; }
+            unsafe {
+                stats::draw_stats(access, render, frame)?;
+            }
         }
     }
     Ok(())
@@ -1363,7 +1483,6 @@ fn exit_stack(slot: &RefCell<Option<MemStackOwner>>, name: &str) -> RuntimeResul
     slot.take();
     Ok(())
 }
-
 
 /// Draws an actor through the canonical source dynamic-item renderer.
 ///
@@ -1418,7 +1537,11 @@ mod light_manager_lifetime_tests {
 pub(crate) mod render_test_support {
     use crate::EngineOwner;
     use hp2_core::core_access::{CoreAccess, CoreOptions, CoreProcessMode, RuntimeResult};
-    use std::{fs, io::Write, path::{Path, PathBuf}};
+    use std::{
+        fs,
+        io::Write,
+        path::{Path, PathBuf},
+    };
 
     fn copy_tree(source: &Path, destination: &Path) {
         fs::create_dir_all(destination).unwrap();
@@ -1438,43 +1561,57 @@ pub(crate) mod render_test_support {
     }
 
     pub(crate) fn owner(label: &str) -> EngineOwner {
-        let data = PathBuf::from(std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit prepared retail HP2_CORE_DATA_ROOT"));
+        let data = PathBuf::from(
+            std::env::var_os("HP2_CORE_DATA_ROOT").expect("explicit prepared retail HP2_CORE_DATA_ROOT"),
+        );
         let root = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
             .join(format!("render-{label}-{}", std::process::id()));
         copy_tree(&data.join("System"), &root.join("System"));
         for directory in ["Maps", "Textures", "Sounds", "Music"] {
             let source = data.join(directory);
             if source.is_dir() {
-                crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory)).unwrap();
+                crate::fixture_assets::stage(fs::canonicalize(source).unwrap(), root.join(directory))
+                    .unwrap();
             }
         }
         let mut log = fs::File::create(root.join("runtime.log")).unwrap();
         log.write_all(&[0xff, 0xfe]).unwrap();
         let owner = EngineOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
-            output, log_file: Some(log),
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output,
+            log_file: Some(log),
+        })
+        .unwrap();
         let access = owner.access();
         access.set_process_mode(CoreProcessMode {
-            is_client: true, is_server: true, is_scriptable: true, ..access.process_mode()
+            is_client: true,
+            is_server: true,
+            is_scriptable: true,
+            ..access.process_mode()
         });
         unsafe { access.load_package(&root.join("System/Engine.u"), 1) }.unwrap();
         owner
     }
 
     pub(crate) fn construct(
-        access: CoreAccess<'_>, class_name: &str,
+        access: CoreAccess<'_>,
+        class_name: &str,
     ) -> *mut hp2_abi::engine::generated::UObject {
         let name: Vec<u32> = class_name.chars().map(u32::from).chain([0]).collect();
         let class = unsafe {
             access.static_load_class(
-                access.native_class("Core.Object").unwrap(), std::ptr::null_mut(), &name, 1,
+                access.native_class("Core.Object").unwrap(),
+                std::ptr::null_mut(),
+                &name,
+                1,
             )
-        }.unwrap();
-        unsafe {
-            access.construct_object(class, access.transient_package(), 0, 0x4000, std::ptr::null_mut())
-        }.unwrap()
+        }
+        .unwrap();
+        unsafe { access.construct_object(class, access.transient_package(), 0, 0x4000, std::ptr::null_mut()) }
+            .unwrap()
     }
 }

@@ -1,8 +1,8 @@
 //! Port of AActor::physProjectile, physRolling; APawn::physSpider, checkFloor, findNewFloor (UnPhysic.cpp).
 
 use super::{
-    Hp2PhysicServices, PHYS_FALLING, TRACE_VIS_BLOCKING, ZERO, add, cylinder_extent,
-    div, dot, is_zero, neg, safe_normal, scale, set_base, size, size_sq, sub,
+    Hp2PhysicServices, PHYS_FALLING, TRACE_VIS_BLOCKING, ZERO, add, cylinder_extent, div, dot, is_zero, neg,
+    safe_normal, scale, set_base, size, size_sq, sub,
 };
 use hp2_abi::{
     FVector,
@@ -53,10 +53,8 @@ pub unsafe fn phys_projectile(
                 let z = zone(this);
                 // `-ffp-contract=on`: `1 - 0.2f*F*T` fuses the final product into an FMA.
                 if (*z).b_water_zone() {
-                    (*this).velocity = scale(
-                        (*this).velocity,
-                        (-(0.2 * (*z).zone_fluid_friction)).mul_add(remaining, 1.0),
-                    );
+                    (*this).velocity =
+                        scale((*this).velocity, (-(0.2 * (*z).zone_fluid_friction)).mul_add(remaining, 1.0));
                 }
                 (*this).velocity = add((*this).velocity, scale((*this).acceleration, remaining));
                 let time_tick = remaining;
@@ -111,18 +109,12 @@ pub unsafe fn phys_rolling(
             (*this).velocity = sub(
                 (*this).velocity,
                 scale(
-                    scale(
-                        scale(sub(vel_dir, accel_dir), size((*this).velocity)),
-                        delta_time,
-                    ),
+                    scale(scale(sub(vel_dir, accel_dir), size((*this).velocity)), delta_time),
                     (*z).zone_ground_friction,
                 ),
             );
             (*this).velocity = add(
-                scale(
-                    (*this).velocity,
-                    (-(*z).zone_fluid_friction).mul_add(delta_time, 1.0),
-                ),
+                scale((*this).velocity, (-(*z).zone_fluid_friction).mul_add(delta_time, 1.0)),
                 scale((*this).acceleration, delta_time),
             );
             let desired_move = add((*this).velocity, (*z).zone_velocity);
@@ -130,21 +122,13 @@ pub unsafe fn phys_rolling(
             (*this).set_b_just_teleported(false);
             let mut remaining = delta_time;
             let mut time_tick;
-            let grav_dir = if (*z).zone_gravity.z > 0.0 {
-                v3(0.0, 0.0, 1.0)
-            } else {
-                v3(0.0, 0.0, -1.0)
-            };
+            let grav_dir = if (*z).zone_gravity.z > 0.0 { v3(0.0, 0.0, 1.0) } else { v3(0.0, 0.0, -1.0) };
             let down = scale(grav_dir, 16.0);
             let mut hit = super::blank_hit(1.0);
             let mut bounces = 0;
             while remaining > 0.0 && iterations < 8 {
                 iterations += 1;
-                time_tick = if remaining > 0.1 {
-                    min_f(0.1, remaining * 0.5)
-                } else {
-                    remaining
-                };
+                time_tick = if remaining > 0.1 { min_f(0.1, remaining * 0.5) } else { remaining };
                 remaining -= time_tick;
                 let mut delta = scale(desired_move, time_tick);
                 let sub_move = delta;
@@ -161,17 +145,10 @@ pub unsafe fn phys_rolling(
                         } else {
                             let original = delta;
                             let old_normal = hit.normal;
-                            delta = scale(
-                                sub(delta, scale(hit.normal, dot(delta, hit.normal))),
-                                1.0 - hit.time,
-                            );
+                            delta =
+                                scale(sub(delta, scale(hit.normal, dot(delta, hit.normal))), 1.0 - hit.time);
                             if dot(delta, original) >= 0.0 {
-                                svc.move_actor(
-                                    actor,
-                                    &delta,
-                                    &raw const (*this).rotation,
-                                    &mut hit,
-                                )?;
+                                svc.move_actor(actor, &delta, &raw const (*this).rotation, &mut hit)?;
                                 if hit.time < 1.0 {
                                     svc.event_hit_wall(actor, &hit.normal, hit.actor)?;
                                     let desired_dir = safe_normal(desired_move);
@@ -182,12 +159,7 @@ pub unsafe fn phys_rolling(
                                         old_normal,
                                         hit.time,
                                     );
-                                    svc.move_actor(
-                                        actor,
-                                        &delta,
-                                        &raw const (*this).rotation,
-                                        &mut hit,
-                                    )?;
+                                    svc.move_actor(actor, &delta, &raw const (*this).rotation, &mut hit)?;
                                 }
                             }
                         }
@@ -196,10 +168,7 @@ pub unsafe fn phys_rolling(
                 svc.move_actor(actor, &down, &raw const (*this).rotation, &mut hit)?;
                 let drop_time = hit.time;
                 let mut drop_hit_z = hit.normal.z;
-                if drop_time < 1.0
-                    && hit.normal.z < 1.0
-                    && hit.normal.z * (*z).zone_ground_friction < 3.3
-                {
+                if drop_time < 1.0 && hit.normal.z < 1.0 && hit.normal.z * (*z).zone_ground_friction < 3.3 {
                     let slide = scale(
                         scale(
                             scale((*z).zone_gravity, delta_time),
@@ -218,18 +187,15 @@ pub unsafe fn phys_rolling(
                     svc.move_actor(actor, &adjust, &raw const (*this).rotation, &mut hit)?;
                     let desired_dist = size(sub_move);
                     let actual_dist = size2d(sub((*this).location, sub_loc));
-                    remaining =
-                        time_tick.mul_add(1.0 - min_f(1.0, actual_dist / desired_dist), remaining);
+                    remaining = time_tick.mul_add(1.0 - min_f(1.0, actual_dist / desired_dist), remaining);
                     svc.event_falling(actor)?;
                     if (*this).physics == PHYS_ROLLING {
                         svc.call_set_physics(this, PHYS_FALLING, std::ptr::null_mut())?;
                     }
                     if (*this).physics == PHYS_FALLING {
                         if !(*this).b_just_teleported() && delta_time > remaining {
-                            (*this).velocity = div(
-                                sub((*this).location, (*this).old_location),
-                                delta_time - remaining,
-                            );
+                            (*this).velocity =
+                                div(sub((*this).location, (*this).old_location), delta_time - remaining);
                         }
                         (*this).velocity.z = 0.0;
                         if remaining > 0.005 {
@@ -320,10 +286,8 @@ pub unsafe fn find_new_floor(
             if (*actor).physics == PHYS_FALLING {
                 let vel_z = (*actor).velocity.z;
                 if !(*actor).b_just_teleported() && delta_time > remaining_time {
-                    (*actor).velocity = div(
-                        sub((*actor).location, old_location),
-                        delta_time - remaining_time,
-                    );
+                    (*actor).velocity =
+                        div(sub((*actor).location, old_location), delta_time - remaining_time);
                 }
                 (*actor).velocity.z = vel_z;
                 if remaining_time > 0.005 {
@@ -371,10 +335,8 @@ pub unsafe fn phys_spider(
                     (*actor).acceleration = scale(accel_dir, (*this).accel_rate);
                 }
                 let velocity_difference = sub((*actor).velocity, scale(accel_dir, vel_size));
-                let friction_adjust = scale(
-                    scale(velocity_difference, delta_time),
-                    (*zone(actor)).zone_ground_friction,
-                );
+                let friction_adjust =
+                    scale(scale(velocity_difference, delta_time), (*zone(actor)).zone_ground_friction);
                 (*actor).velocity = sub((*actor).velocity, friction_adjust);
             }
             (*actor).velocity = add((*actor).velocity, scale((*actor).acceleration, delta_time));
@@ -412,13 +374,7 @@ pub unsafe fn phys_spider(
                 find_new = hit.time == 1.0;
             }
             if find_new {
-                if svc.call_find_new_floor(
-                    this,
-                    (*actor).location,
-                    delta_time,
-                    delta_time,
-                    iterations,
-                )? == 0
+                if svc.call_find_new_floor(this, (*actor).location, delta_time, delta_time, iterations)? == 0
                 {
                     return Ok(());
                 }
@@ -426,11 +382,7 @@ pub unsafe fn phys_spider(
                 grav_dir = neg(floor);
                 down = scale(grav_dir, (*this).max_step_height + 4.0);
             }
-            let mut rotation = FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            };
+            let mut rotation = FRotator { pitch: 0, yaw: 0, roll: 0 };
             svc.rotation_from_vector(&floor, &mut rotation)?;
             rotation.pitch = rotation.pitch.wrapping_sub(16384);
             rotation.roll = 0;
@@ -457,11 +409,7 @@ pub unsafe fn phys_spider(
             let desired_move = scale(desired_dir, move_size);
             while remaining > 0.0 && iterations < 8 {
                 iterations += 1;
-                time_tick = if remaining > 0.05 {
-                    min_f(0.05, remaining * 0.5)
-                } else {
-                    remaining
-                };
+                time_tick = if remaining > 0.05 { min_f(0.05, remaining * 0.5) } else { remaining };
                 remaining -= time_tick;
                 let mut delta = scale(desired_move, time_tick);
                 let sub_loc = (*actor).location;

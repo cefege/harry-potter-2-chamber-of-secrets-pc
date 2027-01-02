@@ -77,19 +77,12 @@ unsafe fn map_buttons(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<Ve
     if st.is_null()
         || count == 0
         || stride == 0
-        || count
-            .checked_mul(stride)
-            .and_then(|n| offset.checked_add(n))
-            .is_none_or(|end| end > class_size)
+        || count.checked_mul(stride).and_then(|n| offset.checked_add(n)).is_none_or(|end| end > class_size)
     {
         return Err(invalid());
     }
     let member = unsafe {
-        a.find_field(
-            st,
-            a.intern_str("MapButton", FindName::Find)?,
-            a.native_class("Core.ObjectProperty")?,
-        )
+        a.find_field(st, a.intern_str("MapButton", FindName::Find)?, a.native_class("Core.ObjectProperty")?)
     }
     .cast::<UProperty>();
     if member.is_null() {
@@ -97,26 +90,19 @@ unsafe fn map_buttons(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeResult<Ve
     }
     let member_offset = usize::try_from(unsafe { (*member).offset }).map_err(|_| invalid())?;
     if unsafe { (*member).array_dim } != 1
-        || usize::try_from(unsafe { (*member).element_size }).ok()
-            != Some(size_of::<*mut UObject>())
-        || member_offset
-            .checked_add(size_of::<*mut UObject>())
-            .is_none_or(|end| end > stride)
+        || usize::try_from(unsafe { (*member).element_size }).ok() != Some(size_of::<*mut UObject>())
+        || member_offset.checked_add(size_of::<*mut UObject>()).is_none_or(|end| end > stride)
     {
         return Err(invalid());
     }
-    let total =
-        usize::try_from(unsafe { i32_of(a, page, "TotalNumMapButtons") }).map_err(|_| invalid())?;
+    let total = usize::try_from(unsafe { i32_of(a, page, "TotalNumMapButtons") }).map_err(|_| invalid())?;
     if total > count {
         return Err(invalid());
     }
     let mut buttons = Vec::with_capacity(total + 1);
     for i in 0..total {
         let button = unsafe {
-            page.cast::<u8>()
-                .add(offset + i * stride + member_offset)
-                .cast::<*mut UObject>()
-                .read_unaligned()
+            page.cast::<u8>().add(offset + i * stride + member_offset).cast::<*mut UObject>().read_unaligned()
         };
         if !live(a, button) {
             return Err(invalid());
@@ -142,10 +128,7 @@ pub(super) unsafe fn layout(a: CoreAccess<'_>, page: *mut UObject) -> RuntimeRes
         let pos = match pages.iter().position(|p| p.object.p == page) {
             Some(pos) => pos,
             None => {
-                pages.push(Page {
-                    object: unsafe { Weak::new(page) },
-                    controls: Vec::new(),
-                });
+                pages.push(Page { object: unsafe { Weak::new(page) }, controls: Vec::new() });
                 pages.len() - 1
             }
         };

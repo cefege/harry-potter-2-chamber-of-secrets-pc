@@ -10,7 +10,9 @@ fn main() {
             "failure" => display::preview_failure_keeps_confirmed_client_and_disk_and_queues_rollback(),
             "confirmation" => display::preview_confirmation_atomically_commits_config_only_on_yes(),
             "resize" => display::resize_before_yes_schedules_restore_and_preserves_confirmed_settings(),
-            "fullscreen" => display::fullscreen_conflict_is_blocked_and_external_change_restores_original_mode(),
+            "fullscreen" => {
+                display::fullscreen_conflict_is_blocked_and_external_change_restores_original_mode()
+            }
             "retail" => transaction::retail_timeout_scope_restores_deferred_request_after_script_error(),
             _ => panic!("unknown native display test: {case}"),
         }
@@ -18,8 +20,8 @@ fn main() {
     }
     let executable = std::env::current_exe().expect("native display test executable");
     for case in ["menu", "failure", "confirmation", "resize", "fullscreen"] {
-        let status = std::process::Command::new(&executable).arg(case).status()
-            .expect("starting native display test");
+        let status =
+            std::process::Command::new(&executable).arg(case).status().expect("starting native display test");
         assert!(status.success(), "native display test {case} failed: {status}");
     }
 }

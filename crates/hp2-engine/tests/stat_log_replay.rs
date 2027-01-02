@@ -17,8 +17,8 @@ use hp2_engine::params::TChar;
 use hp2_engine::stat_log::{
     StatLogError, StatLogResult, StatLogServices, batch_local, browse_relative_local_url,
     checksum_commandlet_main, close_log, execute_local_log_batcher, execute_silent_log_batcher,
-    execute_world_log_batcher, file_flush, file_log, get_checksum, get_player_checksum,
-    initial_check, log_mutator, open_log, watermark,
+    execute_world_log_batcher, file_flush, file_log, get_checksum, get_player_checksum, initial_check,
+    log_mutator, open_log, watermark,
 };
 
 const EXPECTED: &str = include_str!("fixtures/stat_log_cases.txt");
@@ -56,11 +56,7 @@ struct Md5 {
 
 impl Default for Md5 {
     fn default() -> Self {
-        Md5 {
-            state: [0; 4],
-            count: [0; 2],
-            buffer: [0; 64],
-        }
+        Md5 { state: [0; 4], count: [0; 2], buffer: [0; 64] }
     }
 }
 
@@ -107,11 +103,7 @@ fn nul_units(s: &str) -> Vec<TChar> {
 }
 
 fn text(units: &[TChar]) -> String {
-    units
-        .iter()
-        .take_while(|&&c| c != 0)
-        .map(|&c| char::from_u32(c as u32).unwrap_or('?'))
-        .collect()
+    units.iter().take_while(|&&c| c != 0).map(|&c| char::from_u32(c as u32).unwrap_or('?')).collect()
 }
 
 /// # Safety
@@ -137,15 +129,8 @@ unsafe fn text_at(p: *const TChar) -> String {
 }
 
 fn new_obj(class: *mut Obj, full: &str) -> *mut Obj {
-    let obj = Obj {
-        full: if full.is_empty() {
-            Vec::new()
-        } else {
-            nul_units(full)
-        },
-        class,
-        ..Obj::default()
-    };
+    let obj =
+        Obj { full: if full.is_empty() { Vec::new() } else { nul_units(full) }, class, ..Obj::default() };
     Box::into_raw(Box::new(obj))
 }
 
@@ -203,22 +188,13 @@ const MD5_S: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15,
 
 impl Md5 {
     fn new() -> Self {
-        Md5 {
-            state: [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476],
-            count: [0, 0],
-            buffer: [0; 64],
-        }
+        Md5 { state: [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476], count: [0, 0], buffer: [0; 64] }
     }
 
     fn transform(state: &mut [u32; 4], block: &[u8]) {
         let mut x = [0u32; 16];
         for (i, w) in x.iter_mut().enumerate() {
-            *w = u32::from_le_bytes([
-                block[4 * i],
-                block[4 * i + 1],
-                block[4 * i + 2],
-                block[4 * i + 3],
-            ]);
+            *w = u32::from_le_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
         }
         let [mut a, mut b, mut c, mut d] = *state;
         for i in 0..64 {
@@ -395,19 +371,9 @@ unsafe extern "C" fn svc_stat_event_special_class(_this: P, id: *const TChar, ta
     };
 }
 
-unsafe extern "C" fn svc_stat_event_special2(
-    _this: P,
-    id: *const TChar,
-    p1: *const TChar,
-    p2: *const TChar,
-) {
+unsafe extern "C" fn svc_stat_event_special2(_this: P, id: *const TChar, p1: *const TChar, p2: *const TChar) {
     unsafe {
-        tok(format!(
-            "EV2({},{},{})",
-            text(&read_nul(id)),
-            text(&read_nul(p1)),
-            text(&read_nul(p2))
-        ));
+        tok(format!("EV2({},{},{})", text(&read_nul(id)), text(&read_nul(p1)), text(&read_nul(p2))));
     };
 }
 
@@ -644,15 +610,7 @@ fn setup() -> Env {
     set_str(s_of(default_obj, 1), "/logs");
     set_str(s_of(stat, 2), "/bin/wb");
     set_str(s_of(stat, 3), "wp");
-    Env {
-        stat,
-        files,
-        level,
-        game,
-        pawn,
-        mutator,
-        checksum: Box::into_raw(Box::new(FStr::default())),
-    }
+    Env { stat, files, level, game, pawn, mutator, checksum: Box::into_raw(Box::new(FStr::default())) }
 }
 
 fn reset(env: &Env) {
@@ -671,8 +629,7 @@ fn set_files(spec: &str) {
     with_mock(|m| {
         for item in spec.split(',') {
             if let Some((name, size)) = item.rsplit_once(':') {
-                m.files
-                    .insert(name.to_string(), size.parse().expect("file size"));
+                m.files.insert(name.to_string(), size.parse().expect("file size"));
             }
         }
     });
@@ -998,192 +955,37 @@ struct Case {
 }
 
 const CASES: &[Case] = &[
-    Case {
-        name: "LocalBatcher_show",
-        run: c_local_show,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "LocalBatcher_dedicated",
-        run: c_local_dedicated,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "SilentBatcher_show",
-        run: c_silent_show,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "BatchLocal",
-        run: c_batch_local,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "BrowseRelative",
-        run: c_browse_relative,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_first",
-        run: c_world_first,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_running",
-        run: c_world_running,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_prev_fail",
-        run: c_world_prev_fail,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_prev_ok",
-        run: c_world_prev_ok,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_create_fail",
-        run: c_world_create_fail,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "WorldBatcher_external",
-        run: c_world_external,
-        defbwbe: true,
-        checksum: false,
-    },
-    Case {
-        name: "InitialCheck_basic",
-        run: c_initial_basic,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "InitialCheck_dedup",
-        run: c_initial_dedup,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "LogMutator",
-        run: c_log_mutator,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "GetPlayerChecksum_nosecret",
-        run: c_pcs_nosecret,
-        defbwbe: false,
-        checksum: true,
-    },
-    Case {
-        name: "GetPlayerChecksum_secret",
-        run: c_pcs_secret,
-        defbwbe: false,
-        checksum: true,
-    },
-    Case {
-        name: "OpenLog_nonworld",
-        run: c_open_nonworld,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "FileLog_nonworld",
-        run: c_filelog_nonworld,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "FileFlush",
-        run: c_file_flush,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "CloseLog_nonworld",
-        run: c_close_nonworld,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "OpenLog_world",
-        run: c_open_world,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "Watermark",
-        run: c_watermark,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "GetChecksum",
-        run: c_get_checksum,
-        defbwbe: false,
-        checksum: true,
-    },
-    Case {
-        name: "GetChecksum_twice",
-        run: c_get_checksum_twice,
-        defbwbe: false,
-        checksum: true,
-    },
-    Case {
-        name: "FileLog_world",
-        run: c_file_log_world,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "Watermark_nocontext",
-        run: c_watermark_nocontext,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "GetChecksum_nocontext",
-        run: c_get_checksum_nocontext,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "CloseLog_world",
-        run: c_close_world,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "Checksum_backslash",
-        run: c_checksum_backslash,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "Checksum_slash",
-        run: c_checksum_slash,
-        defbwbe: false,
-        checksum: false,
-    },
-    Case {
-        name: "Checksum_missing",
-        run: c_checksum_missing,
-        defbwbe: false,
-        checksum: false,
-    },
+    Case { name: "LocalBatcher_show", run: c_local_show, defbwbe: false, checksum: false },
+    Case { name: "LocalBatcher_dedicated", run: c_local_dedicated, defbwbe: false, checksum: false },
+    Case { name: "SilentBatcher_show", run: c_silent_show, defbwbe: false, checksum: false },
+    Case { name: "BatchLocal", run: c_batch_local, defbwbe: false, checksum: false },
+    Case { name: "BrowseRelative", run: c_browse_relative, defbwbe: false, checksum: false },
+    Case { name: "WorldBatcher_first", run: c_world_first, defbwbe: true, checksum: false },
+    Case { name: "WorldBatcher_running", run: c_world_running, defbwbe: true, checksum: false },
+    Case { name: "WorldBatcher_prev_fail", run: c_world_prev_fail, defbwbe: true, checksum: false },
+    Case { name: "WorldBatcher_prev_ok", run: c_world_prev_ok, defbwbe: true, checksum: false },
+    Case { name: "WorldBatcher_create_fail", run: c_world_create_fail, defbwbe: true, checksum: false },
+    Case { name: "WorldBatcher_external", run: c_world_external, defbwbe: true, checksum: false },
+    Case { name: "InitialCheck_basic", run: c_initial_basic, defbwbe: false, checksum: false },
+    Case { name: "InitialCheck_dedup", run: c_initial_dedup, defbwbe: false, checksum: false },
+    Case { name: "LogMutator", run: c_log_mutator, defbwbe: false, checksum: false },
+    Case { name: "GetPlayerChecksum_nosecret", run: c_pcs_nosecret, defbwbe: false, checksum: true },
+    Case { name: "GetPlayerChecksum_secret", run: c_pcs_secret, defbwbe: false, checksum: true },
+    Case { name: "OpenLog_nonworld", run: c_open_nonworld, defbwbe: false, checksum: false },
+    Case { name: "FileLog_nonworld", run: c_filelog_nonworld, defbwbe: false, checksum: false },
+    Case { name: "FileFlush", run: c_file_flush, defbwbe: false, checksum: false },
+    Case { name: "CloseLog_nonworld", run: c_close_nonworld, defbwbe: false, checksum: false },
+    Case { name: "OpenLog_world", run: c_open_world, defbwbe: false, checksum: false },
+    Case { name: "Watermark", run: c_watermark, defbwbe: false, checksum: false },
+    Case { name: "GetChecksum", run: c_get_checksum, defbwbe: false, checksum: true },
+    Case { name: "GetChecksum_twice", run: c_get_checksum_twice, defbwbe: false, checksum: true },
+    Case { name: "FileLog_world", run: c_file_log_world, defbwbe: false, checksum: false },
+    Case { name: "Watermark_nocontext", run: c_watermark_nocontext, defbwbe: false, checksum: false },
+    Case { name: "GetChecksum_nocontext", run: c_get_checksum_nocontext, defbwbe: false, checksum: false },
+    Case { name: "CloseLog_world", run: c_close_world, defbwbe: false, checksum: false },
+    Case { name: "Checksum_backslash", run: c_checksum_backslash, defbwbe: false, checksum: false },
+    Case { name: "Checksum_slash", run: c_checksum_slash, defbwbe: false, checksum: false },
+    Case { name: "Checksum_missing", run: c_checksum_missing, defbwbe: false, checksum: false },
 ];
 
 #[derive(Debug, PartialEq)]
@@ -1200,12 +1002,7 @@ fn parse_fixture(line: &str) -> Record {
     let (_in, rest) = rest.split_once(" ret=").expect(" ret=");
     let (ret, rest) = rest.split_once(" out=").expect(" out=");
     let (out, trace) = rest.split_once(" trace=").expect(" trace=");
-    Record {
-        name: name.to_string(),
-        ret: ret.to_string(),
-        out: out.to_string(),
-        trace: trace.to_string(),
-    }
+    Record { name: name.to_string(), ret: ret.to_string(), out: out.to_string(), trace: trace.to_string() }
 }
 
 #[test]
@@ -1230,19 +1027,8 @@ fn stat_log_replays_original_fixture() {
         }
         let exit = with_mock(|m| m.exit);
         out.push(format!("GIsRequestingExit={}", i32::from(exit)));
-        let trace = with_mock(|m| {
-            if m.trace.is_empty() {
-                "-".to_string()
-            } else {
-                m.trace.join("|")
-            }
-        });
-        actual.push(Record {
-            name: case.name.to_string(),
-            ret: ret.to_string(),
-            out: out.join(";"),
-            trace,
-        });
+        let trace = with_mock(|m| if m.trace.is_empty() { "-".to_string() } else { m.trace.join("|") });
+        actual.push(Record { name: case.name.to_string(), ret: ret.to_string(), out: out.join(";"), trace });
     }
 
     assert_eq!(actual.len(), expected.len());

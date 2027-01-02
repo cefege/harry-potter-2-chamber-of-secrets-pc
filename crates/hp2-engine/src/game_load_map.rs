@@ -277,11 +277,7 @@ impl<O: LoadMapOps> Policy<O> {
     fn timed_root(&self) -> std::result::Result<usize, O::Error> {
         self.get(Op::TraceMap)?;
         self.get(Op::ResetGuard)?;
-        let hub = if self.get(Op::Level)? != 0 {
-            self.one(Op::Hub, self.get(Op::Level)?)?
-        } else {
-            0
-        };
+        let hub = if self.get(Op::Level)? != 0 { self.one(Op::Hub, self.get(Op::Level)?)? } else { 0 };
         self.one(Op::SaveHub, hub)?;
         self.scope(1, 0)?;
         if self.get(Op::Pending)? != 0 {
@@ -301,8 +297,7 @@ impl<O: LoadMapOps> Policy<O> {
                 let viewport = self.one(Op::Viewport, 0)?;
                 if self.one(Op::ViewportLock, viewport)? != 0 {
                     self.one(Op::EndFlash, viewport)?;
-                    if self.one(Op::Console, viewport)? != 0 && self.one(Op::Canvas, viewport)? != 0
-                    {
+                    if self.one(Op::Console, viewport)? != 0 && self.one(Op::Canvas, viewport)? != 0 {
                         self.one(Op::DrawInfo, viewport)?;
                     }
                     self.one(Op::Unlock, viewport)?;
@@ -313,10 +308,7 @@ impl<O: LoadMapOps> Policy<O> {
         self.scope(9, 0)
     }
     fn loading_screen(&self) -> std::result::Result<usize, O::Error> {
-        if self.get(Op::Client)? != 0
-            && self.get(Op::ViewportCount)? != 0
-            && self.get(Op::Level)? != 0
-        {
+        if self.get(Op::Client)? != 0 && self.get(Op::ViewportCount)? != 0 && self.get(Op::Level)? != 0 {
             self.get(Op::Pauser)?;
             let pp = self.one(Op::ViewportActor, self.one(Op::Viewport, 0)?)?;
             if pp != 0 {
@@ -324,8 +316,7 @@ impl<O: LoadMapOps> Policy<O> {
             }
             let viewport = self.one(Op::Viewport, 0)?;
             self.get(Op::ClearAction)?;
-            if self.one(Op::FadePositive, viewport)? != 0 && self.one(Op::DrewWorld, viewport)? != 0
-            {
+            if self.one(Op::FadePositive, viewport)? != 0 && self.one(Op::DrewWorld, viewport)? != 0 {
                 self.scope(31, viewport)?;
             }
             self.one(Op::ClearFog, viewport)?;
@@ -379,11 +370,8 @@ impl<O: LoadMapOps> Policy<O> {
                 }
             }
         } else {
-            for (i, size) in [
-                2135105, 1618994, 1193759, 2152238, 3498978, 2155658, 34822, 34884,
-            ]
-            .into_iter()
-            .enumerate()
+            for (i, size) in
+                [2135105, 1618994, 1193759, 2152238, 3498978, 2155658, 34822, 34884].into_iter().enumerate()
             {
                 if self.one(Op::DemoName, i + 3)? != 0 && self.get(Op::DemoFileSize)? == size {
                     allowed = true;
@@ -564,9 +552,7 @@ impl<O: LoadMapOps> Policy<O> {
             self.call(Op::Connectivity, i, value as *mut u64 as usize)?;
             for j in 0..64 {
                 unsafe {
-                    distances
-                        .add(i * 64 + j)
-                        .write(if i == j { 0 } else { 255 });
+                    distances.add(i * 64 + j).write(if i == j { 0 } else { 255 });
                 }
             }
         }
@@ -669,8 +655,7 @@ impl<O: LoadMapOps> Policy<O> {
                 while i < self.get(Op::ActorCount)? {
                     let actor = self.one(Op::Actor, i)?;
                     if actor != 0 {
-                        if self.one(Op::Static, actor)? != 0 || self.one(Op::NoDelete, actor)? != 0
-                        {
+                        if self.one(Op::Static, actor)? != 0 || self.one(Op::NoDelete, actor)? != 0 {
                             self.one(Op::ExchangeRoles, actor)?;
                         } else {
                             self.call(Op::DestroyActor, self.get(Op::Level)?, actor)?;
@@ -691,13 +676,7 @@ impl<O: LoadMapOps> Policy<O> {
             if self.get(Op::Game)? != 0 {
                 self.get(Op::InitGame)?;
             }
-            for event in [
-                Op::PreBegin,
-                Op::BeginPlay,
-                Op::SetZone,
-                Op::PostBegin,
-                Op::InitialState,
-            ] {
+            for event in [Op::PreBegin, Op::BeginPlay, Op::SetZone, Op::PostBegin, Op::InitialState] {
                 i = 0;
                 while i < self.get(Op::ActorCount)? {
                     if self.one(Op::Actor, i)? != 0
@@ -720,9 +699,7 @@ impl<O: LoadMapOps> Policy<O> {
                     if self.one(Op::HasAttach, i)? != 0 {
                         let mut j = 0;
                         while j < self.get(Op::ActorCount)? {
-                            if self.one(Op::Actor, j)? != 0
-                                && self.call(Op::AttachMatches, i, j)? != 0
-                            {
+                            if self.one(Op::Actor, j)? != 0 && self.call(Op::AttachMatches, i, j)? != 0 {
                                 self.call(Op::SetBase, i, j)?;
                                 break;
                             }
@@ -733,8 +710,7 @@ impl<O: LoadMapOps> Policy<O> {
                         && (self.one(Op::Decoration, i)? != 0
                             || self.one(Op::Inventory, i)? != 0
                             || self.one(Op::Pawn, i)? != 0)
-                        && (self.one(Op::PhysicsNone, i)? != 0
-                            || self.one(Op::PhysicsRotating, i)? != 0)
+                        && (self.one(Op::PhysicsNone, i)? != 0 || self.one(Op::PhysicsRotating, i)? != 0)
                     {
                         self.one(Op::FindBase, i)?;
                         if self.one(Op::Base, i)? == self.get(Op::Info)? {
@@ -761,9 +737,7 @@ impl<O: LoadMapOps> Policy<O> {
                     let include = if phase == 2 {
                         !is_static
                     } else {
-                        is_static
-                            && (self.one(Op::Relevant, self.one(Op::Actor, i)?)? != 0)
-                                == (phase == 1)
+                        is_static && (self.one(Op::Relevant, self.one(Op::Actor, i)?)? != 0) == (phase == 1)
                     };
                     if include {
                         self.one(Op::AddActor, i)?;
@@ -807,11 +781,8 @@ impl<O: LoadMapOps> Policy<O> {
     }
     fn client_init(&self) -> std::result::Result<usize, O::Error> {
         if self.get(Op::Client)? != 0 {
-            let target = if self.get(Op::IsServer)? != 0 {
-                self.get(Op::Level)?
-            } else {
-                self.get(Op::Entry)?
-            };
+            let target =
+                if self.get(Op::IsServer)? != 0 { self.get(Op::Level)? } else { self.get(Op::Entry)? };
             self.one(Op::MatchViewports, target)?;
             if self.get(Op::IsEntry)? == 0 {
                 self.get(Op::NewBrush)?;

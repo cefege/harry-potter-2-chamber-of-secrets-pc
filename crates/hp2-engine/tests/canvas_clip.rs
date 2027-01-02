@@ -43,16 +43,7 @@ fn draw_tile_clip_matches_original() {
                 }
                 assert!(kept, "expected keep: {line}");
                 assert_eq!(t[11], "K", "{line}");
-                let want = [
-                    f(t[12]),
-                    f(t[13]),
-                    f(t[14]),
-                    f(t[15]),
-                    f(t[16]),
-                    f(t[17]),
-                    f(t[18]),
-                    f(t[19]),
-                ];
+                let want = [f(t[12]), f(t[13]), f(t[14]), f(t[15]), f(t[16]), f(t[17]), f(t[18]), f(t[19])];
                 let got = [r.x, r.y, r.xl, r.yl, r.u, r.v, r.ul, r.vl];
                 for k in 0..8 {
                     assert_eq!(got[k].to_bits(), want[k].to_bits(), "field {k}: {line}");

@@ -17,7 +17,7 @@ use hp2_core::file_cache::{self, Hp2FileCacheLeaf, Hp2FileCacheServices};
 use hp2_core::name_owner::FindName;
 use hp2_core::unix_clock;
 use hp2_core::unix_text::{Hp2UnixTextFailure, Hp2UnixTextServices};
-use std::ffi::{c_void, CString};
+use std::ffi::{CString, c_void};
 use std::path::Path;
 use std::{ptr, slice};
 
@@ -53,10 +53,7 @@ impl CoreFileCache<'_> {
         if self.system.is_null() {
             return Err(RuntimeError::new("appCleanFileCache has no canonical System"));
         }
-        Self::field_units(
-            unsafe { ptr::addr_of!((*self.system).cache_path).read_unaligned() },
-            "CachePath",
-        )
+        Self::field_units(unsafe { ptr::addr_of!((*self.system).cache_path).read_unaligned() }, "CachePath")
     }
 
     /// Live `*GSys->CacheExt` (`core_records::SystemRecord::cache_ext`).
@@ -64,10 +61,7 @@ impl CoreFileCache<'_> {
         if self.system.is_null() {
             return Err(RuntimeError::new("appCleanFileCache has no canonical System"));
         }
-        Self::field_units(
-            unsafe { ptr::addr_of!((*self.system).cache_ext).read_unaligned() },
-            "CacheExt",
-        )
+        Self::field_units(unsafe { ptr::addr_of!((*self.system).cache_ext).read_unaligned() }, "CacheExt")
     }
 
     /// Live signed `GSys->PurgeCacheDays`.
@@ -86,8 +80,8 @@ impl CoreFileCache<'_> {
     /// `FString::Printf(TEXT("%s") PATH_SEPARATOR TEXT("%s"), *GSys->CachePath, *Found(i))`:
     /// reads the current CachePath and joins with an unconditional separator.
     fn temporary_path(&self, index: i32) -> RuntimeResult<Vec<u32>> {
-        let index = usize::try_from(index)
-            .map_err(|_| RuntimeError::new("File-cache snapshot index is negative"))?;
+        let index =
+            usize::try_from(index).map_err(|_| RuntimeError::new("File-cache snapshot index is negative"))?;
         let name = self
             .found
             .get(index)
@@ -139,10 +133,7 @@ fn text_units(text: &str) -> Vec<u32> {
 /// the same filtering as the Core registry traversal (`core_ucc.rs:240-266`).
 fn find_files(pattern: &str) -> Vec<Vec<u32>> {
     let spec = Path::new(pattern);
-    let directory = spec
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+    let directory = spec.parent().filter(|path| !path.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let Some(file_pattern) = spec.file_name() else {
         return Vec::new();
     };
@@ -169,11 +160,7 @@ fn find_files(pattern: &str) -> Vec<Vec<u32>> {
     files
 }
 
-unsafe extern "C" fn cache_allocate(
-    _opaque: *mut c_void,
-    size: usize,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn cache_allocate(_opaque: *mut c_void, size: usize, out: *mut *mut c_void) -> i32 {
     if out.is_null() {
         return 1;
     }
@@ -185,20 +172,14 @@ unsafe extern "C" fn cache_allocate(
     0
 }
 
-unsafe extern "C" fn cache_fatal(
-    _opaque: *mut c_void,
-    _failure: Hp2UnixTextFailure,
-) -> i32 {
+unsafe extern "C" fn cache_fatal(_opaque: *mut c_void, _failure: Hp2UnixTextFailure) -> i32 {
     1
 }
 
 /// Canonical `GetFileAgeDays` over stack-local text services.
 fn file_age_days(path: &[u32]) -> RuntimeResult<i32> {
-    let services = Hp2UnixTextServices {
-        opaque: ptr::null_mut(),
-        allocate: cache_allocate,
-        fatal: cache_fatal,
-    };
+    let services =
+        Hp2UnixTextServices { opaque: ptr::null_mut(), allocate: cache_allocate, fatal: cache_fatal };
     let units = hp2_core::native_text::tchar_units(path);
     unsafe { unix_clock::file_age_days(&services, units.as_ptr()) }
         .map_err(|_| RuntimeError::new("GetFileAgeDays text conversion failed"))
@@ -237,18 +218,16 @@ fn handle_entry(
         L::AgeDays => file_age_days(&context.temp),
         L::LogExpired => {
             let text = units_to_string(&context.temp)?;
-            context.log(&format!(
-                "Purging outdated file from cache: {text} ({argument} days old)"
-            ))?;
+            context.log(&format!("Purging outdated file from cache: {text} ({argument} days old)"))?;
             Ok(0)
         }
         L::FinishExpiredPath => {
             context.temp.clear();
             Ok(0)
         }
-        L::RunTemporaryPass | L::RunExpiredPass => Err(RuntimeError::new(
-            "File-cache pass leaf reached the entry dispatcher",
-        )),
+        L::RunTemporaryPass | L::RunExpiredPass => {
+            Err(RuntimeError::new("File-cache pass leaf reached the entry dispatcher"))
+        }
     }
 }
 
@@ -272,10 +251,7 @@ unsafe fn run_pass(opaque: *mut c_void, temporary: bool) -> RuntimeResult<i32> {
         };
         context.snapshot(&pattern)?;
     }
-    let services = Hp2FileCacheServices {
-        context: opaque,
-        call: file_cache_leaf,
-    };
+    let services = Hp2FileCacheServices { context: opaque, call: file_cache_leaf };
     let result = if temporary {
         unsafe { file_cache::clean_temporary_pass(&services) }
     } else {
@@ -325,13 +301,7 @@ pub unsafe fn clean_file_cache(access: CoreAccess<'_>) -> RuntimeResult<()> {
     if system.is_null() {
         return Err(RuntimeError::new("appCleanFileCache has no canonical System"));
     }
-    let mut context = CoreFileCache {
-        access,
-        system,
-        found: Vec::new(),
-        temp: Vec::new(),
-        error: None,
-    };
+    let mut context = CoreFileCache { access, system, found: Vec::new(), temp: Vec::new(), error: None };
     let services = Hp2FileCacheServices {
         context: (&mut context as *mut CoreFileCache<'_>).cast(),
         call: file_cache_leaf,
@@ -356,10 +326,7 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "hp2-file-cache-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(root.join("nested")).unwrap();
         std::fs::write(root.join("a.tmp"), b"a").unwrap();
@@ -367,17 +334,13 @@ mod tests {
         std::fs::write(root.join("keep.uxx"), b"c").unwrap();
         std::fs::write(root.join("other.bin"), b"d").unwrap();
         let pattern = format!("{}{}*.tmp", root.display(), std::path::MAIN_SEPARATOR);
-        let mut names: Vec<String> = find_files(&pattern)
-            .iter()
-            .map(|units| units_to_string(units).unwrap())
-            .collect();
+        let mut names: Vec<String> =
+            find_files(&pattern).iter().map(|units| units_to_string(units).unwrap()).collect();
         names.sort();
         assert_eq!(names, vec!["a.tmp".to_string(), "b.tmp".to_string()]);
         let expired = format!("{}{}*.uxx", root.display(), std::path::MAIN_SEPARATOR);
-        let names: Vec<String> = find_files(&expired)
-            .iter()
-            .map(|units| units_to_string(units).unwrap())
-            .collect();
+        let names: Vec<String> =
+            find_files(&expired).iter().map(|units| units_to_string(units).unwrap()).collect();
         assert_eq!(names, vec!["keep.uxx".to_string()]);
         std::fs::remove_dir_all(root).unwrap();
     }

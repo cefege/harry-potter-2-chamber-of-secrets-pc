@@ -1,13 +1,21 @@
 //! Frozen condition ownership through the actual Actor RPC routing owner.
 use super::*;
 use hp2_abi::engine::generated::{TArrayRaw, UStruct};
-use hp2_core::{array_storage::{self, Hp2ArraySlots}, name_owner::FindName};
+use hp2_core::{
+    array_storage::{self, Hp2ArraySlots},
+    name_owner::FindName,
+};
 
-struct RestoreRow { object: *mut UObject, row: i32 }
+struct RestoreRow {
+    object: *mut UObject,
+    row: i32,
+}
 impl Drop for RestoreRow {
     fn drop(&mut self) {
         // SAFETY: the guard drops before the owning EngineOwner and metadata.
-        unsafe { (*self.object)._linker_index = self.row; }
+        unsafe {
+            (*self.object)._linker_index = self.row;
+        }
     }
 }
 
@@ -21,9 +29,13 @@ fn retail_rpc_condition_source_rejection_preserves_routing_state() {
     // parameter and stack pointers are never read by serialization or execution.
     unsafe {
         let class = access.native_class("Engine.Actor").expect("frozen Actor class");
-        let function = access.find_field(class.cast(),
-            access.intern_str("DemoPlaySound", FindName::Find).unwrap(),
-            access.native_class("Core.Function").unwrap()).cast::<UFunction>();
+        let function = access
+            .find_field(
+                class.cast(),
+                access.intern_str("DemoPlaySound", FindName::Find).unwrap(),
+                access.native_class("Core.Function").unwrap(),
+            )
+            .cast::<UFunction>();
         assert!(!function.is_null(), "genuine Actor RPC declaration");
         assert_ne!((*function).function_flags & FUNC_NET, 0);
         assert_ne!((*function).function_flags & FUNC_SIMULATED, 0);
@@ -35,15 +47,32 @@ fn retail_rpc_condition_source_rejection_preserves_routing_state() {
         let source = class.cast::<UObject>();
         assert!(!(*source)._linker.is_null(), "attached frozen class condition");
 
-        let level = crate::render_owner::render_test_support::construct(access, "Engine.Level").cast::<ULevel>();
-        let info = access.construct_object(access.native_class("Engine.LevelInfo").unwrap(),
-            level.cast(), 0, 0, ptr::null_mut()).unwrap().cast::<ALevelInfo>();
+        let level =
+            crate::render_owner::render_test_support::construct(access, "Engine.Level").cast::<ULevel>();
+        let info = access
+            .construct_object(
+                access.native_class("Engine.LevelInfo").unwrap(),
+                level.cast(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<ALevelInfo>();
         let actor = info.cast::<AActor>();
         let actors = ptr::addr_of_mut!((*level).base.actors).cast::<TArrayRaw>();
-        array_storage::set(Hp2ArraySlots { data: &raw mut (*actors).data,
-            num: &raw mut (*actors).num, max: &raw mut (*actors).max },
-            1, size_of::<*mut AActor>() as i32, ptr::null(),
-            array_storage::system_allocator()).unwrap();
+        array_storage::set(
+            Hp2ArraySlots {
+                data: &raw mut (*actors).data,
+                num: &raw mut (*actors).num,
+                max: &raw mut (*actors).max,
+            },
+            1,
+            size_of::<*mut AActor>() as i32,
+            ptr::null(),
+            array_storage::system_allocator(),
+        )
+        .unwrap();
         (*actors).data.cast::<*mut AActor>().write(actor);
         (*actor).x_level = level.cast();
         (*actor).level = info.cast();
@@ -53,10 +82,15 @@ fn retail_rpc_condition_source_rejection_preserves_routing_state() {
         (*info).net_mode = 3;
         assert!((*level).base.demo_rec_driver.is_null());
         assert!((*level).base.net_driver.is_null());
-        assert_eq!(access.eval_rep_condition(actor.cast(), class, offset, ptr::null_mut()).unwrap(), 0,
-            "real non-authority RPC condition rejects transport");
-        assert!(!process_remote(access, actor, function, ptr::null_mut()).unwrap(),
-            "real RPC route reaches false condition without requiring a connection");
+        assert_eq!(
+            access.eval_rep_condition(actor.cast(), class, offset, ptr::null_mut()).unwrap(),
+            0,
+            "real non-authority RPC condition rejects transport"
+        );
+        assert!(
+            !process_remote(access, actor, function, ptr::null_mut()).unwrap(),
+            "real RPC route reaches false condition without requiring a connection"
+        );
 
         let restore = RestoreRow { object: source, row: (*source)._linker_index };
         (*source)._linker_index = restore.row.checked_add(1).unwrap();
@@ -68,8 +102,10 @@ fn retail_rpc_condition_source_rejection_preserves_routing_state() {
         assert_eq!((*info).net_mode, 3);
         assert!((*level).base.demo_rec_driver.is_null());
         assert!((*level).base.net_driver.is_null());
-        assert!(!process_remote(access, actor, function, ptr::null_mut()).unwrap(),
-            "restored source preserves the actual false-condition routing outcome");
+        assert!(
+            !process_remote(access, actor, function, ptr::null_mut()).unwrap(),
+            "restored source preserves the actual false-condition routing outcome"
+        );
     }
     owner.shutdown().expect("ordered owner shutdown");
 }

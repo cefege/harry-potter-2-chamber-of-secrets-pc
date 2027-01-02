@@ -42,11 +42,7 @@ pub(crate) trait LevelTickDemoOps {
         index: i32,
     ) -> Result<*mut c_void, Self::Error>;
     unsafe fn level_actor_count(&mut self, level: *mut c_void) -> Result<i32, Self::Error>;
-    unsafe fn level_actor(
-        &mut self,
-        level: *mut c_void,
-        index: i32,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn level_actor(&mut self, level: *mut c_void, index: i32) -> Result<*mut c_void, Self::Error>;
     unsafe fn level_info(&mut self, level: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn actor_is_zone_info(&mut self, actor: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn sent_temp_index(
@@ -54,10 +50,7 @@ pub(crate) trait LevelTickDemoOps {
         connection: *mut c_void,
         actor: *mut c_void,
     ) -> Result<i32, Self::Error>;
-    unsafe fn class_default_is_static(
-        &mut self,
-        actor: *mut c_void,
-    ) -> Result<bool, Self::Error>;
+    unsafe fn class_default_is_static(&mut self, actor: *mut c_void) -> Result<bool, Self::Error>;
     unsafe fn actor_channel(
         &mut self,
         connection: *mut c_void,
@@ -68,10 +61,7 @@ pub(crate) trait LevelTickDemoOps {
         connection: *mut c_void,
         actor: *mut c_void,
     ) -> Result<i32, Self::Error>;
-    unsafe fn create_actor_channel(
-        &mut self,
-        connection: *mut c_void,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn create_actor_channel(&mut self, connection: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn set_channel_actor(
         &mut self,
         channel: *mut c_void,
@@ -84,10 +74,7 @@ pub(crate) trait LevelTickDemoOps {
         saturate: i32,
     ) -> Result<i32, Self::Error>;
     unsafe fn replicate_actor(&mut self, channel: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn driver_server_connection(
-        &mut self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn driver_server_connection(&mut self, driver: *mut c_void) -> Result<*mut c_void, Self::Error>;
     unsafe fn connection_state(&mut self, connection: *mut c_void) -> Result<i32, Self::Error>;
     unsafe fn set_progress_empty(&mut self, level: *mut c_void) -> Result<(), Self::Error>;
     unsafe fn client_viewports_num(&mut self, level: *mut c_void) -> Result<i32, Self::Error>;
@@ -112,24 +99,18 @@ pub(crate) unsafe fn tick_demo_record_with<O: LevelTickDemoOps>(
         let mut i: i32 = 0;
         while i < ops.level_actor_count(level)? {
             let actor_v = ops.level_actor(level, i)?;
-            let is_net_client =
-                (*ops.level_info(level)?.cast::<ALevelInfo>()).net_mode == NM_CLIENT;
+            let is_net_client = (*ops.level_info(level)?.cast::<ALevelInfo>()).net_mode == NM_CLIENT;
             if !actor_v.is_null() {
                 let actor = actor_v.cast::<AActor>();
                 if ((*actor).remote_role != ROLE_NONE
-                    || (is_net_client
-                        && (*actor).role != ROLE_NONE
-                        && (*actor).role != ROLE_AUTHORITY))
-                    && (i >= (*lv).i_first_dynamic_actor
-                        || ops.actor_is_zone_info(actor_v)?)
+                    || (is_net_client && (*actor).role != ROLE_NONE && (*actor).role != ROLE_AUTHORITY))
+                    && (i >= (*lv).i_first_dynamic_actor || ops.actor_is_zone_info(actor_v)?)
                     && (!(*actor).b_net_temporary()
                         || ops.sent_temp_index(connection, actor_v)? == INDEX_NONE)
                     && ((*actor).b_static() || !ops.class_default_is_static(actor_v)?)
                 {
                     let mut channel = ops.actor_channel(connection, actor_v)?;
-                    if channel.is_null()
-                        && ops.package_map_class_index(connection, actor_v)? != INDEX_NONE
-                    {
+                    if channel.is_null() && ops.package_map_class_index(connection, actor_v)? != INDEX_NONE {
                         channel = ops.create_actor_channel(connection)?;
                         ops.check(!channel.is_null(), c"Channel", 990)?;
                         ops.set_channel_actor(channel, actor_v)?;
@@ -177,17 +158,12 @@ pub(crate) unsafe fn tick_demo_playback_with<O: LevelTickDemoOps>(
         let server_connection = ops.driver_server_connection(driver)?;
         if ops.connection_state(server_connection)? == USOCK_CLOSED {
             let viewports_num = ops.client_viewports_num(level)?;
-            ops.check(
-                viewports_num != 0,
-                c"Engine->Client->Viewports.Num()",
-                1028,
-            )?;
+            ops.check(viewports_num != 0, c"Engine->Client->Viewports.Num()", 1028)?;
             ops.client_travel_entry(level)?;
         }
         Ok(1)
     }
 }
-
 
 struct NativeLevelTickDemoOps<'a> {
     svc: &'a Hp2LevTicServices,
@@ -215,11 +191,7 @@ impl LevelTickDemoOps for NativeLevelTickDemoOps<'_> {
     unsafe fn actor_is_zone_info(&mut self, actor: *mut c_void) -> Result<bool, i32> {
         unsafe { self.svc.actor_is_a(actor, KIND_AZONEINFO) }.map(|value| value != 0)
     }
-    unsafe fn sent_temp_index(
-        &mut self,
-        connection: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn sent_temp_index(&mut self, connection: *mut c_void, actor: *mut c_void) -> Result<i32, i32> {
         unsafe { self.svc.conn_sent_temp_index(connection, actor) }
     }
     unsafe fn class_default_is_static(&mut self, actor: *mut c_void) -> Result<bool, i32> {
@@ -239,36 +211,22 @@ impl LevelTickDemoOps for NativeLevelTickDemoOps<'_> {
     ) -> Result<i32, i32> {
         unsafe { self.svc.conn_package_map_class_index(connection, actor) }
     }
-    unsafe fn create_actor_channel(
-        &mut self,
-        connection: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn create_actor_channel(&mut self, connection: *mut c_void) -> Result<*mut c_void, i32> {
         unsafe { self.svc.conn_create_actor_channel(connection) }
     }
-    unsafe fn set_channel_actor(
-        &mut self,
-        channel: *mut c_void,
-        actor: *mut c_void,
-    ) -> Result<(), i32> {
+    unsafe fn set_channel_actor(&mut self, channel: *mut c_void, actor: *mut c_void) -> Result<(), i32> {
         unsafe { self.svc.conn_set_channel_actor(channel, actor) }
     }
     unsafe fn channel_closing(&mut self, channel: *mut c_void) -> Result<i32, i32> {
         unsafe { self.svc.channel_closing(channel) }
     }
-    unsafe fn channel_is_net_ready(
-        &mut self,
-        channel: *mut c_void,
-        saturate: i32,
-    ) -> Result<i32, i32> {
+    unsafe fn channel_is_net_ready(&mut self, channel: *mut c_void, saturate: i32) -> Result<i32, i32> {
         unsafe { self.svc.channel_is_net_ready(channel, saturate) }
     }
     unsafe fn replicate_actor(&mut self, channel: *mut c_void) -> Result<(), i32> {
         unsafe { self.svc.channel_replicate_actor(channel) }
     }
-    unsafe fn driver_server_connection(
-        &mut self,
-        driver: *mut c_void,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn driver_server_connection(&mut self, driver: *mut c_void) -> Result<*mut c_void, i32> {
         unsafe { self.svc.driver_server_connection(driver) }
     }
     unsafe fn connection_state(&mut self, connection: *mut c_void) -> Result<i32, i32> {
@@ -283,12 +241,7 @@ impl LevelTickDemoOps for NativeLevelTickDemoOps<'_> {
     unsafe fn client_travel_entry(&mut self, level: *mut c_void) -> Result<(), i32> {
         unsafe { self.svc.level_engine_client_travel(level, TRAVEL_ENTRY) }
     }
-    unsafe fn check(
-        &mut self,
-        condition: bool,
-        expression: &std::ffi::CStr,
-        line: i32,
-    ) -> Result<(), i32> {
+    unsafe fn check(&mut self, condition: bool, expression: &std::ffi::CStr, line: i32) -> Result<(), i32> {
         unsafe { check(self.svc, condition, expression, line) }
     }
 }

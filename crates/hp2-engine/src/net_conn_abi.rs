@@ -7,7 +7,11 @@ use crate::net_bunch::Hp2NetBunchServices;
 use hp2_abi::engine::generated::{
     FBitReader, FBitWriter, FInBunch, FOutBunch, UChannel, UNetConnection, UPackageMap,
 };
-use std::{ffi::{c_char, c_void}, mem::{offset_of, size_of}, ptr};
+use std::{
+    ffi::{c_char, c_void},
+    mem::{offset_of, size_of},
+    ptr,
+};
 
 /// A C++ exception captured by a services thunk.
 ///
@@ -74,7 +78,12 @@ pub trait ConnectionPacketOps {
     /// # Safety
     /// `writer` must point to a live, initialized `FBitWriter`, and `data` must be
     /// readable for at least `(bits + 7) / 8` bytes and not overlap the writer's buffer.
-    unsafe fn writer_serialize_bits(&self, writer: *mut c_void, data: *const c_void, bits: i32) -> Result<(), Self::Error>;
+    unsafe fn writer_serialize_bits(
+        &self,
+        writer: *mut c_void,
+        data: *const c_void,
+        bits: i32,
+    ) -> Result<(), Self::Error>;
     /// Clears the connection's `LastEnd` mark.
     ///
     /// # Safety
@@ -90,13 +99,23 @@ pub trait ConnectionPacketOps {
     /// # Safety
     /// No pointer arguments; for the native services table, `self` must hold the
     /// valid C++ thunk, which is called across the FFI exception boundary.
-    unsafe fn pre_send_overflow(&self, num_bits: i32, size_bits: i32, max_bits: i32) -> Result<(), Self::Error>;
+    unsafe fn pre_send_overflow(
+        &self,
+        num_bits: i32,
+        size_bits: i32,
+        max_bits: i32,
+    ) -> Result<(), Self::Error>;
     /// Sends one raw datagram through the connection's transport.
     ///
     /// # Safety
     /// `conn` must point to a live `UNetConnection` (a `UDemoRecConnection` for
     /// the Core owner), and `data` must be readable for `bytes` bytes.
-    unsafe fn low_level_send(&self, conn: *mut c_void, data: *const c_void, bytes: i32) -> Result<(), Self::Error>;
+    unsafe fn low_level_send(
+        &self,
+        conn: *mut c_void,
+        data: *const c_void,
+        bytes: i32,
+    ) -> Result<(), Self::Error>;
     fn random(&self) -> f32;
     fn ceil_log_two(&self, value: u32) -> i32;
     fn seconds(&self) -> i64;
@@ -239,17 +258,9 @@ pub(crate) trait ConnectionReceiveOps: ConnectionPacketOps {
     unsafe fn bunch_construct(&self, bunch: *mut FInBunch) -> Result<(), Self::Error>;
     unsafe fn bunch_destruct(&self, bunch: *mut FInBunch) -> Result<(), Self::Error>;
     unsafe fn bunch_release(&self, bunch: *mut FInBunch) -> Result<(), Self::Error>;
-    unsafe fn bunch_resize_buffer(
-        &self,
-        bunch: *mut FInBunch,
-        bytes: i32,
-    ) -> Result<(), Self::Error>;
+    unsafe fn bunch_resize_buffer(&self, bunch: *mut FInBunch, bytes: i32) -> Result<(), Self::Error>;
     unsafe fn open_channel_count(&self, conn: *mut c_void) -> i32;
-    unsafe fn open_channel_at(
-        &self,
-        conn: *mut c_void,
-        index: i32,
-    ) -> Result<*mut UChannel, Self::Error>;
+    unsafe fn open_channel_at(&self, conn: *mut c_void, index: i32) -> Result<*mut UChannel, Self::Error>;
     unsafe fn known_channel_type(&self, channel_type: i32) -> Result<bool, Self::Error>;
     unsafe fn construct_channel(
         &self,
@@ -264,21 +275,13 @@ pub(crate) trait ConnectionReceiveOps: ConnectionPacketOps {
         index: i32,
         opened_locally: i32,
     ) -> Result<(), Self::Error>;
-    unsafe fn add_open_channel(
-        &self,
-        conn: *mut c_void,
-        channel: *mut UChannel,
-    ) -> Result<(), Self::Error>;
+    unsafe fn add_open_channel(&self, conn: *mut c_void, channel: *mut UChannel) -> Result<(), Self::Error>;
     unsafe fn notify_accepting_channel(
         &self,
         conn: *mut c_void,
         channel: *mut UChannel,
     ) -> Result<bool, Self::Error>;
-    unsafe fn channel_received_nak(
-        &self,
-        channel: *mut UChannel,
-        packet_id: i32,
-    ) -> Result<(), Self::Error>;
+    unsafe fn channel_received_nak(&self, channel: *mut UChannel, packet_id: i32) -> Result<(), Self::Error>;
     unsafe fn channel_received_acks(&self, channel: *mut UChannel) -> Result<(), Self::Error>;
     unsafe fn channel_received_raw(
         &self,
@@ -319,10 +322,7 @@ pub(crate) trait ConnectionReceiveFileOps {
     unsafe fn download_info_count(&self, conn: *mut UNetConnection) -> i32;
     unsafe fn add_default_download_info(&self, conn: *mut UNetConnection) -> Result<(), Self::Error>;
     unsafe fn delete_download(&self, download: *mut c_void) -> Result<(), Self::Error>;
-    unsafe fn construct_download(
-        &self,
-        conn: *mut UNetConnection,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn construct_download(&self, conn: *mut UNetConnection) -> Result<*mut c_void, Self::Error>;
     unsafe fn receive_file(
         &self,
         conn: *mut UNetConnection,
@@ -390,7 +390,6 @@ pub trait ConnectionDestroyOps {
     unsafe fn super_destroy(&self, conn: *mut c_void) -> Result<(), Self::Error>;
 }
 
-
 /// Converts a services status into the Rust-side exception protocol.
 #[inline]
 pub fn done(status: i32) -> Res<()> {
@@ -409,8 +408,7 @@ pub struct Hp2NetConnServices {
     // Connection virtual calls and fields.
     pub conn_super_serialize: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
     pub conn_super_destroy: unsafe extern "C" fn(*mut c_void) -> i32,
-    pub conn_super_exec:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void, *mut i32) -> i32,
+    pub conn_super_exec: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void, *mut i32) -> i32,
     pub conn_parse_command: unsafe extern "C" fn(*mut *const c_void, i32) -> i32,
     pub conn_flush_net: unsafe extern "C" fn(*mut c_void) -> i32,
     pub conn_send_ack: unsafe extern "C" fn(*mut c_void, i32, i32) -> i32,
@@ -587,49 +585,89 @@ impl ConnectionPacketOps for Hp2NetConnServices {
         unsafe { done((self.conn_flush_net)(conn)) }
     }
     unsafe fn queued_ack_count(&self, conn: *mut c_void) -> i32 {
-        unsafe { (self.arr_i32_num)(std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks).cast()) }
+        unsafe {
+            (self.arr_i32_num)(
+                std::ptr::addr_of_mut!(
+                    (*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks
+                )
+                .cast(),
+            )
+        }
     }
     unsafe fn queued_ack(&self, conn: *mut c_void, index: i32) -> Res<i32> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks)
+                .cast()
+        };
         let mut value = 0;
-        unsafe { done((self.arr_i32_get)(array, index, &mut value))?; }
+        unsafe {
+            done((self.arr_i32_get)(array, index, &mut value))?;
+        }
         Ok(value)
     }
     unsafe fn add_queued_ack(&self, conn: *mut c_void, ack: i32) -> Res<()> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks)
+                .cast()
+        };
         unsafe { done((self.arr_i32_add)(array, ack)) }
     }
     unsafe fn resend_ack_count(&self, conn: *mut c_void) -> i32 {
-        unsafe { (self.arr_i32_num)(std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks).cast()) }
+        unsafe {
+            (self.arr_i32_num)(
+                std::ptr::addr_of_mut!(
+                    (*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks
+                )
+                .cast(),
+            )
+        }
     }
     unsafe fn resend_ack(&self, conn: *mut c_void, index: i32) -> Res<i32> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks)
+                .cast()
+        };
         let mut value = 0;
-        unsafe { done((self.arr_i32_get)(array, index, &mut value))?; }
+        unsafe {
+            done((self.arr_i32_get)(array, index, &mut value))?;
+        }
         Ok(value)
     }
     unsafe fn add_resend_ack(&self, conn: *mut c_void, ack: i32) -> Res<()> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks)
+                .cast()
+        };
         unsafe { done((self.arr_i32_add)(array, ack)) }
     }
     unsafe fn empty_queued_acks(&self, conn: *mut c_void, slack: i32) -> Res<()> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).queued_acks)
+                .cast()
+        };
         unsafe { done((self.arr_i32_empty)(array, slack)) }
     }
     unsafe fn empty_resend_acks(&self, conn: *mut c_void, slack: i32) -> Res<()> {
-        let array = unsafe { std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks).cast() };
+        let array = unsafe {
+            std::ptr::addr_of_mut!((*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).resend_acks)
+                .cast()
+        };
         unsafe { done((self.arr_i32_empty)(array, slack)) }
     }
     unsafe fn delayed_add(&self, conn: *mut c_void) -> Res<*mut c_void> {
         let mut packet = std::ptr::null_mut();
         // SAFETY: conn is live and delayed_add returns a new initialized delayed packet.
-        unsafe { done((self.delayed_add)(conn, &mut packet))?; }
+        unsafe {
+            done((self.delayed_add)(conn, &mut packet))?;
+        }
         Ok(packet)
     }
     unsafe fn delayed_at(&self, conn: *mut c_void, index: i32) -> Res<*mut c_void> {
         let mut packet = std::ptr::null_mut();
         // SAFETY: the checked native array accessor validates the index.
-        unsafe { done((self.delayed_elem)(conn, index, &mut packet))?; }
+        unsafe {
+            done((self.delayed_elem)(conn, index, &mut packet))?;
+        }
         Ok(packet)
     }
     unsafe fn delayed_data_add(&self, packet: *mut c_void, bytes: i32) -> Res<()> {
@@ -639,7 +677,9 @@ impl ConnectionPacketOps for Hp2NetConnServices {
     unsafe fn delayed_data(&self, packet: *mut c_void) -> Res<*mut c_void> {
         let mut data = std::ptr::null_mut();
         // SAFETY: packet is a live DelayedPacket.
-        unsafe { done((self.delayed_data_ptr)(packet, &mut data))?; }
+        unsafe {
+            done((self.delayed_data_ptr)(packet, &mut data))?;
+        }
         Ok(data)
     }
     unsafe fn delayed_data_num(&self, packet: *mut c_void) -> i32 {
@@ -675,17 +715,11 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
     unsafe fn reader_construct(&self, reader: *mut FBitReader) -> Res<()> {
         unsafe { done((self.reader_construct_identity)(reader)) }
     }
-    unsafe fn reader_initialize(
-        &self,
-        reader: *mut FBitReader,
-        data: *const u8,
-        bits: i32,
-    ) -> Res<()> {
+    unsafe fn reader_initialize(&self, reader: *mut FBitReader, data: *const u8, bits: i32) -> Res<()> {
         unsafe { crate::net_bunch::initialize_reader(reader, data, bits) }.map_err(|_| Thrown)
     }
     unsafe fn reader_release(&self, reader: *mut FBitReader) -> Res<()> {
-        unsafe { crate::net_bunch::release_buffer(&raw mut (*reader).buffer) }
-            .map_err(|_| Thrown)
+        unsafe { crate::net_bunch::release_buffer(&raw mut (*reader).buffer) }.map_err(|_| Thrown)
     }
     unsafe fn reader_destruct(&self, reader: *mut FBitReader) -> Res<()> {
         unsafe { done((self.reader_destruct_identity)(reader)) }
@@ -709,12 +743,10 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
         unsafe { done((self.bunches.in_destruct)(bunch)) }
     }
     unsafe fn bunch_release(&self, bunch: *mut FInBunch) -> Res<()> {
-        unsafe { crate::net_bunch::release_buffer(&raw mut (*bunch).base.buffer) }
-            .map_err(|_| Thrown)
+        unsafe { crate::net_bunch::release_buffer(&raw mut (*bunch).base.buffer) }.map_err(|_| Thrown)
     }
     unsafe fn bunch_resize_buffer(&self, bunch: *mut FInBunch, bytes: i32) -> Res<()> {
-        unsafe { crate::net_bunch::resize_buffer(&raw mut (*bunch).base.buffer, bytes) }
-            .map_err(|_| Thrown)
+        unsafe { crate::net_bunch::resize_buffer(&raw mut (*bunch).base.buffer, bytes) }.map_err(|_| Thrown)
     }
     unsafe fn open_channel_count(&self, conn: *mut c_void) -> i32 {
         unsafe {
@@ -730,7 +762,9 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
                 .cast()
         };
         let mut channel = ptr::null_mut();
-        unsafe { done((self.arr_ptr_get)(array, index, &mut channel))?; }
+        unsafe {
+            done((self.arr_ptr_get)(array, index, &mut channel))?;
+        }
         Ok(channel.cast())
     }
     unsafe fn known_channel_type(&self, channel_type: i32) -> Res<bool> {
@@ -738,7 +772,9 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
     }
     unsafe fn construct_channel(&self, _conn: *mut c_void, channel_type: i32) -> Res<*mut UChannel> {
         let mut channel = ptr::null_mut();
-        unsafe { done((self.conn_construct_channel)(channel_type, &mut channel))?; }
+        unsafe {
+            done((self.conn_construct_channel)(channel_type, &mut channel))?;
+        }
         Ok(channel.cast())
     }
     unsafe fn initialize_channel(
@@ -758,16 +794,12 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
         };
         unsafe { done((self.arr_ptr_add)(array, channel.cast())) }
     }
-    unsafe fn notify_accepting_channel(
-        &self,
-        conn: *mut c_void,
-        channel: *mut UChannel,
-    ) -> Res<bool> {
-        let driver = unsafe {
-            (*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).driver
-        };
+    unsafe fn notify_accepting_channel(&self, conn: *mut c_void, channel: *mut UChannel) -> Res<bool> {
+        let driver = unsafe { (*conn.cast::<hp2_abi::engine::generated::UNetConnection>()).driver };
         let mut accepted = 0;
-        unsafe { done((self.driver_notify_accepting)(driver, channel.cast(), &mut accepted))?; }
+        unsafe {
+            done((self.driver_notify_accepting)(driver, channel.cast(), &mut accepted))?;
+        }
         Ok(accepted != 0)
     }
     unsafe fn channel_received_nak(&self, channel: *mut UChannel, packet_id: i32) -> Res<()> {
@@ -776,11 +808,7 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
     unsafe fn channel_received_acks(&self, channel: *mut UChannel) -> Res<()> {
         unsafe { done((self.chan_received_acks)(channel.cast())) }
     }
-    unsafe fn channel_received_raw(
-        &self,
-        channel: *mut UChannel,
-        bunch: *mut FInBunch,
-    ) -> Res<()> {
+    unsafe fn channel_received_raw(&self, channel: *mut UChannel, bunch: *mut FInBunch) -> Res<()> {
         unsafe { done((self.chan_received_raw)(channel.cast(), bunch.cast())) }
     }
     unsafe fn with_close_bunch<T>(
@@ -790,11 +818,7 @@ impl ConnectionReceiveOps for Hp2NetConnServices {
     ) -> Res<T> {
         unsafe { crate::net_bunch::with_out(&self.bunches, channel, 1, body) }
     }
-    unsafe fn channel_send_bunch(
-        &self,
-        channel: *mut UChannel,
-        bunch: *mut FOutBunch,
-    ) -> Res<()> {
+    unsafe fn channel_send_bunch(&self, channel: *mut UChannel, bunch: *mut FOutBunch) -> Res<()> {
         unsafe { done((self.chan_send_bunch)(channel.cast(), bunch.cast(), 0)) }
     }
     unsafe fn delete_channel(&self, channel: *mut UChannel) -> Res<()> {
@@ -811,11 +835,7 @@ impl ConnectionTickOps for Hp2NetConnServices {
         unsafe { done((self.conn_log_timeout)(timeout, elapsed)) }
     }
 
-    unsafe fn actor_channel_exists(
-        &self,
-        connection: *mut UNetConnection,
-        actor: *mut c_void,
-    ) -> Res<bool> {
+    unsafe fn actor_channel_exists(&self, connection: *mut UNetConnection, actor: *mut c_void) -> Res<bool> {
         Ok(!unsafe { (self.conn_actor_channel_find)(connection.cast(), actor) }.is_null())
     }
 
@@ -831,7 +851,6 @@ impl ConnectionTickOps for Hp2NetConnServices {
         unsafe { done((self.dl_tick)(download)) }
     }
 }
-
 
 impl ConnectionReceiveFileOps for Hp2NetConnServices {
     type Error = Thrown;
@@ -853,7 +872,9 @@ impl ConnectionReceiveFileOps for Hp2NetConnServices {
     }
     unsafe fn construct_download(&self, conn: *mut UNetConnection) -> Res<*mut c_void> {
         let mut download = ptr::null_mut();
-        unsafe { done((self.dl_construct)(conn.cast(), &mut download))?; }
+        unsafe {
+            done((self.dl_construct)(conn.cast(), &mut download))?;
+        }
         Ok(download)
     }
     unsafe fn receive_file(

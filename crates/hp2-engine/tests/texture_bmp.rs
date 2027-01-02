@@ -20,13 +20,7 @@ struct Host {
     published: bool,
 }
 
-unsafe extern "C" fn call(
-    native: *mut c_void,
-    leaf: L,
-    a: usize,
-    b: usize,
-    out: *mut usize,
-) -> i32 {
+unsafe extern "C" fn call(native: *mut c_void, leaf: L, a: usize, b: usize, out: *mut usize) -> i32 {
     unsafe {
         let host = &mut *native.cast::<Host>();
         *out = 0;
@@ -48,8 +42,7 @@ unsafe extern "C" fn call(
                 d.len = host.pixels.len() as i32;
             }
             L::Write => {
-                host.changed |=
-                    a == hp2_engine::texture_runtime::TextureRuntimeField::Changed as usize
+                host.changed |= a == hp2_engine::texture_runtime::TextureRuntimeField::Changed as usize
             }
             L::FactoryWarn => host.warns.push((a, b)),
             L::FactoryConstruct
@@ -104,17 +97,9 @@ fn bmp_4x2() -> (Vec<u8>, [[u8; 3]; 8]) {
 #[test]
 fn bmp_import_reads_on_disk_header_layout() {
     let (file, src) = bmp_4x2();
-    let mut host = Host {
-        file,
-        ..Host::default()
-    };
+    let mut host = Host { file, ..Host::default() };
     let services = TextureRuntimeServices { call };
-    let args = TextureRuntimeArgs {
-        native: (&raw mut host).cast(),
-        a: 0,
-        b: 0,
-        time: 0,
-    };
+    let args = TextureRuntimeArgs { native: (&raw mut host).cast(), a: 0, b: 0, time: 0 };
     assert_eq!(run(&services, args, TextureRuntimeOp::Bmp), Ok(1));
     assert!(host.warns.is_empty(), "warnings {:?}", host.warns);
     assert!(host.changed);
@@ -159,19 +144,11 @@ fn bmp_indexed_4x2() -> (Vec<u8>, [u8; 8]) {
 #[test]
 fn indexed_bmp_factory_reads_palette_after_on_disk_headers() {
     let (file, indices) = bmp_indexed_4x2();
-    let mut host = Host {
-        file,
-        ..Host::default()
-    };
+    let mut host = Host { file, ..Host::default() };
     // The mock's `ImageView` excludes one trailing byte, as the native file path does.
     host.file.push(0);
     let services = TextureRuntimeServices { call };
-    let args = TextureRuntimeArgs {
-        native: (&raw mut host).cast(),
-        a: 0,
-        b: 0,
-        time: 0,
-    };
+    let args = TextureRuntimeArgs { native: (&raw mut host).cast(), a: 0, b: 0, time: 0 };
     assert_eq!(run(&services, args, TextureRuntimeOp::Factory), Ok(1));
     assert!(host.warns.is_empty(), "warnings {:?}", host.warns);
     assert_eq!(host.init, Some((4, 2)));
@@ -183,9 +160,6 @@ fn indexed_bmp_factory_reads_palette_after_on_disk_headers() {
     // Bottom-up rows land top-down at the texture width.
     assert_eq!(
         &host.pixels[..8],
-        &[
-            indices[4], indices[5], indices[6], indices[7], indices[0], indices[1], indices[2],
-            indices[3]
-        ]
+        &[indices[4], indices[5], indices[6], indices[7], indices[0], indices[1], indices[2], indices[3]]
     );
 }

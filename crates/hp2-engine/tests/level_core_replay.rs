@@ -31,7 +31,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, APlayerPawn, FArchive, FCheckResult, ULevel, UGameEngine, UViewport,
+    AActor, APlayerPawn, FArchive, FCheckResult, UGameEngine, ULevel, UViewport,
 };
 use hp2_engine::level::{self, Hp2LevelCoreServices, Obj};
 use hp2_engine::level_net::{self, Hp2LevelNetServices};
@@ -70,11 +70,7 @@ fn assert_fully_wired(name: &str) {
 /// size is not a whole number of pointers; it does not check slot kinds.
 fn all_never<T>() -> T {
     let bytes = size_of::<T>();
-    assert_eq!(
-        bytes % size_of::<usize>(),
-        0,
-        "services table must hold only pointer-sized slots"
-    );
+    assert_eq!(bytes % size_of::<usize>(), 0, "services table must hold only pointer-sized slots");
     let slots = vec![never as *const () as usize; bytes / size_of::<usize>()];
     unsafe { std::ptr::read_unaligned(slots.as_ptr().cast::<T>()) }
 }
@@ -85,13 +81,8 @@ fn all_never<T>() -> T {
 fn fixture_block(name: &str) -> Vec<&'static str> {
     let header = format!("scenario\t{name}");
     let mut lines = EXPECTED.lines();
-    assert!(
-        lines.any(|l| l == header),
-        "scenario {name} missing from fixture"
-    );
-    lines
-        .take_while(|l| !l.starts_with("scenario\t") && !l.starts_with("case\t"))
-        .collect()
+    assert!(lines.any(|l| l == header), "scenario {name} missing from fixture");
+    lines.take_while(|l| !l.starts_with("scenario\t") && !l.starts_with("case\t")).collect()
 }
 
 /// The recorded return value (`=>` line) of one fixture scenario.
@@ -158,11 +149,7 @@ fn dump_post_load_xlevels() {
         let state = state.as_ref().expect("post-load actors initialized");
         for (index, actor) in state.actors.iter().enumerate() {
             let xlevel = unsafe { (*actor.cast::<AActor>()).x_level };
-            push_record(format!(
-                "xlevel\t{}\t{}",
-                index * 2,
-                i32::from(xlevel == state.level)
-            ));
+            push_record(format!("xlevel\t{}\t{}", index * 2, i32::from(xlevel == state.level)));
         }
     });
 }
@@ -207,11 +194,7 @@ fn expected_records(name: &str, excluded: &[&str]) -> Vec<String> {
 /// that no unwired slot was reached.
 fn check_scenario(name: &str, excluded: &[&str], expected_services: &[&str]) {
     let records = CORE_TRACE.with(|t| std::mem::take(&mut *t.borrow_mut()));
-    assert_eq!(
-        records,
-        expected_records(name, excluded),
-        "records for {name}"
-    );
+    assert_eq!(records, expected_records(name, excluded), "records for {name}");
     let services = SERVICE_CALLS.with(|s| std::mem::take(&mut *s.borrow_mut()));
     assert_eq!(services, expected_services, "service calls for {name}");
     assert_fully_wired(name);
@@ -233,11 +216,7 @@ unsafe extern "C" fn core_obj_bool(_obj: Obj) -> i32 {
     0
 }
 
-unsafe extern "C" fn core_line_clear(
-    _model: Obj,
-    _end: *const c_void,
-    _start: *const c_void,
-) -> i32 {
+unsafe extern "C" fn core_line_clear(_model: Obj, _end: *const c_void, _start: *const c_void) -> i32 {
     push_record("model_fast_line_check\t1");
     1
 }
@@ -263,11 +242,8 @@ thread_local! {
 unsafe extern "C" fn core_get_viewport(_obj: Obj, index: i32) -> Obj {
     assert_eq!(index, 0);
     REMEMBER_VIEWPORT.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .expect("remember viewport installed")
-            .viewport
-            .as_ref() as *const UViewport as Obj
+        cell.borrow().as_ref().expect("remember viewport installed").viewport.as_ref() as *const UViewport
+            as Obj
     })
 }
 
@@ -312,9 +288,7 @@ unsafe impl Send for ScreenMock {}
 static SCREEN: Mutex<Option<ScreenMock>> = Mutex::new(None);
 
 fn with_screen<R>(f: impl FnOnce(&mut ScreenMock) -> R) -> R {
-    f(lock_shared(&SCREEN)
-        .as_mut()
-        .expect("screen mock installed"))
+    f(lock_shared(&SCREEN).as_mut().expect("screen mock installed"))
 }
 
 /// Maps a real actor `Obj` (the address of its `mem`) back to its `actors` slot.
@@ -324,8 +298,7 @@ fn screen_actor_index(actor: Obj) -> Option<usize> {
     }
     with_screen(|screen| {
         screen.actors.iter().position(|slot| {
-            slot.as_ref()
-                .is_some_and(|entry| entry.mem.as_ref() as *const APlayerPawn as Obj == actor)
+            slot.as_ref().is_some_and(|entry| entry.mem.as_ref() as *const APlayerPawn as Obj == actor)
         })
     })
 }
@@ -369,8 +342,7 @@ fn screen_handle_text(h: Obj) -> String {
         for actor in screen.actors.iter().flatten() {
             let mem_ptr: *const APlayerPawn = actor.mem.as_ref();
             unsafe {
-                if addr == ptr::addr_of!((*mem_ptr.cast::<AActor>()).exclude_game_states) as usize
-                {
+                if addr == ptr::addr_of!((*mem_ptr.cast::<AActor>()).exclude_game_states) as usize {
                     return actor.exclude.clone();
                 }
                 if addr == ptr::addr_of!((*mem_ptr).current_game_state) as usize {
@@ -418,15 +390,11 @@ unsafe extern "C" fn screen_fstring_instr_fstring(a: Obj, b: Obj) -> i32 {
 }
 
 unsafe extern "C" fn screen_fstring_eq_chars(handle: Obj, chars: *const u32) -> i32 {
-    (unsafe { fstring(handle) }
-        .text
-        .eq_ignore_ascii_case(&screen_u32_string(chars))) as i32
+    (unsafe { fstring(handle) }.text.eq_ignore_ascii_case(&screen_u32_string(chars))) as i32
 }
 
 unsafe extern "C" fn screen_fstring_eq_fstring(a: Obj, b: Obj) -> i32 {
-    (unsafe { fstring(a) }
-        .text
-        .eq_ignore_ascii_case(&unsafe { fstring(b) }.text)) as i32
+    (unsafe { fstring(a) }.text.eq_ignore_ascii_case(&unsafe { fstring(b) }.text)) as i32
 }
 
 unsafe extern "C" fn screen_actors_num(_obj: Obj) -> i32 {
@@ -439,9 +407,7 @@ unsafe extern "C" fn screen_actor_at(_obj: Obj, index: i32) -> Obj {
             .actors
             .get(index as usize)
             .and_then(Option::as_ref)
-            .map_or(ptr::null_mut(), |actor| {
-                actor.mem.as_ref() as *const APlayerPawn as Obj
-            })
+            .map_or(ptr::null_mut(), |actor| actor.mem.as_ref() as *const APlayerPawn as Obj)
     })
 }
 
@@ -449,22 +415,14 @@ unsafe extern "C" fn screen_actor_is_player(actor: Obj) -> i32 {
     let Some(index) = screen_actor_index(actor) else {
         return 0;
     };
-    with_screen(|screen| {
-        screen.actors[index]
-            .as_ref()
-            .map_or(0, |actor| actor.player as i32)
-    })
+    with_screen(|screen| screen.actors[index].as_ref().map_or(0, |actor| actor.player as i32))
 }
 
 unsafe extern "C" fn screen_actor_group(actor: Obj) -> *const u32 {
     let Some(index) = screen_actor_index(actor) else {
         return ptr::null();
     };
-    with_screen(|screen| {
-        screen.actors[index]
-            .as_ref()
-            .map_or(ptr::null(), |actor| actor.group.as_ptr())
-    })
+    with_screen(|screen| screen.actors[index].as_ref().map_or(ptr::null(), |actor| actor.group.as_ptr()))
 }
 
 unsafe extern "C" fn screen_actor_resolve(_actor: Obj) {
@@ -496,11 +454,7 @@ fn screen_actor(
     ScreenActor {
         index,
         player,
-        group: group
-            .chars()
-            .map(|character| character as u32)
-            .chain([0])
-            .collect(),
+        group: group.chars().map(|character| character as u32).chain([0]).collect(),
         name: name.to_string(),
         exclude: exclude.to_string(),
         mem,
@@ -538,10 +492,7 @@ fn run_screen_case(name: &str, mock: ScreenMock) {
     run_scenario(name, &[], &[], || {
         unsafe {
             with_checked_core(&services, || {
-                level::level_screen_actors_by_game_state(
-                    &services,
-                    &mut level as *mut ULevel as Obj,
-                )
+                level::level_screen_actors_by_game_state(&services, &mut level as *mut ULevel as Obj)
             })
             .unwrap()
         };
@@ -575,12 +526,7 @@ fn dump_actor_flags() {
 }
 
 fn screen_mock(actors: Vec<Option<ScreenActor>>, current: &str, editor: i32) -> ScreenMock {
-    ScreenMock {
-        actors,
-        current: current.to_string(),
-        master: "GSTATEMAIN,GSTATELOBY".to_string(),
-        editor,
-    }
+    ScreenMock { actors, current: current.to_string(), master: "GSTATEMAIN,GSTATELOBY".to_string(), editor }
 }
 
 #[test]
@@ -588,11 +534,7 @@ fn core_screen_actors_by_game_state_scenarios_match_fixture() {
     let _lock = core_lock();
     run_screen_case(
         "core.screen_actors_by_game_state_no_player",
-        screen_mock(
-            vec![Some(screen_actor(0, false, "GSTATEMAIN", "Actor0", "", 0))],
-            "GSTATEMAIN",
-            0,
-        ),
+        screen_mock(vec![Some(screen_actor(0, false, "GSTATEMAIN", "Actor0", "", 0))], "GSTATEMAIN", 0),
     );
     run_screen_case(
         "core.screen_actors_by_game_state_none_state",
@@ -635,14 +577,7 @@ fn core_screen_actors_by_game_state_scenarios_match_fixture() {
         screen_mock(
             vec![
                 Some(screen_actor(0, true, "", "Player", "", 0)),
-                Some(screen_actor(
-                    1,
-                    false,
-                    "GSTATEMAIN",
-                    "Actor1",
-                    "gstatemain",
-                    0,
-                )),
+                Some(screen_actor(1, false, "GSTATEMAIN", "Actor1", "gstatemain", 0)),
             ],
             "GSTATEMAIN",
             0,
@@ -653,14 +588,7 @@ fn core_screen_actors_by_game_state_scenarios_match_fixture() {
         screen_mock(
             vec![
                 Some(screen_actor(0, true, "", "Player", "", 0)),
-                Some(screen_actor(
-                    1,
-                    false,
-                    "GSTATEMAIN",
-                    "Actor1",
-                    "GSTATELOBY",
-                    0,
-                )),
+                Some(screen_actor(1, false, "GSTATEMAIN", "Actor1", "GSTATELOBY", 0)),
             ],
             "GSTATEMAIN",
             0,
@@ -704,14 +632,7 @@ fn core_screen_actors_by_game_state_scenarios_match_fixture() {
         screen_mock(
             vec![
                 Some(screen_actor(0, true, "", "Player", "", 0)),
-                Some(screen_actor(
-                    1,
-                    false,
-                    "GSTATELOBY,GSTATEMAIN",
-                    "Actor1",
-                    "",
-                    0,
-                )),
+                Some(screen_actor(1, false, "GSTATELOBY,GSTATEMAIN", "Actor1", "", 0)),
             ],
             "GSTATEMAIN",
             0,
@@ -741,11 +662,7 @@ fn core_screen_actors_by_game_state_scenarios_match_fixture() {
     );
 }
 
-unsafe extern "C" fn core_line_blocked(
-    _model: Obj,
-    _end: *const c_void,
-    _start: *const c_void,
-) -> i32 {
+unsafe extern "C" fn core_line_blocked(_model: Obj, _end: *const c_void, _start: *const c_void) -> i32 {
     push_record("model_fast_line_check\t0");
     0
 }
@@ -787,9 +704,7 @@ unsafe impl Send for CollisionActors {}
 static COLLISION_ACTORS: Mutex<Option<CollisionActors>> = Mutex::new(None);
 
 fn with_collision_actors<R>(f: impl FnOnce(&CollisionActors) -> R) -> R {
-    f(lock_shared(&COLLISION_ACTORS)
-        .as_ref()
-        .expect("collision actors installed"))
+    f(lock_shared(&COLLISION_ACTORS).as_ref().expect("collision actors installed"))
 }
 
 fn new_colliding_actor() -> Box<AActor> {
@@ -825,10 +740,7 @@ unsafe extern "C" fn collision_hash_add(_hash: Obj, actor: Obj) {
 
 /// The shell hardcodes `RemoveActor(Actor, true)` (Hp2LevelServices.cpp:108), so the `1` is fixed.
 unsafe extern "C" fn collision_hash_remove(_hash: Obj, actor: Obj) {
-    push_record(format!(
-        "collision_hash_remove_actor\t{}\t1",
-        actor_index(actor)
-    ));
+    push_record(format!("collision_hash_remove_actor\t{}\t1", actor_index(actor)));
 }
 
 unsafe extern "C" fn collision_hash_delete(_hash: Obj) {
@@ -842,10 +754,8 @@ unsafe extern "C" fn record_uobject_destroy(_obj: Obj) {
 #[test]
 fn core_collision_scenarios_match_fixture() {
     let _lock = core_lock();
-    *lock_shared(&COLLISION_ACTORS) = Some(CollisionActors {
-        a: new_colliding_actor(),
-        b: new_colliding_actor(),
-    });
+    *lock_shared(&COLLISION_ACTORS) =
+        Some(CollisionActors { a: new_colliding_actor(), b: new_colliding_actor() });
     let mut level: ULevel = unsafe { std::mem::zeroed() };
     let obj = &mut level as *mut ULevel as Obj;
     let mut services: Hp2LevelCoreServices = checked_core_services();
@@ -857,15 +767,9 @@ fn core_collision_scenarios_match_fixture() {
     run_scenario(
         "core.set_collision_enable",
         &[],
-        &[
-            "app_rand_trace_phase_scope_enter\tcollision_hash",
-            "app_rand_trace_phase_scope_leave\t0x30",
-        ],
+        &["app_rand_trace_phase_scope_enter\tcollision_hash", "app_rand_trace_phase_scope_leave\t0x30"],
         || unsafe {
-            with_checked_core(&services, || {
-                level::level_set_actor_collision(&services, obj, 1)
-            })
-            .unwrap()
+            with_checked_core(&services, || level::level_set_actor_collision(&services, obj, 1)).unwrap()
         },
     );
 
@@ -873,17 +777,13 @@ fn core_collision_scenarios_match_fixture() {
     services.collision_hash_new = checked_collision_hash_new_collision_hash_new;
     services.actors_num = checked_actors_num_collision_actors_num;
     services.actors_get = checked_actors_get_collision_actor_at;
-    services.collision_hash_remove_actor =
-        checked_collision_hash_remove_actor_collision_hash_remove;
+    services.collision_hash_remove_actor = checked_collision_hash_remove_actor_collision_hash_remove;
     services.collision_hash_delete = checked_collision_hash_delete_collision_hash_delete;
     run_scenario("core.set_collision_disable", &[], &[], || {
         let hash = unsafe { collision_hash_new() };
         unsafe { (*(obj as *mut ULevel)).hash = hash };
         unsafe {
-            with_checked_core(&services, || {
-                level::level_set_actor_collision(&services, obj, 0)
-            })
-            .unwrap()
+            with_checked_core(&services, || level::level_set_actor_collision(&services, obj, 0)).unwrap()
         };
     });
     *lock_shared(&COLLISION_ACTORS) = None;
@@ -937,11 +837,7 @@ const TRACE_SOURCE: usize = 0x30;
 
 /// The harness prints `level_single_line_check\t%08x\t%d` with the source index (0 or -1).
 fn line_check_record(flags: u32, source: Obj) -> String {
-    let source_index = if source as usize == TRACE_SOURCE {
-        0
-    } else {
-        -1
-    };
+    let source_index = if source as usize == TRACE_SOURCE { 0 } else { -1 };
     format!("level_single_line_check\t{flags:08x}\t{source_index}")
 }
 
@@ -958,31 +854,16 @@ unsafe extern "C" fn trace_line_check(
     push_record(line_check_record(flags, source));
     let (clear, actor, item, location) = with_trace(|trace| {
         // The harness reports the scripted hit at `Start` or `End` of the line check.
-        let location = unsafe {
-            if trace.hit_at_start {
-                *start.cast::<FVector>()
-            } else {
-                *end.cast::<FVector>()
-            }
-        };
-        (
-            trace.single_line_clear,
-            trace.hit_actor,
-            trace.item,
-            location,
-        )
+        let location =
+            unsafe { if trace.hit_at_start { *start.cast::<FVector>() } else { *end.cast::<FVector>() } };
+        (trace.single_line_clear, trace.hit_actor, trace.item, location)
     });
     if clear {
         return 1;
     }
     unsafe {
-        *first_hit.cast::<FCheckResult>() = FCheckResult {
-            actor,
-            item,
-            time: 0.5,
-            location,
-            ..std::mem::zeroed()
-        };
+        *first_hit.cast::<FCheckResult>() =
+            FCheckResult { actor, item, time: 0.5, location, ..std::mem::zeroed() };
     }
     0
 }
@@ -1028,11 +909,7 @@ struct TraceCase {
 fn run_trace_case(case: TraceCase) {
     let mut actor: AActor = unsafe { std::mem::zeroed() };
     actor.region.zone_number = case.zone;
-    let hit_actor = if case.level_info {
-        100usize as Obj
-    } else {
-        (&mut actor as *mut AActor).cast()
-    };
+    let hit_actor = if case.level_info { 100usize as Obj } else { (&mut actor as *mut AActor).cast() };
     begin_scenario();
     *lock_shared(&TRACE) = Some(TraceMock {
         hit_actor,
@@ -1058,16 +935,8 @@ fn run_trace_case(case: TraceCase) {
     let mut hit: FCheckResult = unsafe { std::mem::zeroed() };
     hit.item = -1;
     let mut first_hit: FCheckResult = unsafe { std::mem::zeroed() };
-    let direction = FVector {
-        x: case.direction_x,
-        y: 0.0,
-        z: 0.0,
-    };
-    let start = FVector {
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    };
+    let direction = FVector { x: case.direction_x, y: 0.0, z: 0.0 };
+    let start = FVector { x: 0.0, y: 0.0, z: 0.0 };
     let source = TRACE_SOURCE as Obj;
     unsafe {
         if case.objects {
@@ -1414,15 +1283,7 @@ fn audible_case(name: &str, services: &Hp2LevelCoreServices, obj: Obj, occlusion
     begin_scenario();
     let audible = unsafe {
         with_checked_core(services, || {
-            level::level_is_audible_at(
-                services,
-                obj,
-                &src,
-                &dst,
-                ptr::null_mut(),
-                occlusion,
-                &mut hit,
-            )
+            level::level_is_audible_at(services, obj, &src, &dst, ptr::null_mut(), occlusion, &mut hit)
         })
         .unwrap()
     };
@@ -1453,30 +1314,15 @@ fn core_radius_and_audible_scenarios_match_fixture() {
 
     services = checked_core_services();
     services.model_fast_line_check = checked_model_fast_line_check_core_line_blocked;
-    audible_case(
-        "core.is_audible_occlusion_default_blocked",
-        &services,
-        obj,
-        0,
-    );
+    audible_case("core.is_audible_occlusion_default_blocked", &services, obj, 0);
 
     services = checked_core_services();
     services.level_single_line_check = checked_level_single_line_check_core_single_line_clear;
-    audible_case(
-        "core.is_audible_occlusion_static_clear",
-        &services,
-        obj,
-        OCCLUSION_STATIC_MESHES,
-    );
+    audible_case("core.is_audible_occlusion_static_clear", &services, obj, OCCLUSION_STATIC_MESHES);
 
     services = checked_core_services();
     services.level_single_line_check = checked_level_single_line_check_core_single_line_blocked;
-    audible_case(
-        "core.is_audible_occlusion_static_blocked",
-        &services,
-        obj,
-        OCCLUSION_STATIC_MESHES,
-    );
+    audible_case("core.is_audible_occlusion_static_blocked", &services, obj, OCCLUSION_STATIC_MESHES);
 }
 
 unsafe extern "C" fn reconcile_actor_count(_obj: Obj) -> i32 {
@@ -1491,8 +1337,7 @@ thread_local! {
 
 fn reconcile_pawn_obj(slot: usize) -> Obj {
     RECONCILE_PAWNS.with(|cell| {
-        cell.borrow().as_ref().expect("reconcile pawns installed")[slot].as_ref() as *const APlayerPawn
-            as Obj
+        cell.borrow().as_ref().expect("reconcile pawns installed")[slot].as_ref() as *const APlayerPawn as Obj
     })
 }
 
@@ -1577,12 +1422,7 @@ struct ReconcileActor {
 
 impl ReconcileActor {
     fn new(id: usize, tag: &'static str, camera: bool) -> Self {
-        ReconcileActor {
-            id,
-            tag,
-            camera,
-            mem: Box::new(unsafe { std::mem::zeroed() }),
-        }
+        ReconcileActor { id, tag, camera, mem: Box::new(unsafe { std::mem::zeroed() }) }
     }
 
     fn obj(&self) -> Obj {
@@ -1609,28 +1449,19 @@ thread_local! {
 
 fn reconcile_viewport_obj() -> Obj {
     RECONCILE_VIEWPORT.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .expect("reconcile viewport installed")
-            .as_ref() as *const UViewport as Obj
+        cell.borrow().as_ref().expect("reconcile viewport installed").as_ref() as *const UViewport as Obj
     })
 }
 
 fn with_reconcile<R>(f: impl FnOnce(&mut ReconcileMock) -> R) -> R {
-    f(lock_shared(&RECONCILE)
-        .as_mut()
-        .expect("reconcile mock installed"))
+    f(lock_shared(&RECONCILE).as_mut().expect("reconcile mock installed"))
 }
 
 /// The fixture id (1, 2 or 7) for a real actor pointer, so records stay byte-identical to
 /// the oracle, which predates real mirror-shaped actor backing.
 fn reconcile_actor_id(actor: Obj) -> usize {
     with_reconcile(|mock| {
-        mock.actors
-            .iter()
-            .find(|entry| entry.obj() == actor)
-            .expect("known reconcile actor")
-            .id
+        mock.actors.iter().find(|entry| entry.obj() == actor).expect("known reconcile actor").id
     })
 }
 
@@ -1648,25 +1479,14 @@ unsafe extern "C" fn reconcile_not_pawn(_actor: Obj) -> i32 {
 
 unsafe extern "C" fn reconcile_is_camera(actor: Obj) -> i32 {
     with_reconcile(|mock| {
-        mock.actors
-            .iter()
-            .find(|entry| entry.obj() == actor)
-            .is_some_and(|entry| entry.camera) as i32
+        mock.actors.iter().find(|entry| entry.obj() == actor).is_some_and(|entry| entry.camera) as i32
     })
 }
 
 unsafe extern "C" fn reconcile_compare_tag(actor: Obj, _viewport: Obj) -> i32 {
     with_reconcile(|mock| {
-        let entry = mock
-            .actors
-            .iter()
-            .find(|entry| entry.obj() == actor)
-            .expect("camera actor");
-        if entry.tag.eq_ignore_ascii_case("Cam0") {
-            0
-        } else {
-            1
-        }
+        let entry = mock.actors.iter().find(|entry| entry.obj() == actor).expect("camera actor");
+        if entry.tag.eq_ignore_ascii_case("Cam0") { 0 } else { 1 }
     })
 }
 
@@ -1694,50 +1514,33 @@ unsafe extern "C" fn reconcile_spawn_view_actor(_obj: Obj, viewport: Obj) {
 }
 
 unsafe extern "C" fn reconcile_cast_camera(actor: Obj) -> Obj {
-    if unsafe { reconcile_is_camera(actor) } != 0 {
-        actor
-    } else {
-        ptr::null_mut()
-    }
+    if unsafe { reconcile_is_camera(actor) } != 0 { actor } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn reconcile_camera_viewport(view: Obj) -> Obj {
     let viewport = reconcile_viewport_obj();
-    if unsafe { (*viewport.cast::<UViewport>()).actor } == view {
-        viewport
-    } else {
-        ptr::null_mut()
-    }
+    if unsafe { (*viewport.cast::<UViewport>()).actor } == view { viewport } else { ptr::null_mut() }
 }
 
 unsafe extern "C" fn reconcile_destroy_actor(_obj: Obj, actor: Obj) {
-    push_record(format!(
-        "level_destroy_actor\t{}",
-        reconcile_actor_id(actor)
-    ));
+    push_record(format!("level_destroy_actor\t{}", reconcile_actor_id(actor)));
 }
 
 unsafe extern "C" fn reconcile_clear_flags(view: Obj, flags: u32) {
-    push_service(format!(
-        "uobject_clear_flags\t{}\t{flags}",
-        reconcile_actor_id(view)
-    ));
+    push_service(format!("uobject_clear_flags\t{}\t{flags}", reconcile_actor_id(view)));
 }
 
 fn run_reconcile_view_case(name: &str, actors: Vec<ReconcileActor>, expected_services: &[&str]) {
     *lock_shared(&RECONCILE) = Some(ReconcileMock { actors });
-    RECONCILE_VIEWPORT
-        .with(|cell| *cell.borrow_mut() = Some(Box::new(unsafe { std::mem::zeroed() })));
+    RECONCILE_VIEWPORT.with(|cell| *cell.borrow_mut() = Some(Box::new(unsafe { std::mem::zeroed() })));
     let mut services: Hp2LevelCoreServices = checked_core_services();
     services.is_editor = checked_is_editor_reconcile_is_editor;
     services.actors_num = checked_actors_num_reconcile_record_actor_count;
     services.actors_get = checked_actors_get_reconcile_record_actor_at;
     services.actor_is_a_aplayer_pawn = checked_actor_is_a_aplayer_pawn_reconcile_not_pawn;
     services.actor_is_a_camera = checked_actor_is_a_camera_reconcile_is_camera;
-    services.actor_tag_stricmp_viewport_name =
-        checked_actor_tag_stricmp_viewport_name_reconcile_compare_tag;
-    services.level_client_viewports_num =
-        checked_level_client_viewports_num_reconcile_viewport_count;
+    services.actor_tag_stricmp_viewport_name = checked_actor_tag_stricmp_viewport_name_reconcile_compare_tag;
+    services.level_client_viewports_num = checked_level_client_viewports_num_reconcile_viewport_count;
     services.level_client_viewport = checked_level_client_viewport_reconcile_viewport_at;
 
     services.object_get_name = checked_object_get_name_reconcile_get_name;
@@ -1748,19 +1551,14 @@ fn run_reconcile_view_case(name: &str, actors: Vec<ReconcileActor>, expected_ser
     services.level_destroy_actor = checked_level_destroy_actor_reconcile_destroy_actor;
     services.uobject_clear_flags = checked_uobject_clear_flags_reconcile_clear_flags;
     let mut level: ULevel = unsafe { std::mem::zeroed() };
-    run_scenario(
-        name,
-        &["viewport_saved\t", "viewport_actor\t", "view_fields\t"],
-        expected_services,
-        || {
-            unsafe {
-                with_checked_core(&services, || {
-                    level::level_reconcile_actors(&services, &mut level as *mut ULevel as Obj)
-                })
-            }
-            .unwrap();
-        },
-    );
+    run_scenario(name, &["viewport_saved\t", "viewport_actor\t", "view_fields\t"], expected_services, || {
+        unsafe {
+            with_checked_core(&services, || {
+                level::level_reconcile_actors(&services, &mut level as *mut ULevel as Obj)
+            })
+        }
+        .unwrap();
+    });
     *lock_shared(&RECONCILE) = None;
     RECONCILE_VIEWPORT.with(|cell| *cell.borrow_mut() = None);
 }
@@ -1770,10 +1568,7 @@ fn core_reconcile_viewport_scenarios_match_fixture() {
     let _lock = core_lock();
     run_reconcile_view_case(
         "core.reconcile_actors_match_identical",
-        vec![
-            ReconcileActor::new(1, "Other", true),
-            ReconcileActor::new(2, "Cam0", true),
-        ],
+        vec![ReconcileActor::new(1, "Other", true), ReconcileActor::new(2, "Cam0", true)],
         &["uobject_clear_flags\t2\t1"],
     );
     run_reconcile_view_case(
@@ -1788,9 +1583,8 @@ static CHECK_FAILURES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The C++ check path reports the failure and returns status 1; the port returns `Err`.
 unsafe extern "C" fn reconcile_check_failed(expr: *const std::ffi::c_char, line: i32) -> i32 {
     let expr = unsafe { std::ffi::CStr::from_ptr(expr) }.to_string_lossy();
-    lock_shared(&CHECK_FAILURES).push(format!(
-        "error\tAssertion failed: {expr} [File:UnLevel.cpp] [Line: {line}]"
-    ));
+    lock_shared(&CHECK_FAILURES)
+        .push(format!("error\tAssertion failed: {expr} [File:UnLevel.cpp] [Line: {line}]"));
     1
 }
 
@@ -1809,11 +1603,7 @@ unsafe extern "C" fn reconcile_one_viewport_at(_obj: Obj, _index: i32) -> Obj {
 /// The `error` records the C++ check path prints for each failing `check(...)`.
 /// `debugf` and `harness_abort` lines come from the C++ guard and harness, outside the port.
 fn check_failure_records(name: &str) -> Vec<String> {
-    fixture_block(name)
-        .into_iter()
-        .filter(|line| line.starts_with("error\t"))
-        .map(str::to_string)
-        .collect()
+    fixture_block(name).into_iter().filter(|line| line.starts_with("error\t")).map(str::to_string).collect()
 }
 
 #[test]
@@ -1821,10 +1611,7 @@ fn core_reconcile_check_failures_match_fixture() {
     let _lock = core_lock();
     for (case, scenario) in [
         ("editor", "core.reconcile_actors_check_editor"),
-        (
-            "viewport_actor",
-            "core.reconcile_actors_check_viewport_actor",
-        ),
+        ("viewport_actor", "core.reconcile_actors_check_viewport_actor"),
     ] {
         let mut services: Hp2LevelCoreServices = checked_core_services();
         services.check_failed = reconcile_check_failed;
@@ -1835,29 +1622,19 @@ fn core_reconcile_check_failures_match_fixture() {
         } else {
             services.is_editor = checked_is_editor_reconcile_is_editor;
             services.actors_num = checked_actors_num_reconcile_record_actor_count;
-            services.level_client_viewports_num =
-                checked_level_client_viewports_num_reconcile_one_viewport;
-            services.level_client_viewport =
-                checked_level_client_viewport_reconcile_one_viewport_at;
+            services.level_client_viewports_num = checked_level_client_viewports_num_reconcile_one_viewport;
+            services.level_client_viewport = checked_level_client_viewport_reconcile_one_viewport_at;
             *lock_shared(&RECONCILE) = Some(ReconcileMock { actors: Vec::new() });
             let mut viewport: Box<UViewport> = Box::new(unsafe { std::mem::zeroed() });
             viewport.actor = 1usize as Obj;
             RECONCILE_VIEWPORT.with(|cell| *cell.borrow_mut() = Some(viewport));
         }
         lock_shared(&CHECK_FAILURES).clear();
-        let status = unsafe {
-            with_checked_core(&services, || level::level_reconcile_actors(&services, obj))
-        };
-        assert!(
-            status.is_err(),
-            "scenario {scenario} must return the check failure"
-        );
+        let status =
+            unsafe { with_checked_core(&services, || level::level_reconcile_actors(&services, obj)) };
+        assert!(status.is_err(), "scenario {scenario} must return the check failure");
         let failures = std::mem::take(&mut *lock_shared(&CHECK_FAILURES));
-        assert_eq!(
-            failures,
-            check_failure_records(scenario),
-            "records for {scenario}"
-        );
+        assert_eq!(failures, check_failure_records(scenario), "records for {scenario}");
         assert_fully_wired(scenario);
         *lock_shared(&RECONCILE) = None;
         RECONCILE_VIEWPORT.with(|cell| *cell.borrow_mut() = None);
@@ -1870,17 +1647,11 @@ struct ArchiveMock {
 static ARCHIVE: Mutex<Option<ArchiveMock>> = Mutex::new(None);
 
 fn with_archive<R>(f: impl FnOnce(&mut ArchiveMock) -> R) -> R {
-    f(lock_shared(&ARCHIVE)
-        .as_mut()
-        .expect("archive mock installed"))
+    f(lock_shared(&ARCHIVE).as_mut().expect("archive mock installed"))
 }
 
 fn archive_direction() -> &'static str {
-    if with_archive(|mock| mock.loading) {
-        "R"
-    } else {
-        "W"
-    }
+    if with_archive(|mock| mock.loading) { "R" } else { "W" }
 }
 
 unsafe extern "C" fn archive_uobject_serialize(_obj: Obj, _archive: Obj) {
@@ -1906,10 +1677,7 @@ unsafe extern "C" fn archive_actors_count(_obj: Obj) -> i32 {
 unsafe extern "C" fn archive_count_bytes(_obj: Obj, _archive: Obj) {}
 
 unsafe extern "C" fn archive_serialize_i32(_archive: Obj, _value: *mut i32) {
-    push_record(format!(
-        "archive_serialize_bytes\t4\t{}",
-        archive_direction()
-    ));
+    push_record(format!("archive_serialize_bytes\t4\t{}", archive_direction()));
 }
 
 unsafe extern "C" fn archive_actors_empty(_obj: Obj, _count: i32) {}
@@ -1923,26 +1691,17 @@ unsafe extern "C" fn archive_slots_env_path() -> *const std::ffi::c_char {
 unsafe extern "C" fn archive_serialize_actor_slot(_archive: Obj, _obj: Obj, _index: i32) {}
 
 unsafe extern "C" fn archive_serialize_url(_archive: Obj, _obj: Obj) {
-    push_record(format!(
-        "url_serialize\t{}",
-        with_archive(|mock| mock.loading as u8)
-    ));
+    push_record(format!("url_serialize\t{}", with_archive(|mock| mock.loading as u8)));
 }
 
 unsafe extern "C" fn archive_serialize_model(_archive: Obj, _slot: *mut c_void) {
-    push_record(format!(
-        "archive_serialize_bytes\t1\t{}",
-        archive_direction()
-    ));
+    push_record(format!("archive_serialize_bytes\t1\t{}", archive_direction()));
 }
 
 unsafe extern "C" fn archive_serialize_reach_specs(_archive: Obj, _obj: Obj) {}
 
 unsafe extern "C" fn archive_serialize_f32(_archive: Obj, _value: *mut f32) {
-    push_record(format!(
-        "archive_serialize_bytes\t4\t{}",
-        archive_direction()
-    ));
+    push_record(format!("archive_serialize_bytes\t4\t{}", archive_direction()));
 }
 
 unsafe extern "C" fn archive_serialize_actor_ptr(_archive: Obj, _slot: *mut c_void) {}
@@ -1950,10 +1709,7 @@ unsafe extern "C" fn archive_serialize_actor_ptr(_archive: Obj, _slot: *mut c_vo
 unsafe extern "C" fn archive_serialize_text(_archive: Obj, _slot: *mut c_void) {}
 
 unsafe extern "C" fn archive_serialize_travel_info(_archive: Obj, _obj: Obj) {
-    push_record(format!(
-        "archive_serialize_bytes\t1\t{}",
-        archive_direction()
-    ));
+    push_record(format!("archive_serialize_bytes\t1\t{}", archive_direction()));
 }
 
 unsafe extern "C" fn archive_level_time(_obj: Obj) -> f32 {
@@ -1974,17 +1730,14 @@ fn archive_services() -> Hp2LevelCoreServices {
     services.actors_empty = checked_actors_empty_archive_actors_empty;
     services.actors_add = checked_actors_add_archive_actors_add;
     services.actor_slot_dump_env_path = checked_actor_slot_dump_env_path_archive_slots_env_path;
-    services.archive_serialize_actor_slot =
-        checked_archive_serialize_actor_slot_archive_serialize_actor_slot;
+    services.archive_serialize_actor_slot = checked_archive_serialize_actor_slot_archive_serialize_actor_slot;
     services.archive_serialize_url = checked_archive_serialize_url_archive_serialize_url;
     services.archive_serialize_model = checked_archive_serialize_model_archive_serialize_model;
     services.archive_serialize_reach_specs =
         checked_archive_serialize_reach_specs_archive_serialize_reach_specs;
     services.archive_serialize_f32 = checked_archive_serialize_f32_archive_serialize_f32;
-    services.archive_serialize_actor_ptr =
-        checked_archive_serialize_actor_ptr_archive_serialize_actor_ptr;
-    services.archive_serialize_text_buffer =
-        checked_archive_serialize_text_buffer_archive_serialize_text;
+    services.archive_serialize_actor_ptr = checked_archive_serialize_actor_ptr_archive_serialize_actor_ptr;
+    services.archive_serialize_text_buffer = checked_archive_serialize_text_buffer_archive_serialize_text;
     services.archive_serialize_travel_info =
         checked_archive_serialize_travel_info_archive_serialize_travel_info;
 
@@ -2086,10 +1839,7 @@ thread_local! {
 
 fn ctor_brush_actor_obj() -> Obj {
     CTOR_BRUSH_ACTOR.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .expect("ctor brush actor installed")
-            .as_ref() as *const AActor as Obj
+        cell.borrow().as_ref().expect("ctor brush actor installed").as_ref() as *const AActor as Obj
     })
 }
 
@@ -2167,11 +1917,7 @@ unsafe extern "C" fn post_load_actor_iterator_get(iterator: Obj) -> Obj {
         let state = state.borrow();
         let state = state.as_ref().unwrap();
         assert_eq!(iterator, state.iterator);
-        state
-            .actors
-            .get(state.iterator_index as usize)
-            .copied()
-            .unwrap_or(ptr::null_mut())
+        state.actors.get(state.iterator_index as usize).copied().unwrap_or(ptr::null_mut())
     })
 }
 
@@ -2259,21 +2005,15 @@ fn core_simple_level_scenarios_match_fixture() {
     // Hash is null and collision is 0: nothing is reached.
     let services: Hp2LevelCoreServices = checked_core_services();
     run_scenario("core.set_collision_noop", &[], &[], || unsafe {
-        with_checked_core(&services, || {
-            level::level_set_actor_collision(&services, obj, 0)
-        })
-        .unwrap()
+        with_checked_core(&services, || level::level_set_actor_collision(&services, obj, 0)).unwrap()
     });
 
     let mut services: Hp2LevelCoreServices = checked_core_services();
     services.model_shrink_model = checked_model_shrink_model_record_model_shrink;
     services.level_reach_specs_shrink = checked_level_reach_specs_shrink_record_reach_specs_shrink;
-    run_scenario(
-        "core.shrink_model",
-        &[],
-        &["level_reach_specs_shrink"],
-        || unsafe { with_checked_core(&services, || level::level_shrink(&services, obj)).unwrap() },
-    );
+    run_scenario("core.shrink_model", &[], &["level_reach_specs_shrink"], || unsafe {
+        with_checked_core(&services, || level::level_shrink(&services, obj)).unwrap()
+    });
 
     services = checked_core_services();
     services.uobject_modify = checked_uobject_modify_record_uobject_modify;
@@ -2297,34 +2037,23 @@ fn core_simple_level_scenarios_match_fixture() {
     services = checked_core_services();
     services.level_info_set_high_detail = checked_level_info_set_high_detail_record_high_detail;
     services.level_info_has_game = checked_level_info_has_game_core_obj_bool;
-    run_scenario(
-        "core.detail_change_no_game",
-        &[],
-        &["level_info_set_high_detail\t1"],
-        || unsafe {
-            with_checked_core(&services, || level::level_detail_change(&services, obj, 1)).unwrap();
-            dump_high_detail();
-        },
-    );
+    run_scenario("core.detail_change_no_game", &[], &["level_info_set_high_detail\t1"], || unsafe {
+        with_checked_core(&services, || level::level_detail_change(&services, obj, 1)).unwrap();
+        dump_high_detail();
+    });
 
     services.level_info_has_game = checked_level_info_has_game_core_has_game;
     services.level_info_game_event_detail_change =
         checked_level_info_game_event_detail_change_record_event_detail_change;
-    run_scenario(
-        "core.detail_change_game",
-        &[],
-        &["level_info_set_high_detail\t0"],
-        || unsafe {
-            // The harness starts with HighDetail=1, so the dump proves the set happened.
-            HIGH_DETAIL.with(|h| h.set(1));
-            with_checked_core(&services, || level::level_detail_change(&services, obj, 0)).unwrap();
-            dump_high_detail();
-        },
-    );
+    run_scenario("core.detail_change_game", &[], &["level_info_set_high_detail\t0"], || unsafe {
+        // The harness starts with HighDetail=1, so the dump proves the set happened.
+        HIGH_DETAIL.with(|h| h.set(1));
+        with_checked_core(&services, || level::level_detail_change(&services, obj, 0)).unwrap();
+        dump_high_detail();
+    });
 
     services = checked_core_services();
-    services.app_system_time_from_level_info =
-        checked_app_system_time_from_level_info_record_app_system_time;
+    services.app_system_time_from_level_info = checked_app_system_time_from_level_info_record_app_system_time;
     run_scenario("core.update_time", &["level_info_time\t"], &[], || unsafe {
         with_checked_core(&services, || level::level_update_time(&services, obj)).unwrap()
     });
@@ -2343,9 +2072,7 @@ fn core_simple_level_scenarios_match_fixture() {
         "core.remember_actors_no_client",
         &["viewport_saved\t", "viewport_actor\t"],
         &[],
-        || unsafe {
-            with_checked_core(&services, || level::level_remember_actors(&services, obj)).unwrap()
-        },
+        || unsafe { with_checked_core(&services, || level::level_remember_actors(&services, obj)).unwrap() },
     );
 
     services = checked_core_services();
@@ -2356,18 +2083,14 @@ fn core_simple_level_scenarios_match_fixture() {
     let mut remember_actor: Box<APlayerPawn> = Box::new(unsafe { std::mem::zeroed() });
     remember_viewport.actor = remember_actor.as_mut() as *mut APlayerPawn as Obj;
     REMEMBER_VIEWPORT.with(|cell| {
-        *cell.borrow_mut() = Some(RememberViewportFixture {
-            viewport: remember_viewport,
-            _actor: remember_actor,
-        })
+        *cell.borrow_mut() =
+            Some(RememberViewportFixture { viewport: remember_viewport, _actor: remember_actor })
     });
     run_scenario(
         "core.remember_actors_save_view",
         &["viewport_saved\t", "viewport_actor\t"],
         &[],
-        || unsafe {
-            with_checked_core(&services, || level::level_remember_actors(&services, obj)).unwrap()
-        },
+        || unsafe { with_checked_core(&services, || level::level_remember_actors(&services, obj)).unwrap() },
     );
     REMEMBER_VIEWPORT.with(|cell| *cell.borrow_mut() = None);
 }
@@ -2408,8 +2131,7 @@ fn core_is_server_no_drivers_matches_fixture() {
     // Zeroed ULevel: NetDriver and DemoRecDriver are both NULL.
     let mut level: ULevel = unsafe { std::mem::zeroed() };
     begin_scenario();
-    let got = unsafe { level_net::is_server(&services, &mut level as *mut ULevel as *mut c_void) }
-        .unwrap();
+    let got = unsafe { level_net::is_server(&services, &mut level as *mut ULevel as *mut c_void) }.unwrap();
     check_scenario("core.is_server_no_drivers", &[], &[]);
     assert_eq!(got, fixture_return("core.is_server_no_drivers"));
 }
@@ -2447,14 +2169,9 @@ fn core_init_stats_matches_fixture() {
     level.unused = 7;
 
     let obj = &mut level as *mut ULevel as Obj;
-    run_scenario(
-        "core.init_stats",
-        &[],
-        &["script_cycles_clear", "script_entry_tag_clear"],
-        || unsafe {
-            with_checked_core(&services, || level::level_init_stats(&services, obj)).unwrap()
-        },
-    );
+    run_scenario("core.init_stats", &[], &["script_cycles_clear", "script_entry_tag_clear"], || unsafe {
+        with_checked_core(&services, || level::level_init_stats(&services, obj)).unwrap()
+    });
 
     assert_eq!(level.net_tick_cycles, 0);
     assert_eq!(level.net_diff_cycles, 0);
@@ -2516,9 +2233,7 @@ fn core_get_stats_matches_fixture() {
     // The oracle `stats` record fixes the label order that `vals` must follow.
     assert_eq!(
         fixture_stats_labels("core.get_stats"),
-        [
-            "Script", "Actor", "Path", "See", "Spawn", "Audio", "Un", "Move", "Net"
-        ]
+        ["Script", "Actor", "Path", "See", "Spawn", "Audio", "Un", "Move", "Net"]
     );
 
     let mut services: Hp2LevelCoreServices = checked_core_services();
@@ -2543,19 +2258,12 @@ fn core_get_stats_matches_fixture() {
     level.num_moves = 9;
     unsafe {
         with_checked_core(&services, || {
-            level::level_get_stats(
-                &services,
-                &mut level as *mut ULevel as Obj,
-                result.as_mut_ptr(),
-            )
+            level::level_get_stats(&services, &mut level as *mut ULevel as Obj, result.as_mut_ptr())
         })
         .unwrap()
     };
     check_scenario("core.get_stats", &["stats\t"], &[]);
-    assert_eq!(
-        take_stats_calls(),
-        vec![fixture_stats_values("core.get_stats")]
-    );
+    assert_eq!(take_stats_calls(), vec![fixture_stats_values("core.get_stats")]);
     assert_eq!(fixture_return("core.get_stats"), 0);
 
     // Case 2: distinct values, with no oracle record. GSecondsPerCycle = 1.0, so k = 1000
@@ -2575,22 +2283,13 @@ fn core_get_stats_matches_fixture() {
     level.num_moves = 11;
     unsafe {
         with_checked_core(&services, || {
-            level::level_get_stats(
-                &services,
-                &mut level as *mut ULevel as Obj,
-                result.as_mut_ptr(),
-            )
+            level::level_get_stats(&services, &mut level as *mut ULevel as Obj, result.as_mut_ptr())
         })
         .unwrap()
     };
     assert_eq!(
         take_stats_calls(),
-        vec![(
-            vec![
-                2000.0, 3000.0, 4000.0, 5000.0, 6000.0, 7000.0, 8000.0, 9000.0, 10000.0
-            ],
-            11
-        )]
+        vec![(vec![2000.0, 3000.0, 4000.0, 5000.0, 6000.0, 7000.0, 8000.0, 9000.0, 10000.0], 11)]
     );
     assert_fully_wired("core.get_stats (distinct values)");
 }
@@ -2712,27 +2411,19 @@ unsafe extern "C" fn checked_actors_get_screen_actor_at(obj: Obj, i: i32, out: *
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_player_screen_actor_is_player(
-    actor: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_player_screen_actor_is_player(actor: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = screen_actor_is_player(actor);
     }
     0
 }
-unsafe extern "C" fn checked_actor_group_chars_screen_actor_group(
-    actor: Obj,
-    out: *mut *const u32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_group_chars_screen_actor_group(actor: Obj, out: *mut *const u32) -> i32 {
     unsafe {
         *out = screen_actor_group(actor);
     }
     0
 }
-unsafe extern "C" fn checked_actor_event_on_resolve_game_state_screen_actor_resolve(
-    actor: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_actor_event_on_resolve_game_state_screen_actor_resolve(actor: Obj) -> i32 {
     unsafe {
         screen_actor_resolve(actor);
     }
@@ -2756,19 +2447,13 @@ unsafe extern "C" fn checked_actors_get_collision_actor_at(obj: Obj, i: i32, out
     }
     0
 }
-unsafe extern "C" fn checked_collision_hash_add_actor_collision_hash_add(
-    hash: Obj,
-    actor: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_collision_hash_add_actor_collision_hash_add(hash: Obj, actor: Obj) -> i32 {
     unsafe {
         collision_hash_add(hash, actor);
     }
     0
 }
-unsafe extern "C" fn checked_collision_hash_remove_actor_collision_hash_remove(
-    hash: Obj,
-    actor: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_collision_hash_remove_actor_collision_hash_remove(hash: Obj, actor: Obj) -> i32 {
     unsafe {
         collision_hash_remove(hash, actor);
     }
@@ -2802,10 +2487,7 @@ unsafe extern "C" fn checked_level_single_line_check_trace_line_check(
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_a_aplayer_pawn_trace_source_is_pawn(
-    actor: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_aplayer_pawn_trace_source_is_pawn(actor: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = trace_source_is_pawn(actor);
     }
@@ -2821,10 +2503,7 @@ unsafe extern "C" fn checked_actor_is_owned_by_trace_actor_owned(
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_a_alevel_info_trace_is_level_info(
-    actor: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_alevel_info_trace_is_level_info(actor: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = trace_is_level_info(actor);
     }
@@ -2950,47 +2629,31 @@ unsafe extern "C" fn checked_level_client_viewports_num_reconcile_no_viewports(
     }
     0
 }
-unsafe extern "C" fn checked_actor_cast_camera_reconcile_not_camera(
-    actor: Obj,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_actor_cast_camera_reconcile_not_camera(actor: Obj, out: *mut Obj) -> i32 {
     unsafe {
         *out = reconcile_not_camera(actor);
     }
     0
 }
-unsafe extern "C" fn checked_actors_num_reconcile_record_actor_count(
-    obj: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actors_num_reconcile_record_actor_count(obj: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = reconcile_record_actor_count(obj);
     }
     0
 }
-unsafe extern "C" fn checked_actors_get_reconcile_record_actor_at(
-    obj: Obj,
-    i: i32,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_actors_get_reconcile_record_actor_at(obj: Obj, i: i32, out: *mut Obj) -> i32 {
     unsafe {
         *out = reconcile_record_actor_at(obj, i);
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_a_aplayer_pawn_reconcile_not_pawn(
-    actor: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_aplayer_pawn_reconcile_not_pawn(actor: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = reconcile_not_pawn(actor);
     }
     0
 }
-unsafe extern "C" fn checked_actor_is_a_camera_reconcile_is_camera(
-    actor: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_actor_is_a_camera_reconcile_is_camera(actor: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = reconcile_is_camera(actor);
     }
@@ -3040,10 +2703,7 @@ unsafe extern "C" fn checked_level_spawn_view_actor_reconcile_spawn_view_actor(
     }
     0
 }
-unsafe extern "C" fn checked_actor_cast_camera_reconcile_cast_camera(
-    actor: Obj,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_actor_cast_camera_reconcile_cast_camera(actor: Obj, out: *mut Obj) -> i32 {
     unsafe {
         *out = reconcile_cast_camera(actor);
     }
@@ -3058,19 +2718,13 @@ unsafe extern "C" fn checked_camera_player_viewport_reconcile_camera_viewport(
     }
     0
 }
-unsafe extern "C" fn checked_level_destroy_actor_reconcile_destroy_actor(
-    obj: Obj,
-    actor: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_level_destroy_actor_reconcile_destroy_actor(obj: Obj, actor: Obj) -> i32 {
     unsafe {
         reconcile_destroy_actor(obj, actor);
     }
     0
 }
-unsafe extern "C" fn checked_uobject_clear_flags_reconcile_clear_flags(
-    obj: Obj,
-    flags: u32,
-) -> i32 {
+unsafe extern "C" fn checked_uobject_clear_flags_reconcile_clear_flags(obj: Obj, flags: u32) -> i32 {
     unsafe {
         reconcile_clear_flags(obj, flags);
     }
@@ -3119,10 +2773,7 @@ unsafe extern "C" fn checked_actors_count_bytes_archive_count_bytes(obj: Obj, ar
     }
     0
 }
-unsafe extern "C" fn checked_archive_serialize_i32_archive_serialize_i32(
-    ar: Obj,
-    value: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_archive_serialize_i32_archive_serialize_i32(ar: Obj, value: *mut i32) -> i32 {
     unsafe {
         archive_serialize_i32(ar, value);
     }
@@ -3140,9 +2791,7 @@ unsafe extern "C" fn checked_actors_add_archive_actors_add(obj: Obj, n: i32) -> 
     }
     0
 }
-unsafe extern "C" fn checked_actor_slot_dump_env_path_archive_slots_env_path(
-    out: *mut *const c_char,
-) -> i32 {
+unsafe extern "C" fn checked_actor_slot_dump_env_path_archive_slots_env_path(out: *mut *const c_char) -> i32 {
     unsafe {
         *out = archive_slots_env_path();
     }
@@ -3182,10 +2831,7 @@ unsafe extern "C" fn checked_archive_serialize_reach_specs_archive_serialize_rea
     }
     0
 }
-unsafe extern "C" fn checked_archive_serialize_f32_archive_serialize_f32(
-    ar: Obj,
-    value: *mut f32,
-) -> i32 {
+unsafe extern "C" fn checked_archive_serialize_f32_archive_serialize_f32(ar: Obj, value: *mut f32) -> i32 {
     unsafe {
         archive_serialize_f32(ar, value);
     }
@@ -3218,10 +2864,7 @@ unsafe extern "C" fn checked_archive_serialize_travel_info_archive_serialize_tra
     }
     0
 }
-unsafe extern "C" fn checked_level_time_seconds_get_float_archive_level_time(
-    obj: Obj,
-    out: *mut f32,
-) -> i32 {
+unsafe extern "C" fn checked_level_time_seconds_get_float_archive_level_time(obj: Obj, out: *mut f32) -> i32 {
     unsafe {
         *out = archive_level_time(obj);
     }
@@ -3255,10 +2898,7 @@ unsafe extern "C" fn checked_alevel_info_static_class_ctor_level_info_class(out:
     }
     0
 }
-unsafe extern "C" fn checked_level_get_level_info_ctor_get_level_info(
-    obj: Obj,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_level_get_level_info_ctor_get_level_info(obj: Obj, out: *mut Obj) -> i32 {
     unsafe {
         *out = ctor_get_level_info(obj);
     }
@@ -3301,18 +2941,13 @@ unsafe extern "C" fn checked_actor_iterator_get_post_load_actor_iterator_get(
     }
     0
 }
-unsafe extern "C" fn checked_actor_iterator_next_post_load_actor_iterator_next(
-    iterator: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_actor_iterator_next_post_load_actor_iterator_next(iterator: Obj) -> i32 {
     unsafe {
         post_load_actor_iterator_next(iterator);
     }
     0
 }
-unsafe extern "C" fn checked_object_get_outer_post_load_object_get_outer(
-    obj: Obj,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_object_get_outer_post_load_object_get_outer(obj: Obj, out: *mut Obj) -> i32 {
     unsafe {
         *out = post_load_object_get_outer(obj);
     }
@@ -3342,10 +2977,7 @@ unsafe extern "C" fn checked_model_modify_record_model_modify(model: Obj) -> i32
     }
     0
 }
-unsafe extern "C" fn checked_level_info_set_high_detail_record_high_detail(
-    obj: Obj,
-    v: i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_info_set_high_detail_record_high_detail(obj: Obj, v: i32) -> i32 {
     unsafe {
         record_high_detail(obj, v);
     }
@@ -3363,45 +2995,31 @@ unsafe extern "C" fn checked_level_info_has_game_core_has_game(obj: Obj, out: *m
     }
     0
 }
-unsafe extern "C" fn checked_level_info_game_event_detail_change_record_event_detail_change(
-    obj: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_level_info_game_event_detail_change_record_event_detail_change(obj: Obj) -> i32 {
     unsafe {
         record_event_detail_change(obj);
     }
     0
 }
-unsafe extern "C" fn checked_app_system_time_from_level_info_record_app_system_time(
-    info: Obj,
-) -> i32 {
+unsafe extern "C" fn checked_app_system_time_from_level_info_record_app_system_time(info: Obj) -> i32 {
     unsafe {
         record_app_system_time(info);
     }
     0
 }
-unsafe extern "C" fn checked_level_client_viewports_num_core_zero_viewports(
-    obj: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_client_viewports_num_core_zero_viewports(obj: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = core_zero_viewports(obj);
     }
     0
 }
-unsafe extern "C" fn checked_level_client_viewports_num_core_one_viewport(
-    obj: Obj,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn checked_level_client_viewports_num_core_one_viewport(obj: Obj, out: *mut i32) -> i32 {
     unsafe {
         *out = core_one_viewport(obj);
     }
     0
 }
-unsafe extern "C" fn checked_level_client_viewport_core_get_viewport(
-    obj: Obj,
-    i: i32,
-    out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn checked_level_client_viewport_core_get_viewport(obj: Obj, i: i32, out: *mut Obj) -> i32 {
     unsafe {
         *out = core_get_viewport(obj, i);
     }
@@ -3453,20 +3071,11 @@ unsafe extern "C" fn unwired_core_fstring_assign_chars(_dst: Obj, _src: *const u
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_fstring_mid(
-    _dst: Obj,
-    _src: Obj,
-    _start: i32,
-    _count: i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_fstring_mid(_dst: Obj, _src: Obj, _start: i32, _count: i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_fstring_instr_chars(
-    _s: Obj,
-    _sub: *const u32,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_fstring_instr_chars(_s: Obj, _sub: *const u32, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3474,11 +3083,7 @@ unsafe extern "C" fn unwired_core_fstring_instr_fstring(_s: Obj, _sub: Obj, _out
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_fstring_eq_chars(
-    _s: Obj,
-    _lit: *const u32,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_fstring_eq_chars(_s: Obj, _lit: *const u32, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3668,11 +3273,7 @@ unsafe extern "C" fn unwired_core_actor_event_on_resolve_game_state(_actor: Obj)
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_actor_is_owned_by(
-    _actor: Obj,
-    _other: Obj,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_actor_is_owned_by(_actor: Obj, _other: Obj, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3692,27 +3293,15 @@ unsafe extern "C" fn unwired_core_actor_cast_camera(_actor: Obj, _out: *mut Obj)
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_actor_class_is_child_of(
-    _actor: Obj,
-    _parent: Obj,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_actor_class_is_child_of(_actor: Obj, _parent: Obj, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_model_node_izone1_of_actor(
-    _actor: Obj,
-    _item: i32,
-    _out: *mut u8,
-) -> i32 {
+unsafe extern "C" fn unwired_core_model_node_izone1_of_actor(_actor: Obj, _item: i32, _out: *mut u8) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_pawn_is_zone_visible(
-    _pawn: Obj,
-    _zone: u8,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_pawn_is_zone_visible(_pawn: Obj, _zone: u8, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3720,11 +3309,7 @@ unsafe extern "C" fn unwired_core_camera_player_viewport(_view: Obj, _out: *mut 
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_model_new_root(
-    _outer: Obj,
-    _root_outside: i32,
-    _out: *mut Obj,
-) -> i32 {
+unsafe extern "C" fn unwired_core_model_new_root(_outer: Obj, _root_outside: i32, _out: *mut Obj) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3781,10 +3366,7 @@ unsafe extern "C" fn unwired_core_archive_tell(_ar: Obj, _out: *mut i32) -> i32 
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_archive_supports_compact_index_trace(
-    _ar: Obj,
-    _out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_archive_supports_compact_index_trace(_ar: Obj, _out: *mut i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3808,11 +3390,7 @@ unsafe extern "C" fn unwired_core_archive_serialize_actors(_ar: Obj, _obj: Obj) 
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_archive_serialize_actor_slot(
-    _ar: Obj,
-    _obj: Obj,
-    _i: i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_archive_serialize_actor_slot(_ar: Obj, _obj: Obj, _i: i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3820,10 +3398,7 @@ unsafe extern "C" fn unwired_core_archive_serialize_url(_ar: Obj, _obj: Obj) -> 
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_archive_serialize_net_driver(
-    _ar: Obj,
-    _slot: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn unwired_core_archive_serialize_net_driver(_ar: Obj, _slot: *mut c_void) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3839,10 +3414,7 @@ unsafe extern "C" fn unwired_core_archive_serialize_actor_ptr(_ar: Obj, _slot: *
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_archive_serialize_text_buffer(
-    _ar: Obj,
-    _slot: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn unwired_core_archive_serialize_text_buffer(_ar: Obj, _slot: *mut c_void) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
@@ -3883,12 +3455,7 @@ unsafe extern "C" fn unwired_core_actor_slot_dump_end(_obj: Obj) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }
-unsafe extern "C" fn unwired_core_travel_info_set(
-    _obj: Obj,
-    _names: Obj,
-    _items: Obj,
-    _index: i32,
-) -> i32 {
+unsafe extern "C" fn unwired_core_travel_info_set(_obj: Obj, _names: Obj, _items: Obj, _index: i32) -> i32 {
     UNWIRED_CALLS.with(|c| c.set(c.get() + 1));
     1
 }

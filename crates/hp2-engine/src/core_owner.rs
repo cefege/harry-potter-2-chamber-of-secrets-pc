@@ -1,9 +1,13 @@
 //! One canonical Core graph for the implemented Engine resource/metadata classes.
 
+use hp2_abi::engine::generated::{AActor, FName, UClass, UClient, UEngine, UObject, USound};
 use hp2_core::core_access::{CoreAccess, CoreOptions, CoreOwner, RuntimeError, RuntimeResult};
 use hp2_core::core_class_specs::NativeClassSpec;
-use hp2_abi::engine::generated::{AActor, FName, UClass, UClient, UEngine, UObject, USound};
-use std::{cell::{Cell, RefCell}, ptr::NonNull, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ptr::NonNull,
+    rc::Rc,
+};
 /// Events emitted by canonical spawn and CreatureGenerator native paths.
 #[derive(Clone, Copy)]
 pub enum SpawnInstrumentationEvent {
@@ -31,11 +35,9 @@ pub trait SpawnInstrumentation {
 pub type ActorSpawnedObserver = fn(CoreAccess<'_>, NonNull<AActor>) -> RuntimeResult<()>;
 
 /// The canonical Rust sound registry's `UnregisterSound` operation.
-pub type AudioUnregisterSound =
-    fn(CoreAccess<'_>, NonNull<UObject>, NonNull<USound>) -> RuntimeResult<()>;
+pub type AudioUnregisterSound = fn(CoreAccess<'_>, NonNull<UObject>, NonNull<USound>) -> RuntimeResult<()>;
 /// The canonical Rust audio subsystem's `NoteDestroy` operation.
-pub type AudioNoteDestroy =
-    fn(CoreAccess<'_>, NonNull<UObject>, NonNull<AActor>) -> RuntimeResult<()>;
+pub type AudioNoteDestroy = fn(CoreAccess<'_>, NonNull<UObject>, NonNull<AActor>) -> RuntimeResult<()>;
 /// Native lifecycle stages retain their identity across Rust observation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ActorLifecycleEvent {
@@ -63,7 +65,6 @@ pub enum ActorMovementEvent {
 pub type ActorMovementObserver =
     fn(CoreAccess<'_>, ActorMovementEvent, NonNull<AActor>, NonNull<AActor>) -> RuntimeResult<()>;
 
-
 /// Reports one actor movement/touch event to the owner-local observer, if installed.
 pub(crate) fn observe_actor_movement(
     access: CoreAccess<'_>,
@@ -71,13 +72,14 @@ pub(crate) fn observe_actor_movement(
     recipient: *mut AActor,
     other: *mut AActor,
 ) -> RuntimeResult<()> {
-    let state = access.owner_context::<EngineState>()
+    let state = access
+        .owner_context::<EngineState>()
         .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
     if let Some(observer) = state.actor_movement_observer.get() {
         let recipient = NonNull::new(recipient)
             .ok_or_else(|| RuntimeError::new("Null Actor recipient in movement observer"))?;
-        let other = NonNull::new(other)
-            .ok_or_else(|| RuntimeError::new("Null Actor other in movement observer"))?;
+        let other =
+            NonNull::new(other).ok_or_else(|| RuntimeError::new("Null Actor other in movement observer"))?;
         observer(access, event, recipient, other)?;
     }
     Ok(())
@@ -88,20 +90,18 @@ pub(crate) fn observe_actor_movement(
 pub enum FireTraceEvent {
     InitTables { before: u64, after: u64, fingerprint: u64 },
     SpeedRand { index: u32, value: u8 },
-    BurnWrite {
-        texture: *mut std::ffi::c_void,
-        spark: i32,
-        offset: u32,
-        before: u8,
-        value: u8,
-    },
+    BurnWrite { texture: *mut std::ffi::c_void, spark: i32, offset: u32, before: u8, value: u8 },
 }
 
 /// Source `HP2ActorSlotDump*` callbacks at level deserialize boundaries.
 #[derive(Clone, Copy)]
 pub enum ActorSlotDumpEvent {
-    PostDeserialize { level: *mut std::ffi::c_void },
-    BeginRawTable { level: *mut std::ffi::c_void },
+    PostDeserialize {
+        level: *mut std::ffi::c_void,
+    },
+    BeginRawTable {
+        level: *mut std::ffi::c_void,
+    },
     RawActor {
         level: *mut std::ffi::c_void,
         slot: i32,
@@ -112,23 +112,24 @@ pub enum ActorSlotDumpEvent {
         compact_package_index_captured: bool,
         compact_package_index_supported: bool,
     },
-    EndRawTable { level: *mut std::ffi::c_void },
+    EndRawTable {
+        level: *mut std::ffi::c_void,
+    },
 }
 /// Optional synchronous actor-slot reporter hook owned by one canonical Engine graph.
 pub type ActorSlotDumpObserver = fn(CoreAccess<'_>, ActorSlotDumpEvent) -> RuntimeResult<()>;
 /// Returns whether the canonical Engine graph has its optional source actor-slot provider.
 pub fn actor_slot_dump_available(access: CoreAccess<'_>) -> RuntimeResult<bool> {
-    let state = access.owner_context::<EngineState>()
+    let state = access
+        .owner_context::<EngineState>()
         .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
     Ok(state.actor_slot_dump_observer.get().is_some())
 }
 
 /// Forwards one genuine source actor-slot deserialize observation.
-pub fn observe_actor_slot_dump(
-    access: CoreAccess<'_>,
-    event: ActorSlotDumpEvent,
-) -> RuntimeResult<()> {
-    let state = access.owner_context::<EngineState>()
+pub fn observe_actor_slot_dump(access: CoreAccess<'_>, event: ActorSlotDumpEvent) -> RuntimeResult<()> {
+    let state = access
+        .owner_context::<EngineState>()
         .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
     if let Some(observer) = state.actor_slot_dump_observer.get() {
         observer(access, event)
@@ -149,8 +150,7 @@ pub struct ActorAllActorsEvent {
     pub slot: i32,
     pub exhausted: bool,
 }
-pub type ActorAllActorsObserver =
-    fn(CoreAccess<'_>, ActorAllActorsEvent) -> RuntimeResult<()>;
+pub type ActorAllActorsObserver = fn(CoreAccess<'_>, ActorAllActorsEvent) -> RuntimeResult<()>;
 
 /// A weak canonical audio receiver and its genuine Rust sound operations.
 /// Audio initialization publishes this binding; destruction clears it before
@@ -191,7 +191,8 @@ pub(crate) struct EngineState {
     pub(crate) wind: crate::wind_owner::WindState,
     pub(crate) url_defaults: std::cell::RefCell<std::rc::Rc<crate::url_owner::UrlDefaults>>,
     pub(crate) cache: std::cell::RefCell<Option<hp2_core::cache_owner::CacheOwner>>,
-    pub(crate) particle_lists: RefCell<std::collections::HashMap<usize, crate::particle_list_owner::ParticleListState>>,
+    pub(crate) particle_lists:
+        RefCell<std::collections::HashMap<usize, crate::particle_list_owner::ParticleListState>>,
     /// Per actor class: byte offsets of every object-reference slot, in the order
     /// `level_lifecycle_owner` visits them when it clears references to deleted actors.
     pub(crate) cleanup_slots: RefCell<std::collections::HashMap<usize, std::rc::Rc<[usize]>>>,
@@ -244,7 +245,8 @@ impl EngineState {
             mirror_control_selection: RefCell::new(None),
             resolution_pages: RefCell::new(None),
             memory: hp2_core::mem_owner::MemStackOwner::new(
-                crate::uengine::ENGINE_MEM_BYTES, &[71, 69, 110, 103, 105, 110, 101, 77, 101, 109, 0],
+                crate::uengine::ENGINE_MEM_BYTES,
+                &[71, 69, 110, 103, 105, 110, 101, 77, 101, 109, 0],
             ),
         })
     }
@@ -384,13 +386,12 @@ pub fn production_script_bindings() -> &'static [hp2_core::script_binding::Scrip
 
 #[cfg(feature = "compiled-script-catalog")]
 const AUTHORED_FLIPENDO: hp2_core::script_binding::ScriptBindingDescriptor =
-    hp2_script_aot::registry::hgame_hchar_handle_spell_flipendo(
-        crate::gameplay::retail::flipendo::entry,
-    );
+    hp2_script_aot::registry::hgame_hchar_handle_spell_flipendo(crate::gameplay::retail::flipendo::entry);
 #[cfg(feature = "compiled-script-catalog")]
 const PRODUCTION_BINDING_COUNT: usize = hp2_script_aot::SCRIPT_BINDINGS.len() + 1;
 #[cfg(feature = "compiled-script-catalog")]
-static PRODUCTION_SCRIPT_BINDINGS: [hp2_core::script_binding::ScriptBindingDescriptor; PRODUCTION_BINDING_COUNT] = {
+static PRODUCTION_SCRIPT_BINDINGS: [hp2_core::script_binding::ScriptBindingDescriptor;
+    PRODUCTION_BINDING_COUNT] = {
     let mut bindings = [AUTHORED_FLIPENDO; PRODUCTION_BINDING_COUNT];
     let mut index = 0;
     while index < hp2_script_aot::SCRIPT_BINDINGS.len() {
@@ -482,7 +483,12 @@ impl EngineOwner {
         Self::initialize(options, None, ScriptMode::SyntheticFixtures, Default::default())
     }
 
-    fn initialize(options: CoreOptions, observer: Option<FireTraceObserver>, mode: ScriptMode, tuning: crate::gameplay::flipendo::FlipendoTuning) -> RuntimeResult<Self> {
+    fn initialize(
+        options: CoreOptions,
+        observer: Option<FireTraceObserver>,
+        mode: ScriptMode,
+        tuning: crate::gameplay::flipendo::FlipendoTuning,
+    ) -> RuntimeResult<Self> {
         // SAFETY: static declarations use compiler-probed layouts and complete
         // Rust ClassOps. Every object/reference belongs to the same CoreOwner.
         let core = unsafe {
@@ -490,7 +496,9 @@ impl EngineOwner {
             match mode {
                 #[cfg(feature = "compiled-script-catalog")]
                 ScriptMode::Production => CoreOwner::with_native_classes_context_and_scripts(
-                    options, NATIVE_CLASSES, context,
+                    options,
+                    NATIVE_CLASSES,
+                    context,
                     production_script_bindings(),
                     hp2_script_aot::STATE_BINDINGS,
                 )?,
@@ -499,16 +507,24 @@ impl EngineOwner {
                     CoreOwner::with_retail_bytecode(options, NATIVE_CLASSES, context)?
                 }
                 #[cfg(any(test, feature = "script-reference"))]
-                ScriptMode::Reference => CoreOwner::new_for_script_reference(options, NATIVE_CLASSES, Some(Box::new(context)))?,
-                ScriptMode::MetadataOnly => CoreOwner::with_native_classes_and_context_for_metadata(options, NATIVE_CLASSES, context)?,
+                ScriptMode::Reference => {
+                    CoreOwner::new_for_script_reference(options, NATIVE_CLASSES, Some(Box::new(context)))?
+                }
+                ScriptMode::MetadataOnly => {
+                    CoreOwner::with_native_classes_and_context_for_metadata(options, NATIVE_CLASSES, context)?
+                }
                 #[cfg(any(test, feature = "script-reference"))]
-                ScriptMode::SyntheticFixtures => CoreOwner::new_for_script_fixtures(options, NATIVE_CLASSES, Some(Box::new(context)))?,
+                ScriptMode::SyntheticFixtures => {
+                    CoreOwner::new_for_script_fixtures(options, NATIVE_CLASSES, Some(Box::new(context)))?
+                }
             }
         };
         let access = core.access();
         #[cfg(feature = "compiled-script-catalog")]
         if matches!(mode, ScriptMode::Production) {
-            access.install_compiled_replication(crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS)?;
+            access.install_compiled_replication(
+                crate::compiled_script::engine::replication_catalog::REPLICATION_BINDINGS,
+            )?;
         }
         access.set_cache_command_handler(crate::engine_exec_owner::execute_cache_command_actual);
         for catalog in crate::engine_vm_native::ENGINE_FRAME_FREE_CATALOGS {
@@ -552,18 +568,12 @@ impl EngineOwner {
         let object = receiver.as_ptr();
         let index = unsafe { (*object).index };
         if index < 0 || access.object_at(index) != object {
-            return Err(hp2_core::core_access::RuntimeError::new(
-                "Audio receiver is not owned by this Core",
-            ));
+            return Err(hp2_core::core_access::RuntimeError::new("Audio receiver is not owned by this Core"));
         }
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable")
-        })?;
-        state.sound_audio.set(Some(AudioBinding {
-            receiver,
-            unregister_sound,
-            note_destroy,
-        }));
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable"))?;
+        state.sound_audio.set(Some(AudioBinding { receiver, unregister_sound, note_destroy }));
         Ok(())
     }
 
@@ -571,11 +581,7 @@ impl EngineOwner {
     ///
     /// # Errors
     /// Rejects a receiver that is not the current canonical `Engine.Audio`.
-    pub fn clear_audio(
-        &self,
-        engine: NonNull<UEngine>,
-        receiver: NonNull<UObject>,
-    ) -> RuntimeResult<()> {
+    pub fn clear_audio(&self, engine: NonNull<UEngine>, receiver: NonNull<UObject>) -> RuntimeResult<()> {
         let access = self.access();
         let engine_object = engine.as_ptr().cast::<UObject>();
         let engine_index = unsafe { (*engine_object).index };
@@ -589,9 +595,9 @@ impl EngineOwner {
                 "Audio receiver does not match Engine.Audio",
             ));
         }
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable")
-        })?;
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable"))?;
         match state.sound_audio.get() {
             Some(binding) if binding.receiver == receiver => {
                 state.sound_audio.set(None);
@@ -604,14 +610,11 @@ impl EngineOwner {
     }
 
     /// Publishes a Rust observer for canonical actor lifecycle stages and teardown.
-    pub fn publish_actor_lifecycle_observer(
-        &self,
-        observer: ActorLifecycleObserver,
-    ) -> RuntimeResult<()> {
+    pub fn publish_actor_lifecycle_observer(&self, observer: ActorLifecycleObserver) -> RuntimeResult<()> {
         let access = self.access();
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable")
-        })?;
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_lifecycle_observer.set(Some(observer));
         Ok(())
     }
@@ -619,16 +622,18 @@ impl EngineOwner {
     /// Removes the canonical actor lifecycle observer.
     pub fn clear_actor_lifecycle_observer(&self) -> RuntimeResult<()> {
         let access = self.access();
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable")
-        })?;
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| hp2_core::core_access::RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_lifecycle_observer.set(None);
         Ok(())
     }
 
     /// Installs an optional Rust observer for the source Fire trace events.
     pub fn publish_fire_trace_observer(&self, observer: FireTraceObserver) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.fire_trace_observer.set(Some(observer));
         Ok(())
@@ -636,7 +641,9 @@ impl EngineOwner {
 
     /// Removes the optional Rust observer for source Fire trace events.
     pub fn clear_fire_trace_observer(&self) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.fire_trace_observer.set(None);
         Ok(())
@@ -644,7 +651,9 @@ impl EngineOwner {
 
     /// Installs the optional Rust owner-local source actor-slot provider.
     pub fn publish_actor_slot_dump_observer(&self, observer: ActorSlotDumpObserver) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_slot_dump_observer.set(Some(observer));
         Ok(())
@@ -652,7 +661,9 @@ impl EngineOwner {
 
     /// Detaches the source actor-slot provider before EngineOwner shutdown.
     pub fn clear_actor_slot_dump_observer(&self) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_slot_dump_observer.set(None);
         Ok(())
@@ -660,28 +671,29 @@ impl EngineOwner {
 
     /// Publishes genuine Rust observation of AllActors yields and natural exhaustion.
     pub fn publish_actor_all_actors_observer(&self, observer: ActorAllActorsObserver) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_all_actors_observer.set(Some(observer));
         Ok(())
     }
 
     pub fn clear_actor_all_actors_observer(&self) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_all_actors_observer.set(None);
         Ok(())
     }
 
     /// Publishes the genuine optional Rust actor-movement observer.
-    pub fn publish_actor_movement_observer(
-        &self,
-        observer: ActorMovementObserver,
-    ) -> RuntimeResult<()> {
+    pub fn publish_actor_movement_observer(&self, observer: ActorMovementObserver) -> RuntimeResult<()> {
         let access = self.access();
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            RuntimeError::new("Engine owner context is unavailable")
-        })?;
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_movement_observer.set(Some(observer));
         Ok(())
     }
@@ -689,15 +701,17 @@ impl EngineOwner {
     /// Clears the optional Rust actor-movement observer.
     pub fn clear_actor_movement_observer(&self) -> RuntimeResult<()> {
         let access = self.access();
-        let state = access.owner_context::<EngineState>().ok_or_else(|| {
-            RuntimeError::new("Engine owner context is unavailable")
-        })?;
+        let state = access
+            .owner_context::<EngineState>()
+            .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_movement_observer.set(None);
         Ok(())
     }
     /// Publishes a canonical Rust `OnActorSpawned` observer.
     pub fn publish_actor_spawned_observer(&self, observer: ActorSpawnedObserver) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_spawned_observer.set(Some(observer));
         Ok(())
@@ -705,7 +719,9 @@ impl EngineOwner {
 
     /// Clears the canonical Rust `OnActorSpawned` observer.
     pub fn clear_actor_spawned_observer(&self) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         state.actor_spawned_observer.set(None);
         Ok(())
@@ -713,7 +729,9 @@ impl EngineOwner {
 
     /// Publishes typed Rust instrumentation for canonical Actor spawn events.
     pub fn publish_spawn_instrumentation(&self, provider: Rc<dyn SpawnInstrumentation>) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         *state.spawn_instrumentation.borrow_mut() = Some(provider);
         Ok(())
@@ -721,7 +739,9 @@ impl EngineOwner {
 
     /// Removes the optional canonical Actor spawn instrumentation provider.
     pub fn clear_spawn_instrumentation(&self) -> RuntimeResult<()> {
-        let state = self.access().owner_context::<EngineState>()
+        let state = self
+            .access()
+            .owner_context::<EngineState>()
             .ok_or_else(|| RuntimeError::new("Engine owner context is unavailable"))?;
         *state.spawn_instrumentation.borrow_mut() = None;
         Ok(())

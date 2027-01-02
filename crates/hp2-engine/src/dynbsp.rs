@@ -122,10 +122,7 @@ struct FActorIndex {
 
 impl Default for FActorIndex {
     fn default() -> Self {
-        Self {
-            actor: std::ptr::null_mut(),
-            index: 0,
-        }
+        Self { actor: std::ptr::null_mut(), index: 0 }
     }
 }
 
@@ -137,11 +134,8 @@ enum PrevLink {
 
 static MOVER_DROPPED_POLYS: AtomicI32 = AtomicI32::new(0);
 
-static MOVER_DEBUG: LazyLock<bool> = LazyLock::new(|| {
-    std::env::var("HP2_MOVER_DEBUG")
-        .map(|v| v.starts_with('1'))
-        .unwrap_or(false)
-});
+static MOVER_DEBUG: LazyLock<bool> =
+    LazyLock::new(|| std::env::var("HP2_MOVER_DEBUG").map(|v| v.starts_with('1')).unwrap_or(false));
 
 fn mover_debug_enabled() -> bool {
     *MOVER_DEBUG
@@ -166,11 +160,7 @@ fn is_csg(n: &FBspNode) -> bool {
 }
 
 fn xyz(v: FPlane) -> FVector {
-    FVector {
-        x: v.x,
-        y: v.y,
-        z: v.z,
-    }
+    FVector { x: v.x, y: v.y, z: v.z }
 }
 
 fn rot_eq(a: FRotator, b: FRotator) -> bool {
@@ -207,7 +197,6 @@ struct Executor<'a, H: DynBspHost> {
     state: *mut DynBsp,
     host: &'a mut H,
 }
-
 
 impl DynBsp {
     fn empty() -> Self {
@@ -336,10 +325,7 @@ impl<H: DynBspHost> Executor<'_, H> {
         self.update(std::ptr::null_mut());
 
         let name = self.host.level_full_name();
-        self.host.debug(
-            LogKind::Init,
-            &format!("Initialized moving brush tracker for {name}"),
-        );
+        self.host.debug(LogKind::Init, &format!("Initialized moving brush tracker for {name}"));
     }
 
     fn shutdown(&mut self) {
@@ -364,15 +350,18 @@ impl<H: DynBspHost> Executor<'_, H> {
         self.host.remove(Pool::Verts, vert_start, vert_count);
         let num = self.host.num(Pool::Nodes);
         for n in self.host.nodes_mut().iter_mut().take(num as usize) {
-            if n.i_front >= num { n.i_front = INDEX_NONE; }
-            if n.i_back >= num { n.i_back = INDEX_NONE; }
-            if n.i_plane >= num { n.i_plane = INDEX_NONE; }
+            if n.i_front >= num {
+                n.i_front = INDEX_NONE;
+            }
+            if n.i_back >= num {
+                n.i_back = INDEX_NONE;
+            }
+            if n.i_plane >= num {
+                n.i_plane = INDEX_NONE;
+            }
         }
         let name = self.host.level_full_name();
-        self.host.debug(
-            LogKind::Init,
-            &format!("Shut down moving brush tracker for {name}"),
-        );
+        self.host.debug(LogKind::Init, &format!("Shut down moving brush tracker for {name}"));
     }
 
     fn flush(&mut self, actor: Obj) {
@@ -382,11 +371,8 @@ impl<H: DynBspHost> Executor<'_, H> {
     }
 
     fn update(&mut self, in_actor: Obj) {
-        let actor = if !in_actor.is_null() && self.host.is_mover(in_actor) {
-            in_actor
-        } else {
-            std::ptr::null_mut()
-        };
+        let actor =
+            if !in_actor.is_null() && self.host.is_mover(in_actor) { in_actor } else { std::ptr::null_mut() };
         state_field!(self, group).clear();
         if actor.is_null() {
             // Update all actor brushes.
@@ -588,7 +574,8 @@ impl<H: DynBspHost> Executor<'_, H> {
         let first = state_field!(self, i_first_roving_point);
         let index = if state_field!(self, i_free_points) != INDEX_NONE {
             let index = state_field!(self, i_free_points);
-            state_field!(self, i_free_points) = state_field!(self, point_free_links)[(index - first) as usize];
+            state_field!(self, i_free_points) =
+                state_field!(self, point_free_links)[(index - first) as usize];
             index
         } else {
             let index = self.host.num(Pool::Points);
@@ -684,22 +671,8 @@ impl<H: DynBspHost> Executor<'_, H> {
     fn setup_actor_brush(&mut self, actor: Obj) {
         let brush = self.host.brush(actor);
         self.host.set_brush_mover_link(brush, INDEX_NONE);
-        self.host.set_saved_pos(
-            actor,
-            FVector {
-                x: -1.0,
-                y: -1.0,
-                z: -1.0,
-            },
-        );
-        self.host.set_saved_rot(
-            actor,
-            FRotator {
-                pitch: 123,
-                yaw: 456,
-                roll: 789,
-            },
-        );
+        self.host.set_saved_pos(actor, FVector { x: -1.0, y: -1.0, z: -1.0 });
+        self.host.set_saved_rot(actor, FRotator { pitch: 123, yaw: 456, roll: 789 });
         self.host.set_assimilated(actor, false);
         let special_lit = self.host.special_lit(actor);
         let n = self.host.brush_polys(brush).len();
@@ -783,10 +756,8 @@ impl<H: DynBspHost> Executor<'_, H> {
         }
 
         // Create a new sporadic node.
-        let i_node = self.new_node_index(FActorIndex {
-            actor: state_field!(self, add_actor),
-            index: i_parent,
-        });
+        let i_node =
+            self.new_node_index(FActorIndex { actor: state_field!(self, add_actor), index: i_parent });
         if i_node == INDEX_NONE {
             self.mover_drop_warning("node pool", i_add_surf);
             return;
@@ -796,12 +767,7 @@ impl<H: DynBspHost> Executor<'_, H> {
 
         // Set node's info.
         let mut node = FBspNode {
-            plane: FPlane {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-                w: 0.0,
-            },
+            plane: FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 },
             zone_mask: parent.zone_mask,
             i_vert_pool: INDEX_NONE,
             i_surf: i_add_surf,
@@ -816,12 +782,7 @@ impl<H: DynBspHost> Executor<'_, H> {
             i_leaf: [0, 0],
         };
         let base_dot = dot3(ed.base, ed.normal);
-        node.plane = FPlane {
-            x: ed.normal.x,
-            y: ed.normal.y,
-            z: ed.normal.z,
-            w: base_dot,
-        };
+        node.plane = FPlane { x: ed.normal.x, y: ed.normal.y, z: ed.normal.z, w: base_dot };
 
         // Set node flags.
         if ed.poly_flags & PF_NOT_SOLID != 0 {
@@ -836,14 +797,8 @@ impl<H: DynBspHost> Executor<'_, H> {
 
         // Set leaf and zone info.
         if i_coplanar_parent == INDEX_NONE || different {
-            node.i_zone = [
-                first_parent.i_zone[zone_front],
-                first_parent.i_zone[zone_front],
-            ];
-            node.i_leaf = [
-                first_parent.i_leaf[zone_front],
-                first_parent.i_leaf[zone_front],
-            ];
+            node.i_zone = [first_parent.i_zone[zone_front], first_parent.i_zone[zone_front]];
+            node.i_leaf = [first_parent.i_leaf[zone_front], first_parent.i_leaf[zone_front]];
         } else {
             let is_flipped = (dot3(xyz(node.plane), xyz(parent.plane)) < 0.0) as usize;
             node.i_zone[0] = parent.i_zone[is_flipped];
@@ -853,8 +808,7 @@ impl<H: DynBspHost> Executor<'_, H> {
         }
         self.set_node(i_node, node);
         let mut fp = self.node(i_first_parent);
-        fp.zone_mask |=
-            1u64.wrapping_shl(node.i_zone[0] as u32) | 1u64.wrapping_shl(node.i_zone[1] as u32);
+        fp.zone_mask |= 1u64.wrapping_shl(node.i_zone[0] as u32) | 1u64.wrapping_shl(node.i_zone[1] as u32);
         self.set_node(i_first_parent, fp);
 
         // Allocate this node's vertex pool and vertices.
@@ -881,13 +835,7 @@ impl<H: DynBspHost> Executor<'_, H> {
                 state_field!(self, node_maps)[slot] = FActorIndex::default();
                 return;
             }
-            self.set_vert(
-                i_vert_pool + i,
-                FVert {
-                    p_vertex: p,
-                    i_side: INDEX_NONE,
-                },
-            );
+            self.set_vert(i_vert_pool + i, FVert { p_vertex: p, i_side: INDEX_NONE });
             self.set_point(p, ed.vertex[i as usize]);
         }
 
@@ -904,14 +852,7 @@ impl<H: DynBspHost> Executor<'_, H> {
     }
 
     /// `FilterFPoly`.
-    fn filter_fpoly(
-        &mut self,
-        i_add_surf: i32,
-        i_node0: i32,
-        i_coplanar0: i32,
-        ed0: FPoly,
-        outside0: bool,
-    ) {
+    fn filter_fpoly(&mut self, i_add_surf: i32, i_node0: i32, i_coplanar0: i32, ed0: FPoly, outside0: bool) {
         let mut i_node = i_node0;
         let mut i_coplanar = i_coplanar0;
         let mut ed = ed0;
@@ -932,15 +873,12 @@ impl<H: DynBspHost> Executor<'_, H> {
             } else if node.node_flags & NF_IS_BACK != 0 {
                 SP_BACK
             } else {
-                res(fpoly::split_with_plane_fast(
-                    &ed,
-                    node.plane,
-                    Some((&mut temp_front, &mut temp_back)),
-                ))
+                res(fpoly::split_with_plane_fast(&ed, node.plane, Some((&mut temp_front, &mut temp_back))))
             };
             let at_back = match split {
                 SP_COPLANAR | SP_FRONT => {
-                    if split == SP_COPLANAR && dot3(xyz(node.plane), state_field!(self, fpoly_normal)) >= 0.0 {
+                    if split == SP_COPLANAR && dot3(xyz(node.plane), state_field!(self, fpoly_normal)) >= 0.0
+                    {
                         i_coplanar = i_node;
                     }
                     // Front:
@@ -1109,11 +1047,7 @@ impl<'a> CHost<'a> {
     /// # Safety
     /// `level` and `model` must be a live `ULevel` and its `UModel`, accepted by every
     /// callback in `svc`, and must stay live and not be resized elsewhere while the host is used.
-    pub unsafe fn new(
-        svc: &'a Hp2DynBspServices,
-        level: *mut c_void,
-        model: *mut c_void,
-    ) -> Self {
+    pub unsafe fn new(svc: &'a Hp2DynBspServices, level: *mut c_void, model: *mut c_void) -> Self {
         Self { svc, level, model }
     }
 
@@ -1124,11 +1058,7 @@ impl<'a> CHost<'a> {
         // to the current executor operation.
         unsafe {
             let p = (self.svc.array_data)(self.model, pool as u32).cast::<T>();
-            if n == 0 || p.is_null() {
-                &mut []
-            } else {
-                std::slice::from_raw_parts_mut(p, n)
-            }
+            if n == 0 || p.is_null() { &mut [] } else { std::slice::from_raw_parts_mut(p, n) }
         }
     }
 
@@ -1205,38 +1135,22 @@ impl DynBspHost for CHost<'_> {
         Self::cstr(unsafe { (self.svc.actor_name)(actor) })
     }
     fn location(&self, actor: Obj) -> FVector {
-        let mut v = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut v = FVector { x: 0.0, y: 0.0, z: 0.0 };
         unsafe { (self.svc.actor_location)(actor, std::ptr::addr_of_mut!(v).cast()) };
         v
     }
     fn rotation(&self, actor: Obj) -> FRotator {
-        let mut r = FRotator {
-            pitch: 0,
-            yaw: 0,
-            roll: 0,
-        };
+        let mut r = FRotator { pitch: 0, yaw: 0, roll: 0 };
         unsafe { (self.svc.actor_rotation)(actor, std::ptr::addr_of_mut!(r).cast()) };
         r
     }
     fn pre_pivot(&self, actor: Obj) -> FVector {
-        let mut v = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut v = FVector { x: 0.0, y: 0.0, z: 0.0 };
         unsafe { (self.svc.actor_pre_pivot)(actor, std::ptr::addr_of_mut!(v).cast()) };
         v
     }
     fn saved_pos(&self, actor: Obj) -> FVector {
-        let mut v = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
+        let mut v = FVector { x: 0.0, y: 0.0, z: 0.0 };
         unsafe { (self.svc.actor_saved_pos)(actor, std::ptr::addr_of_mut!(v).cast()) };
         v
     }
@@ -1244,11 +1158,7 @@ impl DynBspHost for CHost<'_> {
         unsafe { (self.svc.set_actor_saved_pos)(actor, std::ptr::addr_of!(v).cast()) }
     }
     fn saved_rot(&self, actor: Obj) -> FRotator {
-        let mut r = FRotator {
-            pitch: 0,
-            yaw: 0,
-            roll: 0,
-        };
+        let mut r = FRotator { pitch: 0, yaw: 0, roll: 0 };
         unsafe { (self.svc.actor_saved_rot)(actor, std::ptr::addr_of_mut!(r).cast()) };
         r
     }
@@ -1268,17 +1178,8 @@ impl DynBspHost for CHost<'_> {
         unsafe { (self.svc.actor_brush)(actor) }
     }
     fn build_coords(&mut self, actor: Obj) -> (FCoords, FCoords, f32) {
-        let zero = FVector {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-        };
-        let mut point = FCoords {
-            origin: zero,
-            x_axis: zero,
-            y_axis: zero,
-            z_axis: zero,
-        };
+        let zero = FVector { x: 0.0, y: 0.0, z: 0.0 };
+        let mut point = FCoords { origin: zero, x_axis: zero, y_axis: zero, z_axis: zero };
         let mut vector = point;
         let orientation = unsafe {
             (self.svc.actor_build_coords)(
@@ -1354,16 +1255,25 @@ pub unsafe fn update_moving_brush_tracker(
     actor: *mut c_void,
 ) -> Result<(), i32> {
     unsafe {
-        update_moving_brush_tracker_with(tracker, actor, |actor| {
-            let mut moving = 0;
-            let status = (svc.is_moving_brush)(actor, &mut moving);
-            if status != 0 { return Err(status); }
-            Ok(moving != 0)
-        }, |tracker, actor| {
-            let status = (svc.update)(tracker, actor);
-            if status != 0 { return Err(status); }
-            Ok(())
-        })
+        update_moving_brush_tracker_with(
+            tracker,
+            actor,
+            |actor| {
+                let mut moving = 0;
+                let status = (svc.is_moving_brush)(actor, &mut moving);
+                if status != 0 {
+                    return Err(status);
+                }
+                Ok(moving != 0)
+            },
+            |tracker, actor| {
+                let status = (svc.update)(tracker, actor);
+                if status != 0 {
+                    return Err(status);
+                }
+                Ok(())
+            },
+        )
     }
 }
 
@@ -1396,20 +1306,12 @@ mod moving_brush_tracker_tests {
     }
 
     fn services() -> Hp2MovingBrushTrackerServices {
-        Hp2MovingBrushTrackerServices {
-            is_moving_brush: is_moving,
-            update,
-        }
+        Hp2MovingBrushTrackerServices { is_moving_brush: is_moving, update }
     }
 
     #[test]
     fn skips_null_and_nonmoving_inputs() {
-        let mut state = State {
-            is_moving: 0,
-            is_moving_status: 0,
-            update_status: 0,
-            calls: vec![],
-        };
+        let mut state = State { is_moving: 0, is_moving_status: 0, update_status: 0, calls: vec![] };
         let actor = (&mut state as *mut State).cast();
         unsafe {
             update_moving_brush_tracker(&services(), std::ptr::null_mut(), actor).unwrap();
@@ -1420,17 +1322,9 @@ mod moving_brush_tracker_tests {
 
     #[test]
     fn updates_only_moving_actors_and_preserves_errors() {
-        let mut state = State {
-            is_moving: 1,
-            is_moving_status: 0,
-            update_status: 9,
-            calls: vec![],
-        };
+        let mut state = State { is_moving: 1, is_moving_status: 0, update_status: 9, calls: vec![] };
         let actor = (&mut state as *mut State).cast();
-        assert_eq!(
-            unsafe { update_moving_brush_tracker(&services(), actor, actor) },
-            Err(9)
-        );
+        assert_eq!(unsafe { update_moving_brush_tracker(&services(), actor, actor) }, Err(9));
         assert_eq!(state.calls, ["is-moving", "update"]);
     }
 }

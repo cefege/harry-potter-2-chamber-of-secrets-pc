@@ -16,20 +16,17 @@ use hp2_abi::engine::generated::{
 };
 use hp2_abi::engine::generated::{TArrayRaw, UFileChannel};
 use hp2_engine::net_bunch::{
-    Hp2NetBunchServices,
-    in_serialize_name, in_serialize_object, out_serialize_name,
-    out_serialize_object,
+    Hp2NetBunchServices, in_serialize_name, in_serialize_object, out_serialize_name, out_serialize_object,
 };
 use hp2_engine::net_chan::{
     Hp2NetChanServices, channel_close, channel_init, channel_is_known_type, channel_is_net_ready,
     channel_max_send_bytes, channel_received_acks, channel_received_nak, channel_received_raw,
-    channel_send_bunch, channel_set_closing_flag, channel_tick, control_describe,
-    control_received_bunch, control_serialize, file_describe, file_destroy, file_received_bunch,
-    file_tick,
+    channel_send_bunch, channel_set_closing_flag, channel_tick, control_describe, control_received_bunch,
+    control_serialize, file_describe, file_destroy, file_received_bunch, file_tick,
 };
 
-use hp2_core::array_storage::{self, Hp2ArrayServices};
 use hp2_abi::engine::generated::FBitWriter;
+use hp2_core::array_storage::{self, Hp2ArrayServices};
 
 unsafe extern "C" {
     fn realloc(data: *mut c_void, bytes: usize) -> *mut c_void;
@@ -45,13 +42,28 @@ struct BunchEvents {
 }
 impl Default for BunchEvents {
     fn default() -> Self {
-        Self { freed: 0, destroyed: 0, fail_allocation: false, fail_free: false, relocate_source: std::ptr::null_mut(), resize_source: None }
+        Self {
+            freed: 0,
+            destroyed: 0,
+            fail_allocation: false,
+            fail_free: false,
+            relocate_source: std::ptr::null_mut(),
+            resize_source: None,
+        }
     }
 }
 thread_local! {
     static BUNCH_EVENTS: RefCell<BunchEvents> = RefCell::new(BunchEvents::default());
 }
-unsafe extern "C" fn array_realloc(_: *mut c_void, data: *mut c_void, bytes: usize, _: *const i32, _: i32, _: *const c_void, out: *mut *mut c_void) -> i32 {
+unsafe extern "C" fn array_realloc(
+    _: *mut c_void,
+    data: *mut c_void,
+    bytes: usize,
+    _: *const i32,
+    _: i32,
+    _: *const c_void,
+    out: *mut *mut c_void,
+) -> i32 {
     let (fail, source, resize) = BUNCH_EVENTS.with(|state| {
         let mut state = state.borrow_mut();
         let pair = (state.fail_allocation, state.relocate_source, state.resize_source.take());
@@ -59,7 +71,9 @@ unsafe extern "C" fn array_realloc(_: *mut c_void, data: *mut c_void, bytes: usi
         state.relocate_source = std::ptr::null_mut();
         pair
     });
-    if fail { return 1; }
+    if fail {
+        return 1;
+    }
     if !source.is_null() {
         unsafe {
             // Simulate allocator callback reentry replacing a source's live buffer.
@@ -89,7 +103,12 @@ unsafe extern "C" fn array_realloc(_: *mut c_void, data: *mut c_void, bytes: usi
 }
 unsafe extern "C" fn checked_size(_: *mut c_void, bytes: usize, out: *mut i32) -> i32 {
     match i32::try_from(bytes) {
-        Ok(value) => { unsafe { out.write(value); } 0 }
+        Ok(value) => {
+            unsafe {
+                out.write(value);
+            }
+            0
+        }
         Err(_) => 1,
     }
 }
@@ -99,15 +118,19 @@ unsafe extern "C" fn array_free(_: *mut c_void, data: *mut c_void) -> i32 {
         state.freed += 1;
         std::mem::take(&mut state.fail_free)
     });
-    unsafe { free(data); }
+    unsafe {
+        free(data);
+    }
     i32::from(fail)
 }
 fn publish_allocator() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| unsafe {
         array_storage::publish_allocator(Hp2ArrayServices {
-            context: std::ptr::null_mut(), realloc: array_realloc,
-            checked_int_size: checked_size, free: array_free,
+            context: std::ptr::null_mut(),
+            realloc: array_realloc,
+            checked_int_size: checked_size,
+            free: array_free,
         });
     });
 }
@@ -135,7 +158,9 @@ fn bunch_services() -> Hp2NetBunchServices {
 }
 
 unsafe extern "C" fn in_construct(b: *mut FInBunch) -> i32 {
-    unsafe { std::ptr::write_bytes(b.cast::<u8>(), 0, std::mem::size_of::<FInBunch>()); }
+    unsafe {
+        std::ptr::write_bytes(b.cast::<u8>(), 0, std::mem::size_of::<FInBunch>());
+    }
     0
 }
 unsafe extern "C" fn in_destruct(_b: *mut FInBunch) -> i32 {
@@ -145,9 +170,7 @@ unsafe extern "C" fn in_destruct(_b: *mut FInBunch) -> i32 {
 
 unsafe fn string_units(value: *mut c_void) -> Vec<u32> {
     let view = unsafe { hp2_core::vm_string::view(value.cast()) };
-    if view.num == 0 { Vec::new() } else {
-        unsafe { read_tchar(view.data.cast()) }
-    }
+    if view.num == 0 { Vec::new() } else { unsafe { read_tchar(view.data.cast()) } }
 }
 const FIXTURE: &str = include_str!("fixtures/net_chan.txt");
 const EXPECTED_RECORDS: usize = 103;
@@ -261,11 +284,7 @@ unsafe extern "C" fn chan_conn_send_raw_bunch(
 }
 
 /// `UNetConnection::IsNetReady` hook: records the saturate flag and returns the scripted value.
-unsafe extern "C" fn chan_conn_is_net_ready(
-    _conn: *mut c_void,
-    saturate: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn chan_conn_is_net_ready(_conn: *mut c_void, saturate: i32, out: *mut i32) -> i32 {
     let ready = with_emulated(|e| {
         e.trace.push(format!("net_ready saturate={saturate}"));
         e.net_ready
@@ -277,9 +296,7 @@ unsafe extern "C" fn chan_conn_is_net_ready(
 /// `UNetConnection::LastOut` storage: lazily allocates the zeroed bunch the port copies into.
 unsafe extern "C" fn chan_conn_last_out(_conn: *mut c_void, out: *mut *mut FOutBunch) -> i32 {
     let p = with_emulated(|e| {
-        let last = e
-            .last_out
-            .get_or_insert_with(|| Box::new(unsafe { zeroed() }));
+        let last = e.last_out.get_or_insert_with(|| Box::new(unsafe { zeroed() }));
         &mut **last as *mut FOutBunch
     });
     unsafe { *out = p };
@@ -292,17 +309,11 @@ unsafe extern "C" fn chan_conn_last_end(_conn: *mut c_void, out: *mut *mut c_voi
     0
 }
 
-unsafe extern "C" fn chan_conn_last_out_bunch_set(
-    _conn: *mut c_void,
-    bunch: *mut FOutBunch,
-) -> i32 {
+unsafe extern "C" fn chan_conn_last_out_bunch_set(_conn: *mut c_void, bunch: *mut FOutBunch) -> i32 {
     with_emulated(|e| e.last_out_bunch = bunch);
     0
 }
-unsafe extern "C" fn chan_conn_last_out_bunch_get(
-    _conn: *mut c_void,
-    out: *mut *mut FOutBunch,
-) -> i32 {
+unsafe extern "C" fn chan_conn_last_out_bunch_get(_conn: *mut c_void, out: *mut *mut FOutBunch) -> i32 {
     let bunch = with_emulated(|e| e.last_out_bunch);
     unsafe { *out = bunch };
     0
@@ -349,7 +360,6 @@ unsafe extern "C" fn chan_mark_set_last_end(_conn: *mut c_void, end: *mut c_void
     0
 }
 
-
 /// `UChannel::SetClosingFlag` (the base body is `Closing = 1`).
 unsafe extern "C" fn chan_virtual_set_closing_flag(ch: *mut c_void) -> i32 {
     unsafe { (*ch.cast::<UChannel>()).closing = 1 };
@@ -364,13 +374,9 @@ unsafe extern "C" fn chan_channel_delete(ch: *mut c_void) -> i32 {
 
 /// `Driver->Time - Out->Time` as a float: the fixed-point FTime subtraction is a leaf, so the
 /// test scripts its results in call order.
-unsafe extern "C" fn chan_driver_time_since(
-    _driver: *mut c_void,
-    _time: *const u8,
-    out: *mut f32,
-) -> i32 {
-    let v = with_emulated(|e| e.time_since.pop_front())
-        .expect("net_chan fixture: unexpected driver time query");
+unsafe extern "C" fn chan_driver_time_since(_driver: *mut c_void, _time: *const u8, out: *mut f32) -> i32 {
+    let v =
+        with_emulated(|e| e.time_since.pop_front()).expect("net_chan fixture: unexpected driver time query");
     unsafe { *out = v };
     0
 }
@@ -382,10 +388,7 @@ unsafe extern "C" fn chan_driver_time_since(
 macro_rules! unused {
     ($field:ident) => {{
         unsafe extern "C" fn unused_service() -> i32 {
-            panic!(concat!(
-                "net_chan fixture: unused service called: ",
-                stringify!($field)
-            ));
+            panic!(concat!("net_chan fixture: unused service called: ", stringify!($field)));
         }
         // SAFETY: fn pointer casts between `unsafe extern "C" fn` types with identical ABI;
         // the function never returns, so the declared signature is never observed.
@@ -416,7 +419,6 @@ unsafe extern "C" fn chan_channel_class_at(ty: i32, out: *mut *mut c_void) -> i3
     0
 }
 
-
 unsafe extern "C" fn chan_virtual_received_bunch(ch: *mut c_void, bunch: *mut FInBunch) -> i32 {
     let fc = ch.cast::<FixtureChannel>();
     let seq = unsafe { (*bunch).ch_sequence };
@@ -430,9 +432,10 @@ unsafe extern "C" fn chan_virtual_received_bunch(ch: *mut c_void, bunch: *mut FI
     0
 }
 
-
 unsafe extern "C" fn chan_out_bunch_is_error(bunch: *mut FOutBunch, out: *mut i32) -> i32 {
-    unsafe { *out = (*bunch).base.ar_is_error; }
+    unsafe {
+        *out = (*bunch).base.ar_is_error;
+    }
     0
 }
 
@@ -446,10 +449,10 @@ struct PackageMapLog {
     records: Vec<String>,
 }
 
-
 unsafe extern "C" fn chan_string_set_tchar(s: *mut c_void, data: *const u32) -> i32 {
     match unsafe { hp2_engine::net_bunch::assign_string(s, data) } {
-        Ok(()) => 0, Err(_) => 1,
+        Ok(()) => 0,
+        Err(_) => 1,
     }
 }
 
@@ -461,14 +464,10 @@ unsafe extern "C" fn chan_string_append(out: *mut c_void, base: *mut c_void) -> 
 }
 
 /// `FInBunch << FString`: the harness hook pops the next scripted value, or sets `ArIsError`.
-unsafe extern "C" fn chan_in_bunch_serialize_string(
-    _bunch: *mut FInBunch,
-    text: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn chan_in_bunch_serialize_string(_bunch: *mut FInBunch, text: *mut c_void) -> i32 {
     with_emulated(|e| match e.in_script.pop_front() {
         Some(value) => {
-            e.trace
-                .push(format!("string_ser dir=in value={}", wide_string(&value)));
+            e.trace.push(format!("string_ser dir=in value={}", wide_string(&value)));
             let mut value = value;
             value.push(0);
             assert_eq!(unsafe { chan_string_set_tchar(text, value.as_ptr()) }, 0);
@@ -486,15 +485,9 @@ unsafe extern "C" fn chan_in_bunch_is_error(_bunch: *mut FInBunch, out: *mut i32
     0
 }
 
-unsafe extern "C" fn chan_out_bunch_serialize_string(
-    _bunch: *mut FOutBunch,
-    text: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn chan_out_bunch_serialize_string(_bunch: *mut FOutBunch, text: *mut c_void) -> i32 {
     let value = unsafe { string_units(text) };
-    with_emulated(|e| {
-        e.trace
-            .push(format!("string_ser dir=out value={}", wide_string(&value)))
-    });
+    with_emulated(|e| e.trace.push(format!("string_ser dir=out value={}", wide_string(&value))));
     0
 }
 
@@ -515,10 +508,7 @@ static OBJECT_SENTINEL: u8 = 0;
 fn package_map_dir(pm: *mut c_void, bunch: *mut c_void) -> &'static str {
     PACKAGE_MAP.with(|p| {
         let p = p.borrow();
-        assert_eq!(
-            pm as usize, p.pm_token,
-            "net_chan fixture: package map token"
-        );
+        assert_eq!(pm as usize, p.pm_token, "net_chan fixture: package map token");
         if bunch as usize == p.in_bunch {
             "in"
         } else if bunch as usize == p.out_bunch {
@@ -535,11 +525,7 @@ unsafe extern "C" fn chan_pm_serialize_object(
     slot: *mut *mut c_void,
 ) -> i32 {
     let dir = package_map_dir(pm, bunch);
-    PACKAGE_MAP.with(|p| {
-        p.borrow_mut()
-            .records
-            .push(format!("pm_serialize_object dir={dir}"))
-    });
+    PACKAGE_MAP.with(|p| p.borrow_mut().records.push(format!("pm_serialize_object dir={dir}")));
     if dir == "in" {
         // SAFETY: `slot` is the caller's object slot, valid for the write as in `FInBunch::operator<<`.
         unsafe { *slot = std::ptr::addr_of!(OBJECT_SENTINEL).cast_mut().cast() };
@@ -547,17 +533,9 @@ unsafe extern "C" fn chan_pm_serialize_object(
     0
 }
 
-unsafe extern "C" fn chan_pm_serialize_name(
-    pm: *mut c_void,
-    bunch: *mut c_void,
-    _name: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn chan_pm_serialize_name(pm: *mut c_void, bunch: *mut c_void, _name: *mut c_void) -> i32 {
     let dir = package_map_dir(pm, bunch);
-    PACKAGE_MAP.with(|p| {
-        p.borrow_mut()
-            .records
-            .push(format!("pm_serialize_name dir={dir}"))
-    });
+    PACKAGE_MAP.with(|p| p.borrow_mut().records.push(format!("pm_serialize_name dir={dir}")));
     0
 }
 
@@ -614,7 +592,10 @@ fn record_bunch_serialize(s: &Hp2NetChanServices) -> Vec<String> {
     lines.push(format!("out_object slot={}", slot_state(obj)));
     unsafe { out_serialize_name(s, addr_of_mut!(out_bunch), name_ptr).expect("out name") };
     drain_package_map(&mut lines);
-    unsafe { hp2_engine::net_bunch::release_buffer(&raw mut (*(&raw mut out_bunch).cast::<FBitWriter>()).buffer).unwrap(); }
+    unsafe {
+        hp2_engine::net_bunch::release_buffer(&raw mut (*(&raw mut out_bunch).cast::<FBitWriter>()).buffer)
+            .unwrap();
+    }
     lines
 }
 
@@ -661,10 +642,7 @@ fn reset_packages(pm: &mut MockPackageMap, size: i32) {
 fn new_download(temp: &str, transferred: i32) -> *mut c_void {
     let mut dl: UDownload = unsafe { zeroed() };
     let wide = wide_z(temp);
-    assert!(
-        wide.len() <= dl.temp_filename.len(),
-        "net_chan fixture: temp filename too long"
-    );
+    assert!(wide.len() <= dl.temp_filename.len(), "net_chan fixture: temp filename too long");
     dl.temp_filename[..wide.len()].copy_from_slice(&wide);
     dl.transfered = transferred;
     Box::into_raw(Box::new(dl)).cast()
@@ -695,15 +673,8 @@ unsafe extern "C" fn chan_conn_flush_net(_conn: *mut c_void) -> i32 {
 }
 
 unsafe extern "C" fn chan_download_receive_data(_dl: *mut c_void, data: *const u8, n: i32) -> i32 {
-    let first = if n > 0 {
-        i32::from(unsafe { *data })
-    } else {
-        -1
-    };
-    with_emulated(|e| {
-        e.trace
-            .push(format!("download_receive n={n} first={first}"))
-    });
+    let first = if n > 0 { i32::from(unsafe { *data }) } else { -1 };
+    with_emulated(|e| e.trace.push(format!("download_receive n={n} first={first}")));
     0
 }
 
@@ -723,15 +694,11 @@ unsafe extern "C" fn chan_file_create_reader(name: *const u32, out: *mut *mut c_
     let ok = with_emulated(|e| {
         let ok = !e.reader_fails;
         let result = if ok { "set" } else { "null" };
-        e.trace
-            .push(format!("create_reader '{name}' result={result}"));
+        e.trace.push(format!("create_reader '{name}' result={result}"));
         ok
     });
-    let reader = if ok {
-        Box::into_raw(Box::new(MockReader { pos: 0 })).cast()
-    } else {
-        std::ptr::null_mut()
-    };
+    let reader =
+        if ok { Box::into_raw(Box::new(MockReader { pos: 0 })).cast() } else { std::ptr::null_mut() };
     unsafe { *out = reader };
     0
 }
@@ -743,10 +710,7 @@ unsafe extern "C" fn chan_file_archive_serialize(ar: *mut c_void, buf: *mut u8, 
     for i in 0..n {
         unsafe { *buf.add(i) = ((reader.pos as usize + i) & 0xff) as u8 };
     }
-    with_emulated(|e| {
-        e.trace
-            .push(format!("reader_serialize n={n} first={first}"))
-    });
+    with_emulated(|e| e.trace.push(format!("reader_serialize n={n} first={first}")));
     reader.pos += n as u32;
     0
 }
@@ -813,11 +777,7 @@ unsafe extern "C" fn chan_package_has_linker(map: *mut c_void, index: i32, out: 
     0
 }
 
-unsafe extern "C" fn chan_string_equals_tchar(
-    s: *mut c_void,
-    text: *const u32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn chan_string_equals_tchar(s: *mut c_void, text: *const u32, out: *mut i32) -> i32 {
     let eq = unsafe { string_units(s) == read_tchar(text) };
     unsafe { *out = i32::from(eq) };
     0
@@ -826,8 +786,7 @@ unsafe extern "C" fn chan_string_equals_tchar(
 unsafe extern "C" fn chan_file_size(url: *const u32, out: *mut i32) -> i32 {
     let name = wide_string(&unsafe { string_units(url.cast_mut().cast()) });
     let size = with_emulated(|e| {
-        e.trace
-            .push(format!("file_size '{name}' = {}", e.file_size));
+        e.trace.push(format!("file_size '{name}' = {}", e.file_size));
         e.file_size
     });
     unsafe { *out = size };
@@ -847,11 +806,7 @@ unsafe extern "C" fn chan_file_copy_src_filename(
     0
 }
 
-unsafe extern "C" fn chan_notify_sending_file(
-    _conn: *mut c_void,
-    guid: *mut c_void,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn chan_notify_sending_file(_conn: *mut c_void, guid: *mut c_void, out: *mut i32) -> i32 {
     let g = unsafe { *guid.cast::<[u32; 4]>() };
     let ret = with_emulated(|e| {
         e.trace.push(format!(
@@ -871,10 +826,7 @@ unsafe extern "C" fn chan_log_file_net_invalid() -> i32 {
 
 unsafe extern "C" fn chan_log_file_skip(src: *const u32) -> i32 {
     let name = wide_string(&unsafe { read_tchar(src) });
-    with_emulated(|e| {
-        e.trace
-            .push(format!("log User skipped download of '{name}'"))
-    });
+    with_emulated(|e| e.trace.push(format!("log User skipped download of '{name}'")));
     0
 }
 
@@ -911,11 +863,7 @@ unsafe extern "C" fn chan_in_bunch_serialize_guid(_bunch: *mut FInBunch, out: *m
     0
 }
 
-unsafe extern "C" fn chan_out_bunch_serialize_bytes(
-    _bunch: *mut FOutBunch,
-    _data: *mut u8,
-    _n: i32,
-) -> i32 {
+unsafe extern "C" fn chan_out_bunch_serialize_bytes(_bunch: *mut FOutBunch, _data: *mut u8, _n: i32) -> i32 {
     0
 }
 
@@ -1113,14 +1061,10 @@ fn new_connection(negotiated_ver: i32, max_packet: i32) -> UNetConnection {
 ///
 /// The C++ ctor initialises the members first, then runs the checks and the overflow test.
 /// The Rust port performs the same work in `initialize_out`.
-unsafe fn construct_out_bunch(
-    s: &Hp2NetChanServices,
-    ch: *mut UChannel,
-    close: u8,
-    bunch: *mut FOutBunch,
-) {
+unsafe fn construct_out_bunch(s: &Hp2NetChanServices, ch: *mut UChannel, close: u8, bunch: *mut FOutBunch) {
     unsafe {
-        hp2_engine::net_bunch::initialize_out(&s.bunches, bunch, ch, i32::from(close)).expect("FOutBunch constructor");
+        hp2_engine::net_bunch::initialize_out(&s.bunches, bunch, ch, i32::from(close))
+            .expect("FOutBunch constructor");
     }
 }
 
@@ -1191,7 +1135,9 @@ fn record_out_ctor(s: &Hp2NetChanServices, close: u8) -> String {
     let mut error = 0;
     let status = unsafe { (s.chan_out_bunch_is_error)(bp, &mut error) };
     assert_eq!(status, 0, "chan_out_bunch_is_error status");
-    unsafe { hp2_engine::net_bunch::release_buffer(&raw mut (*bp.cast::<FBitWriter>()).buffer).unwrap(); }
+    unsafe {
+        hp2_engine::net_bunch::release_buffer(&raw mut (*bp.cast::<FBitWriter>()).buffer).unwrap();
+    }
     format!(
         "out_ctor close={close} error={error} channel={} type={} open={} close={} reliable={}",
         bunch.ch_index, bunch.ch_type, bunch.b_open, bunch.b_close, bunch.b_reliable
@@ -1221,7 +1167,9 @@ fn record_out_ctor_overflow(s: &Hp2NetChanServices, close: u8) -> String {
     let mut error = 0;
     let status = unsafe { (s.chan_out_bunch_is_error)(bp, &mut error) };
     assert_eq!(status, 0, "chan_out_bunch_is_error status");
-    unsafe { hp2_engine::net_bunch::release_buffer(&raw mut (*bp.cast::<FBitWriter>()).buffer).unwrap(); }
+    unsafe {
+        hp2_engine::net_bunch::release_buffer(&raw mut (*bp.cast::<FBitWriter>()).buffer).unwrap();
+    }
     format!("out_ctor overflow close={close} count={count} error={error}")
 }
 
@@ -1243,13 +1191,7 @@ fn boxed_out_bunch(ch: *mut UChannel, close: u8) -> *mut FOutBunch {
 }
 
 /// Harness `link_out`: appends a reliable heap bunch to `OutRec` and bumps `NumOutRec`.
-unsafe fn link_out(
-    ch: *mut UChannel,
-    seq: i32,
-    packet: i32,
-    acked: i32,
-    close: u8,
-) -> *mut FOutBunch {
+unsafe fn link_out(ch: *mut UChannel, seq: i32, packet: i32, acked: i32, close: u8) -> *mut FOutBunch {
     let bunch = boxed_out_bunch(ch, close);
     unsafe {
         (*bunch).b_reliable = 1;
@@ -1352,10 +1294,7 @@ fn record_send(s: &Hp2NetChanServices, lines: &mut Vec<String>) {
         let b = boxed_out_bunch(up, 1);
         let packet = channel_send_bunch(s, up, b, 0).expect("SendBunch close");
         flush_trace(lines);
-        lines.push(format!(
-            "send close_follow ret={packet} closing={}",
-            (*up).closing
-        ));
+        lines.push(format!("send close_follow ret={packet} closing={}", (*up).closing));
         drop(Box::from_raw(b));
     }
 }
@@ -1400,15 +1339,8 @@ fn record_acks_nak(s: &Hp2NetChanServices, lines: &mut Vec<String>) {
         link_out(ch, 3, 8, 0, 0);
         channel_received_acks(s, ch).expect("ReceivedAcks");
         let head = (*ch).out_rec.cast::<FOutBunch>();
-        let (remaining, seq) = if head.is_null() {
-            (0, -1)
-        } else {
-            (1, (*head).ch_sequence)
-        };
-        lines.push(format!(
-            "acks remaining={remaining} seq={seq} count={}",
-            (*ch).num_out_rec
-        ));
+        let (remaining, seq) = if head.is_null() { (0, -1) } else { (1, (*head).ch_sequence) };
+        lines.push(format!("acks remaining={remaining} seq={seq} count={}", (*ch).num_out_rec));
         channel_received_nak(s, ch, 8).expect("ReceivedNak 8");
         flush_trace(lines);
         lines.push("nak packet=8 done".to_string());
@@ -1468,11 +1400,7 @@ fn record_tick(s: &Hp2NetChanServices, lines: &mut Vec<String>) {
 }
 
 fn join(values: &[i32]) -> String {
-    values
-        .iter()
-        .map(i32::to_string)
-        .collect::<Vec<_>>()
-        .join(",")
+    values.iter().map(i32::to_string).collect::<Vec<_>>().join(",")
 }
 
 /// Stack `FInBunch` as the harness builds it: `ChIndex=2`, `ChType=0`, reliable, on `conn`.
@@ -1521,13 +1449,8 @@ fn record_receive(s: &Hp2NetChanServices) -> (String, String) {
         channel_received_raw(s, ch, addr_of_mut!(b3_again)).expect("ReceivedRawBunch seq 3 dup");
     }
 
-    let (queued, queue_order, dispatched_before) = unsafe {
-        (
-            (*ch).num_in_rec,
-            queued_sequences(ch),
-            (*fcp).received_count,
-        )
-    };
+    let (queued, queue_order, dispatched_before) =
+        unsafe { ((*ch).num_in_rec, queued_sequences(ch), (*fcp).received_count) };
     let receive_queue = format!(
         "receive_queue seq=3,2,3 reliable=1 queued={queued} order={} dispatched={dispatched_before}",
         join(&queue_order)
@@ -1539,12 +1462,7 @@ fn record_receive(s: &Hp2NetChanServices) -> (String, String) {
 
     let (in_reliable, queued_after, dispatched_after, order) = unsafe {
         let n = (*fcp).received_count as usize;
-        (
-            (*cp).in_reliable[2],
-            (*ch).num_in_rec,
-            (*fcp).received_count,
-            (&(*fcp).received)[..n].to_vec(),
-        )
+        ((*cp).in_reliable[2], (*ch).num_in_rec, (*fcp).received_count, (&(*fcp).received)[..n].to_vec())
     };
     let receive_release = format!(
         "receive_release seq=1 reliable=1 in_reliable={in_reliable} queued={queued_after} dispatched={dispatched_after} order={}",
@@ -1565,9 +1483,7 @@ fn wide_z(s: &str) -> Vec<u32> {
 }
 
 fn wide_string(v: &[u32]) -> String {
-    v.iter()
-        .map(|&c| char::from_u32(c).unwrap_or('?'))
-        .collect()
+    v.iter().map(|&c| char::from_u32(c).unwrap_or('?')).collect()
 }
 
 /// Reads a NUL-terminated `TCHAR` buffer, as the C++ `FString(const TCHAR*)` constructor does.
@@ -1602,12 +1518,8 @@ fn record_control(s: &Hp2NetChanServices, lines: &mut Vec<String>) {
         });
         let mut inbunch: FInBunch = zeroed();
         control_received_bunch(s, chp.cast(), addr_of_mut!(inbunch)).expect("ControlReceivedBunch");
-        let strings = with_emulated(|e| {
-            e.trace
-                .iter()
-                .filter(|l| l.starts_with("string_ser dir=in value="))
-                .count()
-        });
+        let strings =
+            with_emulated(|e| e.trace.iter().filter(|l| l.starts_with("string_ser dir=in value=")).count());
         flush_trace(lines);
         lines.push(format!("control received strings={strings}"));
 
@@ -1692,30 +1604,18 @@ unsafe fn receive_case(s: &Hp2NetChanServices, ch: *mut UFileChannel, lines: &mu
 }
 
 /// Receive-as-request: records the request line with the post-call state.
-unsafe fn request_case(
-    s: &Hp2NetChanServices,
-    ch: *mut UFileChannel,
-    name: &str,
-    lines: &mut Vec<String>,
-) {
+unsafe fn request_case(s: &Hp2NetChanServices, ch: *mut UFileChannel, name: &str, lines: &mut Vec<String>) {
     unsafe {
         receive_case(s, ch, lines);
         let sendfile = i32::from(!(*ch).send_file_ar.is_null());
         let src = wide_string(&read_tchar((*ch).src_filename.as_ptr()));
-        lines.push(format!(
-            "file request {name} sendfile={sendfile} index={} src={src}",
-            (*ch).package_index
-        ));
+        lines
+            .push(format!("file request {name} sendfile={sendfile} index={} src={src}", (*ch).package_index));
     }
 }
 
 /// `FileTick` with the given lan_play; records the tick line with the post-call state.
-unsafe fn tick_case(
-    s: &Hp2NetChanServices,
-    ch: *mut UFileChannel,
-    name: &str,
-    lines: &mut Vec<String>,
-) {
+unsafe fn tick_case(s: &Hp2NetChanServices, ch: *mut UFileChannel, name: &str, lines: &mut Vec<String>) {
     unsafe {
         file_tick(s, ch, 0).expect("FileTick");
         flush_trace(lines);
@@ -1726,11 +1626,7 @@ unsafe fn tick_case(
 }
 
 /// `FileDescribe` into a fresh string; flushes the leaf records it emitted.
-unsafe fn describe_case(
-    s: &Hp2NetChanServices,
-    ch: *mut UFileChannel,
-    lines: &mut Vec<String>,
-) -> String {
+unsafe fn describe_case(s: &Hp2NetChanServices, ch: *mut UFileChannel, lines: &mut Vec<String>) -> String {
     let mut out = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
     unsafe {
         file_describe(s, ch, (&raw mut out).cast()).expect("FileDescribe");
@@ -1930,11 +1826,7 @@ fn rebuild(s: &Hp2NetChanServices) -> Vec<String> {
 fn net_chan_fixture_matches_cpp() {
     let s = services();
     let lines: Vec<&str> = FIXTURE.lines().collect();
-    assert_eq!(
-        lines.len(),
-        EXPECTED_RECORDS,
-        "fixture record count (fixtures/net_chan.txt)"
-    );
+    assert_eq!(lines.len(), EXPECTED_RECORDS, "fixture record count (fixtures/net_chan.txt)");
 
     let rebuilt = rebuild(&s);
     assert_eq!(rebuilt.len(), EXPECTED_RECORDS, "rebuilt record count");
@@ -2007,7 +1899,8 @@ fn bunch_copies_own_independent_buffers() {
             hp2_engine::net_bunch::assign_out(copied, copied)?;
             hp2_engine::net_bunch::delete_out(&s.bunches, copied)?;
             Ok(())
-        }).expect("outgoing ownership");
+        })
+        .expect("outgoing ownership");
         let mut incoming: FInBunch = zeroed();
         let source = &raw mut incoming;
         hp2_engine::net_bunch::initialize_in(source, cp);

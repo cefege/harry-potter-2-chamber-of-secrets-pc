@@ -96,19 +96,10 @@ pub fn clip_edge(
     while j < *count {
         let next = (j + 1) % *count;
         if opposite(dots[j], dots[next]) {
-            assert!(
-                *count + 1 < MAX_FINAL_VERTICES,
-                "NumPts < FBspNode::MAX_FINAL_VERTICES"
-            );
+            assert!(*count + 1 < MAX_FINAL_VERTICES, "NumPts < FBspNode::MAX_FINAL_VERTICES");
             // Plane overload uses W - dot(P1, N), not dot(Base-P1, N).
             let delta = sub(points[next], points[j]);
-            let p = add(
-                points[j],
-                scale(
-                    delta,
-                    (plane.w - dot(points[j], normal)) / dot(delta, normal),
-                ),
-            );
+            let p = add(points[j], scale(delta, (plane.w - dot(points[j], normal)) / dot(delta, normal)));
             points.copy_within(j + 1..*count, j + 2);
             dots.copy_within(j + 1..*count, j + 2);
             points[j + 1] = p;
@@ -210,9 +201,7 @@ pub fn square_vertices(
     draw_scale: f32,
     u_size: i32,
 ) -> [FVector; 4] {
-    let diag = app_sqrt(f64::from(
-        draw_scale * draw_scale * u_size as f32 * u_size as f32 / 2.0,
-    )) as f32;
+    let diag = app_sqrt(f64::from(draw_scale * draw_scale * u_size as f32 * u_size as f32 / 2.0)) as f32;
     let mut a = zero();
     let mut b = zero();
     if !random {
@@ -236,12 +225,7 @@ pub fn square_vertices(
     normalize(&mut b);
     a = scale(a, diag);
     b = scale(b, diag);
-    [
-        add(a, center),
-        add(b, center),
-        add(scale(a, -1.0), center),
-        add(scale(b, -1.0), center),
-    ]
+    [add(a, center), add(b, center), add(scale(a, -1.0), center), add(scale(b, -1.0), center)]
 }
 unsafe fn insert(
     s: &Hp2DecalServices,
@@ -357,12 +341,8 @@ pub unsafe fn attach(
                 }
                 let n = out(|p| (s.node)(c, hit, p))?;
                 let sec = out(|p| (s.surface)(c, n.surface, p))?;
-                let index = find_coplanar(
-                    s,
-                    c,
-                    hit,
-                    line_plane_intersection(start, end, sec.base, sec.normal),
-                )?;
+                let index =
+                    find_coplanar(s, c, hit, line_plane_intersection(start, end, sec.base, sec.normal))?;
                 if index == -1 {
                     continue;
                 }

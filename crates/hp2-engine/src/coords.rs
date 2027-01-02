@@ -53,10 +53,7 @@ pub fn unit_coords() -> FCoords {
 
 /// `FCoords(const FVector& InOrigin)`: identity axes at `origin`.
 pub fn coords_from_origin(origin: FVector) -> FCoords {
-    FCoords {
-        origin,
-        ..unit_coords()
-    }
+    FCoords { origin, ..unit_coords() }
 }
 
 /// `FSheerSnap` (`UnMath.h:54`).
