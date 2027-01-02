@@ -415,6 +415,48 @@ pub async fn create_device(
     create_device_once(BackendChoice::Gl, create_surface.as_ref()).await
 }
 
+/// Android: names the adapter and what it lacks against wgpu's desktop baseline (the
+/// features the renderer asks for, `Limits::default()` and the downlevel flags), so a
+/// device or emulator report says which GPU fallbacks the renderer needs there.
+#[cfg(target_os = "android")]
+fn report_android_adapter(adapter: &wgpu::Adapter, surface: Option<&wgpu::Surface<'_>>) {
+    let info = adapter.get_info();
+    eprintln!(
+        "WgpuDrv: adapter \"{}\" backend={} type={:?} driver=\"{} {}\"",
+        info.name,
+        backend_name(info.backend),
+        info.device_type,
+        info.driver,
+        info.driver_info
+    );
+    if let Some(surface) = surface {
+        let capabilities = surface.get_capabilities(adapter);
+        eprintln!(
+            "WgpuDrv: surface formats={:?} present_modes={:?} alpha={:?}",
+            capabilities.formats, capabilities.present_modes, capabilities.alpha_modes
+        );
+    }
+    let missing_features = wgpu::Features::TEXTURE_COMPRESSION_BC.difference(adapter.features());
+    if !missing_features.is_empty() {
+        eprintln!("WgpuDrv: adapter lacks features {missing_features:?}");
+    }
+    let downlevel = adapter.get_downlevel_capabilities();
+    let missing_flags = wgpu::DownlevelFlags::all().difference(downlevel.flags);
+    if !missing_flags.is_empty() {
+        eprintln!(
+            "WgpuDrv: adapter lacks downlevel flags {missing_flags:?} (shader model {:?})",
+            downlevel.shader_model
+        );
+    }
+    let mut below = Vec::new();
+    wgpu::Limits::default().check_limits_with_fail_fn(&adapter.limits(), false, |name, default, actual| {
+        below.push(format!("{name}={actual} (default {default})"));
+    });
+    if !below.is_empty() {
+        eprintln!("WgpuDrv: adapter limits outside the desktop default: {}", below.join(", "));
+    }
+}
+
 /// Creates a surface that retains its native window until the surface is dropped.
 pub fn create_window_surface(
     instance: &wgpu::Instance,
@@ -472,14 +514,24 @@ async fn create_device_once(
             Err(error) => {
                 #[cfg(target_family = "wasm")]
                 eprintln!("WgpuDrv: browser surface creation failed: {error:?}");
-                #[cfg(not(target_family = "wasm"))]
+                #[cfg(target_os = "android")]
+                eprintln!("WgpuDrv: {choice:?} surface creation failed: {error}");
+                #[cfg(not(any(target_family = "wasm", target_os = "android")))]
                 let _ = error;
                 return None;
             }
         },
         None => None,
     };
-    let adapter = request_adapter(&instance, surface.as_ref()).await?;
+    let adapter = request_adapter(&instance, surface.as_ref()).await;
+    // Phones report each failed step: there is no desktop fallback to explain it.
+    #[cfg(target_os = "android")]
+    if adapter.is_none() {
+        eprintln!("WgpuDrv: no {choice:?} adapter compatible with the surface");
+    }
+    let adapter = adapter?;
+    #[cfg(target_os = "android")]
+    report_android_adapter(&adapter, surface.as_ref());
     // A non-null surface that is actually incompatible with the
     // adapter (empty format list -- wgpu-types-30.0.1/src/surface.rs's
     // own doc comment on `SurfaceCapabilities::formats`: "Returns an
@@ -516,15 +568,19 @@ async fn create_device_once(
             eprintln!("<HP2_GPU> unavailable=timestamp-query-unsupported adapter={}", info.name);
         }
     }
-    let (device, queue) = adapter
+    let device = adapter
         .request_device(&wgpu::DeviceDescriptor {
             label: Some("hp2-wgpu device"),
             required_limits: adapter_limits.clone(),
             required_features,
             ..Default::default()
         })
-        .await
-        .ok()?;
+        .await;
+    #[cfg(target_os = "android")]
+    if let Err(error) = &device {
+        eprintln!("WgpuDrv: {} request_device failed: {error}", info.name);
+    }
+    let (device, queue) = device.ok()?;
     Some(CreatedDevice {
         surface,
         device,

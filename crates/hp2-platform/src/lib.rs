@@ -3,6 +3,8 @@
 //! SDK objects remain owned by native code; checked callbacks preserve their
 //! exception boundaries and are invoked without holding registry borrows.
 
+#[cfg(target_os = "android")]
+pub mod android_log;
 pub mod client_policy;
 pub mod clipboard;
 #[cfg(all(unix, not(target_family = "wasm")))]

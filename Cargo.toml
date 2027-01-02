@@ -104,6 +104,9 @@ objc2 = "=0.6.4"
 # Win32 dialogs, crash handling and monitor queries (hp2-platform, Windows only). The same
 # version winit, cpal, gilrs-core and wgpu-hal already lock; pinned for direct use.
 windows = "=0.62.2"
+# Raw JNI declarations for the Android activity (hp2-platform, Android only): the version
+# android-activity's `jni` already locks; pinned for direct use.
+jni-sys = "=0.4.1"
 
 [patch.crates-io]
 # Expose raw metadata from the same controller owner; never pair HID managers.

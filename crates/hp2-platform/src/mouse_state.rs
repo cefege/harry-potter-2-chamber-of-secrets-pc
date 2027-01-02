@@ -88,12 +88,30 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
         let _ = window;
         Ok(())
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    // MOBILE: phones have no pointer to capture; relative samples stay zero until touch
+    // look input is mapped in `input_pump`.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        let _ = window;
+        Ok(())
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        windows
+    )))]
     {
         let _ = window;
         Err("relative mouse input is unsupported on this platform".into())
     }
 }
+
+/// Phones cannot lock or confine a cursor (winit reports `NotSupported`); capture there
+/// only records the captured window.
+#[cfg(feature = "native-window")]
+const NO_CURSOR_GRAB: bool = cfg!(any(target_os = "ios", target_os = "android"));
 
 /// One relative-motion sample: `(raw delta, accelerated delta)` in pixels.
 #[cfg(feature = "native-window")]
@@ -400,7 +418,8 @@ pub unsafe fn update_mouse_grab_state_with(
             let window = crate::native_window::window(self.0.cast()).ok_or("native window is unavailable")?;
             if capture {
                 start_relative(window.clone())?;
-                if let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked)
+                if !NO_CURSOR_GRAB
+                    && let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked)
                     && let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined)
                 {
                     stop_relative();
@@ -415,7 +434,9 @@ pub unsafe fn update_mouse_grab_state_with(
                 #[cfg(target_os = "macos")]
                 crate::native_mouse_macos::set_focused(focused);
             } else {
-                window.set_cursor_grab(CursorGrabMode::None).map_err(|e| e.to_string())?;
+                if !NO_CURSOR_GRAB {
+                    window.set_cursor_grab(CursorGrabMode::None).map_err(|e| e.to_string())?;
+                }
                 STATE.with(|state| {
                     let mut state = state.borrow_mut();
                     state.captured = 0;

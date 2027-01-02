@@ -1036,6 +1036,7 @@ dependencies = [
  "gilrs",
  "gilrs-core",
  "image",
+ "jni-sys 0.4.1",
  "libc",
  "objc2 0.6.4",
  "objc2-game-controller",

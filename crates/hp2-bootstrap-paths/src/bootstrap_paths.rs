@@ -226,9 +226,36 @@ fn tree(s: &[u8], mode: u32) -> bool {
     }
     true
 }
+// Android's bases come from `set_android_storage`, not the environment.
+#[cfg(not(target_os = "android"))]
 fn env(name: &str) -> Option<Bytes> {
     std::env::var_os(name).map(|s| bytes(Path::new(&s)))
 }
+
+/// The app's own storage on Android, from the `AndroidApp` the activity glue passes to
+/// `android_main`: `internal` is `Context.getFilesDir()` (private, kept across updates),
+/// `external` the app-specific `Context.getExternalFilesDir(null)` when mounted.
+#[cfg(target_os = "android")]
+#[derive(Debug)]
+struct AndroidStorage {
+    internal: PathBuf,
+    external: Option<PathBuf>,
+}
+
+#[cfg(target_os = "android")]
+static ANDROID_STORAGE: std::sync::OnceLock<AndroidStorage> = std::sync::OnceLock::new();
+
+/// Records the Android app's storage directories. Call once from `android_main`, before
+/// boot; later calls are ignored. Saves, settings and logs go to
+/// `<internal>/harry-potter-2/User`; imported data is read from
+/// `<external>/harry-potter-2/Data/...` (where `adb push` and the importer put it) and then
+/// `<internal>/harry-potter-2/Data/...`. Without a call there is no home directory and
+/// startup reports the data as missing.
+#[cfg(target_os = "android")]
+pub fn set_android_storage(internal: PathBuf, external: Option<PathBuf>) {
+    let _ = ANDROID_STORAGE.set(AndroidStorage { internal, external });
+}
+
 fn home() -> Option<Bytes> {
     #[cfg(target_os = "macos")]
     {
@@ -246,7 +273,12 @@ fn home() -> Option<Bytes> {
     {
         canonical(&env("HOME")?)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", windows)))]
+    // Android apps have no usable HOME: the internal files directory is the user base.
+    #[cfg(target_os = "android")]
+    {
+        canonical(&bytes(&ANDROID_STORAGE.get()?.internal))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", windows)))]
     {
         if let Some(xdg) = env("XDG_DATA_HOME").filter(|s| s.first() == Some(&b'/')) {
             return Some(xdg);
@@ -287,7 +319,21 @@ impl DataHomes {
             let local = env("LOCALAPPDATA").filter(|directory| path(directory).is_absolute());
             Self::windows(home, local.as_deref())
         }
-        #[cfg(not(windows))]
+        // Data is large: the external files directory first (where an in-app import
+        // installs), then the internal one under the same layout (where development
+        // tooling copies it with `run-as`; Build/android/emu.sh).
+        #[cfg(target_os = "android")]
+        {
+            let internal = join(home, app_suffix());
+            match ANDROID_STORAGE.get().and_then(|storage| storage.external.as_deref()).and_then(|external| {
+                let base = canonical(&bytes(external))?;
+                Some(join(&base, app_suffix()))
+            }) {
+                Some(external) if external != internal => Self { install: external, legacy: Some(internal) },
+                _ => Self { install: internal, legacy: None },
+            }
+        }
+        #[cfg(not(any(windows, target_os = "android")))]
         {
             Self { install: join(home, app_suffix()), legacy: None }
         }

@@ -9,7 +9,7 @@ publish.workspace = true
 name = "hp2_platform"
 
 [features]
-native-window = ["dep:winit", "dep:raw-window-handle", "dep:softbuffer", "dep:image", "dep:gilrs", "dep:gilrs-core", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11-dl", "dep:objc2-game-controller", "dep:block2", "dep:objc2"]
+native-window = ["dep:winit", "dep:raw-window-handle", "dep:softbuffer", "dep:image", "dep:gilrs", "dep:gilrs-core", "dep:wayland-client", "dep:wayland-backend", "dep:wayland-protocols", "dep:x11-dl", "dep:objc2-game-controller", "dep:block2", "dep:objc2", "dep:jni-sys"]
 
 [dependencies]
 winit = { workspace = true, optional = true }
@@ -30,6 +30,8 @@ libc.workspace = true
 # no Java/C++ build step. Optional like the common entry: only `native-window` pulls it in.
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { workspace = true, optional = true, features = ["android-native-activity"] }
+# `Activity.finish()` when the game process ends (`native_window::exit_process`).
+jni-sys = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [

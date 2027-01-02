@@ -114,5 +114,8 @@ pub(crate) fn run() -> ! {
     };
     #[cfg(windows)]
     hp2_platform::game_controller::shutdown();
+    #[cfg(target_os = "android")]
+    hp2_platform::native_window::exit_process(boot::finish(teardown_failed, exit_code));
+    #[cfg(not(target_os = "android"))]
     std::process::exit(boot::finish(teardown_failed, exit_code));
 }

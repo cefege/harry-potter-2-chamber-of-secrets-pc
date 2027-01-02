@@ -36,11 +36,30 @@ pub use hp2_platform::native_window::AndroidApp;
 
 /// The Android process: the desktop process with the event loop built for `app`
 /// (winit keeps `pump_events` on Android, so the blocking main loop runs unchanged).
-/// Never returns: like the desktop `main`, it ends in `std::process::exit`.
-// MOBILE: exiting the process from `android_main` skips NativeActivity's own finish;
-// a shipping build should call `app`'s finish/`ANativeActivity_finish` first.
+/// Never returns: it ends in `native_window::exit_process`, which finishes the activity
+/// and then exits (engine globals are not re-entrant, so the process is never reused).
 #[cfg(target_os = "android")]
 pub fn android_main(app: AndroidApp) -> ! {
+    // Android points stdout and stderr at /dev/null: diagnostics, import guidance and
+    // panics go to logcat (tag `hp2`) instead.
+    hp2_platform::android_log::redirect_stdio_to_logcat();
+    if let Some(internal) = app.internal_data_path() {
+        // The system's temporary directory (`/data/local/tmp`) is not writable by apps.
+        let tmp = internal.join("tmp");
+        if std::fs::create_dir_all(&tmp).is_ok() {
+            // SAFETY: `android_main` runs before the game starts any thread that reads
+            // the environment (the logcat forwarders do not).
+            unsafe { std::env::set_var("TMPDIR", &tmp) };
+        }
+        // The activity starts in `/`; relative outputs (the crash reporter's
+        // `crash-report.json`) need a writable working directory.
+        if let Err(error) = std::env::set_current_dir(&internal) {
+            eprintln!("hp2: could not enter {}: {error}", internal.display());
+        }
+        hp2_bootstrap_paths::bootstrap_paths::set_android_storage(internal, app.external_data_path());
+    } else {
+        eprintln!("hp2: the activity reported no internal data directory");
+    }
     hp2_platform::native_window::set_android_app(app);
     entry::run()
 }

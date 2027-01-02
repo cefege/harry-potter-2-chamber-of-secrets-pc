@@ -450,6 +450,19 @@ cargo xtask extern-c --inventory      # extern "C" fn families and the service-t
   2/Data/Retail`) and launches it, saving the log and screenshots. The Command Line Tools
   alone are not enough (no iOS SDK, no `simctl`). See
   [`Build/ios/README.md`](../Build/ios/README.md).
+- Android emulator (development only, no Gradle project): with a JDK, the Android
+  command-line tools, an NDK (r27d LTS), build-tools, a platform and an arm64-v8a system
+  image under `~/Library/Android/sdk` (no sudo; exact commands and versions in
+  [`Build/android/README.md`](../Build/android/README.md)), `Build/android/emu.sh all`
+  builds the `hp2-mobile` cdylib for `aarch64-linux-android` with the NDK clang linker
+  (environment set in the script only), hand-assembles a debug-signed NativeActivity APK
+  under `out/android/` with `aapt2`/`zipalign`/`apksigner`, boots a headless emulator
+  (`-no-window`, `-gpu swiftshader_indirect` by default), installs the APK, copies the
+  prepared retail-only overlay into the app's internal storage
+  (`files/harry-potter-2/Data/Retail`, via `run-as`) and launches it, saving logcat (the
+  game's stdout/stderr, tag `hp2`) and screenshots. It reaches the retail main menu on
+  Vulkan; touch input, lifecycle (Suspended/Resumed), physical-resolution rendering and
+  first-run import are not done yet.
 - `miri` runs the hp2-core library unit-test modules listed in `MIRI_FILTERS`
   (`crates/xtask/src/main.rs`) under Miri with the default Stacked Borrows model and no
   Miri flags, using the dated nightly `MIRI_TOOLCHAIN` only for this check (install it with

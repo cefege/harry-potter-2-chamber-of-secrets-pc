@@ -35,6 +35,63 @@ pub fn set_android_app(app: AndroidApp) {
     ANDROID_APP.with(|slot| *slot.borrow_mut() = Some(app));
 }
 
+/// Ends an Android game process: finishes the activity (so the system does not restart
+/// it as a crashed top activity), lets the logcat forwarders drain, then `_exit`s.
+/// `std::process::exit` would run the framework's C++ static destructors while its own
+/// threads (HWUI's RenderThread) still use them, which aborts the process.
+#[cfg(target_os = "android")]
+pub fn exit_process(code: i32) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    if let Some(app) = ANDROID_APP.with(|slot| slot.borrow().clone())
+        && !finish_activity(&app)
+    {
+        eprintln!("hp2: could not finish the activity");
+    }
+    std::thread::sleep(Duration::from_millis(250));
+    // SAFETY: _exit ends the process without running any further user code.
+    unsafe { libc::_exit(code) }
+}
+
+/// Calls `Activity.finish()` on `app`'s activity (Java posts it to the UI thread).
+/// `android_main`'s thread is attached to the JVM by the activity glue.
+#[cfg(target_os = "android")]
+fn finish_activity(app: &AndroidApp) -> bool {
+    use jni_sys::{JNI_OK, JNI_VERSION_1_6, JNIEnv, JavaVM};
+    let vm = app.vm_as_ptr().cast::<JavaVM>();
+    let activity = app.activity_as_ptr() as jni_sys::jobject;
+    if vm.is_null() || activity.is_null() {
+        return false;
+    }
+    let mut env: *mut c_void = std::ptr::null_mut();
+    // SAFETY: `vm` is the process's JavaVM (valid for the process lifetime) and `activity`
+    // a global reference `app` keeps alive; each JNI function comes from the VM's own
+    // tables and receives the env of this attached thread.
+    unsafe {
+        if ((**vm).v1_2.GetEnv)(vm, &mut env, JNI_VERSION_1_6) != JNI_OK || env.is_null() {
+            return false;
+        }
+        let env = env.cast::<JNIEnv>();
+        let class = ((**env).v1_1.GetObjectClass)(env, activity);
+        if class.is_null() {
+            return false;
+        }
+        let method = ((**env).v1_1.GetMethodID)(env, class, c"finish".as_ptr(), c"()V".as_ptr());
+        ((**env).v1_1.DeleteLocalRef)(env, class);
+        if method.is_null() {
+            ((**env).v1_1.ExceptionClear)(env);
+            return false;
+        }
+        ((**env).v1_1.CallVoidMethodA)(env, activity, method, std::ptr::null());
+        if ((**env).v1_2.ExceptionCheck)(env) {
+            ((**env).v1_1.ExceptionClear)(env);
+            return false;
+        }
+    }
+    true
+}
+
 pub type EventCallback = unsafe fn(*mut c_void, &NativeEvent<()>) -> i32;
 struct Entry {
     window: Arc<Window>,
@@ -86,7 +143,31 @@ pub fn initialize() -> Result<(), String> {
     let event_loop = builder.build().map_err(|e| e.to_string())?;
     LOOP.with(|slot| *slot.borrow_mut() = Some(event_loop));
     pump_events();
+    #[cfg(target_os = "android")]
+    wait_for_android_window();
     Ok(())
+}
+
+/// An Android window has a native surface only between winit's `Resumed` and `Suspended`
+/// (the activity's `InitWindow`/`TermWindow`); before that its handle is unavailable and
+/// every renderer surface fails. The activity usually delivers it within a few frames of
+/// start, so the event loop is pumped (through winit, which tracks the resumed state)
+/// until it exists.
+// MOBILE: a later `Suspended` (app switch, screen off) still removes the surface under
+// the running renderer; a shipping build must drop and recreate it on Suspended/Resumed.
+#[cfg(target_os = "android")]
+fn wait_for_android_window() {
+    const LIMIT: Duration = Duration::from_secs(30);
+    let Some(app) = ANDROID_APP.with(|slot| slot.borrow().clone()) else { return };
+    let start = std::time::Instant::now();
+    while app.native_window().is_none() {
+        if start.elapsed() > LIMIT {
+            eprintln!("hp2: the activity has no native window after {LIMIT:?}; rendering will fail");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        pump_events();
+    }
 }
 
 pub fn set_redraw_callback(callback: Option<fn(WindowId)>) {
