@@ -26,9 +26,9 @@ window (`hp2-platform`). Comments that mention `hp2-ffi` or C++ describe removed
 
 ## Entry points
 
-`hp2-engine/src/render_device_owner.rs` creates the device and `RenderLoop` and drives
-frames; `hp2-game/src/main_loop_services.rs` flushes pacing records. Backend selection
-comes from the `[WgpuDrv.WgpuRenderDevice]` ini section.
+`hp2-engine/src/render_device_owner/` (`lifecycle.rs`, `policy_device.rs`) creates the
+device and `RenderLoop` and drives frames; `hp2-game/src/main_loop_services.rs` flushes
+pacing records. Backend selection comes from the `[WgpuDrv.WgpuRenderDevice]` ini section.
 
 ## Check your change
 

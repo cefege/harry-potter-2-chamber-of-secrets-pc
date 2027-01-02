@@ -26,7 +26,8 @@ are gated on the feature, including the retail fixture `render_test_support::own
 - Gameplay: `gameplay/` (Flipendo policy; `gameplay/retail/` holds frozen-layout adapters).
 - Network/demo: `net_*.rs`, `demo_owner.rs`, `replay_owner.rs`.
 - Input: `input*.rs`, `binding_*.rs`, `platform_owner.rs`.
-- Rendering glue: `render_owner.rs`, `canvas*.rs`, `texture_owner.rs`, `render_device_owner.rs`.
+- Rendering glue: `render_owner.rs`, `canvas*.rs`, `texture_owner.rs`, `render_device_owner.rs`
+  (state and class table; `render_device_owner/`: lifecycle, draw, live graphics, `CorePolicy`).
 - Menus: `retail_frontend*.rs`, `ui_pages.rs`, `ui_mirror.rs`, `ui_host.rs`, `stock_*.rs`.
 - HUD: `ui_hud.rs`, `ui_console_views.rs`; content mods: `content_profile.rs`.
 - OS seam: `build.rs` names cfg capabilities (`hp2_text_coretext`, `hp2_text_freetype`,
