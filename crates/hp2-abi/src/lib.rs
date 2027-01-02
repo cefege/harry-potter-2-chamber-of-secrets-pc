@@ -212,22 +212,13 @@ mod tests {
 
     #[test]
     fn fvector_fields_round_trip() {
-        let v = FVector {
-            x: 1.0,
-            y: 2.0,
-            z: 3.0,
-        };
+        let v = FVector { x: 1.0, y: 2.0, z: 3.0 };
         assert_eq!((v.x, v.y, v.z), (1.0, 2.0, 3.0));
     }
 
     #[test]
     fn fplane_fields_round_trip() {
-        let p = FPlane {
-            x: 1.0,
-            y: 2.0,
-            z: 3.0,
-            w: 4.0,
-        };
+        let p = FPlane { x: 1.0, y: 2.0, z: 3.0, w: 4.0 };
         assert_eq!((p.x, p.y, p.z, p.w), (1.0, 2.0, 3.0, 4.0));
     }
 
@@ -236,59 +227,17 @@ mod tests {
         // Real C++: `operator==` compares the whole `Int4` DWORD, so two
         // FColors are equal iff all four bytes match -- the same as
         // Rust's derived `PartialEq` on r/g/b/a, confirmed explicitly.
-        assert_eq!(
-            FColor {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 4
-            },
-            FColor {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 4
-            }
-        );
-        assert_ne!(
-            FColor {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 4
-            },
-            FColor {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 5
-            }
-        );
+        assert_eq!(FColor { r: 1, g: 2, b: 3, a: 4 }, FColor { r: 1, g: 2, b: 3, a: 4 });
+        assert_ne!(FColor { r: 1, g: 2, b: 3, a: 4 }, FColor { r: 1, g: 2, b: 3, a: 5 });
     }
 
     #[test]
     fn fcoords_axes_are_independent_fvectors() {
         let c = FCoords {
-            origin: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            x_axis: FVector {
-                x: 1.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            y_axis: FVector {
-                x: 0.0,
-                y: 1.0,
-                z: 0.0,
-            },
-            z_axis: FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 1.0,
-            },
+            origin: FVector { x: 0.0, y: 0.0, z: 0.0 },
+            x_axis: FVector { x: 1.0, y: 0.0, z: 0.0 },
+            y_axis: FVector { x: 0.0, y: 1.0, z: 0.0 },
+            z_axis: FVector { x: 0.0, y: 0.0, z: 1.0 },
         };
         assert_eq!(c.x_axis.x, 1.0);
         assert_eq!(c.y_axis.y, 1.0);
@@ -313,15 +262,9 @@ mod tests {
     fn poly_flag_combinations_match_the_real_cpp_formulas() {
         assert_eq!(
             poly_flags::NO_OCCLUDE,
-            poly_flags::MASKED
-                | poly_flags::TRANSLUCENT
-                | poly_flags::INVISIBLE
-                | poly_flags::MODULATED
+            poly_flags::MASKED | poly_flags::TRANSLUCENT | poly_flags::INVISIBLE | poly_flags::MODULATED
         );
-        assert_eq!(
-            poly_flags::ADD_LAST,
-            poly_flags::SEMISOLID | poly_flags::NOT_SOLID
-        );
+        assert_eq!(poly_flags::ADD_LAST, poly_flags::SEMISOLID | poly_flags::NOT_SOLID);
         assert_eq!(poly_flags::TRANSIENT, poly_flags::HIGHLIGHTED);
         assert_eq!(poly_flags::LUMOS_DISAPPEAR, poly_flags::LUMOS_AFFECTED);
     }
